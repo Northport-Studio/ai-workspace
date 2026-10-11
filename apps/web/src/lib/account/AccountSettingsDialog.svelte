@@ -7,6 +7,7 @@
 	import AgentsTab from "./AgentsTab.svelte";
 	import ApiKeysTab from "./ApiKeysTab.svelte";
 	import AppearanceTab from "./AppearanceTab.svelte";
+	import ContextTab from "./ContextTab.svelte";
 	import EmailTab from "./EmailTab.svelte";
 	import GithubTab from "./GithubTab.svelte";
 	import IntegrationsTab from "./IntegrationsTab.svelte";
@@ -48,6 +49,8 @@
 						<ProfileTab />
 					{:else if tab === "appearance"}
 						<AppearanceTab />
+					{:else if tab === "context"}
+						<ContextTab />
 					{:else if tab === "security"}
 						<SecurityTab />
 					{:else if tab === "email"}

@@ -156,11 +156,17 @@ The line above the composer shows what the agent will look at:
   with its × to leave it out.
 - With nothing selected on the workspace board, only the pinned blocks are
   the context: the line reads "2 pinned", or "nothing selected" when
-  nothing is pinned. The agent is not given the rest of the board. On a
+  nothing is pinned. The agent is not given the rest of the board. (If you
+  chose **The whole workspace** for your account, it reads "Whole
+  workspace" and the agent gets a list of every block on the boards you
+  may open; see
+  [account preferences](account-preferences.md#default-context).) On a
   workspace with several [boards](canvas.md#board-tabs), these are the pins
   of the board that is open, and the agent is told which board it is.
 - With nothing selected in a project, it reads "whole project" and the
-  agent gets a list of everything linked to the project.
+  agent gets a list of everything linked to the project. (If you chose
+  **Only pinned blocks** for projects, it reads "Pinned blocks and the
+  spec" and the agent gets only those.)
 - **Pinned blocks** are always part of the context, in every chat and every
   new project. Pin a block from its menu on the board; it shows a
   ring and a **Pinned** tag.

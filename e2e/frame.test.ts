@@ -150,7 +150,10 @@ describe("the top bar", () => {
 			expect(names).toContain("Harbor Labs");
 			expect(names.length).toBe((await e2e.api<{ orgs: unknown[] }>("alex", "/v1/auth/me")).orgs.length);
 			expect(await menu.locator("[data-nav-item][aria-current='page']").innerText()).toContain(ORG_NAME);
-			expect(await menu.locator("[data-nav-action='settings']").getAttribute("href")).toBe(`/${org}/settings`);
+			// The organization's settings open as a dialog over the page on screen.
+			const settingsHref = new URL((await menu.locator("[data-nav-action='settings']").getAttribute("href"))!, e2e.baseUrl);
+			expect(settingsHref.pathname).toBe(new URL(alex.url()).pathname);
+			expect(settingsHref.searchParams.get("org-settings")).toBe("general");
 			await menu.locator("[data-nav-item]").filter({ hasText: "Harbor Labs" }).click();
 			await alex.waitForURL(new RegExp(`/${otherOrg.slug}$`), T);
 			await alex.locator("[data-page='workspaces'] h1").waitFor(T);
@@ -258,7 +261,7 @@ describe("the projects panel", () => {
 			// It moved there step by step.
 			expect(seen).toEqual(["0", "25", "50"]);
 			expect(await item.getAttribute("data-progress-source")).toBe("plan");
-			expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 tasks, 50%");
+			expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 tasks done, 1 in progress");
 			expect(await item.locator("[data-progress-caption]").innerText()).toContain("Write the code");
 			// The task is the one line under the bar: no list of the commands the agent ran.
 			expect(await item.locator("[data-row-steps], [data-row-step], [data-row-step-live]").count()).toBe(0);

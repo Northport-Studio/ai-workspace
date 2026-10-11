@@ -113,8 +113,8 @@
 			onclick={oncompleted}
 		>
 			<Icon name="check-circle" size={16} class="flex-none text-ok-text" />
-			<span class="min-w-0 flex-1 truncate">{completed.label}</span>
-			{#if completed.tally}<span class="flex-none font-normal text-fg-muted">{completed.tally}</span>{/if}
+			<span class="flex-none">{completed.label}</span>
+			<span class="min-w-0 flex-1 truncate text-right font-normal text-fg-muted">{completed.tally ?? ""}</span>
 			<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />
 		</button>
 	{/if}

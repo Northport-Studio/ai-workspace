@@ -1432,6 +1432,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ hover: "[data-investigation-bar]" },
 		],
 	},
+	// The Files page reading a file of a repository: the tree unfolded to it, the file read-only on the right.
+	{ id: "workspace-files-repo", path: "/:org/w/:workspace/files?root=repo:atlas&path=README.md", waitFor: "[data-repo-file='atlas/README.md'] [data-file-preview][data-preview-state='ready']", needsStack: true, as: "alex" },
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */

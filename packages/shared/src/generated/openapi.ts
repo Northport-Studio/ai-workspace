@@ -429,6 +429,96 @@ export interface paths {
         };
         trace?: never;
     };
+    "/v1/auth/me/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark the steps a new account is shown once as finished or skipped */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserResponse"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/me/preferences": {
         parameters: {
             query?: never;
@@ -436,7 +526,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Appearance settings of the signed-in account */
+        /** Settings kept on the signed-in account (layout, files, canvas, default context) */
         get: {
             parameters: {
                 query?: never;
@@ -516,7 +606,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change appearance settings (each section given is merged field by field) */
+        /** Change settings kept on the account (each section given is merged field by field) */
         patch: {
             parameters: {
                 query?: never;
@@ -45711,6 +45801,7 @@ export interface components {
             emailVerified: boolean;
             isAdmin: boolean;
             pendingApproval: boolean;
+            onboarded: boolean;
             twoFactor: {
                 totp: boolean;
                 email: boolean;
@@ -45787,7 +45878,15 @@ export interface components {
                 gridSnap?: boolean;
                 mergeReach?: number;
             };
+            context?: {
+                workspace?: components["schemas"]["DefaultWorkspaceContext"];
+                project?: components["schemas"]["DefaultProjectContext"];
+            };
         };
+        /** @enum {string} */
+        DefaultWorkspaceContext: "workspace" | "pinned";
+        /** @enum {string} */
+        DefaultProjectContext: "project" | "pinned";
         UpdatePreferencesBody: {
             layout?: {
                 leftOpen?: boolean;
@@ -45810,6 +45909,10 @@ export interface components {
                 snap?: boolean;
                 gridSnap?: boolean;
                 mergeReach?: number;
+            };
+            context?: {
+                workspace?: components["schemas"]["DefaultWorkspaceContext"];
+                project?: components["schemas"]["DefaultProjectContext"];
             };
         };
         EmailPreferences: {

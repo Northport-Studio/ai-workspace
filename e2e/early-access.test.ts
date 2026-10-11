@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { type E2E, snapshotFailure, startE2E } from "./harness.ts";
+import { type E2E, skipOnboarding, snapshotFailure, startE2E } from "./harness.ts";
 
 let e2e: E2E;
 beforeAll(async () => {
@@ -66,6 +66,8 @@ describe("early access", () => {
 
 			// Same session: checking again opens the app.
 			await page.getByRole("button", { name: "Check again" }).click();
+			// Let in: the first steps of a new account come up once, then the app.
+			await skipOnboarding(page);
 			await page.waitForURL(/\/setup/);
 		} catch (err) {
 			await snapshotFailure("early-access", [page, admin]);
