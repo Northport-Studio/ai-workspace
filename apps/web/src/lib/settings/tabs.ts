@@ -6,12 +6,13 @@ import { goto } from "$app/navigation";
  */
 export const SETTINGS_TABS = [
 	{ value: "general", label: "General" },
+	{ value: "repositories", label: "Repositories" },
 	{ value: "runner", label: "Runner" },
 	{ value: "resources", label: "Resources" },
 	{ value: "processes", label: "Processes" },
 	{ value: "projects", label: "Projects" },
 	{ value: "access", label: "Access" },
-	{ value: "apps", label: "Apps" },
+	{ value: "field-access", label: "Field access" },
 ] as const;
 
 export type SettingsTab = (typeof SETTINGS_TABS)[number]["value"];

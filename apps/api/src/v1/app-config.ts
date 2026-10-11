@@ -10,6 +10,7 @@ import type { AppDeps } from "../deps.ts";
 import { configsChanged, type ConfigOwner, configToDto, findConfig, ownerWhere, saveConfig } from "../lib/apps/configs.ts";
 import type { AppConfigRow } from "../lib/apps/resolve.ts";
 import { projectRepoBySlug, requireProject, workspaceRepoBySlug } from "../lib/apps/scope.ts";
+import { MULTI_DOMAIN_RUNNER_VERSION } from "../lib/hosting.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
@@ -24,8 +25,8 @@ const wsGet = createRoute({ method: "get", path: "/workspaces/{ws}/apps/{repo}/{
 const wsPut = createRoute({ method: "put", path: "/workspaces/{ws}/apps/{repo}/{name}", tags, summary: "Create or replace an app in the workspace layer (every project of the workspace sees it); disabled hides an org default", request: { params: WsApp, body: jsonBody(PutAppConfigBody) }, responses: { 200: jsonRes(AppConfig), ...errorResponses } });
 const wsDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/apps/{repo}/{name}", tags, summary: "Remove an app from the workspace layer", request: { params: WsApp }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const saveDefault = createRoute({ method: "post", path: "/workspaces/{ws}/apps/{repo}/save-as-default", tags, summary: "Make the workspace's apps of a repository the org default for it (org admins)", request: { params: z.object({ ws: z.string(), repo: z.string() }) }, responses: { 200: jsonRes(AppConfigList), ...errorResponses } });
-const settingsGet = createRoute({ method: "get", path: "/workspaces/{ws}/apps/settings", tags, summary: "Which runner the workspace's apps run on", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(WorkspaceAppsSettings), ...errorResponses } });
-const settingsPut = createRoute({ method: "put", path: "/workspaces/{ws}/apps/settings", tags, summary: "Choose the runner the workspace's apps run on (null: its own runner if it hosts, else one of the org's)", request: { params: z.object({ ws: z.string() }), body: jsonBody(PutWorkspaceAppsSettingsBody) }, responses: { 200: jsonRes(WorkspaceAppsSettings), ...errorResponses } });
+const settingsGet = createRoute({ method: "get", path: "/workspaces/{ws}/apps/settings", tags, summary: "Which runner the workspace's apps run on, the domains it can use and the one in use, and who can open new project previews", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(WorkspaceAppsSettings), ...errorResponses } });
+const settingsPut = createRoute({ method: "put", path: "/workspaces/{ws}/apps/settings", tags, summary: "Choose the runner the workspace's apps run on (null: its own runner if it hosts, else one of the org's), the domain their addresses are under (null: the runner's default) and who can open new project previews; only the fields sent change", request: { params: z.object({ ws: z.string() }), body: jsonBody(PutWorkspaceAppsSettingsBody) }, responses: { 200: jsonRes(WorkspaceAppsSettings), ...errorResponses } });
 const ctrGet = createRoute({ method: "get", path: "/containers/{id}/apps/config/{repo}/{name}", tags, summary: "A project-layer app config", request: { params: CtrApp }, responses: { 200: jsonRes(AppConfig), ...errorResponses } });
 const ctrPut = createRoute({ method: "put", path: "/containers/{id}/apps/config/{repo}/{name}", tags, summary: "Create or replace an app in the project layer (only this project sees it); disabled hides an inherited app here", request: { params: CtrApp, body: jsonBody(PutAppConfigBody) }, responses: { 200: jsonRes(AppConfig), ...errorResponses } });
 const ctrDelete = createRoute({ method: "delete", path: "/containers/{id}/apps/config/{repo}/{name}", tags, summary: "Remove an app from the project layer", request: { params: CtrApp }, responses: { 200: jsonRes(Ok), ...errorResponses } });
@@ -104,24 +105,47 @@ export function registerAppConfigRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ configs: await Promise.all(rows.map(toDto)) }, 200);
 	});
 
-	const settingsOf = async (ws: typeof workspace.$inferSelect, userId: string, chosen: string | null) => ({
-		runnerId: chosen,
-		runners: await Promise.all((await apps.hostingChoices(ws, userId)).map((r) => apps.choiceDto(r))),
-	});
+	const settingsOf = async (ws: typeof workspace.$inferSelect, userId: string) => {
+		const host = await apps.hostingRunnerFor(ws);
+		const addressing = await apps.addressing(ws, host);
+		return {
+			runnerId: ws.appsRunnerId,
+			runners: await Promise.all((await apps.hostingChoices(ws, userId)).map((r) => apps.choiceDto(r))),
+			hostedOn: host ? { id: host.id, name: host.name } : null,
+			domain: addressing.current,
+			domains: addressing.options,
+			previewVisibility: ws.appsPreviewVisibility,
+		};
+	};
 
 	v1.openapi(settingsGet, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		return c.json(await settingsOf(scope.workspace, scope.auth.user.id, scope.workspace.appsRunnerId), 200);
+		return c.json(await settingsOf(scope.workspace, scope.auth.user.id), 200);
 	});
 
 	v1.openapi(settingsPut, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
-		const { runnerId } = c.req.valid("json");
+		const { runnerId, domain, previewVisibility } = c.req.valid("json");
 		// Only a runner with hosting of this org (or the caller's own, for their own workspaces): never an official one.
 		if (runnerId && !(await apps.hostingChoices(scope.workspace, scope.auth.user.id)).some((r) => r.id === runnerId)) throw new RequestError(404, "runner_not_found", "No runner with hosting by that id is available to this workspace.");
-		await db.update(workspace).set({ appsRunnerId: runnerId }).where(eq(workspace.id, scope.workspace.id));
-		apps.configChanged(scope.workspace.id, null);
-		return c.json(await settingsOf(scope.workspace, scope.auth.user.id, runnerId), 200);
+		let ws = scope.workspace;
+		if (runnerId !== undefined) [ws] = (await db.update(workspace).set({ appsRunnerId: runnerId }).where(eq(workspace.id, ws.id)).returning()) as [typeof ws];
+		if (domain !== undefined) {
+			if (domain) {
+				// One of the domains of the runner that hosts (after a runner chosen in this same call), or the edge's.
+				const host = await apps.hostingRunnerFor(ws);
+				const option = (await apps.addressing(ws, host)).options.find((o) => o.domain === domain);
+				if (!option || !host) throw new RequestError(404, "domain_not_found", "This workspace's apps cannot be served under that domain: it is not a verified domain of the runner that hosts them.");
+				// A second domain of its own is something an older runner does not route.
+				if (option.runnerId === host.id && domain !== host.hostingDomain && !deps.hosting.multiDomain(host)) {
+					throw new RequestError(409, "runner_update_required", `The runner ${host.name} (${deps.links.version(host.id) ?? host.version}) serves apps under its default domain only. Update it to ${MULTI_DOMAIN_RUNNER_VERSION} or later (yard update) to use ${domain}.`);
+				}
+			}
+			[ws] = (await db.update(workspace).set({ appsDomain: domain }).where(eq(workspace.id, ws.id)).returning()) as [typeof ws];
+		}
+		if (previewVisibility !== undefined) [ws] = (await db.update(workspace).set({ appsPreviewVisibility: previewVisibility }).where(eq(workspace.id, ws.id)).returning()) as [typeof ws];
+		apps.configChanged(ws.id, null);
+		return c.json(await settingsOf(ws, scope.auth.user.id), 200);
 	});
 
 	const projectOwner = async (c: Context<AppEnv>, id: string, need: "view" | "edit", slug: string) => {

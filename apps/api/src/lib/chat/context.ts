@@ -87,6 +87,49 @@ export interface ContextOptions {
 	mirrors?: ReadonlyMap<string, ResolvedMirror>;
 	/** What is pinned on the other tabs this person may open (see `PinnedElsewhere`): context like this tab's own pins. */
 	elsewhere?: readonly PinnedElsewhere[];
+	/** Pinned blocks the person took out of this request (the chips they removed): left out here and among `elsewhere`, unless picked by hand. */
+	excludedPins?: readonly string[];
+	/**
+	 * The document is another tab than the one the message came from, read for the blocks picked on it (`pickedElsewhere`):
+	 * only those are described (the tab's pins are `elsewhere`'s business), each said to be on the tab of this name.
+	 */
+	otherTab?: string;
+}
+
+/** A context block named with its tab (`BlockRef`). */
+export interface TabBlock {
+	sheetId: string | null;
+	blockId: string;
+}
+
+/**
+ * Splits the blocks picked for a request by the tab each is on: those of `sheetId` (the tab the request is made on)
+ * join its own ids; the others are grouped per tab, to be read from that tab's own document.
+ */
+export function byTab(sheetId: string | null, own: readonly string[], blocks: readonly TabBlock[] = []): { own: string[]; others: { sheetId: string | null; blockIds: string[] }[] } {
+	const mine = [...own];
+	const others = new Map<string | null, string[]>();
+	for (const ref of blocks) {
+		const sheet = ref.sheetId ?? null;
+		if (sheet === (sheetId ?? null)) mine.push(ref.blockId);
+		else others.set(sheet, [...(others.get(sheet) ?? []), ref.blockId]);
+	}
+	return { own: [...new Set(mine)], others: [...others].map(([sheet, blockIds]) => ({ sheetId: sheet, blockIds: [...new Set(blockIds)] })) };
+}
+
+/** Adds the blocks picked on another tab (`buildContext` of that tab's document with `otherTab`) to a request's context. A block listed already is not listed twice. */
+export function addContext(into: BuiltContext, more: BuiltContext, sheetId: string | null): void {
+	const tagged = (line: string) => line.match(/ \[block ([^\]]+)\]$/)?.[1];
+	const listed = new Set(into.lines.flatMap((line) => tagged(line) ?? []));
+	let skip = false;
+	for (const line of more.lines) {
+		// A line under a block (a screen, a tree node) follows the block it belongs to.
+		if (!line.startsWith("  ")) skip = listed.has(tagged(line) ?? "");
+		if (!skip) into.lines.push(line);
+	}
+	for (const ref of more.refs) if (!into.refs.some((r) => r.id === ref.id)) into.refs.push({ ...ref, sheetId });
+	for (const note of more.notes) if (!into.notes.some((n) => n.path === note.path)) into.notes.push(note);
+	if (more.monitors?.length) into.monitors = [...(into.monitors ?? []), ...more.monitors.filter((m) => !into.monitors?.some((n) => n.id === m.id))];
 }
 
 /**
@@ -94,12 +137,12 @@ export interface ContextOptions {
  * what is inside groups among them. An archived block, and what is inside an archived group, never is: not even when its
  * document still says it is pinned or selected.
  */
-export function wantedIds(all: Block[], selected: string[], linked: boolean, excludedPins: readonly string[] = []): Set<string> {
+export function wantedIds(all: Block[], selected: string[], linked: boolean, excludedPins: readonly string[] = [], pins = true): Set<string> {
 	const archived = archivedIds(all);
 	const whole = selected.length === 0;
 	const wanted = new Set(!whole ? selected : linked ? all.filter((b) => !b.parent).map((b) => b.id) : []);
 	// Pinned blocks are part of every request in the workspace, whatever is selected.
-	for (const b of all) if (b.pinned) wanted.add(b.id);
+	if (pins) for (const b of all) if (b.pinned) wanted.add(b.id);
 	// A project leaves out the pinned blocks its page says to (`excludedPins`): they stay in its document, unpinned nowhere.
 	// One that was picked for this message by hand is still told.
 	const left = new Set(all.filter((b) => b.pinned && excludedPins.includes(b.id) && !selected.includes(b.id)).map((b) => b.id));
@@ -170,8 +213,9 @@ export function buildContext(doc: Y.Doc, picked: string[], repoPath: (slug: stri
 	const all = readBlocks(doc);
 	const byId = new Map(all.map((b) => [b.id, b]));
 	const whole = selected.length === 0;
-	const left = excludedPinsOf(doc, linked);
-	const wanted = wantedIds(all, selected, linked, left);
+	const left = [...excludedPinsOf(doc, linked), ...(options.excludedPins ?? [])];
+	const other = options.otherTab ?? null;
+	const wanted = other !== null && whole ? new Set<string>() : wantedIds(all, selected, linked, left, other === null);
 	// A spec brings the blocks it is about: the ones its connectors lead to, and what is inside a group among them.
 	const edges = readEdges(doc);
 	const archived = archivedIds(all);
@@ -198,11 +242,12 @@ export function buildContext(doc: Y.Doc, picked: string[], repoPath: (slug: stri
 		}
 		// A note's title is its first line; the one stored on the block is only what it was at creation.
 		const noteText = hasNoteText(block) ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(id))) : null;
-		items.push({ id, block, noteText, prefix: options.prefix ?? "", from: null, pinned: !!block.pinned, parentTitle, top: !block.parent });
+		items.push({ id, block, noteText, prefix: options.prefix ?? "", from: other, pinned: !!block.pinned, parentTitle, top: !block.parent, ...(other !== null ? { elsewhere: true } : {}) });
 	}
 	// Pins of the other tabs, after this tab's own: a block shown here as a mirror is listed once, as the mirror.
 	for (const tab of options.elsewhere ?? []) {
 		for (const pin of tab.pins) {
+			if (left.includes(pin.block.id)) continue;
 			items.push({ id: pin.block.id, block: pin.block, noteText: pin.noteText, prefix: tab.prefix, from: tab.sheet, pinned: true, parentTitle: null, top: false, elsewhere: true });
 			const groupTitle = titleOf(pin.block);
 			for (const member of pin.members) items.push({ id: member.block.id, block: member.block, noteText: member.noteText, prefix: tab.prefix, from: tab.sheet, pinned: false, parentTitle: groupTitle, top: false, elsewhere: true });

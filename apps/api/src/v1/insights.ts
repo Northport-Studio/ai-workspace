@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { ApproveStatBody, AskInsightBody, AskStatBody, CreateInsightBoardBody, CreateInsightSourceBody, CreateStatBody, FixStatBody, InsightBoard, InsightBoardList, InsightCard, InsightSource, InsightSourceList, Ok, PatchInsightBoardBody, PatchInsightCardBody, PatchInsightSourceBody, RunStatsBody, StatAsked, StatList } from "@yard/shared/contract";
+import { ApproveStatBody, AskInsightBody, AskStatBody, CreateInsightBoardBody, CreateInsightSourceBody, CreateStatBody, FixStatBody, InsightBoard, InsightBoardList, InsightCard, InsightSource, InsightSourceList, Ok, PatchCardColumnsBody, PatchInsightBoardBody, PatchInsightCardBody, PatchInsightSourceBody, RunStatsBody, StatAsked, StatList } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { insightBoard, insightCard, insightSource } from "../db/schema/index.ts";
@@ -17,7 +17,7 @@ const IdParam = z.object({ id: z.string() });
 
 const listSources = createRoute({ method: "get", path: "/workspaces/{ws}/insights/sources", tags, summary: "The workspace's insight sources (Postgres databases); connection strings are never returned", request: { params: WsParam }, responses: { 200: jsonRes(InsightSourceList), ...errorResponses } });
 const createSource = createRoute({ method: "post", path: "/workspaces/{ws}/insights/sources", tags, summary: "Connect a Postgres database; its URL is sealed", request: { params: WsParam, body: jsonBody(CreateInsightSourceBody) }, responses: { 200: jsonRes(InsightSource), ...errorResponses } });
-const patchSource = createRoute({ method: "patch", path: "/insights/sources/{id}", tags, summary: "Change a source, or which tables and columns the agent may see", request: { params: IdParam, body: jsonBody(PatchInsightSourceBody) }, responses: { 200: jsonRes(InsightSource), ...errorResponses } });
+const patchSource = createRoute({ method: "patch", path: "/insights/sources/{id}", tags, summary: "Change a source, or its field access: which tables the agent may see, and per column whether the AI can read its values (`ai`) or only people do (`people`)", request: { params: IdParam, body: jsonBody(PatchInsightSourceBody) }, responses: { 200: jsonRes(InsightSource), ...errorResponses } });
 const deleteSource = createRoute({ method: "delete", path: "/insights/sources/{id}", tags, summary: "Remove a source with its boards", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const introspect = createRoute({ method: "post", path: "/insights/sources/{id}/introspect", tags, summary: "Read the source's tables and columns, from the workspace's box", request: { params: IdParam }, responses: { 200: jsonRes(InsightSource), ...errorResponses } });
 const listBoards = createRoute({ method: "get", path: "/workspaces/{ws}/insights/boards", tags, summary: "The workspace's insight boards", request: { params: WsParam }, responses: { 200: jsonRes(InsightBoardList), ...errorResponses } });
@@ -27,7 +27,7 @@ const patchBoard = createRoute({ method: "patch", path: "/insights/boards/{id}",
 const deleteBoard = createRoute({ method: "delete", path: "/insights/boards/{id}", tags, summary: "Delete a board and its cards", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const ask = createRoute({ method: "post", path: "/insights/boards/{id}/ask", tags, summary: "Ask a question on a board from before stats: your own agent writes one SELECT, kept as a proposed card. It does not run until a person approves it", request: { params: IdParam, body: jsonBody(AskInsightBody) }, responses: { 200: jsonRes(InsightCard), ...errorResponses } });
 const refresh = createRoute({ method: "post", path: "/insights/boards/{id}/refresh", tags, summary: "Run every approved card of a board again now", request: { params: IdParam }, responses: { 200: jsonRes(InsightBoard), ...errorResponses } });
-const listStats = createRoute({ method: "get", path: "/workspaces/{ws}/stats", tags, summary: "The stats on the tabs you may open, each with its query, what waits for approval and its last result. `sheet`: one tab only (`first` for the first tab)", request: { params: WsParam, query: z.object({ sheet: z.string().max(40).optional() }) }, responses: { 200: jsonRes(StatList), ...errorResponses } });
+const listStats = createRoute({ method: "get", path: "/workspaces/{ws}/stats", tags, summary: "The stats on the tabs you may open, each with its query, what waits for approval, its last result and who gets each column's values. `sheet`: one tab only (`first` for the first tab). `place=insights`: the stats of the Insights page, which are the ones on the tabs of the board named Stats, or of every board when no board has that name (`scope` says which)", request: { params: WsParam, query: z.object({ sheet: z.string().max(40).optional(), place: z.enum(["insights"]).optional() }) }, responses: { 200: jsonRes(StatList), ...errorResponses } });
 const createStat = createRoute({ method: "post", path: "/workspaces/{ws}/stats", tags, summary: "Add a stat: the question goes to the stat block's own chat, whose agent writes one read-only query. It is kept as a proposal and does not run until a person approves it", request: { params: WsParam, body: jsonBody(CreateStatBody) }, responses: { 200: jsonRes(StatAsked), ...errorResponses } });
 const runStats = createRoute({ method: "post", path: "/workspaces/{ws}/stats/run", tags, summary: "Run all stats of a tab again: every approved one, now", request: { params: WsParam, body: jsonBody(RunStatsBody) }, responses: { 200: jsonRes(StatList), ...errorResponses } });
 const getCard = createRoute({ method: "get", path: "/insights/cards/{id}", tags, summary: "A stat: its query, what waits for approval, and its last result", request: { params: IdParam }, responses: { 200: jsonRes(InsightCard), ...errorResponses } });
@@ -36,6 +36,7 @@ const askCard = createRoute({ method: "post", path: "/insights/cards/{id}/ask", 
 const runCard = createRoute({ method: "post", path: "/insights/cards/{id}/run", tags, summary: "Run a stat again now. Refused (409 `stat_not_approved`) while its query is not approved. A run that fails keeps its error on the stat", request: { params: IdParam }, responses: { 200: jsonRes(InsightCard), ...errorResponses } });
 const fixCard = createRoute({ method: "post", path: "/insights/cards/{id}/fix", tags, summary: "Ask the agent to fix it: the error of the stat's last run goes into the block's chat as a turn", request: { params: IdParam, body: jsonBody(FixStatBody) }, responses: { 200: jsonRes(StatAsked.omit({ blockId: true })), ...errorResponses } });
 const patchCard = createRoute({ method: "patch", path: "/insights/cards/{id}", tags, summary: "Change a stat: its title, how it is drawn (only redraws), how often it runs by itself, or its query (saving a query approves it, and it runs)", request: { params: IdParam, body: jsonBody(PatchInsightCardBody) }, responses: { 200: jsonRes(InsightCard), ...errorResponses } });
+const patchCardColumns = createRoute({ method: "patch", path: "/insights/cards/{id}/columns", tags, summary: "What the AI may read, for this stat: its own choice per result column (`ai` or `people`; null takes the choice away, so the column follows its table again). Applies at once", request: { params: IdParam, body: jsonBody(PatchCardColumnsBody) }, responses: { 200: jsonRes(InsightCard), ...errorResponses } });
 const deleteCard = createRoute({ method: "delete", path: "/insights/cards/{id}", tags, summary: "Remove a card", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
 /** Questions per person: each one is a model turn on their own account and a query on the customer's database. */
@@ -146,6 +147,10 @@ export function registerInsightRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
 		const sheet = c.req.valid("query").sheet;
 		const open = new Set((await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role })).map((s) => s.sheet.id));
+		if (c.req.valid("query").place === "insights") {
+			const found = await insights().placeStats(scope.workspace.id);
+			return c.json({ stats: found.stats.filter((card) => card.sheetId === null || open.has(card.sheetId)), scope: found.scope }, 200);
+		}
 		const stats = (await insights().stats(scope.workspace.id, sheet === undefined ? undefined : sheet === "first" ? null : sheet)).filter((card) => card.sheetId === null || open.has(card.sheetId));
 		return c.json({ stats }, 200);
 	});
@@ -153,7 +158,14 @@ export function registerInsightRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(createStat, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		const body = c.req.valid("json");
-		const sheetId = await tabOf(c, scope.workspace.id, scope.auth.user.id, body.sheetId ?? null);
+		let wanted = body.sheetId ?? null;
+		if (body.place === "insights") {
+			// Asked on the Insights page: on the first tab of the board "Stats" this person may open, when there is one.
+			const tabs = await insights().statsTabs(scope.workspace.id);
+			const open = tabs ? new Set((await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role })).map((s) => s.sheet.id)) : null;
+			wanted = tabs?.first ? null : (tabs?.sheetIds.find((id) => open!.has(id)) ?? null);
+		}
+		const sheetId = await tabOf(c, scope.workspace.id, scope.auth.user.id, wanted);
 		await mayAsk(scope, body);
 		return c.json(await insights().addStat(scope.workspace, { ...body, sheetId }, scope.auth.user), 200);
 	});
@@ -204,6 +216,11 @@ export function registerInsightRoutes(v1: App, deps: AppDeps): void {
 		insights().changed(board.workspaceId, "insight-card", card.id);
 		insights().changed(board.workspaceId, "insight-board", board.id);
 		return c.json((await insights().cardDtos([updated!]))[0]!, 200);
+	});
+
+	v1.openapi(patchCardColumns, async (c) => {
+		const { card, board } = await requireCard(c, c.req.valid("param").id, "edit");
+		return c.json(await insights().setColumnAccess(card, board, c.req.valid("json").columns), 200);
 	});
 
 	v1.openapi(deleteCard, async (c) => {

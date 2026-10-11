@@ -14,14 +14,15 @@ const LABEL: Record<ProjectViewId, string> = { page: "Project", files: "Files", 
 const ICON: Record<ProjectViewId, NonNullable<ViewTab["icon"]>> = { page: "file-text", files: "folder", git: "branch", apps: "server" };
 
 /**
- * The places of the workspace the keys 1 to 4 go to, in key order: Pinned, the board, Files, Monitors. `boardHref` is
- * the board tab that was open last (the workspace's own address for the first one).
+ * The places of the workspace the keys 1 to 4 go to, in key order: Home, the board, Projects, Monitors (a phone's
+ * bottom bar has the same four). `boardHref` is the board tab that was open last (the workspace's own address for the
+ * first one).
  */
 export function placeTabs(base: string, boardHref: string = base): ViewTab[] {
 	return [
-		{ id: "pinned", label: "Pinned", icon: "pin", href: `${base}/pinned`, key: key(0) },
+		{ id: "home", label: "Home", icon: "home", href: `${base}/home`, key: key(0) },
 		{ id: "board", label: "Board", icon: "board", href: boardHref, key: key(1) },
-		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, key: key(2) },
+		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, key: key(2) },
 		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, key: key(3) },
 	];
 }

@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, in a workspace, on the board, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-10-10
+updated: 2026-10-11
 covers:
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
@@ -33,7 +33,7 @@ and on the Files view. Inside a terminal or the code editor,
 | `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a board's or a tab's name, a block's title, a settings page or an action (Go to Pinned, Go to files, New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
 | `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. |
 | `⇧⌘J` (Mac) or `Ctrl+Shift+J` | Minimise the chat to its button in the bottom bar, or open it again (a column beside the page on a window 1150px and wider, a panel over it below that). |
-| `⌘B` (Mac) or `Ctrl+B` | Collapse the left sidebar (the places, the boards and the projects) to a rail, or expand it. The choice holds on every page and is kept across reloads (below 900px wide: open or close it as a drawer; on a phone: the list of boards). |
+| `⌘B` (Mac) or `Ctrl+B` | Collapse the left sidebar (the places and the boards) to a rail, or expand it. The choice holds on every page and is kept across reloads (below 900px wide: open or close it as a drawer; on a phone: the list of boards). |
 
 The account menu (your avatar, top right) leads to **Account settings**,
 **Appearance**, **Organisation settings** (for admins) and **Sign out**.
@@ -47,7 +47,7 @@ header links to.
 
 | Keys | What they do |
 | --- | --- |
-| `1` `2` `3` `4` | Workspace: Pinned, the board (the tab that was open last), Files, Monitors. |
+| `1` `2` `3` `4` | Workspace: Home, the board (the tab that was open last), Projects, Monitors. |
 | `1` `2` `3` `4` | Project: its page, then Files, Git and Apps. |
 
 ## On the board
@@ -60,6 +60,7 @@ chat.
 | --- | --- |
 | `V` | Select mode: click blocks to select them, drag to box-select. |
 | `H` | Hand mode: drag anywhere to move around. |
+| `R` | New request: open the request field with nothing selected. |
 | hold `Space` | Pan while held, in either mode. |
 | `⌘/Ctrl+A` | Select every block. |
 | `Esc` | Clear the selection, or close an expanded block. |

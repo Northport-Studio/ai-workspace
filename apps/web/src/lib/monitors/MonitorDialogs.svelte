@@ -1,20 +1,39 @@
 <script lang="ts">
-	/* The "New …" dialogs of the Monitors view, one open at a time (`view.dialog`). */
-	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, Segmented, Select, TextArea, TextField, Toggle } from "@yard/shared/ui";
+	/*
+	 * The dialogs of the Monitors view, one open at a time (`view.dialog`). "Written by hand" is one dialog for a
+	 * health check, a flow and a cron monitor; the import dialog reads an OpenAPI document, a Postman collection or a
+	 * curl command, pasted or from a file read in this browser.
+	 */
+	import { Button, DialogBody, DialogFooter, DialogHeader, Icon, Modal, Segmented, Select, TextArea, TextField, Toggle } from "@yard/shared/ui";
 	import { IMPACT, INCIDENT_STATUS } from "@yard/shared/status";
-	import type { MonitorsViewState } from "./view.svelte.ts";
+	import { count } from "./format.ts";
+	import { HEALTH_METHODS, type HandKind, type MonitorsViewState } from "./view.svelte.ts";
 
 	interface Props {
 		view: MonitorsViewState;
-		/** A flow, a cron monitor, a status page or an incident was made: the page opens it. */
-		oncreated: (kind: "flow" | "cron" | "page" | "incident", id: string) => void;
+		/** A flow, a cron monitor, a status page or an incident was made: the page opens it. A health check (`health`) needs no editor: it runs already. */
+		oncreated: (kind: "health" | "flow" | "cron" | "page" | "incident", id: string) => void;
 	}
 
 	let { view, oncreated }: Props = $props();
 	const kind = $derived(view.dialog?.kind ?? null);
-	const done = (k: "flow" | "cron" | "page" | "incident") => (id: string | null) => id && oncreated(k, id);
+	const done = (k: "health" | "flow" | "cron" | "page" | "incident") => (id: string | null) => id && oncreated(k, id);
 	const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
 	const slugError = $derived(view.slug.trim() && !SLUG.test(view.slug.trim()) ? "Lowercase letters, digits and dashes, not starting or ending with a dash." : null);
+	const cronReady = $derived(!!view.name.trim() && !!view.schedule.trim());
+	const healthReady = $derived(!!view.name.trim() && !!view.address.trim() && view.everyMinutesValue !== null);
+	const HAND: Record<HandKind, { create: string; note: string }> = {
+		health: { create: "Add health check", note: "One request to any address. It passes when the answer is 200, and runs on your runner from the moment you add it." },
+		flow: { create: "Create flow", note: "Several requests in a row, each checked, with values passed from one to the next. Its steps are added in the editor." },
+		cron: { create: "Create cron monitor", note: "Your job calls its ping URL when it runs. You hear about it when a ping is late or reports a failure." },
+	};
+	function createByHand() {
+		if (view.handKind === "health") void view.createHealthCheck().then(done("health"));
+		else if (view.handKind === "flow") void view.createFlow().then(done("flow"));
+		else void view.createCron().then(done("cron"));
+	}
+	let fileInput = $state<HTMLInputElement>();
+	const sizeText = (bytes: number) => (bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 	const PLACEHOLDER = {
 		curl: "curl -X POST https://api.example.com/orders -H 'Content-Type: application/json' -d '{\"sku\": \"A1\"}'",
 		postman: "Paste a Postman collection (v2.1 JSON)",
@@ -22,7 +41,48 @@
 	};
 </script>
 
-{#if kind === "flow"}
+{#if kind === "hand"}
+	<Modal width={560} label="Write a check by hand" sheet onclose={() => view.close()} data-monitor-dialog="hand" data-hand-kind={view.handKind}>
+		<DialogHeader title="Write a check by hand" description="A check runs on your runner, against any address it can reach." />
+		<DialogBody>
+			<div class="flex flex-col gap-2">
+				<Segmented
+					items={[
+						{ value: "health", label: "Health check" },
+						{ value: "flow", label: "API flow" },
+						{ value: "cron", label: "Cron" },
+					]}
+					value={view.handKind}
+					onchange={(v) => ((view.handKind = v as HandKind), (view.error = null))}
+					label="Kind of check"
+				/>
+				<p class="m-0 text-small text-fg-muted" data-hand-note>{HAND[view.handKind].note}</p>
+			</div>
+			{#if view.handKind === "health"}
+				<TextField label="Name" value={view.name} placeholder="API is up" autofocus oninput={(v) => (view.name = v)} />
+				<div class="grid grid-cols-[7.5rem_minmax(0,1fr)] items-start gap-3 max-sm:grid-cols-1">
+					<Select label="Method" value={view.method} options={HEALTH_METHODS.map((value) => ({ value, label: value }))} full onchange={(v) => (view.method = v as typeof view.method)} />
+					<TextField label="Address" value={view.address} mono placeholder={"https://example.com/health"} hint={"Any address, or one built from the environment: {{env.HOST}}/health."} oninput={(v) => (view.address = v)} onenter={() => healthReady && createByHand()} />
+				</div>
+				<TextField label="Every N minutes" value={view.everyMinutes} class="max-w-[12rem]" error={view.everyMinutes.trim() && view.everyMinutesValue === null ? "A whole number of minutes, 1 to 1440." : null} oninput={(v) => (view.everyMinutes = v)} onenter={() => healthReady && createByHand()} />
+			{:else if view.handKind === "flow"}
+				<TextField label="Name" value={view.name} placeholder="Sign in and create a workspace" autofocus oninput={(v) => (view.name = v)} onenter={() => view.name.trim() && createByHand()} />
+			{:else}
+				<TextField label="Name" value={view.name} placeholder="Nightly database backup" autofocus oninput={(v) => (view.name = v)} />
+				<TextField label="Schedule" value={view.schedule} mono hint="How often the job runs: 5m, 1h, 1d, or a cron expression such as 0 3 * * *." oninput={(v) => (view.schedule = v)} />
+				<div class="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+					<TextField label="Time zone" value={view.timezone} oninput={(v) => (view.timezone = v)} />
+					<TextField label="Grace period in minutes" value={String(view.graceMinutes)} oninput={(v) => (view.graceMinutes = Number(v) || 0)} />
+				</div>
+			{/if}
+			{#if view.error}<span class="text-small text-danger-text" role="alert">{view.error}</span>{/if}
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="secondary" onclick={() => view.close()}>Cancel</Button>
+			<Button variant="primary" loading={view.busy} disabled={view.handKind === "health" ? !healthReady : view.handKind === "flow" ? !view.name.trim() : !cronReady} onclick={createByHand}>{HAND[view.handKind].create}</Button>
+		</DialogFooter>
+	</Modal>
+{:else if kind === "flow"}
 	<Modal width={460} label="New flow" sheet onclose={() => view.close()} data-monitor-dialog="flow">
 		<DialogHeader title="New flow" description="Name it now; its steps are added in the editor." />
 		<DialogBody>
@@ -34,8 +94,8 @@
 		</DialogFooter>
 	</Modal>
 {:else if kind === "import"}
-	<Modal width={600} label="Import a flow" sheet onclose={() => view.close()} data-monitor-dialog="import">
-		<DialogHeader title="Import a flow" description="Steps are read from a curl command, a Postman collection or an OpenAPI document. Nothing is saved until you create the flow." />
+	<Modal width={600} label="Write a check from a file" sheet onclose={() => view.close()} data-monitor-dialog="import" data-import-format={view.importFormat}>
+		<DialogHeader title="Write a check from a file" description="Steps are read from an OpenAPI document, a Postman collection or a curl command: choose a file or paste it. Nothing is saved until you create the flow." />
 		<DialogBody>
 			<Segmented
 				items={[
@@ -47,11 +107,38 @@
 				onchange={(v) => ((view.importFormat = v as typeof view.importFormat), (view.imported = null))}
 				label="Format"
 			/>
-			<TextArea label="Source" value={view.importSource} rows={8} placeholder={PLACEHOLDER[view.importFormat]} oninput={(v) => ((view.importSource = v), (view.imported = null))} />
+			<!-- The file is read here, in the browser: its text goes to the same route a pasted source does. -->
+			<input
+				bind:this={fileInput}
+				type="file"
+				class="hidden"
+				accept=".json,.yaml,.yml,.txt,.sh,application/json,text/yaml,text/plain"
+				aria-label="File to read steps from"
+				data-import-file-input
+				onchange={(e) => {
+					const file = e.currentTarget.files?.[0];
+					e.currentTarget.value = "";
+					if (file) void view.readImportFile(file);
+				}}
+			/>
+			{#if view.importFile}
+				<div class="flex min-w-0 items-center gap-3 rounded-control border border-line bg-bg-subtle px-3 py-2" data-import-file={view.importFile.name}>
+					<Icon name="file-text" size={16} class="flex-none text-fg-muted" />
+					<span class="min-w-0 flex-1 truncate font-mono text-small text-fg" title={view.importFile.name}>{view.importFile.name}</span>
+					<span class="flex-none text-small text-fg-muted">{sizeText(view.importFile.size)}</span>
+					<Button variant="ghost" size="sm" onclick={() => view.clearImportFile()}>Remove</Button>
+				</div>
+			{:else}
+				<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+					<Button variant="secondary" size="sm" onclick={() => fileInput?.click()}><Icon name="upload" size={16} class="text-fg-muted" />Choose a file</Button>
+					<span class="text-small text-fg-muted">JSON or YAML, up to 2 MB. It is read in this browser.</span>
+				</div>
+				<TextArea label="Or paste it" value={view.importSource} rows={7} placeholder={PLACEHOLDER[view.importFormat]} oninput={(v) => ((view.importSource = v), (view.imported = null))} />
+			{/if}
 			{#if view.imported}
 				<div class="flex flex-col gap-2" data-import-result>
 					<TextField label="Name" value={view.name} oninput={(v) => (view.name = v)} />
-					<span class="text-small text-fg">{view.imported.steps.length} {view.imported.steps.length === 1 ? "step" : "steps"}: {view.imported.steps.slice(0, 4).map((s) => `${s.method} ${s.url}`).join(", ")}{view.imported.steps.length > 4 ? ", …" : ""}</span>
+					<span class="text-small text-fg">{count(view.imported.steps.length, "step")}: {view.imported.steps.slice(0, 4).map((s) => `${s.method} ${s.url}`).join(", ")}{view.imported.steps.length > 4 ? ", …" : ""}</span>
 					{#each view.imported.warnings as warning, i (i)}<span class="text-small text-warn-text">{warning}</span>{/each}
 				</div>
 			{/if}

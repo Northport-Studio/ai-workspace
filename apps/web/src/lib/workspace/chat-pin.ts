@@ -1,0 +1,28 @@
+import type { Snippet } from "svelte";
+import type { StatusTone } from "@yard/shared/ui";
+
+/**
+ * What a page that has its chat as part of it (`PageWithChat`: a spec, a project, an investigation's tab, Insights)
+ * says about that chat. While one is set, the chat is a fixed column at the right of the page from 1150px (it cannot
+ * be floated or minimised there) and a sheet below that.
+ */
+export interface ChatPin {
+	/** The head's words instead of "Workspace agent": the investigation's question, "Ask about Insights". */
+	title?: string;
+	/** A word beside the title: "Investigation", "This board". */
+	mark?: string;
+	placeholder?: string;
+	/** The composer's button: "Ask". */
+	sendLabel?: string;
+	/** The page has one chat and no others: the strip of chat tabs is not shown. */
+	single?: boolean;
+	/** The state of what the chat is about, at the right of its head: a project's "Working". */
+	status?: { label: string; tone: StatusTone };
+	/** Chips of the page's own, before the chat's context chips: "Stats: This board". */
+	chips?: { id: string; label: string }[];
+	onremovechip?: (id: string) => void;
+	/** "Edit context" under the chips: the picker. */
+	oneditcontext?: () => void;
+	/** A second tab beside "Chat": "Context N", with what it lists. */
+	context?: { count: number; body: Snippet };
+}

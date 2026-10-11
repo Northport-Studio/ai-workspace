@@ -73,14 +73,17 @@ export const appEnv = pgTable(
 /** `kind`: under the runner's own domain, or a free name on the public edge (rows from before have none: `domain`). */
 export type HostedUrl = { port: string; host: string; url: string; visibility: "team" | "public"; kind?: "domain" | "edge" };
 
-/** One app of one project, on a runner with hosting on. */
+/**
+ * One app on a runner with hosting on: a project's (its preview, from its worktree), or the workspace's own
+ * (`containerId` null and `workspaceId` set: run from the workspace's copy of the repository on its base branch).
+ */
 export const hostedInstance = pgTable(
 	"hosted_instance",
 	{
 		id: id("hin"),
-		containerId: text("container_id")
-			.notNull()
-			.references(() => container.id, { onDelete: "cascade" }),
+		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+		/** Set on a workspace's own instance only; a project's is reached through its container. */
+		workspaceId: text("workspace_id").references(() => workspace.id, { onDelete: "cascade" }),
 		repoId: text("repo_id")
 			.notNull()
 			.references(() => repo.id, { onDelete: "cascade" }),
@@ -98,10 +101,14 @@ export const hostedInstance = pgTable(
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
-	(t) => [uniqueIndex("hosted_instance_app_uniq").on(t.containerId, t.repoId, t.appName), index("hosted_instance_runner_idx").on(t.runnerId)],
+	(t) => [
+		uniqueIndex("hosted_instance_app_uniq").on(t.containerId, t.repoId, t.appName),
+		uniqueIndex("hosted_instance_workspace_app_uniq").on(t.workspaceId, t.repoId, t.appName).where(sql`${t.containerId} is null`),
+		index("hosted_instance_runner_idx").on(t.runnerId),
+	],
 );
 
-/** A database app's credentials, generated once per project; the value is sealed in `secret` (`app-db:<id>`). */
+/** A database app's credentials, generated once per project (or once for the workspace's own instance); the value is sealed in `secret` (`app-db:<id>`). */
 export const hostedDbCredential = pgTable(
 	"hosted_db_credential",
 	{
@@ -109,14 +116,17 @@ export const hostedDbCredential = pgTable(
 		orgId: text("org_id")
 			.notNull()
 			.references(() => org.id, { onDelete: "cascade" }),
-		containerId: text("container_id")
-			.notNull()
-			.references(() => container.id, { onDelete: "cascade" }),
+		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+		/** Set for a workspace's own instance only. */
+		workspaceId: text("workspace_id").references(() => workspace.id, { onDelete: "cascade" }),
 		repoId: text("repo_id")
 			.notNull()
 			.references(() => repo.id, { onDelete: "cascade" }),
 		appName: text("app_name").notNull(),
 		createdAt: createdAt(),
 	},
-	(t) => [uniqueIndex("hosted_db_credential_uniq").on(t.containerId, t.repoId, t.appName)],
+	(t) => [
+		uniqueIndex("hosted_db_credential_uniq").on(t.containerId, t.repoId, t.appName),
+		uniqueIndex("hosted_db_credential_workspace_uniq").on(t.workspaceId, t.repoId, t.appName).where(sql`${t.containerId} is null`),
+	],
 );

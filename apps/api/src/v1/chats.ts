@@ -7,6 +7,7 @@ import type { App, AppEnv } from "../app.ts";
 import { runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { isSheetChat } from "../lib/chat/engine.ts";
 import { draftMonitorsMessage } from "../lib/chat/prompt.ts";
 import { monitorRefs } from "../lib/monitors/context.ts";
 import { sheetPlace, tabLabel } from "../lib/sheets.ts";
@@ -142,6 +143,8 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 	/** A chat is closed or cleared by the person it belongs to, while its project (if it is in one) is still there. */
 	async function own(c: Context<AppEnv>, chatId: string) {
 		const { row, scope } = await open(c, chatId, "edit");
+		// An investigation's chat lives and ends with its tab.
+		if (isSheetChat(row)) throw new RequestError(409, "investigation_chat", "This chat belongs to an investigation. Delete its tab to close it.");
 		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Only they can close or clear it.");
 		return { row, scope };
 	}
@@ -232,7 +235,8 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		// "Draft monitors": the chat shows one sentence naming what was asked and where it goes; the turn's prompt carries the instructions.
 		const draftMonitors = plain ? (body.draftMonitors ?? null) : null;
 		const text = draftMonitors ? draftMonitorsMessage({ ...draftMonitors, where: await tabLabel(db, scope.auth.user.id, scope.workspace.id, body.sheetId ?? null) }) : body.text;
-		return c.json(await chats.send(row, scope.auth.user, { ...body, text, draftMonitors, monitorIds }, mode), 200);
+		// Blocks named with their tab are read from their own tabs when the turn starts (a tab the sender may not open gives nothing).
+		return c.json(await chats.send(row, scope.auth.user, { ...body, text, draftMonitors, monitorIds, contextBlocks: body.blocks ?? [], excludedPins: body.excludedPins ?? [] }, mode), 200);
 	});
 
 	v1.openapi(fork, async (c) => {
@@ -244,7 +248,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
 		const made = await chats.fork(row, scope.auth.user);
 		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);
-		const item = await chats.send(made, scope.auth.user, body, mode);
+		const item = await chats.send(made, scope.auth.user, { ...body, contextBlocks: body.blocks ?? [], excludedPins: body.excludedPins ?? [] }, mode);
 		return c.json({ chat: await chats.state(made), item }, 200);
 	});
 

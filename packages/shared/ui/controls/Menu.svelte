@@ -31,7 +31,20 @@
 		onclose();
 	}
 
+	/** A select inside the menu ("What the AI may read"): its keys are its own, and Tab moves between the controls. */
+	const inControl = (target: EventTarget | null) => target instanceof Element && !!target.closest('[role="combobox"], input, textarea');
+	const hasControls = () => !!panel?.querySelector('[role="combobox"], input, textarea');
+
+	/** A press in the list of a select that lives in this menu is not a press outside it: the list is drawn at the end of the page. */
+	function outside(event?: PointerEvent) {
+		const list = event?.target instanceof Element ? event.target.closest('[role="listbox"]') : null;
+		if (list?.id && panel?.querySelector(`[aria-controls="${CSS.escape(list.id)}"]`)) return;
+		onclose();
+	}
+
 	function keydown(event: KeyboardEvent) {
+		if (inControl(event.target)) return;
+		if (event.key === "Tab" && hasControls()) return;
 		const list = items();
 		const at = list.indexOf(document.activeElement as HTMLElement);
 		let next = -1;
@@ -54,7 +67,7 @@
 <div
 	bind:this={panel}
 	use:portal
-	use:floating={{ anchor, placement, onoutside: onclose, onescape: dismiss }}
+	use:floating={{ anchor, placement, onoutside: outside, onescape: dismiss }}
 	role="menu"
 	aria-label={label}
 	tabindex="-1"

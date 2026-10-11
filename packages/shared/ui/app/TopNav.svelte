@@ -73,7 +73,7 @@
 			{/if}
 			{#if onshare}
 				<button type="button" class="flex h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover sm:hidden" data-top-nav-share onclick={() => (onmenu(false), onshare())}>
-					<Icon name="users" size={16} class="text-fg-muted" />Share
+					<Icon name="users" size={16} class="text-fg-muted" />Invite
 				</button>
 			{/if}
 			{#if onfeedback}

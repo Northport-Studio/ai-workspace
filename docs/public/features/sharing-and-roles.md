@@ -5,7 +5,7 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-10-10
+updated: 2026-10-11
 covers:
   - packages/shared/src/roles.ts
   - apps/web/src/lib/canvas/SheetAccessDialog.svelte
@@ -26,7 +26,7 @@ your role on each **workspace**.
 
 | Role | What it adds |
 | --- | --- |
-| **Viewer** | Opens every workspace they can see, its board, files, monitors and status pages, and gets alerts, read only, whatever a workspace's own settings say. Free on every plan. |
+| **Viewer** | Opens every workspace they can see, its board, files, monitors and status pages, and gets alerts, read only, whatever a workspace's own settings say. Free on every team plan; Solo has none. |
 | **Member** | Opens the workspaces shared with them and creates new ones. |
 | **Admin** | Manages members and invites, runners, repositories, storage, usage and organization API keys. Owns every workspace. |
 | **Owner** | Everything an admin can, plus making people owners, changing an owner's role, removing admins, and deleting the organization. |
@@ -56,8 +56,9 @@ people**:
 
 A new link is shown once, so copy it before you close it. Pending invites
 can be revoked. When the plan has no seat left for another editor, Yard
-offers the plan that fits ("Upgrade to Team 5 (€9.99/month) to invite more
-people"); viewers can always be invited.
+offers the plan that fits ("Upgrade to Team 2 (€9.99/month) to invite more
+people"). On a team plan viewers can always be invited; Solo is for one
+person, so there a viewer invite asks for Team 2 as well.
 
 Someone new who opens an invite creates their account from it, confirms
 their address with the emailed code and lands in the organization, without

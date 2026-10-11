@@ -10,6 +10,8 @@ export * from "./condition";
 export * from "./schema-assertion";
 export * from "./schedule";
 export * from "./sql";
+export * from "./personal";
+export * from "./sql-columns";
 export * from "./ssrf";
 export * from "./step-engine";
 export * from "./run-flow";

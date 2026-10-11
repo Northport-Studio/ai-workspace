@@ -43,7 +43,10 @@ afterAll(async () => {
 
 const both = () => [alex, hannah];
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
-const selectionBar = (page: Page) => page.locator("[data-canvas]").innerText();
+/** What the request field's count says of the selection ("2 selected"); empty when nothing is selected. */
+const selectionBar = (page: Page) => page.locator("[data-board-request] [data-selection-count]").innerText().then((text) => text.trim()).catch(() => "");
+/** The blocks the request field has as chips, by their titles. */
+const requestChips = (page: Page) => page.locator("[data-board-request] [data-request-field='bar'] [data-request-chip]").allInnerTexts();
 const editable = (page: Page, id: string) => byId(page, id).locator(".ProseMirror").getAttribute("contenteditable");
 /** The expanded block's pane beside the canvas: where a note is written. */
 const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");
@@ -145,9 +148,9 @@ describe("the workspace canvas, shared by two people", () => {
 				expect(await byId(page, ids.repo).locator("[data-repo-projects]").count()).toBe(1);
 				const code = await byId(page, ids.code).innerText();
 				for (const part of ["File", "Read-only", "apps/web/src/users/BulkActionBar.tsx", ":1–14", "From northport/atlas"]) expect(code).toContain(part);
-				// The seeded project is in the projects panel (a rail on the board) and nothing on the canvas: no frame, no tiles, no "drop to link".
-				const slug = e2e.seeded.container!.slug;
-				await page.locator(`[data-sidebar='left'] :is([data-container-row='${slug}'], [data-rail-project='${slug}'])`).waitFor({ timeout: 10_000 });
+				// The seeded project is on the Projects page (the sidebar has its row "Projects") and nothing on the canvas: no frame, no tiles, no "drop to link".
+				await page.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").first().waitFor({ timeout: 10_000 });
+				expect(await page.locator("[data-sidebar='left'] :is([data-container-row], [data-rail-project])").count()).toBe(0);
 				const canvas = await page.locator("[data-canvas-layer]").innerText();
 				for (const gone of ["PROJECT CANVAS", "LINKED FROM THE WORKSPACE", "drop to link", "worktrees\nBulk select", "DRAFT"]) expect(canvas).not.toContain(gone);
 				// No block is the project: every block on the canvas is one of the kinds that were put there (a chat log names its project, and is not it).
@@ -401,13 +404,13 @@ describe("the workspace canvas, shared by two people", () => {
 			// The other person sees an outline around it.
 			await until("hannah sees what alex selected", () => hannah.locator("[data-canvas-area] > span.border-2").count(), (n) => n === 1);
 
-			expect(await selectionBar(alex)).toContain("1 block selected");
-			expect(await selectionBar(alex)).not.toContain("1 blocks selected");
+			await until("the request field counts one", () => selectionBar(alex), (text) => text === "1 selected");
+			expect((await requestChips(alex)).length).toBe(1);
 			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: CODE_LABEL });
 			expect(await selectionOf(alex)).toEqual([ids.thread, ids.code].sort());
 			// No action bar for more than one block; the bar counts both.
 			expect(await alex.getByRole("toolbar", { name: "Block actions" }).count()).toBe(0);
-			expect(await selectionBar(alex)).toContain("2 blocks selected");
+			await until("the request field counts two", () => selectionBar(alex), (text) => text === "2 selected");
 			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: CODE_LABEL });
 			expect(await selectionOf(alex)).toEqual([ids.thread]);
 
@@ -416,7 +419,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("everything selected", () => selectionOf(alex), (s) => s.length === all);
 			await alex.keyboard.press("Escape");
 			await until("selection cleared", () => selectionOf(alex), (s) => s.length === 0);
-			// With nothing selected, no selection bar floats over the board.
+			// With nothing selected, no request field floats over the board.
 			expect(await alex.locator("[data-canvas-selection-bar]").count()).toBe(0);
 
 			// A marquee from empty canvas over the brief and the frame below it, from above the brief's right end (the
@@ -433,10 +436,9 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.mouse.up();
 			await until("the marquee's selection", () => selectionOf(alex), (s) => JSON.stringify(s) === JSON.stringify([ids.brief, ids.rules].sort()));
 			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-focus").count()).toBe(0);
-			const bar = await selectionBar(alex);
-			expect(bar).toContain("2 blocks selected");
-			// What is selected is named in the count's tooltip.
-			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-head]").getAttribute("title")).toContain("UI rules");
+			await until("the request field counts two", () => selectionBar(alex), (text) => text === "2 selected");
+			// What is selected is named: each block is a chip of the request field.
+			expect((await requestChips(alex)).join(" | ")).toContain("UI rules");
 			await alex.keyboard.press("Escape");
 
 			// A right-click on a block selects it and opens the same menu as its "…", at the pointer; on empty canvas, the canvas menu.

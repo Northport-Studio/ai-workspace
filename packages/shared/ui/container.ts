@@ -28,3 +28,4 @@ export { default as ToggleRow } from "./container/ToggleRow.svelte";
 export { default as TerminalFrame } from "./container/TerminalFrame.svelte";
 export { default as ProjectRow } from "./container/ProjectRow.svelte";
 export { default as ProjectSpecSummary, type SpecSummaryCriterion } from "./container/ProjectSpecSummary.svelte";
+export { default as PageCard } from "./container/PageCard.svelte";

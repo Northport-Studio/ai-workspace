@@ -116,8 +116,11 @@ export function requiredPaths(spec: AppSpec): string[] {
 /** The name an app goes by on its project's network. */
 export const networkAlias = (repo: string, app: string) => `${app}-${repo}`.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 63);
 
-/** `<app>[-<port>]-<project>-<repo>`, one per public port, kept to a DNS label. */
-export function hostLabel(app: string, port: string | null, project: string, repo: string): string {
+/**
+ * `<app>[-<port>]-<project>-<repo>` for a project's preview, `<app>[-<port>]-<workspace>` for an app of the workspace
+ * itself (give its slug as `project` and no `repo`): one per public port, kept to a DNS label.
+ */
+export function hostLabel(app: string, port: string | null, project: string, repo: string | null): string {
 	const label = [app, port, project, repo]
 		.filter(Boolean)
 		.join("-")
@@ -144,17 +147,35 @@ export const publicPorts = (spec: AppSpec) => (spec.kind === "database" ? [] : s
  * The hosted URLs of an app: per public http/ws port, one under the runner's verified domain (a single public port has
  * no port name in its host) and one on the public edge (`<label>.<edge domain>`) when the port has a label. Own-domain
  * hosts come first: `PUBLIC_URL` is the first.
+ *
+ * A project's preview is `<app>[-<port>]-<project>-<repo>.<domain>`. An app of the workspace itself (`project` null)
+ * is `<app>[-<port>]-<workspace>.<domain>`; `repo` is given only when two repositories of the workspace have an app
+ * of that name, and then goes between the two.
+ *
+ * `defaultVisibility` is the workspace's choice for previews: it opens a port to anyone with the link where neither
+ * the port nor the app says who may open it (an app is `team` unless it says `public`).
  */
 export function plannedHosts(
 	spec: AppSpec,
-	names: { app: string; project: string; repo: string; domain: string | null; https: boolean; edge?: { domain: string; https: boolean; label: (port: string) => string | null } | null },
+	names: {
+		app: string;
+		project: string | null;
+		repo: string | null;
+		workspace?: string;
+		domain: string | null;
+		https: boolean;
+		edge?: { domain: string; https: boolean; label: (port: string) => string | null } | null;
+		defaultVisibility?: "team" | "public";
+	},
 ): PlannedHost[] {
 	const ports = publicPorts(spec);
 	const out: PlannedHost[] = [];
+	const visibilityOf = (p: (typeof ports)[number]) => p.visibility ?? (spec.visibility === "public" ? "public" : (names.defaultVisibility ?? "team"));
+	const labelOf = (port: string | null) => (names.project === null ? hostLabel(names.app, port, [names.repo, names.workspace ?? "workspace"].filter(Boolean).join("-"), null) : hostLabel(names.app, port, names.project, names.repo));
 	if (names.domain) {
 		for (const p of ports) {
-			const host = `${hostLabel(names.app, ports.length > 1 ? p.name : null, names.project, names.repo)}.${names.domain}`;
-			out.push({ port: p.name, portNumber: p.port, host, url: `${names.https ? "https" : "http"}://${host}`, visibility: p.visibility ?? spec.visibility, kind: "domain" });
+			const host = `${labelOf(ports.length > 1 ? p.name : null)}.${names.domain}`;
+			out.push({ port: p.name, portNumber: p.port, host, url: `${names.https ? "https" : "http"}://${host}`, visibility: visibilityOf(p), kind: "domain" });
 		}
 	}
 	const edge = names.edge;
@@ -163,7 +184,7 @@ export function plannedHosts(
 			const label = edge.label(p.name);
 			if (!label) continue;
 			const host = `${label}.${edge.domain}`;
-			out.push({ port: p.name, portNumber: p.port, host, url: `${edge.https ? "https" : "http"}://${host}`, visibility: p.visibility ?? spec.visibility, kind: "edge" });
+			out.push({ port: p.name, portNumber: p.port, host, url: `${edge.https ? "https" : "http"}://${host}`, visibility: visibilityOf(p), kind: "edge" });
 		}
 	}
 	return out;

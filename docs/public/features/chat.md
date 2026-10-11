@@ -5,12 +5,14 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-10
+updated: 2026-10-11
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
   - apps/web/src/lib/workspace/ChatWindow.svelte
   - apps/web/src/lib/workspace/CanvasDock.svelte
+  - apps/web/src/lib/workspace/PageWithChat.svelte
+  - apps/web/src/lib/workspace/chat-pin.ts
   - packages/shared/ui/app/Composer.svelte
   - packages/shared/ui/app/ContextChips.svelte
   - packages/shared/ui/app/ChatTabs.svelte
@@ -26,9 +28,10 @@ covers:
   - apps/api/src/lib/chat/**
 ---
 
-The chat is docked on the bar under the board, the Files view and every
-project page. Open, it is a panel standing on the bar's bottom edge at the
-right, 440px wide. Your chats and everyone else's are tabs inside the
+On a window 1150px wide or wider, the chat is a column at the right of the
+page; drag its left edge to resize it. On a narrower window it is docked on
+the bar under the page: open, it is a panel standing on the bar's bottom
+edge at the right, 440px wide. Your chats and everyone else's are tabs inside the
 panel, under its header: the open one is outlined, a dot shows a chat whose
 agent is working, and **+** starts a new chat of your own. One chat is open
 at a time.
@@ -62,18 +65,45 @@ composer; the composer stays above the keyboard while you type, and the sheet
 stays open after you send so you see the reply. **Close chat** at the top
 right takes you back.
 
+## Pages with their own chat {#pages-with-their-own-chat}
+
+Four pages have their chat as part of the page: a spec to review, a
+project, an [investigation](investigations.md)'s tab and
+[Insights](stats.md#insights). There, from 1150px, the chat is a fixed
+column at the right. It has no minimise button and cannot be floated; only
+its left edge resizes it. On a narrower window the chat button opens it as a
+sheet over the page.
+
+- **A spec to review** shows the project's agent: a message there changes
+  the spec. Beside **Chat** there is a second tab, **Context N**, which
+  lists what the spec is written from. See
+  [the spec page](projects-and-specs.md#the-spec-page).
+- **A project** shows its agent under **Agent**, with the project's status
+  at the right of the chat's head ("Working"). See
+  [the project page](projects-and-specs.md#the-project-page).
+- **An investigation's tab** shows the investigation's one chat, headed by
+  the question and the word **Investigation**. It has no row of chat tabs.
+- **Insights** shows the workspace agent under **Ask about Insights**. Its
+  send button reads **Ask**, and **Edit context** under the chips adds a
+  repository or blocks to the question.
+
 ## Workspace chat and project chat
 
 What the chat talks to depends on the page you are on:
 
-- On the **workspace board**, it is the **workspace agent**. Use it to
-  research the repositories, write notes onto the board, or arrange
-  material before you start a project.
-  While a workspace agent works, the workspace row at the top of the left
-  sidebar shows a dot and **Agent working** with the step it is on, so you
-  see it from a project's page too.
-- On a **project's page**, it is that **project's agent**. Use it to
-  refine the spec, ask about the work, or answer its questions.
+- On **Home**, a **board**, Projects, Monitors and Apps, it is the
+  **workspace agent**. Use it to research the repositories, write notes
+  onto the board, or arrange material before you start a project. The
+  context line names what it gets ("Context: pinned, and what you
+  select" on a board).
+- On a **project's page** (and on its spec), it is that **project's
+  agent**. Use it to refine the spec, ask about the work, steer it or
+  answer its questions.
+- On an **investigation's tab**, it is the agent of that investigation. A
+  message there is a follow-up question, and the agent adds to the same
+  tab.
+- On **Insights**, it is the workspace agent with the page's stats as
+  context.
 
 See [agents](agents.md) for what each one may do.
 
@@ -138,6 +168,16 @@ The line above the composer shows what the agent will look at:
 Note text is passed in full; for repositories, the lines you highlighted
 are marked as worth particular attention.
 
+On Insights the first chip is **Stats: This board**: the agent gets each
+stat's title, its query and its last result. Values of columns set to "Only
+people" are left out before the message reaches a model. An answer that was
+given stats ends with a line Yard writes, not the model: "Read: Newest
+customers. Not read: name and email, which are set to "Only people"." Remove
+the chip to ask without the stats. **Edit context** there opens the same
+picker as the [request field](canvas.md#context-picker), so a question can
+take a repository and blocks from any board and tab. See
+[what the AI may read](stats.md#field-access).
+
 ## Attachments
 
 Attach files with the **Attach files** button in the composer, by pasting, or by dropping them on the
@@ -150,9 +190,9 @@ they are.
 
 - Type `/` at the start of a message for commands: `/stop` stops the
   agent's turn, `/model` opens the agent and model picker, `/attach` opens
-  the file picker, `/spec <what it should do>` starts a
-  [project](projects-and-specs.md) with that text and the selection as
-  context, `/new` starts another chat in a new tab, `/clear` clears the
+  the file picker, `/spec <what it should do>` opens Home's request field
+  set to **Write a spec**, with that text and the selected blocks as context
+  (see [projects and specs](projects-and-specs.md#create-a-spec)), `/new` starts another chat in a new tab, `/clear` clears the
   conversation, and `/discard` empties the message, its attachments and
   context.
 - Type `@` and part of a name to attach a file from the chat's directory:
@@ -247,8 +287,8 @@ not sent again. **Retry** sends the message again. Pressed while the runner
 is still offline, **Resume** waits in the queue and starts when the runner is
 back. **Retry** after a continuation failed sends the message you wrote, not
 Yard's "carries on" line; when you wrote nothing since the last reply that
-went through, it carries the turn on once more instead. In a project, **Resume** in the spec pane and **Resume** on the
-project's row do the same.
+went through, it carries the turn on once more instead. In a project, **Resume** on the project's page and **Resume** on its
+row on the Projects page do the same.
 
 By default Yard also does this by itself: when the runner reconnects, chats
 whose turn was cut off carry on, once per reconnect, so a turn that keeps
@@ -370,6 +410,11 @@ An agent can also end with an action card:
   **Spec created** with the project's name and **Open project**, for
   everyone in the chat and after a reload. **Create again…** makes another
   one. A reply can hold several of these cards, each on its own.
+- **Suggested next step** cards end an
+  [investigation](investigations.md)'s reply: what to do, one sentence on
+  why, and **Start work**, **Write spec** and **Build prototype**, with the
+  one the agent suggests first. Each makes its result with the
+  investigation's tab as context and the card's title as the request.
 - **Change a setting** cards point to a workspace setting that would let
   the agent do what you asked, for example turning on the runner's GPU or
   moving the workspace to another runner. **Open settings** opens the
@@ -401,6 +446,6 @@ setup or use administrator commands to work around it.
 ## Keeping a conversation
 
 A project's chat can be put on the workspace board as a chat log block
-with **Add chat log to board** in the project's **More** menu or its
-sidebar row. See
+with **Add chat log to the board** in the project's **More** menu or in the
+menu of its row on the Projects page. See
 [projects and specs](projects-and-specs.md#chat-log-on-the-board).

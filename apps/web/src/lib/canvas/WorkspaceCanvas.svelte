@@ -31,7 +31,6 @@
 		Popover,
 		PresenceCursor,
 		RepoPicker,
-		SelectionBar,
 		ShortcutSheet,
 		Spinner,
 		UploadDropzone,
@@ -70,9 +69,19 @@
 		list?: Snippet;
 		/** One line between the toolbar and the board (or its list): what the tab has to say ("4 draft monitors on this tab"). */
 		notice?: Snippet;
+		/** A board: its tabs stay at the left and the tools, the Canvas/List switch and zoom are together at the right. */
+		toolsRight?: boolean;
+		/**
+		 * A board's request field: it takes the selection bar's place while blocks are selected (`requestOpen` shows it
+		 * with nothing selected), and the selection's other actions (Pin, Frame, Show on sheet) are in "More" over it.
+		 */
+		request?: Snippet;
+		requestOpen?: boolean;
+		/** A phone shows one line for a selection ("2 selected", "Ask for something"): this opens the field over it. */
+		onrequestopen?: () => void;
 	}
 
-	let { canvas, bar, heading, tabs, end, list, notice }: Props = $props();
+	let { canvas, bar, heading, tabs, end, list, notice, toolsRight = false, request, requestOpen = false, onrequestopen }: Props = $props();
 
 	/** The delete dialog's "Delete the monitor too": off each time it opens. */
 	let deleteMonitors = $state(false);
@@ -249,6 +258,28 @@
 		else if (id === "show-on-sheet") canvas.openSheetMenu([...canvas.selection], anchor);
 		else if (id === "draft-monitors") canvas.host.addMonitor?.(undefined, selected.flatMap((block) => (block.type === "repo" ? [block.repoId] : [])));
 	}
+	// The request field comes up once the press that selected a block is over: appearing under the pointer mid-press, it
+	// would take the click meant for a button inside that block.
+	let pressing = $state(false);
+	let pressTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Longer than the pause between the clicks of a double-click. */
+	const REQUEST_DELAY_MS = 350;
+	let requestShown = $state(false);
+	const requestWanted = $derived(!!request && (selected.length > 0 || requestOpen));
+	$effect(() => {
+		if (!requestWanted) requestShown = false;
+		else if (!pressing) requestShown = true;
+	});
+
+	/** The selection's "More" menu over the request field, and the button it hangs from. */
+	let moreAnchor = $state<HTMLElement | null>(null);
+	const moreEntries = $derived([...(pinnable.length ? [{ id: "pin", label: allPinned ? "Unpin" : "Pin" }] : []), ...sheetActions.map((action) => ({ id: action.id, label: action.label }))]);
+	function more(id: string) {
+		const anchor = moreAnchor;
+		moreAnchor = null;
+		if (id === "pin") canvas.setPinned(pinnable.map((block) => block.id), !allPinned);
+		else if (anchor) selectionAction(id, anchor);
+	}
 	/** With nothing selected a spec, a project and a chat message start from the pinned blocks alone (the API adds them). */
 	const pinnedCount = $derived(canvas.pinned.filter((block) => !block.parent).length);
 	const summary = $derived(
@@ -354,8 +385,8 @@
 	<div class={["flex flex-none items-center gap-1 border-b border-line bg-bg px-2", viewport.phone ? "h-14 overflow-hidden" : "h-12 overflow-x-auto"]} data-canvas-topbar data-view-row data-no-clip={viewport.phone ? "canvas toolbar" : undefined} data-tap-region={viewport.phone ? "canvas toolbar" : undefined}>
 		{#if tabs}
 			<!-- Where the row is short of room (a project's six views on a phone) the tabs scroll sideways; the tools never do. -->
-			<div class="flex min-w-[88px] shrink overflow-x-auto" data-view-row-tabs>{@render tabs()}</div>
-			<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
+			<div class={["flex min-w-[88px] shrink overflow-x-auto", toolsRight && "h-full self-stretch"]} data-view-row-tabs>{@render tabs()}</div>
+			{#if toolsRight}<span class="min-w-2 flex-1"></span>{:else}<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>{/if}
 		{/if}
 		<!-- Select and Hand are for the canvas: a list has no use for them. -->
 		{#if !list}
@@ -368,7 +399,7 @@
 			<CanvasToolbar tools={viewport.phone ? toolbar.phoneTools : toolbar.tools} large={viewport.phone} ontool={(id) => toolbar.tool(id)} class="border-none bg-transparent p-0" />
 		</div>
 		{#if heading}<div class="flex flex-none">{@render heading()}</div>{/if}
-		<span class="min-w-2 flex-1"></span>
+		{#if !toolsRight || !tabs}<span class="min-w-2 flex-1"></span>{/if}
 		{#if status}
 			<div class="flex h-8 flex-none items-center gap-2 px-2 text-small font-medium text-fg-muted" role="status" data-canvas-status={status.tone}>
 				{#if status.tone === "busy"}<Spinner size={14} />{/if}{status.text}
@@ -471,25 +502,13 @@
 
 		<!-- The selection bar, at the bottom of the canvas: centred in it, or in the room left of the open chat panel (`--chat-cover`, set by the frame from the chat's mode and size). A project's page shows only its unsynced edits there. -->
 		<!-- Not while a spec is open: its own footer has the next step, and a view has one primary button. -->
-		{#if bar || (!canvas.host.container && !docked && selected.length > 0 && !openSpec && !canvas.prototypes.opened)}
+		{#if bar || (request && requestShown && !canvas.host.container && !docked && !openSpec && !canvas.prototypes.opened && !canvas.expanded)}
 			<div class="pointer-events-none absolute z-20 flex justify-center" style="bottom:{barBottom}px;left:14px;right:calc(14px + var(--chat-cover, 0px))" data-canvas-selection-bar="beside">
-				<div class="flex w-max max-w-full flex-col items-center gap-[8px]">
+				<div class={["flex flex-col items-center gap-[8px]", request && !bar ? "w-full max-w-[760px]" : "w-max max-w-full"]}>
 					{#if bar}
 						{@render bar()}
-					{:else}
-						<SelectionBar
-							count={selected.length}
-							pinned={pinnedCount}
-							{summary}
-							disabled={canvas.readOnly}
-							actions={sheetActions}
-							onaction={selectionAction}
-							onpin={pinnable.length ? () => canvas.setPinned(pinnable.map((block) => block.id), !allPinned) : undefined}
-							pinLabel={allPinned ? "Unpin" : "Pin"}
-							onprototype={canvas.host.startPrototype ? () => canvas.host.startPrototype?.(selected.map((block) => block.id)) : undefined}
-							oncreate={() => canvas.specs.createFrom(selected)}
-							onstart={() => canvas.host.createSpec(selected, "direct")}
-						/>
+					{:else if request}
+						{@render requestBar()}
 					{/if}
 				</div>
 			</div>
@@ -531,25 +550,20 @@
 		<BoardPrototypes {canvas} />
 	</div>
 
-	{#if docked && selected.length > 0 && !openSpec && !canvas.prototypes.opened}
-		<!-- A narrow board: the selection bar is a strip across the bottom, right above the chat bar, never a card over the board. -->
-		<div class="relative z-20 flex flex-none" data-canvas-selection-bar="docked">
-			<SelectionBar
-				docked
-				compact={viewport.phone}
-				count={selected.length}
-				pinned={pinnedCount}
-				{summary}
-				disabled={canvas.readOnly}
-				actions={sheetActions}
-				onaction={selectionAction}
-				onpin={pinnable.length ? () => canvas.setPinned(pinnable.map((block) => block.id), !allPinned) : undefined}
-				pinLabel={allPinned ? "Unpin" : "Pin"}
-				onprototype={canvas.host.startPrototype ? () => canvas.host.startPrototype?.(selected.map((block) => block.id)) : undefined}
-				oncreate={() => canvas.specs.createFrom(selected)}
-				onstart={() => canvas.host.createSpec(selected, "direct")}
-			/>
-		</div>
+	{#if docked && request && requestShown && !openSpec && !canvas.prototypes.opened && !canvas.expanded}
+		<!-- A narrow board: the request field is a strip across the bottom, right above the chat bar, never a card over the board. -->
+		{#if viewport.phone && !requestOpen && onrequestopen}
+			<!-- A phone: one line, so the board keeps its height; the field opens from it. -->
+			<div class="relative z-20 flex flex-none items-center gap-2 border-t border-line bg-surface px-3 py-1.5" data-canvas-selection-bar="docked" data-board-request="closed">
+				<span class="min-w-0 flex-1 truncate text-small text-fg-muted" data-selection-count>{selected.length} selected</span>
+				{#if moreEntries.length > 0 && !canvas.readOnly}
+					<button type="button" class="inline-flex h-11 flex-none items-center gap-1.5 rounded-control border border-line bg-surface px-3 text-small font-medium text-fg" aria-haspopup="menu" aria-expanded={moreAnchor !== null} data-selection-more onclick={(event) => (moreAnchor = moreAnchor ? null : event.currentTarget)}>More<Icon name="chevron-down" size={16} /></button>
+				{/if}
+				<button type="button" class="inline-flex h-11 flex-none items-center rounded-control border border-line-strong bg-surface px-3 text-body font-medium text-fg" data-request-open onclick={onrequestopen}>Ask for something</button>
+			</div>
+		{:else}
+			<div class="relative z-20 flex max-h-[70%] flex-none flex-col overflow-y-auto border-t border-line bg-surface p-2" data-canvas-selection-bar="docked">{@render requestBar()}</div>
+		{/if}
 	{/if}
 
 	{#if canvas.expanded}
@@ -561,6 +575,40 @@
 
 	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Upload files to the canvas" data-canvas-upload onchange={filesChosen} oncancel={filesCancelled} />
 </div>
+
+<!-- The field waits for the press to be over, and a moment longer: a click or the second click of a double-click (which opens a block) must not land on it. -->
+<svelte:window
+	onpointerdown={() => {
+		clearTimeout(pressTimer);
+		pressing = true;
+	}}
+	onpointerup={() => {
+		clearTimeout(pressTimer);
+		pressTimer = setTimeout(() => (pressing = false), REQUEST_DELAY_MS);
+	}}
+	onpointercancel={() => (pressing = false)}
+/>
+
+{#snippet requestBar()}
+	<!-- Only the field and the two pills take the pointer: the row the pills stand in is as wide as the field, and a block under its empty part must stay clickable. -->
+	<div class="pointer-events-none flex w-full flex-col gap-1" data-board-request>
+		{#if selected.length > 0 && moreEntries.length > 0 && !canvas.readOnly}
+			<div class="flex items-center justify-end gap-2 [&>*]:pointer-events-auto">
+				<span class="rounded-control bg-surface px-2 py-1 text-small text-fg-muted shadow-overlay" data-selection-count>{selected.length} selected</span>
+				<button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 text-small font-medium text-fg shadow-overlay hover:bg-surface-hover max-sm:h-11" aria-haspopup="menu" aria-expanded={moreAnchor !== null} data-selection-more onclick={(event) => (moreAnchor = moreAnchor ? null : event.currentTarget)}>More<Icon name="chevron-down" size={16} /></button>
+			</div>
+		{/if}
+		<div class="pointer-events-auto">{@render request?.()}</div>
+	</div>
+{/snippet}
+
+{#if moreAnchor}
+	<Menu anchor={moreAnchor} placement="top-end" width={200} label="More for the selection" onclose={() => (moreAnchor = null)}>
+		{#each moreEntries as entry (entry.id)}
+			<MenuItem onselect={() => more(entry.id)}><span data-selection-action={entry.id}>{entry.label}</span></MenuItem>
+		{/each}
+	</Menu>
+{/if}
 
 {#if toolbar.overflowOpen && toolbar.anchor}
 	<Menu anchor={toolbar.anchor} placement="bottom-start" width={260} label="More tools" onclose={() => (toolbar.overflowOpen = false)}>

@@ -410,6 +410,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/insights/boards/{id}/refresh": { policy: "ws.edit" },
 	"PATCH /v1/insights/cards/{id}": { policy: "ws.edit", body: { title: "Orders today" } },
 	"DELETE /v1/insights/cards/{id}": { policy: "ws.edit", skipAllowed: true },
+	"PATCH /v1/insights/cards/{id}/columns": { policy: "ws.edit", body: { columns: { total: "people" } } },
 	"GET /v1/workspaces/{ws}/block-chats": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/block-chats": { policy: "ws.edit", body: { blockId: "blk_proto", title: "Checkout prototype" } },
 	"GET /v1/workspaces/{ws}/stats": { policy: "ws.view" },
@@ -472,6 +473,9 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/merge-queue/resume": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/links": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"DELETE /v1/containers/{id}/links/{block}": { policy: "ws.edit" },
+	"GET /v1/containers/{id}/attachments": { policy: "ws.view" },
+	"POST /v1/containers/{id}/attachments": { policy: "ws.edit", body: { path: ".yard/attachments/0a1b2c3d-brief.pdf" } },
+	"DELETE /v1/containers/{id}/attachments/{attachmentId}": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/sync-back": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"POST /v1/containers/{id}/discard-edits": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"GET /v1/workspaces/{ws}/comments": { policy: "ws.view" },
@@ -589,6 +593,28 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/status/confirm/{token}": { policy: "public" },
 	"GET /v1/status/unsubscribe/{token}": { policy: "public" },
 	"POST /v1/status/unsubscribe/{token}": { policy: "public" },
+	// A workspace's own apps (docs/hosting.md). No runner is connected: a call past the gate ends in 404 (no such app) or 409.
+	"GET /v1/workspaces/{ws}/apps/view": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/apps/running": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/start": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/stop": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/restart": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/reset": { policy: "ws.edit", body: { keepData: true } },
+	"POST /v1/workspaces/{ws}/apps/start": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/apps/stop": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/apps/reset": { policy: "ws.edit", body: {} },
+	"GET /v1/workspaces/{ws}/apps/{repo}/{name}/logs": { policy: "ws.view" },
+	// More than one hosting domain per runner.
+	"POST /v1/me/runners/{id}/hosting/domains": { policy: "mine", body: { domain: "more.my-pc.dev" } },
+	"DELETE /v1/me/runners/{id}/hosting/domains/{domain}": { policy: "mine" },
+	"POST /v1/orgs/{org}/runners/{id}/hosting/domains": { policy: "org.admin", body: { domain: "more.northport.dev" } },
+	"DELETE /v1/orgs/{org}/runners/{id}/hosting/domains/{domain}": { policy: "org.admin" },
+	"POST /v1/admin/runners/{id}/hosting/domains": { policy: "instance.admin", body: { domain: "more.official.example.net" } },
+	"DELETE /v1/admin/runners/{id}/hosting/domains/{domain}": { policy: "instance.admin" },
+	// Investigations: a question, its board tab and the chat bound to it.
+	"POST /v1/workspaces/{ws}/investigations": { policy: "ws.edit", body: { question: "Why are thumbnails regenerated on every deploy?" } },
+	"GET /v1/workspaces/{ws}/investigations": { policy: "ws.view" },
+	"POST /v1/investigations/{id}/continue": { policy: "ws.edit", body: { as: "work", suggestion: "Cache the thumbnails" } },
 };
 
 /** Not in the document and not behind a session: each authenticates its caller another way. */
@@ -678,6 +704,7 @@ beforeAll(async () => {
 		subagentId: "toolu_none",
 		processId: "evc_none:4242",
 		block: "blk_none",
+		attachmentId: "catt_none",
 		"slug@workspaces": "asset-library",
 		"slug@by-slug": "bulk-select",
 		"id@containers": ctr!.id,
@@ -708,6 +735,7 @@ beforeAll(async () => {
 		code: "ABCD-EFGH",
 		repo: "atlas",
 		name: "web",
+		domain: "more.northport.dev",
 		provider: "mistral",
 		"id@notifications": ntf!.id,
 		"id@passkeys": "pky_not_a_real_one",
@@ -725,6 +753,7 @@ beforeAll(async () => {
 		"id@status-subscribers": ssub!.id,
 		"id@incident-drafts": idrf!.id,
 	});
+	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, boardId: ids["id@boards"]!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;
 });
 afterAll(() => t.close());
 

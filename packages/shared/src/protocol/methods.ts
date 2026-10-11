@@ -555,15 +555,16 @@ export const runnerMethods = {
 	 * A tarball of a worktree's current state, uncommitted and untracked (not ignored) files included (docs/hosting.md,
 	 * Source and builds): uploaded with a signed PUT for another runner, or (`url` null, protocol 3) written straight
 	 * into this runner's own hosting directory when the app runs here, with no bucket. `sha` is the git tree of that
-	 * state: the same files give the same sha, so a rebuild can be skipped. Since runner 0.10.0.
+	 * state: the same files give the same sha, so a rebuild can be skipped. Since runner 0.10.0. `slug` null (since
+	 * 0.24.0): the workspace's own copy of the repository, on its base branch, for an app of the workspace itself.
 	 */
 	"container.sourceArchive": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), url: z.string().nullable(), maxBytes: z.number().int().positive().default(512 * 1024 * 1024) }),
+		z.object({ workspaceId: z.string(), slug: z.string().nullable(), repo: z.string(), url: z.string().nullable(), maxBytes: z.number().int().positive().default(512 * 1024 * 1024) }),
 		z.object({ sha: z.string(), size: z.number() }),
 	),
-	/** Which of these paths exist in a worktree: an app whose `workdir` or `Dockerfile` is missing is not on this branch. */
+	/** Which of these paths exist in a worktree (`slug` null, since 0.24.0: in the workspace's own copy): an app whose `workdir` or `Dockerfile` is missing is not on this branch. */
 	"container.pathsExist": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), paths: z.array(z.string().max(300)).max(200) }),
+		z.object({ workspaceId: z.string(), slug: z.string().nullable(), repo: z.string(), paths: z.array(z.string().max(300)).max(200) }),
 		z.object({ missing: z.array(z.string()) }),
 	),
 	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */

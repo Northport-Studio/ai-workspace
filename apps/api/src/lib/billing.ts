@@ -1,8 +1,10 @@
 /**
  * Plans, seats and Stripe (docs/public/features/billing.md).
  *
- * A seat is an `org_member` row with role owner, admin or member; viewers and pending invites never count. An org
- * with more seats in use than its plan includes is *over seats*: its oldest owner (the keeper) keeps full access and
+ * A seat is an `org_member` row with role owner, admin or member; pending invites never count, and viewers are free
+ * on every team plan. Solo is one person: it has no viewers, so they are refused there (invite, accept, making someone
+ * a viewer) and any it has put it over its plan. An org with more seats in use than its plan includes, or with viewers
+ * on Solo, is *over seats*: its oldest owner (the keeper) keeps full access and
  * every other seat holder is read-only (`workspaceAccess` caps them, writes answer `402 plan_required`). Monitors
  * keep running and alerting whatever billing says: nothing under `lib/monitors` looks at it.
  *
@@ -42,6 +44,8 @@ export interface SeatState {
 	/** People who can edit, oldest member first. */
 	editors: { userId: string; role: OrgRole; createdAt: Date }[];
 	used: number;
+	/** People who only read. They count only on a plan without viewers (Solo). */
+	viewers: number;
 	overSeats: boolean;
 	/** The oldest owner: keeps full access while the org is over seats. */
 	keeperId: string | null;
@@ -55,12 +59,18 @@ async function editorsOf(db: Db, orgId: string) {
 		.orderBy(asc(orgMember.createdAt), asc(orgMember.userId));
 }
 
+async function viewerCount(db: Db, orgId: string): Promise<number> {
+	const [row] = await db.select({ n: count() }).from(orgMember).where(and(eq(orgMember.orgId, orgId), eq(orgMember.role, "viewer")));
+	return row?.n ?? 0;
+}
+
 const keeperOf = (editors: { userId: string; role: OrgRole }[]): string | null => editors.find((e) => e.role === "owner")?.userId ?? null;
 
 export async function seatState(db: Db, row: OrgRow): Promise<SeatState> {
 	const plan = effectivePlan(row);
 	const editors = await editorsOf(db, row.id);
-	return { plan, editors, used: editors.length, overSeats: billingEnabled(db) && !planFits(plan, editors.length), keeperId: keeperOf(editors) };
+	const viewers = await viewerCount(db, row.id);
+	return { plan, editors, used: editors.length, viewers, overSeats: billingEnabled(db) && !planFits(plan, editors.length, viewers), keeperId: keeperOf(editors) };
 }
 
 /**
@@ -86,7 +96,7 @@ export function overSeatsRefusal(row: Pick<OrgRow, "name">, fits: Plan): Request
 
 /**
  * Refuses one more editor (an invite, accepting one, or making a viewer an editor) when the plan has no room for
- * them, or the org is already over seats. Viewers never reach this: they are free.
+ * them, or the org is already over seats. Viewers never reach this: see `assertViewersAllowed`.
  */
 export async function assertRoomForEditor(db: Db, row: OrgRow, what: "invite" | "accept" | "promote"): Promise<void> {
 	if (!billingEnabled(db)) return;
@@ -94,8 +104,24 @@ export async function assertRoomForEditor(db: Db, row: OrgRow, what: "invite" | 
 	if (planFits(state.plan, state.used + 1)) return;
 	const next = smallestPlanFor(state.used + 1);
 	const head = state.overSeats ? `${row.name} has more people who can edit than ${state.plan.name} includes.` : `${row.name} uses all ${state.plan.seats} ${state.plan.seats === 1 ? "seat" : "seats"} of ${state.plan.name}.`;
-	const tail = what === "accept" ? "Ask an owner to upgrade, or to invite you as a viewer (free)." : "Viewers are free and always welcome.";
+	// Solo has no viewers, so there is nothing free to offer instead.
+	const tail = what === "accept" ? (state.plan.viewers ? "Ask an owner to upgrade, or to invite you as a viewer (free)." : "Ask an owner to upgrade.") : state.plan.viewers ? "Viewers are free and always welcome." : "Viewers are free on every team plan.";
 	throw planRequired(next, `${head} Upgrade to ${planLabel(next)} to ${what === "promote" ? "make more people editors" : "invite more people"}. ${tail}`);
+}
+
+/**
+ * Refuses one more viewer (an invite, accepting one, or making an editor a viewer) on a plan that has none: Solo is
+ * one person, and only team plans have people who only read.
+ */
+export async function assertViewersAllowed(db: Db, row: OrgRow, what: "invite" | "accept" | "demote"): Promise<void> {
+	if (!billingEnabled(db)) return;
+	const state = await seatState(db, row);
+	if (state.plan.viewers) return;
+	// Someone who stops editing frees a seat and becomes a viewer; anyone else is one more viewer.
+	const next = what === "demote" ? smallestPlanFor(state.used - 1, state.viewers + 1) : smallestPlanFor(state.used, state.viewers + 1);
+	const head = `${state.plan.name} is for one person and has no viewers.`;
+	const tail = what === "accept" ? "Ask an owner to upgrade." : what === "demote" ? `Upgrade to ${planLabel(next)} to make people viewers, or remove them.` : `Upgrade to ${planLabel(next)} to invite people who only read.`;
+	throw planRequired(next, `${head} ${tail}`);
 }
 
 /** An org over its seats takes no invites at all until a plan fits. */
@@ -103,7 +129,8 @@ export async function assertNotOverSeats(db: Db, row: OrgRow): Promise<void> {
 	if (!billingEnabled(db)) return;
 	const state = await seatState(db, row);
 	if (!state.overSeats) return;
-	const fits = smallestPlanFor(state.used);
+	const fits = smallestPlanFor(state.used, state.viewers);
+	if (!state.plan.viewers) throw planRequired(fits, `${state.plan.name} is for one person and ${row.name} has more, so it takes no invites until a plan fits. Upgrade to ${planLabel(fits)}, or remove people.`);
 	throw planRequired(fits, `${row.name} has more people who can edit than ${state.plan.name} includes, so it takes no invites until a plan fits. Upgrade to ${planLabel(fits)}, or make people viewers.`);
 }
 
@@ -164,6 +191,8 @@ export class Billing {
 	priceFor(plan: PlanId, interval: PlanInterval): string | undefined {
 		const env = this.deps.env;
 		const prices: Record<string, string | undefined> = {
+			"team2:month": env.STRIPE_PRICE_TEAM2_MONTH,
+			"team2:year": env.STRIPE_PRICE_TEAM2_YEAR,
 			"team5:month": env.STRIPE_PRICE_TEAM5_MONTH,
 			"team5:year": env.STRIPE_PRICE_TEAM5_YEAR,
 			"team10:month": env.STRIPE_PRICE_TEAM10_MONTH,
@@ -222,7 +251,7 @@ export class Billing {
 			throw new RequestError(409, "already_subscribed", "This organization already has a subscription: change its plan instead.");
 		}
 		const state = await seatState(this.deps.db, row);
-		this.#assertFits(row, planById(plan), state.used);
+		this.#assertFits(row, planById(plan), state);
 		const price = this.priceFor(plan, interval);
 		if (!price) throw new RequestError(503, "billing_not_configured", `There is no Stripe price for ${planLabel(plan, interval)} on this instance yet.`);
 		const customer = await this.#customer(row, owner.email);
@@ -250,25 +279,33 @@ export class Billing {
 		return session.url;
 	}
 
-	#assertFits(row: Pick<OrgRow, "name">, plan: Plan, used: number): void {
-		if (planFits(plan, used)) return;
+	#assertFits(row: Pick<OrgRow, "name">, plan: Plan, state: Pick<SeatState, "used" | "viewers">): void {
+		const { used, viewers } = state;
+		if (planFits(plan, used, viewers)) return;
+		const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
+		// A plan without viewers (Solo) is one person: everyone else has to go, and nobody can be made a viewer.
+		if (!plan.viewers) {
+			const extra = used - plan.seats! + viewers;
+			const has = viewers === 0 ? `${used} who can edit` : used <= plan.seats! ? `${viewers === 1 ? "1 viewer" : `${viewers} viewers`}` : `${used} who can edit and ${viewers === 1 ? "1 viewer" : `${viewers} viewers`}`;
+			throw new RequestError(409, "plan_too_small", `${plan.name} is for ${people(plan.seats!)} and has no viewers, and ${row.name} has ${has}. Remove ${people(extra)} first.`);
+		}
 		const extra = used - plan.seats!;
 		throw new RequestError(
 			409,
 			"plan_too_small",
-			`${plan.name} includes ${plan.seats === 1 ? "1 person" : `${plan.seats} people`} who can edit, and ${row.name} has ${used}. Remove ${extra} ${extra === 1 ? "person" : "people"} or make ${extra === 1 ? "them a viewer" : "them viewers"} first.`,
+			`${plan.name} includes ${people(plan.seats!)} who can edit, and ${row.name} has ${used}. Remove ${people(extra)} or make ${extra === 1 ? "them a viewer" : "them viewers"} first.`,
 		);
 	}
 
 	/**
 	 * Moves an org with a subscription to another plan at once, with proration both ways (Stripe invoices the
-	 * difference now). Solo ends the subscription. Fewer seats than editors is refused; viewers never count.
+	 * difference now). Solo ends the subscription. Fewer seats than editors is refused; viewers only count for Solo, which has none.
 	 */
 	async changePlan(row: OrgRow, plan: PlanId, interval: PlanInterval): Promise<void> {
 		this.#requireOn();
 		const state = await seatState(this.deps.db, row);
 		const target = planById(plan);
-		this.#assertFits(row, target, state.used);
+		this.#assertFits(row, target, state);
 		const subscribed = !!row.stripeSubscriptionId && (row.billingStatus === "active" || row.billingStatus === "past_due");
 		if (target.id === "free") {
 			if (subscribed) await this.#stripe("DELETE", `/v1/subscriptions/${row.stripeSubscriptionId}`, { prorate: true, invoice_now: true });
@@ -407,7 +444,7 @@ export class Billing {
 		const viewers = people.filter((p) => !takesSeat(p.role));
 		const plan = effectivePlan(row);
 		const on = this.enabled;
-		const overSeats = on && !planFits(plan, editors.length);
+		const overSeats = on && !planFits(plan, editors.length, viewers.length);
 		const keeperId = keeperOf(editors);
 		const keeper = editors.find((e) => e.userId === keeperId);
 		const [pending] = await db
@@ -427,7 +464,7 @@ export class Billing {
 			overSeats,
 			keeper: keeper ? { userId: keeper.userId, name: keeper.name } : null,
 			readOnly: overSeats && takesSeat(caller.role) && caller.userId !== keeperId,
-			fits: smallestPlanFor(editors.length).id,
+			fits: smallestPlanFor(editors.length, viewers.length).id,
 			upgradeTo: on && !planFits(plan, editors.length + 1) ? smallestPlanFor(editors.length + 1).id : null,
 			renewsAt: paying ? (row.planRenewsAt?.toISOString() ?? null) : null,
 			nextChargeCents: paying && plan.id !== "free" ? priceCents(plan, row.planInterval ?? "month") : null,
@@ -447,15 +484,16 @@ export class Billing {
 	async notifyOverSeats(): Promise<number> {
 		if (!this.enabled) return 0;
 		const db = this.deps.db;
-		const counts = await db
-			.select({ orgId: orgMember.orgId, n: count() })
-			.from(orgMember)
-			.where(inArray(orgMember.role, [...SEAT_ROLES]))
-			.groupBy(orgMember.orgId);
-		const used = new Map(counts.map((c) => [c.orgId, c.n]));
+		const counts = await db.select({ orgId: orgMember.orgId, role: orgMember.role, n: count() }).from(orgMember).groupBy(orgMember.orgId, orgMember.role);
+		const used = new Map<string, number>();
+		const viewers = new Map<string, number>();
+		for (const c of counts) {
+			const into = takesSeat(c.role) ? used : viewers;
+			into.set(c.orgId, (into.get(c.orgId) ?? 0) + c.n);
+		}
 		let sent = 0;
 		for (const row of await db.select().from(org)) {
-			const over = !planFits(effectivePlan(row), used.get(row.id) ?? 0);
+			const over = !planFits(effectivePlan(row), used.get(row.id) ?? 0, viewers.get(row.id) ?? 0);
 			if (!over) {
 				if (row.overSeatsNotifiedAt) await db.update(org).set({ overSeatsNotifiedAt: null }).where(eq(org.id, row.id));
 				continue;
@@ -466,7 +504,7 @@ export class Billing {
 			// Claim it first, so two processes never send it twice.
 			const [claimed] = await db.update(org).set({ overSeatsNotifiedAt: new Date() }).where(and(eq(org.id, row.id), isNull(org.overSeatsNotifiedAt))).returning({ id: org.id });
 			if (!claimed || !keeper) continue;
-			await this.deps.mailer.send({ to: keeper.email, kind: "notify", ...overSeatsEmail(this.deps, { orgName: row.name, slug: row.slug, plan: state.plan, used: state.used }) });
+			await this.deps.mailer.send({ to: keeper.email, kind: "notify", ...overSeatsEmail(this.deps, { orgName: row.name, slug: row.slug, plan: state.plan, used: state.used, viewers: state.viewers }) });
 			sent++;
 		}
 		return sent;
@@ -487,19 +525,30 @@ export class Billing {
 	}
 }
 
-function overSeatsEmail(deps: Pick<AppDeps, "env">, input: { orgName: string; slug: string; plan: Plan; used: number }) {
-	const fits = smallestPlanFor(input.used);
+function overSeatsEmail(deps: Pick<AppDeps, "env">, input: { orgName: string; slug: string; plan: Plan; used: number; viewers: number }) {
+	const fits = smallestPlanFor(input.used, input.viewers);
 	const web = deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "");
+	// Only viewers too many: a plan without them (Solo) that still fits its editors. Nobody loses anything then.
+	const onlyViewers = planFits(input.plan, input.used);
+	const total = input.used + (input.plan.viewers ? 0 : input.viewers);
+	const viewers = input.viewers === 1 ? "1 viewer" : `${input.viewers} viewers`;
 	return {
-		subject: `${input.orgName} needs a plan for ${input.used} people`,
+		subject: `${input.orgName} needs a plan for ${total} people`,
 		...renderEmail({
 			baseUrl: web,
-			preheader: `${input.orgName} has ${input.used} people who can edit; ${input.plan.name} includes ${input.plan.seats ?? "any number"}.`,
+			preheader: onlyViewers ? `${input.orgName} has ${viewers}; ${input.plan.name} is for one person.` : `${input.orgName} has ${input.used} people who can edit; ${input.plan.name} includes ${input.plan.seats ?? "any number"}.`,
 			heading: `${input.orgName} needs a plan`,
-			paragraphs: [
-				`${input.orgName} has ${input.used} people who can edit, and the ${input.plan.name} plan includes ${input.plan.seats === 1 ? "1" : input.plan.seats}. You keep full access; everyone else can view but not change anything or run agents until a plan fits.`,
-				`${planLabel(fits)} fits. Or make people viewers: people who only read are free on every plan. Nobody is removed, nothing is deleted, and monitors keep running and alerting.`,
-			],
+			paragraphs: onlyViewers
+				? [
+						`${input.orgName} has ${viewers}, and the ${input.plan.name} plan is for one person, with no viewers. They can still read everything, but ${input.orgName} takes no invites until a plan fits.`,
+						`${planLabel(fits)} fits: viewers are free on every team plan. Or remove them. Nothing is deleted, and monitors keep running and alerting.`,
+					]
+				: [
+						`${input.orgName} has ${input.used} people who can edit, and the ${input.plan.name} plan includes ${input.plan.seats === 1 ? "1" : input.plan.seats}. You keep full access; everyone else can view but not change anything or run agents until a plan fits.`,
+						input.plan.viewers
+							? `${planLabel(fits)} fits. Or make people viewers: people who only read are free on every team plan. Nobody is removed, nothing is deleted, and monitors keep running and alerting.`
+							: `${planLabel(fits)} fits, and people who only read are free on every team plan. Nobody is removed, nothing is deleted, and monitors keep running and alerting.`,
+					],
 			action: { label: "Choose a plan", url: `${web}/${input.slug}/settings/billing` },
 			footer: { reason: `You got this because you are the owner of ${input.orgName} on Yard.` },
 		}),

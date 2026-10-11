@@ -36,6 +36,8 @@ const dialog = (page: Page) => page.locator("[data-dialog='workspace-settings']"
 const tab = (page: Page, name: string) => dialog(page).getByRole("tab", { name: new RegExp(`^${name}( \\d+)?$`) });
 const panel = (page: Page, name: string) => dialog(page).locator(`[data-settings-panel='${name}']`);
 const search = (page: Page) => new URL(page.url()).search;
+/** "Settings" at the foot of the sidebar (an icon on its rail, a row when it is open) opens the dialog on General. */
+const settingsButton = (page: Page) => page.locator("[data-sidebar='left'] [data-sidebar-foot='settings']").first();
 
 /** Opens the settings at a tab by its address. */
 async function openAt(page: Page, name: string): Promise<Locator> {
@@ -95,15 +97,15 @@ describe("workspace settings", () => {
 	test(
 		"the dialog has a tab per subject; the address names the tab, a reload and a link land on it, and closing clears it",
 		journey("settings-tabs", pages, async () => {
-			await alex.getByRole("button", { name: "Workspace settings" }).click();
+			await settingsButton(alex).click();
 			await panel(alex, "general").waitFor(T);
 			expect(search(alex)).toBe("?settings=general");
-			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Runner", "Resources", "Processes", "Projects", "Access", "Apps"]);
+			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Repositories", "Runner", "Resources", "Processes", "Projects", "Access", "Field access"]);
 			expect(await tab(alex, "General").getAttribute("aria-selected")).toBe("true");
 			// The canvas under it was not torn down by the address changing.
 			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
 
-			for (const [name, label] of [["runner", "Runner"], ["resources", "Resources"], ["processes", "Processes"], ["projects", "Projects"], ["access", "Access"]] as const) {
+			for (const [name, label] of [["repositories", "Repositories"], ["runner", "Runner"], ["resources", "Resources"], ["processes", "Processes"], ["projects", "Projects"], ["access", "Access"]] as const) {
 				await show(alex, name, label);
 				expect(search(alex)).toBe(`?settings=${name}`);
 				expect(await tab(alex, label).getAttribute("aria-selected")).toBe("true");
@@ -422,13 +424,13 @@ describe("workspace settings", () => {
 	);
 
 	test(
-		"Projects: closed ones are listed with when they were closed; Reopen brings one back, Close puts it away again, Delete forever removes one, and the sidebar's Manage… leads here",
+		"Projects: closed ones are listed with when they were closed; Reopen brings one back, Close puts it away again, Delete forever removes one, and the Projects page's Manage… leads here",
 		journey("settings-projects", pages, async () => {
 			const first = await closedProject("Launch checklist");
 			const second = await closedProject("Pricing survey");
 			const third = await closedProject("Onboarding copy");
 
-			// From the projects panel: Closed projects → Manage closed projects opens the Projects tab.
+			// From the Projects page: Done → Manage closed projects opens the Projects tab, over that page.
 			await showProjects(alex);
 			await alex.locator("button[data-closed-section]").click();
 			await alex.locator("[data-closed-manage]").click();
@@ -520,10 +522,11 @@ describe("workspace settings", () => {
 			await until("no closed projects on the tab", () => projects.locator("[data-closed-project]").count(), (n) => n === 0);
 			expect(await projects.locator("[data-purge]").count()).toBe(0);
 			expect(await closedList()).toEqual([]);
-			// The open project was not touched, and the sidebar has no Closed section any more.
+			// The open project was not touched, and the Projects page has no Done section any more.
 			expect(await projects.locator("[data-open-project]").evaluateAll((els) => els.map((el) => el.getAttribute("data-open-project")))).toEqual([project.slug]);
 			await closeDialog(alex);
-			await until("the Closed section is gone", () => alex.locator("[data-closed-section]").count(), (n) => n === 0);
+			await showProjects(alex);
+			await until("the Done section is gone", () => alex.locator("[data-closed-section]").count(), (n) => n === 0);
 		}),
 		120_000,
 	);
@@ -558,7 +561,7 @@ describe("workspace settings", () => {
 			expect((await workspace()).name).toBe("Asset library v2");
 			// The canvas was not torn down for a rename, and the settings open on the new address.
 			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
-			await alex.getByRole("button", { name: "Workspace settings" }).click();
+			await settingsButton(alex).click();
 			await panel(alex, "general").waitFor(T);
 			expect(await panel(alex, "general").locator("input[name='workspace-name']").inputValue()).toBe("Asset library v2");
 			await closeDialog(alex);

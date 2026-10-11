@@ -1,10 +1,11 @@
 import { containerBranch, criterionKey, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
+import { listAttachments } from "./container-attachments.ts";
 import { pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheets.ts";
-import { addBlock, Block, CanvasSettings, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
+import { addBlock, Block, CanvasSettings, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerArchive, ContainerOutputs, ContainerStatus, ContainerStatusEvent, FileConflict, MergeOutputsResult, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, titleFromMarkdown } from "@yard/shared/doc";
-import { projectLinks } from "./chat/context.ts";
+import { byTab, projectLinks } from "./chat/context.ts";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { CreateContainerBody } from "@yard/shared/contract";
@@ -257,6 +258,7 @@ export class Containers {
 			additions: row.additions,
 			deletions: row.deletions,
 			projectApps: (await db.select({ n: count() }).from(appConfig).where(and(eq(appConfig.scope, "container"), eq(appConfig.containerId, row.id), eq(appConfig.disabled, false))))[0]?.n ?? 0,
+			attachments: await listAttachments(db, row.id),
 			createdBy: creator ?? null,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
@@ -389,6 +391,8 @@ export class Containers {
 		// The project starts from the sheet it was made on: its selected blocks and its pins.
 		const place = await sheetPlace(db, creator.id, ws.id, body.sheetId ?? null);
 		if (!place) throw new RequestError(404, "sheet_not_found");
+		// Blocks named with their tab (`blocks`): those of this tab are linked like `blockIds`, the others from their own tab below.
+		const picked = byTab(place.sheetId, body.blockIds, body.blocks);
 		const { linkable, repoIds, mirrors, named, spec, briefs, prototypeTitle } = await rooms.read(place.docId, runnerId, (doc) => {
 			const blocks = readBlocks(doc);
 			// "Write spec" on a spec block: its text is the project's spec, and the blocks it is connected to are context.
@@ -396,7 +400,7 @@ export class Containers {
 			const markdown = specBlock?.type === "spec" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(specBlock.id))) : "";
 			const spec = body.specBlockId ? (specBlock?.type === "spec" ? { markdown, title: specSummary(markdown).title || specBlock.title, project: specBlock.containerId ?? null } : ("missing" as const)) : null;
 			const about = specBlock?.type === "spec" ? specLinks(readEdges(doc), specBlock.id) : [];
-			const linkable = projectLinks(blocks, [...body.blockIds, ...about]).filter((id) => id !== body.specBlockId);
+			const linkable = projectLinks(blocks, [...picked.own, ...about]).filter((id) => id !== body.specBlockId);
 			const linked = new Set(linkable);
 			const inside = blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent)));
 			const repoIds = new Set(inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])));
@@ -424,6 +428,35 @@ export class Containers {
 			}
 		}
 		const elsewhere = pinned.map((tab) => ({ sheet: tab.sheet, blockIds: tab.pins.map((pin) => pin.block.id) }));
+		// Blocks picked on other tabs: each is read from its own tab's document, which the creator must be able to open,
+		// and linked from there once the project is set up, like the pins of other tabs. A mirror there is left out: its
+		// source is picked on its own tab.
+		let pickedElsewhere = 0;
+		for (const tab of picked.others) {
+			const other = await sheetPlace(db, creator.id, ws.id, tab.sheetId);
+			if (!other) throw new RequestError(404, "sheet_not_found", "One of the blocks is on a tab that is gone, or that you may not open.");
+			const found = await rooms.read(other.docId, runnerId, (doc) => {
+				const blocks = readBlocks(doc);
+				const wanted = new Set(tab.blockIds);
+				const ids = projectLinks(blocks, tab.blockIds).filter((id) => wanted.has(id) && blocks.find((b) => b.id === id)?.type !== "mirror" && blocks.find((b) => b.id === id)?.type !== "spec");
+				const linked = new Set(ids);
+				const inside = blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent)));
+				return {
+					ids,
+					repoIds: inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])),
+					named: inside.map((b) => ({ title: titleOf(b), excerpt: b.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))).slice(0, 400) : undefined })),
+					briefs: inside.flatMap((b) => (b.type === "prototype" ? [prototypeBrief({ title: b.title, dir: b.dir, round: b.round, screens: b.screens, comments: pendingComments(b.comments) })] : [])).filter(Boolean),
+				};
+			});
+			for (const repoId of found.repoIds) if (repoId) repoIds.add(repoId);
+			named.push(...found.named);
+			briefs.push(...found.briefs);
+			if (!found.ids.length) continue;
+			pickedElsewhere += found.ids.length;
+			const listed = elsewhere.find((entry) => entry.sheet === other.sheetId);
+			if (listed) listed.blockIds = [...new Set([...listed.blockIds, ...found.ids])];
+			else elsewhere.push({ sheet: other.sheetId, blockIds: found.ids });
+		}
 		// Named by the context but not chosen: a worktree, like the dialog's default. One still cloning is cloned by
 		// `provision`'s sync before the project is set up; one whose clone failed is left out.
 		for (const repoId of repoIds) {
@@ -436,7 +469,7 @@ export class Containers {
 		// What a person wrote, then what each linked prototype still asks for (its folder is copied into the project by the runner).
 		const instructions = [body.instructions?.trim() ?? "", ...briefs].filter(Boolean).join("\n\n").slice(0, 20_000);
 		// With no text the agent works from the context alone, so there has to be some.
-		if (start && !instructions.trim() && linkable.length === 0 && chosen.length === 0 && !spec?.markdown.trim()) throw new RequestError(400, "nothing_to_work_from", "Write what the project is for, or link at least one block or repository.");
+		if (start && !instructions.trim() && linkable.length === 0 && pickedElsewhere === 0 && chosen.length === 0 && !spec?.markdown.trim()) throw new RequestError(400, "nothing_to_work_from", "Write what the project is for, or link at least one block or repository.");
 		// With nothing written, a project made from a prototype is called what the prototype is.
 		const title = body.title ?? (spec?.title.slice(0, 80) || titleFromInstructions(body.instructions?.trim() || prototypeTitle || instructions));
 		const slug = await this.freeSlug(ws.id, title);
@@ -465,7 +498,7 @@ export class Containers {
 		if (spec) await rooms.edit(place.docId, runnerId, (doc) => void updateBlock(doc, body.specBlockId!, { containerId: saved.id, slug: saved.slug } as Parameters<typeof updateBlock>[2])).catch((err) => console.error(JSON.stringify({ tag: "spec_block_mark_failed", containerId: saved.id, error: String(err) })));
 		// The chat card it was proposed on says so. A source that is not a spec action of this workspace changes nothing.
 		if (body.fromChat) await chats.specCreated(ws.id, body.fromChat, row!.id).catch((err) => console.error(JSON.stringify({ tag: "spec_created_mark_failed", error: String(err) })));
-		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources, elsewhere, start, spec: spec?.markdown, naming: { context: named, keepTitle: !!body.title || !!spec?.title } });
+		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources, elsewhere, excludedPins: body.excludedPins, start, spec: spec?.markdown, naming: { context: named, keepTitle: !!body.title || !!spec?.title } });
 		return saved;
 	}
 
@@ -493,7 +526,7 @@ export class Containers {
 	}
 
 	/** Builds the container on the runner, names it, then asks the agent for the spec (unless it is not to start). Runs in the background. */
-	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { blockIds: string[]; attachments: string[]; choice: AgentChoice; sheet?: string | null; sources?: string[]; /** Pinned blocks of other tabs, linked from their own tab once the project exists. */ elsewhere?: { sheet: string | null; blockIds: string[] }[]; start?: boolean; /** The Markdown `spec.md` starts with (a project made from a spec block). */ spec?: string; naming?: { context: NameInput["context"]; keepTitle: boolean } }): Promise<void> {
+	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { blockIds: string[]; attachments: string[]; choice: AgentChoice; sheet?: string | null; sources?: string[]; /** Pinned blocks of other tabs, linked from their own tab once the project exists. */ elsewhere?: { sheet: string | null; blockIds: string[] }[]; /** Pinned blocks the request left out: the project's excluded pins from its first turn. */ excludedPins?: string[]; start?: boolean; /** The Markdown `spec.md` starts with (a project made from a spec block). */ spec?: string; naming?: { context: NameInput["context"]; keepTitle: boolean } }): Promise<void> {
 		const { links, repos, chats } = this.deps;
 		try {
 			const runnerId = this.runnerOf(ws);
@@ -511,6 +544,13 @@ export class Containers {
 				await links
 					.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: "link", blockIds: tab.blockIds, ...(tab.sheet ? { sheet: tab.sheet } : {}) })
 					.catch((err) => console.error(JSON.stringify({ tag: "pinned_link_failed", container: row.id, sheet: tab.sheet, error: String(err) })));
+			}
+			// Pinned blocks taken out of the request stay linked and are left out of the context, as on the project's page
+			// ("Leave out"): set before the agent's first turn reads the document.
+			if (input.excludedPins?.length) {
+				await this.deps.rooms
+					.edit(docIds.container(ws.id, row.slug), runnerId, (doc) => setExcludedPins(doc, [...readSettings(doc).excludedPins, ...input.excludedPins!]))
+					.catch((err) => console.error(JSON.stringify({ tag: "excluded_pins_failed", container: row.id, error: String(err) })));
 			}
 			await this.set(row.id, { error: null });
 			// Named before the agent's first turn, so its first commit is on the branch's final name already.
