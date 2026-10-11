@@ -32,3 +32,30 @@ export const DEMO_FEEDBACK_MOCKS = [
 	{ path: "^/v1/workspaces/[^/]+/feedback$", method: "GET" as const, body: { entries: ENTRIES, inbox: ENTRIES.length, archived: 7 } },
 	{ path: "^/v1/workspaces/[^/]+/feedback/settings$", method: "GET" as const, body: { form: FORM, yardConnected: true } },
 ];
+
+const item = (id: string, kind: "feature" | "bug" | "other", status: "new" | "seen" | "done", title: string, body: string, author: { name: string; email: string }, path: string, minutesAgo: number, entry: { id: string; made: ReturnType<typeof made>[] } | null) => ({
+	id: `fb_demo${id}`,
+	kind,
+	title,
+	body,
+	author: { id: `usr_demo${id}`, ...author },
+	workspaceId: null,
+	chatId: null,
+	messageId: null,
+	status,
+	archivedAt: null,
+	context: { path, appVersion: "0.31.0", viewport: { w: 1440, h: 900 } },
+	entry,
+	createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+});
+
+const ITEMS = [
+	item("1", "feature", "new", "Let me reorder the tabs of a board", "Drag a tab left or right, as in a browser.", { name: "Sam Ortiz", email: "sam@northport.dev" }, "/northport/w/asset-library", 25, { id: "fbe_demo5", made: [] }),
+	item("2", "bug", "seen", "The spec page loses my place after a reload", "Open a long spec, scroll to the plan, reload: it starts at the top again.", { name: "Hannah Meyer", email: "hannah@northport.dev" }, "/northport/w/asset-library/c/bulk-select", 60 * 5, { id: "fbe_demo3", made: ENTRIES[2]!.made }),
+];
+
+/** Admin, Feedback for the screenshots: the inbox, sent to a workspace as well (`connected`) or to none. */
+export const demoAdminFeedbackMocks = (connected: boolean) => [
+	{ path: "^/v1/admin/feedback$", method: "GET" as const, body: { feedback: connected ? ITEMS : ITEMS.map((f) => ({ ...f, entry: null })) } },
+	{ path: "^/v1/admin/feedback/connection$", method: "GET" as const, body: { workspace: connected ? { id: "ws_demo_product", name: "Yard product", slug: "yard-product", orgSlug: "northport" } : null } },
+];

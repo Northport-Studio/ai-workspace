@@ -62,6 +62,14 @@
 		session.prototypeRequest = { what: asked.what.trim(), links: refs.filter((ref) => ref.sheetId === sheetId).map((ref) => ref.id), feedbackEntryId: asked.entry.id };
 		await goto(tabHref(base, sheetId));
 	}
+	/** The request is read from its first line: the dialog's focus would leave it scrolled to its end. */
+	function fromTop(node: HTMLElement) {
+		requestAnimationFrame(() => {
+			const field = node.querySelector("textarea");
+			field?.setSelectionRange(0, 0);
+			if (field) field.scrollTop = 0;
+		});
+	}
 	const madeLabel = (m: FeedbackEntry["made"][number]) => (m.kind === "project" ? `Project: ${m.title}` : `Prototype on ${m.board ?? "a board"}`);
 
 	// ── "Open in workspace" from the admin inbox: `?entry=<id>` lands on that entry, in the archive when it is there ──
@@ -265,7 +273,7 @@
 		onclose={() => (prototyping = null)}
 	>
 		{#snippet above()}
-			<div data-feedback-prototype-request><TextArea label="Request" rows={3} value={asked.what} oninput={(v) => (asked.what = v)} /></div>
+			<div data-feedback-prototype-request use:fromTop><TextArea label="Request" rows={3} value={asked.what} oninput={(v) => (asked.what = v)} /></div>
 		{/snippet}
 	</ContextPickerDialog>
 {/if}

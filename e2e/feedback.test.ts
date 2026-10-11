@@ -174,7 +174,7 @@ describe("a workspace's feedback", () => {
 			admin = await e2e.open("alex", "/admin/feedback");
 			const row = admin.locator("[data-admin-feedback-workspace='']");
 			await row.getByRole("combobox", { name: "Workspace" }).click(T);
-			await admin.getByRole("option", { name: new RegExp(e2e.seeded.workspace!.name) }).click();
+			await admin.getByRole("option", { name: /Asset library/ }).click();
 			await row.locator("[data-admin-feedback-connect] button", { hasText: "Connect" }).click();
 			const confirm = admin.getByRole("dialog");
 			expect(await confirm.innerText()).toContain("Everyone who can open");

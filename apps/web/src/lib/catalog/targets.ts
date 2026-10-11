@@ -9,7 +9,7 @@ import { DEMO_ADMIN_RUNNERS, DEMO_EDGE_HOSTING, DEMO_PUBLIC_HOSTING, DEMO_RUNNER
 import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts";
 import { DEMO_MONITORS_MOCKS } from "./monitors-demo.ts";
 import { DEMO_INSIGHTS_MOCKS, DEMO_INSIGHTS_NO_STAT_MOCKS } from "./insights-demo.ts";
-import { DEMO_FEEDBACK_MOCKS } from "./feedback-demo.ts";
+import { DEMO_FEEDBACK_MOCKS, demoAdminFeedbackMocks } from "./feedback-demo.ts";
 import { DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
 export interface CaptureTarget {
@@ -289,7 +289,9 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		],
 		steps: [{ click: "[data-runner='yard-edge-01'] button:has-text('Public edge')" }, { waitFor: "[data-runner-hosting-settings] [data-hosting-state]" }],
 	},
-	{ id: "admin-feedback", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace] button", needsStack: true, as: "alex" },
+	// Admin, Feedback: in-app feedback sent to a workspace as well (each item opens there and shows what was made from it), and before one is chosen.
+	{ id: "admin-feedback", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace='ws_demo_product'] [role='combobox']", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, ...demoAdminFeedbackMocks(true)], steps: [{ waitFor: "[data-feedback-open-in-workspace]" }] },
+	{ id: "admin-feedback-off", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace=''] [role='combobox']", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, ...demoAdminFeedbackMocks(false)], steps: [{ waitFor: "[data-admin-feedback] article" }] },
 	{ id: "admin-usage", path: "/admin/usage", waitFor: "[data-page='admin']", needsStack: true, as: "alex" },
 	{ id: "account-totp-setup", path: "/account/security", waitFor: "[data-page='account'] [data-totp-setup] [data-qr]", needsStack: true, as: "sam", steps: [{ waitFor: "[data-page='account'] [data-totp='off']" }, { click: "[data-totp] >> text=Set up" }] },
 	{ id: "org-settings-usage", path: "/:org/settings/usage", waitFor: "[data-page='settings-usage'] [data-usage-table]", needsStack: true, as: "alex" },
