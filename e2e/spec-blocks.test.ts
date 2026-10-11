@@ -243,6 +243,8 @@ describe("spec blocks", () => {
 			await byId(alex, brief).locator("[data-note-head]").click();
 			await until("one block selected", () => selectionOf(alex), (ids) => ids.length === 1 && ids[0] === brief);
 			// The board's request field, with the block as its chip: one line, and the project is made at once (no dialog).
+			// (The field comes up a moment after the press, so a double-click on a block still opens it.)
+			await boardRequest(alex).waitFor({ timeout: 15_000 });
 			expect(await boardRequest(alex).locator("[data-request-chip]").count()).toBe(1);
 			await requestFromBoard(alex, "work", "Tidy the asset grid");
 			const list = await until("the project without a spec block", containers, (all) => all.some((c) => !known.has(c.id)), 30_000);

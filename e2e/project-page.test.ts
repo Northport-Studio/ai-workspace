@@ -180,6 +180,7 @@ describe("the project page", () => {
 			await alex.locator(TOP).filter({ hasText: "northport/atlas" }).filter({ hasNotText: "support.northport.dev" }).first().click({ position: { x: 30, y: 10 }, modifiers: ["Shift"] });
 			await until("two blocks selected", () => selectionOf(alex), (ids) => ids.length === 2);
 			await boardRequest(alex).waitFor(T);
+			await boardRequest(alex).waitFor({ timeout: 15_000 });
 			expect(await boardRequest(alex).locator("[data-request-chip]").count()).toBe(2);
 			// The scripted agent's turn: a plan with its first step done, a file changed in the worktree, then long enough at work to look at the page.
 			await requestFromBoard(alex, "work", ["Tidy the asset grid export.", "@@todo Read the request | Change the export | Check the columns", "@@step 1", "@@run cd atlas && echo changed > export-notes.md", "@@sleep 45000"].join("\n"));
