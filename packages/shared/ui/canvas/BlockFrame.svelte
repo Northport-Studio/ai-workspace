@@ -150,9 +150,10 @@
 	$effect(() => {
 		const el = content;
 		if (!el || typeof ResizeObserver === "undefined") return;
-		const read = () => (natural = Math.max(...Array.from(el.children, (child) => (child as HTMLElement).offsetHeight), 0));
+		// The element itself is watched, not what is in it: a block's content may be drawn, or replaced, after the frame.
+		const read = () => (natural = el.offsetHeight);
 		const observer = new ResizeObserver(read);
-		for (const child of el.children) observer.observe(child);
+		observer.observe(el);
 		read();
 		return () => observer.disconnect();
 	});
@@ -235,8 +236,8 @@
 		</div>
 	{:else if capped}
 		<!-- Sized by its content, up to the cap. Past it the content is cut (its own bottom edge with it), and the foot below draws that edge again. -->
-		<div bind:this={content} class={cx(cut && "overflow-hidden rounded-panel")} style={cut ? `max-height:${maxHeight}px` : undefined} data-block-cut={cut ? "" : undefined}>
-			{@render children()}
+		<div class={cx(cut && "overflow-hidden rounded-panel")} style={cut ? `max-height:${maxHeight}px` : undefined} data-block-cut={cut ? "" : undefined}>
+			<div bind:this={content}>{@render children()}</div>
 		</div>
 		{#if cut}
 			<div data-nodrag="1" class="absolute inset-x-0 bottom-0 z-[2] cursor-default rounded-b-panel border border-t-0 border-line bg-surface px-[14px] pb-3" data-block-more>

@@ -265,7 +265,9 @@ describe("the projects panel", () => {
 			expect(await item.locator("[data-progress-caption]").innerText()).toContain("Write the code");
 			// The task is the one line under the bar: no list of the commands the agent ran.
 			expect(await item.locator("[data-row-steps], [data-row-step], [data-row-step-live]").count()).toBe(0);
-			expect(await item.locator("[data-progress-bar] > span").evaluate((el) => (el as HTMLElement).style.width)).toBe("50%");
+			// One bar in two parts: what is done, then what is being worked on.
+			expect(await item.locator("[data-progress-bar] > [data-progress-part='done']").evaluate((el) => (el as HTMLElement).style.width)).toBe("50%");
+			expect(await item.locator("[data-progress-bar] > [data-progress-part='active']").evaluate((el) => (el as HTMLElement).style.width)).toBe("25%");
 			// While it runs the quick action is Stop.
 			await rowButton(alex, slow.slug).hover();
 			expect(await item.locator("[data-row-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-row-action")))).toEqual(["stop", "close", "menu"]);

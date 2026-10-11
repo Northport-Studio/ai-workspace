@@ -247,10 +247,16 @@ describe("the file workbench", () => {
 			expect(await repoRow("atlas/README.md").getAttribute("aria-selected")).toBe("true");
 
 			// "Add to canvas" makes a read-only block of the file, linked to the repository; asking again adds no second one.
-			await file.getByRole("button", { name: "Add to canvas" }).click();
-			await toast(page, /Added README\.md to .+, read-only/).waitFor(T);
-			await file.getByRole("button", { name: "Add to canvas" }).click();
-			await toast(page, /README\.md is already on /).waitFor(T);
+			// (A file no journey above has put on the canvas: README.md is there since the explorer's "Extract this file".)
+			await repoRow("atlas/apps/web/src").click();
+			await repoRow("atlas/apps/web/src/assets").click();
+			await repoRow("atlas/apps/web/src/assets/useAssets.ts").click();
+			const source = page.locator("[data-repo-file='atlas/apps/web/src/assets/useAssets.ts']");
+			await source.locator("[data-repo-file-head]").waitFor(T);
+			await source.getByRole("button", { name: "Add to canvas" }).click();
+			await toast(page, /Added useAssets\.ts to .+, read-only/).waitFor(T);
+			await source.getByRole("button", { name: "Add to canvas" }).click();
+			await toast(page, /useAssets\.ts is already on /).waitFor(T);
 
 			// A file of the workspace takes the editor back.
 			await page.locator("[data-workbench-sections] [data-file-section]").first().locator("[role='treeitem']:not([aria-expanded])").first().click();
