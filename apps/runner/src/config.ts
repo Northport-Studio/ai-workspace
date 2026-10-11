@@ -97,6 +97,8 @@ export interface RunnerConfig {
 	/** Hours a deleted container's directory stays in trash, and days an archived workspace's local copy is kept. 0 = never removed. */
 	trashHours: number;
 	archiveDays: number;
+	/** Pinged after each housekeeping run (`<url>/fail` when it threw), for a cron monitor. Null = no ping. */
+	housekeepingPingUrl: string | null;
 	/** Desktop runners only: boxes use the machine's own X display instead of a virtual one. Weakens isolation. */
 	shareHostDisplay: boolean;
 	/** macOS: hold a power assertion so the machine does not idle-sleep while the runner is serving. */
@@ -163,6 +165,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		shareHostDisplay: flag(env.RUNNER_SHARE_HOST_DISPLAY),
 		trashHours: Number(env.RUNNER_TRASH_HOURS ?? 24),
 		archiveDays: Number(env.RUNNER_ARCHIVE_DAYS ?? 30),
+		housekeepingPingUrl: env.RUNNER_HOUSEKEEPING_PING_URL?.trim() || null,
 		keepAwake: env.RUNNER_KEEP_AWAKE === undefined ? true : flag(env.RUNNER_KEEP_AWAKE),
 		autoUpdate: flag(env.RUNNER_AUTO_UPDATE),
 		directListen: env.RUNNER_DIRECT_LISTEN ?? persisted?.direct?.listen ?? null,
