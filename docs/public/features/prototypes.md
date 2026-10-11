@@ -32,12 +32,18 @@ does not use real data.
 
 There are three ways.
 
-- Select the blocks the change is about (a note, a support thread, a
-  repository) and press **Prototype** in the selection bar.
+- In the [request field](canvas.md#the-request-field), on Home or on a
+  board: say what to mock, choose **Prototype** and press **Build
+  prototype**. On a board the selected blocks (a note, a support thread, a
+  repository) are its context and the block goes on the open tab; from Home
+  it goes on the first tab of the first board. There is no form. Only
+  blocks of that tab are joined to the prototype: blocks picked from other
+  tabs and files attached to the request do not go along yet.
 - Press **Add**, then **Prototype**.
 - Ask in the chat: "prototype bulk select on the assets page".
+- From a finished [investigation](investigations.md): **Build prototype**.
 
-The first two open a small form:
+**Add**, then **Prototype** opens a small form:
 
 | Field | What to write |
 | --- | --- |

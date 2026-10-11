@@ -1,9 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { AttachContainerReposBody, Container, ContainerArchive, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, UpdateContainerBody } from "@yard/shared/contract";
+import { AttachContainerFileBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, UpdateContainerBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
+import { attachFile, detachFile, listAttachments } from "../lib/container-attachments.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { sheetPlace } from "../lib/sheets.ts";
@@ -35,6 +36,17 @@ const prs = withBody("post", "/containers/{id}/prs", "Open pull requests as the 
 const merge = withBody("post", "/containers/{id}/merge", "Merge the open pull requests as the caller", ContainerMergeBody);
 const link = createRoute({ method: "post", path: "/containers/{id}/links", tags, summary: "Link workspace blocks into the container", request: { params: IdParam, body: jsonBody(ContainerBlocksBody) }, responses: { 200: jsonRes(z.object({ copied: z.number().int() })), ...errorResponses } });
 const unlink = createRoute({ method: "delete", path: "/containers/{id}/links/{block}", tags, summary: "Unlink a block from the container", request: { params: IdParam.extend({ block: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const attachments = createRoute({ method: "get", path: "/containers/{id}/attachments", tags, summary: "The files attached to the project after it was made", request: { params: IdParam }, responses: { 200: jsonRes(ContainerAttachments), ...errorResponses } });
+const attach = createRoute({
+	method: "post",
+	path: "/containers/{id}/attachments",
+	tags,
+	summary: "Attach an uploaded file to the project: it is listed under Context, and the project's agent is told at its next step",
+	description: "Upload the bytes first with `POST /v1/workspaces/{ws}/uploads` (`container`: the project's directory name, `purpose: \"attachments\"`), then send the ticket's `path` here.",
+	request: { params: IdParam, body: jsonBody(AttachContainerFileBody) },
+	responses: { 200: jsonRes(ContainerAttachments), ...errorResponses },
+});
+const detach = createRoute({ method: "delete", path: "/containers/{id}/attachments/{attachmentId}", tags, summary: "Take an attached file off the project", request: { params: IdParam.extend({ attachmentId: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const SyncBackResult = z.object({ copied: z.number().int(), merged: z.number().int(), conflicts: z.array(FileConflict) }).meta({ id: "SyncBackResult" });
 const syncBack = createRoute({
 	method: "post",
@@ -205,6 +217,27 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		const { id, block } = c.req.valid("param");
 		const { row } = await open(c, id, "edit");
 		await containers.unlink(row, block);
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(attachments, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "view", false, { closed: true });
+		return c.json({ attachments: await listAttachments(deps.db, row.id) }, 200);
+	});
+
+	v1.openapi(attach, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		const listed = await attachFile(deps, row, requireLive(scope, (rid) => links.isOnline(rid)), scope.auth.user, c.req.valid("json"));
+		// Everyone on the project's page reads it again, and sees the file under Context.
+		containers.announceRow(row);
+		return c.json({ attachments: listed }, 200);
+	});
+
+	v1.openapi(detach, async (c) => {
+		const { id, attachmentId } = c.req.valid("param");
+		const { row, scope } = await open(c, id, "edit", false);
+		await detachFile(deps, row, scope.workspace.runnerId, attachmentId);
+		containers.announceRow(row);
 		return c.json({ ok: true as const }, 200);
 	});
 

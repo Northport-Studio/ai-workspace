@@ -148,7 +148,14 @@ describe("draft monitors", () => {
 		journey("monitor-drafts-linked", () => [board, beside], async () => {
 			const page = (beside = await e2e.open("alex", "/:org/w/:workspace/monitors", { width: 1440, height: 900 }));
 			{
-				// The environment is still a draft on its tab: one row, with its count and its action.
+				// The environment is still a draft on its tab: the page says so in one line, and "Review drafts" lists where it waits.
+				const banner = page.locator("[data-view='monitors'] [data-drafts-banner='1']");
+				await banner.waitFor({ timeout: 20_000 });
+				expect((await banner.innerText()).replace(/\s+/g, " ")).toContain("The agent wrote 1 draft check");
+				expect(await page.locator("[data-monitors-group='drafts'] [data-drafts-tab]").count()).toBe(0);
+				await banner.getByRole("button", { name: "Review drafts" }).click();
+				await until("the Drafts filter is on", () => page.locator("[data-view='monitors']").getAttribute("data-monitors-filter"), (filter) => filter === "drafts");
+				// One row, with its count and its action.
 				const tab = page.locator("[data-monitors-group='drafts'] [data-drafts-tab]");
 				await tab.waitFor({ timeout: 20_000 });
 				await tab.getByRole("link", { name: "Open board" }).waitFor();
@@ -156,6 +163,8 @@ describe("draft monitors", () => {
 				// The sidebar says how many wait, beside Monitors.
 				await showProjects(page, "boards");
 				await page.locator("[data-nav-note]").filter({ hasText: "1 waiting" }).first().waitFor({ timeout: 10_000 });
+				// What runs is under the Running filter.
+				await page.locator("[data-monitors-filters]:visible").getByRole("tab", { name: /^Running/ }).click();
 				const health = (await flows()).find((f) => f.name === "API health")!;
 				const row = page.locator(`[data-monitors-group='running'] [data-flow-row='${health.id}']`);
 				await row.waitFor({ timeout: 10_000 });
@@ -241,13 +250,15 @@ describe("draft monitors", () => {
 
 			const page = (beside = await e2e.open("alex", "/:org/w/:workspace/monitors", { width: 1440, height: 900 }));
 			{
+				// What waits in a project is listed under the Drafts filter.
+				await page.locator("[data-view='monitors'] [data-drafts-banner]").getByRole("button", { name: "Review drafts" }).click();
 				const row = page.locator(`[data-monitors-group='projects'] [data-waiting-project='${project.slug}']`);
 				await row.waitFor({ timeout: 20_000 });
 				expect(await row.locator("[data-monitor-detail]").innerText()).toContain("1 flow. 1 ready.");
 				await row.getByRole("link", { name: "Open project" }).waitFor();
-				// Closing the project while its flow is unmerged asks first: merge it, or delete it with the project.
+				// Closing the project (from its row on the Projects page) while its flow is unmerged asks first: merge it, or delete it with the project.
 				await showProjects(page);
-				const item = page.locator(`[data-container-row='${project.slug}']`);
+				const item = page.locator(`[data-view='projects'] [data-container-row='${project.slug}']`);
 				await item.getByRole("button").first().hover();
 				await item.getByRole("button", { name: /^Close project \(archive\)/ }).click();
 				await page.getByRole("dialog", { name: /^Close project/ }).getByRole("button", { name: /^Close (project|anyway)$/ }).click();
@@ -259,11 +270,16 @@ describe("draft monitors", () => {
 				await ask.getByRole("button", { name: "Cancel" }).click();
 				await ask.waitFor({ state: "detached", timeout: 10_000 });
 				expect((await e2e.api<{ closedAt: string | null }>("alex", `/v1/containers/${project.id}`)).closedAt).toBeNull();
-				// Not under Running yet.
+				// Back on Monitors: not under Running yet.
+				await page.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").first().click();
+				await page.locator("[data-view='monitors'] [data-monitors-list]").waitFor({ timeout: 20_000 });
+				await page.locator("[data-view='monitors'] [data-drafts-banner]").waitFor({ timeout: 20_000 });
 				expect(await page.locator(`[data-monitors-group='running'] [data-flow-row='${made!.id}']`).count()).toBe(0);
+				await page.locator("[data-view='monitors'] [data-drafts-banner]").getByRole("button", { name: "Review drafts" }).click();
 				await row.getByRole("button", { name: "Merge 1" }).click();
-				await page.locator(`[data-monitors-group='running'] [data-flow-row='${made!.id}']`).waitFor({ timeout: 20_000 });
 				await row.waitFor({ state: "detached", timeout: 15_000 });
+				await page.locator("[data-monitors-filters]:visible").getByRole("tab", { name: /^Running/ }).click();
+				await page.locator(`[data-monitors-group='running'] [data-flow-row='${made!.id}']`).waitFor({ timeout: 20_000 });
 				expect(await e2e.api<Draft>("alex", `/v1/monitors/flows/${made!.id}`)).toMatchObject({ containerId: null, active: true });
 				// Its block is on the board tab the project was made from.
 				await until("its block on the board", async () => (await e2e.api<Draft & { docId: string | null }>("alex", `/v1/monitors/flows/${made!.id}`)).docId, (docId) => docId === `ws:${ws}`, 20_000);

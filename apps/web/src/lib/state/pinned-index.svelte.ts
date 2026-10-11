@@ -168,6 +168,25 @@ export class PinnedIndex {
 	});
 
 	/**
+	 * Every block of every tab this person can read that can be context and stands on its own (not inside a group), in
+	 * board order: what the context picker lists under "Whole things" (the repositories, the monitors, the stats).
+	 */
+	readonly contextual = $derived.by((): PinnedEntry[] => {
+		void this.#revision;
+		const sheets = this.sheets();
+		if (!sheets) return [];
+		const order = new Map(sheets.boards.map((board, index) => [board.id, index]));
+		const out: PinnedEntry[] = [];
+		for (const sheet of [...sheets.items].sort((a, b) => (order.get(a.boardId) ?? 0) - (order.get(b.boardId) ?? 0))) {
+			const read = this.#blocksOf(sheet);
+			if (!read) continue;
+			const board = sheets.boards.find((b) => b.id === sheet.boardId);
+			for (const block of read.blocks) if (isContextual(block) && !block.parent) out.push({ block, title: read.titleOf(block) || "Untitled", sheet, tab: tabName(sheet), board, canEdit: sheet.role !== "viewer" });
+		}
+		return out;
+	});
+
+	/**
 	 * The tab and board a block is on, pinned or not: what a project's page says of a block it links ("On Dev, tab
 	 * Context"). Undefined when no tab that could be read holds it (it was deleted, or its tab is not this person's to open).
 	 */

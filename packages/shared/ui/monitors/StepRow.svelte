@@ -16,14 +16,23 @@
 		time?: string;
 		selected?: boolean;
 		onselect?: () => void;
+		/** `card`: a step in the editor's list, picked with a click. `line`: one line of a run's result (inside a `role="list"`), with the result as words. */
+		variant?: "card" | "line";
 	}
 
-	let { number, method, target, summary, status, time, selected = false, onselect }: Props = $props();
+	let { number, method, target, summary, status, time, selected = false, onselect, variant = "card" }: Props = $props();
 
 	/** Read requests in the accent of a link, writes in the text colour, a delete in the danger text: the method always also reads as its word. */
 	const METHOD: Record<string, string> = { GET: "text-info-text", DELETE: "text-danger-text" };
 </script>
 
+{#if variant === "line"}
+	<div role="listitem" class="flex min-h-8 min-w-0 items-center gap-3 text-small" data-step-row={number}>
+		<span class="w-4 flex-none text-fg-muted">{number}</span>
+		<span class="min-w-0 flex-1 truncate font-mono text-fg" title="{method} {target}">{method} {target}</span>
+		{#if status}<span class="flex min-w-0 flex-none items-center gap-2" data-step-status={status.tone}>{#if time}<span class="text-fg-muted max-sm:hidden">{time}</span>{/if}<Status label={status.label} tone={status.tone} variant="plain" class="max-w-[52vw] sm:max-w-[320px]" /></span>{/if}
+	</div>
+{:else}
 <button
 	type="button"
 	class={cx(
@@ -49,3 +58,4 @@
 		</span>
 	{/if}
 </button>
+{/if}

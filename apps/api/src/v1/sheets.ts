@@ -8,16 +8,15 @@ import { canvasBoard, canvasSheet, canvasSheetMember, container, orgMember, runn
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireAuth } from "../middleware/auth.ts";
-import { type BoardRow, ensureBoards, FIRST_SHEET_NAME } from "../lib/sheets.ts";
+import { type BoardRow, ensureBoards, FIRST_SHEET_NAME, sheetRoom as roomFor } from "../lib/sheets.ts";
+import { sheetInvestigation } from "../lib/chat/investigations.ts";
 import { requireLive, requireSheet, requireWorkspace, type SheetRow, sheetAccess, visibleSheets, workspaceAccess } from "../lib/workspace-scope.ts";
 
 const tags = ["sheets"];
 const WsParam = z.object({ ws: z.string() });
 const IdParam = z.object({ id: z.string() });
 
-/** Runners from this version on keep sheets (`DocRef.sheet`, `doc.archive`). An older one would open the workspace canvas instead. */
-export const MIN_SHEETS_VERSION = "0.11.0";
-const MAX_SHEETS = 50;
+export { MIN_SHEETS_VERSION } from "../lib/sheets.ts";
 
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/sheets", tags, summary: "The sheets of the workspace canvas the caller may open, the first one first", request: { params: WsParam }, responses: { 200: jsonRes(SheetList), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/workspaces/{ws}/sheets", tags, summary: "Add a sheet to the workspace canvas", request: { params: WsParam, body: jsonBody(CreateSheetBody) }, responses: { 200: jsonRes(Sheet), ...errorResponses } });
@@ -54,6 +53,8 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		role: standing.role,
 		canManage: standing.canManage,
 		createdBy: row.createdBy ? (people.get(row.createdBy) ?? null) : null,
+		kind: row.kind,
+		investigation: sheetInvestigation(row),
 	});
 
 	/** Renaming, moving and deleting a board: workspace owners, and whoever made it while they may still edit. */
@@ -63,14 +64,7 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 	/** What adding a sheet needs: a runner that keeps sheets, the `sheets` directory free, and room for one more. */
 	const sheetRoom = async (scope: Awaited<ReturnType<typeof requireWorkspace>>) => {
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
-		const [host] = await db.select({ version: runner.version }).from(runner).where(eq(runner.id, runnerId));
-		if (!host?.version || compareVersions(host.version, MIN_SHEETS_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This workspace's runner${host?.version ? ` (${host.version})` : ""} is too old for sheets. Update it to ${MIN_SHEETS_VERSION} or later.`);
-		// `~/sheets` is where sheets live: a project of that name from before sheets would be in the way.
-		const [clash] = await db.select({ id: container.id }).from(container).where(and(eq(container.workspaceId, scope.workspace.id), eq(container.slug, "sheets")));
-		if (clash) throw new RequestError(409, "sheets_dir_taken", "A project in this workspace is called “sheets”, which is where sheets are kept. Rename or delete that project first.");
-		const [{ n, last } = { n: 0, last: -1 }] = await db.select({ n: sql<number>`count(*)::int`, last: sql<number>`coalesce(max(${canvasSheet.position}), -1)::int` }).from(canvasSheet).where(eq(canvasSheet.workspaceId, scope.workspace.id));
-		if (n >= MAX_SHEETS) throw new RequestError(409, "too_many_sheets", `A workspace can have at most ${MAX_SHEETS + 1} sheets.`);
-		return last + 1;
+		return roomFor(db, scope.workspace.id, runnerId);
 	};
 
 	/** Takes a sheet off every canvas and has the runner keep its files in the history. Its row is gone already. */
@@ -107,7 +101,7 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		const rows = await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role });
 		const people = await names(rows.map((r) => r.sheet.createdBy));
 		const firstBoard = boards.find((board) => board.first)!;
-		const first: z.infer<typeof Sheet> = { id: null, name: FIRST_SHEET_NAME, boardId: firstBoard.id, docId: docIds.workspace(scope.workspace.id), access: "workspace", role: scope.role, canManage: false, createdBy: null };
+		const first: z.infer<typeof Sheet> = { id: null, name: FIRST_SHEET_NAME, boardId: firstBoard.id, docId: docIds.workspace(scope.workspace.id), access: "workspace", role: scope.role, canManage: false, createdBy: null, kind: "tab", investigation: null };
 		// A board all of whose tabs are restricted away from this person is not told to them.
 		const seen = new Set(rows.map((r) => r.sheet.boardId));
 		const who = { role: scope.role, userId: scope.auth.user.id };
@@ -160,6 +154,8 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireSheet(c, c.req.valid("param").id, "manage");
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		const row = scope.sheet;
+		// An investigation's chat is closed with its tab: its turn stops and nothing more is written in it (its messages stay).
+		await deps.chats.shutSheet(row.workspaceId, row.id);
 		// Gone from the list first, so nobody can open it again, then off every canvas; the runner keeps the files in the history.
 		await db.delete(canvasSheet).where(eq(canvasSheet.id, row.id));
 		changed(row.workspaceId);
@@ -226,6 +222,7 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		if (board.first) throw new RequestError(409, "first_board", "The first board holds the workspace canvas and cannot be deleted.");
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		const rows = await db.select().from(canvasSheet).where(eq(canvasSheet.boardId, board.id));
+		for (const row of rows) await deps.chats.shutSheet(row.workspaceId, row.id);
 		await db.delete(canvasSheet).where(eq(canvasSheet.boardId, board.id));
 		await db.delete(canvasBoard).where(eq(canvasBoard.id, board.id));
 		changed(board.workspaceId);

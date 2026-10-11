@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 	/*
 	 * The cards under an agent's reply: a suggestion for the Yard team (a small form, then "Sent"), or a way to
 	 * connect what is missing (a button to where it is set up, "Connected ✓" once it is there). An integration
@@ -34,7 +35,7 @@
 	};
 
 	/** A suggestion's title and details as the agent wrote them; an integration's is a request for it. */
-	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction | AppAction | MonitorAction>): { title: string; summary: string; area?: "environment" } =>
+	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction | AppAction | MonitorAction | Extract<ChatAction, { kind: "next" }>>): { title: string; summary: string; area?: "environment" } =>
 		action.kind === "feedback"
 			? action
 			: { title: `Connect ${integrationName(action.integration)} to Yard`, summary: `${action.label ? `${action.label}. ` : ""}I asked the agent for something that needs ${integrationName(action.integration)}, and Yard cannot connect it yet.` };
@@ -167,6 +168,21 @@
 					actions={canAct && state.canManage ? [{ id: "open", label: "Open settings", primary: true }] : []}
 					onaction={() => state.configure(action)}
 				/>
+			{:else if action.kind === "next"}
+				<!-- An investigation's "Suggested next step": the same three ways on as the bar over its tab, the suggested one first. -->
+				{@const order = [...CONTINUE].sort((x, y) => Number(y.as === action.suggest) - Number(x.as === action.suggest))}
+				<div class="contents" data-next-step={action.suggest}>
+					<ChatActionCard
+						state="offer"
+						eyebrow="Suggested next step"
+						title={action.title}
+						text={action.why}
+						error={investigationUi.error}
+						actions={canAct && investigationUi.open ? order.map((item) => ({ id: item.as, label: item.label, primary: item.as === action.suggest })) : []}
+						busy={investigationUi.busy?.split(":")[1] ?? null}
+						onaction={(id) => void investigationUi.continueAs(id as ContinueAs, action.title)}
+					/>
+				</div>
 			{:else if asSuggestion}
 				{@const source = suggestion(action)}
 				{@const environment = action.kind === "feedback" && action.area === "environment"}

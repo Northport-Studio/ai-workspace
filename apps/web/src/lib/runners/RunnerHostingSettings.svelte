@@ -6,7 +6,7 @@
 	interface Props {
 		hosting: RunnerHosting;
 		form: HostingForm;
-		busy?: "save" | "verify" | "edge" | "vouch" | null;
+		busy?: "save" | "verify" | "edge" | "vouch" | "domain" | null;
 		error?: string | null;
 		/** An official runner: it hosts only as the public edge, which instance admins switch. */
 		official?: boolean;
@@ -15,9 +15,25 @@
 		onverify: () => void;
 		onedge?: (edge: boolean) => void;
 		onvouch?: () => void;
+		/** "Add a domain": another domain for this runner; resolves to whether it was taken. Without it the list is read only. */
+		onadddomain?: (domain: string) => Promise<boolean>;
+		onremovedomain?: (domain: string) => void;
 	}
 
-	let { hosting, form, busy = null, error = null, official = false, oncopy, onsave, onverify, onedge, onvouch }: Props = $props();
+	let { hosting, form, busy = null, error = null, official = false, oncopy, onsave, onverify, onedge, onvouch, onadddomain, onremovedomain }: Props = $props();
+
+	/** The runner's other domains, beside the default one above. */
+	const more = $derived(hosting.domains.flatMap((d) => (d && d.domain !== hosting.domain?.domain ? [d] : [])));
+	let adding = $state(false);
+	let another = $state("");
+	async function addDomain() {
+		const domain = another.trim().toLowerCase();
+		if (!domain || !onadddomain) return;
+		if (await onadddomain(domain)) {
+			another = "";
+			adding = false;
+		}
+	}
 
 	const MODES = [
 		{ value: "tunnel", label: "Tunnel (no open port)" },
@@ -59,7 +75,7 @@
 			<div class="flex flex-col gap-0.5">
 				<span class="text-body font-medium">{official ? "Edge domain" : "Domain"}</span>
 				<span class="text-small text-fg-muted">
-					{official ? `Free subdomains are <label>.${savedDomain || "<domain>"}.` : "Optional. Each app gets <app>-<project>-<repo>.<domain>, once Yard has seen the TXT record below: nobody can use a domain they do not control."}
+					{official ? `Free subdomains are <label>.${savedDomain || "<domain>"}.` : "Optional. A workspace's app gets <app>-<workspace>.<domain> and a project's preview <app>-<project>-<repo>.<domain>, once Yard has seen the TXT record below: nobody can use a domain they do not control."}
 				</span>
 			</div>
 			<div class="flex flex-wrap items-start gap-[6px]">
@@ -78,6 +94,38 @@
 				<span class="text-small text-fg-muted" data-hosting-domain-unsaved>Save to get the DNS records to create for it.</span>
 			{/if}
 		</div>
+
+		{#if !official && hosting.domain && (more.length || onadddomain)}
+			<!-- A runner can have several domains: each verified one serves apps, and a workspace picks which on its Apps page. -->
+			<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-hosting-more-domains={more.length}>
+				<div class="flex flex-wrap items-center gap-3">
+					<div class="flex min-w-[200px] flex-1 flex-col gap-0.5">
+						<span class="text-body font-medium">More domains</span>
+						<span class="text-small text-fg-muted">Each verified domain serves apps too. A workspace picks the one its apps are under on its Apps page; the one above is the default.</span>
+					</div>
+					{#if onadddomain && !adding}
+						<span data-add-domain><Button variant="secondary" size="sm" disabled={busy !== null} onclick={() => (adding = true)}>Add a domain</Button></span>
+					{/if}
+				</div>
+				{#each more as d (d.domain)}
+					<div class="flex flex-col gap-[8px] border-t border-line pt-[10px]" data-hosting-domain-row={d.domain}>
+						<div class="flex flex-wrap items-start gap-2">
+							<div class="min-w-0 flex-1"><DomainStatus domain={d.domain} status={d.status} method={d.method} lastError={d.lastError} graceUntil={date(d.graceUntil)} checked={d.lastCheckedAt ? relativeTime(d.lastCheckedAt) : null} /></div>
+							{#if d.status !== "verified"}<Button variant="secondary" size="sm" loading={busy === "verify"} disabled={busy !== null} onclick={onverify}>Verify</Button>{/if}
+							{#if onremovedomain}<Button variant="ghost" size="sm" disabled={busy !== null} onclick={() => onremovedomain(d.domain)}>Remove</Button>{/if}
+						</div>
+						{#if d.status !== "verified"}<DnsRecordList records={d.records} {oncopy} />{/if}
+					</div>
+				{/each}
+				{#if adding}
+					<div class="flex flex-wrap items-start gap-[6px] border-t border-line pt-[10px]" data-add-domain-form>
+						<TextField size="sm" mono class="min-w-[220px] flex-1" placeholder="apps.example.org" value={another} oninput={(v) => (another = v)} />
+						<Button variant="secondary" size="sm" loading={busy === "domain"} disabled={busy !== null || !another.trim()} onclick={() => void addDomain()}>Add</Button>
+						<Button variant="ghost" size="sm" disabled={busy !== null} onclick={() => ((adding = false), (another = ""))}>Cancel</Button>
+					</div>
+				{/if}
+			</div>
+		{/if}
 
 		<div class="grid grid-cols-2 gap-[8px] max-[480px]:grid-cols-1">
 			<Select label="TLS" full value={form.tls} options={TLS_OPTIONS} disabled={busy !== null} onchange={(v) => (form.tls = v as typeof form.tls)} />

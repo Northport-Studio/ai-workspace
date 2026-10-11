@@ -4,7 +4,7 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, openCanvas, showProjects } from "./helpers.ts";
 
 /**
- * The merge queue from the sidebar: two Done projects picked with Ctrl-click, queued from the selection bar, and
+ * The merge queue from the Projects page: two Done projects picked with Ctrl-click, queued from the selection bar, and
  * merged one after the other by the server; each row says where it is in the queue until the project is closed.
  */
 let e2e: E2E;
@@ -17,7 +17,7 @@ beforeAll(async () => {
 	e2e = await startE2E();
 	workspaceId = e2e.seeded.workspace!.id;
 	alex = await openCanvas(e2e, "alex");
-	// The projects panel starts as a rail on the board: its rows are what these journeys use.
+	// Projects are listed on the Projects page: its rows are what these journeys use.
 	await showProjects(alex);
 }, 120_000);
 afterAll(() => e2e?.stop());
@@ -33,7 +33,9 @@ interface Ctr {
 	repos: { pr: { number: number; state: string } | null }[];
 }
 const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
-const row = (slug: string) => alex.locator(`[data-sidebar='left'] [data-container-row='${slug}']`);
+/** A project's row on the Projects page (projects are not rows of the sidebar). */
+const rowOn = (page: Page, slug: string) => page.locator(`[data-view='projects'] [data-container-row='${slug}']`);
+const row = (slug: string) => rowOn(alex, slug);
 
 /** A Done project whose scripted agent wrote one file in atlas and committed it; nothing pushed yet. */
 async function doneProject(title: string, file: string): Promise<Ctr> {
@@ -69,9 +71,9 @@ describe("the merge queue", () => {
 			await dialog.getByRole("button", { name: "Queue for merge" }).click();
 			await bar.waitFor({ state: "detached", ...T });
 
-			// The rows say where they are in the queue, then leave the sidebar once merged and closed.
+			// The rows say where they are in the queue, then leave the open projects once merged and closed.
 			// The queue can merge both before the page looks: then the row is gone already.
-			const placed = alex.locator(`[data-sidebar='left'] [data-container-row='${second.slug}'][data-merge-queue-state]`);
+			const placed = alex.locator(`[data-view='projects'] [data-container-row='${second.slug}'][data-merge-queue-state]`);
 			await until("the second row to say its place in the queue, or to be merged and gone", async () => (await placed.count()) > 0 || (await row(second.slug).count()) === 0, Boolean, 20_000);
 			await row(first.slug).waitFor({ state: "detached", timeout: 90_000 });
 			await row(second.slug).waitFor({ state: "detached", timeout: 90_000 });
@@ -89,20 +91,22 @@ describe("the merge queue", () => {
 	);
 
 	test(
-		"Queue for merge on a project's Done bar shows on its sidebar row at once, here and in another tab",
+		"Queue for merge on a project's Done bar shows at once on the bar, and on its row of the Projects page in another tab",
 		journey("merge-queue-done-bar", () => [alex, other], async () => {
 			const project = await doneProject("Queue from the bar", "queue-bar.md");
 			// Paused, the queue holds the project at "queued": the fake GitHub would otherwise merge it before it can be seen.
 			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/pause`, { method: "POST" });
 			other = await openCanvas(e2e, "alex");
 			await showProjects(other);
-			const otherRow = other.locator(`[data-sidebar='left'] [data-container-row='${project.slug}']`);
+			const otherRow = rowOn(other, project.slug);
 			await otherRow.waitFor(T);
-			// The project's page: the Done bar is the footer of its Spec section.
+			expect(await otherRow.getAttribute("data-merge-queue-state")).toBeNull();
+			// The project's page: the Done bar is in its Git card. The page has no list of projects beside it any more:
+			// here the bar itself says where the project is, and the row is read on the Projects page of the other tab.
 			await alex.goto(e2e.baseUrl + e2e.path(`/:org/w/:workspace/c/${project.slug}`), { waitUntil: "domcontentloaded" });
-			await alex.locator("[data-project-section='spec'] [data-spec-actions] [data-done-bar]").waitFor(T);
-			await row(project.slug).waitFor(T);
-			expect(await row(project.slug).getAttribute("data-merge-queue-state")).toBeNull();
+			const doneBar = alex.locator("[data-project-card='git'] [data-spec-actions] [data-done-bar]");
+			await doneBar.waitFor(T);
+			expect(await doneBar.getAttribute("data-done-bar")).not.toBe("queued");
 
 			// On this bar "Queue for merge" is one of the ways to finish beside "Push branch".
 			await alex.locator("[data-done-more='push']").click(T);
@@ -110,17 +114,15 @@ describe("the merge queue", () => {
 			const dialog = alex.locator("[role='dialog']").filter({ has: alex.locator("[data-queue-dialog]") });
 			await dialog.getByRole("button", { name: "Queue for merge" }).click(T);
 
-			// No reload, and no waiting on a re-read: the action's own answer puts the row in the queue.
-			const queued = (page: Page) => page.locator(`[data-sidebar='left'] [data-container-row='${project.slug}'][data-status='done'][data-merge-queue-state='queued']`);
-			await queued(alex).waitFor({ timeout: 1_000 });
-			await alex.locator("[data-sidebar='left'] [data-merge-queue-strip]").waitFor({ timeout: 1_000 });
-			// The other tab hears it from the workspace channel.
-			await queued(other).waitFor(T);
-			await other.locator("[data-sidebar='left'] [data-merge-queue-strip]").waitFor(T);
-			expect(await other.locator("[data-sidebar='left'] [data-merge-queue-strip]").innerText()).toContain("Merge queue paused");
+			// No reload, and no waiting on a re-read: the action's own answer puts the project in the queue.
+			await alex.locator("[data-project-card='git'] [data-spec-actions] [data-done-bar='queued']").waitFor({ timeout: 1_000 });
+			// The other tab hears it from the workspace channel: its row and the strip under the list say so.
+			await other.locator(`[data-view='projects'] [data-container-row='${project.slug}'][data-status='done'][data-merge-queue-state='queued']`).waitFor(T);
+			await other.locator("[data-view='projects'] [data-merge-queue-strip]").waitFor(T);
+			expect(await other.locator("[data-view='projects'] [data-merge-queue-strip]").innerText()).toContain("Merge queue paused");
 			// Let the queue carry on and finish with it.
 			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/resume`, { method: "POST" });
-			await row(project.slug).waitFor({ state: "detached", timeout: 90_000 });
+			await otherRow.waitFor({ state: "detached", timeout: 90_000 });
 		}),
 		180_000,
 	);
@@ -143,9 +145,9 @@ describe("the merge queue", () => {
 				open.add(ws);
 				ws.onClose(() => open.delete(ws));
 			});
-			await watcher.goto(e2e.baseUrl + e2e.path("/:org/w/:workspace"), { waitUntil: "domcontentloaded" });
+			await watcher.goto(e2e.baseUrl + e2e.path("/:org/w/:workspace/projects"), { waitUntil: "domcontentloaded" });
 			await showProjects(watcher);
-			const watched = watcher.locator(`[data-sidebar='left'] [data-container-row='${project.slug}']`);
+			const watched = rowOn(watcher, project.slug);
 			await watched.waitFor(T);
 
 			down = true;
@@ -157,10 +159,10 @@ describe("the merge queue", () => {
 			expect(await watched.getAttribute("data-merge-queue-state")).toBeNull();
 
 			down = false;
-			await watcher.locator(`[data-sidebar='left'] [data-container-row='${project.slug}'][data-merge-queue-state='queued']`).waitFor(T);
-			await watcher.locator("[data-sidebar='left'] [data-merge-queue-strip]").waitFor(T);
+			await watcher.locator(`[data-view='projects'] [data-container-row='${project.slug}'][data-merge-queue-state='queued']`).waitFor(T);
+			await watcher.locator("[data-view='projects'] [data-merge-queue-strip]").waitFor(T);
 			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/resume`, { method: "POST" });
-			await row(project.slug).waitFor({ state: "detached", timeout: 90_000 });
+			await watched.waitFor({ state: "detached", timeout: 90_000 });
 		}),
 		180_000,
 	);

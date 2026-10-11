@@ -14,8 +14,25 @@ export interface PromptRepo {
 	readOnly?: boolean;
 }
 
+/** What a turn's prompt is written for: the kind of turn, or `investigate` for a turn of an investigation's chat (a `chat` turn to the runner). */
+export type PromptMode = TurnMode | "investigate";
+
+/** The investigation a turn belongs to: its tab, the question it was started with, and the repositories put on the tab to read. */
+export interface PromptInvestigation {
+	sheetId: string;
+	/** The tab's name. */
+	name: string;
+	question: string;
+	/** Directory names under `repos/` of the repositories on the tab as repository blocks. */
+	repos: string[];
+	/** A later message in the investigation's chat: the agent adds to the same tab. */
+	followUp: boolean;
+}
+
 export interface PromptInput {
-	mode: TurnMode;
+	mode: PromptMode;
+	/** Set with mode `investigate`. */
+	investigation?: PromptInvestigation;
 	workspaceName: string;
 	/** Set for container turns. */
 	container?: {
@@ -34,7 +51,7 @@ export interface PromptInput {
 	/** The turn runs in a block's own chat (a prototype, a stat): the block and the tab it works for. */
 	block?: PromptBlock;
 	/** The message was written on the Quick start page: which of its five steps the workspace has done. */
-	quickStart?: { repo: boolean; pin: boolean; spec: boolean; monitors: boolean; stats: boolean };
+	quickStart?: { repo: boolean; context: boolean; invite: boolean; work: boolean; spec: boolean; prototype: boolean; investigate: boolean; monitor: boolean; numbers: boolean; app: boolean };
 	/** The message came from the "Draft monitors" dialog: the turn carries its fixed instructions; the message is one sentence. */
 	draftMonitors?: DraftMonitorsInput;
 	context: BuiltContext;
@@ -83,6 +100,8 @@ export interface PromptStat {
 	/** The query a person approved and its question, when there is one; and why its last run failed, when it did. */
 	approved: { question: string; title: string; sql: string; viz: string } | null;
 	error: string | null;
+	/** The approved query's last result as text, from `forAgent` only: "Only people" columns are named, their values left out. */
+	result?: string | null;
 }
 
 /** The box a turn runs in, as far as it matters for what the agent may do when something is missing. */
@@ -675,25 +694,84 @@ yard insight ask --sql "<query>" --title "<short title>" --viz stat|table|line|b
 		stat.restricted,
 		stat.approved ? `<approved_query>\nThe block already shows the approved query for “${stat.approved.question}” (${stat.approved.viz}, “${stat.approved.title}”). It stays shown until a person approves a new one:\n${stat.approved.sql}\n</approved_query>` : "",
 		stat.error ? `<last_error>\nThe approved query failed when it last ran:\n${stat.error}\n</last_error>` : "",
+		stat.result ? `<last_result>\nWhat the approved query answered when it last ran, as far as you may read it:\n${stat.result}\n</last_result>` : "",
 	]
 		.filter((part) => part !== "")
 		.join("\n\n");
 }
 
-/** Said when the message was written on the Quick start page: the five steps, which are done, and how to do one. */
+/** Said when the message was written on Home while the getting-started guide is open: the ten steps, which are done, and how to help with one. */
 function quickStartSection(steps: NonNullable<PromptInput["quickStart"]>): string {
 	const mark = (done: boolean) => (done ? "done" : "open");
-	return `# Quick start
+	return `# Getting started
 
-This message was written on the workspace's Quick start page: five steps that set a workspace up. A step is done from what the workspace holds, not from a click. When asked to do one (“draft the monitors for me”), do it with the commands named; when asked what is left, say which are open.
+This message was written on the workspace's Home while its getting-started guide is open: ten steps in three groups, one of each thing a workspace does. A step is done from what the workspace holds, not from a click. When asked to do one (“draft the monitors for me”), do it with the commands named; when asked what is left, say which are open.
 
-1. Put a repository on a board (${mark(steps.repo)}). Only a person can: adding a repository needs their GitHub access (“Add”, then “Repository” on a board). Say so, and name the repositories already under repos/ if there are any.
-2. Pin what every project should know (${mark(steps.pin)}). Write it as a note in canvas/ (conventions, how to test, where things are), grounded in the repositories under repos/. Pinning is a person's choice: tell them which note to pin (the pin on the block).
-3. Write a spec and make a project from it (${mark(steps.spec)}). Put the spec on the board with \`yard-canvas spec\` (\`yard-canvas --help\` shows how), or offer it as a spec action; a person presses “Write spec” on it, which makes the project.
-4. Draft monitors from your repositories (${mark(steps.monitors)}). Read the repositories under repos/ for what is worth checking (health endpoints, the main API calls, scheduled jobs), then write each as a draft on this board: \`yard flow create <file.json> --draft --sheet <tab>\` and \`yard cron create … --draft --sheet <tab>\`. A draft does not run until a person turns it on, and says what it still needs (an address, a secret).
-5. Ask your database a question (${mark(steps.stats)}). A person connects the database (its address is a secret you never see). Then \`yard insight add "<question>"\` puts a stat on the board: its own agent writes the query and a person approves it before it runs. \`yard insight list\` shows the databases and stats.
+Bring things in
+1. Connect a repository (${mark(steps.repo)}). Only a person can: it needs their GitHub access (“Repositories” in the sidebar, then “Add a repository”). Say so, and name the repositories already under repos/ if there are any.
+2. Put context on a board (${mark(steps.context)}). A note, a file or a link. You can write a note in canvas/ (conventions, how to test, where things are), grounded in the repositories under repos/.
+3. Invite someone (${mark(steps.invite)}). Only a person can (“Invite” in the top bar).
 
-Run \`yard-canvas --help\`, \`yard flow --help\` or \`yard insight --help\` before a command you have not used. Do one step when asked for one, not all five.`;
+Ask for something (each is asked with the request field on Home or on a board: the person says what they want and chooses what comes back)
+4. Work now (${mark(steps.work)}): a project whose agent starts at once in its own branch.
+5. Write a spec (${mark(steps.spec)}): a project that starts with a plan to edit. You can offer one as a spec action, or put a spec on the board with \`yard-canvas spec\` (\`yard-canvas --help\` shows how).
+6. Prototype (${mark(steps.prototype)}): screens to review, as a prototype block on a board.
+7. Investigate (${mark(steps.investigate)}): a question answered on a board tab of its own, with a chat.
+
+Keep it running
+8. Add a check (${mark(steps.monitor)}). Read the repositories under repos/ for what is worth checking (health endpoints, the main API calls, scheduled jobs), then write each as a draft: \`yard flow create <file.json> --draft --sheet <tab>\` and \`yard cron create … --draft --sheet <tab>\`. A draft does not run until a person turns it on, and says what it still needs (an address, a secret); the step is done once one runs.
+9. See numbers from your database (${mark(steps.numbers)}). A person connects the database on Insights (its address is a secret you never see). Then \`yard insight add "<question>"\` makes a stat: its own agent writes the query and a person approves it before it runs. \`yard insight list\` shows the databases and stats.
+10. Add an app (${mark(steps.app)}). Propose it as an app action; a person saves it, and it runs on the workspace's runner under the runner's domain (the Apps page).
+
+Run \`yard-canvas --help\`, \`yard flow --help\` or \`yard insight --help\` before a command you have not used. Do one step when asked for one, not all ten.`;
+}
+
+/**
+ * What an investigation's agent is told: answer by reading, change nothing, post the findings onto the investigation's
+ * own tab with the usual means (notes in the tab's `canvas/`, `yard-canvas extract`), lay the tab out, and end the
+ * reply with `next` cards. A follow-up adds to the same tab.
+ */
+export function investigateSection(input: PromptInvestigation): string {
+	const dir = `sheets/${input.sheetId}`;
+	const repos = input.repos.length
+		? `The ${input.repos.length === 1 ? "repository" : "repositories"} to read ${input.repos.length === 1 ? "is" : "are"} on the tab already, as ${input.repos.length === 1 ? "a repository block" : "repository blocks"}: ${input.repos.map((slug) => `\`repos/${slug}\``).join(", ")}. Read ${input.repos.length === 1 ? "it" : "them"} first; read another repository under repos/ only when the question leads there.`
+		: "No repository was named: read the repositories under repos/ that the question is about.";
+	const steps = `1. Read. ${repos} Use \`rg\`, \`git log\` and \`git blame\` in the read-only clones; run nothing that writes there.
+2. Write the note “Answer” as \`canvas/answer.md\` (first line \`# Answer\`): the answer in a few plain sentences, first what is the case, then why. If the code does not settle it, say what it does show.
+3. Write the note “What it found” as \`canvas/what-it-found.md\` (first line \`# What it found\`): the findings as a short list, each naming its file as a link on GitHub.
+4. Put the lines that prove it on the tab: \`yard-canvas extract <repo> <path> --lines <a>-<b>\` for each finding (\`<repo>\` is the directory name under repos/). Only the lines that prove something, a handful of excerpts, never whole files.
+5. Write the note “Open questions” as \`canvas/open-questions.md\` (first line \`# Open questions\`): a \`- [ ]\` checklist of what the code could not settle and what a person has to decide. With nothing open, one line saying so instead of a list.
+6. Lay the tab out: \`yard-canvas layout grid\` (or connect the notes to the excerpts that prove them and run \`yard-canvas layout tree --root canvas/answer.md\`).`;
+	const followUp = input.followUp
+		? `\n\nThis message is a follow-up in the same investigation. Add to the same tab: \`yard-canvas list\` in \`${dir}\` shows what is on it. Update the notes that are there when the answer changes (edit their files), add a note of its own for a new finding (a new file in \`canvas/\` with a clear \`# Title\`), extract the lines that prove it, and lay the tab out again. Do not start over and do not use another tab.`
+		: "";
+	return `# Investigation
+
+This chat is an investigation: a question you answer by reading the code, and what you find goes onto a board tab of its own, “${input.name}” (\`${input.sheetId}\`). The team reads the tab, not only this chat, and may start work, write a spec or build a prototype from it.
+
+The question it was started with:
+
+${quote(input.question.trim())}
+
+Work in the tab's directory: \`cd ${dir}\` first. A Markdown file you create in \`${dir}/canvas/\` becomes a note on this tab, and \`yard-canvas\` run in \`${dir}\` changes this tab. Do not write to canvas/ in the workspace home or to another sheet.
+
+Read only. You change no code: nothing under repos/, no project, no worktree, no branch, no pull request. Do not create a project and do not offer a \`spec\` action; what comes next is offered as \`next\` cards (below), and a person chooses.
+
+# What to do now
+
+${steps}${followUp}
+
+Then answer in the chat in two or three sentences: the answer, and what is on the tab. End the reply with one to three suggested next steps in a chat-actions block, the most useful first:
+
+\`\`\`json chat-actions
+[{ "kind": "next", "title": "Retry failed webhook deliveries", "why": "Deliveries are sent once and never retried (sender.ts).", "suggest": "work" }]
+\`\`\`
+
+- "title" says what to do, as a short imperative; "why" is one sentence from what you found.
+- "suggest" is how to go on: "work" for a change that is clear and small enough to start now, "spec" for one that needs a plan or a decision first, "prototype" for a change to what people see that is worth looking at before it is built.
+- The person gets "Start work", "Write spec" and "Build prototype" on the card, with this tab as context. Put any other action in the same block.
+
+${QUESTIONS}`;
 }
 
 /** The full prompt for one turn. The first line tells tooling (and the scripted test agent) which kind of turn it is. */
@@ -712,6 +790,15 @@ export function buildPrompt(input: PromptInput): string {
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
 	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment] : [head, layout, TOOLS, CANVAS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
+
+	if (input.mode === "investigate" && input.investigation && !input.container) {
+		// An investigation reads and posts: it is not told how to hand work to a project, set up apps or make prototypes.
+		const own = [head, layout, TOOLS, CANVAS, ACTIONS, environment, investigateSection(input.investigation)];
+		if (context) own.push(context);
+		if (history) own.push(history);
+		own.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
+		return own.join("\n\n");
+	}
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now

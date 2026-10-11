@@ -118,7 +118,7 @@ export class RunnerHostingState {
 	form = $state<HostingForm | null>(null);
 	error = $state<string | null>(null);
 	/** What is in flight. */
-	busy = $state<"save" | "verify" | "edge" | "vouch" | null>(null);
+	busy = $state<"save" | "verify" | "edge" | "vouch" | "domain" | null>(null);
 
 	constructor(private readonly scope: () => HostingScope | null) {}
 
@@ -198,6 +198,29 @@ export class RunnerHostingState {
 		const s = this.scope();
 		if (s?.kind !== "admin") return Promise.resolve(false);
 		return this.#run("edge", () => unwrap(api.PUT("/v1/admin/runners/{id}/hosting/edge", { params: { path: { id: s.id } }, body: { edge } })));
+	}
+
+	/** Another domain for this runner's hosting: pending until its TXT record is seen. */
+	addDomain(domain: string): Promise<boolean> {
+		const s = this.scope();
+		if (!s) return Promise.resolve(false);
+		const body = { domain: domain.trim().toLowerCase() };
+		return this.#run("domain", () => {
+			if (s.kind === "org") return unwrap(api.POST("/v1/orgs/{org}/runners/{id}/hosting/domains", { params: { path: { org: s.org, id: s.id } }, body }));
+			if (s.kind === "me") return unwrap(api.POST("/v1/me/runners/{id}/hosting/domains", { params: { path: { id: s.id } }, body }));
+			return unwrap(api.POST("/v1/admin/runners/{id}/hosting/domains", { params: { path: { id: s.id } }, body }));
+		});
+	}
+
+	/** Gives one of the runner's domains up. */
+	removeDomain(domain: string): Promise<boolean> {
+		const s = this.scope();
+		if (!s) return Promise.resolve(false);
+		return this.#run("domain", () => {
+			if (s.kind === "org") return unwrap(api.DELETE("/v1/orgs/{org}/runners/{id}/hosting/domains/{domain}", { params: { path: { org: s.org, id: s.id, domain } } }));
+			if (s.kind === "me") return unwrap(api.DELETE("/v1/me/runners/{id}/hosting/domains/{domain}", { params: { path: { id: s.id, domain } } }));
+			return unwrap(api.DELETE("/v1/admin/runners/{id}/hosting/domains/{domain}", { params: { path: { id: s.id, domain } } }));
+		});
 	}
 
 	/** Instance admins: an official runner's domain verified without DNS (audited). */

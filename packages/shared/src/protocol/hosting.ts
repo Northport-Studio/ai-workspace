@@ -91,7 +91,7 @@ export type AppSpecInput = z.input<typeof AppSpec>;
 
 /** What a hosting runner gets: the spec with the names that place it. */
 export const HostedAppSpec = AppSpec.extend({
-	/** The container (project) whose worktree is hosted, and which of its repositories. */
+	/** The container (project) whose worktree is hosted, or the workspace's id for an app of the workspace itself; and which of its repositories. */
 	containerId: z.string(),
 	repo: z.string(),
 	name: AppName,
@@ -192,6 +192,8 @@ export const HostingSettings = z.object({
 	enabled: z.boolean(),
 	/** The verified domain apps are served under (or one inside its grace period); null: none. */
 	domain: z.string().max(253).nullable(),
+	/** Every verified domain of this runner, the default (`domain`) first: an app's host may be under any of them. Since runner 0.24.0; an older one serves `domain` only. */
+	domains: z.array(z.string().max(253)).max(50).default([]),
 	tls: HostingTls,
 	maxApps: z.number().int().min(1).max(1000).nullable(),
 	/** Where visitors of `team` apps sign in. */

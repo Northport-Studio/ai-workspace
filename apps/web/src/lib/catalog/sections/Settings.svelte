@@ -105,9 +105,10 @@
 	import { euros, PLANS, SIZES } from "@yard/shared";
 	const PLAN_ROWS = PLANS.map((p) => ({ id: p.id, name: p.name, summary: p.summary, monthly: euros(p.monthlyCents), yearly: euros(p.yearlyCents), free: p.monthlyCents === 0 }));
 	const PLAN_CHOICES = [
-		{ id: "free", name: "Solo", description: "1 person: remove 2 or make them viewers first.", price: "€0", per: "", current: true, tooSmall: "1 person: remove 2 or make them viewers first." },
-		{ id: "team5", name: "Team 5", description: "Up to 5 people. Fits your 3.", price: "€99.90", per: "/ year", perMonth: "€8.32 a month" },
-		{ id: "team10", name: "Team 10", description: "Up to 10 people.", price: "€249.90", per: "/ year", perMonth: "€20.82 a month" },
+		{ id: "free", name: "Solo", description: "1 person, no viewers: remove 3 people first.", price: "€0", per: "", current: true, tooSmall: "1 person, no viewers: remove 3 people first." },
+		{ id: "team2", name: "Team 2", description: "Up to 2 people: remove 1 or make them a viewer first.", price: "€99.90", per: "/ year", perMonth: "€8.32 a month", tooSmall: "Up to 2 people: remove 1 or make them a viewer first." },
+		{ id: "team5", name: "Team 5", description: "Up to 5 people. Fits your 3.", price: "€199.90", per: "/ year", perMonth: "€16.65 a month" },
+		{ id: "team10", name: "Team 10", description: "Up to 10 people.", price: "€299.90", per: "/ year", perMonth: "€24.99 a month" },
 		{ id: "business", name: "Business", description: "11 people and more, no upper limit.", price: "€499.90", per: "/ year", perMonth: "€41.65 a month" },
 	];
 	let planChoice = $state("team5");
@@ -300,8 +301,8 @@
 	<ContainerUsageTable rows={USAGE.slice(0, 2)} label="Containers (stale)" stale />
 </Demo>
 
-<Demo name="OverSeatsStrip" note="under the top bar of every page of an organization with more editors than its plan includes; the owner gets Choose a plan and the way to make people viewers, everyone else only the why" column>
-	<OverSeatsStrip headline="Northport has 3 people who can edit, and the Solo plan includes 1." detail="Sam and Alex can view but not change anything or run agents until a plan fits; Team 5 (€9.99/month) does. Monitors keep running and alerting." planHref="#" membersHref="#" />
+<Demo name="OverSeatsStrip" note="under the top bar of every page of an organization with more editors than its plan includes; the owner gets Choose a plan and the way to make people viewers (Remove people on Solo, which has none), everyone else only the why" column>
+	<OverSeatsStrip headline="Northport has 3 people who can edit, and the Solo plan includes 1." detail="Sam and Alex can view but not change anything or run agents until a plan fits; Team 5 (€19.99/month) does. Monitors keep running and alerting." planHref="#" membersHref="#" membersLabel="Remove people" />
 	<OverSeatsStrip headline="Northport has 3 people who can edit, and the Solo plan includes 1." detail="Until a plan fits, only Henrik can change things; you can view everything. Monitors keep running and alerting." />
 </Demo>
 

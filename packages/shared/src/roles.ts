@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** `viewer` reads everything it can see and writes nothing; it takes no seat on any plan (`plans.ts`). */
+/** `viewer` reads everything it can see and writes nothing; it takes no seat, and only team plans have viewers (`plans.ts`). */
 export const OrgRole = z.enum(["owner", "admin", "member", "viewer"]);
 export type OrgRole = z.infer<typeof OrgRole>;
 

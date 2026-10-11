@@ -218,6 +218,14 @@ export class PrototypeBlocks {
 		return (this.form?.links ?? []).flatMap((id) => this.canvas.byId.get(id) ?? []).map((block) => this.canvas.titleOf(block) || "Untitled");
 	}
 
+	/** The request field's "Build prototype": the same as filling the form and pressing "Make the prototype". */
+	async request(what: string, blockIds: string[]): Promise<void> {
+		if (this.canvas.readOnly) return this.canvas.refused();
+		const links = blockIds.flatMap((id) => this.canvas.byId.get(id) ?? []).filter((block) => isContextual(block) && block.type !== "prototype");
+		this.form = { at: undefined, links: links.map((block) => block.id), what, from: "", phone: false, busy: false, error: null };
+		await this.submit();
+	}
+
 	/**
 	 * "Make the prototype": the block appears at once, working, connected by thin lines to what it is made from; then
 	 * its own chat gets the request as its first message.

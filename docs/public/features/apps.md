@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your runne
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-10-09
+updated: 2026-10-11
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -17,15 +17,57 @@ covers:
   - apps/api/src/v1/runners.ts
   - apps/api/src/v1/public-hosting.ts
   - apps/runner/src/hosting/**
+  - apps/web/src/lib/apps/**
+  - apps/web/src/routes/(app)/*/w/*/apps/**
   - packages/shared/src/contract/apps.ts
   - packages/shared/src/protocol/hosting.ts
   - docker/box/yard.ts
 ---
 
-A project's repositories often hold something you can run: a web front end,
-an API, a worker, a database. The **Apps** tab of a project runs them on a
-**runner with hosting on**, from the project's worktree as it is right now
-(uncommitted changes included), and gives each one a URL.
+A workspace's repositories often hold something you can run: a web front
+end, an API, a worker, a database. Yard runs them on a **runner with hosting
+on** and gives each one an address under that runner's domain, so there is no
+DNS to set up per app.
+
+- The **Apps** page of the workspace (in the sidebar) runs the workspace's
+  own apps, from its copy of each repository as it is on the base branch.
+  Address: `<app>-<workspace>.<domain>`.
+- The **Apps** view of a project runs a **preview** from the project's
+  worktree as it is right now (uncommitted changes included). Address:
+  `<app>-<project>-<repo>.<domain>`.
+
+## The Apps page
+
+- **Add app** opens a form for the fields most apps set (kind, folder,
+  commands, port) over the app's full setup as JSON. Either can be edited.
+- Each repository lists its apps as rows: the name, what it is ("Service,
+  port 5173"), where it runs from, its address with a link to open it, and
+  its state. A database, or an app with no public port, reads **Internal
+  only, no address**. **Start** and **Stop** are on the row; Restart, Logs,
+  Edit, Reset and Remove are in its menu. The repository's own menu has
+  **Add app here**, **Save as org default** and **Set up with the agent**.
+- **Hosted on** names the runner. With more than one to choose from, it is a
+  list: pick a runner, or leave the choice to Yard.
+- **Domain** lists the domains the workspace can use: every verified domain
+  of the runner that hosts, and `yrd.sh` when that runner has the free
+  subdomain on. Each row says where the domain is set up and how it is
+  reached. Pick one and the apps get their addresses under it at their next
+  start. A domain that belongs to another runner than the one hosting (the
+  edge's `yrd.sh`) reads **Proxied by** that runner, with a note that the
+  extra hop can make the apps slower. **Open runner settings** opens the
+  hosting runner's settings, where domains are added.
+- **Project previews** lists what open projects run, with a link to each
+  project. **Who can open them** sets who can open a preview started from
+  now on: **Team sign-in** or **Anyone with the link**. A port or an app that
+  names who can open it keeps that.
+- **Environment** holds the values every app and preview starts with.
+- The number beside Apps in the sidebar is how many of the workspace's own
+  apps run.
+
+A workspace app needs the workspace's runner on 0.24.0 or newer, and a second
+domain needs the hosting runner on 0.24.0 or newer. An older runner still
+runs project previews under its default domain, and Yard says which runner to
+update.
 
 ## Turn on hosting
 
@@ -49,6 +91,10 @@ machine by itself.
   in a row, the domain goes back to pending, its URLs keep working for seven
   more days, and the organization's admins are told. A domain someone else
   has verified, or a parent or subdomain of it, cannot be added.
+- **More domains.** **Add a domain** gives the runner another domain, verified
+  the same way. Each verified one serves apps; the first is the default, and
+  a workspace picks the one its apps are under on its Apps page. **Remove**
+  gives a domain up.
 - **TLS:** `http01` (Let's Encrypt; port 80 must be open), `dns01` (one
   wildcard certificate through Cloudflare; needs a token file on the machine),
   `manual` (your own certificate files), or `off` (something in front serves
@@ -67,7 +113,7 @@ machine by itself.
   proxy on the machine that holds your workspaces' files.
 
 Yard's own runners never run your apps. A workspace's apps run on the runner
-picked under **Runs on** in the workspace's Apps settings; without a choice,
+picked under **Hosted on** on the workspace's Apps page; without a choice,
 on the workspace's own runner if it hosts, else on another of the
 organization's runners with hosting. With none, the Apps tab says to turn on
 hosting on one of your runners. A personal runner runs apps only for
@@ -79,7 +125,9 @@ storage bucket.
 
 ## Running apps
 
-In the Apps tab:
+A project's page shows the apps it has started on an **App** card: the
+address, the state and a link to open it. The rest is in the project's Apps
+tab:
 
 - **Start all** starts every app, the ones others depend on first.
   **Stop all** stops them; their data stays.
@@ -125,7 +173,7 @@ lower layer replaces an app of a higher one as a whole.
 
 | Layer | Who edits it | What it is for |
 | --- | --- | --- |
-| Org default | org admins | **Save as org default** in a workspace's settings: every workspace with the repository starts with these apps. |
+| Org default | org admins | **Save as org default** in a repository's menu on the Apps page: every workspace with the repository starts with these apps. |
 | Workspace | workspace members | The source of truth: every project of the workspace sees the same apps. |
 | Project | project members | Try a new app, or a change to one, on one branch. **Promote to workspace** when it is ready. |
 
@@ -153,7 +201,7 @@ An app runs with, in this order (the later one wins):
    other apps of the repository, and each database's URL in the variable the
    app names for it;
 2. the app's own defaults;
-3. the workspace's values (the **Apps** tab of the workspace settings);
+3. the workspace's values (**Environment** on the Apps page);
 4. the project's values (the Env panel of the Apps tab).
 
 There are no personal values: whoever starts an app, a person or the agent,
@@ -165,7 +213,7 @@ masked, never sent back by Yard, and kept out of logs. In a value,
 ## The agent
 
 **Set up apps** asks the agent to propose the apps. Start it from the
-workspace settings' **Apps** tab (**Set up with the agent**) or from a
+Apps page (**Set up with the agent**) or from a
 project's empty Apps tab: either way the message goes to your chat in the
 **workspace**, not to a project, and no project is created for it. Started
 from a project, the message names that project.

@@ -9,6 +9,8 @@
 		canEdit: boolean;
 		/** Access and delete are offered. */
 		canManage: boolean;
+		/** An investigation's tab: a search icon before its name. */
+		investigation?: boolean;
 	}
 </script>
 
@@ -93,14 +95,14 @@
 	}
 </script>
 
-<!-- Like a spreadsheet's sheets: the tabs of the open board, on the left of the bottom bar; the open one has an orange line on top. -->
+<!-- The tabs of the open board, first in the row at the top of the board; the open one has an orange line under it. -->
 <!-- The tab list holds only the tabs: "New tab" and "Find" sit beside it. Each tab's menu button is for the pointer; the keyboard opens the same menu with the menu key or Shift+F10. -->
-<div class="flex h-full flex-none items-stretch gap-0.5 px-2" data-sheet-tabs>
+<div class="flex h-full flex-none items-stretch gap-0.5" data-sheet-tabs>
 	<div class="flex flex-none items-stretch gap-0.5" role="tablist" aria-label="Tabs of this board">
 		{#each tabs as tab (tab.id ?? "first")}
 			{@const selected = tab.id === active}
 			<div
-				class={["group relative flex flex-none items-center gap-1.5 pl-3 text-body font-medium transition-colors duration-150", selected ? "bg-surface text-fg before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-accent" : "text-fg-muted hover:bg-surface-hover hover:text-fg", hasMenu(tab) ? "pr-1" : "pr-3"]}
+				class={["group relative flex flex-none items-center gap-1.5 pl-3 text-body transition-colors duration-150", selected ? "font-semibold text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent" : "text-fg hover:bg-surface-hover", hasMenu(tab) ? "pr-1" : "pr-3"]}
 				data-sheet-tab={tab.id ?? "first"}
 				data-active={selected ? "" : undefined}
 			>
@@ -120,7 +122,8 @@
 						type="button"
 						role="tab"
 						aria-selected={selected}
-						class="flex items-center gap-1.5 whitespace-nowrap py-[3px]"
+						class="flex h-full max-w-[240px] items-center gap-1.5 overflow-hidden whitespace-nowrap border-none bg-transparent p-0 text-inherit [font:inherit] max-sm:max-w-[170px]"
+						title={tab.name.length > 24 ? tab.name : undefined}
 						onclick={() => !selected && onselect(tab.id)}
 						ondblclick={() => tab.id && tab.canEdit && onrenamestart(tab.id)}
 						aria-haspopup={hasMenu(tab) ? "menu" : undefined}
@@ -128,6 +131,7 @@
 						oncontextmenu={(event) => hasMenu(tab) && openMenu(event, tab.id ?? FIRST)}
 						onkeydown={(event) => hasMenu(tab) && tabKeydown(event, tab.id ?? FIRST)}
 					>
+						{#if tab.investigation}<span class="text-fg-muted" title="Investigation" data-sheet-investigation><Icon name="search" size={14} label="Investigation" /></span>{/if}
 						{#if tab.restricted}<span class="text-fg-muted" title="Only some people can open this tab" data-sheet-locked><Icon name="lock" size={14} label="Private" /></span>{/if}
 						{tab.name}
 						{#if selected && count !== undefined}<span class="text-small font-normal text-fg-muted" data-sheet-count>{count}</span>{/if}
@@ -152,7 +156,7 @@
 		{/each}
 	</div>
 	{#if canCreate}
-		<button type="button" class="my-1.5 grid w-8 flex-none place-items-center rounded-control text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" aria-label="New tab" onclick={() => oncreate()} data-sheet-add>
+		<button type="button" class="my-2 grid w-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" aria-label="New tab" onclick={() => oncreate()} data-sheet-add>
 			<Icon name="plus" size={16} />
 		</button>
 	{/if}
@@ -166,7 +170,7 @@
 
 {#if menu && menuTab && hasMenu(menuTab)}
 	{@const manageable = !!menuTab.id && (menuTab.canEdit || menuTab.canManage)}
-	<Menu anchor={menu?.anchor ?? null} placement="top-start" width={210} label={`Tab ${menuTab?.name ?? ""}`} onclose={() => (menu = null)}>
+	<Menu anchor={menu?.anchor ?? null} placement="bottom-start" width={210} label={`Tab ${menuTab?.name ?? ""}`} onclose={() => (menu = null)}>
 		{#if onrunstats && menuTab.id === active}
 			<MenuItem onselect={() => ((menu = null), onrunstats())}><span data-sheet-command="run-stats">Run all stats again</span></MenuItem>
 			{#if manageable}<MenuDivider />{/if}

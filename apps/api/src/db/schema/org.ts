@@ -6,7 +6,7 @@ export const org = pgTable("org", {
 	id: id("org"),
 	slug: text("slug").notNull().unique(),
 	name: text("name").notNull(),
-	/** `free` (Solo), `team5`, `team10` or `business` (`packages/shared/src/plans.ts`). Set by the Stripe webhook. */
+	/** `free` (Solo), `team2`, `team5`, `team10` or `business` (`packages/shared/src/plans.ts`). Set by the Stripe webhook. */
 	plan: text("plan").notNull().default("free"),
 	planInterval: text("plan_interval", { enum: ["month", "year"] }),
 	/** `none`: never subscribed; `past_due` keeps full access while Stripe retries; `ended`: the subscription is over. */

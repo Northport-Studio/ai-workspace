@@ -6,11 +6,12 @@
 	 */
 	import { onMount } from "svelte";
 	import { Banner, Button, DialogFooter, Icon, IconButton, Modal, TabRail } from "@yard/shared/ui";
-	import WorkspaceAppsTab from "#lib/apps/WorkspaceAppsTab.svelte";
 	import AccessTab from "#lib/settings/AccessTab.svelte";
+	import FieldAccessTab from "#lib/settings/FieldAccessTab.svelte";
 	import GeneralTab from "#lib/settings/GeneralTab.svelte";
 	import ProcessesTab from "#lib/settings/ProcessesTab.svelte";
 	import ProjectsTab from "#lib/settings/ProjectsTab.svelte";
+	import RepositoriesTab from "#lib/settings/RepositoriesTab.svelte";
 	import ResourcesTab from "#lib/settings/ResourcesTab.svelte";
 	import RunnerTab from "#lib/settings/RunnerTab.svelte";
 	import { WorkspaceSettings } from "#lib/settings/settings.svelte.ts";
@@ -67,6 +68,8 @@
 				<svelte:boundary onerror={(error) => console.error("workspace settings:", error)}>
 				{#if tab === "general"}
 					<GeneralTab {session} {form} onsave={save} {onarchived} />
+				{:else if tab === "repositories"}
+					<RepositoriesTab {session} />
 				{:else if tab === "runner"}
 					<RunnerTab {session} {form} runner={settings.runner} onmoved={onsaved} />
 				{:else if tab === "resources"}
@@ -75,8 +78,8 @@
 					<ProcessesTab processes={settings.processes} />
 				{:else if tab === "projects"}
 					<ProjectsTab {session} projects={settings.projects} resources={settings.resources} />
-				{:else if tab === "apps"}
-					<WorkspaceAppsTab apps={settings.apps} />
+				{:else if tab === "field-access"}
+					<FieldAccessTab {session} />
 				{:else}
 					<AccessTab {session} {onshare} />
 				{/if}

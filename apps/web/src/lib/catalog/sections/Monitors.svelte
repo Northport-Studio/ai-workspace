@@ -26,6 +26,7 @@
 		LinkedFiles,
 		MonitorOutputs,
 		MonitorRow,
+		CheckRow,
 		NeedsYou,
 		type DraftKind,
 		type DraftReviewData,
@@ -52,6 +53,13 @@
 		{ type: "condition", left: "{{steps.1.body.items.length}}", operator: "gt", right: "0" },
 	]);
 	let selectedStep = $state(2);
+	let checkOpen = $state(true);
+	let panelVars = $state<EnvVarItem[]>([
+		{ name: "HOST", secret: false, value: "https://api.northport.dev" },
+		{ name: "EMAIL", secret: false, value: "monitor@northport.dev" },
+		{ name: "PASSWORD", secret: true, value: null },
+		{ name: "API_KEY", secret: true, value: null, set: false },
+	]);
 	let vars = $state<EnvVarItem[]>([
 		{ name: "HOST", secret: false, value: "shop.northport.dev" },
 		{ name: "API_VERSION", secret: false, value: "v2" },
@@ -164,6 +172,13 @@
 		<StepRow number={3} method="POST" target="/checkout" summary="3 checks, retries twice" status={{ label: "Failed", tone: "danger" }} time="1.1 s" selected={selectedStep === 3} onselect={() => (selectedStep = 3)} />
 		<StepRow number={4} method="DELETE" target={"/orders/{{captures.order_id}}"} summary="Cleanup, always runs" selected={selectedStep === 4} onselect={() => (selectedStep = 4)} />
 	</div>
+	<!-- As lines: what each step of the last run answered, under a failing check on the Monitors page. -->
+	<div role="list" class="flex w-full max-w-[560px] flex-col rounded-control bg-bg-subtle px-4 py-3" data-capture="step-lines">
+		<StepRow variant="line" number={1} method="POST" target={"{{env.HOST}}/auth/login"} status={{ label: "200", tone: "ok" }} />
+		<StepRow variant="line" number={2} method="GET" target={"{{env.HOST}}/me"} status={{ label: "200", tone: "ok" }} />
+		<StepRow variant="line" number={3} method="POST" target={"{{env.HOST}}/workspaces"} status={{ label: "Expected 201, got 500", tone: "danger" }} />
+		<StepRow variant="line" number={4} method="DELETE" target={"{{env.HOST}}/workspaces/{{steps.2.body.id}}"} status={{ label: "Not run", tone: "neutral" }} />
+	</div>
 </Demo>
 
 <Demo name="TemplatedField" note="a step's address or body; typing two opening braces offers the environment's variables (a secret says so, never its value) and earlier captures" column>
@@ -200,6 +215,21 @@
 <Demo name="EnvVarList" note="an environment's variables: values edited in place, secrets shown as set (Replace to change one), the add row" column>
 	<div class="w-full max-w-[680px]"><EnvVarList {vars} editable label="production" onset={setVar} ondelete={(name) => (vars = vars.filter((v) => v.name !== name))} /></div>
 	<div class="w-full max-w-[320px]"><EnvVarList {vars} label="production, read only" /></div>
+	<!-- The environment editor's column: a set secret, one a draft still needs, and "Add a variable". -->
+	<div class="w-full max-w-[348px]" data-capture="env-panel">
+		<EnvVarList
+			vars={panelVars}
+			panel
+			editable
+			label="production"
+			needs={{ API_KEY: "Needs you: 3 drafts read it" }}
+			onset={(name, value, secret) => {
+				const next = { name, secret, value: secret ? null : value };
+				panelVars = panelVars.some((v) => v.name === name) ? panelVars.map((v) => (v.name === name ? next : v)) : [...panelVars, next];
+			}}
+			ondelete={(name) => (panelVars = panelVars.filter((v) => v.name !== name))}
+		/>
+	</div>
 </Demo>
 
 <Demo name="LineChart" note="one line in the chart colour (several take the person colours in order, with a legend); a crosshair and the value under the pointer; a flagged point" column>
@@ -335,6 +365,24 @@
 			<div class="overflow-hidden rounded-panel border border-line bg-surface"><MonitorOutputs items={[]} picked={new Set()} error="the project could not be reached" onpick={() => {}} onretry={() => (draftNote = "try again")} /></div>
 			<div class="overflow-hidden rounded-panel border border-line bg-surface"><MonitorOutputs items={OUTPUTS.slice(1, 3)} picked={new Set()} onpick={() => {}} onopen={() => {}} /></div>
 		</div>
+	</div>
+</Demo>
+
+<Demo name="CheckRow" note="one check of the Monitors list: its kind, its name over the request it makes, where it came from and how it does; a failing flow unfolds to what each step answered" column>
+	<div class="flex w-full flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface" data-capture="check-rows">
+		<CheckRow kind="Health check" name="API is up" href="#" line={"GET {{env.HOST}}/health, every minute"} source={{ icon: "repo", label: "atlas" }} status={{ label: "Passing", tone: "ok" }} />
+		<CheckRow kind="API flow" name="Sign in and create a workspace" href="#" line="4 steps, every 15 minutes" source={{ icon: "repo", label: "atlas" }} status={{ label: "Failing at step 3", tone: "danger" }} statusKey="Failing" open={checkOpen} ontoggle={() => (checkOpen = !checkOpen)}>
+			{#snippet details()}
+				<div role="list" class="flex flex-col">
+					<StepRow variant="line" number={1} method="POST" target={"{{env.HOST}}/auth/login"} status={{ label: "200", tone: "ok" }} />
+					<StepRow variant="line" number={2} method="POST" target={"{{env.HOST}}/workspaces"} status={{ label: "Expected 201, got 500", tone: "danger" }} />
+					<StepRow variant="line" number={3} method="DELETE" target={"{{env.HOST}}/workspaces/{{steps.1.body.id}}"} status={{ label: "Not run", tone: "neutral" }} />
+				</div>
+				<div class="flex flex-wrap items-center gap-2"><p class="m-0 min-w-0 flex-1 basis-[12rem] text-small text-fg-muted">Failing since 09:42, 3 runs.</p><Button variant="secondary" size="sm">Open last run</Button><Button variant="secondary" size="sm">Investigate</Button></div>
+			{/snippet}
+		</CheckRow>
+		<CheckRow kind="API flow" name="Create and refund an invoice" href="#" line="5 steps, every hour" source={{ icon: "file-text", label: "openapi.json", mono: true }} changed={1} status={{ label: "Passing", tone: "ok" }} />
+		<CheckRow kind="Cron" name="Nightly backup" href="#" line="Expects a ping every day at 03:00" source={{ icon: "pencil", label: "Written by hand" }} status={{ label: "Healthy", tone: "ok" }} />
 	</div>
 </Demo>
 

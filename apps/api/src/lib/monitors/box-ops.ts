@@ -5,6 +5,7 @@ import { cronMonitor, flow, flowRun, insightBoard, insightSource, monitorEnviron
 import type { AppDeps } from "../../deps.ts";
 import { sheetPlace } from "../sheets.ts";
 import { createEnvironment, declareVariable, type DraftPlace, listEnvironments, putVariable } from "./environments.ts";
+import { forAgent } from "./insights.ts";
 
 /**
  * `yard flow|cron|env|insight` in a box (docker/box/yard.ts): the same libraries as the routes, for the person the
@@ -214,7 +215,8 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 			return deps.testBaselines.start(work, ANSWER_WITHIN_MS);
 		}
 		case "insights.list":
-			return { boards: await monitors.insights.boards(caller.workspaceId), sources: await monitors.insights.sources(caller.workspaceId), stats: await monitors.insights.stats(caller.workspaceId) };
+			// A box is where a model reads: every stat goes through `forAgent`, which leaves out the values of "Only people" columns.
+			return { boards: await monitors.insights.boards(caller.workspaceId), sources: await monitors.insights.sources(caller.workspaceId), stats: (await monitors.insights.stats(caller.workspaceId)).map(forAgent) };
 		case "insights.propose": {
 			mustEdit("write a stat's query");
 			// The stat is the block whose own chat this turn runs in.
@@ -222,7 +224,7 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 			const row = chatId ? await deps.chats.byId(chatId) : null;
 			if (!row?.blockId) throw new RequestError(409, "not_a_stat_chat", 'This is not the chat of a stat block, so there is no stat to write the query to. In the workspace\'s chat, yard insight add "<question>" puts a stat on the board.');
 			const card = await monitors.insights.propose(row, { sql: request.sql, title: request.title, viz: request.viz, mapping: request.mapping });
-			return { card, note: "Written as a proposal. It has not run: a person approves it on the block first." };
+			return { card: forAgent(card), note: "Written as a proposal. It has not run: a person approves it on the block first." };
 		}
 		case "insights.add": {
 			mustEdit("add stats");
@@ -238,14 +240,14 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 			const place = await sheetPlace(db, caller.userId, caller.workspaceId, request.sheet ?? turnSheet ?? null);
 			if (!place) throw new RequestError(404, "sheet_not_found", `There is no tab ${request.sheet ?? ""} you can open in this workspace.`);
 			const made = await monitors.insights.addStat(ws, { sheetId: place.sheetId, sourceId: source.id, question: request.question, viz: request.viz }, me);
-			return { ...made, source: source.name, note: "The stat is on the board. Its own agent writes the query now; a person approves it before it runs." };
+			return { ...made, card: forAgent(made.card), source: source.name, note: "The stat is on the board. Its own agent writes the query now; a person approves it before it runs." };
 		}
 		case "insights.ask": {
 			if (request.job) return deps.testBaselines.job(request.job);
 			mustEdit("ask questions");
 			const [board] = await db.select().from(insightBoard).where(and(eq(insightBoard.workspaceId, caller.workspaceId), or(eq(insightBoard.id, request.board), eq(insightBoard.name, request.board))));
 			if (!board) throw new RequestError(404, "board_not_found", `There is no insight board ${request.board} (yard insight list shows them).`);
-			return deps.testBaselines.start(monitors.insights.ask(board, request.question, caller.userId).then((card) => ({ card })), ANSWER_WITHIN_MS);
+			return deps.testBaselines.start(monitors.insights.ask(board, request.question, caller.userId).then((card) => ({ card: forAgent(card) })), ANSWER_WITHIN_MS);
 		}
 	}
 }

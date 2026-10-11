@@ -179,6 +179,18 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		/** environment: secret variables by name only; the person sets their values. */
 		secrets: z.array(EnvVarName).max(50).optional(),
 	}),
+	/**
+	 * A next step an investigation's agent suggests at the end of its reply, shown as a "Suggested next step" card:
+	 * `suggest` is the way it would go on (start work, write a spec, build a prototype). Each button calls
+	 * `POST /v1/investigations/{id}/continue` with `title` as the `suggestion`.
+	 */
+	z.object({
+		kind: z.literal("next"),
+		title: z.string().trim().min(1).max(140),
+		/** One or two sentences on why this is the step to take. */
+		why: z.string().max(500).default(""),
+		suggest: z.enum(["work", "spec", "prototype"]),
+	}),
 ]);
 export type ChatAction = z.infer<typeof ChatAction>;
 
@@ -271,7 +283,12 @@ export const ConfirmMonitorProposalBody = z
 	.object({ name: z.string().trim().min(1).max(200).optional(), schedule: z.string().max(100).nullable().optional(), active: z.boolean().optional(), sheetId: z.string().nullable().optional() })
 	.meta({ id: "ConfirmMonitorProposalBody" });
 
-export const ChatContextRef = z.object({ id: z.string(), type: z.string(), title: z.string() });
+/** `sheetId`: set when the block is on another tab than the one the message was sent from (null: the first tab). */
+export const ChatContextRef = z.object({ id: z.string(), type: z.string(), title: z.string(), sheetId: z.string().nullable().optional() });
+
+/** A block of a board, named with the tab it is on. `sheetId` null: the first tab (the workspace canvas itself). */
+export const BlockRef = z.object({ sheetId: z.string().max(40).nullable(), blockId: z.string().min(1).max(200) }).meta({ id: "BlockRef" });
+export type BlockRef = z.infer<typeof BlockRef>;
 export type ChatContextRef = z.infer<typeof ChatContextRef>;
 
 /** Something that happened to a project's branch, shown as a line in its chats. */
@@ -456,7 +473,7 @@ export const ChatFork = z.object({ chatId: z.string(), owner: ChatPerson.nullabl
  * A block's own chat (a prototype, a stat): the block it works for and its name, on the tab `sheetId` (null: the
  * first tab). `blockId` is null for every other chat. A block's chat is not among the workspace's chat tabs.
  */
-const ChatBlockRef = { blockId: z.string().nullable(), sheetId: z.string().nullable(), blockTitle: z.string().nullable() };
+const ChatBlockRef = { blockId: z.string().nullable(), /** Also set, with `blockId` null, on an investigation's chat: the investigation's tab. */ sheetId: z.string().nullable(), blockTitle: z.string().nullable() };
 
 /** How a block's chat is doing, for the block itself: "Working" with what the agent does right now. */
 export const BlockChatState = z
@@ -535,12 +552,24 @@ export const SendChatBody = z
 		contextBlockIds: z.array(z.string()).max(50).default([]),
 		/** The sheet of the workspace canvas that is open: the blocks above, and the pinned ones, are its. Null or absent: the first sheet. Ignored in a project. */
 		sheetId: z.string().max(40).nullable().optional(),
+		/** Context blocks of any tab, beside `contextBlockIds`: each is read from its own tab's document (one the sender may open). Ignored in a project. */
+		blocks: z.array(BlockRef).max(50).optional(),
+		/** Pinned blocks the person took out of this message's context (the chips they removed): left out of this turn, pinned still. */
+		excludedPins: z.array(z.string().max(200)).max(200).optional(),
 		/** Paths under the workspace home (`.yard/attachments/…`, `uploads/…`), or `~/workspace/…` paths picked in the explorer. */
 		attachments: z.array(z.string().max(1100)).max(100).default([]),
 		/** The page the message was written on, when the agent should know: on Quick start it is told the steps and how to do one. */
 		place: z.enum(["quick-start"]).optional(),
 		/** Monitors of the workspace to give as context without a board block (`flw_…`, `cmon_…`, `menv_…`): each is described to the agent with its linked files that changed. Ignored in a project and in a block's chat. */
 		monitorIds: z.array(z.string().max(40)).max(10).optional(),
+		/**
+		 * Stats to give as context (Insights), by card id (`icrd_…`): the agent gets each one's title, approved query and
+		 * last result. The values of columns set to "Only people" are left out by the API, and the answer ends with a line
+		 * the API adds that says what was read and what was not. Ignored in a project and in a block's chat.
+		 */
+		statIds: z.array(z.string().max(64)).max(50).optional(),
+		/** Every stat of the workspace the sender may open, instead of `statIds`. */
+		allStats: z.boolean().optional(),
 		/**
 		 * "Draft monitors": the turn drafts monitors for these repositories (directory names under `repos/`) and kinds on
 		 * the tab `sheetId` names. The agent gets the fixed instructions with the turn; the chat shows one sentence
@@ -732,6 +761,35 @@ export const ContainerArchive = z
 	.meta({ id: "ContainerArchive" });
 export type ContainerArchive = z.infer<typeof ContainerArchive>;
 
+/** A file attached to a project after it was made: listed under Context on the project page ("Attached by Alex, 1 hour ago"). */
+export const ContainerAttachment = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		/** Bytes, as the runner measured the file. */
+		size: z.number().int(),
+		/** Null when the person's account is gone. */
+		attachedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+		attachedAt: z.string(),
+		/** Where the file is, under the project's directory (`.yard/attachments/…`). */
+		path: z.string(),
+	})
+	.meta({ id: "ContainerAttachment" });
+export type ContainerAttachment = z.infer<typeof ContainerAttachment>;
+export const ContainerAttachments = z.object({ attachments: z.array(ContainerAttachment) }).meta({ id: "ContainerAttachments" });
+/**
+ * Attaches a file to a project. The bytes are uploaded first, as a chat attachment is: `POST /v1/workspaces/{ws}/uploads`
+ * with `container` (the project's directory name) and `purpose: "attachments"`, then the ticket's `path` comes here.
+ */
+export const AttachContainerFileBody = z
+	.object({
+		/** The uploaded file, under the project's directory: `.yard/attachments/<file>` or `uploads/<file>`. */
+		path: z.string().regex(/^(?:\.yard\/attachments|uploads)\/(?!\.{1,2}$)[^/\\\0]{1,255}$/),
+		/** The name to show; the file's own name when absent. */
+		name: z.string().trim().min(1).max(200).optional(),
+	})
+	.meta({ id: "AttachContainerFileBody" });
+
 export const Container = z
 	.object({
 		id: z.string(),
@@ -791,6 +849,8 @@ export const Container = z
 		deletions: z.number().int(),
 		/** Enabled apps of the project's own layer, not promoted to the workspace: other projects do not see them. */
 		projectApps: z.number().int().default(0),
+		/** Files people attached to the project after it was made, oldest first. Its agent is told them at its next step. */
+		attachments: z.array(ContainerAttachment).default([]),
 		createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
 		createdAt: z.string(),
 		updatedAt: z.string(),
@@ -810,6 +870,10 @@ export const CreateContainerBody = z
 		blockIds: z.array(z.string()).max(100).default([]),
 		/** The sheet `blockIds` are on, whose pinned blocks also go in. Null or absent: the first sheet (the workspace canvas). */
 		sheetId: z.string().max(40).nullable().optional(),
+		/** Context blocks of any tab, beside `blockIds`: those on `sheetId` are linked like `blockIds`, the others from their own tab (one the creator may open). */
+		blocks: z.array(BlockRef).max(100).optional(),
+		/** Pinned blocks the person took out of the request (the chips they removed): linked like every pin, and left out of the project's context from its first turn (its page shows them as left out). */
+		excludedPins: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).max(200).optional(),
 		repos: z
 			.array(
 				z.object({

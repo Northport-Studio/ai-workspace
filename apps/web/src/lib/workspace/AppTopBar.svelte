@@ -164,5 +164,5 @@
 	{/snippet}
 </TopNav>
 {#if overSeats}
-	<OverSeatsStrip headline={overSeats.headline} detail={overSeats.detail} planHref={billing?.canManage ? `/${orgSlug}/settings/billing` : undefined} membersHref={billing?.canManage ? `/${orgSlug}/settings/members` : undefined} />
+	<OverSeatsStrip headline={overSeats.headline} detail={overSeats.detail} planHref={billing?.canManage ? `/${orgSlug}/settings/billing` : undefined} membersHref={billing?.canManage ? `/${orgSlug}/settings/members` : undefined} membersLabel={overSeats.membersLabel} />
 {/if}

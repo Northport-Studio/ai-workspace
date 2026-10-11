@@ -69,25 +69,28 @@ test(
 		await tabTo(page, "[data-tool='add']");
 		await page.locator("[data-canvas]").focus();
 		await page.keyboard.press("Control+a");
-		await until("blocks selected", () => page.locator("[data-canvas-selection-bar]").innerText(), (text) => /\d+ blocks? selected/.test(text));
-		await tabTo(page, "[aria-label='New project']", 200);
-		await page.keyboard.press("Enter");
-		const dialog = page.locator("[role='dialog'][aria-label='Write spec']");
-		await dialog.waitFor(T);
-		// The dialog puts the caret in its text: typing waits for that.
-		await dialog.locator("textarea:focus").waitFor(T);
+		await until("blocks selected", () => page.locator("[data-board-request] [data-selection-count]").innerText().catch(() => ""), (text) => /^\d+ selected$/.test(text.trim()));
+		// The request field has them as its context. Its kinds are one radio group: Tab reaches the chosen one, the arrows move.
+		const field = "[data-board-request] [data-request-field='bar']";
+		await tabTo(page, `${field} [data-request-text]`, 200);
 		await page.keyboard.type("Keyboard only project");
-		await tabTo(page, "[role='dialog'][aria-label='Write spec'] button:text-is('Create project')");
+		await tabTo(page, `${field} [data-request-kind='work']`, 200);
+		await page.keyboard.press("ArrowRight");
+		await until("Write spec is the kind", () => page.locator(field).getAttribute("data-request-kind-chosen"), (kind) => kind === "spec");
+		await tabTo(page, `${field} [data-request-submit] button:text-is('Write spec')`, 200);
 		await page.keyboard.press("Enter");
+		// Straight to the project: no dialog asks again.
+		await page.waitForURL(/\/c\/[^/?]+/, { timeout: 60_000 });
+		expect(await page.locator("[role='dialog']").count()).toBe(0);
 
 		// The project opens on its page with its draft spec; start the work from the Spec section's footer.
 		await page.waitForSelector("[data-view='container'][data-container-status='draft']", { timeout: 60_000 });
-		await tabTo(page, "[data-project-section='spec'] [data-spec-actions] button:text-is('Start work')");
+		await tabTo(page, "[data-view='container'] [data-spec-actions] button:text-is('Start work')");
 		await page.keyboard.press("Enter");
 		await page.waitForSelector("[data-view='container'][data-container-status='done']", { timeout: 120_000 });
 
 		// Review the changes in the Git view, from its link in the project's header, then push the branch.
-		await tabTo(page, "[data-project-header] [data-view-tab='git']");
+		await tabTo(page, "[data-view='container'] [data-view-tab='git']", 200);
 		await page.keyboard.press("Enter");
 		await page.waitForSelector("[data-git-view] [data-worktree]", T);
 		await tabTo(page, "[data-git-view] button:text-is('Push')", 200);

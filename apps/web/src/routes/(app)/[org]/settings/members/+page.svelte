@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
-	import { takesSeat, type OrgRole, type PlanId } from "@yard/shared";
+	import { planById, smallestPlanFor, takesSeat, type OrgRole, type PlanId } from "@yard/shared";
 	import { Banner, Button, ChipListField, ConfirmDialog, Select, SettingRow, SettingsHeading, SettingsPanel, Tag, TextField, type SelectOption } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { copyText, LAST_ORG_KEY, ROLE_LABEL } from "#lib/state/nav.ts";
@@ -14,14 +14,17 @@
 	const me = $derived(auth.user?.id);
 	const isOwner = $derived(org?.role === "owner");
 
-	const INVITE_ROLES: SelectOption[] = [
-		{ value: "member", label: "Member" },
-		{ value: "admin", label: "Admin" },
-		{ value: "viewer", label: "Viewer (free)" },
-	];
 	const billing = $derived(orgState.billing.billing);
 	/** Billing is on: people who can edit take a seat, so the role switch says so. */
 	const seats = $derived(!!billing?.enabled);
+	/** Solo is one person: viewers are free, but only a team plan has them. */
+	const noViewers = $derived(!!billing?.enabled && !planById(billing.plan).viewers);
+	const viewerLabel = $derived(noViewers ? "Viewer (free, on a team plan)" : "Viewer (free)");
+	const INVITE_ROLES = $derived<SelectOption[]>([
+		{ value: "member", label: "Member" },
+		{ value: "admin", label: "Admin" },
+		{ value: "viewer", label: viewerLabel },
+	]);
 	// Only owners hand out or take away ownership. For a viewer, every other role takes a seat.
 	const roleOptions = (member: Member): SelectOption[] => {
 		const seat = seats && !takesSeat(member.role) ? ", takes a seat" : "";
@@ -29,7 +32,7 @@
 			{ value: "owner", label: `Owner${seat}`, disabled: !isOwner },
 			{ value: "admin", label: `Admin${seat}` },
 			{ value: "member", label: `Member${seat}` },
-			{ value: "viewer", label: seats && takesSeat(member.role) ? "Viewer (free), frees a seat" : "Viewer (free)" },
+			{ value: "viewer", label: seats && !noViewers && takesSeat(member.role) ? "Viewer (free), frees a seat" : viewerLabel },
 		];
 	};
 	/** "Editor" counts toward the plan; "Viewer (free)" never does. */
@@ -37,7 +40,13 @@
 
 	/** Set when an invite or a role change needs a bigger plan (402 plan_required): the plan that fits. */
 	let upgrade = $state<{ plan: PlanId; what: string } | null>(null);
-	const upgradePlan = (): PlanId => (billing?.overSeats ? billing.fits : (billing?.upgradeTo ?? "team5")) as PlanId;
+	const upgradePlan = (): PlanId => (billing?.overSeats ? billing.fits : (billing?.upgradeTo ?? "team2")) as PlanId;
+	/** What a refused invite or role change needs: on Solo a viewer needs a team plan, anywhere else an editor needs a seat. */
+	const needsPlan = (role: OrgRole | InviteRole, what: string): { plan: PlanId; what: string } => {
+		if (role !== "viewer" || !billing || !noViewers) return { plan: upgradePlan(), what };
+		const demoted = what !== "invite more people";
+		return { plan: smallestPlanFor(billing.seats.used - (demoted ? 1 : 0), billing.viewers.length + 1).id, what: demoted ? "make people viewers" : "invite people who only read" };
+	};
 	async function startUpgrade() {
 		if (!org || !upgrade) return;
 		if (!(await orgState.billing.upgrade(org.id, upgrade.plan))) toasts.show(orgState.billing.error ?? "Could not open checkout", "error");
@@ -107,7 +116,7 @@
 	async function setRole(member: Member, role: OrgRole) {
 		upgrade = null;
 		if (await orgState.setRole(member.userId, role)) toasts.show(`${member.name} is now ${role === "member" ? "a" : "an"} ${ROLE_LABEL[role]}`);
-		else if (orgState.errorCode === "plan_required") upgrade = { plan: upgradePlan(), what: "make more people editors" };
+		else if (orgState.errorCode === "plan_required") upgrade = needsPlan(role, "make more people editors");
 		else toasts.show(orgState.error ?? "Could not change the role", "error");
 	}
 
@@ -121,7 +130,7 @@
 		const created = await orgState.invite(email, inviteRole);
 		inviting = null;
 		if (!created) {
-			if (orgState.errorCode === "plan_required") upgrade = { plan: upgradePlan(), what: "invite more people" };
+			if (orgState.errorCode === "plan_required") upgrade = needsPlan(inviteRole, "invite more people");
 			else inviteError = orgState.error;
 			return;
 		}
@@ -138,7 +147,7 @@
 		const created = await orgState.invite(undefined, inviteRole);
 		inviting = null;
 		if (!created) {
-			if (orgState.errorCode === "plan_required") upgrade = { plan: upgradePlan(), what: "invite more people" };
+			if (orgState.errorCode === "plan_required") upgrade = needsPlan(inviteRole, "invite more people");
 			else inviteError = orgState.error;
 			return;
 		}
@@ -179,7 +188,7 @@
 
 {#if org}
 	<div class="flex w-full max-w-[640px] flex-col gap-3" data-page="settings-members">
-		<SettingsHeading first title="Members" description="Admins manage runners, repos, members and storage. Editors take a seat on the plan; viewers read everything and are always free." />
+		<SettingsHeading first title="Members" description="Admins manage runners, repos, members and storage. Editors take a seat on the plan; viewers read everything and are free on every team plan." />
 
 		<!-- One row per person, as in the design: name, address, role. -->
 		<div class="contents" data-member-list>
@@ -211,7 +220,7 @@
 		{#if upgrade}
 			<div data-plan-required>
 				<Banner tone="amber">
-					{upgradeText(upgrade.plan, upgrade.what)}{billing?.canManage ? "." : ". Ask an owner to upgrade, or invite them as viewers: viewers are free."}
+					{upgradeText(upgrade.plan, upgrade.what)}{billing?.canManage ? "." : noViewers ? ". Ask an owner to upgrade." : ". Ask an owner to upgrade, or invite them as viewers: viewers are free."}
 					{#snippet action()}
 						{#if billing?.canManage}<Button variant="secondary" size="sm" loading={orgState.billing.busy !== null} onclick={startUpgrade}>Upgrade</Button>{/if}
 					{/snippet}
@@ -240,7 +249,7 @@
 				</form>
 				<div class="flex flex-wrap items-center gap-[10px]">
 					<Button variant="secondary" size="sm" loading={inviting === "link"} disabled={inviting !== null} onclick={createLink}>Copy invite link</Button>
-					<span class="text-small text-fg-muted">Creates a link that lets anyone join as {inviteRole === "admin" ? "an Admin" : inviteRole === "viewer" ? "a Viewer, who reads everything and is free" : "a Member"}.{seats && inviteRole !== "viewer" ? " Each person who joins takes a seat." : ""}</span>
+					<span class="text-small text-fg-muted">Creates a link that lets anyone join as {inviteRole === "admin" ? "an Admin" : inviteRole === "viewer" ? "a Viewer, who reads everything and is free" : "a Member"}{noViewers && inviteRole === "viewer" ? " Solo is for one person, so viewers need a team plan." : ""}.{seats && inviteRole !== "viewer" ? " Each person who joins takes a seat." : ""}</span>
 				</div>
 				{#if createdUrl}
 					<OneTimeLink url={createdUrl} ondismiss={() => (createdUrl = null)} />
