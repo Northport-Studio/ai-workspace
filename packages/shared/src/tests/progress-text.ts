@@ -36,13 +36,15 @@ export function isTestCommand(command: string): boolean {
 	return TEST_WORD.test(text.split(/\s+(?:\||&&|;|>)\s*/)[0] ?? "") || /^(cargo|go|dotnet|mix|swift|deno|bun|gradle|\.\/gradlew|mvn|make|just|rake|tox|nox) (test|check)\b/.test(text);
 }
 
+/** `bun /opt/yard/yard.ts run --memory 8g -- bun run e2e` as the command it runs: `bun run e2e`. */
+export const withoutYardRun = (command: string): string => command.replace(/^(?:bun\s+)?\S*\byard(?:\.ts)?\s+run\b.*?\s--\s+/, "");
+
 /** The command a wrapper runs: `yard run [--memory 8g] -- <command>`, `sh -c '<command>'`, `timeout 600 <command>`. */
 export function unwrapCommand(command: string): string {
 	let text = command.trim();
 	for (let i = 0; i < 4; i++) {
 		const before = text;
-		text = text
-			.replace(/^(?:bun\s+)?\S*\byard(?:\.ts)?\s+run\b.*?\s--\s+/, "")
+		text = withoutYardRun(text)
 			.replace(/^(?:ba|z|da)?sh\s+-l?c\s+(['"]?)(.*)\1$/s, "$2")
 			.replace(/^(?:exec|nohup|setsid|time)\s+/, "")
 			.replace(/^timeout\s+(?:-\S+\s+)*\S+\s+/, "")

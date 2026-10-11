@@ -1,7 +1,7 @@
 import { isValidContainerSlug } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
-import type { AgentEvent, AgentLoginEvent } from "@yard/shared/contract";
+import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
 import type { ConflictActor, ConflictRecord, GitAuthor, LoadPolicy, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
@@ -51,6 +51,7 @@ import { queryInsight, runMonitor } from "./monitors.ts";
 import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { BoxCliRelay } from "./box/cli-relay.ts";
+import { TestRunTracker } from "./tests/progress.ts";
 import { type ApiChannel, RpcError, RpcRegistry, type StreamContext } from "./rpc.ts";
 import { type StateFile, stateFile } from "./state.ts";
 import { SyncEngine } from "./sync/engine.ts";
@@ -137,6 +138,19 @@ export class Runner {
 	readonly ptys = new PtyRegistry();
 	/** The `yard` command in boxes, answered through the link (`box.call`). */
 	readonly boxCli = new BoxCliRelay((params) => this.api.call("box.call", params));
+	/** The test runs of each box (`yard run`), followed while they go and reported as `tests.progress`. */
+	readonly testRuns = new TestRunTracker((report) => this.api.emit("tests.progress", report));
+	/** What a turn or terminal holds while it runs in a box: the `yard` command is answered, and test runs are followed. */
+	private readonly boxWatch = {
+		hold: (spec: BoxSpec) => {
+			const cli = this.boxCli.hold(spec);
+			const runs = this.testRuns.hold(spec);
+			return () => {
+				cli();
+				runs();
+			};
+		},
+	};
 	readonly sync: SyncEngine;
 	/** Workspaces whose home was recreated empty while a bucket copy exists; their sync waits for `workspace.restore`. */
 	private readonly recovery: StateFile<{ held: Record<string, string> }>;
@@ -293,7 +307,7 @@ export class Runner {
 			concurrency: config.agentConcurrency,
 			enableFake: config.enableFakeAgent,
 			returnCredentials: (accountId, from, bundle, turnId) => this.credentialReturns.deliver(accountId, from, bundle, turnId),
-			boxCli: this.boxCli,
+			boxCli: this.boxWatch,
 			load: this.load,
 			settleMs: config.agentSettleMs,
 			loadSettleMs: config.agentLoadSettleMs,
@@ -794,12 +808,14 @@ export class Runner {
 				// A baseline: the workspace's clone at a commit, in the workspace's box.
 				if (p.root.scope !== "repo" || !p.root.repo) throw new RpcError("invalid_root", "A run at a commit names the repository's clone.");
 				const { root, spec } = await this.rooted(p.root);
-				return runAtCommit({ driver: this.driver, git: this.git, gitOps: this.gitOps }, spec, root, p.root.repo, p.checkout, p.setup, p.commands);
+				const told = { origin: "baseline" as const, repo: p.root.repo, emit: (run: TestRun) => this.api.emit("tests.progress", { workspaceId: spec.workspaceId, container: spec.container, run }) };
+				return runAtCommit({ driver: this.driver, git: this.git, gitOps: this.gitOps }, spec, root, p.root.repo, p.checkout, p.setup, p.commands, told);
 			}
 			if (p.root.scope !== "worktree") throw new RpcError("invalid_root", "A project's run names its worktree.");
 			const { root, spec } = await this.rooted(p.root);
 			const status = await this.gitOps.status(spec, root);
-			const ran = await runSuite(this.driver, spec, root, p.setup, p.commands);
+			const told = { origin: "compare" as const, repo: p.root.repo ?? "", emit: (run: TestRun) => this.api.emit("tests.progress", { workspaceId: spec.workspaceId, container: spec.container, run }) };
+			const ran = await runSuite(this.driver, spec, root, p.setup, p.commands, told);
 			return { head: status.head, dirty: status.dirty > 0, conflict: false, ...ran };
 		});
 
@@ -1060,6 +1076,7 @@ export class Runner {
 			if (p.container && !isValidContainerSlug(p.container)) throw new RpcError("invalid_container", "invalid container");
 			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
 			this.background.watch(spec, p.turnIds, [], true);
+			this.testRuns.watch(spec);
 			return { ok: true as const };
 		});
 		r.method("agent.background.stop", async (p) => {
@@ -1329,6 +1346,7 @@ export class Runner {
 				if (event.type !== "done") return;
 				// What the turn left running is followed from now on, until it ends.
 				if (event.background?.length) this.background.watch(spec, [p.turnId], event.background);
+				this.testRuns.watch(spec);
 				// A home being archived or removed is left alone: reopening its canvas now would report it missing.
 				const gone = !this.homeExpected(p.workspaceId);
 				// Whatever the agent wrote to canvas files or the spec is picked up now rather than at the next poll.
@@ -1399,7 +1417,7 @@ export class Runner {
 			// A new shell with a box session: the `yard` command in it is answered for as long as the shell lives.
 			const existing = this.ptys.get(p.terminalId);
 			const fresh = !existing || existing.exited;
-			const releaseCli = fresh && p.boxSession ? this.boxCli.hold(spec) : undefined;
+			const releaseCli = fresh && p.boxSession ? this.boxWatch.hold(spec) : undefined;
 			// GitHub for `git` and `gh` in the shell, as of when it starts: its environment only.
 			const env = fresh ? { ...(p.boxSession ? { YARD_BOX_SESSION: p.boxSession, YARD_RUN_DIR: this.driver.runPath(spec) } : {}), ...gitToolingEnv(this.driver, p.github) } : undefined;
 			const session = this.ptys.open(p.terminalId, this.driver, spec, spec.workdir, p.cols, p.rows, () => releaseCli?.(), p.user || p.host ? { user: p.user ?? spec.user, host: p.host ?? spec.hostname ?? "yard" } : undefined, env);
@@ -1573,6 +1591,7 @@ export class Runner {
 		this.sync.stop();
 		this.ptys.closeAll();
 		this.boxCli.stop();
+		this.testRuns.stop();
 		this.background.stopAll();
 		log.info("runner_stopped");
 	}

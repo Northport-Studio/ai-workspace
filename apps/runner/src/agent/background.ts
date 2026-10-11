@@ -1,5 +1,6 @@
 import { posix } from "node:path";
 import type { BackgroundProcess } from "@yard/shared/contract";
+import { withoutYardRun } from "@yard/shared/tests";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
 import { log } from "../log.ts";
@@ -71,8 +72,8 @@ export function roots(processes: TaggedProcess[]): TaggedProcess[] {
 	return processes.filter((p) => !pids.has(`${p.turn}:${p.ppid}`));
 }
 
-/** A tagged process as the API and the chat see it. */
-export const toBackground = (p: TaggedProcess): BackgroundProcess => ({ id: `${p.turn}:${p.pid}`, pid: p.pid, command: p.args, startedAt: new Date(p.startedAt).toISOString(), state: "running" });
+/** A tagged process as the API and the chat see it. A command run through `yard run` reads as the command itself. */
+export const toBackground = (p: TaggedProcess): BackgroundProcess => ({ id: `${p.turn}:${p.pid}`, pid: p.pid, command: withoutYardRun(p.args) || p.args, startedAt: new Date(p.startedAt).toISOString(), state: "running" });
 
 /** These processes and every tagged process below them. */
 function withDescendants(all: TaggedProcess[], pids: number[]): TaggedProcess[] {

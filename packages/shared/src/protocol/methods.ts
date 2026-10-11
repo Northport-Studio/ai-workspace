@@ -10,6 +10,7 @@ import { ProjectProgress } from "../contract/agent.ts";
 import { FlowRunResult, FlowStep, InsightResult, InsightSslMode, StepResult } from "../contract/monitors.ts";
 import { TEST_FORMATS } from "../tests/types.ts";
 import { BackgroundProcess } from "../contract/agent-events.ts";
+import { TestRun } from "../contract/test-runs.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
 
 /** Where a path is rooted inside a workspace home. */
@@ -805,6 +806,12 @@ export const runnerEvents = {
 	 * one the turn left, ended ones included; once none runs, this is the last report for the turn.
 	 */
 	"agent.background": z.object({ workspaceId: z.string(), container: z.string().nullable(), turnId: z.string(), processes: z.array(BackgroundProcess) }),
+	/**
+	 * A test run in a box changed: it started, counted another test, failed one, went quiet or ended. `run` is the
+	 * whole run each time. From a command run through `yard run` (`origin: "agent"`), or a suite of `tests.run`
+	 * (`compare` in a project's box, `baseline` in the workspace's). Since 0.25.0.
+	 */
+	"tests.progress": z.object({ workspaceId: z.string(), container: z.string().nullable(), run: TestRun }),
 	/** A project's `.yard/progress.md` changed on disk (parsed; null when it was removed or cannot be read). */
 	"container.progress": z.object({ workspaceId: z.string(), container: z.string(), progress: ProjectProgress.nullable() }),
 	"sync.done": z.object({ workspaceId: z.string(), at: z.string(), uploaded: z.number().int() }),
