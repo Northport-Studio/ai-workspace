@@ -54,7 +54,7 @@ import { BoxCliRelay } from "./box/cli-relay.ts";
 import { type ApiChannel, RpcError, RpcRegistry, type StreamContext } from "./rpc.ts";
 import { type StateFile, stateFile } from "./state.ts";
 import { SyncEngine } from "./sync/engine.ts";
-import { sweepDirectory } from "./trash.ts";
+import { runHousekeeping } from "./trash.ts";
 import { runAtCommit, runSuite } from "./tests/run.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
@@ -1498,14 +1498,11 @@ export class Runner {
 
 	private housekeeping: ReturnType<typeof setInterval> | null = null;
 
-	/** Empties trash and old archives now and every hour. */
+	/** Empties trash and old archives now and every hour, and pings the heartbeat URL after each run when one is set. */
 	private startHousekeeping(): void {
 		if (this.housekeeping) return;
 		const dirs = paths(this.config);
-		const run = () => {
-			sweepDirectory(dirs.trash, this.config.trashHours * 3600_000);
-			sweepDirectory(dirs.archive, this.config.archiveDays * 24 * 3600_000);
-		};
+		const run = () => void runHousekeeping(dirs, this.config);
 		run();
 		this.housekeeping = setInterval(run, 3600_000);
 		this.housekeeping.unref?.();

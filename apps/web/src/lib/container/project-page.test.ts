@@ -146,13 +146,20 @@ describe("the project page's lines", () => {
 		const plan = Array.from({ length: 9 }, (_, i) => ({ text: `Step ${i + 1}`, status: i < 4 ? "completed" : i === 4 ? "in_progress" : "pending" })) as Parameters<typeof planRows>[0]["plan"];
 		const rows = planRows({ progress: null, plan });
 		expect(rows.map((row) => row.state)).toEqual(["done", "done", "done", "done", "current", "later", "later", "later", "later"]);
-		expect(planWindow(rows)).toMatchObject({ more: 3, rows: [{ text: "Step 1" }, {}, {}, {}, {}, { text: "Step 6" }] });
+		// The step in progress, the two done before it and the two that come next, filled up with what was done earlier.
+		expect(planWindow(rows).rows.map((row) => row.text)).toEqual(["Step 2", "Step 3", "Step 4", "Step 5", "Step 6", "Step 7"]);
+		expect(planWindow(rows).more).toBe(3);
+		// Steps worked on at once, far apart in the plan, are all in view.
+		const apart = Array.from({ length: 12 }, (_, i) => ({ text: `Step ${i + 1}`, state: i < 5 ? ("done" as const) : [5, 6, 9].includes(i) ? ("current" as const) : ("later" as const) }));
+		expect(planWindow(apart).rows.map((row) => row.text)).toEqual(["Step 4", "Step 5", "Step 6", "Step 7", "Step 8", "Step 9", "Step 10"]);
+		expect(planWindow(apart).more).toBe(5);
 		const late = rows.map((row, i) => ({ ...row, state: i < 8 ? ("done" as const) : ("current" as const) }));
 		expect(planWindow(late).rows.map((row) => row.text)).toEqual(["Step 4", "Step 5", "Step 6", "Step 7", "Step 8", "Step 9"]);
 		expect(planWindow(rows.slice(0, 5))).toMatchObject({ more: 0 });
 		const filed = planRows({ plan, progress: { state: null, currentPhase: 1, updated: null, lastAction: null, phases: [{ title: null, steps: [{ n: 1, text: "Read", status: "done", note: null, commit: null }, { n: 2, text: "Ask", status: "blocked", note: null, commit: null }] }] } });
 		expect(filed).toEqual([{ text: "Read", state: "done" }, { text: "Ask", state: "blocked" }]);
-		expect(stepsDone(4, 9)).toBe("4 of 9 steps done");
+		expect(stepsDone(4, 9)).toBe("4 of 9 steps");
+		expect(stepsDone(1, 3, "tasks")).toBe("1 of 3 tasks");
 		expect(stepsDone(0, 0)).toBe("");
 	});
 });

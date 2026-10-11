@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { pingHeartbeat } from "./heartbeat.ts";
 import { log } from "./log.ts";
 
 /**
@@ -26,4 +27,24 @@ export function sweepDirectory(dir: string, olderThanMs: number, now = Date.now(
 	}
 	if (removed.length) log.info("swept", { dir, removed: removed.length });
 	return removed;
+}
+
+/**
+ * One housekeeping run: empties `trash/` and old archives, then tells the heartbeat URL (when one is set) how it
+ * went. A run that throws is logged and reported as failed, never thrown on: the timer that calls this keeps
+ * going. Resolves once the ping is answered; callers do not wait for it.
+ */
+export function runHousekeeping(
+	dirs: { trash: string; archive: string },
+	config: { trashHours: number; archiveDays: number; housekeepingPingUrl: string | null },
+	options: { fetch?: typeof fetch; timeoutMs?: number } = {},
+): Promise<void> {
+	try {
+		sweepDirectory(dirs.trash, config.trashHours * 3600_000);
+		sweepDirectory(dirs.archive, config.archiveDays * 24 * 3600_000);
+	} catch (err) {
+		log.error("housekeeping_failed", { error: String(err) });
+		return pingHeartbeat(config.housekeepingPingUrl, "fail", options);
+	}
+	return pingHeartbeat(config.housekeepingPingUrl, "success", options);
 }

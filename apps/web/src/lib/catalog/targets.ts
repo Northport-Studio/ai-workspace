@@ -1442,6 +1442,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ hover: "[data-investigation-bar]" },
 		],
 	},
+	// The Files page reading a file of a repository: the tree unfolded to it, the file read-only on the right.
+	{ id: "workspace-files-repo", path: "/:org/w/:workspace/files?root=repo:atlas&path=README.md", waitFor: "[data-repo-file='atlas/README.md'] [data-file-preview][data-preview-state='ready']", needsStack: true, as: "alex" },
 	// A workspace's Feedback page: the inbox with entries from every source (demo answers), as it is before anything is set up, and the form's dialog.
 	{ id: "workspace-feedback", path: "/:org/w/:workspace/feedback", waitFor: "[data-view='feedback'] [data-feedback-entries='inbox'] [data-feedback-made]", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS },
 	{ id: "workspace-feedback-empty", path: "/:org/w/:workspace/feedback", waitFor: "[data-view='feedback'][data-feedback-loaded='true'] [data-feedback-source-row='form']", needsStack: true, as: "alex" },

@@ -2,6 +2,7 @@
 	import { encode } from "uqr";
 	import {
 		Button,
+		DialogFooter,
 		OverSeatsStrip,
 		PlanPicker,
 		PlanTable,
@@ -15,6 +16,7 @@
 		ProcessTable,
 		QrCode,
 		RecoveryCodes,
+		SettingsDialogShell,
 		SettingsHeading,
 		SettingsLayout,
 		SettingsListRow,
@@ -30,6 +32,14 @@
 		type StackedSegment,
 	} from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
+
+	let shellOpen = $state(false);
+	let shellTab = $state("general");
+	const SHELL_TABS = [
+		{ value: "general", label: "General" },
+		{ value: "members", label: "Members" },
+		{ value: "billing", label: "Billing" },
+	];
 
 	let section = $state("security");
 	const ACCOUNT = $derived(
@@ -125,6 +135,23 @@
 		<div class="p-[16px] text-small text-fg-muted">The "{tab}" tab.</div>
 	</div>
 </Demo>
+
+<Demo name="SettingsDialogShell" note="workspace and organization settings: a title, whose settings they are, a tab per subject, a foot">
+	<Button variant="secondary" size="sm" onclick={() => (shellOpen = true)}>Organization settings</Button>
+</Demo>
+
+{#if shellOpen}
+	<SettingsDialogShell title="Organization settings" subtitle="Northport Studio" items={SHELL_TABS} value={shellTab} idPrefix="demo-shell" closeLabel="Close organization settings" onchange={(value) => (shellTab = value)} onclose={() => (shellOpen = false)} data-dialog="demo-settings-shell">
+		<SettingsHeading first title={SHELL_TABS.find((t) => t.value === shellTab)?.label ?? ""} description="The open tab scrolls here, between the header and the foot." />
+		<SettingsPanel><p class="m-0 text-small text-fg-muted">The rows of the "{shellTab}" tab.</p></SettingsPanel>
+		{#snippet footer()}
+			<DialogFooter justify="between">
+				<span class="min-w-0 truncate text-small text-fg-muted">Each section saves its own changes</span>
+				<Button variant="secondary" size="sm" onclick={() => (shellOpen = false)}>Done</Button>
+			</DialogFooter>
+		{/snippet}
+	</SettingsDialogShell>
+{/if}
 
 <Demo name="SettingsSection" note="heading, what it is about, an aside" column>
 	<div class="max-w-[560px]">

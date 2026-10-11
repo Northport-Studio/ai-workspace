@@ -1,5 +1,5 @@
 import { archivedIds, type Block, hasNoteText, isContextual, noteFilePath, noteFragmentName, readBlocks, readEdges, readSettings, specLinks, treeNodes, pendingComments, PROTOTYPE_MANIFEST, roundDir, splitContextIds } from "@yard/shared/canvas";
-import type { ChatContextRef } from "@yard/shared/contract";
+import type { ChatContextRef, Preferences } from "@yard/shared/contract";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import type * as Y from "yjs";
 
@@ -94,6 +94,23 @@ export interface ContextOptions {
 	 * only those are described (the tab's pins are `elsewhere`'s business), each said to be on the tab of this name.
 	 */
 	otherTab?: string;
+	/**
+	 * With nothing picked: every top-level block is listed (true) or only the pinned ones (false). Not set: as the
+	 * document is (`linked`), which is what a request read before the sender could choose (`defaultContext`).
+	 */
+	all?: boolean;
+}
+
+/** What a request with nothing selected reads: everything there is (`all`), or only the pinned blocks. */
+export type DefaultContext = "all" | "pinned";
+
+/**
+ * What the sender's account says a request without a selection reads (`Preferences.context`), in a project or on a
+ * workspace board. Not set: everything linked in a project and only the pinned blocks on a board, as before the setting.
+ */
+export function defaultContext(prefs: Preferences["context"] | undefined, project: boolean): DefaultContext {
+	if (project) return prefs?.project === "pinned" ? "pinned" : "all";
+	return prefs?.workspace === "workspace" ? "all" : "pinned";
 }
 
 /** A context block named with its tab (`BlockRef`). */
@@ -181,9 +198,9 @@ export function projectLinks(all: Block[], selected: string[]): string[] {
 }
 
 /** The mirrors among the context of this document that are shown (not turned off): the caller resolves these to their sources. */
-export function wantedMirrors(doc: Y.Doc, selected: string[], linked = false): Extract<Block, { type: "mirror" }>[] {
+export function wantedMirrors(doc: Y.Doc, selected: string[], linked = false, everything = linked): Extract<Block, { type: "mirror" }>[] {
 	const all = readBlocks(doc);
-	const wanted = wantedIds(all, selected, linked, excludedPinsOf(doc, linked));
+	const wanted = wantedIds(all, selected, everything, excludedPinsOf(doc, linked));
 	return all.filter((b): b is Extract<Block, { type: "mirror" }> => b.type === "mirror" && !b.hidden && wanted.has(b.id));
 }
 
@@ -203,7 +220,8 @@ export interface BuiltContext {
  * Describes canvas blocks for a prompt. With `selected` empty only the pinned
  * blocks are the context. A project's canvas has no pins of its own and holds
  * what was linked to the project, so there (`linked`) everything is listed
- * instead, without inlining note text.
+ * instead, without inlining note text. `options.all` chooses between the two
+ * whatever the document is.
  * `repoPath` says where a repository is from the agent's working directory;
  * null when it is not checked out there.
  */
@@ -215,7 +233,8 @@ export function buildContext(doc: Y.Doc, picked: string[], repoPath: (slug: stri
 	const whole = selected.length === 0;
 	const left = [...excludedPinsOf(doc, linked), ...(options.excludedPins ?? [])];
 	const other = options.otherTab ?? null;
-	const wanted = other !== null && whole ? new Set<string>() : wantedIds(all, selected, linked, left, other === null);
+	const everything = options.all ?? linked;
+	const wanted = other !== null && whole && !everything ? new Set<string>() : wantedIds(all, selected, everything, left, other === null);
 	// A spec brings the blocks it is about: the ones its connectors lead to, and what is inside a group among them.
 	const edges = readEdges(doc);
 	const archived = archivedIds(all);

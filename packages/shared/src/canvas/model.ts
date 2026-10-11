@@ -374,6 +374,14 @@ export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220
  */
 export const NEW_HEIGHT: Partial<Record<BlockType, number>> = { repo: 320 };
 
+/**
+ * The most a block that sizes itself to its content takes on the canvas, for the kinds whose content has no end of
+ * its own (a pasted note, a file an agent wrote): past it the block is cut and offers the rest. A block that was
+ * given a height (resized, or "Show all") is not held to it.
+ */
+export const MAX_AUTO_HEIGHT = 360;
+export const AUTO_HEIGHT_CAPPED: ReadonlySet<BlockType> = new Set<BlockType>(["note", "file", "code", "chatlog", "tree"]);
+
 /** A link block showing its page: the size it opens at, and the height it is held at when none was set. */
 export const WEB_VIEW_SIZE = { w: 420, h: 300 };
 /** A link block showing its page ("Show page") rather than its card. */

@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* Organization settings, Usage: what every workspace's containers use right now (admins). */
 	import { untrack } from "svelte";
 	import { Banner, Button, ContainerUsageTable, EmptyState, SettingsHeading, StatTile } from "@yard/shared/ui";
 	import { OrgUsageState, usageRows, usageTotals } from "#lib/settings/org-usage.svelte.ts";
@@ -19,8 +20,6 @@
 	const rows = $derived(reading && org ? reading.workspaces.flatMap((w) => usageRows(w, `/${org.slug}/w/${w.slug}?settings=resources`)) : []);
 	const unsupported = $derived(!!reading && reading.workspaces.some((w) => w.usage && !w.usage.supported));
 </script>
-
-<svelte:head><title>Usage · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#if org}
 	<div class="contents" data-page="settings-usage">
@@ -43,7 +42,7 @@
 			{/if}
 
 			{#if reading}
-				<div class="grid grid-cols-2 gap-[8px] min-[900px]:grid-cols-5" data-usage-totals>
+				<div class="grid grid-cols-2 gap-[8px] sm:grid-cols-3" data-usage-totals>
 					{#each totals as total (total.label)}
 						<StatTile label={total.label} value={total.value} detail={total.detail} stale={usage.stale} />
 					{/each}
@@ -61,7 +60,7 @@
 					</p>
 				{/if}
 			{:else if usage.loading || !usage.error}
-				<div class="grid grid-cols-2 gap-[8px] min-[900px]:grid-cols-5" aria-busy="true" aria-label="Loading">
+				<div class="grid grid-cols-2 gap-[8px] sm:grid-cols-3" aria-busy="true" aria-label="Loading">
 					{#each { length: 5 }, i (i)}<div class="h-[78px] rounded-panel border border-line bg-surface" aria-hidden="true"></div>{/each}
 				</div>
 			{/if}

@@ -6,7 +6,7 @@ const CACHE = "yard:preferences";
 const SEND_AFTER_MS = 600;
 
 type Section = keyof Preferences;
-const SECTIONS: Section[] = ["layout", "files", "canvas"];
+const SECTIONS: Section[] = ["layout", "files", "canvas", "context"];
 
 function merge(base: Preferences, change: Preferences): Preferences {
 	const next: Preferences = { ...base };
@@ -32,9 +32,9 @@ function writeCache(value: Preferences): void {
 }
 
 /**
- * The account's appearance settings (`GET/PATCH /v1/auth/me/preferences`):
- * sidebar pins and widths, the bottom panel, files view options and canvas
- * settings. They follow the person to every browser. `localStorage` keeps a
+ * The account's settings (`GET/PATCH /v1/auth/me/preferences`): sidebar pins
+ * and widths, the bottom panel, files view options, canvas settings and what
+ * the agent reads when nothing is selected. They follow the person to every browser. `localStorage` keeps a
  * copy, so the frame looks right before the account answers and while the
  * API cannot be reached.
  */
@@ -87,18 +87,23 @@ export class AccountPreferences {
 		this.#timer = setTimeout(() => void this.flush(), SEND_AFTER_MS);
 	}
 
-	/** Sends what has not been saved yet. `keepalive`: the request is finished even when the page goes away. */
-	async flush({ keepalive = false }: { keepalive?: boolean } = {}): Promise<void> {
+	/**
+	 * Sends what has not been saved yet. `keepalive`: the request is finished even when the page goes away.
+	 * False when it could not be sent: the change stays in this browser and goes with the next one.
+	 */
+	async flush({ keepalive = false }: { keepalive?: boolean } = {}): Promise<boolean> {
 		if (this.#timer) clearTimeout(this.#timer);
 		this.#timer = null;
 		const change = this.#pending;
-		if (!SECTIONS.some((key) => change[key])) return;
+		if (!SECTIONS.some((key) => change[key])) return true;
 		this.#pending = {};
 		try {
 			await unwrap(api.PATCH("/v1/auth/me/preferences", { body: change, keepalive }));
+			return true;
 		} catch {
 			// Offline or signed out: kept in this browser, and sent with the next change.
 			this.#pending = merge(change, this.#pending);
+			return false;
 		}
 	}
 }

@@ -1,11 +1,13 @@
 <script lang="ts">
 	/*
-	 * The Progress card of a project's page: the plan's steps with their state (the agent's progress file, else its
-	 * to-do list), folded to the ones around the step being worked on. The whole plan, with its phases, commits and
-	 * the last check, is under the opened spec ("Plan and progress").
+	 * The Progress card of a project's page: how much of the plan is done and in progress (the same bar as the
+	 * project's row and the plan under its spec, from `projectPlan`), then the plan's steps with their state, folded to
+	 * the ones being worked on and those around them. The whole plan, with its phases, commits and the last check, is
+	 * under the opened spec ("Plan and progress").
 	 */
-	import { Icon, PageCard } from "@yard/shared/ui";
+	import { Icon, PageCard, PlanBar } from "@yard/shared/ui";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { planWaits, projectPlan } from "./progress.ts";
 	import { planRows, planWindow, stepsDone, type PlanRow } from "./project-page.ts";
 
 	interface Props {
@@ -16,8 +18,8 @@
 
 	let { container, onplan }: Props = $props();
 
+	const plan = $derived(projectPlan(container));
 	const rows = $derived(planRows(container));
-	const done = $derived(rows.filter((row) => row.state === "done").length);
 	let all = $state(false);
 	const shown = $derived(all ? { rows, more: 0 } : planWindow(rows));
 	const working = $derived(container.agentState === "running" || container.agentState === "background");
@@ -28,11 +30,12 @@
 	const LINK = "min-h-6 self-start border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 </script>
 
-<PageCard title="Progress" data={{ "data-project-card": "progress", "data-plan-steps": `${done}/${rows.length}` }}>
-	{#snippet aside()}{stepsDone(done, rows.length)}{/snippet}
-	{#if rows.length === 0}
+<PageCard title="Progress" data={{ "data-project-card": "progress", "data-plan-steps": `${plan?.done ?? 0}/${plan?.total ?? 0}`, "data-plan-active": String(plan?.active ?? 0) }}>
+	{#snippet aside()}{plan ? stepsDone(plan.done, plan.total, plan.unit) : ""}{/snippet}
+	{#if !plan}
 		<p class="m-0 text-body text-fg-muted" data-plan-state="empty">{working ? "The agent has not written its plan yet." : "No plan yet. The agent writes one when it starts work."}</p>
 	{:else}
+		<PlanBar done={plan.done} active={plan.active} total={plan.total} unit={plan.unit} warn={planWaits(container, plan)} legend />
 		<ol class="m-0 flex list-none flex-col gap-0.5 p-0" data-plan-rows>
 			{#each shown.rows as row, i (i)}
 				<li class="flex items-start gap-2 py-1 text-body" data-plan-row={row.state}>

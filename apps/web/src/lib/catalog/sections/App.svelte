@@ -188,6 +188,17 @@
 		},
 		{ id: "s7", kind: "read", label: "Read", detail: "uploads/mood-board.png", input: '{\n  "file_path": "/home/ws/workspace/uploads/mood-board.png"\n}', output: "[image]", href: "#ChatActivity", image: "/og.png" },
 		{ id: "s8", kind: "other", label: "Updated the plan" },
+		{ id: "s9", kind: "run", label: "Ran", detail: "bun run typecheck", folder: { name: "ai-workspace", path: "~/workspace/okay-users-reported-the/ai-workspace" }, commands: ["bun run typecheck"], command: "cd ~/workspace/okay-users-reported-the/ai-workspace && bun run typecheck", output: "0 errors" },
+		{
+			id: "s10",
+			kind: "run",
+			label: "Ran 2 commands",
+			folder: { name: "ai-workspace", path: "~/workspace/okay-users-reported-the/ai-workspace" },
+			commands: ["git add packages/shared/ui/canvas/Marquee.svelte", 'git commit -m "Marquee: see-through fill"'],
+			command: 'cd ~/workspace/okay-users-reported-the/ai-workspace && git add packages/shared/ui/canvas/Marquee.svelte && git commit -m "Marquee: see-through fill"',
+			output: "[main 3300fd9] Marquee: see-through fill",
+		},
+		{ id: "s11", kind: "other", label: "Sent a message to", detail: "Org settings as a dialog", message: "Reuse the Modal and TabRail the workspace settings use.", thread: "a1" },
 	];
 	let activityOpen = $state(true);
 
@@ -465,7 +476,7 @@
 
 <Demo
 	name="SidebarContainerRow"
-	note="creating, draft, working in the background (Working in background, the command and how long it has run under it), working (the agent's progress file, else its task list, as done/total and a percentage, the step it is on under it, with the phase when the file has phases, one line with the full text on hover; no commands), blocked (bar and caption in yellow), needs input, stopped short (Stopped), stopped with an error (Error, the reason on hover), setup failed, done (criteria counted), done with a criterion open (2/3, 1 open, yellow bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
+	note="creating, draft, working in the background (Working in background, the command and how long it has run under it), working (the agent's progress file, else its task list: one bar with what is done in green, what is in progress in blue and the rest left, the same numbers on a line under the status, then what the agent is on, several steps at once named in one line with the full text on hover; no commands), blocked (bar and caption in yellow), needs input, stopped short (Stopped), stopped with an error (Error, the reason on hover), setup failed, done (criteria counted), done with a criterion open (2/3, 1 open, yellow bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
 	surface="deep"
 >
 	<div class="flex w-[230px] flex-col gap-[6px]">
@@ -497,8 +508,8 @@
 		<div class="h-[26px]"></div>
 		<SidebarContainerRow title="Slow suite, in the background" status="ready" agentState="background" additions={96} deletions={7} active={false} progress={{ done: 5, total: 5, source: "plan" }} caption="In background: bun run e2e, 12 min, 1 more" onselect={() => {}} onstop={() => (rowMenu = "stop Slow suite")} />
 		<SidebarContainerRow title="Done, and the agent is at it again" status="done" agentState="running" additions={212} deletions={38} active={false} progress={{ done: 6, total: 6, source: "criteria" }} caption="Editing done-bar.ts" onselect={() => {}} />
-		<SidebarContainerRow title="Progress file, in phases" status="ready" agentState="running" additions={148} deletions={12} active={false} progress={{ done: 3, total: 9, source: "file" }} phase={{ current: 2, total: 4, title: "Runner and API" }} caption="Runner reads .yard/progress.md" onselect={() => {}} />
-		<SidebarContainerRow title="Blocked on a question" status="ready" agentState="awaiting_input" additions={64} deletions={3} active={false} progress={{ done: 4, total: 9, source: "file" }} phase={{ current: 2, total: 3 }} blocked caption="Migration: which column type?" onselect={() => {}} />
+		<SidebarContainerRow title="Progress file, three steps at once" status="ready" agentState="running" additions={148} deletions={12} active={false} progress={{ done: 5, active: 3, total: 12, source: "file" }} caption="Stored width, per browser, Journeys for the docked panel, Update the design docs" onselect={() => {}} />
+		<SidebarContainerRow title="Blocked on a question" status="ready" agentState="awaiting_input" additions={64} deletions={3} active={false} progress={{ done: 4, active: 1, total: 9, source: "file" }} blocked caption="Migration: which column type?" onselect={() => {}} />
 		<div class="h-[26px]"></div>
 		<!-- Selected with ⌘/Ctrl- or Shift-click, and the merge queue's states. -->
 		<SidebarContainerRow title="Selected (⌘-click)" status="done" agentState="idle" additions={40} deletions={6} active={false} selected onselect={() => {}} />
@@ -571,18 +582,19 @@
 	</div>
 </Demo>
 
-<Demo name="ChatActivity" note="running (open; steps about a file link to it; a read of an image shows it), finished (collapsed), empty">
+<Demo name="ChatActivity" note="running (open; steps about a file link to it; a read of an image shows it; a command says what ran, with its folder as a tag, and opens to its commands one by one; a sent message opens to what it says), finished (collapsed), empty">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-panel bg-surface p-[14px]">
-		<ChatActivity {steps} running open={activityOpen} ontoggle={() => (activityOpen = !activityOpen)} />
+		<ChatActivity {steps} running open={activityOpen} ontoggle={() => (activityOpen = !activityOpen)} onopen={(id) => (subagentOpened = id)} />
 		<ChatActivity {steps} running={false} summary="Edited 2 files and ran the tests" open={activityDoneOpen} ontoggle={() => (activityDoneOpen = !activityDoneOpen)} />
 		<ChatActivity steps={[]} running open ontoggle={() => {}} />
 	</div>
 </Demo>
 
-<Demo name="SubagentList" note="the turn's subagents above its steps: running ones count their time up and can be stopped one by one (one is stopping), finished ones open read-only; without onstop (a finished turn) there are no Stop buttons">
+<Demo name="SubagentList" note="the turn's subagents above its steps: running ones count their time up and can be stopped one by one (one is stopping), finished ones open read-only; in a chat only the running ones are listed, with the ended ones behind one row; that row opens them as a list of their own; without onstop (a finished turn) there are no Stop buttons">
 	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-panel bg-surface p-[14px]">
 		<SubagentList subagents={subagentRows} now={subagentNow} title="Running agents (2)" stopping={subagentStopping} onopen={(id) => (subagentOpened = id)} onstop={(id) => (subagentStopping = [...subagentStopping, id])} />
-		<SubagentList subagents={subagentRows.slice(2)} now={subagentNow} title="Agents (3)" onopen={(id) => (subagentOpened = id)} />
+		<SubagentList subagents={subagentRows.slice(0, 2)} now={subagentNow} title="Running agents (2)" completed={{ label: "View 3 completed agents", tally: "1 done, 1 failed, 1 stopped" }} oncompleted={() => (subagentOpened = "the completed agents")} onopen={(id) => (subagentOpened = id)} />
+		<SubagentList subagents={subagentRows.slice(2)} now={subagentNow} title="Completed in this chat (3)" onopen={(id) => (subagentOpened = id)} />
 		<span class="text-small text-fg-muted">Opened: {subagentOpened}</span>
 	</div>
 </Demo>
@@ -1266,7 +1278,7 @@
 	</div>
 </Demo>
 
-<Demo name="AuthShell" note="380px column; wide = 980px wizard with aside" column>
+<Demo name="AuthShell" note="380px column; wide = 980px wizard with aside; steps = 560px column from the top, with who is signed in" column>
 	<div class="overflow-hidden rounded-panel border border-line">
 		<AuthShell embedded homeHref="#AuthShell">
 			<div class="flex flex-col gap-[8px]">
@@ -1290,6 +1302,21 @@
 				<span class="text-h3 font-semibold">Set up your organization</span>
 				<TextField label="Organization name" value="Northport" />
 				<TextField label="URL" prefix="useyard.app/" mono value="northport" />
+			</div>
+		</AuthShell>
+	</div>
+	<div class="overflow-hidden rounded-panel border border-line">
+		<AuthShell embedded steps homeHref="#AuthShell">
+			{#snippet trailing()}Signed in as alex@northport.dev{/snippet}
+			<div class="flex flex-col gap-2">
+				<span class="text-small text-fg-muted">Step 1 of 2</span>
+				<span class="text-h1 font-bold">Choose how Yard looks</span>
+				<span class="text-body text-fg-muted">Kept in this browser. Change it any time in Account settings, under Appearance.</span>
+			</div>
+			<div class="flex items-center gap-2 border-t border-line pt-4">
+				<span class="flex-1"></span>
+				<Button variant="ghost" size="lg">Skip setup</Button>
+				<Button variant="primary" size="lg">Continue</Button>
 			</div>
 		</AuthShell>
 	</div>

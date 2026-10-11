@@ -150,7 +150,8 @@ describe("GitHub and repositories", () => {
 		try {
 			await page.waitForSelector("text=Connect your GitHub account", T);
 			await page.getByRole("button", { name: "Connect GitHub" }).click();
-			await page.waitForURL((u) => u.pathname === `/${org}/settings/repositories` && !u.search, T);
+			// Back from GitHub on the page the dialog was open over, on the same section, with the result taken off the address.
+			await page.waitForURL((u) => u.pathname === `/${org}` && u.searchParams.get("org-settings") === "repositories" && !u.searchParams.has("github"), T);
 			await page.waitForSelector("text=GitHub account connected", T);
 			await page.waitForSelector("[data-repo-add] li", T);
 			await page.fill("input[name='repo-search']", "billing");
@@ -158,12 +159,13 @@ describe("GitHub and repositories", () => {
 			await page.click("[data-repo-add] li >> text=Connect");
 			await page.waitForSelector("[data-repo-list] >> text=northport/billing-api", T);
 			await page.click("[data-repo-list] li:has-text('billing-api') >> text=Disconnect");
-			await page.click("[role='dialog']:not([aria-label='Account settings']) button:has-text('Disconnect')");
+			// The question is a dialog of its own, over the settings dialog.
+			await page.click("[role='dialog']:not([aria-label='Organization settings']) button:has-text('Disconnect')");
 			await page.waitForFunction(() => !document.querySelector("[data-repo-list]")?.textContent?.includes("billing-api"), null, T);
 			// atlas is on a board, or a project works in it: the API refuses and the page says where.
 			await page.fill("input[name='repo-search']", "");
 			await page.click("[data-repo-list] li:has-text('northport/atlas') >> text=Disconnect");
-			await page.click("[role='dialog']:not([aria-label='Account settings']) button:has-text('Disconnect')");
+			await page.click("[role='dialog']:not([aria-label='Organization settings']) button:has-text('Disconnect')");
 			await page.waitForSelector("text=/(Remove it from that board|Close or delete that project) first\\./", T);
 		} catch (err) {
 			await snapshotFailure("repositories", [page]);

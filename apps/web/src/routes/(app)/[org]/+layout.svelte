@@ -15,6 +15,8 @@
 	import RunnerSettingsDialog from "#lib/runners/RunnerSettingsDialog.svelte";
 	import { RUNNER_PARAM, runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { ACCOUNT_PARAM, accountUrl, closeAccount, openAccount, parseAccountTab } from "#lib/account/tabs.ts";
+	import OrgSettingsDialog from "#lib/org-settings/OrgSettingsDialog.svelte";
+	import { closeOrgSettings, openOrgSettings, ORG_SETTINGS_PARAM, orgSettingsUrl, parseOrgSection } from "#lib/org-settings/tabs.ts";
 	import { provideOrgNav, WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
 
@@ -68,7 +70,9 @@
 	});
 
 	const onRunners = $derived(path.startsWith(`${base}/runners`));
-	const onSettings = $derived(path.startsWith(`${base}/settings`));
+	// Organization settings: a dialog over any page of the organization, workspaces included (`?org-settings=members`).
+	const orgSection = $derived(parseOrgSection(page.url.searchParams.get(ORG_SETTINGS_PARAM)));
+	const onSettings = $derived(!!orgSection);
 	// Account settings: a dialog over any page of the organization, workspaces included (`?account=security`).
 	const accountTab = $derived(parseAccountTab(page.url.searchParams.get(ACCOUNT_PARAM)));
 	// A runner's settings: a dialog over any page of the organization (`?runner=<id>`), from the Runners menu and page.
@@ -83,7 +87,7 @@
 	const links = $derived([
 		{ label: "All workspaces", href: base, current: path === base },
 		{ label: "Runners", href: `${base}/runners`, count: nav.runners.loaded ? nav.runners.runners.length : undefined, current: onRunners },
-		{ label: "Settings", href: `${base}/settings`, current: onSettings },
+		{ label: "Settings", href: orgSettingsUrl(page.url.href, "general"), current: onSettings },
 	]);
 
 	const palette = new CommandPalette({
@@ -147,7 +151,7 @@
 						current={onSettings}
 						open={nav.menu === "settings"}
 						ontoggle={(open) => nav.toggle("settings", open)}
-						groups={nav.settingsGroups(admin, path, (tab) => accountUrl(page.url.href, tab))}
+						groups={nav.settingsGroups(admin, orgSection, (section) => orgSettingsUrl(page.url.href, section), (tab) => accountUrl(page.url.href, tab))}
 						actions={[
 							{ id: "account", label: "Account settings", href: accountUrl(page.url.href, "profile"), icon: "user" },
 							{ id: "appearance", label: "Appearance", href: accountUrl(page.url.href, "appearance"), icon: "sun" },
@@ -181,6 +185,9 @@
 		{#key settingsRunner.id}
 			<RunnerSettingsDialog runners={nav.runners} runner={settingsRunner} canManage={managesRunner(settingsRunner)} onclose={() => goto(runnerSettingsUrl(page.url.href, null), { replace: true, reset: false })} />
 		{/key}
+	{/if}
+	{#if orgSection && org.org}
+		<OrgSettingsDialog section={orgSection} onsection={(section) => openOrgSettings(section)} onclose={() => closeOrgSettings()} />
 	{/if}
 	{#if accountTab}
 		<AccountSettingsDialog tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} />

@@ -23,7 +23,10 @@ const focused = (p: Page) =>
 		const el = document.activeElement as HTMLElement | null;
 		if (!el || el === document.body) return null;
 		const style = getComputedStyle(el);
-		const ring = (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2) || style.boxShadow !== "none" || !!el.closest("label, [class*='focus-within']") || (() => {
+		// A rich-text document shows its focus on the block being written in.
+		const block = el.isContentEditable ? el.querySelector<HTMLElement>(".block-editing") : null;
+		const blockRing = !!block && getComputedStyle(block).outlineStyle !== "none" && parseFloat(getComputedStyle(block).outlineWidth) >= 2;
+		const ring = blockRing || (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2) || style.boxShadow !== "none" || !!el.closest("label, [class*='focus-within']") || (() => {
 			// A field wrapper (`data-field`) draws the ring on its own edge for the input inside it.
 			const field = el.closest<HTMLElement>("[data-field]");
 			if (!field) return false;

@@ -1,0 +1,38 @@
+<script lang="ts">
+	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
+	import type { IconName } from "../icons.ts";
+
+	interface Props {
+		/** The radio group this card is one choice of: the same on every card of a group. */
+		name: string;
+		value: string;
+		label: string;
+		/** One plain sentence under the label: what choosing this means. */
+		description?: string;
+		/** Between the radio and the label. */
+		icon?: IconName;
+		checked: boolean;
+		disabled?: boolean;
+		onselect: () => void;
+	}
+
+	let { name, value, label, description, icon, checked, disabled = false, onselect }: Props = $props();
+</script>
+
+<!-- One choice of a few, each explained: a native radio in a full-width card. Put the cards of a group in a `fieldset` with a `legend`. -->
+<label
+	class={cx(
+		"flex min-h-14 items-center gap-3 rounded-control border px-4 py-3 transition-colors duration-150",
+		checked ? "border-accent bg-accent-subtle" : "border-line bg-surface",
+		disabled ? "opacity-50" : "cursor-pointer",
+		!checked && !disabled && "hover:bg-surface-hover",
+	)}
+>
+	<input type="radio" {name} {value} {checked} {disabled} onchange={() => onselect()} class="size-4 flex-none accent-[var(--accent)]" />
+	{#if icon}<Icon name={icon} size={20} class="flex-none text-fg-muted" />{/if}
+	<span class="flex min-w-0 flex-col">
+		<span class="font-medium text-fg">{label}</span>
+		{#if description}<span class="text-small text-fg-muted">{description}</span>{/if}
+	</span>
+</label>

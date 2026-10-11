@@ -19,6 +19,16 @@
 		ok?: boolean;
 		/** Pressing the step opens something of its own (a subagent's thread, through `onopen`) instead of its input and output. */
 		opens?: boolean;
+		/** The folder a command ran in (its leading `cd …`), shown as a tag after the command instead of in front of it. */
+		folder?: { name: string; path: string };
+		/** The commands of one call, in order (`a && b`): listed when the row opens. */
+		commands?: string[];
+		/** The whole command line as the agent sent it: shown as "Ran as" under the commands, in place of the raw input. */
+		command?: string;
+		/** What a message the agent sent says (to another agent, to a project): shown in place of the raw input. */
+		message?: string;
+		/** The thread the step is about (the agent a message went to): "Open its thread" calls `onopen` with it. */
+		thread?: string;
 	}
 </script>
 
@@ -48,6 +58,12 @@
 	const count = $derived(`${steps.length} ${steps.length === 1 ? "step" : "steps"}`);
 </script>
 
+{#snippet folder(at: { name: string; path: string })}
+	<span class="ml-2 inline-flex h-5 flex-none items-center gap-1 rounded-control bg-surface-hover px-1.5 align-middle font-sans text-small text-fg-muted" title="Ran in {at.path}" data-step-folder>
+		<Icon name="folder" size={14} class="flex-none" />{at.name}
+	</span>
+{/snippet}
+
 <div class="flex flex-col gap-[4px]">
 	<button
 		type="button"
@@ -75,7 +91,7 @@
 							<span class="min-w-0 flex-1 truncate text-fg-muted underline decoration-line-strong underline-offset-2 group-hover/row:text-fg">{step.label}</span>
 							<Icon name="chevron-right" size={14} class="flex-none text-fg-muted" />
 						</button>
-					{:else if step.input || step.output || step.image}
+					{:else if step.input || step.output || step.image || step.command || step.message}
 						<!-- A native disclosure: the row opens to what the agent sent and got back, with no state of its own here.
 						     Closed it is one truncated line; hovering swaps the kind icon for a chevron, and open the line wraps in full. -->
 						<details class="group/step min-w-0">
@@ -91,13 +107,37 @@
 								<span class="min-w-0 flex-1 truncate group-open/step:whitespace-pre-wrap group-open/step:[overflow-wrap:anywhere]" title={step.detail}>
 									<span class="text-fg-muted">{step.label}</span>
 									{#if step.detail}<span class="ml-2 font-mono text-fg-muted">{step.detail}</span>{/if}
+									{#if step.folder}{@render folder(step.folder)}{/if}
 								</span>
 							</summary>
 							<div class="mb-1.5 ml-[22px] mt-1 flex min-w-0 flex-col gap-1">
 								{#if step.href}
 									<a href={step.href} data-file-link class="self-start text-fg-muted underline decoration-line-strong underline-offset-2 [overflow-wrap:anywhere] transition-colors duration-100 hover:text-accent-hover hover:decoration-current">Open {step.detail}</a>
 								{/if}
-								{#if step.input}
+								{#if step.commands && (step.commands.length > 1 || step.folder)}
+									<ol class="m-0 flex list-none flex-col gap-1 p-0" data-step-commands>
+										{#each step.commands as command, c (c)}
+											<li class="flex min-w-0 items-start gap-2">
+												<Icon name={step.ok === false ? "terminal" : "check-circle"} size={14} class={cx("mt-[3px] flex-none", step.ok === false ? "text-fg-muted" : "text-ok-text")} />
+												<span class="min-w-0 flex-1 font-mono text-fg [overflow-wrap:anywhere]">{command}</span>
+											</li>
+										{/each}
+									</ol>
+								{/if}
+								{#if step.message}
+									<span class="text-small text-fg-muted">Message</span>
+									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+									<pre class={PRE} tabindex="0" data-step-message>{step.message}</pre>
+									{#if step.thread && onopen}
+										<button type="button" class="cursor-pointer self-start border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors duration-100 hover:text-fg" data-step-thread={step.thread} onclick={() => onopen(step.thread!)}>Open its thread</button>
+									{/if}
+								{:else if step.command}
+									{#if step.folder || (step.commands?.length ?? 0) > 1}
+										<span class="text-small text-fg-muted">Ran as</span>
+										<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+										<pre class={PRE} tabindex="0" data-step-command>{step.command}</pre>
+									{/if}
+								{:else if step.input}
 									<span class="text-small text-fg-muted">Input</span>
 									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 									<pre class={PRE} tabindex="0">{step.input}</pre>
@@ -124,6 +164,7 @@
 								<span class="min-w-0 shrink truncate text-fg-muted">{step.label}</span>
 							{/if}
 							{#if step.detail}<span class="min-w-0 truncate font-mono text-fg-muted" title={step.detail}>{step.detail}</span>{/if}
+							{#if step.folder}{@render folder(step.folder)}{/if}
 						</div>
 					{/if}
 				</li>

@@ -194,6 +194,8 @@ export class ChatController {
 	stoppingBackground = $state.raw<string[]>([]);
 	/** The subagent whose thread is open in place of the feed. */
 	openSubagent = $state<string | null>(null);
+	/** The list of this chat's completed agents is shown over the feed ("View 6 completed agents"). */
+	completedOpen = $state(false);
 
 	// The composer: kept here so it survives switching to another chat and back.
 	draft = $state("");
@@ -654,6 +656,11 @@ export class ChatController {
 			toasts.show(errorText(err), "error");
 			return false;
 		}
+	}
+
+	/** The agents of this chat that have ended (done, failed or stopped), oldest first: the loaded messages', then the live turn's. */
+	get completedSubagents(): ChatSubagentDto[] {
+		return [...this.messages.flatMap((message) => message.subagents ?? []), ...(this.live?.subagents ?? [])].filter((s) => s.status !== "running");
 	}
 
 	/** A subagent of the live turn or of a message, with its own steps; null when it is in neither. */

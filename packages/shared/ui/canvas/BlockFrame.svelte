@@ -47,6 +47,15 @@
 		width: number;
 		/** Fixed height in px; when omitted the content decides. The content fills a fixed height (`h-full`). */
 		height?: number;
+		/**
+		 * The most a block that sizes to its content may take (px). Content past it is cut, faded, and a button at the
+		 * bottom edge offers the rest. Ignored when `height` is set: a block made taller by hand stays as it was set.
+		 */
+		maxHeight?: number;
+		/** What the button that shows the rest says, e.g. `Show all 64 lines`. */
+		moreLabel?: string;
+		/** The button was pressed; `full` is the height the whole content asks for. */
+		onshowall?: (full: number) => void;
 		/** Stacking order: groups use 1, blocks 3. */
 		z?: number;
 		selected: boolean;
@@ -78,7 +87,7 @@
 		onresizestart?: (handle: ResizeGrip, event: PointerEvent) => void;
 		/** A grip or an edge was double-clicked: back to the size the content asks for. */
 		onresizereset?: (handle: ResizeGrip) => void;
-		/** Floats 40px above the block (usually a `BlockActionBar`). */
+		/** Floats 40px above the block (usually a `BlockActionBar`); 60px above a pinned one, clear of its tag. */
 		toolbar?: Snippet;
 		/**
 		 * The canvas's zoom. Below `FAR_ZOOM` the block shows only `title`, large enough to read from afar, unless
@@ -102,6 +111,9 @@
 		y,
 		width,
 		height,
+		maxHeight,
+		moreLabel = "Show all",
+		onshowall,
 		z = 3,
 		selected,
 		badge,
@@ -130,6 +142,22 @@
 	/** Zoomed out this far, a block shows its title instead of its content. */
 	const FAR_ZOOM = 0.5;
 	const far = $derived(zoom < FAR_ZOOM && !!title && !farContent);
+
+	/** The content, at the height it asks for, while a cap applies: taller than the cap, it is cut. */
+	const capped = $derived(maxHeight !== undefined && height === undefined && !far);
+	let content = $state<HTMLDivElement>();
+	let natural = $state(0);
+	$effect(() => {
+		const el = content;
+		if (!el || typeof ResizeObserver === "undefined") return;
+		// The element itself is watched, not what is in it: a block's content may be drawn, or replaced, after the frame.
+		const read = () => (natural = el.offsetHeight);
+		const observer = new ResizeObserver(read);
+		observer.observe(el);
+		read();
+		return () => observer.disconnect();
+	});
+	const cut = $derived(capped && maxHeight !== undefined && natural > maxHeight);
 
 	function press(handle: ResizeGrip, event: PointerEvent) {
 		event.stopPropagation();
@@ -161,7 +189,8 @@
 	{ondblclick}
 >
 	{#if toolbar}
-		<div data-nodrag="1" class="absolute -top-[40px] left-0 z-[6] cursor-default">{@render toolbar()}</div>
+		<!-- A pinned block's tag stands 12px over the top edge: the bar opens above it, not over it. -->
+		<div data-nodrag="1" class={cx("absolute left-0 z-[6] cursor-default", pinned ? "-top-[60px]" : "-top-[40px]")} data-block-toolbar>{@render toolbar()}</div>
 	{/if}
 	<!-- Inside the top-right corner, clear of its grip; as a button it lies over the top edge's resize strip. A press on it that travels still moves the block. -->
 	{#if badge && onbadge}
@@ -205,6 +234,23 @@
 		<div class="flex h-full min-h-[48px] items-center overflow-hidden rounded-panel border border-line bg-surface px-[14px] py-[10px]" data-far-title>
 			<span class="line-clamp-3 font-medium break-words text-fg" style="font-size:{Math.min(13 / zoom, 64)}px;line-height:1.2">{title}</span>
 		</div>
+	{:else if capped}
+		<!-- Sized by its content, up to the cap. Past it the content is cut (its own bottom edge with it), and the foot below draws that edge again. -->
+		<div class={cx(cut && "overflow-hidden rounded-panel")} style={cut ? `max-height:${maxHeight}px` : undefined} data-block-cut={cut ? "" : undefined}>
+			<div bind:this={content}>{@render children()}</div>
+		</div>
+		{#if cut}
+			<div data-nodrag="1" class="absolute inset-x-0 bottom-0 z-[2] cursor-default rounded-b-panel border border-t-0 border-line bg-surface px-[14px] pb-3" data-block-more>
+				<span class="pointer-events-none absolute inset-x-px bottom-full h-[28px] bg-linear-to-t from-surface to-transparent" aria-hidden="true"></span>
+				<button
+					type="button"
+					class="flex h-8 w-full items-center justify-center gap-1.5 rounded-control border border-line bg-surface text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover"
+					onclick={() => onshowall?.(natural)}
+				>
+					<Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />{moreLabel}
+				</button>
+			</div>
+		{/if}
 	{:else}
 		{@render children()}
 	{/if}

@@ -37,7 +37,7 @@ and on the Files view. Inside a terminal or the code editor,
 
 The account menu (your avatar, top right) leads to **Account settings**,
 **Appearance**, **Organisation settings** (for admins) and **Sign out**.
-Account settings open as a dialog over the page you are on.
+Account and organization settings open as a dialog over the page you are on.
 
 ## Views
 

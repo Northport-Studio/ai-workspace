@@ -3,6 +3,7 @@ export { default as PaperPane } from "./container/PaperPane.svelte";
 export { default as SpecSkeleton } from "./container/SpecSkeleton.svelte";
 export { default as CriteriaProgress } from "./container/CriteriaProgress.svelte";
 export { default as PlanCard, type PlanPhase, type PlanStep } from "./container/PlanCard.svelte";
+export { default as PlanBar, progressShares, progressText, type ProgressCount, type ProgressShares } from "./container/PlanBar.svelte";
 export { default as SpecActionBar, type SpecActionState, type SpecDoneAction } from "./container/SpecActionBar.svelte";
 export { default as PaperFileTree, type PaperFileNode } from "./container/PaperFileTree.svelte";
 export { default as FilePathBar } from "./container/FilePathBar.svelte";

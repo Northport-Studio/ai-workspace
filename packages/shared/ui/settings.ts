@@ -6,6 +6,7 @@ export { default as Meter } from "./settings/Meter.svelte";
 export { default as ProcessTable, type ProcessRow } from "./settings/ProcessTable.svelte";
 export { default as QrCode } from "./settings/QrCode.svelte";
 export { default as RecoveryCodes } from "./settings/RecoveryCodes.svelte";
+export { default as SettingsDialogShell } from "./settings/SettingsDialogShell.svelte";
 export { default as SettingsHeading } from "./settings/SettingsHeading.svelte";
 export { default as SettingsLayout, type SettingsNavItem } from "./settings/SettingsLayout.svelte";
 export { default as SettingsListRow } from "./settings/SettingsListRow.svelte";

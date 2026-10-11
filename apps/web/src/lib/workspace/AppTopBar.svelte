@@ -7,9 +7,11 @@
 	import { openAccount } from "#lib/account/tabs.ts";
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
 	import { Avatar, Icon, Menu, MenuDivider, MenuItem, NavMenu, OverSeatsStrip, TopNav, type NavMenuAction } from "@yard/shared/ui";
 	import { overSeatsText } from "#lib/state/billing.svelte.ts";
 	import { findOrgState } from "#lib/state/orgs.svelte.ts";
+	import { openOrgSettings, orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
@@ -71,7 +73,7 @@
 			open={nav.menu === "org"}
 			ontoggle={(open) => nav.toggle("org", open)}
 			groups={nav.orgGroups(auth.orgs, org)}
-			actions={nav.orgActions(admin)}
+			actions={nav.orgActions(admin, orgSettingsUrl(page.url.href, "general"))}
 			description="Organisations hold your workspaces, runners and members. Switch to another one here."
 			searchLabel="Find an organisation"
 			query={nav.queries.org}
@@ -155,7 +157,7 @@
 					<MenuDivider />
 					<MenuItem onselect={() => openAccount("profile")}>Account settings</MenuItem>
 					<MenuItem onselect={() => openAccount("appearance")}>Appearance</MenuItem>
-					{#if admin}<MenuItem onselect={() => goto(`/${orgSlug}/settings`)}>Organisation settings</MenuItem>{/if}
+					{#if admin}<MenuItem onselect={() => openOrgSettings()}>Organisation settings</MenuItem>{/if}
 					<MenuDivider />
 					<MenuItem onselect={signOut}>Sign out</MenuItem>
 				</Menu>
@@ -164,5 +166,5 @@
 	{/snippet}
 </TopNav>
 {#if overSeats}
-	<OverSeatsStrip headline={overSeats.headline} detail={overSeats.detail} planHref={billing?.canManage ? `/${orgSlug}/settings/billing` : undefined} membersHref={billing?.canManage ? `/${orgSlug}/settings/members` : undefined} membersLabel={overSeats.membersLabel} />
+	<OverSeatsStrip headline={overSeats.headline} detail={overSeats.detail} planHref={billing?.canManage ? orgSettingsUrl(page.url.href, "billing") : undefined} membersHref={billing?.canManage ? orgSettingsUrl(page.url.href, "members") : undefined} membersLabel={overSeats.membersLabel} />
 {/if}

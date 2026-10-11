@@ -22,6 +22,8 @@
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { closeSettings, openSettings, parseSettingsTab, PROJECT_PARAM, SETTINGS_PARAM } from "#lib/settings/tabs.ts";
+	import { contextDefaults, projectChatReads } from "#lib/state/default-context.ts";
+	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import BottomArea from "#lib/workspace/BottomArea.svelte";
 	import { chatPlaceLabel } from "#lib/workspace/chat-place.ts";
@@ -226,7 +228,12 @@
 		void goto(`${viewBase}/home`);
 	}
 	/** What the chat's context line says about where the person is. */
-	const chatPlace = $derived(chatPlaceLabel({ place, project: !!session?.chatScope, focus: session?.chatFocus }));
+	const chatDefaults = $derived.by(() => {
+		const chosen = contextDefaults(preferences.value);
+		const scope = session?.chatScope;
+		return { ...chosen, project: projectChatReads(chosen.project, scope ? session?.containerState?.byId(scope.containerId) : null) };
+	});
+	const chatPlace = $derived(chatPlaceLabel({ place, project: !!session?.chatScope, focus: session?.chatFocus, defaults: chatDefaults }));
 	$effect(() =>
 		hotkeys.register([
 			{ keys: "Mod+B", label: "Show or collapse the sidebar", group: "Workspace", run: () => void (viewport.phone ? (phoneList = phoneList ? null : "boards") : layout && viewport.narrow ? (layout.drawer = !layout.drawer) : layout?.toggleSidebar()) },

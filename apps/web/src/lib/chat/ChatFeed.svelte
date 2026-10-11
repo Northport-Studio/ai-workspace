@@ -5,7 +5,7 @@
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
-	import { activitySummary, clockTime, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
+	import { activitySummary, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
 
 	interface Props {
@@ -179,11 +179,10 @@
 
 	/** The main agent's own steps: a subagent's are shown in its thread. Its `Delegated:` step opens that thread. */
 	const mainSteps = (steps: ChatActivityDto[], subagents: ChatSubagentDto[] | undefined) =>
-		linked(steps.filter((step) => !step.parent)).map((step) => (subagents?.some((s) => s.id === step.id) ? { ...step, opens: true } : step));
+		linkSteps(steps.filter((step) => !step.parent), fileHref, fileSrc, subagents).map((step) => (subagents?.some((s) => s.id === step.id) ? { ...step, opens: true } : step));
 	const openSubagent = (id: string) => (chat.openSubagent = id);
-
-	/** Steps that read or changed a file carry its path: those open the file, and a picture that was read is shown. */
-	const linked = (steps: ChatActivityDto[]) => linkSteps(steps, fileHref, fileSrc);
+	/** The agents that have ended are listed on their own, over the feed: the feed shows only the ones that run. */
+	const openCompleted = () => (chat.completedOpen = true);
 
 	const fileLink = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-file-link]") : null);
 	/** A GitHub chip that is not a file the app opens (those show the file card): a pull request, an issue, a commit. */
@@ -313,7 +312,7 @@
 						</div>
 					{/if}
 					{#if (message.subagents?.length ?? 0) > 0}
-						<SubagentList subagents={message.subagents} {now} title={subagentsTitle(message.subagents)} onopen={openSubagent} />
+						<div data-chat-subagents><SubagentList subagents={[]} {now} completed={completedAgents(message.subagents ?? [])} oncompleted={openCompleted} onopen={openSubagent} /></div>
 					{/if}
 					{#if message.activity.some((step) => !step.parent)}
 						{@const steps = mainSteps(message.activity, message.subagents)}
@@ -419,7 +418,16 @@
 					{/if}
 					{#if live.subagents.length > 0}
 						<div data-chat-subagents="live">
-							<SubagentList subagents={live.subagents} {now} title={subagentsTitle(live.subagents)} stopping={chat.stoppingSubagents} onopen={openSubagent} onstop={canStopSubagents ? (id) => void chat.stopSubagent(id) : undefined} />
+							<SubagentList
+								subagents={live.subagents.filter((s) => s.status === "running")}
+								{now}
+								title={subagentsTitle(live.subagents)}
+								stopping={chat.stoppingSubagents}
+								completed={completedAgents(live.subagents)}
+								oncompleted={openCompleted}
+								onopen={openSubagent}
+								onstop={canStopSubagents ? (id) => void chat.stopSubagent(id) : undefined}
+							/>
 						</div>
 					{/if}
 					{#if live.activity.length > 0}

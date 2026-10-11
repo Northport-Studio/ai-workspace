@@ -1,5 +1,5 @@
 {
-  "id": "a8af1c7b-9e14-4bef-b7d5-8f56a2985113",
+  "id": "5da98acf-5fad-452d-8dce-21a9ff8dbf97",
   "prevId": "5777e65a-6bf5-4000-9c8f-58224c673f60",
   "version": "7",
   "dialect": "postgresql",
@@ -491,6 +491,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "onboarded_at": {
+          "name": "onboarded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "now()"
         },
         "created_at": {
           "name": "created_at",
@@ -12101,13 +12108,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
-        },
-        "made": {
-          "name": "made",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
         },
         "created_at": {
           "name": "created_at",

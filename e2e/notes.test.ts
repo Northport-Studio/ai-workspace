@@ -599,6 +599,41 @@ describe("a note is a list of blocks", () => {
 		}),
 		90_000,
 	);
+
+	test(
+		"the ring is on the block being written in, not around the note; a note that grows past the default height is cut on the canvas and offers the rest",
+		journey("notes-ring-and-cap", both, async () => {
+			await openPane();
+			await doc(alex).locator("p, li, h2").last().click();
+			const rings = () =>
+				doc(alex).evaluate((el) => {
+					const ringed = (node: Element) => getComputedStyle(node).outlineStyle !== "none" && parseFloat(getComputedStyle(node).outlineWidth) >= 2;
+					return { doc: ringed(el), blocks: el.querySelectorAll(".block-editing").length, block: Array.from(el.querySelectorAll(".block-editing")).every(ringed), offset: getComputedStyle(el.querySelector(".block-editing") ?? el).outlineOffset };
+				});
+			// One block has the ring, with room between it and the text; the document has none of its own.
+			expect(await until("the block's ring", rings, (r) => r.blocks === 1)).toEqual({ doc: false, blocks: 1, block: true, offset: "4px" });
+
+			// Written long while it is on the canvas: both people see it cut at the default height, with the rest on offer.
+			await alex.keyboard.press("Control+End");
+			for (let i = 1; i <= 30; i++) {
+				await alex.keyboard.press("Enter");
+				await alex.keyboard.insertText(`Line ${i} of a long note.`);
+			}
+			await closePane();
+			for (const page of both()) {
+				await note(page).locator("[data-block-more]").waitFor({ timeout: 10_000 });
+				expect((await boxOf(note(page))).height).toBeLessThanOrEqual(362);
+			}
+			expect(await note(alex).locator("[data-block-more] button").innerText()).toMatch(/^Show all \d+ lines$/);
+			// "Show all" gives the note the height its text asks for, for everyone, as a resize would.
+			await note(alex).locator("[data-block-more] button").click();
+			for (const page of both()) {
+				await note(page).locator("[data-block-more]").waitFor({ state: "detached", timeout: 10_000 });
+				await until("the whole note", async () => (await boxOf(note(page))).height, (h) => h > 600);
+			}
+		}),
+		90_000,
+	);
 });
 
 test("the notes logged no errors", () => {

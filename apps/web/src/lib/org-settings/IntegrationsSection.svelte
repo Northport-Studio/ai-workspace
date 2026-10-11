@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* Organization settings, Integrations: services connected for everyone in the organization. */
 	import { IntegrationsState } from "#lib/integrations/integrations.svelte.ts";
 	import IntegrationsPanel from "#lib/settings/IntegrationsPanel.svelte";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -10,8 +11,6 @@
 		if (orgState.org?.id) void integrations.load();
 	});
 </script>
-
-<svelte:head><title>Integrations · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#if org}
 	<div class="flex w-full max-w-[640px] flex-col gap-3" data-page="settings-integrations">

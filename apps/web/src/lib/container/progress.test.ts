@@ -1,7 +1,9 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { components } from "@yard/shared/client";
-import { activityLine, agentAtWork, agentLine, backgroundCaption, containerProgress, openCriteria } from "./progress.ts";
+import { activityLine, agentAtWork, agentLine, backgroundCaption, containerProgress, openCriteria, planLine, projectPlan } from "./progress.ts";
+import { planRows } from "./project-page.ts";
+import { workingCaption } from "./working-steps.ts";
 
 type Container = components["schemas"]["Container"];
 type Todo = Container["plan"][number];
@@ -14,14 +16,14 @@ const project = (patch: Partial<Container>): Container =>
 describe("containerProgress", () => {
 	test("while the agent works, its to-do list is counted, as tasks", () => {
 		const plan = [todo("Read", "completed"), todo("Edit", "in_progress"), todo("Test", "pending")];
-		expect(containerProgress(project({ plan, criteria: { done: 0, total: 10, open: [], acceptedAt: null, ticks: [], lastCheck: null } }))).toEqual({ done: 1, total: 3, percent: 33, source: "plan", current: "Edit", phase: null, blocked: false });
+		expect(containerProgress(project({ plan, criteria: { done: 0, total: 10, open: [], acceptedAt: null, ticks: [], lastCheck: null } }))).toEqual({ done: 1, active: 1, total: 3, percent: 33, source: "plan", current: "Edit", blocked: false });
 	});
 
 	test("a done project counts its criteria, whatever a later chat turn's to-do list says", () => {
 		const criteria = { done: 9, total: 10, open: [{ text: "The e2e covers it", reason: null }], acceptedAt: null, ticks: [], lastCheck: null };
 		const later = [todo("Look into it", "completed"), todo("Answer", "pending")];
 		const done = project({ status: "done", agentState: "idle", criteria, plan: later });
-		expect(containerProgress(done)).toEqual({ done: 9, total: 10, percent: 90, source: "criteria", current: null, phase: null, blocked: false });
+		expect(containerProgress(done)).toEqual({ done: 9, active: 0, total: 10, percent: 90, source: "criteria", current: null, blocked: false });
 		expect(containerProgress({ ...done, criteria: { ...criteria, done: 10, open: [] } })).toMatchObject({ done: 10, total: 10, percent: 100, source: "criteria" });
 	});
 
@@ -38,9 +40,9 @@ describe("containerProgress", () => {
 		["The sidebar", [step(5, "Row caption", "pending")]],
 	]);
 
-	test("the progress file comes first: steps across all phases, the phase and the step being worked on", () => {
+	test("the progress file comes first: steps across all phases, and the step being worked on", () => {
 		const plan = [todo("Only this turn", "in_progress")];
-		expect(containerProgress(project({ progress: phased, plan }))).toEqual({ done: 2, total: 5, percent: 40, source: "file", current: "Runner reads it", phase: { current: 2, total: 3, title: "Runner and API" }, blocked: false });
+		expect(containerProgress(project({ progress: phased, plan }))).toEqual({ done: 2, active: 1, total: 5, percent: 40, source: "file", current: "Runner reads it", blocked: false });
 		expect(activityLine(project({ progress: phased, plan }))).toBe("Runner reads it");
 	});
 
@@ -50,7 +52,7 @@ describe("containerProgress", () => {
 
 	test("a blocked step or state shows as blocked, with the step it is stuck on", () => {
 		const stuck = file("blocked", [[null, [step(1, "Parser", "done"), step(2, "Migration", "blocked")]]]);
-		expect(containerProgress(project({ agentState: "awaiting_input", progress: stuck }))).toMatchObject({ done: 1, total: 2, source: "file", current: "Migration", phase: null, blocked: true });
+		expect(containerProgress(project({ agentState: "awaiting_input", progress: stuck }))).toMatchObject({ done: 1, total: 2, source: "file", current: "Migration", blocked: true });
 	});
 
 	test("a done project counts its criteria, unless its agent is at it again or the file says it is blocked", () => {
@@ -59,6 +61,29 @@ describe("containerProgress", () => {
 		expect(containerProgress(done)).toMatchObject({ done: 12, total: 12, source: "criteria" });
 		expect(containerProgress({ ...done, agentState: "running" })).toMatchObject({ done: 2, total: 5, source: "file", current: "Runner reads it" });
 		expect(containerProgress({ ...done, progress: { ...phased!, state: "blocked" } })).toMatchObject({ source: "file", blocked: true });
+	});
+
+	test("several steps in progress at once: the row, the Progress card, the plan under the spec and the toolbar count the same", () => {
+		const parallel = file("working", [
+			["Layout", [step(1, "Context line", "done"), step(2, "Resize handle", "done")]],
+			["Behaviour and tests", [step(3, "Stored width", "in_progress"), step(4, "Journeys", "in_progress"), step(5, "Keyboard", "pending")]],
+			["Docs and check", [step(6, "Docs", "in_progress"), step(7, "Full check", "pending")]],
+		]);
+		const container = project({ progress: parallel, plan: [todo("Only this turn", "in_progress")] });
+		const plan = projectPlan(container)!;
+		expect(plan).toMatchObject({ done: 2, active: 3, blocked: 0, total: 7, source: "file", unit: "steps", stuck: false });
+		expect(planLine(plan)).toBe("2/7 steps done, 3 in progress");
+		// The sidebar row.
+		expect(containerProgress(container)).toMatchObject({ done: plan.done, active: plan.active, total: plan.total, source: "file", current: "Stored width, Journeys, Docs" });
+		expect(workingCaption(container)).toBe("Stored width, Journeys, Docs");
+		// The Progress card's rows.
+		const rows = planRows(container);
+		expect([rows.filter((row) => row.state === "done").length, rows.filter((row) => row.state === "current").length, rows.length]).toEqual([plan.done, plan.active, plan.total]);
+		// The toolbar and the canvas card.
+		expect(agentLine(container)).toBe("Agent running, 2/7 steps done, 3 in progress: Stored width, Journeys, Docs");
+		// Without a file, the agent's own list is counted the same way, as tasks.
+		expect(planLine(projectPlan(project({ plan: [todo("Read", "completed"), todo("Edit", "in_progress"), todo("Test", "pending")] }))!)).toBe("1/3 tasks done, 1 in progress");
+		expect(projectPlan(project({}))).toBeNull();
 	});
 
 	test("nothing is counted before the work starts", () => {

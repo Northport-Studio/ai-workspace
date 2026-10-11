@@ -28,6 +28,11 @@ open the link in their invitation instead: after you confirm your address
 you join their organization straight away. When the invitation was sent to
 one address, the signup form fills it in for you.
 
+A new account is then shown two steps once: how Yard looks, and what the
+agent reads when nothing is selected. Choose, or press **Skip setup**; both
+are in Account settings afterwards. See
+[account preferences](features/account-preferences.md).
+
 Yard may be in **early access**: the sign-up form then says **Request
 early access**, and after you confirm your address you see "You're on the
 early access list" until an administrator lets you in. You get a "You're
@@ -137,9 +142,14 @@ and so does **Invite** in the top bar.
 
 Your avatar at the top right opens the account menu: **Account settings**,
 **Appearance**, **Organisation settings** (for admins) and **Sign out**.
-Account settings (Profile, Appearance, Security, Email, Agents, GitHub,
-Integrations, API keys) open as a dialog over the page you are on; old
-`/account/…` links open it on the dashboard.
+Account settings (Profile, Appearance, Agent context, Security, Email,
+Agents, GitHub, Integrations, API keys) open as a dialog over the page you are on; old
+`/account/…` links open it on the dashboard. Organization settings (General,
+Members, Billing, Repositories, Models, Integrations, Storage & git, and for
+admins Usage and API keys) open the same way, from the organization
+switcher, the **Settings** menu or Search; a link to
+`/<organization>/settings/<section>` opens that section over the
+organization's list of workspaces.
 On organization pages the top bar has the **Runners** and **Settings**
 menus; a runner in the **Runners** menu opens its settings as
 a dialog, also over the page you are on. **Files** is in the footer, and
