@@ -483,8 +483,9 @@ reaches an app domain. `public` is per port (`ports[].visibility`).
 ## Generated with AI
 
 **Set up apps** (the workspace's Apps page, or a project's empty Apps tab)
-opens the workspace chat: the agent reads the repositories and proposes each
-app as an editable chat card. A person confirms each card and picks **This
+starts a workspace chat of its own: the agent reads the repositories and
+proposes the apps, which the chat shows as one card. **Configure apps** on it
+opens a dialog where a person edits and confirms each app and picks **This
 project** or **Whole workspace**; apps kept in a project show an "Only in this
 project · Promote to workspace" badge until promoted. Drafting several repositories at once with
 prompt templates is open work in the [roadmap](roadmap.md).

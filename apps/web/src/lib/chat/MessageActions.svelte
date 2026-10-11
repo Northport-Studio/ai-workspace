@@ -6,12 +6,14 @@
 	 * Yard does not have yet turns into a suggestion. Something the box lacks is a setting to change (a button to the
 	 * workspace settings, for those who may change them) or a problem to tell the Yard team about. A spec card lists
 	 * the blocks the agent named and opens "Create spec" filled in with its proposal; once a project is made from it,
-	 * it says so and offers to make another. An app card is an app the agent proposes, edited here and saved only on
-	 * Confirm, to this project or the whole workspace. Each card of a message is on its own.
+	 * it says so and offers to make another. The apps an agent proposes share one card: "Configure apps" opens the dialog
+	 * where each is looked at, changed and saved only on Confirm, to this project or the whole workspace. Every other
+	 * card of a message is on its own.
 	 */
 	import { goto } from "$app/navigation";
-	import { AppProposalCard, Button, ChatActionCard, type ChatActionButton } from "@yard/shared/ui";
+	import { ChatActionCard, type ChatActionButton } from "@yard/shared/ui";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
+	import AppProposalsDialog from "./AppProposalsDialog.svelte";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
 	import { actionKey, connectLabel, integrationName, type ChatAction, type AppAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type MonitorAction, type SpecAction } from "./chat-actions.svelte.ts";
 
@@ -25,7 +27,25 @@
 	let { message, state, canAct }: Props = $props();
 
 	const apps = $derived(state.apps);
-	const pendingApps = $derived(apps.pending(message));
+	const firstApp = $derived(message.actions.findIndex((action) => action.kind === "app"));
+	const appCounts = $derived(apps.counts(message));
+	/** The proposed apps by name, as the person has them now. */
+	const appItems = $derived(message.actions.flatMap((action, index) => (action.kind === "app" ? [{ id: String(index), label: apps.draft(message, index, action).name || action.name }] : [])));
+
+	/** What the apps card says while some wait: what happens next, and how far the person is. */
+	function appsText(): string {
+		const { total, saved, skipped, waiting } = appCounts;
+		const intro = canAct ? "Look at each one, change what is wrong, and confirm or skip it. Nothing is saved before you confirm." : "Someone who can write in this chat can confirm them.";
+		if (waiting === total) return intro;
+		return `${intro}\n${[saved ? `${saved} saved` : "", skipped ? `${skipped} skipped` : "", `${waiting} waiting`].filter(Boolean).join(", ")}.`;
+	}
+
+	/** What the card says once every app has an answer. */
+	function appsDoneText(): string {
+		const { saved, skipped } = appCounts;
+		if (!saved) return skipped === 1 ? "Skipped. Nothing was saved." : `All ${skipped} skipped. Nothing was saved.`;
+		return `${plural(saved, "app")} saved${skipped ? `, ${skipped} skipped` : ""}.`;
+	}
 
 	const TEXT: Record<Exclude<ConnectAction["target"], "integration">, string> = {
 		agent: "Chats and projects run with your own agent account: sign in once, or use an API key.",
@@ -90,43 +110,25 @@
 </script>
 
 <div class="flex flex-col gap-[8px]" data-chat-actions={message.actions.length}>
-	{#if canAct && pendingApps.length > 1}
-		<div class="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface px-3 py-2" data-app-proposals-all>
-			<span class="min-w-0 flex-1 text-body text-fg-muted">{pendingApps.length} apps proposed. Check each one, or save them all as they are.</span>
-			<Button variant="secondary" size="md" loading={apps.confirmingAll === message.id} disabled={!!apps.saving} onclick={() => void apps.confirmAll(message)}>Confirm all</Button>
-		</div>
-	{/if}
 	{#each message.actions as action, index (index)}
 		{@const key = actionKey(message.id, index)}
 		{@const nth = message.actions.slice(0, index).filter(suggestable).length}
 		{@const asSuggestion = action.kind === "feedback" || (action.kind === "connect" && action.target === "integration" && (state.suggesting[key] || state.isSent(message, index, nth)))}
-		<div data-chat-action-kind={action.kind} data-chat-action-target={action.kind === "connect" || action.kind === "configure" ? action.target : undefined}>
+		<div class={action.kind === "app" && index !== firstApp ? "hidden" : undefined} data-chat-action-kind={action.kind} data-chat-action-target={action.kind === "connect" || action.kind === "configure" ? action.target : undefined}>
 			{#if action.kind === "app"}
-				{@const draft = apps.draft(message, index, action)}
-				{@const project = apps.project(action)}
-				<AppProposalCard
-					name={draft.name}
-					repo={action.repo}
-					spec={draft.spec}
-					why={action.why}
-					state={apps.state(message, index, action)}
-					error={apps.error(message, index)}
-					siblings={apps.siblings(message, action)}
-					layer={project ? draft.layer : "workspace"}
-					projectName={project?.title ?? null}
-					savedText={apps.savedText(message, index)}
-					json={draft.json}
-					readOnly={!canAct}
-					onname={(name) => apps.setName(message, index, action, name)}
-					onchange={(spec) => apps.setSpec(message, index, action, spec)}
-					onlayer={(layer) => apps.setLayer(message, index, action, layer)}
-					onjson={(open) => apps.toggleJson(message, index, action, open)}
-					onjsontext={(text) => apps.setJson(message, index, action, text)}
-					onconfirm={() => void apps.confirm(message, index, action)}
-					onskip={() => void apps.skip(message, index, action)}
-					onopen={() => apps.openApps(message, index)}
-					onreopen={() => apps.reopen(message, index, action)}
-				/>
+				<!-- However many apps a reply proposes, the chat has one card for them, where the first stood: they are looked at, changed and confirmed in the dialog. -->
+				{#if index === firstApp}
+					<ChatActionCard
+						state={appCounts.waiting ? "offer" : "created"}
+						eyebrow={appCounts.waiting ? "Set up apps" : "Apps set up"}
+						title={appCounts.total === 1 ? "1 app proposed" : `${appCounts.total} apps proposed`}
+						text={appCounts.waiting ? appsText() : undefined}
+						items={appItems}
+						createdText={appsDoneText()}
+						actions={[{ id: "review", label: canAct ? (appCounts.waiting ? "Configure apps" : "Open apps") : "Show apps", primary: appCounts.waiting > 0 }]}
+						onaction={() => apps.review(message)}
+					/>
+				{/if}
 			{:else if action.kind === "monitor"}
 				{@const monitors = state.monitors}
 				{@const created = monitors.created(message, index)}
@@ -227,3 +229,7 @@
 		</div>
 	{/each}
 </div>
+
+{#if apps.reviewing?.messageId === message.id}
+	<AppProposalsDialog {apps} {message} index={apps.reviewing.index} {canAct} />
+{/if}

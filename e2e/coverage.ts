@@ -244,7 +244,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "setting up apps with the agent: the app cards in the chat, their confirm route, and the scripted agent's proposals",
-		paths: ["apps/web/src/lib/chat/app-proposals.svelte.ts", "packages/shared/ui/app/AppProposalCard.svelte", "apps/api/src/v1/app-proposals.ts", "docker/box/fake-agent.ts", "apps/web/src/lib/workspace/view-tabs.ts"],
+		paths: ["apps/web/src/lib/chat/app-proposals.svelte.ts", "apps/web/src/lib/chat/AppProposalsDialog.svelte", "apps/web/src/lib/apps/setup.ts", "packages/shared/ui/app/AppProposalCard.svelte", "apps/api/src/v1/app-proposals.ts", "docker/box/fake-agent.ts", "apps/web/src/lib/workspace/view-tabs.ts"],
 		run: ["apps", "chat"],
 	},
 	{
