@@ -379,14 +379,14 @@
 	{@const andClose = confirmMerge === "merge-close"}
 	<ConfirmDialog
 		title={andClose ? `Merge ${count} pull request(s) and finish the project?` : `Merge ${count} pull request(s)?`}
-		body={`Squashes ${container.repos.find((repo) => repo.pr?.state === "open")?.branch ?? "the project's branch"} into its base branch on GitHub, as you.${andClose ? "\nThen the project is finished: its worktrees and its box are removed, and it stays readable under Done in the sidebar, where it can be reopened." : ""}`}
+		body={`Squashes ${container.repos.find((repo) => repo.pr?.state === "open")?.branch ?? "the project's branch"} into its base branch on GitHub, as you.${andClose ? "\nThen the project is finished: its worktrees and its box are removed, and it stays readable under Done on the Projects page, where it can be reopened." : ""}`}
 		confirmLabel={andClose ? "Merge and finish" : "Merge PRs"}
 		onconfirm={() => {
 			confirmMerge = null;
 			void act(() => containers.merge(container.id), andClose ? undefined : "Merged").then(async (merged) => {
 				if (!merged || !andClose) return;
 				const { slug, title } = container;
-				if (await act(() => containers.close(container.id))) session.containerClosed(slug, `Merged and finished "${title}". It is under Done in the sidebar, to read or reopen.`);
+				if (await act(() => containers.close(container.id))) session.containerClosed(slug, `Merged and finished "${title}". It is under Done on the Projects page, to read or reopen.`);
 			});
 		}}
 		oncancel={() => (confirmMerge = null)}

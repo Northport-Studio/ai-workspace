@@ -92,7 +92,7 @@
 		if (ok) {
 			cancelClose();
 			// Whoever closed it is done with it: back to the board. The project is under "Done" in the sidebar, readable and reopenable.
-			session.containerClosed(target.slug, `Closed "${target.title}". It is under Done in the sidebar, to read or reopen.`);
+			session.containerClosed(target.slug, `Closed "${target.title}". It is under Done on the Projects page, to read or reopen.`);
 		} else if (containers.errorCode === "unpushed_changes") {
 			closeRefusal = containers.error;
 		} else if (containers.errorCode === "outputs_cancelled") {

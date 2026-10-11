@@ -491,7 +491,7 @@
 		<!-- Not while a spec is open: its own footer has the next step, and a view has one primary button. -->
 		{#if bar || (request && !canvas.host.container && !docked && (selected.length > 0 || requestOpen) && !openSpec && !canvas.prototypes.opened && !canvas.expanded)}
 			<div class="pointer-events-none absolute z-20 flex justify-center" style="bottom:{barBottom}px;left:14px;right:calc(14px + var(--chat-cover, 0px))" data-canvas-selection-bar="beside">
-				<div class={["flex max-w-full flex-col items-center gap-[8px]", request && !bar ? "w-full max-w-[760px]" : "w-max"]}>
+				<div class={["flex flex-col items-center gap-[8px]", request && !bar ? "w-full max-w-[760px]" : "w-max max-w-full"]}>
 					{#if bar}
 						{@render bar()}
 					{:else if request}

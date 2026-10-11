@@ -232,7 +232,7 @@ export class RequestDraft {
 			const excludedPins = [...this.excludedPins];
 			const attachments = this.attachments.flatMap((item) => item.path ?? []);
 			if (this.kind === "work" || this.kind === "spec") {
-				const body: CreateContainerInput = { instructions: text, start: true, flow: this.kind === "work" ? "direct" : "spec", blockIds: [], blocks, excludedPins, repos: this.#repos, attachments, ...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">) };
+				const body: CreateContainerInput = { instructions: text, start: true, flow: this.kind === "work" ? "direct" : "spec", blockIds: [], ...(session.view === "canvas" && session.sheetId ? { sheetId: session.sheetId } : {}), blocks, excludedPins, repos: this.#repos, attachments, ...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">) };
 				const container: ContainerDto | null = await session.containerState!.create(body);
 				if (!container) throw new Error(session.containerState!.error ?? "The project could not be created.");
 				this.reset();

@@ -216,6 +216,8 @@ export class WorkspaceSession {
 	blockLog = $state.raw<{ blockId: string; sheetId: string | null; title: string; kind: string; chatId: string | null; error: string | null } | null>(null);
 	/** Asked for away from the board (Quick start, the palette): done by the board page as soon as its tab can take it. */
 	boardRequest = $state.raw<"stat" | "spec" | "repo" | null>(null);
+	/** Which tab of a pinned chat column shows: the chat, or the page's "Context N" list. A page may ask for the list (`#context`). */
+	chatPinTab = $state<"chat" | "context">("chat");
 	/** The stats a workspace chat message is asked about: set by the Insights page while it shows. */
 	chatStats = $state.raw<{ allStats: true } | { statIds: string[] } | null>(null);
 	/** The page on screen has its chat as part of it (`PageWithChat`): how the frame draws the chat. Null on other pages. */

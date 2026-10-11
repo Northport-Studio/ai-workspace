@@ -184,6 +184,20 @@
 	const specPage = $derived(!!container && container.flow === "spec" && (container.status === "creating" || container.status === "draft"));
 	/** Anything else is the project page. */
 	const started = $derived(!!container && !specPage);
+	// On the spec page the context is a tab of the chat column: an address that names it (`#context`) shows that tab,
+	// and an opened spec (`?open=`) means nothing there, so it is dropped before it could open over the started project.
+	$effect(() => {
+		if (!specPage || tab !== "page") return;
+		const wanted = projectSectionOf(page.url.hash);
+		const open = page.url.searchParams.get("open") === "spec";
+		untrack(() => {
+			if (wanted === "context" || wanted === "worktrees") {
+				session.chatPinTab = "context";
+				if (session.layout && session.layout.chat === "minimised") session.layout.setChat("open");
+			}
+			if (open) void goto(`${pageHref}${page.url.hash}`, { replace: true, reset: false });
+		});
+	});
 	// An address from before the page had sections (`?tab=spec|context|progress|canvas`) leads to where that is now.
 	$effect(() => {
 		const to = projectRedirect(page.url.searchParams);
@@ -362,9 +376,12 @@
 	/** The board tab the project was made on: the spec block it started from is there. */
 	const source = $derived.by(() => {
 		const sheets = session.sheets;
-		if (!container || !sheets || (!container.specBlockId && !container.sourceSheetId)) return null;
-		const sheet = sheets.byId(container.sourceSheetId);
-		const board = sheet ? sheets.boardOf(sheet.id) : undefined;
+		if (!container || !sheets) return null;
+		// Made from a spec block or from a later tab: that tab. Else the tab of the first block it links (the first tab has no id of its own to remember).
+		const place = container.specBlockId || container.sourceSheetId ? undefined : container.links.length ? session.pinnedIndex.placeOf(container.links[0]!) : undefined;
+		if (!container.specBlockId && !container.sourceSheetId && !place) return null;
+		const sheet = place ? place.sheet : sheets.byId(container.sourceSheetId);
+		const board = sheet ? (sheets.boardOf(sheet.id) ?? place?.board) : undefined;
 		if (!sheet || !board) return null;
 		return { sheetId: sheet.id, board: board.name, label: sheets.tabsOf(board.id).length > 1 ? `From ${board.name}, tab ${tabName(sheet)}` : `From the board ${board.name}` };
 	});
@@ -439,7 +456,9 @@
 
 	// ── The project page ────────────────────────────────────────────────
 	const stage = $derived(container ? projectStage(container) : 0);
-	const startedText = $derived(container ? startedLine({ by: container.createdBy?.name, board: source?.board, when: relativeTime(container.createdAt) }) : "");
+	/** The board the project's blocks are from, when it was not made from a spec block of a later tab: the board of the first block it links. */
+	const startBoard = $derived(source?.board);
+	const startedText = $derived(container ? startedLine({ by: container.createdBy?.name, blocks: container.links.length || undefined, board: startBoard, when: relativeTime(container.createdAt) }) : "");
 	/** The chat column's head says what the project's agent is at. */
 	const chatStatus = $derived(status ? { label: status.label, tone: status.tone } : undefined);
 	/** Two columns of cards where the page's own column has the room (the chat is beside it), one below that. */
