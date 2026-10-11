@@ -1444,6 +1444,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-feedback", path: "/:org/w/:workspace/feedback", waitFor: "[data-view='feedback'] [data-feedback-entries='inbox']", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS },
 	{ id: "workspace-feedback-empty", path: "/:org/w/:workspace/feedback", waitFor: "[data-view='feedback'][data-feedback-loaded='true'] [data-feedback-source-row='form']", needsStack: true, as: "alex" },
 	{ id: "workspace-feedback-form", path: "/:org/w/:workspace/feedback", waitFor: "[data-feedback-dialog='form']", needsStack: true, as: "alex", steps: [{ click: "[data-feedback-edit-form] button" }] },
+	// The footer's runner button: the organisation's runners, and where they are managed. A phone has "Runners" in the footer's "…".
+	{ id: "workspace-footer-runners", only: "desktop", path: "/:org/w/:workspace", waitFor: "[role='menu'][aria-label='Runners'] [data-runner-row='yard-server-01']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-footer-runner] button" }] },
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */
