@@ -54,15 +54,23 @@
 		onopen: (id: string) => void;
 		/** Absent: no Stop buttons (a finished turn). */
 		onstop?: (id: string) => void;
+		/**
+		 * The agents that have ended are not in `subagents` but behind one row under it: `label` says how many
+		 * (`View 6 completed agents`), `tally` how they ended (`5 done, 1 failed`).
+		 */
+		completed?: { label: string; tally?: string } | null;
+		/** That row was pressed: the app lists them. */
+		oncompleted?: () => void;
 	}
 
-	let { subagents, now, stopping = [], title, onopen, onstop }: Props = $props();
+	let { subagents, now, stopping = [], title, onopen, onstop, completed = null, oncompleted }: Props = $props();
 </script>
 
 <section class="flex flex-col gap-1" aria-label={title ?? "Subagents"} data-subagent-list>
-	{#if title}
+	{#if title && subagents.length > 0}
 		<h3 class="m-0 px-1.5 text-small font-medium text-fg-muted">{title}</h3>
 	{/if}
+	{#if subagents.length > 0}
 	<ul class="m-0 flex list-none flex-col gap-0.5 p-0">
 		{#each subagents as row (row.id)}
 			{@const status = STATUS[row.status]}
@@ -96,4 +104,18 @@
 			</li>
 		{/each}
 	</ul>
+	{/if}
+	{#if completed && oncompleted}
+		<button
+			type="button"
+			class={["flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-control border border-line bg-surface px-2.5 text-left text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover", subagents.length > 0 && "mt-1"]}
+			data-subagents-completed
+			onclick={oncompleted}
+		>
+			<Icon name="check-circle" size={16} class="flex-none text-ok-text" />
+			<span class="min-w-0 flex-1 truncate">{completed.label}</span>
+			{#if completed.tally}<span class="flex-none font-normal text-fg-muted">{completed.tally}</span>{/if}
+			<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />
+		</button>
+	{/if}
 </section>

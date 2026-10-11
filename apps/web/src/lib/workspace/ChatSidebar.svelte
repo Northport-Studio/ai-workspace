@@ -13,6 +13,7 @@
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import ConnectAgentCard from "#lib/chat/ConnectAgentCard.svelte";
 	import SubagentView from "#lib/chat/SubagentView.svelte";
+	import CompletedAgentsView from "#lib/chat/CompletedAgentsView.svelte";
 	import MessageActions from "#lib/chat/MessageActions.svelte";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import { FilePeek } from "#lib/chat/file-peek.svelte.ts";
@@ -28,7 +29,7 @@
 
 	interface Props {
 		session: WorkspaceSession;
-		/** The × of the head (or ⇧⌘J): the panel is put away, leaving the chat button in the bottom bar. */
+		/** The bar of the head (or ⇧⌘J): the panel is put away, leaving the chat button in the bottom bar. */
 		onminimise: () => void;
 		/** Shown as a phone's full-screen sheet: a larger close button, and the chat tabs above the feed. */
 		sheet?: boolean;
@@ -457,14 +458,15 @@
 		{#if (canStartOwn || canClear) && !log}
 			<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
 		{/if}
+		{#if !sheet && !fixed}
+			<!-- The bar puts the panel away, whatever chat it shows: it is not a close. A chat is closed for good by the × on its tab below. -->
+			<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="minus" size={20} /></IconButton>
+		{/if}
 		{#if ontogglefull}
 			<IconButton label={expanded ? "Shrink chat" : "Expand chat"} onclick={ontogglefull}><Icon name={expanded ? "restore" : "maximize"} size={18} /></IconButton>
 		{/if}
 		{#if sheet}
 			<IconButton label="Close chat" size={44} onclick={onminimise}><Icon name="close" size={20} /></IconButton>
-		{:else if !fixed}
-			<!-- The × puts the panel away, whatever chat it shows. A chat is closed for good by the × on its tab below. -->
-			<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="close" size={20} /></IconButton>
 		{/if}
 	</div>
 
@@ -481,7 +483,7 @@
 	{:else}
 	<!-- A subagent's thread lies over the feed, which stays where it was scrolled to underneath. Some of it always shows. -->
 	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area>
-	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent}>
+	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
 	{#key chat}
 		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
@@ -493,8 +495,14 @@
 		</ChatFeed>
 	{/key}
 	</div>
+	{#if chat.completedOpen}
+		<!-- The agents that have ended, each on a row of its own; a thread opened from here lies over the list and comes back to it. -->
+		<div class="absolute inset-0 z-10 flex flex-col bg-surface" inert={!!chat.openSubagent} data-completed-view>
+			<CompletedAgentsView {chat} />
+		</div>
+	{/if}
 	{#if chat.openSubagent}
-		<div class="absolute inset-0 z-10 flex flex-col bg-surface" data-subagent-view>
+		<div class="absolute inset-0 z-[11] flex flex-col bg-surface" data-subagent-view>
 			<SubagentView {chat} id={chat.openSubagent} canStop={blocked === null} fileHref={hrefOf} fileSrc={srcOf} githubPill={githubPlace ? (url, text) => github.pill(url, text, githubPlace) : undefined} referencePill={githubPlace ? (source) => github.referencePill(source, githubPlace) : undefined} />
 		</div>
 	{/if}
