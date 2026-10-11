@@ -39,9 +39,15 @@
 		if (source) session.specCreated(source, container);
 		const fromBlock = !!session.specRequest?.specBlock;
 		session.specRequest = null;
+		if (fromBlock && container.flow === "direct") {
+			// "Start work" on a spec block: the board stays open, and the block shows the project's status and opens it.
+			session.toast(`Project "${container.title}" made: its agent starts working from the spec.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
+			return;
+		}
 		if (fromBlock) {
-			// Made from a spec block: the board stays open, and the block shows the project's status and opens it.
-			session.toast(container.flow === "direct" ? `Project "${container.title}" made: its agent starts working from the spec.` : `Project "${container.title}" made: its agent completes the spec, then waits for you.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
+			// "Write spec" on a spec block: the spec opens on its own page, where the agent completes it and it is reviewed.
+			session.toast(`Project "${container.title}" made: its agent completes the spec, then waits for you.`);
+			session.openContainer(container.id, container.slug);
 			return;
 		}
 		const next = container.unstarted ? "the agent starts with your first message or spec.md edit" : container.flow === "direct" ? "the agent starts working once it is set up" : "the agent is writing spec.md";
@@ -86,7 +92,7 @@
 		if (ok) {
 			cancelClose();
 			// Whoever closed it is done with it: back to the board. The project is under "Done" in the sidebar, readable and reopenable.
-			session.containerClosed(target.slug, `Closed "${target.title}". It is under Done in the sidebar, to read or reopen.`);
+			session.containerClosed(target.slug, `Closed "${target.title}". It is under Done on the Projects page, to read or reopen.`);
 		} else if (containers.errorCode === "unpushed_changes") {
 			closeRefusal = containers.error;
 		} else if (containers.errorCode === "outputs_cancelled") {

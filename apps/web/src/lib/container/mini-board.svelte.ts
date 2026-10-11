@@ -24,6 +24,11 @@ export class MiniBoard {
 		this.fit(rects);
 	}
 
+	/** Another board is shown: it is fitted anew once its blocks are there. */
+	refit(): void {
+		this.#fitted = false;
+	}
+
 	/** Every block in view, never past 100%. */
 	fit(rects: Rect[]): void {
 		const { w, h } = this.size;

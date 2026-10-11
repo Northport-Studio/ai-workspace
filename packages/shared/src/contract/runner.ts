@@ -259,6 +259,8 @@ export const RunnerHosting = z
 		/** The runner speaks hosting (protocol 3); an older one must be updated first. Null while it has never connected. */
 		supported: z.boolean().nullable(),
 		domain: HostingDomainStatus.nullable(),
+		/** Every domain of this runner, the default (`domain`) first, then the newest: apps can be served under each verified one. */
+		domains: z.array(HostingDomainStatus),
 		tls: HostingTls,
 		maxApps: z.number().int().nullable(),
 		publicSubdomains: z.boolean(),
@@ -293,5 +295,8 @@ export const RunnerHostingBody = z
 	})
 	.meta({ id: "RunnerHostingBody" });
 export type RunnerHostingBody = z.infer<typeof RunnerHostingBody>;
+
+/** Another domain for a runner's hosting; it starts pending until its TXT record is seen. */
+export const RunnerHostingDomainBody = z.object({ domain: z.string().trim().toLowerCase().min(1).max(253) }).meta({ id: "RunnerHostingDomainBody" });
 
 export const RunnerEdgeBody = z.object({ edge: z.boolean() }).meta({ id: "RunnerEdgeBody" });

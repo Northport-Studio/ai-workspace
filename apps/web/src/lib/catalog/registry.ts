@@ -55,6 +55,6 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "status", title: "Status pages", blurb: "The public status page: the overall banner, a component with its 90 days of checks, incidents and maintenance.", component: StatusSection, covers: statusCovers },
 	{ id: "navigation", title: "Navigation and lists", blurb: "The workspace's one sidebar, a phone's places, and blocks as a list: a tab's list view, the sidebar's outline and the Pinned page.", component: Navigation, covers: navigationCovers },
 	{ id: "specs", title: "Specs and adding", blurb: "A spec as a block on a board, opened in its panel, the thin lines to the blocks it is about, and the one Add menu.", component: Specs, covers: specsCovers },
-	{ id: "stats", title: "Stats and Quick start", blurb: "A stat as a block on a board in each of its states, the form that adds one, and the rows of the Quick start guide.", component: Stats, covers: statsCovers },
+	{ id: "stats", title: "Stats and Quick start", blurb: "A stat as a block on a board in each of its states, the form that adds one, and Getting started: the guide Home shows, and its rows.", component: Stats, covers: statsCovers },
 	{ id: "prototypes", title: "Prototypes", blurb: "A prototype as a block on a board: its gallery of screens in each state, the review it opens into, and the form that starts one.", component: Prototypes, covers: prototypesCovers },
 ];

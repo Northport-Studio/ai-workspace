@@ -10,6 +10,8 @@
 		trend?: number[];
 		/** "09:12" or "6 minutes ago". */
 		ran?: string;
+		/** Columns set to "Only people": a table marks them with a lock. */
+		locked?: string[];
 	}
 
 	/** A query the agent wrote that waits for a person. */
@@ -21,6 +23,7 @@
 </script>
 
 <script lang="ts">
+	import type { Snippet } from "svelte";
 	import Button from "../Button.svelte";
 	import Skeleton from "../controls/Skeleton.svelte";
 	import InsightCard from "../monitors/InsightCard.svelte";
@@ -64,19 +67,27 @@
 		onstop?: () => void;
 		/** "Ask the agent to fix it". */
 		onfix?: () => void;
+		/** A control at the top right in every state (the "more" button of a stat on the Insights page). */
+		more?: Snippet;
+		/** The answer's title carries the "Stat" label, as the other states do (a card on a page, where nothing else says what it is). */
+		tagged?: boolean;
 	}
 
-	let { title, database = "", loading = false, missing = false, working = null, proposal = null, answer = null, error = null, draft = null, busy = false, canEdit = false, onapprove, onedit, ondraft, onsave, oncancel, onlog, onstop, onfix }: Props = $props();
+	let { title, database = "", loading = false, missing = false, working = null, proposal = null, answer = null, error = null, draft = null, busy = false, canEdit = false, onapprove, onedit, ondraft, onsave, oncancel, onlog, onstop, onfix, more, tagged = false }: Props = $props();
 
 	const state = $derived(loading ? "loading" : missing ? "missing" : working ? "working" : draft !== null ? "editing" : proposal ? "proposed" : error ? "error" : answer?.result ? "result" : "empty");
 	/** An answer worth keeping on screen while something else is going on above or below it. */
 	const shown = $derived(!loading && !missing && !!answer?.result);
-	const foot = $derived([database, answer?.ran ? `ran ${answer.ran}` : ""].filter(Boolean).join(", "));
+	/** A table that shows a column set to "Only people": the line under it says what the lock means. */
+	const lockNote = $derived(answer?.viz === "table" && !!answer.result?.columns.some((column) => answer.locked?.includes(column)) ? "Columns with a lock are shown to you and never sent to the AI." : "");
+	const ran = $derived([database, answer?.ran ? `ran ${answer.ran}` : ""].filter(Boolean).join(", "));
+	const foot = $derived([ran ? (lockNote ? `${ran}.` : ran) : "", lockNote].filter(Boolean).join(" "));
 	const link = "inline-flex min-h-6 items-center rounded-control border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg";
 </script>
 
 <!-- One question to a database: its answer, and what waits for a person (a query to approve, an error) under it. -->
-<div class="flex h-full min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg" data-stat-block data-stat-state={state}>
+<div class="relative flex h-full min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg" data-stat-block data-stat-state={state}>
+	{#if more && !(shown && answer)}<div class="absolute right-2.5 top-2.5 z-10 flex">{@render more()}</div>{/if}
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-[14px] pb-3 pt-3">
 		{#if loading}
 			<div class="flex flex-col gap-2 py-1" aria-busy="true" data-stat-loading>
@@ -90,7 +101,7 @@
 		{:else}
 			{#if shown && answer}
 				<div class="min-w-0 flex-none" data-stat-answer>
-					<InsightCard {title} viz={answer.viz} mapping={answer.mapping} result={answer.result} trend={answer.trend ?? []} compact />
+					<InsightCard {title} viz={answer.viz} mapping={answer.mapping} result={answer.result} trend={answer.trend ?? []} locked={answer.locked ?? []} lockNote={false} kind={tagged ? "Stat" : undefined} aside={more} compact={!tagged} />
 				</div>
 			{/if}
 
@@ -136,7 +147,7 @@
 				<p class="m-0 text-small text-fg-muted" data-stat-empty>{answer ? "The query answered nothing yet. Run it again from the block's menu." : "No query yet. Ask a question from the block's menu."}</p>
 			{/if}
 
-			{#if shown && foot && state === "result"}<span class="mt-auto flex-none text-small text-fg-muted" data-stat-foot>{foot}</span>{/if}
+			{#if shown && foot && state === "result"}<span class="mt-auto flex-none text-small text-fg-muted" data-stat-foot data-stat-lock-note={lockNote ? "" : undefined}>{foot}</span>{/if}
 		{/if}
 	</div>
 

@@ -5,6 +5,7 @@
  */
 import type { AlertChannel, FlowStep, ImportFlowResult, Incident, IncidentImpact, IncidentStatus, InsightSource, MonitorAlert, MonitorSettings, StatusPage } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
+import { newStep } from "./flow-editor.svelte.ts";
 import type { WorkspaceMonitors } from "./store.svelte.ts";
 
 export type MonitorSection = "flows" | "cron" | "environments" | "alerts" | "status" | "incidents";
@@ -43,9 +44,28 @@ export type MonitorFilter = "running" | "failing" | "drafts";
 
 export type FlowFilter = "all" | "failing" | "paused";
 export type ImportFormat = "curl" | "postman" | "openapi";
+/** What "Written by hand" makes: a health check (a flow of one request, on a schedule), a flow built in its editor, or a cron monitor. */
+export type HandKind = "health" | "flow" | "cron";
+export const HEALTH_METHODS = ["GET", "HEAD", "POST"] as const;
+/** The largest source the import route reads, in characters. */
+const IMPORT_LIMIT = 2_000_000;
+
+/** An address as a step stores it: a bare host gets `https://`; a template (`{{env.HOST}}/health`) and a full address stay. */
+export function healthAddress(input: string): string {
+	const text = input.trim();
+	return !text || text.startsWith("{{") || /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`;
+}
+
+/** Which of the formats a file's text is, by its name and its first characters. */
+export function importFormatOf(fileName: string, text: string): ImportFormat {
+	const start = text.trimStart().slice(0, 2000);
+	if (/^curl\s/i.test(start)) return "curl";
+	if (/\.postman_collection\.json$/i.test(fileName) || (/"_postman_id"|"schema"\s*:\s*"https:\/\/schema\.getpostman\.com/.test(start) && !/"openapi"|"swagger"/.test(start))) return "postman";
+	return "openapi";
+}
 
 /** The dialog open on the view: one at a time. */
-export type MonitorDialog = { kind: "flow" } | { kind: "import" } | { kind: "cron" } | { kind: "environment" } | { kind: "source" } | { kind: "channel" } | { kind: "page" } | { kind: "incident" } | null;
+export type MonitorDialog = { kind: "hand" } | { kind: "flow" } | { kind: "import" } | { kind: "cron" } | { kind: "environment" } | { kind: "source" } | { kind: "channel" } | { kind: "page" } | { kind: "incident" } | null;
 
 export class MonitorsViewState {
 	query = $state("");
@@ -62,6 +82,14 @@ export class MonitorsViewState {
 	importFormat = $state<ImportFormat>("curl");
 	importSource = $state("");
 	imported = $state.raw<ImportFlowResult | null>(null);
+	/** The file the source was read from in this browser (its text is `importSource`); null: pasted. */
+	importFile = $state.raw<{ name: string; size: number } | null>(null);
+	// "Written by hand".
+	handKind = $state<HandKind>("health");
+	method = $state<(typeof HEALTH_METHODS)[number]>("GET");
+	everyMinutes = $state("5");
+	/** The environment the "New environment" dialog last made, for whoever shows them (the editor selects it). */
+	madeEnvironment = $state<string | null>(null);
 	url = $state("");
 	address = $state("");
 	sslMode = $state<"disable" | "require" | "verify-full">("require");
@@ -88,8 +116,14 @@ export class MonitorsViewState {
 		private readonly toast: (text: string, tone?: "error") => void,
 	) {}
 
-	open(kind: NonNullable<MonitorDialog>["kind"]): void {
+	/** `format`: the import dialog opens on it ("Written from an OpenAPI file"). */
+	open(kind: NonNullable<MonitorDialog>["kind"], options: { format?: ImportFormat } = {}): void {
 		this.dialog = { kind } as MonitorDialog;
+		if (options.format) this.importFormat = options.format;
+		this.importFile = null;
+		this.handKind = "health";
+		this.method = "GET";
+		this.everyMinutes = "5";
 		this.error = null;
 		this.busy = false;
 		this.name = "";
@@ -132,6 +166,47 @@ export class MonitorsViewState {
 		return flow?.id ?? null;
 	}
 
+	/** How often a health check runs, from the field: whole minutes, 1 to 1440. Null: not a number in that range. */
+	get everyMinutesValue(): number | null {
+		const n = Number(this.everyMinutes.trim());
+		return Number.isInteger(n) && n >= 1 && n <= 1440 ? n : null;
+	}
+
+	/**
+	 * A health check: a flow of one request that must answer 200, live at once and run every N minutes on the runner.
+	 * Answers its id.
+	 */
+	async createHealthCheck(): Promise<string | null> {
+		const url = healthAddress(this.address);
+		const minutes = this.everyMinutesValue;
+		if (!url || !minutes) return null;
+		const name = this.name.trim() || "Health check";
+		const flow = await this.#run(() => this.store.createFlow({ name, steps: [{ ...newStep(0), name, method: this.method, url }], schedule: `${minutes}m`, active: true, environmentId: this.store.environments.find((e) => e.isDefault)?.id ?? null }));
+		if (flow) this.close();
+		return flow?.id ?? null;
+	}
+
+	/** Reads a file in this browser; its text is what the import route gets, as if it were pasted. */
+	async readImportFile(file: File): Promise<void> {
+		this.error = null;
+		this.imported = null;
+		const text = await file.text().catch(() => null);
+		if (text === null) return void (this.error = `${file.name} could not be read.`);
+		if (!text.trim()) return void (this.error = `${file.name} is empty.`);
+		if (text.length > IMPORT_LIMIT) return void (this.error = `${file.name} is larger than 2 MB.`);
+		this.importFormat = importFormatOf(file.name, text);
+		this.importSource = text;
+		this.importFile = { name: file.name, size: file.size };
+		await this.readImport();
+	}
+
+	clearImportFile(): void {
+		this.importFile = null;
+		this.importSource = "";
+		this.imported = null;
+		this.error = null;
+	}
+
 	async readImport(): Promise<void> {
 		const source = this.importSource.trim();
 		if (!source) return;
@@ -150,7 +225,9 @@ export class MonitorsViewState {
 
 	async createEnvironment(): Promise<void> {
 		const env = await this.#run(() => this.store.createEnvironment(this.name.trim() || "production"));
-		if (env) this.close();
+		if (!env) return;
+		this.madeEnvironment = env.id;
+		this.close();
 	}
 
 	async loadSources(): Promise<void> {

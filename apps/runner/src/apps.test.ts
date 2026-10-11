@@ -7,10 +7,10 @@
  * and the `yard app` commands from a box.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Container, ProjectApps } from "@yard/shared/contract";
+import type { Container, ProjectApps, WorkspaceApps, WorkspaceAppsSettings } from "@yard/shared/contract";
 import { type HostedAppRequest, LINK_PROTOCOL_VERSION, LinkMessage } from "@yard/shared/protocol";
 import { type FakeGithub, type FakeS3, startFakeGithub, startFakeS3 } from "@yard/shared/testing";
 import type { BoxSpec } from "./box/driver.ts";
@@ -116,6 +116,7 @@ let wsId: string;
 let runner: { runnerId: string; test: TestRunner };
 let projectA: Container;
 let projectB: Container;
+let hostingRunnerId: string;
 const hosting = new FakeHostingRunner();
 const events: { channel: string; name: string; payload: any }[] = [];
 const releases: (() => void)[] = [];
@@ -161,6 +162,7 @@ beforeAll(async () => {
 	const txt = settings.domain.records.find((r) => r.type === "TXT")!.value!;
 	stack.api.deps.hosting.domains.resolveTxt = async (name) => (name === `_yard-verify.${DOMAIN}` ? [[txt]] : []);
 	expect((await alex.json<{ domain: { status: string } }>(`/v1/orgs/${orgId}/runners/${created.runner.id}/hosting/verify`, { method: "POST", json: {} })).domain.status).toBe("verified");
+	hostingRunnerId = created.runner.id;
 	await hosting.connect(stack.url, created.token);
 	await until(() => hosting.connected, 8000, "the hosting runner");
 	for (const channel of [`ws:${wsId}`, `ctr:${projectA.id}`, `ctr:${projectB.id}`]) stack.api.deps.broker.subscribe(channel, { send: (text) => events.push({ channel, ...JSON.parse(text) }) });
@@ -360,5 +362,136 @@ describe("apps in projects", () => {
 		expect((await alex.request(`/v1/containers/${projectA.id}?force=true`, { method: "DELETE" })).status).toBe(200);
 		expect(hosting.calls.filter((c) => c.method === "app.reset").length).toBeGreaterThanOrEqual(resetsBefore + 2);
 		expect(hosting.last("app.network.remove")).toMatchObject({ network: expect.stringContaining("yard-net-") });
+	}, 60_000);
+});
+
+describe("apps of the workspace itself", () => {
+	const SECOND = "apps.northport.dev";
+	const view = (who = alex) => who.json<WorkspaceApps>(`/v1/workspaces/${wsId}/apps/view`);
+	const wsApp = async (name: string) => (await view()).apps.find((a) => a.name === name);
+	const act = (path: string, json: unknown = {}, who = alex) => who.request(`/v1/workspaces/${wsId}/apps/${path}`, { method: "POST", json });
+	const settings = () => alex.json<WorkspaceAppsSettings>(`/v1/workspaces/${wsId}/apps/settings`);
+	const running = async () => (await alex.json<{ running: number }>(`/v1/workspaces/${wsId}/apps/running`)).running;
+	let slug: string;
+
+	test("a workspace app starts from the workspace's own copy, gets <app>-<workspace> under the domain, and stops", async () => {
+		slug = (await alex.json<{ slug: string }>(`/v1/workspaces/${wsId}`)).slug;
+		// The base branch does not have the app's folder yet: it cannot start, as on a project's branch without it.
+		expect(await wsApp("web")).toMatchObject({ source: "workspace", missing: ["web"], noWorktree: false, instance: null });
+		const refused = await act("atlas/web/start");
+		expect(refused.status).toBe(409);
+		expect(((await refused.json()) as { code: string }).code).toBe("not_on_branch");
+		// Now it is in the workspace's copy of the repository, as a merge into the base branch brings it (the copy is read-only otherwise).
+		const home = runner.test.runner.account(wsId).home;
+		chmodSync(join(home, "repos", "atlas"), 0o755);
+		mkdirSync(join(home, "repos", "atlas", "web"), { recursive: true });
+		writeFileSync(join(home, "repos", "atlas", "web", "server.ts"), "Bun.serve({ port: 3000 }) // the workspace's copy\n");
+		expect(await running()).toBe(0);
+		const before = events.length;
+		const started = await act("atlas/web/start");
+		expect(started.status).toBe(200);
+		const request = hosting.last("app.start") as HostedAppRequest;
+		const host = `web-${slug}.${DOMAIN}`;
+		expect(request.hosts).toEqual([{ port: "web", host, visibility: "team", edge: false }]);
+		// Keyed by the workspace, not by a project: its own network and its own instance.
+		expect(request.app.containerId).toBe(wsId);
+		expect(request.network).toBe(`yard-net-${wsId.replace(/_/g, "-")}`);
+		expect(request.env.PUBLIC_URL).toBe(`https://${host}`);
+		const tarball = Bun.gunzipSync(new Uint8Array(await (await fetch(request.source!.url)).arrayBuffer()));
+		expect(new TextDecoder().decode(tarball)).toContain("// the workspace's copy");
+		await until(async () => (await wsApp("web"))?.instance?.state === "running", 5000, "the workspace app running");
+		expect((await wsApp("web"))!.instance!.urls).toEqual([{ port: "web", url: `https://${host}`, visibility: "team", kind: "domain" }]);
+		expect((await view()).runsOn).toMatchObject({ name: "preview-01" });
+		expect(await running()).toBe(1);
+		// The workspace's channel hears it, with no project.
+		expect(events.slice(before).some((e) => e.channel === `ws:${wsId}` && e.name === "app.status" && e.payload.containerId === null && e.payload.name === "web" && e.payload.instance?.state === "running")).toBe(true);
+		expect((await alex.json<{ lines: { text: string }[] }>(`/v1/workspaces/${wsId}/apps/atlas/web/logs`)).lines.map((l) => l.text)).toEqual(["installing", "listening on 3000"]);
+		// A team app of the workspace opens for its members only.
+		const ticket = await alex.json<{ ticket: string }>("/v1/hosted/auth/ticket", { json: { url: `https://${host}/` } });
+		expect((await hosting.call("auth.check", { ticket: ticket.ticket, host })).result).toMatchObject({ ok: true });
+		expect((await mallory.request("/v1/hosted/auth/ticket", { method: "POST", json: { url: `https://${host}/` } })).status).toBe(404);
+		expect((await mallory.request(`/v1/workspaces/${wsId}/apps/view`)).status).toBe(404);
+
+		expect((await act("atlas/web/stop")).status).toBe(200);
+		expect(hosting.last("app.stop")).toMatchObject({ instanceId: request.instanceId });
+		expect((await wsApp("web"))!.instance!.state).toBe("stopped");
+		expect(await running()).toBe(0);
+	}, 60_000);
+
+	test("a database of the workspace has no address", async () => {
+		expect((await act("atlas/db/start")).status).toBe(200);
+		const request = hosting.last("app.start") as HostedAppRequest;
+		expect(request.hosts).toEqual([]);
+		expect(request.volumes[0]!.volume).toContain(`yard-vol-${wsId}-atlas-db`.toLowerCase());
+		await until(async () => (await wsApp("db"))?.instance?.state === "running", 5000, "the database running");
+		expect((await wsApp("db"))!.instance!.urls).toEqual([]);
+		expect((await act("atlas/db/reset", { keepData: false })).status).toBe(200);
+		expect((await wsApp("db"))!.instance).toBeNull();
+	}, 30_000);
+
+	test("a runner has several domains, and the workspace chooses which its apps are under", async () => {
+		const base = `/v1/orgs/${orgId}/runners/${hostingRunnerId}/hosting`;
+		const added = await alex.json<{ domain: { domain: string }; domains: { domain: string; status: string; records: { type: string; value: string | null }[] }[] }>(`${base}/domains`, { json: { domain: SECOND } });
+		expect(added.domain.domain).toBe(DOMAIN);
+		expect(added.domains.map((d) => [d.domain, d.status])).toEqual([[DOMAIN, "verified"], [SECOND, "pending"]]);
+		// Pending, it is not on offer.
+		expect((await settings()).domains.map((d) => d.domain)).toEqual([DOMAIN]);
+		const txt = added.domains[1]!.records.find((r) => r.type === "TXT")!.value!;
+		const known = stack.api.deps.hosting.domains.resolveTxt;
+		stack.api.deps.hosting.domains.resolveTxt = async (name) => (name === `_yard-verify.${SECOND}` ? [[txt]] : known(name));
+		expect((await alex.json<{ domains: { status: string }[] }>(`${base}/verify`, { method: "POST", json: {} })).domains.map((d) => d.status)).toEqual(["verified", "verified"]);
+		// The runner is told both, the default first.
+		await until(() => (hosting.last("hosting.configure")?.domains ?? []).length === 2, 5000, "the runner configured with both");
+		expect(hosting.last("hosting.configure")).toMatchObject({ domain: DOMAIN, domains: [DOMAIN, SECOND] });
+
+		const offered = await settings();
+		expect(offered.hostedOn).toMatchObject({ id: hostingRunnerId, name: "preview-01" });
+		expect(offered.domain).toBe(DOMAIN);
+		expect(offered.domains).toEqual([
+			{ domain: DOMAIN, runnerId: hostingRunnerId, runnerName: "preview-01", reach: "direct", proxiedBy: null },
+			{ domain: SECOND, runnerId: hostingRunnerId, runnerName: "preview-01", reach: "direct", proxiedBy: null },
+		]);
+		// A domain that is not this runner's is refused; a viewer of another organization sees nothing.
+		expect((await alex.request(`/v1/workspaces/${wsId}/apps/settings`, { method: "PUT", json: { domain: "elsewhere.example.org" } })).status).toBe(404);
+		expect((await mallory.request(`/v1/workspaces/${wsId}/apps/settings`, { method: "PUT", json: { domain: SECOND } })).status).toBe(404);
+		// An older runner routes its default domain only, and the API says so.
+		const version = stack.api.deps.links.version;
+		stack.api.deps.links.version = () => "0.23.0";
+		const old = await alex.request(`/v1/workspaces/${wsId}/apps/settings`, { method: "PUT", json: { domain: SECOND } });
+		expect(old.status).toBe(409);
+		expect((await old.json()) as { code: string; error: string }).toMatchObject({ code: "runner_update_required", error: expect.stringContaining("0.24.0") });
+		expect((await view()).blocked).toContain("too old to run an app from the workspace's own copy");
+		stack.api.deps.links.version = version;
+
+		const chosen = await alex.json<WorkspaceAppsSettings>(`/v1/workspaces/${wsId}/apps/settings`, { method: "PUT", json: { domain: SECOND } });
+		expect(chosen).toMatchObject({ domain: SECOND, runnerId: null });
+		expect((await act("atlas/web/start")).status).toBe(200);
+		expect((hosting.last("app.start") as HostedAppRequest).hosts).toEqual([{ port: "web", host: `web-${slug}.${SECOND}`, visibility: "team", edge: false }]);
+		await until(async () => (await wsApp("web"))?.instance?.state === "running", 5000, "running under the second domain");
+		expect((await wsApp("web"))!.instance!.urls[0]!.url).toBe(`https://web-${slug}.${SECOND}`);
+
+		// Given up, the choice falls back to the runner's default.
+		expect((await alex.request(`${base}/domains/${SECOND}`, { method: "DELETE" })).status).toBe(200);
+		expect(await settings()).toMatchObject({ domain: DOMAIN, domains: [{ domain: DOMAIN }] });
+	}, 60_000);
+
+	test("project previews are listed, and who can open them applies to the next one started", async () => {
+		expect((await settings()).previewVisibility).toBe("team");
+		expect((await alex.json<WorkspaceAppsSettings>(`/v1/workspaces/${wsId}/apps/settings`, { method: "PUT", json: { previewVisibility: "public" } })).previewVisibility).toBe("public");
+		const home = runner.test.runner.account(wsId).home;
+		mkdirSync(join(home, projectB.slug, "atlas", "web"), { recursive: true });
+		writeFileSync(join(home, projectB.slug, "atlas", "web", "server.ts"), "Bun.serve({ port: 3000 })\n");
+		expect((await post(projectB, "atlas/web/start")).status).toBe(200);
+		expect((hosting.last("app.start") as HostedAppRequest).hosts).toEqual([{ port: "web", host: `web-${projectB.slug}-atlas.${DOMAIN}`, visibility: "public", edge: false }]);
+		await until(async () => (await view()).previews.some((p) => p.containerId === projectB.id && p.instance.state === "running"), 5000, "the preview listed");
+		const preview = (await view()).previews.find((p) => p.containerId === projectB.id)!;
+		expect(preview).toMatchObject({ slug: projectB.slug, title: projectB.title, repo: "atlas", name: "web" });
+		expect(preview.instance.urls).toEqual([{ port: "web", url: `https://web-${projectB.slug}-atlas.${DOMAIN}`, visibility: "public", kind: "domain" }]);
+		// The workspace's own app keeps what its config says.
+		expect((await wsApp("web"))!.instance!.urls[0]!.visibility).toBe("team");
+		// A preview does not count as one of the workspace's own running apps.
+		expect(await running()).toBe(1);
+		await post(projectB, "atlas/web/stop");
+		expect((await view()).previews.some((p) => p.containerId === projectB.id)).toBe(false);
 	}, 60_000);
 });

@@ -1,9 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { AppActionBody, AppLogs, DbQueryBody, DbRows, DbTable, HostedTicket, HostedTicketBody, ProjectApps } from "@yard/shared/contract";
+import { AppActionBody, AppLogs, DbQueryBody, DbRows, DbTable, HostedTicket, HostedTicketBody, ProjectApps, WorkspaceApps, WorkspaceAppsRunning } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { requireProject } from "../lib/apps/scope.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { requireWorkspace } from "../lib/workspace-scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
 
 const tags = ["apps"];
@@ -21,6 +22,31 @@ const logs = createRoute({
 	tags,
 	summary: "The backlog of an app's build and run log (live lines follow as app.log events)",
 	request: { params: AppParam, query: z.object({ since: z.coerce.number().int().min(0).optional(), tail: z.coerce.number().int().min(1).max(2000).optional() }) },
+	responses: { 200: jsonRes(AppLogs), ...errorResponses },
+});
+// A workspace's own apps mirror the project ones. `view`, `running`, `start`, `stop` and `reset` are one segment after
+// `apps`, an action on one app three: neither meets the config routes (`…/apps/{repo}/{name}`, two).
+const WsParam = z.object({ ws: z.string() });
+const WsAppParam = WsParam.extend({ repo: z.string(), name: z.string() });
+const wsView = createRoute({
+	method: "get",
+	path: "/workspaces/{ws}/apps/view",
+	tags,
+	summary: "A workspace's own apps (run from its copy of each repository, on the base branch) with their instances, and the previews of its open projects",
+	request: { params: WsParam },
+	responses: { 200: jsonRes(WorkspaceApps), ...errorResponses },
+});
+const wsRunning = createRoute({ method: "get", path: "/workspaces/{ws}/apps/running", tags, summary: "How many of the workspace's own apps run right now", request: { params: WsParam }, responses: { 200: jsonRes(WorkspaceAppsRunning), ...errorResponses } });
+const wsOne = (action: "start" | "stop" | "restart" | "reset", summary: string) =>
+	createRoute({ method: "post", path: `/workspaces/{ws}/apps/{repo}/{name}/${action}`, tags, summary, request: { params: WsAppParam, body: jsonBody(AppActionBody) }, responses: { 200: jsonRes(WorkspaceApps), ...errorResponses } });
+const wsAll = (action: "start" | "stop" | "reset", summary: string) =>
+	createRoute({ method: "post", path: `/workspaces/{ws}/apps/${action}`, tags, summary, request: { params: WsParam, body: jsonBody(AppActionBody) }, responses: { 200: jsonRes(WorkspaceApps), ...errorResponses } });
+const wsLogs = createRoute({
+	method: "get",
+	path: "/workspaces/{ws}/apps/{repo}/{name}/logs",
+	tags,
+	summary: "The backlog of a workspace app's build and run log; ask again with since for what came after",
+	request: { params: WsAppParam, query: z.object({ since: z.coerce.number().int().min(0).optional(), tail: z.coerce.number().int().min(1).max(2000).optional() }) },
 	responses: { 200: jsonRes(AppLogs), ...errorResponses },
 });
 const tables = createRoute({ method: "get", path: "/containers/{id}/apps/{repo}/{name}/db/tables", tags, summary: "Tables of a database app", request: { params: AppParam }, responses: { 200: jsonRes(z.object({ tables: z.array(DbTable) })), ...errorResponses } });
@@ -42,7 +68,7 @@ const ticket = createRoute({
 	responses: { 200: jsonRes(HostedTicket), ...errorResponses },
 });
 
-/** A project's apps on a runner with hosting (docs/hosting.md): lifecycle, logs, the data browser, and tickets for team apps. */
+/** A project's apps, and a workspace's own, on a runner with hosting (docs/hosting.md): lifecycle, logs, the data browser, and tickets for team apps. */
 export function registerAppRoutes(v1: App, deps: AppDeps): void {
 	const { apps } = deps;
 
@@ -74,6 +100,58 @@ export function registerAppRoutes(v1: App, deps: AppDeps): void {
 			return c.json(await apps.start(row, null, scope.auth.user), 200);
 		});
 	}
+
+	// ---- the workspace's own apps ----
+
+	v1.openapi(wsView, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		return c.json(await apps.workspaceView(scope.workspace), 200);
+	});
+
+	v1.openapi(wsRunning, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		return c.json({ running: await apps.runningCount(scope.workspace.id) }, 200);
+	});
+
+	for (const action of ["start", "stop", "restart", "reset"] as const) {
+		const summary = {
+			start: "Start an app of the workspace itself (and what it depends on), from the workspace's copy of the repository",
+			stop: "Stop a workspace app; its data stays",
+			restart: "Restart a workspace app; it is rebuilt only when the source changed",
+			reset: "Remove a workspace app's container, image and logs, and its data unless keepData",
+		}[action];
+		v1.openapi(wsOne(action, summary), async (c) => {
+			const { ws, repo, name } = c.req.valid("param");
+			const scope = await requireWorkspace(c, ws, "edit");
+			const owner = { workspace: scope.workspace };
+			const body = c.req.valid("json");
+			const target = { repo, name };
+			if (action === "stop") await apps.stop(owner, target);
+			else if (action === "reset") await apps.reset(owner, target, { keepData: !!body.keepData });
+			else await apps.start(owner, target, scope.auth.user, { restart: action === "restart" });
+			return c.json(await apps.workspaceView(scope.workspace), 200);
+		});
+	}
+
+	for (const action of ["start", "stop", "reset"] as const) {
+		const summary = { start: "Start every app of the workspace itself, in dependency order", stop: "Stop every app of the workspace itself", reset: "Reset every app of the workspace itself" }[action];
+		v1.openapi(wsAll(action, summary), async (c) => {
+			const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+			const owner = { workspace: scope.workspace };
+			const body = c.req.valid("json");
+			if (action === "stop") await apps.stop(owner, null);
+			else if (action === "reset") await apps.reset(owner, null, { keepData: !!body.keepData });
+			else await apps.start(owner, null, scope.auth.user);
+			return c.json(await apps.workspaceView(scope.workspace), 200);
+		});
+	}
+
+	v1.openapi(wsLogs, async (c) => {
+		const { ws, repo, name } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws);
+		const q = c.req.valid("query");
+		return c.json(await apps.logs({ workspace: scope.workspace }, { repo, name }, q.since ?? 0, q.tail ?? 500), 200);
+	});
 
 	v1.openapi(logs, async (c) => {
 		const { id, repo, name } = c.req.valid("param");

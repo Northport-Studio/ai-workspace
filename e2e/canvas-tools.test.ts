@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { organize, organizeSummary, type OrganizeItem } from "../packages/shared/src/canvas/index.ts";
 import { servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
 import { type E2E, startE2E, until, addOnCanvas, blockAction } from "./harness.ts";
-import { boxOf, byId, caretToEnd, drag, grip, journey, layout, newProject, openCanvas, posOf, selectionOf, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
+import { boxOf, byId, caretToEnd, drag, grip, journey, layout, newProject, openCanvas, posOf, selectionOf, toFirstBoard, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
 
 /**
  * The canvas's own tools, with two people on it: a note is written in the pane beside the canvas (never on the
@@ -266,14 +266,14 @@ describe("canvas tools", () => {
 	);
 
 	test(
-		"the selection bar is centred at the bottom, clear of the tools, the chat and the projects panel, never moves the tools, and offers Pin, Create spec and one primary, Start work",
+		"the request field takes the selection bar's place: centred at the bottom, clear of the tools, the chat and the sidebar, never moving the tools, with the selection as chips, four kinds and one primary; Pin and Frame are in More, and R opens it with nothing selected",
 		journey("tools-selection-bar", both, async () => {
 			await alex.keyboard.press("Escape");
 			const at = await boxOf(tools(alex));
 			await byId(alex, thread).click({ position: { x: 100, y: 12 } });
 			await byId(alex, brief).click({ position: { x: 200, y: 12 }, modifiers: ["Shift"] });
 			await until("two blocks selected", () => selectionOf(alex), (ids) => ids.length === 2);
-			await until("the bar counts them", () => alex.locator("[data-canvas-selection-bar]").innerText(), (t) => t.includes("2 blocks selected"));
+			await until("the field counts them", () => alex.locator("[data-canvas-selection-bar] [data-selection-count]").innerText().catch(() => ""), (t) => t.trim() === "2 selected");
 			expect(await boxOf(tools(alex))).toEqual(at);
 			// At the bottom of the canvas, centred in the room the chat and the projects panel leave, over neither of them.
 			const area = await boxOf(alex.locator("[data-canvas-area]"));
@@ -283,14 +283,31 @@ describe("canvas tools", () => {
 			expect(area.y + area.height - (centred.y + centred.height)).toBeLessThan(40);
 			const apart = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
 			for (const beside of ["[data-chat-window]", "[data-sidebar='left']"]) expect({ beside, apart: apart(centred, await boxOf(alex.locator(beside).first())) }).toEqual({ beside, apart: true });
-			// Pin, Prototype, "More" (an icon), Create spec, and the one primary: Start work.
-			const labels = (await alex.locator("[data-canvas-selection-bar]").getByRole("button").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
-			expect(labels).toEqual(["Pin", "Prototype", "", "Create spec", "Start work"]);
-			// Several blocks can be put in a frame from its "More" menu (as Ctrl+G does).
+			// The field: the two blocks as chips, the four kinds with "Work now" chosen, and the one primary, whose word follows the kind.
+			const field = alex.locator("[data-board-request] [data-request-field='bar']");
+			expect((await field.locator("[data-request-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-request-chip")!))).sort()).toEqual([brief, thread].sort());
+			expect(await field.locator("[data-request-kind]").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-request-kind")}:${el.getAttribute("aria-checked")}`))).toEqual(["work:true", "spec:false", "prototype:false", "investigate:false"]);
+			expect((await field.locator("[data-request-submit] button").innerText()).trim()).toBe("Start work");
+			for (const [kind, word] of [["spec", "Write spec"], ["prototype", "Build prototype"], ["investigate", "Investigate"], ["work", "Start work"]] as const) {
+				await field.locator(`[data-request-kind='${kind}']`).click();
+				await until(`the button says ${word}`, async () => (await field.locator("[data-request-submit] button").innerText()).trim(), (t) => t === word);
+			}
+			// Nothing is sent without words.
+			expect(await field.locator("[data-request-submit] button").isDisabled()).toBe(true);
+			await field.locator("[data-request-edit-context] button").waitFor();
+			// A chip's × takes its block out of the selection.
+			await field.locator(`[data-request-chip='${thread}']`).getByRole("button").click();
+			await until("the thread is not selected any more", () => selectionOf(alex), (ids) => ids.join() === brief);
+			await byId(alex, thread).click({ position: { x: 100, y: 12 }, modifiers: ["Shift"] });
+			await until("two blocks selected again", () => selectionOf(alex), (ids) => ids.length === 2);
+			// Pin, and putting several blocks in a frame (as Ctrl+G does), are in the "More" menu over the field.
 			await alex.locator("[data-canvas-selection-bar] [data-selection-more]").click();
 			const more = alex.getByRole("menu", { name: "More for the selection" });
 			await more.waitFor({ timeout: 5000 });
-			expect(await more.locator("[data-selection-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-selection-action")))).toEqual(["frame"]);
+			const entries = await more.locator("[data-selection-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-selection-action")));
+			expect(entries[0]).toBe("pin");
+			expect(entries).toContain("frame");
+			expect(await alex.locator("[data-canvas-selection-bar]").getByRole("button", { name: /^(Pin|Create spec|Prototype)$/ }).count()).toBe(0);
 			await alex.keyboard.press("Escape");
 			await more.waitFor({ state: "detached", timeout: 5000 });
 			// The toolbar row above the canvas: cursor mode at its left, zoom at its right.
@@ -300,9 +317,20 @@ describe("canvas tools", () => {
 			const zoomBox = await boxOf(alex.locator("[data-canvas-zoom]"));
 			expect(zoomBox.x + zoomBox.width).toBeGreaterThan(area.x + area.width - 20);
 			expect(zoomBox.y + zoomBox.height).toBeLessThanOrEqual(area.y);
+			await alex.locator("[data-canvas]").first().focus();
 			await alex.keyboard.press("Escape");
+			await until("nothing selected", () => selectionOf(alex), (ids) => ids.length === 0);
+			await alex.locator("[data-canvas-selection-bar]").waitFor({ state: "detached", timeout: 5000 });
+			// "R" opens the field with nothing selected: no chips, and a way to put it away again.
+			await alex.keyboard.press("r");
+			await field.waitFor({ timeout: 5000 });
+			expect(await field.locator("[data-request-chip]").count()).toBe(0);
+			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-more]").count()).toBe(0);
+			await until("the text has the focus", () => field.locator("[data-request-text]").evaluate((el) => el === document.activeElement), Boolean, 5000);
+			await field.getByRole("button", { name: "Close" }).click();
+			await alex.locator("[data-canvas-selection-bar]").waitFor({ state: "detached", timeout: 5000 });
 
-			// On a narrow window the bar is still inside the canvas, under the toolbar row; the tools stay where they are.
+			// On a narrow window it is still inside the board's width, under the toolbar row; the tools stay where they are.
 			const narrow = await openCanvas(e2e, "alex", { width: 560, height: 860 });
 			try {
 				// The chat would float over most of so narrow a board: minimised (a small window starts so), as a person would.
@@ -311,10 +339,12 @@ describe("canvas tools", () => {
 				const corner = await boxOf(tools(narrow));
 				await byId(narrow, brief).click({ position: { x: 200, y: 12 } });
 				await until("selected", () => selectionOf(narrow), (ids) => ids.length === 1);
-				const bar = narrow.locator("[data-canvas-selection-bar]");
-				await bar.locator("> div").waitFor({ timeout: 5000 });
+				// Under 640px it is one line under the board (the count, "More", "Ask for something"), which opens the field.
+				const bar = narrow.locator("[data-canvas-selection-bar='docked'][data-board-request='closed']");
+				await bar.waitFor({ timeout: 5000 });
+				await bar.locator("[data-request-open]").waitFor();
 				expect(await boxOf(tools(narrow))).toEqual(corner);
-				const box = await boxOf(bar.locator("> div"));
+				const box = await boxOf(bar);
 				const narrowArea = await boxOf(narrow.locator("[data-canvas-area]"));
 				expect(box.y).toBeGreaterThanOrEqual(corner.y + corner.height);
 				expect(box.x).toBeGreaterThanOrEqual(narrowArea.x);
@@ -682,9 +712,13 @@ describe("canvas tools", () => {
 			await blockAction(bar, "Pin");
 			for (const page of both()) await until("the pin shows", () => byId(page, thread).locator("[data-pin-marker]").count(), (n) => n === 1);
 			expect(await titleOf(alex, "undo")).toStartWith("Undo pin");
-			// The frame itself says so, selected or not: a striped border around it. The selection bar now offers to unpin it.
+			// The frame itself says so, selected or not: a striped border around it. The selection's "More" menu now offers to unpin it.
 			for (const page of both()) expect(await byId(page, thread).locator("[data-pin-border]").count()).toBe(1);
-			expect((await alex.locator("[data-canvas-selection-bar] [data-selection-pin]").innerText()).trim()).toBe("Unpin");
+			await alex.locator("[data-canvas-selection-bar] [data-selection-more]").click();
+			expect((await alex.locator("[data-selection-action='pin']").innerText()).trim()).toBe("Unpin");
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-selection-action='pin']").waitFor({ state: "detached", timeout: 5000 });
+			await alex.locator("[data-canvas]").first().focus();
 			await alex.keyboard.press("Escape");
 			// The chat gets out of the way of what has focus under it (an earlier journey's): open again, it shows its context.
 			const chat = alex.locator("[data-chat-window]");
@@ -707,12 +741,10 @@ describe("canvas tools", () => {
 				return false;
 			}, Boolean, 15_000);
 
-			// A new project lists what is always included.
+			// A new project starts on Home, whose request field has what is always included as a chip.
 			await newProject(alex);
-			const spec = alex.locator("[data-dialog='create-spec']");
-			await until("the dialog names the pinned block", () => spec.locator("[data-spec-pinned]").innerText().catch(() => ""), (t) => t.includes("Support thread"));
-			await alex.keyboard.press("Escape");
-			await spec.waitFor({ state: "detached", timeout: 5000 });
+			await until("the field names the pinned block", () => alex.locator("[data-view='home'] [data-request-field] [data-request-chip][data-pinned]").allInnerTexts(), (chips) => chips.length === 1 && chips[0]!.includes("Support thread"), 15_000);
+			await toFirstBoard(alex);
 
 			await byId(alex, thread).click({ position: { x: 100, y: 12 } });
 			await blockAction(byId(alex, thread).getByRole("toolbar", { name: "Block actions" }), "Unpin");

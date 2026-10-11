@@ -47,6 +47,8 @@ export interface AgentChoice {
 
 export interface SendOptions extends AgentChoice {
 	contextBlockIds?: string[];
+	/** Context blocks from other tabs than the open one, each with its tab. */
+	blocks?: { sheetId: string | null; blockId: string }[];
 	/** Paths of uploaded files. */
 	attachments?: string[];
 	/** The board tab the message is about, when it is not the open one ("Draft monitors" puts its drafts on a chosen tab). */
@@ -102,6 +104,8 @@ export interface ChatAttachment {
 export interface ChatContextBlock {
 	id: string;
 	label: string;
+	/** Set for a block picked from another tab than the open one ("Edit context"): the tab it is on (null: the first tab). */
+	sheetId?: string | null;
 }
 
 /** Why the last send was refused. */
@@ -121,6 +125,8 @@ export interface ChatHost {
 	sheetId?(): string | null;
 	/** The page a workspace message is written on, when the agent should know: Quick start (it can then do a step of the guide). */
 	place?(): "quick-start" | undefined;
+	/** The stats a workspace message is asked about (the Insights page): every stat of the page, or the ones named. */
+	stats?(): { allStats: true } | { statIds: string[] } | null;
 	/** A chat of this person's own was started from another one: it is shown, with the message on its way. */
 	forked?(chat: ChatDto): void;
 }
@@ -455,7 +461,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -508,7 +514,7 @@ export class ChatController {
 		this.draft = "";
 		this.attachments = [];
 		this.monitors = [];
-		const item = await this.#send(text, { ...choice, contextBlockIds: this.context.map((block) => block.id), monitorIds: monitors.map((monitor) => monitor.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
+		const item = await this.#send(text, { ...choice, contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
 		if (!item && this.problem) {
 			if (!this.draft) this.draft = draft;
 			if (!this.monitors.length) this.monitors = monitors;

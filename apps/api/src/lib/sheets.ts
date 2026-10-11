@@ -2,7 +2,8 @@ import { type Block, docIds, getBlock, hasNoteText, noteFragmentName, parseDocId
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { canvasBoard, canvasSheet } from "../db/schema/index.ts";
+import { compareVersions, RequestError } from "@yard/shared";
+import { canvasBoard, canvasSheet, container, runner } from "../db/schema/index.ts";
 import type { DocRooms } from "../ws/doc-rooms.ts";
 import { pinnedOf, type PinnedElsewhere, type ResolvedMirror } from "./chat/context.ts";
 import { sheetAccess, visibleSheets, workspaceAccess } from "./workspace-scope.ts";
@@ -14,6 +15,25 @@ export const FIRST_SHEET_NAME = "Canvas";
 export const FIRST_BOARD_NAME = "Board";
 
 export type BoardRow = typeof canvasBoard.$inferSelect;
+
+/** Runners from this version on keep sheets (`DocRef.sheet`, `doc.archive`). An older one would open the workspace canvas instead. */
+export const MIN_SHEETS_VERSION = "0.11.0";
+export const MAX_SHEETS = 50;
+
+/**
+ * What adding a sheet needs, once the workspace is known to be live on `runnerId`: a runner that keeps sheets, the
+ * `sheets` directory free, and room for one more. Answers the new sheet's position.
+ */
+export async function sheetRoom(db: Db, workspaceId: string, runnerId: string): Promise<number> {
+	const [host] = await db.select({ version: runner.version }).from(runner).where(eq(runner.id, runnerId));
+	if (!host?.version || compareVersions(host.version, MIN_SHEETS_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This workspace's runner${host?.version ? ` (${host.version})` : ""} is too old for sheets. Update it to ${MIN_SHEETS_VERSION} or later.`);
+	// `~/sheets` is where sheets live: a project of that name from before sheets would be in the way.
+	const [clash] = await db.select({ id: container.id }).from(container).where(and(eq(container.workspaceId, workspaceId), eq(container.slug, "sheets")));
+	if (clash) throw new RequestError(409, "sheets_dir_taken", "A project in this workspace is called “sheets”, which is where sheets are kept. Rename or delete that project first.");
+	const [{ n, last } = { n: 0, last: -1 }] = await db.select({ n: sql<number>`count(*)::int`, last: sql<number>`coalesce(max(${canvasSheet.position}), -1)::int` }).from(canvasSheet).where(eq(canvasSheet.workspaceId, workspaceId));
+	if (n >= MAX_SHEETS) throw new RequestError(409, "too_many_sheets", `A workspace can have at most ${MAX_SHEETS + 1} sheets.`);
+	return last + 1;
+}
 
 /**
  * The boards of a workspace in sidebar order, the first one made on the way when it is not there yet. A sheet from

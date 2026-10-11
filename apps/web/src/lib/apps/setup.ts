@@ -1,5 +1,5 @@
 /*
- * "Set up apps" (workspace settings → Apps, or a project's empty Apps tab): a message to this person's chat in the
+ * "Set up apps" (the Apps page, or a project's empty Apps tab): a message to this person's chat in the
  * workspace, never a project's. The agent there inspects the repositories and proposes each app as a card in the
  * chat; nothing is saved before the person confirms one. No project is created for it.
  */

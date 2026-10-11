@@ -1143,7 +1143,8 @@ export class Runner {
 		});
 		r.method("container.status", (p) => containerStatus(this.containerDeps(), this.account(p.workspaceId), p.slug, p.repos));
 		r.method("container.sourceArchive", async (p) => {
-			const { root, spec } = await this.rooted({ workspaceId: p.workspaceId, scope: "worktree", container: p.slug, repo: p.repo });
+			// No project: an app of the workspace itself runs from the workspace's own copy of the repository, as it is on its base branch.
+			const { root, spec } = await this.rooted(p.slug === null ? { workspaceId: p.workspaceId, scope: "repo", repo: p.repo } : { workspaceId: p.workspaceId, scope: "worktree", container: p.slug, repo: p.repo });
 			// No URL: the app runs on this runner, so the archive goes straight into hosting's own directory, with no bucket.
 			const url = p.url === null ? null : new URL(p.url);
 			if (url && url.protocol !== "https:" && url.protocol !== "http:") throw new RpcError("invalid_url", "invalid url");
@@ -1182,7 +1183,7 @@ export class Runner {
 			}
 		});
 		r.method("container.pathsExist", async (p) => {
-			const { root } = this.located({ workspaceId: p.workspaceId, scope: "worktree", container: p.slug, repo: p.repo });
+			const { root } = this.located(p.slug === null ? { workspaceId: p.workspaceId, scope: "repo", repo: p.repo } : { workspaceId: p.workspaceId, scope: "worktree", container: p.slug, repo: p.repo });
 			const missing = p.paths.filter((path) => {
 				try {
 					return !existsSync(assertUnderRoot(root, path));

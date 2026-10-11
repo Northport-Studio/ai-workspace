@@ -371,14 +371,15 @@ describe("prompts", () => {
 		// Any other chat says nothing of it.
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x" })).not.toContain("# The block this chat belongs to");
 	});
-	test("on the Quick start page the agent is told the five steps, which are open, and how to do one", () => {
-		const prompt = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "draft the monitors for me", quickStart: { repo: true, pin: false, spec: false, monitors: false, stats: false } });
-		expect(prompt).toContain("# Quick start");
-		expect(prompt).toContain("1. Put a repository on a board (done)");
-		expect(prompt).toContain("4. Draft monitors from your repositories (open)");
+	test("on Home with the guide open the agent is told the ten steps, which are open, and how to do one", () => {
+		const steps = { repo: true, context: false, invite: false, work: false, spec: false, prototype: false, investigate: false, monitor: false, numbers: false, app: false };
+		const prompt = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "draft the monitors for me", quickStart: steps });
+		expect(prompt).toContain("# Getting started");
+		expect(prompt).toContain("1. Connect a repository (done)");
+		expect(prompt).toContain("8. Add a check (open)");
 		expect(prompt).toContain("yard flow create <file.json> --draft --sheet <tab>");
 		expect(prompt).toContain('yard insight add "<question>"');
-		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x" })).not.toContain("# Quick start");
+		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x" })).not.toContain("# Getting started");
 	});
 });
 

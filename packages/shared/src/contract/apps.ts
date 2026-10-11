@@ -33,7 +33,7 @@ export const PutAppConfigBody = z.object({ spec: AppSpec }).meta({ id: "PutAppCo
 export const AppUrl = z.object({ port: z.string(), url: z.string(), visibility: z.enum(["team", "public"]), kind: z.enum(["domain", "edge"]) }).meta({ id: "AppUrl" });
 export type AppUrl = z.infer<typeof AppUrl>;
 
-/** A running (or stopped, or failed) app of one project, on a runner with hosting. */
+/** A running (or stopped, or failed) app of one project or of the workspace itself, on a runner with hosting. */
 export const AppInstance = z
 	.object({
 		id: z.string(),
@@ -143,14 +143,68 @@ export type PutAppEnvBody = z.infer<typeof PutAppEnvBody>;
 /** The apps a workspace (or an org, per repository) defines, for the settings pages. */
 export const AppConfigList = z.object({ configs: z.array(AppConfig) }).meta({ id: "AppConfigList" });
 
-/** Which runner a workspace's apps run on; null: the workspace's own runner if it hosts, else one of the org's. */
+/**
+ * A domain a workspace's apps can get their addresses under: one of the hosting runner's verified domains, or the
+ * public edge's. `proxiedBy` names the runner that passes every request on when the domain belongs to another runner
+ * than the one hosting (the edge); null: the hosting runner answers at the domain itself.
+ */
+export const WorkspaceAppsDomain = z
+	.object({
+		domain: z.string(),
+		/** The runner the domain is set up on. */
+		runnerId: z.string(),
+		runnerName: z.string(),
+		/** How requests get to the hosting runner: at its own address, or through a tunnel it opens to the edge. */
+		reach: z.enum(["direct", "tunnel"]),
+		proxiedBy: z.string().nullable(),
+	})
+	.meta({ id: "WorkspaceAppsDomain" });
+export type WorkspaceAppsDomain = z.infer<typeof WorkspaceAppsDomain>;
+
+export const AppVisibility = z.enum(["team", "public"]).meta({ id: "AppVisibility" });
+export type AppVisibility = z.infer<typeof AppVisibility>;
+
+/**
+ * Where a workspace's apps run and what their addresses are under. `runnerId` null: the workspace's own runner if it
+ * hosts, else one of the org's. `domain`: the one in use (the stored choice while it is still on offer, else the
+ * runner's default); null while the hosting runner has none.
+ */
 export const WorkspaceAppsSettings = z
 	.object({
 		runnerId: z.string().nullable(),
 		runners: z.array(HostingRunnerChoice),
+		/** The runner the apps run on right now, after `runnerId` is resolved; null: none hosts. */
+		hostedOn: z.object({ id: z.string(), name: z.string() }).nullable(),
+		domain: z.string().nullable(),
+		domains: z.array(WorkspaceAppsDomain),
+		/** Who can open a project preview started from now on, where its app's config does not say. */
+		previewVisibility: AppVisibility,
 	})
 	.meta({ id: "WorkspaceAppsSettings" });
-export const PutWorkspaceAppsSettingsBody = z.object({ runnerId: z.string().nullable() }).meta({ id: "PutWorkspaceAppsSettingsBody" });
+export type WorkspaceAppsSettings = z.infer<typeof WorkspaceAppsSettings>;
+/** Only the fields sent change. `domain` null: back to the runner's default. */
+export const PutWorkspaceAppsSettingsBody = z
+	.object({ runnerId: z.string().nullable().optional(), domain: z.string().trim().toLowerCase().max(253).nullable().optional(), previewVisibility: AppVisibility.optional() })
+	.meta({ id: "PutWorkspaceAppsSettingsBody" });
+
+/** A running app of an open project, as the workspace's Apps page lists it. */
+export const ProjectPreview = z
+	.object({
+		containerId: z.string(),
+		slug: z.string(),
+		title: z.string(),
+		repo: z.string(),
+		name: AppName,
+		instance: AppInstance,
+	})
+	.meta({ id: "ProjectPreview" });
+export type ProjectPreview = z.infer<typeof ProjectPreview>;
+
+/** The workspace's own apps (run from its copy of each repository, on the base branch), and the previews of its open projects. */
+export const WorkspaceApps = ProjectApps.extend({ previews: z.array(ProjectPreview) }).meta({ id: "WorkspaceApps" });
+export type WorkspaceApps = z.infer<typeof WorkspaceApps>;
+
+export const WorkspaceAppsRunning = z.object({ running: z.number().int() }).meta({ id: "WorkspaceAppsRunning" });
 
 export const HostedTicketBody = z.object({ url: z.string().url().max(2000) }).meta({ id: "HostedTicketBody" });
 export const HostedTicket = z

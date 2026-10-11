@@ -300,6 +300,31 @@ describe("running by hand", () => {
 		expect(await json<FlowRunDetail>(await alex.post(`/v1/monitors/flows/${ids.hand}/run`, {}))).toMatchObject({ status: "passed" });
 		expect((await rowOf(ids.hand)).nextRunAt).toBeNull();
 	});
+
+	test("the list says since when a flow fails and for how many runs; a run with another environment is a try-out that changes neither", async () => {
+		const listed = async () => (await json<{ flows: FlowListItem[] }>(await alex.get(`/v1/workspaces/${wsId}/monitors/flows`))).flows.find((f) => f.id === ids.hand)!;
+		expect(await listed()).toMatchObject({ health: "passing", failStreak: 0, failingSince: null });
+		nextRun = "failed";
+		const first = await json<FlowRunDetail>(await alex.post(`/v1/monitors/flows/${ids.hand}/run`, {}));
+		const second = await json<FlowRunDetail>(await alex.post(`/v1/monitors/flows/${ids.hand}/run`, {}));
+		expect(await listed()).toMatchObject({ health: "failing", failStreak: 2, failingSince: first.startedAt, lastRun: { id: second.id, failedStep: 0 } });
+
+		// "Run with staging": the run is recorded with that environment, and the flow keeps its own.
+		const stored = (await rowOf(ids.hand)).environmentId;
+		const staging = await json<MonitorEnvironment>(await alex.post(`/v1/workspaces/${wsId}/monitors/environments`, { name: "staging-tryout" }));
+		const alertsBefore = (await t.deps.db.select().from(monitorAlert).where(eq(monitorAlert.monitorId, ids.hand))).length;
+		nextRun = "passed";
+		const tryOut = await json<FlowRunDetail>(await alex.post(`/v1/monitors/flows/${ids.hand}/run`, { environmentId: staging.id }));
+		expect(tryOut).toMatchObject({ status: "passed", environmentId: staging.id });
+		expect((await rowOf(ids.hand)).environmentId).toBe(stored);
+		expect(await listed()).toMatchObject({ health: "failing", failStreak: 2, failingSince: first.startedAt, lastRun: { id: second.id } });
+		expect((await t.deps.db.select().from(monitorAlert).where(eq(monitorAlert.monitorId, ids.hand))).length).toBe(alertsBefore);
+
+		// A run in its own environment that passes ends the streak.
+		expect(await json<FlowRunDetail>(await alex.post(`/v1/monitors/flows/${ids.hand}/run`, {}))).toMatchObject({ status: "passed" });
+		expect(await listed()).toMatchObject({ health: "passing", failStreak: 0, failingSince: null });
+		await alex.delete(`/v1/monitors/environments/${staging.id}`);
+	});
 });
 
 describe("linked files", () => {

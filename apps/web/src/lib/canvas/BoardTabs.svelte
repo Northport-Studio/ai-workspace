@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * The tabs of the open board, on the left of the bottom bar: pick one, "+" for a new one, double-click to rename,
+	 * The tabs of the open board, first in the row at the top of the board: pick one, "+" for a new one, double-click to rename,
 	 * and each tab's menu for its access, order and deleting. The boards themselves are in the sidebar.
 	 */
 	import { goto } from "$app/navigation";
@@ -26,7 +26,7 @@
 	const board = $derived(sheets?.boardOf(session.sheetId) ?? sheets?.firstBoard);
 	const tabs = $derived<SheetTab[]>(
 		board && sheets?.items.length
-			? sheets.tabsOf(board.id).map((sheet) => ({ id: sheet.id, name: tabName(sheet), restricted: sheet.access === "restricted", canEdit: sheet.id !== null && sheet.role !== "viewer" && session.canEdit, canManage: sheet.canManage && session.canEdit }))
+			? sheets.tabsOf(board.id).map((sheet) => ({ id: sheet.id, name: tabName(sheet), restricted: sheet.access === "restricted", canEdit: sheet.id !== null && sheet.role !== "viewer" && session.canEdit, canManage: sheet.canManage && session.canEdit, investigation: sheet.kind === "investigation" }))
 			: [{ id: null, name: tabName({ id: null, name: "" }), restricted: false, canEdit: false, canManage: false }],
 	);
 	let renaming = $state<string | null>(null);

@@ -5,6 +5,7 @@
 import type { components } from "@yard/shared/client";
 import { specSummary } from "@yard/shared/canvas";
 import type { StatusTone } from "@yard/shared/ui";
+import { stepText } from "./working-steps.ts";
 
 type ContainerDto = components["schemas"]["Container"];
 type ContainerRepoDto = components["schemas"]["ContainerRepo"];
@@ -126,3 +127,129 @@ export const BLOCK_KIND: Record<string, string> = { note: "Note", image: "Image"
 
 /** The types of block a project's document holds that the project made rather than was given: its monitors and prototypes. */
 export const isMade = (type: string): boolean => type === "flow" || type === "cron" || type === "environment" || type === "prototype";
+
+// ── The project page: where it is, how it started, the Git steps ─────────
+
+/** The stages a project's page draws under its name, in order. */
+export const PROJECT_STAGES = ["Spec", "Work", "Review", "Merged"] as const;
+
+type StageInput = Pick<ContainerDto, "status" | "agentState"> & { repos: Pick<ContainerRepoDto, "mode" | "commits" | "dirty" | "pushed" | "unpushed" | "operation" | "worktreeRemoved" | "pr">[] };
+
+/**
+ * Where a project is, as the index into `PROJECT_STAGES`. Nothing is stored for it: it follows from the status, what
+ * the agent is doing and the pull requests of the worktrees.
+ * Spec: the spec is being written or reviewed. Work: the agent works, stopped, or went back to work on a done project.
+ * Review: the work is done and something is left to commit, push, open or merge. Merged: every pull request is merged
+ * and nothing new waits to be pushed. A done project with nothing to push (no repository, nothing committed) stays at Work.
+ */
+export function projectStage(container: StageInput): 0 | 1 | 2 | 3 {
+	if (container.status === "creating" || container.status === "draft") return 0;
+	if (container.status !== "done") return 1;
+	if (container.agentState === "running" || container.agentState === "background") return 1;
+	const worktrees = container.repos.filter((repo) => repo.mode === "worktree");
+	const waiting = worktrees.some((repo) => (repo.dirty > 0 && !repo.worktreeRemoved) || (!!repo.operation && !repo.worktreeRemoved) || (repo.commits > 0 && (!repo.pushed || repo.unpushed > 0) && repo.pr?.state !== "merged"));
+	const prs = worktrees.flatMap((repo) => (repo.pr ? [repo.pr] : []));
+	if (prs.length > 0 && prs.every((pr) => pr.state === "merged") && !waiting) return 3;
+	const toOpen = worktrees.some((repo) => repo.commits > 0 && repo.pr?.state !== "merged");
+	return waiting || toOpen || prs.some((pr) => pr.state === "open") ? 2 : 1;
+}
+
+/**
+ * "Started by Henrik from 2 blocks on the board Dev, 3 hours ago.": only the parts that are known. Empty when none is.
+ */
+export function startedLine(input: { by?: string | null; blocks?: number; board?: string | null; when?: string }): string {
+	const from = input.blocks ? `from ${count(input.blocks, "block")}${input.board ? ` on the board ${input.board}` : ""}` : input.board ? `on the board ${input.board}` : "";
+	const lead = [input.by ? `Started by ${input.by}` : from || input.when ? "Started" : "", from].filter(Boolean).join(" ");
+	if (!lead) return "";
+	return `${lead}${input.when ? `, ${input.when}` : ""}.`;
+}
+
+/** "ai-workspace", "atlas and api", "atlas, api and web": the repositories the agent gets a branch of. */
+export function repoNames(names: string[]): string {
+	if (names.length <= 1) return names[0] ?? "";
+	return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** The sentence at the foot of a spec that waits for its review. */
+export function startSentence(repos: Pick<ContainerRepoDto, "mode" | "slug">[]): string {
+	const writable = repos.filter((repo) => repo.mode === "worktree").map((repo) => repo.slug);
+	return `Nothing is built until you start. The agent then works in ${writable.length ? `its own branch of ${repoNames(writable)}` : "the project's own files"}.`;
+}
+
+export interface GitLadderStep {
+	id: "commit" | "push" | "pr" | "merge";
+	title: string;
+	sub: string;
+	state: "done" | "current" | "later";
+}
+
+/**
+ * The road from finished work to merged, as the Git card lists it: commit (only while files are uncommitted), push,
+ * open a pull request, merge. `active`: the work is done and the agent is not at it, so one step is the current one;
+ * otherwise every step waits.
+ */
+export function gitLadder(repos: ContainerRepoDto[], active: boolean): GitLadderStep[] {
+	const worktrees = repos.filter((repo) => repo.mode === "worktree");
+	if (worktrees.length === 0) return [];
+	const live = worktrees.filter((repo) => !repo.worktreeRemoved);
+	const dirty = live.reduce((sum, repo) => sum + repo.dirty, 0);
+	const halfDone = live.some((repo) => repo.operation);
+	const unpushed = worktrees.filter((repo) => repo.commits > 0 && (!repo.pushed || repo.unpushed > 0) && repo.pr?.state !== "merged");
+	const unpushedCommits = unpushed.reduce((sum, repo) => sum + (repo.pushed ? repo.unpushed : repo.commits), 0);
+	const withCommits = worktrees.filter((repo) => repo.commits > 0 || repo.pr);
+	const prs = worktrees.flatMap((repo) => (repo.pr ? [repo.pr] : []));
+	const open = prs.filter((pr) => pr.state === "open");
+	const merged = prs.length > 0 && prs.every((pr) => pr.state === "merged");
+	const toOpen = worktrees.some((repo) => repo.commits > 0 && (!repo.pr || repo.pr.state === "closed"));
+	const base = baseName(worktrees[0]!.base);
+	const numbers = (list: typeof prs) => list.map((pr) => `#${pr.number}`).join(", ");
+
+	const pushed = withCommits.length > 0 && unpushed.length === 0;
+	const opened = prs.length > 0 && !toOpen;
+	const steps: Omit<GitLadderStep, "state">[] = [];
+	const done: boolean[] = [];
+	if (dirty > 0 || halfDone) {
+		steps.push({ id: "commit", title: "Commit the changes", sub: halfDone ? "A merge is half done" : `${count(dirty, "file")} not committed` });
+		done.push(false);
+	}
+	steps.push({ id: "push", title: "Push the branch", sub: pushed ? "Pushed" : unpushedCommits > 0 ? `${count(unpushedCommits, "commit")} not pushed yet` : "Once there is a commit" });
+	done.push(pushed);
+	steps.push({ id: "pr", title: "Open a pull request", sub: opened ? `${numbers(prs)} ${prs.length === 1 ? (prs[0]!.state === "open" && prs[0]!.draft ? "is a draft" : prs[0]!.state === "open" ? "is open" : `is ${prs[0]!.state}`) : "opened"}` : `Into ${base}, once the branch is pushed` });
+	done.push(pushed && opened);
+	steps.push({ id: "merge", title: "Merge", sub: merged ? "Merged" : open.some((pr) => pr.mergeable === "conflicting") ? `Conflicts with ${base}` : "Once the pull request is approved" });
+	done.push(pushed && opened && merged);
+	const at = active ? done.indexOf(false) : -1;
+	return steps.map((step, i) => ({ ...step, state: done[i] ? "done" : i === at ? "current" : "later" }));
+}
+
+/** "6 files": how many files a project's worktrees changed, for the Changes card. */
+export const filesCount = (n: number): string => count(n, "file");
+
+/** "4 of 9 steps done" beside the Progress heading; empty without a plan. */
+export const stepsDone = (done: number, total: number): string => (total > 0 ? `${done} of ${total} steps done` : "");
+
+export interface PlanRow {
+	text: string;
+	state: "done" | "current" | "blocked" | "later";
+}
+
+/** The plan's steps in order with their state: the progress file's, else the agent's to-do list's. */
+export function planRows(container: Pick<ContainerDto, "progress" | "plan">): PlanRow[] {
+	const filed = container.progress?.phases.flatMap((phase) => phase.steps) ?? [];
+	if (filed.length > 0) return filed.map((step) => ({ text: step.text, state: step.status === "done" ? "done" : step.status === "in_progress" ? "current" : step.status === "blocked" ? "blocked" : "later" }));
+	return container.plan.map((step) => ({ text: stepText(step), state: step.status === "completed" ? "done" : step.status === "in_progress" ? "current" : "later" }));
+}
+
+/** How many steps the Progress card lists before "Show N more steps". */
+export const PLAN_SHOWN = 6;
+
+/**
+ * Which steps the Progress card shows while folded: `PLAN_SHOWN` of them, ending one after the step being worked on,
+ * so what was just done and what comes next are both in view.
+ */
+export function planWindow(rows: PlanRow[], shown = PLAN_SHOWN): { rows: PlanRow[]; more: number } {
+	if (rows.length <= shown) return { rows, more: 0 };
+	const at = rows.findIndex((row) => row.state !== "done");
+	const end = Math.min(rows.length, Math.max(shown, (at < 0 ? rows.length - 1 : at) + 2));
+	return { rows: rows.slice(end - shown, end), more: rows.length - shown };
+}

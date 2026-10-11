@@ -69,6 +69,26 @@ const select = async (page: Page, id: string) => {
 	await until("the block is selected", () => selectionOf(page), (ids) => ids.length === 1 && ids[0] === id);
 };
 
+/**
+ * A selected block has the board's request field over the bottom of the board, and a new block can land under it:
+ * the board is moved up, as a person would, until the block is clear of the field and its page can be pressed.
+ */
+async function clearOfRequest(page: Page, id: string): Promise<void> {
+	const field = page.locator("[data-board-request]");
+	if (!(await field.count())) return;
+	const top = (await boxOf(field)).y;
+	const bottomOf = async () => {
+		const box = await boxOf(byId(page, id));
+		return box.y + box.height;
+	};
+	const over = (await bottomOf()) - top;
+	if (over <= 0) return;
+	const free = await emptySpot(page);
+	await page.mouse.move(free.x, free.y);
+	await page.mouse.wheel(0, over + 16);
+	await until("the block is clear of the request field", bottomOf, (bottom) => bottom <= top);
+}
+
 beforeAll(async () => {
 	site = servePreviewFixture();
 	e2e = await startE2E();
@@ -110,6 +130,7 @@ describe("a link block showing its page", () => {
 			// Selected on its own the page takes the pointer; for Hannah, who has not selected it, a cover lies over it.
 			expect(await covered(alex, page)).toBe(0);
 			expect(await covered(hannah, page)).toBe(1);
+			await clearOfRequest(alex, page);
 			const button = alex.frameLocator(`[data-bid="${page}"] iframe`).locator("[data-fixture-button]");
 			await button.click();
 			await until("the click reached the page", () => button.innerText(), (text) => text === "Clicked");
@@ -174,6 +195,7 @@ describe("a link block showing its page", () => {
 				expect(await notice.innerText()).toContain("This site does not allow being shown inside other pages.");
 				expect(await byId(who, denied).locator("iframe").count()).toBe(0);
 			}
+			await clearOfRequest(alex, denied);
 			const opened = alex.context().waitForEvent("page", T);
 			await byId(alex, denied).locator("[data-web-notice]").getByRole("button", { name: "Open", exact: true }).click();
 			const tab = await opened;

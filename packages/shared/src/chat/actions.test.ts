@@ -50,4 +50,19 @@ describe("chat actions", () => {
 		expect(first.spec).toMatchObject({ kind: "service", start: "bun run dev", workdir: null, dependsOn: [], visibility: "team" });
 		expect(first.spec.ports[0]).toMatchObject({ name: "web", port: 5173, protocol: "http", public: true });
 	});
+
+	test("an investigation's suggested next steps are read with how to go on; one without a title or with another way is dropped", () => {
+		const actions = [
+			{ kind: "next", title: "Retry failed webhook deliveries", why: "Deliveries are sent once.", suggest: "work" },
+			{ kind: "next", title: "Decide what a delivery guarantees", suggest: "spec" },
+			{ kind: "next", title: "Show delivery state in the list", why: "People cannot see failures.", suggest: "prototype" },
+			{ kind: "next", title: "", suggest: "work" },
+			{ kind: "next", title: "Deploy it", suggest: "deploy" },
+		];
+		expect(parseChatActions(`It is sent once.\n\n\`\`\`json chat-actions\n${JSON.stringify(actions)}\n\`\`\``)).toEqual([
+			{ kind: "next", title: "Retry failed webhook deliveries", why: "Deliveries are sent once.", suggest: "work" },
+			{ kind: "next", title: "Decide what a delivery guarantees", why: "", suggest: "spec" },
+			{ kind: "next", title: "Show delivery state in the list", why: "People cannot see failures.", suggest: "prototype" },
+		]);
+	});
 });

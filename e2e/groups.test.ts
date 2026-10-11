@@ -6,7 +6,7 @@ import { $, Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc, type OpenCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, snapshotFailure, startE2E, until, addOnCanvas, blockAction, blockActionNames } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, toast, topCount, viewOf, WIDE, barOf } from "./helpers.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, projectForm, projectPage, selectionOf, setRole, specTab, toast, topCount, viewOf, WIDE, barOf } from "./helpers.ts";
 
 /**
  * Groups, projects without a frame on the canvas (linked into from a block's
@@ -84,27 +84,15 @@ const inside = async (page: Page, frameId: string, margin = 0) => {
 const badge = (page: Page, id: string) => byId(page, id).locator("[data-block-badge]").innerText({ timeout: 500 }).catch(() => "");
 /** The projects menu ("Link to project ▾", or a block's badge). */
 const projectsMenu = (page: Page) => page.getByRole("menu", { name: "Projects" });
-/** A project in the projects panel: a row while it is open, an icon on its rail (the board's default). */
-const projectRow = (page: Page, slug: string) => page.locator(`[data-sidebar='left'] :is([data-container-row='${slug}'], [data-rail-project='${slug}'])`);
-/** Opens the projects panel from its rail (it floats over the board's left edge), or collapses it to the rail again. */
-async function projectsPanel(page: Page, open: boolean) {
-	const other = page.locator(`[data-projects-panel='${open ? "rail" : "open"}']`);
-	if (await other.count()) await other.getByRole("button", { name: open ? "Show the sidebar" : "Collapse the sidebar" }).click();
-	await page.locator(`[data-projects-panel='${open ? "open" : "rail"}']`).waitFor({ timeout: 5000 });
-}
-/** Pans the canvas sideways by `dx` screen px with the wheel, over a point of it with nothing on it. */
-async function panBy(page: Page, dx: number) {
-	const before = await viewOf(page);
-	const at = await page.evaluate(() => {
-		const surface = document.querySelector("[data-canvas-surface]")!;
-		const frame = surface.getBoundingClientRect();
-		for (let y = frame.top + 40; y < frame.bottom - 40; y += 20) for (let x = frame.left + frame.width / 2; x < frame.right - 40; x += 20) if (document.elementFromPoint(x, y) === surface) return { x, y };
-		return null;
-	});
-	if (!at) throw new Error("no free point on the canvas to wheel over");
-	await page.mouse.move(at.x, at.y);
-	await page.mouse.wheel(-dx, 0);
-	await until("panned", () => viewOf(page), (v) => Math.abs(v.x - (before.x + dx)) < 1);
+/** A project's row on the Projects page: projects are listed there, not in the sidebar of a board. */
+const projectRow = (page: Page, slug: string) => page.locator(`[data-view='projects'] [data-container-row='${slug}']`);
+/**
+ * What a project was given, on its page: the Context card of the project page, or the "Context" tab of the chat column
+ * while the spec is the page (a draft's linked blocks are only drawn while that tab is on).
+ */
+async function showContext(page: Page) {
+	await projectPage(page);
+	if ((await projectForm(page)) === "spec") await specTab(page, "context");
 }
 const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
 /** The offline pill at the top of a canvas. */
@@ -389,7 +377,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 	);
 
 	test(
-		"a project is a row in the sidebar, not a frame on the canvas: blocks go into it from “Link to project”, come out by their badge, and can be dropped on its row",
+		"a project is a row of the Projects page, not a frame on the canvas: blocks go into it from “Link to project” and come out by their badge, and one linked from elsewhere is badged without moving",
 		journey("groups-project-links", both, async () => {
 			await alex.keyboard.press("Escape");
 			const before = { count: await topCount(alex), layout: await topLayout(alex) };
@@ -407,9 +395,11 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				const kinds = await Promise.all(now.map((id) => byId(page, id).innerText()));
 				return now.filter((_, i) => !kinds[i]!.includes("Chat log"));
 			};
-			// The seeded project: listed in the sidebar, nothing on the canvas, and the block it links still says so.
+			// The seeded project: listed on the Projects page (a page of its own, so the boards stay open), nothing on the
+			// canvas, and the block it links still says so.
+			const listing = await e2e.open("hannah", "/:org/w/:workspace/projects", WIDE);
+			await projectRow(listing, seededProject.slug).waitFor({ timeout: 20_000 });
 			for (const page of both()) {
-				await projectRow(page, seededProject.slug).waitFor({ timeout: 10_000 });
 				await noFrame(page);
 				await until("the badge of the block it links", () => badge(page, ids.thread), (t) => t === "In 1 project", 15_000);
 			}
@@ -418,8 +408,10 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// A second project, made now from the same block: still no block for it, for anyone, and the badge counts both.
 			const made = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Shift range", instructions: "Shift range. Select a range with the shift key.", blockIds: [ids.thread], repos: [] } });
 			await until("the new project's draft", () => containerOf(made.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			// It arrives in the other person's list without a reload.
+			await projectRow(listing, made.slug).waitFor({ timeout: 15_000 });
+			await listing.context().close();
 			for (const page of both()) {
-				await projectRow(page, made.slug).waitFor({ timeout: 15_000 });
 				await until("the badge counts both projects", () => badge(page, ids.thread), (t) => t === "In 2 projects", 15_000);
 				expect(await byId(page, ids.thread).locator("[data-block-badge]").getAttribute("title")).toBe(`Linked into "${SEEDED_TITLE}", "Shift range"`);
 				// Everything is where it was, and nothing was added for the project.
@@ -491,35 +483,16 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect([...(await containerOf(made.id)).links].sort()).toEqual([ids.thread, ids.research].sort());
 			await until("the toast went", () => toast(alex, "Linked to Shift range").count(), (n) => n === 0, 15_000);
 
-			// Dragged off the canvas onto the project's row in the sidebar: the row lights up, and letting go links it.
-			// The panel, opened, lies over the board's left edge: the board is panned so the group is clear of it.
+			// Dropping a block on a project's row went with the sidebar's rows (projects are on the Projects page, where no
+			// board is). Linked from elsewhere instead (the project's page does it with this request): the block is badged
+			// for everyone and stays where it is.
 			await alex.keyboard.press("Escape");
-			await projectsPanel(alex, true);
-			const panel = await boxOf(alex.locator("[data-projects-panel='open']"));
-			const clear = Math.max(0, Math.ceil(panel.x + panel.width + 40 - (await boxOf(byId(alex, ids.rules))).x));
-			if (clear) await panBy(alex, clear);
 			const start = await posOf(alex, ids.rules);
-			const row = alex.locator(`[data-sidebar='left'] [data-project-drop="${seededProject.id}"]`);
-			const other = alex.locator(`[data-sidebar='left'] [data-project-drop="${made.id}"]`);
-			await carry(alex, await frameGrip(byId(alex, ids.rules)), await centre(row));
-			await until("the row shows it would take the block", () => row.getAttribute("data-project-drop-over"), (v) => v === "");
-			expect(await other.getAttribute("data-project-drop-over")).toBeNull();
-			expect(await alex.locator("[data-project-drop-hint]").innerText()).toContain(`Release to link it into ${SEEDED_TITLE}`);
-			await alex.mouse.up();
-			await toast(alex, `Linked to ${SEEDED_TITLE}. Still on the workspace canvas.`).waitFor({ timeout: 15_000 });
-			expect(await row.getAttribute("data-project-drop-over")).toBeNull();
-			expect(await alex.locator("[data-project-drop-hint]").count()).toBe(0);
-			for (const page of both()) {
-				await until("the dropped block is linked", () => badge(page, ids.rules), (t) => t === "In 1 project", 15_000);
-				// It was not moved: it is back where it was picked up.
-				await until("it is back in its place", () => posOf(page, ids.rules), (p) => p.x === start.x && p.y === start.y);
-			}
+			await e2e.api("alex", `/v1/containers/${seededProject.id}/links`, { json: { blockIds: [ids.rules] } });
+			for (const page of both()) await until("the block is linked", () => badge(page, ids.rules), (t) => t === "In 1 project", 15_000);
+			expect(await posOf(alex, ids.rules)).toEqual(start);
 			await until("the project links it again", () => containerOf(seededProject.id), (c) => c.links.includes(ids.rules), 15_000);
-			// Opening the project was not what the drop did.
 			expect(new URL(alex.url()).pathname).not.toContain("/c/");
-			await alex.keyboard.press("Escape");
-			await projectsPanel(alex, false);
-			if (clear) await panBy(alex, -clear);
 		}),
 		180_000,
 	);
@@ -738,12 +711,14 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 		journey("groups-project-take", both, async () => {
 			const project = await e2e.open("alex", `/:org/w/:workspace/c/${seededProject.slug}`, WIDE);
 			try {
+				// The seeded project's spec is still a draft: its page is the spec, and what it was given is the Context tab beside it.
+				await showContext(project);
 				const context = project.locator("[data-project-section='context']");
 				const row = (id: string) => context.locator(`[data-context-block="${id}"]`);
 				// A block linked from the board is a row, with the way to unlink it.
 				await row(ids.thread).waitFor({ timeout: 30_000 });
 				expect(await row(ids.thread).locator("[data-context-unlink]").getByRole("button").count()).toBe(1);
-				expect(await row(ids.thread).locator("[data-project-row-meta]").innerText()).not.toContain("Made in this project");
+				expect(await row(ids.thread).locator("[data-project-row-sub]").innerText()).not.toContain("Made in this project");
 				const before = await topCount(alex);
 				const rows = await context.locator("[data-context-block]").count();
 				// Made inside the project (as its agent would).
@@ -756,12 +731,12 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				// The note: its kind, its title, and where it is from. It is not linked, so there is nothing to unlink.
 				expect(await row(found).locator("[data-project-row-kind]").innerText()).toBe("Note");
 				expect(await row(found).locator("[data-project-row-title]").innerText()).toBe("Agent findings");
-				expect(await row(found).locator("[data-project-row-meta]").innerText()).toContain("Made in this project");
+				expect(await row(found).locator("[data-project-row-sub]").innerText()).toContain("Made in this project");
 				expect(await row(found).locator("[data-context-unlink]").count()).toBe(0);
 				// The group is one row; the block inside it has none of its own.
 				expect(await row(reviewed).locator("[data-project-row-kind]").innerText()).toBe("Group");
 				expect(await row(reviewed).locator("[data-project-row-title]").innerText()).toBe("Review notes");
-				expect(await row(reviewed).locator("[data-project-row-meta]").innerText()).toContain("Made in this project");
+				expect(await row(reviewed).locator("[data-project-row-sub]").innerText()).toContain("Made in this project");
 				expect(await row(focus).count()).toBe(0);
 				expect(await context.locator("[data-context-block]").count()).toBe(rows + 2);
 
@@ -1302,7 +1277,8 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// A project has no board: its page says the runner is offline in a banner over its sections, and nothing can be added to it.
 			const project = await e2e.open("alex", `/:org/w/:workspace/c/${seededProject.slug}`, WIDE);
 			await project.locator("[data-project-page]").waitFor({ timeout: 20_000 });
-			await project.locator("[data-project-page]").getByText("The runner is offline. This is the project as it was last known; nothing can be started or changed until the runner is back.").waitFor({ timeout: 20_000 });
+			// The seeded project is still a draft, so its page is the spec: the banner names the spec.
+			await project.locator("[data-project-page]").getByText("The runner is offline. This is the spec as it was last known; nothing can be started or changed until the runner is back.").waitFor({ timeout: 20_000 });
 			expect(await pill(project).count()).toBe(0);
 			expect(await project.locator("[data-view='container'] [data-canvas]").count()).toBe(0);
 			await project.context().close();

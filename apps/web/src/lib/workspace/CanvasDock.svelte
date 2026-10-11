@@ -1,13 +1,10 @@
 <script lang="ts">
 	/*
-	 * The bottom bar under the page (40px, the full width of the content column): the tabs of the open board on the
-	 * left and, while the chat is minimised, one chat button at the right end. The button says what the agent is doing
-	 * and how much is unread, and opens the chat. While a floating chat panel is open the bar holds no chat items: the
-	 * chats are tabs inside the panel (`ChatTabs`), and the bar only keeps the panel's width free. Away from a board,
-	 * with the chat open, there is nothing to show and the bar is not drawn.
-	 * On a phone the chat is a field instead of a button: a full-width row under the tabs, right above the places.
+	 * The bottom bar under the page (40px, the full width of the content column), drawn while the chat is minimised:
+	 * one chat button at the right end, which says what the agent is doing and how much is unread, and opens the chat.
+	 * With the chat open there is nothing to show and the bar is not drawn. (A board's tabs are along its top.)
+	 * On a phone the chat is a field instead of a button: a full-width row right above the places.
 	 */
-	import type { Snippet } from "svelte";
 	import { untrack } from "svelte";
 	import { Icon } from "@yard/shared/ui";
 	import { formatKeys } from "#lib/hotkeys.svelte.ts";
@@ -18,15 +15,11 @@
 	interface Props {
 		session: WorkspaceSession;
 		layout: WorkspaceLayout;
-		/** The open board's tabs, on the left; left out away from a board. They scroll sideways when they do not fit; the chat button never does. */
-		boards?: Snippet;
-		/** How much of the bar's right end the open chat panel stands on (its width and margins), 0 while it is minimised or docked beside the page. */
-		cover: number;
 		/** What a phone's chat field invites: "Ask about what is pinned". */
 		prompt?: string;
 	}
 
-	let { session, layout, boards, cover, prompt = "Ask, or tell the agent what to do" }: Props = $props();
+	let { session, layout, prompt = "Ask, or tell the agent what to do" }: Props = $props();
 
 	const tabs = $derived(session.chatTabs);
 	const open = $derived(layout.chat !== "minimised");
@@ -55,12 +48,7 @@
 </script>
 
 {#if viewport.phone}
-	<!-- A phone: the tabs (on a board), then the chat as a field across the width. The places are right under it. -->
-	{#if boards}
-		<div class="relative flex h-10 flex-none items-stretch border-t border-line bg-bg" data-canvas-dock>
-			<div class="flex min-w-0 flex-1 items-stretch overflow-x-auto" data-dock-boards>{@render boards()}</div>
-		</div>
-	{/if}
+	<!-- A phone: the chat as a field across the width. The places are right under it. -->
 	<div class="flex flex-none items-stretch border-t border-line bg-bg px-3 py-1.5" data-chat-window={open ? undefined : "minimised"} data-chat-bar-phone>
 		<div class="flex min-w-0 flex-1 items-stretch" data-chat-bar data-chat-status={session.chat?.status} data-chat-id={tabs.selectedId ?? undefined}>
 			<button
@@ -77,15 +65,8 @@
 			</button>
 		</div>
 	</div>
-{:else if boards || !open}
-<div class="relative flex h-10 flex-none items-stretch border-t border-line bg-bg" data-canvas-dock>
-	<div class="flex min-w-0 flex-1 items-stretch overflow-x-auto" data-dock-boards>
-		{@render boards?.()}
-	</div>
-	{#if open}
-		<!-- The open panel stands here: the board tabs stop short of it. -->
-		<div class="flex-none" style="width:{cover}px" aria-hidden="true" data-dock-cover></div>
-	{:else}
+{:else if !open}
+<div class="relative flex h-10 flex-none items-stretch justify-end border-t border-line bg-bg" data-canvas-dock>
 		<!-- "The chat bar": it says what the agent is doing, and opens the chat. -->
 		<div class="flex flex-none items-stretch pl-2 pr-2" data-chat-window="minimised">
 			<div class="flex flex-none items-stretch" data-chat-bar data-chat-status={session.chat?.status} data-chat-id={tabs.selectedId ?? undefined}>
@@ -104,6 +85,5 @@
 				</button>
 			</div>
 		</div>
-	{/if}
 </div>
 {/if}

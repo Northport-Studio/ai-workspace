@@ -1,12 +1,13 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, randomToken, RequestError, sha256Hex } from "@yard/shared";
-import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerQueue, type RunnerLoadSettings, RunnerUpdateStarted, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
+import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerQueue, type RunnerLoadSettings, RunnerUpdateStarted, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
 import { directProofMessage } from "@yard/shared/protocol";
 import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { chat, chatMessage, chatQueue, container, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
+import { MULTI_DOMAIN_RUNNER_VERSION } from "../lib/hosting.ts";
 import { domainStatus, validateDomain } from "../lib/hosting-domains.ts";
 import { installCommands, runnerCompose } from "../lib/install-scripts.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -112,7 +113,23 @@ const hostingRoutes = <P extends z.ZodObject>(prefix: string, who: string, param
 		request: { params, body: jsonBody(RunnerHostingBody) },
 		responses: { 200: jsonRes(RunnerHosting), ...errorResponses },
 	}),
-	verify: createRoute({ method: "post", path: `${prefix}/hosting/verify`, tags, summary: `Check the runner's hosting domain (its TXT record) and proxy address now (${who})`, request: { params }, responses: { 200: jsonRes(RunnerHosting), ...errorResponses } }),
+	verify: createRoute({ method: "post", path: `${prefix}/hosting/verify`, tags, summary: `Check the runner's hosting domains (their TXT records) and proxy address now (${who})`, request: { params }, responses: { 200: jsonRes(RunnerHosting), ...errorResponses } }),
+	addDomain: createRoute({
+		method: "post",
+		path: `${prefix}/hosting/domains`,
+		tags,
+		summary: `Add another domain to a runner's hosting (${who}). It starts pending until its TXT record is seen; the first one becomes the default`,
+		request: { params, body: jsonBody(RunnerHostingDomainBody) },
+		responses: { 200: jsonRes(RunnerHosting), ...errorResponses },
+	}),
+	removeDomain: createRoute({
+		method: "delete",
+		path: `${prefix}/hosting/domains/{domain}`,
+		tags,
+		summary: `Give up one of a runner's hosting domains (${who}). Removing the default makes the next verified one the default`,
+		request: { params: params.extend({ domain: z.string() }) },
+		responses: { 200: jsonRes(RunnerHosting), ...errorResponses },
+	}),
 });
 const orgHosting = hostingRoutes("/orgs/{org}/runners/{id}", "org admins", OrgParam.extend({ id: z.string() }));
 const meHosting = hostingRoutes("/me/runners/{id}", "its owner", z.object({ id: z.string() }));
@@ -695,11 +712,13 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	const hostingOf = async (id: string): Promise<z.infer<typeof RunnerHosting>> => {
 		const [row] = await db.select().from(runner).where(eq(runner.id, id));
-		const d = row!.hostingDomain ? await deps.hosting.domains.rowFor(row!.id, row!.hostingDomain) : null;
+		const all = await deps.hosting.domainRows(row!.id);
+		const d = all.find((x) => x.domain === row!.hostingDomain) ?? null;
 		return {
 			enabled: row!.hostingEnabled,
 			supported: deps.hosting.supported(row!),
 			domain: d ? domainStatus(d) : null,
+			domains: [...(d ? [d] : []), ...all.filter((x) => x.id !== d?.id)].map((x) => domainStatus(x)),
 			tls: row!.hostingTls,
 			maxApps: row!.hostingMaxApps,
 			publicSubdomains: row!.hostingPublicSubdomains,
@@ -749,12 +768,33 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		deps.hosting.scheduleEdgeSync();
 	};
 
-	const checkHosting = async (row: RunnerRow) => {
-		if (!row.hostingDomain && !row.hostingPublicOrigin) throw new RequestError(409, "no_domain", "This runner has no hosting domain to check.");
-		if (row.hostingDomain) {
-			const d = await deps.hosting.domains.rowFor(row.id, row.hostingDomain);
-			if (d) await deps.hosting.domains.verify(d, { manual: true });
+	/** Adds a domain to a runner's hosting: the first becomes its default, a later one is served beside it once verified. */
+	const addHostingDomain = async (row: RunnerRow, raw: string) => {
+		if (row.hostingDomain && !deps.hosting.multiDomain(row)) throw new RequestError(409, "runner_update_required", `This runner (${links.version(row.id) ?? row.version}) serves apps under one domain only. Update it to ${MULTI_DOMAIN_RUNNER_VERSION} or later (yard update) to add another.`);
+		const domain = validateDomain(env, raw, row.hostingEdge ? null : await deps.hosting.edgeDomain({ online: false }));
+		await deps.hosting.domains.claim(row, domain);
+		if (!row.hostingDomain) await db.update(runner).set({ hostingDomain: domain }).where(eq(runner.id, row.id));
+	};
+
+	/** Gives a domain up. The default's place goes to the next one that serves, else to the next claimed, else to none. */
+	const removeHostingDomain = async (row: RunnerRow, raw: string) => {
+		const domain = raw.trim().toLowerCase();
+		const d = await deps.hosting.domains.rowFor(row.id, domain);
+		if (!d) throw new RequestError(404, "domain_not_found", "This runner has no such domain.");
+		if (row.hostingDomain === domain) {
+			const rest = (await deps.hosting.domainRows(row.id)).filter((x) => x.id !== d.id);
+			const next = rest.find((x) => x.status === "verified") ?? rest.find((x) => x.status === "pending") ?? null;
+			await db.update(runner).set({ hostingDomain: next?.domain ?? null }).where(eq(runner.id, row.id));
 		}
+		await deps.hosting.domains.remove(d);
+		await deps.hosting.configure(row.id).catch((err) => console.error(JSON.stringify({ tag: "hosting_configure_failed", runnerId: row.id, error: String(err) })));
+	};
+
+	const checkHosting = async (row: RunnerRow) => {
+		const claimed = await deps.hosting.domainRows(row.id);
+		if (!row.hostingDomain && claimed.length === 0 && !row.hostingPublicOrigin) throw new RequestError(409, "no_domain", "This runner has no hosting domain to check.");
+		// The default whatever its state (a verified one is checked again), and every other that is not verified yet.
+		for (const d of claimed) if (d.domain === row.hostingDomain || d.status !== "verified") await deps.hosting.domains.verify(d, { manual: true });
 		if (row.hostingPublicOrigin && row.hostingPublicSubdomains && row.hostingPublicMode === "proxy") await verifyOrigin(row);
 	};
 
@@ -772,6 +812,29 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
 		const row = await orgRunner(c, orgRef, id);
 		await checkHosting(row);
+		return c.json(await hostingOf(row.id), 200);
+	});
+	v1.openapi(orgHosting.addDomain, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
+		const row = await orgRunner(c, orgRef, id);
+		await addHostingDomain(row, c.req.valid("json").domain);
+		return c.json(await hostingOf(row.id), 200);
+	});
+	v1.openapi(orgHosting.removeDomain, async (c) => {
+		const { org: orgRef, id, domain } = c.req.valid("param") as { org: string; id: string; domain: string };
+		const row = await orgRunner(c, orgRef, id);
+		await removeHostingDomain(row, domain);
+		return c.json(await hostingOf(row.id), 200);
+	});
+	v1.openapi(meHosting.addDomain, async (c) => {
+		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
+		await addHostingDomain(row, c.req.valid("json").domain);
+		return c.json(await hostingOf(row.id), 200);
+	});
+	v1.openapi(meHosting.removeDomain, async (c) => {
+		const { id, domain } = c.req.valid("param") as { id: string; domain: string };
+		const { row } = await myRunner(c, id);
+		await removeHostingDomain(row, domain);
 		return c.json(await hostingOf(row.id), 200);
 	});
 	v1.openapi(meHosting.get, async (c) => {
@@ -810,6 +873,22 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		requireInstanceAdmin(c);
 		const row = await officialRunner((c.req.valid("param") as { id: string }).id);
 		await checkHosting(row);
+		return c.json(await hostingOf(row.id), 200);
+	});
+	v1.openapi(adminHosting.addDomain, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const row = await officialRunner((c.req.valid("param") as { id: string }).id);
+		const { domain } = c.req.valid("json");
+		await addHostingDomain(row, domain);
+		await audit(deps, c, { actorId: auth.user.id, action: "runner.hosting_domain_added", targetKind: "runner", targetId: row.id, payload: { domain } });
+		return c.json(await hostingOf(row.id), 200);
+	});
+	v1.openapi(adminHosting.removeDomain, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const { id, domain } = c.req.valid("param") as { id: string; domain: string };
+		const row = await officialRunner(id);
+		await removeHostingDomain(row, domain);
+		await audit(deps, c, { actorId: auth.user.id, action: "runner.hosting_domain_removed", targetKind: "runner", targetId: row.id, payload: { domain } });
 		return c.json(await hostingOf(row.id), 200);
 	});
 	v1.openapi(vouchDomain, async (c) => {

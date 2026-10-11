@@ -53,6 +53,12 @@ export function healthOf(row: Pick<FlowRow, "active" | "schedule">, last: FlowRu
 	return row.active ? "passing" : "paused";
 }
 
+/** A run started by a person or an agent with another environment than the flow's own (its stored one, else the default). */
+export function isTryOut(row: Pick<FlowRow, "environmentId">, run: Pick<FlowRunRow, "triggeredBy" | "environmentId">, defaultEnvironmentId: string | null): boolean {
+	if (run.triggeredBy !== "manual" && run.triggeredBy !== "agent") return false;
+	return (run.environmentId ?? null) !== (row.environmentId ?? defaultEnvironmentId);
+}
+
 /** Steps as stored: parsed against the contract so defaults are filled and nothing else is kept. */
 export const normalizeSteps = (steps: unknown[]): FlowStep[] => steps.map((s) => FlowStepSchema.parse(s));
 
@@ -151,8 +157,13 @@ export class Flows {
 		const runs = await this.lastRuns(rows.map((r) => r.id));
 		const known = rows.some((r) => !r.liveAt) ? await knownEnvironments(this.deps, workspaceId) : null;
 		const sources = await this.sources.forMonitors("flow", rows.map((r) => r.id));
+		const defaultEnvironment = rows.length ? ((await this.deps.db.select({ id: monitorEnvironment.id }).from(monitorEnvironment).where(and(eq(monitorEnvironment.workspaceId, workspaceId), eq(monitorEnvironment.isDefault, true))))[0]?.id ?? null) : null;
 		return rows.map((row) => {
-			const recent = runs.get(row.id) ?? [];
+			// A run by hand with another environment ("Run with") is a try-out: the list keeps saying how the flow does in its own.
+			const recent = (runs.get(row.id) ?? []).filter((run) => !isTryOut(row, run, defaultEnvironment));
+			const failed = recent.findIndex((run) => run.status === "passed");
+			const streak = (failed < 0 ? recent : recent.slice(0, failed)).filter((run) => run.status !== "inconclusive" && run.status !== "running");
+			const failStreak = row.liveAt ? row.alertState.failStreak : 0;
 			const { steps, ...rest } = this.dto(row, recent[0] ?? null, canEdit, { missing: known ? this.missing(row, known) : [], sources: sources.get(row.id) ?? [] });
 			return {
 				...rest,
@@ -161,6 +172,9 @@ export class Flows {
 					.slice()
 					.reverse()
 					.map((r) => ({ status: r.status, responseTimeMs: r.responseTimeMs, at: r.startedAt.toISOString() })),
+				failStreak,
+				// Kept in the alert state since the first failed run; a flow that was failing before that was kept says the oldest failed run still known.
+				failingSince: failStreak > 0 ? (row.alertState.failingSince ?? streak[streak.length - 1]?.startedAt.toISOString() ?? null) : null,
 			};
 		});
 	}
@@ -340,7 +354,8 @@ export class Flows {
 			this.live.delete(run.id);
 		}
 		const finished = await this.finish(row, run, result, reason, runnerId);
-		await this.afterRun(row, finished, reason);
+		// With another environment than its own the run is a try-out: it neither alerts nor counts as the flow failing.
+		if (input.environmentId === undefined || (environment?.id ?? null) === ((await environmentFor(this.deps, row.workspaceId, row.environmentId))?.id ?? null)) await this.afterRun(row, finished, reason);
 		return finished;
 	}
 
@@ -380,6 +395,10 @@ export class Flows {
 		const [fresh] = await this.deps.db.select({ alertState: flow.alertState, alerts: flow.alerts, name: flow.name }).from(flow).where(eq(flow.id, row.id));
 		if (!fresh) return;
 		const decision = nextAlertState(fresh.alertState, fresh.alerts, outcome, new Date());
+		// Since when it fails: the start of the first failed run in a row, gone with the run that passes.
+		// (A flow that was already failing before this was kept stays without it: the list then reads it from the runs.)
+		if (outcome === "pass") decision.state = { ...decision.state, failingSince: null };
+		else if (outcome === "fail") decision.state = { ...decision.state, failingSince: fresh.alertState.failStreak > 0 ? fresh.alertState.failingSince : run.startedAt.toISOString() };
 		await this.deps.db.update(flow).set({ alertState: decision.state }).where(eq(flow.id, row.id));
 		if (!decision.send) return;
 		const [ws] = await this.deps.db.select({ slug: workspace.slug, orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, row.workspaceId));

@@ -44,7 +44,7 @@ import { type Docker, dockerAvailable, dockerCli, networkGateway } from "./docke
 import { EdgeServer } from "./edge.ts";
 import { AppLogs } from "./logs.ts";
 import { preflight } from "./preflight.ts";
-import { type HostingProxy, Proxy, PROXY_NETWORK, type ProxySettings } from "./proxy.ts";
+import { domainOf, type HostingProxy, ownDomains, Proxy, PROXY_NETWORK, type ProxySettings } from "./proxy.ts";
 import { TunnelClient } from "./tunnel.ts";
 
 export const DEFAULT_MAX_APPS = 20;
@@ -222,6 +222,7 @@ export class Hosting {
 			const isEdge = !!s.edge;
 			const settings: ProxySettings = {
 				domain: isEdge ? null : s.domain,
+				domains: isEdge ? [] : (s.domains ?? []),
 				listen: this.o.local.listen,
 				tls: s.tls,
 				cert: this.o.local.cert,
@@ -242,7 +243,8 @@ export class Hosting {
 				secure: (host) => (s.public && host.endsWith(`.${s.public.edgeDomain}`) ? !isLocalName(s.public.edgeDomain) : s.tls !== "off"),
 				scheme: (host) => {
 					if (s.public && host.endsWith(`.${s.public.edgeDomain}`)) return isLocalName(s.public.edgeDomain) ? "http" : "https";
-					return s.domain && (s.domain === "localhost" || s.domain.endsWith(".localhost")) ? "http" : "https";
+					const own = domainOf(host, { domain: s.domain, domains: s.domains ?? [] }) ?? s.domain;
+					return own && (own === "localhost" || own.endsWith(".localhost")) ? "http" : "https";
 				},
 			});
 			await proxy.start(settings);
@@ -398,7 +400,8 @@ export class Hosting {
 			return Response.json({ runnerId: this.o.runnerId(), signature: await device.signMessage(directProofMessage(nonce)) });
 		}
 		const name = (req.headers.get("host") ?? "").split(":")[0]!.toLowerCase();
-		const domain = this.settings?.domain?.toLowerCase() ?? null;
+		// The runner's own pages answer under each of its verified domains.
+		const domain = this.settings ? (ownDomains({ domain: this.settings.domain, domains: this.settings.domains ?? [] }).find((d) => name === d || name.endsWith(`.${d}`)) ?? this.settings.domain?.toLowerCase() ?? null) : null;
 		const headers = { "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
 		if (domain && (name === `yard.${domain}` || name === domain)) {
 			if (url.pathname === "/healthz") return Response.json({ hosting: "yard", version: RUNNER_VERSION, connected: this.o.runnerId() !== null, docker: this.hasDocker });

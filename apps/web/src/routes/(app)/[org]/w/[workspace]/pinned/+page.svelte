@@ -132,7 +132,7 @@
 					<p class="m-0 max-w-[60ch] text-body text-fg-muted">What every chat and every new project in this workspace starts with. Pin a block on any board and it shows up here.</p>
 				</div>
 				{#if canEdit && entries.length > 0}
-					<Button variant="secondary" size="md" onclick={() => session.createSpec([], null)}><Icon name="plus" size={16} />New project</Button>
+					<Button variant="secondary" size="md" onclick={() => void goto(`${base}/home`)}><Icon name="plus" size={16} />New project</Button>
 				{/if}
 			</header>
 
