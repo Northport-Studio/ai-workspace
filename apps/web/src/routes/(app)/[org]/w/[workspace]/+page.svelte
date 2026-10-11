@@ -12,7 +12,7 @@
 	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 	import { investigationOf } from "#lib/workspace/investigations.ts";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
-	import { recordFeedbackLink } from "#lib/feedback/made.ts";
+	import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 	import { hotkeys } from "#lib/hotkeys.svelte.ts";
 	import { RequestDraft, selectionRefs } from "#lib/workspace/request.svelte.ts";
 	import RequestFieldHost from "#lib/workspace/RequestFieldHost.svelte";
@@ -215,8 +215,9 @@
 			session.prototypeRequest = null;
 			const sheetId = session.sheetId;
 			void state.prototypes.request(wanted.what, wanted.links).then(async (made) => {
-				// Asked for from a feedback entry: the entry lists the block.
-				if (made && wanted.feedbackEntryId && !(await recordFeedbackLink(wanted.feedbackEntryId, { kind: "prototype", id: made.id, sheetId, title: made.title }))) session.toast("The prototype was made, but the feedback entry could not be told about it.", "error");
+				// Asked for from feedback entries: each lists the block.
+				const entryIds = wanted.feedbackEntryIds ?? [];
+				if (made && entryIds.length && !(await recordFeedbackLinks(entryIds, { kind: "prototype", id: made.id, sheetId, title: made.title }))) session.toast(`The prototype was made, but the feedback ${entryIds.length > 1 ? "entries" : "entry"} could not be told about it.`, "error");
 			});
 		});
 	});

@@ -81,6 +81,27 @@ listed as removed. An entry that was **New** becomes **Seen**; it is
 never marked done or archived for you. The buttons stay, so an entry can
 lead to a prototype first and a project after.
 
+## Make one thing from several entries {#several}
+
+When several entries ask for the same thing, or belong in one piece of
+work, tick the checkbox in front of each. A bar appears under the list
+with the number selected and the same three buttons: **Prototype**,
+**Write spec** and **Start work**. Each opens the same step as on a single
+entry, for all the selected entries together, and makes one prototype or
+one project.
+
+The request starts with a line saying how many entries it holds, then
+lists them, numbered in the order of the list, each as it would read
+alone. When the entries are too long to fit together, their texts are
+shortened evenly; the titles and the sender lines stay. A prototype's
+request holds 2,000 characters, a project's 20,000. Change the text as
+you like before you confirm.
+
+Every selected entry then lists what was made, and each that was **New**
+becomes **Seen**. **Clear** unticks them all. The selection is for the
+list you are looking at: it is dropped when you switch between **Inbox**
+and **Archived**.
+
 ## The hosted form
 
 Under **Where feedback comes from**, choose **Set up form**.

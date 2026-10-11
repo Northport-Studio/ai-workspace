@@ -7,7 +7,8 @@ import { journey, setRole, toast } from "./helpers.ts";
  * A workspace's Feedback page: the hosted form is set up and published from the page, its link opens a form anyone
  * can send, and what was sent there and through the API is in the inbox, where an entry is marked and archived.
  * Then what is made from an entry (a project through the project dialog, a prototype through the context picker) and
- * the link the entry keeps to it; and Admin, Feedback, where Yard's own in-app feedback is sent to a workspace.
+ * the link the entry keeps to it; several entries selected and made into one project; and Admin, Feedback, where
+ * Yard's own in-app feedback is sent to a workspace.
  */
 const T = { timeout: 20_000 };
 let e2e: E2E;
@@ -164,6 +165,53 @@ describe("a workspace's feedback", () => {
 			await block.waitFor(T);
 		}),
 		180_000,
+	);
+
+	test(
+		"entries are selected with their checkboxes, and one project is made from all of them: its request counts and numbers them, and each entry lists the same project",
+		journey("feedback-selection", () => [alex], async () => {
+			const A = "Rename many assets at once";
+			const B = "Asset names are cut off in the grid";
+			await e2e.api("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/feedback`, { json: { kind: "feature", title: A, body: "With a pattern." } });
+			await e2e.api("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/feedback`, { json: { kind: "bug", title: B, name: "Priya" } });
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
+			const view = alex.locator("[data-view='feedback'][data-feedback-loaded='true']");
+			const bar = view.locator("[data-feedback-selection-bar]");
+			const entry = (title: string) => view.locator("[data-feedback-entry]", { hasText: title });
+			await entry(A).waitFor(T);
+			expect(await bar.count()).toBe(0);
+
+			await entry(A).getByRole("checkbox").click();
+			await view.locator("[data-feedback-selection-bar='1']").waitFor(T);
+			await entry(B).getByRole("checkbox").click();
+			await view.locator("[data-feedback-selection-bar='2']").waitFor(T);
+			expect(await view.locator("[data-feedback-selected]").count()).toBe(2);
+
+			// Prototype: the picker is asked for both, with one request. Cancel keeps the selection.
+			await bar.getByRole("button", { name: "Prototype" }).click();
+			const picker = alex.locator("[data-dialog='context-picker']");
+			await picker.waitFor(T);
+			const request = await picker.locator("[data-feedback-prototype-request] textarea").inputValue();
+			expect(request.startsWith("2 feedback entries, to handle together.")).toBe(true);
+			await picker.getByRole("button", { name: "Cancel" }).click();
+			await picker.waitFor({ state: "detached", ...T });
+			await view.locator("[data-feedback-selection-bar='2']").waitFor(T);
+
+			// Write spec: one project dialog with both entries, in the order of the list (newest first).
+			const before = (await containers()).length;
+			await bar.getByRole("button", { name: "Write spec" }).click();
+			const dialog = alex.locator("[data-dialog='create-spec']");
+			await dialog.waitFor(T);
+			expect(await dialog.getAttribute("data-flow")).toBe("spec");
+			expect(await dialog.locator("[data-spec-instructions] textarea").inputValue()).toBe(`2 feedback entries, to handle together.\n\n1. ${B}\n\nFeedback from Priya, problem.\n\n2. ${A}\n\nWith a pattern.\n\nFeedback, idea.`);
+			await dialog.locator("[data-spec-idle]").click();
+			await alex.waitForURL(/\/c\//, T);
+			const project = (await until("one project is made", containers, (list) => list.length === before + 1)).find((c) => c.instructions.includes(A))!;
+			expect(project.instructions).toContain(B);
+			const both = await until("both entries list the project", entriesOf, (list) => [A, B].every((title) => list.find((e) => e.title === title)?.made.length === 1));
+			for (const title of [A, B]) expect(both.find((e) => e.title === title)).toMatchObject({ status: "seen", made: [{ kind: "project", id: project.id }] });
+		}),
+		120_000,
 	);
 
 	test(

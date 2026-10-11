@@ -6,8 +6,8 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { feedbackRequestText, feedbackRunnerLine } from "@yard/shared";
-	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, Spinner, Status, Tag, TextArea, TextField, Toggle } from "@yard/shared/ui";
+	import { feedbackRequestsText, feedbackRunnerLine } from "@yard/shared";
+	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, Spinner, Status, Tag, TextArea, TextField, Toggle } from "@yard/shared/ui";
 	import { FeedbackInbox, type FeedbackEntry } from "#lib/feedback/inbox.svelte.ts";
 	import { useSession, type ContainerFlow } from "#lib/state/workspace.svelte.ts";
 	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
@@ -42,14 +42,19 @@
 	const draft = $derived(inbox.draft);
 	const sender = (e: FeedbackEntry) => (e.name && e.email ? `${e.name} <${e.email}>` : (e.name ?? e.email ?? "no name given"));
 
-	// ── Making something from an entry ──────────────────────────────────
+	// ── Making something from an entry, or from the selected entries together ──
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
-	/** "Write spec" and "Start work": the project dialog, with the entry as its instructions. Nothing is made until it is confirmed there. */
-	function project(e: FeedbackEntry, flow: ContainerFlow) {
-		session.specRequest = { blocks: [], from: null, flow, instructions: feedbackRequestText(e), feedbackEntryId: e.id };
+	/** What the project dialog's instructions and a prototype's request hold; several entries are shortened evenly to fit. */
+	const INSTRUCTIONS_MAX = 20_000;
+	const PROTOTYPE_MAX = 2000;
+	/** "Write spec" and "Start work": the project dialog, with the entries as its instructions. Nothing is made until it is confirmed there. */
+	function project(entries: FeedbackEntry[], flow: ContainerFlow) {
+		session.specRequest = { blocks: [], from: null, flow, instructions: feedbackRequestsText(entries, INSTRUCTIONS_MAX), feedbackEntryIds: entries.map((e) => e.id) };
 	}
 	/** "Prototype": the context is picked first, with the request to edit above the boards. */
-	let prototyping = $state<{ entry: FeedbackEntry; what: string } | null>(null);
+	let prototyping = $state<{ entries: FeedbackEntry[]; what: string } | null>(null);
+	const askPrototype = (entries: FeedbackEntry[]) => (prototyping = { entries, what: feedbackRequestsText(entries, PROTOTYPE_MAX) });
+	const picked = $derived(inbox.selected);
 	async function prototype(refs: ContextRef[]) {
 		const asked = prototyping;
 		if (!asked || asked.what.trim().length < 3) return;
@@ -59,7 +64,7 @@
 		for (const ref of refs) tally.set(ref.sheetId, (tally.get(ref.sheetId) ?? 0) + 1);
 		const first = session.sheets?.tabsOf(session.sheets.firstBoard?.id ?? "")[0]?.id ?? null;
 		const sheetId = refs.length ? [...tally].sort((a, b) => b[1] - a[1])[0]![0] : first;
-		session.prototypeRequest = { what: asked.what.trim(), links: refs.filter((ref) => ref.sheetId === sheetId).map((ref) => ref.id), feedbackEntryId: asked.entry.id };
+		session.prototypeRequest = { what: asked.what.trim(), links: refs.filter((ref) => ref.sheetId === sheetId).map((ref) => ref.id), feedbackEntryIds: asked.entries.map((e) => e.id) };
 		await goto(tabHref(base, sheetId));
 	}
 	/** The request is read from its first line: the dialog's focus would leave it scrolled to its end. */
@@ -132,51 +137,66 @@
 				{:else}
 					<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0" data-feedback-entries={inbox.view}>
 						{#each inbox.entries as e (e.id)}
-							<li class={["flex flex-col gap-[6px] px-[14px] py-[12px]", landed === e.id && "bg-accent-subtle"]} data-feedback-entry={e.status} data-feedback-source={e.source} data-feedback-entry-id={e.id} data-feedback-landed={landed === e.id || undefined}>
-								<div class="flex flex-wrap items-center gap-[8px]">
-									<Status label={STATUS[e.status].label} tone={STATUS[e.status].tone} />
-									<Tag>{SOURCE[e.source]}</Tag>
-									{#if e.context?.area === "environment"}<Tag>Environment</Tag>{/if}
-									{#if e.context?.by === "agent"}<Tag>Sent by an agent</Tag>{/if}
-									<span class="min-w-0 text-small text-fg-muted [overflow-wrap:anywhere]">{KIND[e.kind]}, {sender(e)}, {relativeTime(e.createdAt)}{e.page ? `, from ${e.page}` : ""}{e.archivedAt ? `, archived ${relativeTime(e.archivedAt)}` : ""}</span>
-								</div>
-								<span class="text-body font-medium text-fg [overflow-wrap:anywhere]">{e.title}</span>
-								{#if e.body}<p class="m-0 whitespace-pre-wrap text-body text-fg [overflow-wrap:anywhere]">{e.body}</p>{/if}
-								{#if e.context?.appVersion || e.context?.viewport}
-									<span class="text-small text-fg-muted">{[e.context?.appVersion ? `App ${e.context.appVersion}` : "", e.context?.viewport ? `${e.context.viewport.w}×${e.context.viewport.h}` : ""].filter(Boolean).join(", ")}</span>
-								{/if}
-								{#if e.context?.runner}<span class="font-mono text-small text-fg-muted">{feedbackRunnerLine(e.context.runner)}</span>{/if}
-								{#if e.made.length > 0}
-									<ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-small" aria-label="Made from this entry" data-feedback-made={e.made.length}>
-										{#each e.made as m (m.kind + m.id)}
-											<li class="min-w-0 [overflow-wrap:anywhere]" data-feedback-made-kind={m.kind} data-feedback-made-removed={m.removed || undefined}>
-												{#if m.removed}
-													<span class="text-fg-muted">{madeLabel(m)} (removed)</span>
-												{:else if m.kind === "project" && m.slug}
-													<a class="text-accent-text no-underline hover:underline" href={session.containerHref(m.slug)}>{madeLabel(m)}</a>
-												{:else}
-													<a class="text-accent-text no-underline hover:underline" href={tabHref(base, m.sheetId)} title={m.title} onclick={() => session.showOnCanvasLater(m.id)}>{madeLabel(m)}</a>
-												{/if}
-												<span class="text-fg-muted">{m.by ? `by ${m.by.name}, ` : ""}{relativeTime(m.at)}</span>
-											</li>
-										{/each}
-									</ul>
-								{/if}
-								{#if inbox.canEdit}
-									<div class="flex flex-wrap gap-[6px]" data-feedback-actions>
-										<Button variant="secondary" size="sm" onclick={() => (prototyping = { entry: e, what: feedbackRequestText(e) })}>Prototype</Button>
-										<Button variant="secondary" size="sm" onclick={() => project(e, "spec")}>Write spec</Button>
-										<Button variant="secondary" size="sm" onclick={() => project(e, "direct")}>Start work</Button>
-										{#each ["new", "seen", "done"] as const as status (status)}
-											{#if status !== e.status}<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => void inbox.setStatus(e.id, status)}>Mark {status}</Button>{/if}
-										{/each}
-										<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => void inbox.setArchived(e.id, !e.archivedAt)}>{e.archivedAt ? "Unarchive" : "Archive"}</Button>
-										<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => (deleting = e)}>Delete</Button>
+							<li class={["flex gap-[8px] py-[12px] pr-[14px]", inbox.canEdit ? "pl-[8px]" : "pl-[14px]", landed === e.id && "bg-accent-subtle"]} data-feedback-entry={e.status} data-feedback-source={e.source} data-feedback-entry-id={e.id} data-feedback-landed={landed === e.id || undefined} data-feedback-selected={inbox.selection.has(e.id) || undefined}>
+								{#if inbox.canEdit}<Checkbox checked={inbox.selection.has(e.id)} label={`Select "${e.title}"`} onchange={(on) => inbox.toggle(e.id, on)} />{/if}
+								<div class="flex min-w-0 flex-1 flex-col gap-[6px]">
+									<div class="flex flex-wrap items-center gap-[8px]">
+										<Status label={STATUS[e.status].label} tone={STATUS[e.status].tone} />
+										<Tag>{SOURCE[e.source]}</Tag>
+										{#if e.context?.area === "environment"}<Tag>Environment</Tag>{/if}
+										{#if e.context?.by === "agent"}<Tag>Sent by an agent</Tag>{/if}
+										<span class="min-w-0 text-small text-fg-muted [overflow-wrap:anywhere]">{KIND[e.kind]}, {sender(e)}, {relativeTime(e.createdAt)}{e.page ? `, from ${e.page}` : ""}{e.archivedAt ? `, archived ${relativeTime(e.archivedAt)}` : ""}</span>
 									</div>
-								{/if}
+									<span class="text-body font-medium text-fg [overflow-wrap:anywhere]">{e.title}</span>
+									{#if e.body}<p class="m-0 whitespace-pre-wrap text-body text-fg [overflow-wrap:anywhere]">{e.body}</p>{/if}
+									{#if e.context?.appVersion || e.context?.viewport}
+										<span class="text-small text-fg-muted">{[e.context?.appVersion ? `App ${e.context.appVersion}` : "", e.context?.viewport ? `${e.context.viewport.w}×${e.context.viewport.h}` : ""].filter(Boolean).join(", ")}</span>
+									{/if}
+									{#if e.context?.runner}<span class="font-mono text-small text-fg-muted">{feedbackRunnerLine(e.context.runner)}</span>{/if}
+									{#if e.made.length > 0}
+										<ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-small" aria-label="Made from this entry" data-feedback-made={e.made.length}>
+											{#each e.made as m (m.kind + m.id)}
+												<li class="min-w-0 [overflow-wrap:anywhere]" data-feedback-made-kind={m.kind} data-feedback-made-removed={m.removed || undefined}>
+													{#if m.removed}
+														<span class="text-fg-muted">{madeLabel(m)} (removed)</span>
+													{:else if m.kind === "project" && m.slug}
+														<a class="text-accent-text no-underline hover:underline" href={session.containerHref(m.slug)}>{madeLabel(m)}</a>
+													{:else}
+														<a class="text-accent-text no-underline hover:underline" href={tabHref(base, m.sheetId)} title={m.title} onclick={() => session.showOnCanvasLater(m.id)}>{madeLabel(m)}</a>
+													{/if}
+													<span class="text-fg-muted">{m.by ? `by ${m.by.name}, ` : ""}{relativeTime(m.at)}</span>
+												</li>
+											{/each}
+										</ul>
+									{/if}
+									{#if inbox.canEdit}
+										<div class="flex flex-wrap gap-[6px]" data-feedback-actions>
+											<Button variant="secondary" size="sm" onclick={() => askPrototype([e])}>Prototype</Button>
+											<Button variant="secondary" size="sm" onclick={() => project([e], "spec")}>Write spec</Button>
+											<Button variant="secondary" size="sm" onclick={() => project([e], "direct")}>Start work</Button>
+											{#each ["new", "seen", "done"] as const as status (status)}
+												{#if status !== e.status}<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => void inbox.setStatus(e.id, status)}>Mark {status}</Button>{/if}
+											{/each}
+											<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => void inbox.setArchived(e.id, !e.archivedAt)}>{e.archivedAt ? "Unarchive" : "Archive"}</Button>
+											<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => (deleting = e)}>Delete</Button>
+										</div>
+									{/if}
+								</div>
 							</li>
 						{/each}
 					</ul>
+					{#if inbox.canEdit && picked.length > 0}
+						<!-- One project or prototype from all the selected entries. It stays in view while the list scrolls under it. -->
+						<div class="sticky bottom-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay" role="group" aria-label="Selected entries" data-feedback-selection-bar={picked.length}>
+							<span class="min-w-0 flex-1 basis-[200px] text-small text-fg" aria-live="polite">{picked.length === 1 ? "1 entry selected. Select more to make one thing from them together." : `${picked.length} entries selected, for one prototype or project`}</span>
+							<div class="flex flex-wrap items-center gap-[6px]">
+								<Button variant="secondary" size="sm" onclick={() => askPrototype(picked)}>Prototype</Button>
+								<Button variant="secondary" size="sm" onclick={() => project(picked, "spec")}>Write spec</Button>
+								<Button variant="secondary" size="sm" onclick={() => project(picked, "direct")}>Start work</Button>
+								<Button variant="ghost" size="sm" onclick={() => inbox.clearSelection()}>Clear</Button>
+							</div>
+						</div>
+					{/if}
 				{/if}
 			</section>
 
@@ -265,7 +285,7 @@
 	{@const asked = prototyping}
 	<ContextPickerDialog
 		{session}
-		title="Prototype from this feedback"
+		title={asked.entries.length > 1 ? `Prototype from ${asked.entries.length} feedback entries` : "Prototype from this feedback"}
 		description="Check the request, then select the blocks the prototype should be made from. Your pinned blocks are in by default."
 		initial={[]}
 		confirm={() => "Build prototype"}

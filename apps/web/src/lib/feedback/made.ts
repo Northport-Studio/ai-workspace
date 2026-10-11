@@ -15,3 +15,8 @@ export async function recordFeedbackLink(entryId: string, body: Body): Promise<b
 		return false;
 	}
 }
+
+/** The same for every entry a project or a prototype was made from together. False when any of them could not be told. */
+export async function recordFeedbackLinks(entryIds: string[], body: Body): Promise<boolean> {
+	return (await Promise.all(entryIds.map((id) => recordFeedbackLink(id, body)))).every(Boolean);
+}
