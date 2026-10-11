@@ -240,7 +240,8 @@ repositories, what to look for (API routes and OpenAPI documents as flows,
 scheduled jobs as cron monitors, env example files as environments), the
 board tab the drafts go on, and one optional line. The workspace's agent
 reads the code and puts the drafts on that tab; see [Drafts](#drafts). The
-chat shows what you asked for as one sentence ("Draft monitors for atlas:
+request starts a chat of its own (your empty chat if you have one, else a new
+tab), which shows what you asked for as one sentence ("Draft monitors for atlas:
 flows and cron monitors, on Dev, tab Monitors.") with your line under it.
 **Set one up by hand** in the same dialog makes a flow (also from curl,
 Postman or OpenAPI), a cron monitor or an environment that runs at once.
