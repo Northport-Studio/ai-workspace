@@ -221,6 +221,7 @@ export class Containers {
 			activity: this.activityOf(row),
 			plan: row.plan,
 			background: await chats.containerBackground(row.id),
+			testRuns: await this.deps.testRuns.forContainer(row.workspaceId, row.id),
 			progress: row.progress ?? null,
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null, ...(await this.storedCriteria(row.id)) },
 			chatId: (await chats.primary(row.workspaceId, row.id, row.createdBy)).id,
@@ -2112,6 +2113,11 @@ export class Containers {
 
 	/** Wires the stage machine to chat turns and to what runners report. Called once at boot. */
 	install(): void {
+		// A project's test runs moved on: its status line and its chat's list show how far they are.
+		this.deps.testRuns.changed.push((workspaceId, containerId, testRuns) => {
+			if (containerId) this.deps.broker.publish(`ws:${workspaceId}`, "container.tests", { workspaceId, containerId, testRuns });
+		});
+		this.deps.containerRemoving.push(async (row) => this.deps.testRuns.forget(row.workspaceId, row.id));
 		// A block linked from the workspace and then deleted on the project's canvas is no longer linked: the
 		// workspace must stop saying it is "in 1 project".
 		const pruning = new Map<string, ReturnType<typeof setTimeout>>();

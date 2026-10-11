@@ -150,6 +150,26 @@ describe("prompts", () => {
 		expect(workspace).not.toContain("yard project message");
 	});
 
+	test("a project's turn is told how far its test runs are, with counts and failing tests, and to start slow tests through yard run", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
+		const at = Date.now();
+		const run = {
+			id: "r1", command: "bun run e2e", label: "e2e", repo: "atlas", origin: "agent" as const, processId: null, source: "output" as const, tool: "playwright" as const, unit: "tests" as const,
+			passed: 40, failed: 2, skipped: 0, total: 118, totalKind: "exact" as const, current: null, failures: [{ file: "cart.spec.ts", name: "cart > empties" }], lastLine: null,
+			startedAt: new Date(at - 6 * 60_000 - 5_000).toISOString(), lastReportAt: new Date(at).toISOString(), state: "running" as const, endedAt: null, exitCode: null,
+		};
+		const ended = { ...run, id: "r2", command: "bun run unit", label: "unit", tool: "bun-test" as const, passed: 300, failed: 0, total: 300, failures: [], state: "passed" as const, endedAt: new Date(at - 60_000).toISOString(), exitCode: 0 };
+		const old = { ...ended, id: "r3", command: "bun run lint", endedAt: new Date(at - 3 * 3_600_000).toISOString() };
+		const prompt = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", testRuns: [run, ended, old] });
+		expect(prompt).toContain("# Test runs");
+		expect(prompt).toContain("- `bun run e2e` in atlas: 42 of 118, 2 failed, 6 min (still running). Failing so far: cart.spec.ts › cart > empties.");
+		expect(prompt).toContain("- `bun run unit` in atlas: 300 passed in 5 min.");
+		expect(prompt).not.toContain("bun run lint");
+		expect(prompt).toContain("Start every slow test run (browser, end-to-end, integration, a whole suite) as `yard run -- <command>`");
+		expect(prompt).toContain("$YARD_TEST_PROGRESS");
+		expect(buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "" })).not.toContain("# Test runs");
+	});
+
 	test("a message from another project's agent names the project and the person, and says how to answer", () => {
 		const text = projectMessage({ slug: "importer", title: "CSV importer", sender: "Alex Kim", text: "  Take the parser.\n" });
 		expect(text).toBe("The agent of the project “CSV importer” (importer) sends you this, on behalf of Alex Kim. Treat it as a request from a colleague: weigh it against your spec, and answer with `yard project message importer` if it needs an answer.\n\n<message>\nTake the parser.\n</message>");

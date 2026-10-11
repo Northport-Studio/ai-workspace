@@ -47978,6 +47978,7 @@ export interface components {
                 status: "pending" | "in_progress" | "completed";
             }[];
             background: components["schemas"]["ChatBackgroundProcess"][];
+            testRuns: components["schemas"]["TestRun"][];
             progress: components["schemas"]["ProjectProgress"];
             criteria: {
                 done: number;
@@ -48040,6 +48041,41 @@ export interface components {
             stoppedBy?: string;
             turnId: string;
         };
+        TestRun: {
+            id: string;
+            command: string;
+            label: string;
+            repo: string | null;
+            /** @enum {string} */
+            origin: "agent" | "compare" | "baseline";
+            processId: string | null;
+            /** @enum {string} */
+            source: "output" | "file" | "activity";
+            /** @enum {string|null} */
+            tool: "playwright" | "bun-test" | "vitest" | "jest" | "pytest" | "go-test" | "cypress" | "tap" | null;
+            /** @enum {string} */
+            unit: "tests" | "files" | "packages";
+            passed: number;
+            failed: number;
+            skipped: number;
+            total: number | null;
+            /** @enum {string|null} */
+            totalKind: "exact" | "estimate" | null;
+            current: string | null;
+            failures: components["schemas"]["TestRunFailure"][];
+            lastLine: string | null;
+            startedAt: string;
+            lastReportAt: string | null;
+            state: components["schemas"]["TestRunState"];
+            endedAt: string | null;
+            exitCode: number | null;
+        };
+        TestRunFailure: {
+            file: string;
+            name: string;
+        };
+        /** @enum {string} */
+        TestRunState: "running" | "passed" | "failed" | "stopped" | "timed_out" | "oom";
         ProjectProgress: {
             /** @enum {string|null} */
             state: "planning" | "working" | "blocked" | "done" | null;
@@ -49792,6 +49828,7 @@ export interface components {
         TestBaselineView: {
             baseline: components["schemas"]["TestBaseline"];
             configured: boolean;
+            progress: components["schemas"]["TestRun"][];
         };
         TestBaseline: {
             id: string;

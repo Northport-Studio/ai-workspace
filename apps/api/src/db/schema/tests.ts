@@ -1,5 +1,5 @@
-import type { TestCommand, TestCommandResult, TestFailure } from "@yard/shared/contract";
-import { boolean, index, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import type { TestCommand, TestCommandResult, TestFailure, TestRun } from "@yard/shared/contract";
+import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { container } from "./agent.ts";
 import { user } from "./auth.ts";
@@ -102,4 +102,29 @@ export const criterionBlock = pgTable(
 		checkedAt: ts("checked_at").notNull().defaultNow(),
 	},
 	(t) => [uniqueIndex("criterion_block_uniq").on(t.containerId, t.repoId, t.criterion)],
+);
+
+/**
+ * A test run that ended (`lib/test-runs.ts`): what a project's list keeps of it, and where the next run of the same
+ * command in the same repository takes its estimated total from when its tool announces none. Runs still going are
+ * only in memory.
+ */
+export const testRunResult = pgTable(
+	"test_run_result",
+	{
+		id: id("trr"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		/** The project it ran in; null for a baseline, which runs in the workspace's own box. */
+		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+		/** The repository's directory name; empty when it did not run in one. */
+		repo: text("repo").notNull().default(""),
+		command: text("command").notNull(),
+		/** Tests that were over when it ended, when it ran to its end counting tests: the next run's estimate. */
+		finished: integer("finished"),
+		run: jsonb("run").$type<TestRun>().notNull(),
+		endedAt: ts("ended_at").notNull().defaultNow(),
+	},
+	(t) => [index("test_run_result_command_idx").on(t.workspaceId, t.repo, t.command, t.endedAt), index("test_run_result_container_idx").on(t.containerId, t.endedAt)],
 );

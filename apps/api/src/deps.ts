@@ -36,6 +36,7 @@ import { type TerminalRecord, Terminals } from "./lib/terminals.ts";
 import { BoxCli } from "./lib/box-cli.ts";
 import { BoxSessions } from "./lib/box-session.ts";
 import { TestBaselines } from "./lib/test-baselines.ts";
+import { TestRuns } from "./lib/test-runs.ts";
 import { Monitors } from "./lib/monitors/index.ts";
 import { Status } from "./lib/status/index.ts";
 import { Billing } from "./lib/billing.ts";
@@ -90,6 +91,8 @@ export interface AppDeps {
 	apps: Apps;
 	/** What fails on each repository's base branch, and projects' runs compared with it. */
 	testBaselines: TestBaselines;
+	/** Test runs in progress (and the last ones that ended), per project, as runners report them. */
+	testRuns: TestRuns;
 	/** Flows, environments, cron monitors, insights and their alerts (docs/monitors.md). */
 	monitors: Monitors;
 	/** Status pages, incidents, maintenance, subscribers and AI drafts (docs/public/features/status-pages.md). */
@@ -157,6 +160,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		repoUnmountGuards: [],
 		apps: null as never,
 		testBaselines: null as never,
+		testRuns: null as never,
 		monitors: null as never,
 		status: null as never,
 		billing: null as never,
@@ -205,6 +209,8 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.agents.install();
 	deps.chats = new ChatEngine(deps);
 	deps.containers = new Containers(deps);
+	deps.testRuns = new TestRuns(deps);
+	deps.testRuns.install();
 	deps.containers.install();
 	deps.mergeQueue = new MergeQueue(deps);
 	deps.mergeQueue.install();

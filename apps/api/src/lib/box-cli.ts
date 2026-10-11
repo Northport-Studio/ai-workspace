@@ -9,6 +9,7 @@ import type { AppDeps } from "../deps.ts";
 import { storeFeedback } from "./feedback.ts";
 import { LIMITS } from "./rate-limit.ts";
 import { repoState } from "./repos.ts";
+import { progressLines } from "./test-runs.ts";
 import { configsChanged, saveConfig } from "./apps/configs.ts";
 import { layerOf, layerRows, mergeLayers } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
@@ -387,14 +388,16 @@ export class BoxCli {
 				baselines.runnerOf(ws);
 				// A whole suite outlasts the link's call: the box is told it goes on and asks for the job until it is done.
 				const work = baselines.ensure(ws, r, head, { retry: true }).then((row) => ({ baseline: baselines.dto(row, r.slug, head) }));
-				return baselines.start(work, ANSWER_WITHIN_MS);
+				return baselines.start(work, ANSWER_WITHIN_MS, () => progressLines(this.deps.testRuns.forBaseline(ws.id, r.slug)));
 			}
 			case "tests.compare": {
 				const baselines = this.deps.testBaselines;
 				if (request.job) return baselines.job(request.job);
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot run its tests.");
 				const row = await projectOf(request.project);
-				return baselines.start(baselines.compare(row, request.repo, { cached: request.cached, criterion: request.criterion }), ANSWER_WITHIN_MS);
+				// While it waits the command prints how far each test command is: the baseline's first (when one is taken), then the checkout's.
+				const far = () => progressLines([...this.deps.testRuns.forBaseline(ws.id, request.repo), ...this.deps.testRuns.running(ws.id, row.id).filter((run) => run.origin === "compare" && run.repo === request.repo)]);
+				return baselines.start(baselines.compare(row, request.repo, { cached: request.cached, criterion: request.criterion }), ANSWER_WITHIN_MS, far);
 			}
 			case "box.memory.raise":
 			case "box.memory.lower": {

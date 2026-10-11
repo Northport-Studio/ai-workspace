@@ -71,8 +71,13 @@ export const ServerEventName = z.enum([
 	"app.log",
 	/** On a workspace's channel: an app config or env value changed in some layer, `{ workspaceId, containerId }` (containerId null for the workspace layer); reload the apps. */
 	"app.config",
-	/** On a workspace's channel: a repository's test baseline started, finished or failed, `{ workspaceId, repo }` (the slug); reload it. */
+	/**
+	 * On a workspace's channel: a repository's test baseline started, finished or failed, `{ workspaceId, repo }` (the
+	 * slug); reload it. With `progress` (a list of `TestRun`): only its commands moved on, nothing has to be read again.
+	 */
 	"tests.baseline",
+	/** On a workspace's channel: a project's test runs changed, `{ workspaceId, containerId, testRuns }` (the whole list of `TestRun`). */
+	"container.tests",
 	/** On a workspace's channel: a flow run started, finished a step or finished (`MonitorRunEvent`). */
 	"monitor.run",
 	/** On a workspace's channel: a monitor (flow, cron monitor, environment, insight board, a stat (`insight-card`), alert channel) was created, changed or deleted, `{ workspaceId, kind, id }`; reload it. */

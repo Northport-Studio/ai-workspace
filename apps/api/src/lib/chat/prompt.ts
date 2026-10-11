@@ -1,3 +1,5 @@
+import type { TestRun } from "@yard/shared/contract";
+import { failureLine, testRunLine } from "@yard/shared/tests";
 import type { BuiltContext, DefaultContext } from "./context.ts";
 
 export type TurnMode = "chat" | "spec-draft" | "implement";
@@ -70,6 +72,8 @@ export interface PromptInput {
 	environment?: PromptEnvironment;
 	/** Commands an earlier turn of this chat left running in the box, which Yard still follows. */
 	background?: { command: string; startedAt: string }[];
+	/** The project's test runs as Yard reads them: those going, and the last ones that ended. */
+	testRuns?: TestRun[];
 }
 
 /** The block a block chat works for. `sheetId` null: the first tab (the workspace canvas itself). */
@@ -573,6 +577,22 @@ function backgroundSection(background: PromptInput["background"], now = Date.now
 	return `# Background work still running\n\nAn earlier turn in this chat left these commands running in the box. Yard follows them and starts a turn for you when the last one ends. You can check on them (their output files, \`ps\`); do not start them again, and do not stop them unless the message asks you to.\n\n${lines.join("\n")}`;
 }
 
+/**
+ * How far the project's test runs are, with their counts and failing tests, so a turn reads a run's state here rather
+ * than from a command and its minutes. Runs that ended more than half an hour ago are left out.
+ */
+function testRunsSection(runs: PromptInput["testRuns"], now = Date.now()): string {
+	const recent = (runs ?? []).filter((r) => r.state === "running" || now - Date.parse(r.endedAt ?? r.startedAt) < 30 * 60_000);
+	if (!recent.length) return "";
+	const lines = recent.map((r) => {
+		const failing = r.failures.length ? ` Failing${r.state === "running" ? " so far" : ""}: ${r.failures.slice(0, 10).map(failureLine).join("; ")}${r.failed > 10 ? `; and ${r.failed - 10} more` : ""}.` : "";
+		const quiet = r.state === "running" && r.source === "activity" && r.lastLine ? ` Its last line: ${r.lastLine.slice(0, 160)}` : "";
+		const how = r.state !== "running" ? "" : r.lastReportAt === null ? " (still running; started without `yard run`, so its output is not read)" : " (still running)";
+		return `- \`${r.command.length > 120 ? `${r.command.slice(0, 119)}…` : r.command}\`${r.repo ? ` in ${r.repo}` : ""}: ${testRunLine(r, now).replace(`${r.label}: `, "")}${how}.${failing}${quiet}`;
+	});
+	return `# Test runs\n\nHow far this project's test runs are, as Yard reads them. Do not start one again that is still running; read a finished one's failures here before rerunning anything.\n\n${lines.join("\n")}`;
+}
+
 /** Said before the conversation when the chat changed hands: the earlier turns ran in a session this one does not have. */
 const HANDOVER =
 	"The earlier turns of this chat were run by another person's agent session, not by you. You start fresh: you do not remember anything beyond the conversation quoted below, so read it for what was asked and done, and check the files rather than assume what that session did.";
@@ -640,7 +660,7 @@ const NO_INSTRUCTIONS = `<instructions>
 const instructionsOf = (text: string): string => (text.trim() ? `<instructions>\n${text.trim()}\n</instructions>` : NO_INSTRUCTIONS);
 
 /** How much to test: a long browser suite rerun on every step costs more than the pull request's checks save. */
-const TESTING = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed) and at most the few slow tests (browser, end-to-end) that cover it. Before you finish, run the wider set the guide asks for once. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase. If a command is killed for memory (a `yard:` line in its output says so), do not just rerun it: run test files in smaller batches or one at a time, avoid running the whole suite in parallel, or run it as `yard run --memory -- <command>`, which borrows more memory for that one command when the workspace allows it. To judge test and typecheck failures, run `yard tests compare <repo>`: it runs the repository's tests in your checkout and sorts the failures into new, also failing on the base branch, and fixed. Only the new ones are yours to fix.";
+const TESTING = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed) and at most the few slow tests (browser, end-to-end) that cover it. Before you finish, run the wider set the guide asks for once. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase. If a command is killed for memory (a `yard:` line in its output says so), do not just rerun it: run test files in smaller batches or one at a time, avoid running the whole suite in parallel, or run it as `yard run --memory -- <command>`, which borrows more memory for that one command when the workspace allows it. Start every slow test run (browser, end-to-end, integration, a whole suite) as `yard run -- <command>`, in the foreground or in the background, whatever the repository and its test tool: Yard then reads its output and shows people how far it is (tests done of the total, the failing ones by name) instead of only that something runs. The output and the exit code stay yours, and `--timeout <minutes>` stops a run that hangs. A tool Yard does not recognise can report by itself: one JSON line per event appended to the file `$YARD_TEST_PROGRESS` names (`{\"total\": 40}`, `{\"passed\": 12, \"failed\": 1, \"current\": \"<test>\"}`, `{\"failure\": {\"file\": \"<file>\", \"name\": \"<test>\"}}`). To judge test and typecheck failures, run `yard tests compare <repo>`: it runs the repository's tests in your checkout and sorts the failures into new, also failing on the base branch, and fixed. Only the new ones are yours to fix.";
 
 /** What the agent does with an acceptance criterion it cannot meet or check: it stays unticked and says why. */
 const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` with the reason under it: `yard criteria open <n> \"<reason>\"`, or a sub-bullet that starts `Open:`, e.g. `  - Open: the browser tests cannot run in this container`. When the reason is something the environment lacks, say in the `Open:` note which card you offered for it (the setting to change, or the feedback to the Yard team). A criterion that fails only because of failures the base branch has too (no new failures in `yard tests compare <repo>`): run `yard tests compare <repo> --for \"<criterion text>\"`, leave it `- [ ]` with `  - Open: blocked by base branch`, and do not chase those failures; Yard re-checks it when the base branch moves.";
@@ -806,7 +826,7 @@ export function buildPrompt(input: PromptInput): string {
 		? "Nothing was selected and no pinned block is linked to this project, so only the spec is given as context. Open canvas/ or run `yard-canvas list` when the message is about something linked to it."
 		: !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = contextSection(input.context, input.attachments, whole, noContext);
-	const history = [historySection(input.history, input.handover), backgroundSection(input.background)].filter(Boolean).join("\n\n");
+	const history = [historySection(input.history, input.handover), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];

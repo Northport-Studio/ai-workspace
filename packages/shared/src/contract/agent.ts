@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../progress.ts";
 import { AgentLimitWindow, AgentProvider, AgentTodo, BackgroundProcess, SubagentFields, ToolKind } from "./agent-events.ts";
+import { TestRun } from "./test-runs.ts";
 import { AppName, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
 import { EnvVarName, FlowStep } from "./monitors.ts";
@@ -808,6 +809,8 @@ export const Container = z
 		plan: z.array(AgentTodo),
 		/** Background work still running that the project's chats follow, oldest first. */
 		background: z.array(ChatBackgroundProcess),
+		/** The project's test runs: those going (oldest first), then the last ones that ended. */
+		testRuns: z.array(TestRun),
 		/** The agent's progress file, kept across turns. Null when the project has none. */
 		progress: ProjectProgress.nullable(),
 		/**
