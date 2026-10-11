@@ -645,6 +645,17 @@ describe("a steady frame", () => {
 				// The open board is marked; projects are not rows here.
 				expect(await sidebar.locator("[data-nav-board][data-current] [data-sidebar-nav='board']").getAttribute("aria-current")).toBe("page");
 				expect(await sidebar.locator("[data-container-row]").count()).toBe(0);
+				// The arrow on the Projects row lists the projects in the sidebar itself: Back, "Projects" (a link to their page), the foot as before.
+				await sidebar.locator("[data-nav-level-open='projects']").click();
+				await sidebar.locator("[data-sidebar-section='level'] [data-nav-projects]").waitFor(T);
+				expect(await sidebar.getAttribute("data-nav-level")).toBe("projects");
+				expect(await sidebar.locator("[data-sidebar-section]:not([data-sidebar-section='closed'])").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(["level", "foot"]);
+				expect(await sidebar.locator("[data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["projects"]);
+				await until("the keyboard goes on from Back", () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? ""), (label) => label === "Back to the workspace");
+				await page.keyboard.press("Enter");
+				await sidebar.locator("[data-sidebar-section='work'] [data-sidebar-nav='projects']").waitFor(T);
+				expect(await sidebar.getAttribute("data-nav-level")).toBeNull();
+				await until("the keyboard is back on the arrow", () => page.evaluate(() => document.activeElement?.getAttribute("data-nav-level-open") ?? ""), (id) => id === "projects");
 				// "On this tab": the open tab's blocks; a click selects one on the canvas.
 				const row = sidebar.locator("[data-tab-outline] [data-list-row]").first();
 				const target = (await row.getAttribute("data-list-row"))!;

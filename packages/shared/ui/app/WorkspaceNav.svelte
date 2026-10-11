@@ -13,6 +13,8 @@
 		count?: number | string;
 		/** A few words at the right in place of the count, with a tone: "6 to merge", "2 of 5". */
 		note?: { label: string; tone?: StatusTone };
+		/** What it holds can be listed in the sidebar itself: an arrow at the right of its row opens that level ("Show the projects"). */
+		nested?: { label: string };
 	}
 
 	/** A row at the foot: Repositories, People, Settings. A link when it has an address, else a button. */
@@ -90,6 +92,12 @@
 		onboarddelete?: (id: string) => void;
 		/** A place or a board was clicked without a modifier key: the host goes there (and closes a drawer). */
 		onnavigate: (href: string) => void;
+		/** The place of "Work" whose own level is shown in place of the places: a Back button, its name, then `nested`. */
+		level?: string | null;
+		/** The arrow of a place (its id) or Back (null) was pressed. */
+		onlevel?: (id: string | null) => void;
+		/** The rows of the open level: the projects. */
+		nested?: Snippet;
 		/** "On this tab": the open tab's blocks as a tree. Left out away from a board. */
 		outline?: Snippet;
 		/** How many blocks the open tab has, beside "On this tab". */
@@ -101,13 +109,23 @@
 		toggleKeys?: string;
 	}
 
-	let { open, variant = "beside", only, places, boards, work, foot = [], onfoot, runner = null, onaddboard, renamingBoard = null, onboardrenamestart, onboardrename, onboardmove, onboarddelete, onnavigate, outline, outlineCount, header, ontoggle, toggleKeys }: Props = $props();
+	let { open, variant = "beside", only, places, boards, work, foot = [], onfoot, runner = null, onaddboard, renamingBoard = null, onboardrenamestart, onboardrename, onboardmove, onboarddelete, onnavigate, level = null, onlevel, nested, outline, outlineCount, header, ontoggle, toggleKeys }: Props = $props();
 
 	const roomy = $derived(variant !== "beside");
 	const row = $derived(roomy ? "min-h-11" : "min-h-9");
 	/** The board whose menu is open, and the button it hangs from. */
 	let menu = $state<{ id: string; anchor: HTMLElement } | null>(null);
 	const menuBoard = $derived(menu ? boards.find((board) => board.id === menu!.id) : undefined);
+	/** The place whose level is open. A phone's sheet of boards has no levels. */
+	const levelPlace = $derived(level && !only ? work.find((place) => place.id === level && place.nested) : undefined);
+	let scroller = $state<HTMLElement | null>(null);
+
+	/** Opening a level or going back replaces the rows: the keyboard goes on from Back, or from the arrow that was pressed. */
+	function setLevel(id: string | null) {
+		const from = level;
+		onlevel?.(id);
+		void tick().then(() => scroller?.querySelector<HTMLElement>(id ? "[data-nav-back] button" : `[data-nav-level-open="${from}"]`)?.focus());
+	}
 	let input = $state<HTMLInputElement | null>(null);
 
 	$effect(() => {
@@ -182,13 +200,42 @@
 	{/each}
 {/snippet}
 
-{#snippet placeRow(place: NavPlace)}
-	<a href={place.href} class={[LINK, row, place.current ? "bg-accent-subtle font-semibold" : "hover:bg-surface-hover"]} aria-current={place.current ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>
+{#snippet placeLink(place: NavPlace, fill: boolean)}
+	<a href={place.href} class={[LINK, row, place.current && "font-semibold", fill && (place.current ? "bg-accent-subtle" : "hover:bg-surface-hover")]} aria-current={place.current ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>
 		<Icon name={place.icon} size={16} class={place.current ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />
 		<span class="min-w-0 flex-1 truncate">{place.label}</span>
 		{#if place.note}<span class={["flex-none text-small font-medium", TONE[place.note.tone ?? "neutral"]]} data-nav-note>{place.note.label}</span>
 		{:else if place.count !== undefined}<span class="flex-none text-small font-normal text-fg-muted" data-nav-count>{place.count}</span>{/if}
 	</a>
+{/snippet}
+
+{#snippet placeRow(place: NavPlace)}
+	{#if place.nested && onlevel}
+		<!-- The row goes to the place's page; the arrow lists what it holds here, in the sidebar. -->
+		<div class={["flex flex-none items-center rounded-control", place.current ? "bg-accent-subtle" : "hover:bg-surface-hover"]} data-nav-nested={place.id}>
+			{@render placeLink(place, false)}
+			<button
+				type="button"
+				class={["mr-1 grid flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-active hover:text-fg", roomy ? "size-10" : "size-7"]}
+				aria-label={place.nested.label}
+				data-tip={place.nested.label}
+				data-nav-level-open={place.id}
+				onclick={() => setLevel(place.id)}
+			>
+				<Icon name="chevron-right" size={16} />
+			</button>
+		</div>
+	{:else}
+		{@render placeLink(place, true)}
+	{/if}
+{/snippet}
+
+{#snippet toggleButton()}
+	{#if variant === "beside"}
+		<IconButton label="Collapse the sidebar" shortcut={toggleKeys} onclick={() => ontoggle(false)}><Icon name="panel-left" size={16} /></IconButton>
+	{:else if variant === "drawer"}
+		<IconButton label="Close" size={44} onclick={() => ontoggle(false)}><Icon name="close" size={20} /></IconButton>
+	{/if}
 {/snippet}
 
 {#snippet railLink(place: NavPlace)}
@@ -255,19 +302,29 @@
 		data-sidebar="left"
 		data-projects-panel={variant === "beside" ? "open" : "drawer"}
 		data-workspace-nav={only ?? "open"}
+		data-nav-level={levelPlace?.id}
 	>
 		{#if header}<div class="flex flex-none items-center border-b border-line px-2 py-2" data-sidebar-header>{@render header()}</div>{/if}
-		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto p-2" data-nav-scroll>
+		<div bind:this={scroller} class="flex min-h-0 flex-1 flex-col overflow-y-auto p-2" data-nav-scroll>
+			{#if levelPlace}
+				<!-- One level in: Back, the place's name (a link to its page), then what it holds. The foot stays. -->
+				<nav aria-label={levelPlace.label} class="flex flex-none flex-col gap-0.5" data-sidebar-section="level">
+					<div class={["flex items-center gap-1", row]}>
+						<span class="flex" data-nav-back><IconButton label="Back to the workspace" size={roomy ? 44 : 32} onclick={() => setLevel(null)}><Icon name="chevron-left" size={16} /></IconButton></span>
+						<h2 class="m-0 flex min-w-0 flex-1 text-body font-semibold">
+							<a href={levelPlace.href} class="min-w-0 truncate rounded-control text-fg no-underline hover:underline" aria-current={levelPlace.current ? "page" : undefined} data-sidebar-nav={levelPlace.id} onclick={(event) => go(event, levelPlace.href)}>{levelPlace.label}</a>
+						</h2>
+						{@render toggleButton()}
+					</div>
+					{@render nested?.()}
+				</nav>
+			{:else}
 			{#if !only}
 				<nav aria-label="Places" class="flex flex-none flex-col gap-0.5" data-sidebar-section="nav">
 					{#each places as place, index (place.id)}
 						<div class="flex items-center gap-1">
 							{@render placeRow(place)}
-							{#if index === 0 && variant === "beside"}
-								<IconButton label="Collapse the sidebar" shortcut={toggleKeys} onclick={() => ontoggle(false)}><Icon name="panel-left" size={16} /></IconButton>
-							{:else if index === 0 && variant === "drawer"}
-								<IconButton label="Close" size={44} onclick={() => ontoggle(false)}><Icon name="close" size={20} /></IconButton>
-							{/if}
+							{#if index === 0}{@render toggleButton()}{/if}
 						</div>
 					{/each}
 				</nav>
@@ -290,6 +347,7 @@
 					{@render heading("On this tab", outlineCount, undefined, "", "data-none")}
 					{@render outline()}
 				</section>
+			{/if}
 			{/if}
 		</div>
 		{#if !only && (foot.length > 0 || runner)}

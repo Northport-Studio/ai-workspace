@@ -4,7 +4,8 @@
 	 * Monitors, Insights and Apps, and at the foot Repositories, People, Settings and the runner's state. On a board
 	 * the open tab's blocks follow as a tree ("On this tab"). Collapsed it is a rail of icons. It sits beside the page
 	 * on every page, so going somewhere never moves it; a narrow window has it as a drawer, and a phone opens only its
-	 * Boards from the bottom bar. A board's tabs are along the top of the board; the projects are on their own page.
+	 * Boards from the bottom bar. A board's tabs are along the top of the board; the projects are on their own page,
+	 * and one level in from the arrow on the Projects row: Back, "Projects", then the projects as on their page.
 	 */
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
@@ -15,7 +16,9 @@
 	import { errorText } from "#lib/state/nav.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { investigationOf } from "./investigations.ts";
+	import type { NavLevel } from "./nav-level.svelte.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
+	import ProjectsList from "./ProjectsList.svelte";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -30,6 +33,8 @@
 		/** The place on screen. */
 		place: WorkspacePlace;
 		ontoggle: (open: boolean) => void;
+		/** Which level the sidebar shows: the places, or the projects. The layout owns it, so the drawer shows the same. */
+		level?: NavLevel;
 		/** What the Monitors row says at its right: "1 failing", else "2 waiting". */
 		monitors?: { count?: number; note?: { label: string; tone?: StatusTone } } | null;
 		/** Running apps, on the Apps row. */
@@ -42,7 +47,7 @@
 		header?: Snippet;
 	}
 
-	let { session, open, variant, only, base, place, ontoggle, monitors = null, apps, people, onpeople, header }: Props = $props();
+	let { session, open, variant, only, base, place, ontoggle, level, monitors = null, apps, people, onpeople, header }: Props = $props();
 
 	const toggleKeys = formatKeys("Mod+B");
 	const workspace = $derived(session.workspace!);
@@ -59,7 +64,7 @@
 	const places = $derived<NavPlace[]>([{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" }]);
 	const needsYou = $derived(session.containers.filter((container) => container.agentState === "awaiting_input").length);
 	const work = $derived<NavPlace[]>([
-		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, current: place === "projects" || place === "project", note: needsYou ? { label: `${needsYou} ${needsYou === 1 ? "needs" : "need"} you`, tone: "warn" } : undefined },
+		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, current: place === "projects" || place === "project", nested: { label: "Show the projects" }, note: needsYou ? { label: `${needsYou} ${needsYou === 1 ? "needs" : "need"} you`, tone: "warn" } : undefined },
 		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, current: place === "monitors", count: monitors?.count, note: monitors?.note },
 		{ id: "insights", label: "Insights", icon: "table", href: `${base}/insights`, current: place === "insights" },
 		{ id: "apps", label: "Apps", icon: "globe", href: `${base}/apps`, current: place === "apps", count: apps || undefined },
@@ -212,12 +217,19 @@
 		if (board) deletingBoard = { id, name: board.name, tabs: sheets!.tabsOf(id).length };
 	}}
 	onnavigate={navigate}
+	level={level?.open ? "projects" : null}
+	onlevel={level ? (id) => level.set(id === "projects") : undefined}
+	nested={projects}
 	{ontoggle}
 	{toggleKeys}
 	{header}
 	outline={tab && !only ? outlineSection : undefined}
 	{outlineCount}
 />
+
+{#snippet projects()}
+	<ProjectsList {session} in="sidebar" />
+{/snippet}
 
 {#snippet outlineSection()}
 	{#if outline.length}

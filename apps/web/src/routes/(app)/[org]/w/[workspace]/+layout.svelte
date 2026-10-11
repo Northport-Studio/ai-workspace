@@ -29,6 +29,7 @@
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
 	import { RunningApps } from "#lib/apps/running.svelte.ts";
+	import { NavLevel } from "#lib/workspace/nav-level.svelte.ts";
 	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
 	import { WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
@@ -140,6 +141,12 @@
 	// ── The frame: the sidebar beside the page, the bottom bar under it, the chat beside or over it ──
 	// One setting for every page: collapsed beside a project, it is collapsed on a board and the files too.
 	const projectsOpen = $derived(!!layout && layout.sidebarOpen);
+	/** The sidebar's level: the places, or the projects. A project on screen shows the projects. */
+	const navLevel = new NavLevel();
+	$effect(() => {
+		const project = place === "project" ? (containerSlug ?? null) : null;
+		untrack(() => navLevel.follow(project));
+	});
 	/** A narrow window has no room for the sidebar or its rail: it is a drawer from the top bar. A phone has the places along the bottom instead. */
 	const drawerMode = $derived(viewport.narrow);
 	/** A phone's list of boards, opened from the bottom bar. */
@@ -394,7 +401,7 @@
 			<div class="relative flex min-h-0 flex-1" bind:clientWidth={rowWidth} bind:clientHeight={rowHeight} data-workspace-row>
 				<!-- Beside the page on every page, so going from a board to a project and back changes only what is right of it. -->
 				{#if !settingUp && !drawerMode}
-					<WorkspaceNavHost {session} open={projectsOpen} variant="beside" base={viewBase} {place} monitors={session.monitorsNav} apps={runningApps.count} people={people.count} onpeople={() => (shareOpen = true)} ontoggle={(open) => layout.setSidebar(open)} />
+					<WorkspaceNavHost {session} open={projectsOpen} variant="beside" base={viewBase} {place} level={navLevel} monitors={session.monitorsNav} apps={runningApps.count} people={people.count} onpeople={() => (shareOpen = true)} ontoggle={(open) => layout.setSidebar(open)} />
 				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
@@ -448,7 +455,7 @@
 
 			{#if drawerMode && !viewport.phone && layout.drawer && !settingUp}
 				<Drawer label="Workspace" data={{ "data-projects-drawer": "" }} onclose={() => (layout.drawer = false)}>
-					<WorkspaceNavHost {session} open variant="drawer" base={viewBase} {place} monitors={session.monitorsNav} apps={runningApps.count} people={people.count} onpeople={() => (shareOpen = true)} ontoggle={(open) => (layout.drawer = open)} />
+					<WorkspaceNavHost {session} open variant="drawer" base={viewBase} {place} level={navLevel} monitors={session.monitorsNav} apps={runningApps.count} people={people.count} onpeople={() => (shareOpen = true)} ontoggle={(open) => (layout.drawer = open)} />
 				</Drawer>
 			{/if}
 			{#if viewport.phone && phoneList && !settingUp}
