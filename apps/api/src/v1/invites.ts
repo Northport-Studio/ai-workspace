@@ -5,7 +5,7 @@ import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { org, orgInvite, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { assertNotOverSeats, assertRoomForEditor } from "../lib/billing.ts";
+import { assertNotOverSeats, assertRoomForEditor, assertViewersAllowed } from "../lib/billing.ts";
 import { toInvite } from "../lib/dto.ts";
 import { inviteEmail } from "../lib/emails.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -37,11 +37,12 @@ export interface NewInvite {
 
 /** Creates an invite, "sends" it when it has an email, and returns the one-time URL. */
 export async function createInvite(deps: AppDeps, input: NewInvite) {
-	// Billing: an org over its seats takes no invites; one more editor needs room on the plan. Viewers are free.
+	// Billing: an org over its seats takes no invites; one more editor needs room on the plan. Viewers are free, on a team plan.
 	const [target] = await deps.db.select().from(org).where(eq(org.id, input.orgId));
 	if (target) {
 		await assertNotOverSeats(deps.db, target);
 		if (takesSeat(input.role)) await assertRoomForEditor(deps.db, target, "invite");
+		else await assertViewersAllowed(deps.db, target, "invite");
 	}
 	const token = randomToken(32);
 	const [row] = await deps.db
@@ -167,6 +168,7 @@ export function registerInviteRoutes(v1: App, deps: AppDeps): void {
 		if (!existing) assertDomainAllowed(found.org.allowedEmailDomains, auth.user.email);
 		// Billing: joining as an editor needs room on the plan (checked again here: invites wait up to a week).
 		if (!existing && takesSeat(found.invite.role)) await assertRoomForEditor(db, found.org, "accept");
+		else if (!existing) await assertViewersAllowed(db, found.org, "accept");
 		if (!existing) {
 			// Claim a use first; the guard makes two concurrent accepts of a single-use invite race safely.
 			const [claimed] = await db

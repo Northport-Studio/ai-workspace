@@ -45906,7 +45906,7 @@ export interface components {
         Billing: {
             enabled: boolean;
             /** @enum {string} */
-            plan: "free" | "team5" | "team10" | "business";
+            plan: "free" | "team2" | "team5" | "team10" | "business";
             /** @enum {string|null} */
             interval: "month" | "year" | null;
             /** @enum {string} */
@@ -45935,9 +45935,9 @@ export interface components {
             } | null;
             readOnly: boolean;
             /** @enum {string} */
-            fits: "free" | "team5" | "team10" | "business";
+            fits: "free" | "team2" | "team5" | "team10" | "business";
             /** @enum {string|null} */
-            upgradeTo: "free" | "team5" | "team10" | "business" | null;
+            upgradeTo: "free" | "team2" | "team5" | "team10" | "business" | null;
             renewsAt: string | null;
             nextChargeCents: number | null;
             canManage: boolean;
@@ -45948,7 +45948,7 @@ export interface components {
         };
         BillingCheckoutBody: {
             /** @enum {string} */
-            plan: "team5" | "team10" | "business";
+            plan: "team2" | "team5" | "team10" | "business";
             /**
              * @default month
              * @enum {string}
@@ -45957,7 +45957,7 @@ export interface components {
         };
         BillingPlanBody: {
             /** @enum {string} */
-            plan: "free" | "team5" | "team10" | "business";
+            plan: "free" | "team2" | "team5" | "team10" | "business";
             /**
              * @default month
              * @enum {string}
