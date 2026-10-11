@@ -15,6 +15,7 @@
 		InstructionsField,
 		PaperFileTree,
 		PaperPane,
+		PlanBar,
 		PlanCard,
 		SelectionChips,
 		ShareAccessRow,
@@ -365,6 +366,14 @@
 	<CriteriaProgress done={3} total={3} />
 	<CriteriaProgress done={2} total={3} ticks={[{ text: "Bulk select works with shift", commits: { atlas: "3f2a1c9e0b7d" } }, { text: "Unit tests cover the range", commits: { atlas: "3f2a1c9e0b7d" } }]} lastCheck={{ command: "bun run check", ok: true, exitCode: 0, commits: { atlas: "3f2a1c9e0b7d" } }} />
 	<CriteriaProgress done={1} total={3} lastCheck={{ command: "bun test e2e/assets.test.ts", ok: false, exitCode: 1, commits: { atlas: "8c1d07a44f21" } }} />
+</Demo>
+
+<Demo name="PlanBar" note="one bar for a project's progress, the same on its sidebar row, its Progress card and the plan under its spec: done (green), in progress (blue, several steps at once), the rest left; nothing started, all done, waiting on an answer (yellow); with the legend, and the hairline a row uses" surface="paper" column>
+	<div class="flex w-[420px] max-w-full flex-col gap-2"><PlanBar done={5} active={3} total={12} legend /></div>
+	<div class="flex w-[420px] max-w-full flex-col gap-2"><PlanBar done={0} total={7} legend /></div>
+	<div class="flex w-[420px] max-w-full flex-col gap-2"><PlanBar done={6} total={6} unit="criteria" legend /></div>
+	<div class="flex w-[420px] max-w-full flex-col gap-2"><PlanBar done={2} active={1} total={5} warn legend /></div>
+	<div class="flex w-[230px] flex-col gap-2"><PlanBar done={5} active={3} total={12} size="sm" /></div>
 </Demo>
 
 <Demo name="PlanCard" note="running, finished, long text; from the progress file: steps by phase with a count each, the commit of a finished phase, a note, a blocked step" surface="paper" column>

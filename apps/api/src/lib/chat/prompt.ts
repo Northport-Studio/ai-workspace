@@ -1,4 +1,4 @@
-import type { BuiltContext } from "./context.ts";
+import type { BuiltContext, DefaultContext } from "./context.ts";
 
 export type TurnMode = "chat" | "spec-draft" | "implement";
 
@@ -55,6 +55,8 @@ export interface PromptInput {
 	/** The message came from the "Draft monitors" dialog: the turn carries its fixed instructions; the message is one sentence. */
 	draftMonitors?: DraftMonitorsInput;
 	context: BuiltContext;
+	/** What the sender's account says a request with nothing selected reads, when this turn follows it (`defaultContext`). Left out: everything linked in a project, the pinned blocks on a board. */
+	unselected?: DefaultContext;
 	attachments: string[];
 	/** Earlier messages of this chat, oldest first. */
 	history: { who: string; text: string }[];
@@ -788,12 +790,21 @@ ${QUESTIONS}`;
 export function buildPrompt(input: PromptInput): string {
 	const head = `<!-- yard:mode=${input.mode} -->`;
 	const layout = input.container ? containerLayout(input) : workspaceLayout(input);
-	const whole = input.container
+	// The sender chose the other of the two for their account: said, so the list is not taken for all there is (or for a selection).
+	const pinnedProject = !!input.container && input.unselected === "pinned";
+	const wholeWorkspace = !input.container && input.unselected === "all";
+	const whole = pinnedProject
+		? `Nothing was selected, so only the pinned blocks linked to this project are listed: ${input.sender}'s account is set to read those and the spec. More is linked to the project: open canvas/ or run \`yard-canvas list\` when the message is about something else.`
+		: wholeWorkspace
+			? `Nothing was selected, so every block on the workspace's boards is listed: ${input.sender}'s account is set to read the whole workspace. Only the pinned notes are given in full below; read the file of any other block the message is about.`
+			: input.container
 		? "Nothing was selected, so everything linked to this project is listed."
 		: input.sheet
 			? `Nothing was selected, so only the pinned blocks of sheet “${input.sheet.name}” are listed. The sheet has more: open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something else on it.`
 			: "Nothing was selected, so only the pinned blocks are listed. The canvas has more: open canvas/ or run `yard-canvas list` when the message is about something else on it.";
-	const noContext = !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
+	const noContext = pinnedProject
+		? "Nothing was selected and no pinned block is linked to this project, so only the spec is given as context. Open canvas/ or run `yard-canvas list` when the message is about something linked to it."
+		: !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = contextSection(input.context, input.attachments, whole, noContext);
 	const history = [historySection(input.history, input.handover), backgroundSection(input.background)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);

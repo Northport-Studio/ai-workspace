@@ -99,7 +99,10 @@ Agents work from context: the blocks you point them at.
   **Write spec** use them. A selected frame brings everything inside it.
 - **Nothing selected.** On the workspace board only the pinned blocks are
   the chat's context, and **Write spec** and **Start work without a spec**
-  start from them alone. In a project, everything linked to it is.
+  start from them alone. In a project, everything linked to it is. For the
+  chat, you can choose the other for your account: the whole workspace on
+  a board, or only the pinned blocks in a project
+  ([account preferences](account-preferences.md#default-context)).
 - **Pinned blocks.** **Pin** a block from its **…** menu, and it is always
   part of the agent's context in this workspace and of every new project.
   Pinned blocks have a ring and a **Pinned** tag on the board.

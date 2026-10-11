@@ -1,11 +1,11 @@
 ---
 title: Files
 slug: features/files
-description: Upload files, preview them on the board, browse and edit a workspace's files, and download them.
+description: Upload files, preview them on the board, browse and edit a workspace's files, read the files of its repositories, and download them.
 section: How-to
 group: Plan on the board
 order: 3
-updated: 2026-10-09
+updated: 2026-10-11
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -55,15 +55,11 @@ back.
 
 ## The Files view
 
-In a workspace, the **Files** tab at the top left of the board's toolbar row
-opens the Files view, under the same row; on a project's page it is the
-**Files** tab. Press `2` on a workspace (`4` on a
+In a workspace, **Files** in the sidebar opens the Files page; on a
+project's page it is the **Files** tab. Press `2` on a workspace (`4` on a
 project) to get there. **Open in Files** on a file or image block, and a
 file name in a chat reply, open it too.
 
-The menu beside the tabs picks **Which files**: the workspace, a
-repository's reference copy (read-only), a project's directory, or one of a
-project's checkouts (its worktrees, and read-only checkouts marked as such).
 The tree is on the left and the open file on the right. It follows changes
 on the runner as they happen.
 
@@ -74,6 +70,36 @@ belongs to a project; a
   the block.
 - The row's menu also copies or moves the file between a project and the
   workspace.
+
+On a workspace's Files page, **Upload** puts files into the workspace's
+`uploads/` folder without making a block, and **Find a file** lists the
+files whose name matches what you type, the workspace's own first and then
+each repository's. Pick one to open it.
+
+## Repository files
+
+The workspace's Files page lists two things in its tree: **Workspace
+files**, and under them **Repositories**, one row for each repository that
+is on one of the workspace's boards, with the branch the workspace reads it
+at. Unfold a repository to see its folders and files; they are listed the
+first time you do.
+
+A repository file opens on the right, in place of the editor. The line above
+it says which repository and file it is, the branch, and **Read-only**:
+nothing in a repository is uploaded, renamed, deleted or edited here.
+Changes to a repository are made in a project, on its branch.
+
+- **Open on GitHub** opens the file on GitHub, at that branch.
+- **Add to canvas** (also the **+** on a file's row) puts a read-only block
+  of the file on the board, linked to the repository, beside the
+  repository's block. It is the same block **Extract this file** makes in a
+  repository's explorer (see
+  [Repositories and git](repositories-and-git.md)); nothing is copied. A
+  picture is copied into `uploads/` and becomes an image block instead.
+  Adding the same file twice shows the block that is already there.
+
+A repository shows here once it has been added to a board, and stops showing
+when its last block is removed.
 
 ## Editing and saving
 
@@ -87,8 +113,8 @@ clash waits for review; the footer shows a conflicts count.
 
 Some files cannot be edited here:
 
-- a repository's reference copy is read-only; changes are made in a
-  project's worktree;
+- a repository's files are read-only on the workspace's Files page;
+  changes are made in a project's worktree;
 - a project's read-only checkout can be read but not changed; **Make
   writable** in the project's Git tab (or `yard worktree add <repo>` in its
   terminal) puts it on the project's branch;

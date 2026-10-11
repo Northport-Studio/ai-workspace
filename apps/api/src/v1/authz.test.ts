@@ -74,6 +74,7 @@ const ROUTES: Record<string, Route> = {
 
 	"GET /v1/auth/me": { policy: "user" },
 	"PATCH /v1/auth/me": { policy: "user", body: { name: "Renamed" } },
+	"POST /v1/auth/me/onboarding": { policy: "user" },
 	"GET /v1/auth/me/preferences": { policy: "user" },
 	"PATCH /v1/auth/me/preferences": { policy: "user", body: { layout: { leftPinned: false } } },
 	"GET /v1/auth/email-preferences": { policy: "user" },

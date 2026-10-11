@@ -95,7 +95,7 @@ export function registerGithubSigninRoutes(v1: App, deps: AppDeps): void {
 		if (await githubUsers.userIdForGithub(pending.profile.githubId)) throw new RequestError(409, "github_account_taken", "That GitHub account is already linked to another Yard account.");
 		const [created] = await db
 			.insert(user)
-			.values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password), approvedAt: await approvalForNewAccount(deps) })
+			.values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password), approvedAt: await approvalForNewAccount(deps), onboardedAt: null })
 			.returning();
 		try {
 			await githubUsers.link(created!.id, pending.tokens, pending.profile);

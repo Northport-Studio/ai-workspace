@@ -16,6 +16,7 @@ export { default as OptionCard } from "./controls/OptionCard.svelte";
 export { default as OptionRow } from "./controls/OptionRow.svelte";
 export { default as Popover } from "./controls/Popover.svelte";
 export { default as ProgressBar } from "./controls/ProgressBar.svelte";
+export { default as RadioCard } from "./controls/RadioCard.svelte";
 export { default as ResizeHandle } from "./controls/ResizeHandle.svelte";
 export { default as SegmentBar } from "./controls/SegmentBar.svelte";
 export { default as Segmented, type SegmentedItem } from "./controls/Segmented.svelte";

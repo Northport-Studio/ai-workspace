@@ -12,7 +12,7 @@ covers:
   - apps/api/src/lib/billing.ts
   - apps/api/src/v1/billing.ts
   - apps/web/src/lib/state/billing.svelte.ts
-  - apps/web/src/routes/(app)/*/settings/billing/**
+  - apps/web/src/lib/org-settings/BillingSection.svelte
   - apps/web/src/routes/pricing/**
 ---
 

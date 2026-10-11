@@ -25,6 +25,7 @@ export const toUser = (row: UserRow, factors: { passkeys: number; recoveryCodesL
 		emailVerified: !!row.emailVerifiedAt,
 		isAdmin: row.isAdmin,
 		pendingApproval: isPendingApproval(row),
+		onboarded: !!row.onboardedAt,
 		twoFactor: { totp: row.totpEnabled, email, ...factors, preferred: preferredFactor(available, row.twoFactorPreferred) },
 		createdAt: row.createdAt.toISOString(),
 	};

@@ -346,7 +346,16 @@ describe("the workspace chat", () => {
 			await slow().locator("[data-subagent-stop]").waitFor(T);
 			expect(await list.locator("h3").textContent()).toBe("Running agents (1)");
 			expect(await slow().innerText()).toContain("general-purpose");
-			expect(await list.locator("[data-subagent]:has-text('Count files')").getAttribute("data-subagent-status")).toBe("completed");
+			// The one that has ended is not among them: it is behind the row under the list, which lists the ended ones over the chat.
+			expect(await list.locator("[data-subagent]:has-text('Count files')").count()).toBe(0);
+			const ended = list.locator("[data-subagents-completed]");
+			expect(await ended.innerText()).toContain("View 1 completed agent");
+			await ended.click();
+			const completedView = alex.locator("[data-completed-view]");
+			expect(await completedView.locator("[data-subagent]:has-text('Count files')").getAttribute("data-subagent-status")).toBe("completed");
+			expect(await completedView.locator("[data-subagent]:has-text('Slow count')").count()).toBe(0);
+			await completedView.locator("[data-completed-back]").click();
+			await completedView.waitFor({ state: "detached", ...T });
 			// Its time counts up while it runs.
 			const first = await slow().locator("[data-subagent-duration]").innerText();
 			await until("the duration ticks", () => slow().locator("[data-subagent-duration]").innerText(), (now) => now !== first, 5000);
@@ -367,7 +376,8 @@ describe("the workspace chat", () => {
 			await thread.waitFor(T);
 			await thread.locator("[data-subagent-prompt] summary").click();
 			expect(await thread.locator("[data-subagent-prompt]").innerText()).toContain("@@sleep 40000");
-			expect(await thread.locator("[data-subagent-steps]").innerText()).toContain("Ran sleep 40");
+			// A command that has not ended yet is named as running.
+			expect(await thread.locator("[data-subagent-steps]").innerText()).toContain("Running sleep 40");
 			expect(await thread.innerText()).toContain("Working on: Slow count.");
 			await thread.locator("[data-subagent-stop]").click();
 			await until("only the subagent stops", () => thread.locator("[data-subagent-state]").innerText(), (text) => text === "Stopped", 10_000);
@@ -401,7 +411,11 @@ describe("the workspace chat", () => {
 				await chatWindow.waitFor(T);
 				if ((await chatWindow.getAttribute("data-chat-window")) === "minimised") await chatWindow.getByRole("button", { name: "Open chat" }).click();
 				await phone.locator(`[data-chat-window='open'] ${SIDEBAR}`).waitFor(T);
-				await phone.locator(`${SIDEBAR} [data-subagent]:has-text('Slow count')`).last().locator("button[title^='Open']").click();
+				// Both have ended: the message has one row for them, which lists them over the chat.
+				const endedRow = phone.locator(`${SIDEBAR} [data-subagents-completed]`).last();
+				expect(await endedRow.innerText()).toContain("View 2 completed agents");
+				await endedRow.click();
+				await phone.locator("[data-completed-view] [data-subagent]:has-text('Slow count')").locator("button[title^='Open']").click();
 				const small = phone.locator("[data-subagent-view] [data-subagent-thread]");
 				await small.waitFor(T);
 				const box = (await small.boundingBox())!;
@@ -410,6 +424,9 @@ describe("the workspace chat", () => {
 				expect(await small.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 				await small.locator("[data-subagent-back]").click();
 				await small.waitFor({ state: "detached", ...T });
+				// Back from the thread is the list it was opened from; Chat leaves that.
+				await phone.locator("[data-completed-view] [data-completed-back]").click();
+				await phone.locator("[data-completed-view]").waitFor({ state: "detached", ...T });
 			} finally {
 				await phone.context().close();
 			}
@@ -674,7 +691,9 @@ describe("the workspace chat", () => {
 
 			if (!usable) {
 				await storage.getByRole("button", { name: "Set up storage" }).click();
-				await alex.waitForURL(new RegExp(`/${e2e.seeded.org.slug}/settings/storage$`), T);
+				// Storage is a section of the organization settings dialog, opened over the workspace.
+				await alex.waitForURL((url) => url.pathname.startsWith(`/${e2e.seeded.org.slug}/w/`) && url.searchParams.get("org-settings") === "storage", T);
+				await alex.locator("[data-dialog='org-settings'][data-org-settings-section='storage'] [data-page='settings-storage']").waitFor(T);
 				await alex.goBack({ waitUntil: "domcontentloaded" });
 				await alex.waitForSelector(`${SIDEBAR} textarea`, T);
 			}

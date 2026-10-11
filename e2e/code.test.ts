@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { CANVAS_READY, journey, openCanvas, TOP } from "./helpers.ts";
+import { CANVAS_READY, journey, openCanvas, toast, TOP } from "./helpers.ts";
 
 /**
  * The code views: the repository explorer on the board, the file workbench
@@ -220,12 +220,49 @@ describe("the file workbench", () => {
 	);
 
 	test(
-		"the workspace's Files page shows only the workspace folder and says where repository files are; the repository's clone refuses writes",
-		journey("code-files-workspace-only", pages, async () => {
+		"the workspace's Files page lists the repositories of its boards under its own files: one unfolds to its files, a file is read in place of the editor with its branch, and is added to the canvas as a read-only block; the repository's clone refuses writes",
+		journey("code-files-repositories", pages, async () => {
 			await editorReady("workspace");
-			expect(await page.locator("[data-view='files'] [role='combobox']").count()).toBe(0);
-			await page.getByText("Repository files are in each project's Files tab, on its branch.").waitFor(T);
-			expect(await page.locator("[role=treeitem]:text-is('apps')").count()).toBe(0);
+			const repos = page.locator("[data-repo-files]");
+			const repoRow = (key: string) => repos.locator(`[data-file-row="${key}"] [role='treeitem']`);
+			// The repository is one row, with the branch the workspace reads it at; its files are listed once it is unfolded.
+			await repoRow("atlas").waitFor(T);
+			expect(await repoRow("atlas").innerText()).toContain("main");
+			expect(await repos.locator("[data-file-row^='atlas/']").count()).toBe(0);
+			await repoRow("atlas").click();
+			await repoRow("atlas/README.md").click();
+
+			// The file is read where the editor was: which repository and branch, and that it is only read here.
+			const file = page.locator("[data-repo-file='atlas/README.md']");
+			await until("the file's text", () => file.innerText().catch(() => ""), (t) => t.includes("The Northport web app"));
+			const head = await file.locator("[data-repo-file-head]").innerText();
+			expect(head).toContain("atlas / README.md");
+			expect(head).toContain("main");
+			expect(head).toContain("Read-only");
+			expect(await file.getByRole("link", { name: "Open on GitHub" }).getAttribute("href")).toBe("https://github.com/northport/atlas/blob/main/README.md");
+			// Nothing of a repository is edited, renamed or deleted here: no editor, no Save, no menu on its rows.
+			expect(await page.locator("[data-file-workbench] [data-code-editor]").count()).toBe(0);
+			expect(await page.locator("[data-file-workbench] button:text-is('Save')").count()).toBe(0);
+			expect(await repos.locator("button[aria-label^='More for']").count()).toBe(0);
+			expect(await repoRow("atlas/README.md").getAttribute("aria-selected")).toBe("true");
+
+			// "Add to canvas" makes a read-only block of the file, linked to the repository; asking again adds no second one.
+			// (A file no journey above has put on the canvas: README.md is there since the explorer's "Extract this file".)
+			await repoRow("atlas/apps/web/src").click();
+			await repoRow("atlas/apps/web/src/assets").click();
+			await repoRow("atlas/apps/web/src/assets/useAssets.ts").click();
+			const source = page.locator("[data-repo-file='atlas/apps/web/src/assets/useAssets.ts']");
+			await source.locator("[data-repo-file-head]").waitFor(T);
+			await source.getByRole("button", { name: "Add to canvas" }).click();
+			await toast(page, /Added useAssets\.ts to .+, read-only/).waitFor(T);
+			await source.getByRole("button", { name: "Add to canvas" }).click();
+			await toast(page, /useAssets\.ts is already on /).waitFor(T);
+
+			// A file of the workspace takes the editor back.
+			await page.locator("[data-workbench-sections] [data-file-section]").first().locator("[role='treeitem']:not([aria-expanded])").first().click();
+			await editorReady("workspace");
+			expect(await page.locator("[data-repo-file]").count()).toBe(0);
+
 			const res = await fetch(`${e2e.apiUrl}/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?scope=repo&repo=atlas&path=README.md`, {
 				method: "PUT",
 				headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, "content-type": "application/json" },

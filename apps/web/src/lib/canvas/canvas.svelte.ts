@@ -35,7 +35,9 @@ import {
 	ORGANIZE_DISTANCE,
 	readBlocks,
 	updateBlock,
+	AUTO_HEIGHT_CAPPED,
 	DEFAULT_HEIGHT,
+	MAX_AUTO_HEIGHT,
 	DEFAULT_WIDTH,
 	NEW_HEIGHT,
 	isWebView,
@@ -1194,6 +1196,22 @@ export class CanvasState {
 		if (resizing?.id === block.id) return resizing.auto ? undefined : resizing.h;
 		// A frame always has a height: it has no content to take one from. Nor has a page shown in a link block.
 		return block.h ?? (isWebView(block) ? WEB_VIEW_SIZE.h : DEFAULT_HEIGHT[block.type]);
+	}
+
+	/** Blocks this person asked to see whole while they may not change the board (nothing is stored for them). */
+	readonly shownWhole = new SvelteSet<string>();
+
+	/** The most a block that sizes to its content is drawn at; undefined when nothing holds it (its kind, a set height, shown whole). */
+	autoCap(block: Block): number | undefined {
+		return AUTO_HEIGHT_CAPPED.has(block.type) && block.h === undefined && !this.shownWhole.has(block.id) ? MAX_AUTO_HEIGHT : undefined;
+	}
+
+	/** "Show all" on a block cut at the cap: it takes the height its content asks for, as if resized to it. */
+	showWhole(blockId: string, full: number): void {
+		const block = this.byId.get(blockId);
+		if (!block) return;
+		if (!this.canResize(block)) return void this.shownWhole.add(blockId);
+		this.#edit((doc) => void updateBlock(doc, blockId, { h: Math.ceil(full) } as Partial<Block>, this.#origin), "resize");
 	}
 
 	/** The part of the canvas that is on screen, in canvas coordinates. */

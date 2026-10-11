@@ -5,18 +5,18 @@ import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWin
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
-import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, chat, chatMessage, type ChatMessageMeta, chatQueue, type DraftMonitorsChoice, container, containerRepo, org, repo, runner, type StoredBackground, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, chat, chatMessage, type ChatMessageMeta, chatQueue, type DraftMonitorsChoice, container, containerRepo, org, repo, runner, type StoredBackground, type TurnMode, user, userPreference, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
 import type { RunnerStreamHandle } from "../link-registry.ts";
 import { redact } from "../redact.ts";
-import { pinnedElsewhere, sheetPlace, resolveMirrors } from "../sheets.ts";
+import { otherTabs, pinnedElsewhere, sheetPlace, resolveMirrors } from "../sheets.ts";
 import { runnerKind, visibleSheets, workspaceAccess } from "../workspace-scope.ts";
 import { containerLimitsOf, limitsOf } from "../workspaces.ts";
 import { describeMonitors, describeStats, existingMonitorLines, monitorLine, monitorRefs, type StatsRead, statsReadLine } from "../monitors/context.ts";
 import { BlockChats } from "./block-chats.ts";
-import { addContext, buildContext, byTab, type TabBlock, wantedMirrors } from "./context.ts";
+import { addContext, buildContext, byTab, defaultContext, type TabBlock, wantedMirrors } from "./context.ts";
 import { Investigations } from "./investigations.ts";
 import { attachmentPaths } from "../container-attachments.ts";
 import { readQuickStart } from "../quick-start.ts";
@@ -1224,12 +1224,20 @@ export class ChatEngine {
 			// Context blocks named with their tab: those of this tab are picked like the others, the rest are read from their own tabs.
 			const picked = ctr ? { own: item.contextBlockIds, others: [] } : byTab(place?.sheetId ?? null, item.contextBlockIds, item.contextBlocks);
 			const repoPath = (slug: string) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`);
+			// Nothing picked for a message a person wrote in a workspace or project chat: the context is what their account says it
+			// is then (`Preferences.context`). A selection wins over it; a block's own chat, an investigation, a turn that
+			// writes or carries out a spec, one Yard starts itself and a message from another project's agent read what they always did.
+			const unpicked = picked.own.length === 0 && picked.others.length === 0 && item.monitorIds.length === 0 && item.statIds.length === 0 && !item.allStats;
+			const chosen = unpicked && item.mode === "chat" && !row.blockId && !investigates && !item.fromContainerId && !item.resumesTurnId && !item.draftMonitors;
+			const [stored] = chosen ? await db.select({ prefs: userPreference.prefs }).from(userPreference).where(eq(userPreference.userId, sender.id)) : [];
+			const unselected = defaultContext(stored?.prefs.context, !!ctr);
+			const all = unselected === "all";
 			// Mirrors stand for blocks of other sheets: those are read from their own sheets, if this person may open them.
-			const mirrors = ctr ? new Map() : await resolveMirrors(db, rooms, runnerId, sender.id, ws.id, await rooms.read(docId, runnerId, (doc) => wantedMirrors(doc, picked.own)));
+			const mirrors = ctr ? new Map() : await resolveMirrors(db, rooms, runnerId, sender.id, ws.id, await rooms.read(docId, runnerId, (doc) => wantedMirrors(doc, picked.own, false, all)));
 			// Pins are workspace-wide: what is pinned on the other tabs this person may open is context too, whatever board is open.
 			const elsewhere = ctr ? [] : await pinnedElsewhere(db, rooms, runnerId, sender.id, ws.id, docId);
 			const { context, spec, ownBlock } = await rooms.read(docId, runnerId, (doc) => ({
-				context: buildContext(doc, picked.own, repoPath, !!ctr, { prefix: place?.prefix ?? "", mirrors, elsewhere, excludedPins: item.excludedPins }),
+				context: buildContext(doc, picked.own, repoPath, !!ctr, { prefix: place?.prefix ?? "", mirrors, elsewhere, excludedPins: item.excludedPins, all }),
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
 				ownBlock: row.blockId ? getBlock(doc, row.blockId) : null,
 			}));
@@ -1239,6 +1247,13 @@ export class ChatEngine {
 				if (!other) continue;
 				const more = await rooms.read(other.docId, runnerId, (doc) => buildContext(doc, tab.blockIds, repoPath, false, { prefix: other.prefix, otherTab: other.name })).catch(() => null);
 				if (more) addContext(context, more, other.sheetId);
+			}
+			// The whole workspace: the blocks of the other tabs the sender may open are listed too, each from its own document.
+			if (!ctr && chosen && all) {
+				for (const other of await otherTabs(db, sender.id, ws.id, docId)) {
+					const more = await rooms.read(other.docId, runnerId, (doc) => buildContext(doc, [], repoPath, false, { prefix: other.prefix, otherTab: other.name, excludedPins: item.excludedPins, all: true })).catch(() => null);
+					if (more) addContext(context, more, other.sheetId);
+				}
 			}
 			const investigation: PromptInvestigation | undefined = investigates && place?.sheetId ? await this.investigations.promptFor(row, place, docId, runnerId) : undefined;
 			// A block's own chat: the agent is told which block and tab it works for, and what that kind of block asks of it.
@@ -1306,6 +1321,7 @@ export class ChatEngine {
 				quickStart,
 				...(item.draftMonitors && !ctr && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: place?.sheetId ?? null, existing: await existingMonitorLines(this.deps, ws.id) } } : {}),
 				context,
+				...(chosen ? { unselected } : {}),
 				// A project's attached files are told with every turn, like its linked blocks: one attached while the agent worked reaches it at its next step.
 				attachments: ctr ? [...new Set([...(await attachmentPaths(db, ctr.id)), ...item.attachments])] : item.attachments,
 				history,

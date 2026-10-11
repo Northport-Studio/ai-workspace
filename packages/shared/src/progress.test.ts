@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { PROGRESS_MAX_STEPS, PROGRESS_MAX_TEXT, parseProgressFile, summarizeProgress } from "./progress.ts";
+import { PROGRESS_MAX_STEPS, PROGRESS_MAX_TEXT, parseProgressFile, summarizeProgress, tallySteps } from "./progress.ts";
 
 const PHASED = `---
 state: working            # planning | working | blocked | done
@@ -37,7 +37,7 @@ describe("parseProgressFile", () => {
 				},
 			],
 		});
-		expect(summarizeProgress(progress!)).toMatchObject({ done: 1, total: 2, phase: null, blocked: false, current: { n: 2 } });
+		expect(summarizeProgress(progress!)).toMatchObject({ done: 1, active: 0, blocked: 0, total: 2, stuck: false, working: [], current: { n: 2 } });
 	});
 
 	test("a phased list keeps its phases, frontmatter, notes and commits", () => {
@@ -49,7 +49,7 @@ describe("parseProgressFile", () => {
 		expect(progress.phases.map((phase) => phase.title)).toEqual(["The progress file and its parser", "Runner and API"]);
 		expect(progress.phases[0]!.steps[0]).toEqual({ n: 1, text: "Parser in packages/shared — commit 3f2a1c9", status: "done", note: null, commit: "3f2a1c9" });
 		expect(progress.phases[1]!.steps[0]!.note).toBe("event emitted; still missing on runner reconnect.");
-		expect(summarizeProgress(progress)).toMatchObject({ done: 2, total: 5, blocked: true, phase: { current: 2, total: 2, title: "Runner and API" }, current: { n: 3 } });
+		expect(summarizeProgress(progress)).toMatchObject({ done: 2, active: 1, blocked: 1, total: 5, stuck: true, working: [{ n: 3 }], current: { n: 3 } });
 	});
 
 	test("all four step markers, and unknown ones as pending", () => {
@@ -71,8 +71,19 @@ describe("parseProgressFile", () => {
 		expect(bad).toMatchObject({ state: null, currentPhase: null, updated: null });
 		// An unclosed fence is not frontmatter; its lines are ignored and the steps still read.
 		expect(parseProgressFile("---\nstate: working\n- [ ] One\n")!.phases[0]!.steps).toHaveLength(1);
-		// A current phase past the last one falls back to where the steps are.
-		expect(summarizeProgress(parseProgressFile("---\ncurrent_phase: 9\n---\n## Phase 1: A\n- [x] 1. a\n## Phase 2: B\n- [ ] 2. b\n")!).phase).toEqual({ current: 2, total: 2, title: "B" });
+	});
+
+	test("steps in several phases can be in progress at once: one count for the whole file and for each phase", () => {
+		// The frontmatter still says phase 1; the marks say where the work is.
+		const progress = parseProgressFile("---\nstate: working\ncurrent_phase: 1\n---\n## Phase 1: A\n- [x] 1. a\n- [~] 2. b\n## Phase 2: B\n- [~] 3. c\n- [!] 4. d\n- [ ] 5. e\n## Phase 3: C\n- [~] 6. f\n")!;
+		expect(summarizeProgress(progress)).toMatchObject({ done: 1, active: 3, blocked: 1, total: 6, stuck: true, current: { n: 2 } });
+		expect(summarizeProgress(progress).working.map((step) => step.n)).toEqual([2, 3, 6]);
+		expect(progress.phases.map((phase) => tallySteps(phase.steps))).toEqual([
+			{ done: 1, active: 1, blocked: 0, total: 2 },
+			{ done: 0, active: 1, blocked: 1, total: 3 },
+			{ done: 0, active: 1, blocked: 0, total: 1 },
+		]);
+		expect(tallySteps([])).toEqual({ done: 0, active: 0, blocked: 0, total: 0 });
 	});
 
 	test("an empty or unreadable file is null", () => {

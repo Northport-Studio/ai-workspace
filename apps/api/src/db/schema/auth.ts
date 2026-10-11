@@ -38,6 +38,12 @@ export const user = pgTable("user", {
 	 * was off. Until then the account reaches only itself: every other route answers `pending_approval`.
 	 */
 	approvedAt: ts("approved_at"),
+	/**
+	 * When the person finished or skipped the two steps a new account is shown once (`/onboarding`). Null: still to be
+	 * shown. Only signing up writes null; a row made any other way, and every account from before the steps existed,
+	 * gets the default and is never sent through them.
+	 */
+	onboardedAt: ts("onboarded_at").defaultNow(),
 	createdAt: createdAt(),
 });
 

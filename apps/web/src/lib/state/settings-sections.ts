@@ -23,6 +23,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 export const ACCOUNT_SECTIONS = [
 	{ id: "profile", label: "Profile", path: "/account" },
 	{ id: "appearance", label: "Appearance", path: "/account/appearance" },
+	{ id: "context", label: "Agent context", path: "/account/context" },
 	{ id: "security", label: "Security", path: "/account/security" },
 	{ id: "email", label: "Email", path: "/account/email" },
 	{ id: "agents", label: "Agents", path: "/account/agents" },

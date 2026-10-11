@@ -13,7 +13,7 @@ covers:
   - apps/web/src/lib/workspace/ShareDialog.svelte
   - apps/web/src/lib/state/share.svelte.ts
   - apps/web/src/lib/settings/AccessTab.svelte
-  - apps/web/src/routes/(app)/*/settings/members/**
+  - apps/web/src/lib/org-settings/MembersSection.svelte
   - apps/web/src/routes/(auth)/invite/**
   - apps/api/src/v1/invites.ts
   - apps/api/src/v1/orgs.ts

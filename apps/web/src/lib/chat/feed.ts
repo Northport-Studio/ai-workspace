@@ -61,15 +61,109 @@ export function gitTone(kind: ChatGitEvent["kind"]): ChatLogTone {
 	return "muted";
 }
 
-/** "Running agents (2)" while any runs, else "Agents (3)". */
+/** "Running agents (2)": the heading over the agents of a turn that still run. */
 export function subagentsTitle(subagents: { status: string }[]): string {
-	const running = subagents.filter((s) => s.status === "running").length;
-	return running ? `Running agents (${running})` : `Agents (${subagents.length})`;
+	return `Running agents (${subagents.filter((s) => s.status === "running").length})`;
 }
 
-/** Steps that read or changed a file carry its path: those open the file, and a picture that was read is shown. */
-export function linkSteps<T extends { kind: string; detail?: string }>(steps: T[], fileHref?: (text: string) => string | null, fileSrc?: (path: string) => string | null): (T & { href?: string; image?: string })[] {
-	return steps.map((step) => {
+/** `View 6 completed agents`, and `5 done, 1 failed` beside it. */
+export function completedAgents(subagents: { status: string }[]): { count: number; label: string; tally: string } | null {
+	const ended = subagents.filter((s) => s.status !== "running");
+	if (ended.length === 0) return null;
+	const count = (status: string) => ended.filter((s) => s.status === status).length;
+	const [done, failed, stopped] = [count("completed"), count("failed"), count("stopped")];
+	const tally = [done ? `${done} done` : "", failed ? `${failed} failed` : "", stopped ? `${stopped} stopped` : ""].filter(Boolean).join(", ");
+	return { count: ended.length, label: `View ${plural(ended.length, "completed agent", "completed agents")}`, tally };
+}
+
+/** A command line cut at its top-level `&&`: quotes, `$(…)` and backticks keep theirs. */
+function andParts(command: string): string[] {
+	const parts: string[] = [];
+	let quote = "";
+	let depth = 0;
+	let from = 0;
+	for (let i = 0; i < command.length; i++) {
+		const ch = command[i]!;
+		if (ch === "\\") i++;
+		else if (quote) quote = ch === quote ? "" : quote;
+		else if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+		else if (ch === "(") depth++;
+		else if (ch === ")") depth = Math.max(0, depth - 1);
+		else if (ch === "&" && command[i + 1] === "&" && depth === 0) {
+			parts.push(command.slice(from, i).trim());
+			from = i + 2;
+			i++;
+		}
+	}
+	parts.push(command.slice(from).trim());
+	return parts.filter(Boolean);
+}
+
+/**
+ * What a shell call did, apart from where: a leading `cd <folder> &&` is the folder it ran in, and what follows are
+ * its commands, one per `&&`. A lone `cd` stays a command.
+ */
+export function splitCommand(command: string): { folder?: { name: string; path: string }; commands: string[] } {
+	const parts = andParts(command);
+	const cd = parts.length > 1 ? /^cd\s+(?:"([^"]+)"|'([^']+)'|(\S+))$/.exec(parts[0]!) : null;
+	if (!cd) return { commands: parts };
+	const path = cd[1] ?? cd[2] ?? cd[3]!;
+	const name = path.replace(/\/+$/, "").split("/").pop() || path;
+	return { folder: { name, path }, commands: parts.slice(1) };
+}
+
+const field = (input: Record<string, unknown>, names: string[]): string | undefined => {
+	for (const name of names) if (typeof input[name] === "string" && input[name]) return input[name] as string;
+	return undefined;
+};
+
+/** A step as the feed draws it: a command apart from its folder, a sent message as what it says and to whom. */
+export interface ShapedStep {
+	label: string;
+	detail?: string;
+	folder?: { name: string; path: string };
+	commands?: string[];
+	command?: string;
+	message?: string;
+	thread?: string;
+}
+
+/**
+ * Shell calls say what ran, with the folder as a tag (`Ran 2 commands [ai-workspace]`); a call that sends a message
+ * (`SendMessage`) says who it went to and shows the message. `agents` are the turn's subagents: a message to one of
+ * them names it and can open its thread.
+ */
+export function shapeStep<T extends { kind: string; label: string; detail?: string; input?: string; done?: boolean }>(step: T, agents: { id: string; description: string; agentType?: string }[] = []): T & Partial<ShapedStep> {
+	if (step.kind === "run" && step.detail) {
+		const { folder, commands } = splitCommand(step.detail);
+		if (commands.length === 0) return step;
+		const verb = step.done === false ? "Running" : "Ran";
+		return commands.length === 1 ? { ...step, label: verb, detail: commands[0], folder, commands, command: step.detail } : { ...step, label: `${verb} ${commands.length} commands`, detail: undefined, folder, commands, command: step.detail };
+	}
+	if (step.kind !== "other" || !step.input) return step;
+	let input: unknown;
+	try {
+		input = JSON.parse(step.input);
+	} catch {
+		return step;
+	}
+	if (!input || typeof input !== "object" || Array.isArray(input)) return step;
+	const message = field(input as Record<string, unknown>, ["message", "content", "text"]);
+	if (!message) return step;
+	const to = field(input as Record<string, unknown>, ["to", "recipient", "agent", "agent_id", "name", "project"]);
+	const agent = to ? agents.find((a) => a.id === to || a.description === to || a.agentType === to) : undefined;
+	return /^send_?message$/i.test(step.label) || to ? { ...step, label: to ? "Sent a message to" : "Sent a message", detail: agent?.description ?? to, message, thread: agent?.id } : { ...step, message };
+}
+
+/** Steps that read or changed a file carry its path: those open the file, and a picture that was read is shown. Every step is shaped (`shapeStep`). */
+export function linkSteps<T extends { kind: string; label: string; detail?: string; input?: string; done?: boolean }>(
+	steps: T[],
+	fileHref?: (text: string) => string | null,
+	fileSrc?: (path: string) => string | null,
+	agents: { id: string; description: string; agentType?: string }[] = [],
+): (T & Partial<ShapedStep> & { href?: string; image?: string })[] {
+	return steps.map((raw) => {
+		const step = shapeStep(raw, agents);
 		if ((step.kind !== "read" && step.kind !== "edit") || !step.detail) return step;
 		const href = fileHref?.(step.detail) ?? undefined;
 		const image = step.kind === "read" && previewKind(step.detail) === "image" ? (fileSrc?.(step.detail) ?? undefined) : undefined;

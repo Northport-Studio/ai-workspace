@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* Organization settings, Models: the default model, and the agents each person signs in to. */
 	import { Banner, Button, CardRow, Select, SettingRow, SettingsHeading, Skeleton, Status, Tag } from "@yard/shared/ui";
 	import { effortOptions, modelOptions, modelValue, pickModel, type AgentDefaults } from "#lib/state/agent-defaults.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -27,8 +28,6 @@
 
 	const LOGIN_HINT = { code: "Sign in by pasting a code", device: "Sign in with a device code" };
 </script>
-
-<svelte:head><title>Models · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#if org}
 	<div class="flex w-full max-w-[640px] flex-col gap-3" data-page="settings-models">

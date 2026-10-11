@@ -45,6 +45,8 @@ export async function seed(apiUrl: string, origin: string): Promise<Seeded> {
 		const { messages } = (await (await call(apiUrl, origin, `/v1/test/outbox?to=${encodeURIComponent(email)}`)).json()) as { messages: { text: string }[] };
 		const code = messages.at(-1)?.text.match(/\b(\d{6})\b/)?.[1];
 		await call(apiUrl, origin, "/v1/auth/verify", { json: { code }, cookie });
+		// The seeded people have been here for a while: the first steps of a new account are behind them.
+		await call(apiUrl, origin, "/v1/auth/me/onboarding", { method: "POST", cookie });
 		return cookie;
 	};
 
