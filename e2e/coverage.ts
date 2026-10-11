@@ -33,7 +33,7 @@ const WORKSPACE = ["mobile", "canvas", "canvas-tools", "chat", "chat-people", "c
 /** Everything that draws or edits blocks on a canvas. */
 const CANVAS = ["mobile", "canvas", "canvas-view", "canvas-tools", "canvas-connectors", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview", "spec-blocks"] as const;
 /** A project (a "container" in code) and its page. */
-const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria"] as const;
+const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
 /** The agent answering, in a chat or a project. */
 const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "background"] as const;
 
@@ -368,14 +368,55 @@ export const RULES: readonly Rule[] = [
 		run: ["spec-blocks", "canvas-tools", "spec-flow", "redesign-criteria"],
 	},
 	{
+		why: "Home, the request field (on Home and on a board), the context picker and the getting-started guide",
+		paths: [
+			"apps/web/src/routes/(app)/*/w/*/home/**",
+			"apps/web/src/routes/(app)/*/w/*/start/**",
+			"apps/web/src/lib/workspace/{RequestFieldHost.svelte,request.svelte.ts,ContextPickerDialog.svelte,context-picker.svelte.ts,home.svelte.ts}",
+			"apps/web/src/lib/workspace/{GettingStarted.svelte,getting-started.ts}",
+			"packages/shared/ui/app/{RequestField,GettingStartedGuide,QuickStartRow,WorkRow}.svelte",
+			"apps/api/src/lib/quick-start.ts",
+		],
+		run: ["home", "investigations", "stats", "canvas-tools", "prototypes", "keyboard", "mobile", "workspace", "redesign-criteria"],
+	},
+	{
+		why: "investigations: the question, its tab and its own chat, the bar over the tab, going on from one, and a failing check's Investigate",
+		paths: [
+			"apps/api/src/v1/investigations.ts",
+			"apps/api/src/lib/chat/investigations.ts",
+			"apps/web/src/lib/workspace/{investigation.svelte.ts,investigations.ts}",
+			"packages/shared/ui/app/InvestigationBar.svelte",
+		],
+		run: ["investigations", "home", "monitors"],
+	},
+	{
+		why: "Insights: the page of stats with its chat, field access (a stat's own and the tables'), the sources, and what a turn is given of the stats",
+		paths: [
+			"apps/web/src/routes/(app)/*/w/*/insights/**",
+			"apps/web/src/lib/insights/**",
+			"apps/web/src/lib/settings/FieldAccessTab.svelte",
+			"apps/web/src/lib/monitors/DatabasesSection.svelte",
+			"packages/shared/ui/monitors/{InsightCard,ColumnAccessList,StatMenu}.svelte",
+			"apps/api/src/v1/insights.ts",
+			"apps/api/src/lib/monitors/{insights,context}.ts",
+		],
+		run: ["insights", "stats", "monitors", "redesign-criteria"],
+	},
+	{
 		why: "stats on boards (the block, the form, its log in the chat panel) and Quick start",
 		paths: [
 			"packages/shared/ui/canvas/{StatBlock,StatForm}.svelte",
 			"packages/shared/ui/app/QuickStartRow.svelte",
+			"packages/shared/ui/app/GettingStartedGuide.svelte",
+			"apps/web/src/lib/workspace/{GettingStarted.svelte,getting-started.ts}",
 			"apps/web/src/lib/canvas/{stat-blocks.svelte.ts,block-chats.svelte.ts,StatDialogs.svelte}",
 			"apps/web/src/lib/canvas/blocks/Stat.svelte",
 			"apps/web/src/routes/(app)/*/w/*/start/**",
 			"apps/web/src/routes/(app)/*/w/*/monitors/insights/**",
+			"apps/web/src/routes/(app)/*/w/*/insights/**",
+			"apps/web/src/lib/insights/**",
+			"apps/web/src/lib/settings/FieldAccessTab.svelte",
+			"packages/shared/ui/monitors/{InsightCard,ColumnAccessList,StatMenu}.svelte",
 			"apps/api/src/lib/quick-start.ts",
 			"apps/api/src/lib/chat/block-chats.ts",
 			"apps/api/src/v1/insights.ts",
@@ -395,6 +436,15 @@ export const RULES: readonly Rule[] = [
 		run: ["prototypes", "redesign-criteria"],
 	},
 	{ why: "the list view of a tab and the Pinned page", paths: ["packages/shared/ui/canvas/{BoardList,ListRow,ListSection,BoardViewSwitch}.svelte", "packages/shared/src/canvas/board-outline.ts", "apps/web/src/lib/canvas/{list-rows.ts,board-view.svelte.ts}", "apps/web/src/lib/state/pinned-index.svelte.ts", "apps/web/src/routes/(app)/*/w/*/pinned/**"], run: ["sheets", "mobile", "canvas-tools", "frame", "redesign-criteria"] },
+	{
+		why: "the spec page and the project page with their chat column, the Projects page, and files attached to a project",
+		paths: [
+			"apps/web/src/lib/workspace/{PageWithChat.svelte,chat-pin.ts,ProjectsList.svelte}",
+			"apps/web/src/routes/(app)/*/w/*/projects/**",
+			"apps/api/src/lib/container-attachments.ts",
+		],
+		run: ["project-page", "spec-flow", "merge-queue", "investigations"],
+	},
 	{
 		why: "projects",
 		paths: [

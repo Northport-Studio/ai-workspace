@@ -130,33 +130,85 @@ export async function setRole(e2e: E2E, who: Who, role: "viewer" | "editor"): Pr
 }
 
 /**
- * "New project" in the workspace's sidebar (its rail when it is collapsed): the dialog that asks what the project is
- * for, with what is selected on the board as its context. The board's own bar only has "Create spec" and "Start work".
+ * "New project" on the Projects page: it goes to Home, where the request field asks what the project is for. Work that
+ * starts from blocks on a board uses the board's own field (`boardRequest`), which has the selection as its context.
  */
 export async function newProject(page: Page): Promise<void> {
-	await page.locator("[aria-label='New project']:visible").first().click();
+	await showProjects(page);
+	await page.locator("[data-view='projects'] [data-new-project] button").click();
+	await page.locator("[data-view='home'] [data-request-field]").first().waitFor({ timeout: 20_000 });
 }
 
-/** A project's page (its sections: Spec, Worktrees, Context), from any of its views. The opened spec, if any, stays as it is. */
+/** The request field of the board: shown while blocks are selected (or after "R"). */
+export const boardRequest = (page: Page) => page.locator("[data-board-request] [data-request-field='bar']");
+
+/** An entry of the selection's "More" menu on a board: Pin, Frame, Show on sheet, Draft monitors. */
+export async function selectionAction(page: Page, action: "pin" | "frame" | "show-on-sheet" | "draft-monitors"): Promise<void> {
+	await page.locator("[data-selection-more]").first().click();
+	await page.locator(`[data-selection-action='${action}']`).click();
+}
+
+/**
+ * Asks for something from the board's request field with what is selected as its context: picks the kind, writes the
+ * request and submits. There is no dialog: work and spec go to the new project's page, a prototype is a block on the
+ * tab, an investigation a new tab.
+ */
+export async function requestFromBoard(page: Page, kind: "work" | "spec" | "prototype" | "investigate", text: string): Promise<void> {
+	const field = boardRequest(page);
+	await field.waitFor({ timeout: 15_000 });
+	await field.locator(`[data-request-kind='${kind}']`).click();
+	await field.locator("[data-request-text]").fill(text);
+	await field.locator("[data-request-submit] button").click();
+}
+
+/**
+ * A project's page, from any of its views (Files, Git, Apps): the spec page while the spec is written or reviewed
+ * (`[data-project-form='spec']`), the project page with its cards after that (`'project'`). An opened spec stays as it is.
+ */
 export async function projectPage(page: Page): Promise<void> {
+	// The page itself (also a finished project's, read-only), or a view with its way back to the page.
+	await page.locator("[data-view='container'] :is([data-project-page], [data-view-tab='page'])").first().waitFor({ timeout: 20_000 });
 	if (await page.locator("[data-view='container'] [data-view-tab='page']").count()) await page.locator("[data-view='container'] [data-view-tab='page']").click();
 	await page.locator("[data-view='container'] [data-project-page]").waitFor({ timeout: 15_000 });
 }
 
-/** The project's spec, opened from its page ("Open the spec"): the editor, beside the sections on a wide window and over them otherwise. */
+/** Which form the project's page has: `spec` (the spec is the page, with "Start work" at its foot) or `project` (the cards). */
+export const projectForm = async (page: Page) => (await page.locator("[data-view='container'][data-project-form]").getAttribute("data-project-form")) as "spec" | "project";
+
+/**
+ * The project's spec in its editor (`[data-spec-pane]`). On the spec page it is the page itself; on the project page
+ * it is opened from the Spec card ("Open the spec"), beside the cards on a wide page and over them otherwise.
+ */
 export async function openProjectSpec(page: Page): Promise<void> {
-	if (!(await page.locator("[data-spec-opened]").count())) {
-		await projectPage(page);
-		await page.locator("[data-project-section='spec'] [data-spec-open]").click();
+	await projectPage(page);
+	if ((await projectForm(page)) === "spec") {
+		await page.locator("[data-spec-page] [data-spec-pane]").waitFor({ timeout: 15_000 });
+		return;
 	}
+	// An address that asks for the spec (`?open=spec`) opens it by itself, a moment after the page is there.
+	const asked = /[?&]open=(spec|plan)/.test(page.url());
+	if (!asked && !(await page.locator("[data-spec-opened]").count())) await page.locator("[data-project-card='spec'] [data-spec-open]").click();
 	await page.locator("[data-spec-opened] [data-spec-pane]").waitFor({ timeout: 15_000 });
 }
 
-/** Puts the opened spec away, so the page's sections (and the Spec section's footer) are all there is. */
+/** Puts the opened spec away, so the project page's cards are all there is. Nothing to do on the spec page: there the spec is the page. */
 export async function closeProjectSpec(page: Page): Promise<void> {
 	if (!(await page.locator("[data-spec-opened]").count())) return;
 	await page.locator("[data-spec-opened] [data-spec-close]").click();
 	await page.locator("[data-spec-opened]").waitFor({ state: "detached", timeout: 15_000 });
+}
+
+/** A tab of the spec page's chat column: the chat, or "Context N" (the linked blocks and the repositories). */
+export async function specTab(page: Page, tab: "chat" | "context"): Promise<void> {
+	await page.locator(`[data-chat-pin-tabs] [data-chat-pin-tab='${tab}']`).click();
+	if (tab === "context") await page.locator("[data-chat-pin-context]").waitFor({ timeout: 15_000 });
+	else await page.locator("[data-chat-pin-context]").waitFor({ state: "detached", timeout: 15_000 });
+}
+
+/** Opens a project's page at its address (projects are not rows of the sidebar: they are listed on the Projects page). */
+export async function gotoProject(e2e: E2E, page: Page, slug: string, query = ""): Promise<void> {
+	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/c/${slug}${query}`, { waitUntil: "domcontentloaded" });
+	await projectPage(page);
 }
 
 /** Runs a test body and, when it throws, saves what each page looked like. */
@@ -171,24 +223,39 @@ export function journey(name: string, pages: () => (Page | undefined)[], run: ()
 	};
 }
 
-/** Back to the workspace's first board from anywhere in it: its row in the sidebar, then its first tab in the bottom bar. */
+/** The tabs of the open board: in the top row of the board, or on a phone the row above the tools. */
+export const SHEET_TABS = ":is([data-view-row], [data-board-tabs-row]) [data-sheet-tabs]";
+
+/** Back to the workspace's first board from anywhere in it: its row in the sidebar, then its first tab in the board's top row. */
 export async function toFirstBoard(page: Page): Promise<void> {
 	await showProjects(page, "boards");
-	await page.locator("[data-sidebar='left'] [data-nav-board] [data-sidebar-nav='board']").first().click();
-	await page.locator("[data-canvas-dock] [data-sheet-tab='first'] [role='tab']").click();
+	await page.locator("[data-sidebar='left'] [data-nav-board] [data-sidebar-nav='board'], [data-sidebar='left'] [data-sidebar-nav='board'][data-nav-board]").first().click();
+	await page.locator(`${SHEET_TABS} [data-sheet-tab='first'] [role='tab']`).first().click();
 	await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 15_000 });
 }
 
 /**
- * Opens the workspace's sidebar where it is a rail (a new browser starts with it collapsed). The choice is kept per
- * browser, so it stays open on later visits. A narrow window has it as a drawer from the top bar; a phone has its
- * Projects (or Boards) section as a list opened from the bottom bar.
+ * `"projects"` (the default): the Projects page (`<base>/projects`), where the open projects, the merge queue and the
+ * done ones are listed (rows `[data-container-row]`). It is a page of its own now, so this leaves the page it was called on.
+ * `"boards"`: the sidebar with its boards, opened where it is a rail (a new browser starts with it collapsed; the
+ * choice is kept per browser), the drawer from the top bar on a narrow window, the Boards list of a phone's bottom bar.
  */
 export async function showProjects(page: Page, section: "projects" | "boards" = "projects"): Promise<void> {
 	const width = page.viewportSize()?.width ?? 1440;
+	if (section === "projects") {
+		if (!(await page.locator("[data-view='projects']").count())) {
+			if (width < 640) await page.locator("[data-place-bar] [data-place='projects']").click();
+			else {
+				if (width < 900) await showProjects(page, "boards");
+				await page.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").first().click();
+			}
+		}
+		await page.locator("[data-view='projects'] [data-projects-list]").waitFor({ timeout: 20_000 });
+		return;
+	}
 	if (width < 640) {
-		if (!(await page.locator(`[data-place-list='${section}']`).count())) await page.locator(`[data-place-bar] [data-place='${section}']`).click();
-		await page.locator(`[data-place-list='${section}'] [data-projects-panel='drawer']`).waitFor({ timeout: 20_000 });
+		if (!(await page.locator("[data-place-list='boards']").count())) await page.locator("[data-place-bar] [data-place='boards']").click();
+		await page.locator("[data-place-list='boards'] [data-sidebar='left']").waitFor({ timeout: 20_000 });
 		return;
 	}
 	if (width < 900) {
@@ -200,6 +267,20 @@ export async function showProjects(page: Page, section: "projects" | "boards" = 
 	await panel.waitFor({ timeout: 20_000 });
 	if ((await panel.getAttribute("data-projects-panel")) === "rail") await panel.getByRole("button", { name: "Show the sidebar" }).click();
 	await page.locator("[data-projects-panel='open']").waitFor({ timeout: 20_000 });
+}
+
+/**
+ * A command of the palette (the top bar's search), by its title: "Go to Pinned", "Go to Files". The places that are
+ * not rows of the sidebar are reached this way, without leaving the app.
+ */
+export async function viaPalette(page: Page, command: string): Promise<void> {
+	const palette = page.getByRole("dialog", { name: "Command palette" });
+	if (!(await palette.count())) await page.locator("[data-top-search]:visible").first().click();
+	const search = palette.getByRole("combobox", { name: "Search commands" });
+	await search.waitFor({ timeout: 10_000 });
+	await search.fill(command);
+	await palette.locator("[role='option']", { hasText: command }).first().click();
+	await palette.waitFor({ state: "detached", timeout: 10_000 });
 }
 
 /**

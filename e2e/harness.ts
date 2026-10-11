@@ -53,6 +53,9 @@ export function smallDevShm(min = 512 * 1024 ** 2): boolean {
 	}
 }
 
+/** The next context is made as a new browser would be: the workspace opens on Home, then on the last place. */
+let keepPlaces = false;
+
 async function launchBrowser(apiUrl: string): Promise<Browser> {
 	const named = process.env.CHROMIUM_PATH || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined;
 	if (named && !existsSync(named)) throw new Error(`CHROMIUM_PATH is ${named}, and there is no such file. Unset it to use Playwright's Chromium.`);
@@ -65,7 +68,20 @@ async function launchBrowser(apiUrl: string): Promise<Browser> {
 		browser.newContext = async (options = {}) => {
 			const context = await newContext({ locale: "en-US", timezoneId: "UTC", ...options });
 			// The bare workspace address opens Home for a browser that has not been here; the journeys open it for the board.
-			await context.addInitScript(() => localStorage.setItem("yard:first-place", "board"));
+			// It also opens the place visited last (kept per browser): forgotten on every page load, so a journey that goes
+			// to the bare address gets the board wherever it was before. A journey about the first or the last place asks
+			// for a context without this (`e2e.context(who, viewport, { places: true })`).
+			const places = keepPlaces;
+			keepPlaces = false;
+			if (!places)
+				await context.addInitScript(() => {
+					try {
+						localStorage.setItem("yard:first-place", "board");
+						localStorage.removeItem("yard:last-place");
+					} catch {
+						// A document without storage (the blank page a tab starts on): nothing to set.
+					}
+				});
 			context.on("page", (page) => recordPage(page, apiUrl));
 			return context;
 		};
@@ -136,9 +152,10 @@ export interface E2E {
 	/** Console errors and uncaught exceptions seen on any page, most recent last. */
 	errors: string[];
 	/** A fresh browser context, signed in as a seeded person (or signed out). `touch`: a phone's (a touch screen, `isMobile`). */
-	context(who?: Who, viewport?: { width: number; height: number }, options?: { touch?: boolean }): Promise<BrowserContext>;
+	/** `places`: as a new browser, where the bare workspace address opens Home and later the place visited last (not the board). */
+	context(who?: Who, viewport?: { width: number; height: number }, options?: { touch?: boolean; places?: boolean }): Promise<BrowserContext>;
 	/** A page signed in as `who`, already at `path`. `:org`, `:workspace` and `:container` are filled from the seed. */
-	open(who: Who | null, path: string, viewport?: { width: number; height: number }, options?: { touch?: boolean }): Promise<Page>;
+	open(who: Who | null, path: string, viewport?: { width: number; height: number }, options?: { touch?: boolean; places?: boolean }): Promise<Page>;
 	/** Resolves `:org` etc. in a path. */
 	path(path: string): string;
 	/** Calls the API as a seeded person. */
@@ -194,6 +211,7 @@ async function boot(): Promise<E2E> {
 		errors,
 		path: fill,
 		async context(who, viewport = { width: 1440, height: 900 }, options = {}) {
+			keepPlaces = !!options.places;
 			const context = await browser.newContext({ viewport, deviceScaleFactor: 1, ...(options.touch ? { hasTouch: true, isMobile: true } : {}) });
 			if (who) {
 				const [name, value] = seeded.cookies[who].split("=");

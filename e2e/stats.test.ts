@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { join } from "node:path";
 import { blockAction, type E2E, startE2E, until } from "./harness.ts";
-import { barOf, byId, journey, openCanvas, selectionOf, TOP, WIDE } from "./helpers.ts";
+import { barOf, byId, journey, openCanvas, selectionOf, TOP, viewOf, WIDE } from "./helpers.ts";
 
 /**
- * Stats on boards, and Quick start.
+ * Stats on boards, and the getting-started guide.
  *
  * A stat: "Add", then "Stat" with a database and a question puts a block on the tab that shows Working (on the
  * canvas and in the list) until its agent has a query; the query does not run before "Approve and run"; the block
@@ -16,7 +16,8 @@ import { barOf, byId, journey, openCanvas, selectionOf, TOP, WIDE } from "./help
  * runs there): set `MONITORS_PG_URL` (`yard pg start` prints one). Without it the stat journeys are skipped, as the
  * query half of `apps/runner/src/insights-stack.test.ts` is; Quick start always runs.
  *
- * Quick start: five rows, done from what the workspace holds; "Hide this guide" and the workspace menu's way back.
+ * Getting started: the guide is Home while it is open: ten rows, done from what the workspace holds; "Hide the guide"
+ * and the workspace menu's way back. (`home.test.ts` has its groups, its primary row and what each row opens.)
  */
 const PG = process.env.MONITORS_PG_URL;
 const YARD = `bun ${join(import.meta.dir, "../docker/box/yard.ts")}`;
@@ -27,13 +28,20 @@ let ws = "";
 
 type Stat = { id: string; blockId: string | null; status: string; sql: string; proposal: { sql: string } | null; latest: { result: { rows: Record<string, unknown>[] } | null } | null };
 const stats = async () => (await e2e.api<{ stats: Stat[] }>("alex", `/v1/workspaces/${ws}/stats?sheet=first`)).stats;
-/** Nothing selected: the selection bar floats over the bottom of the board, where a block's own buttons may be. */
+/** Nothing selected: the request field floats over the bottom of the board, where a block's own buttons may be. */
 async function deselect(page: Page) {
 	await page.locator("[data-canvas]").first().focus();
 	await page.keyboard.press("Escape");
 	await until("nothing is selected", () => selectionOf(page), (ids) => ids.length === 0);
 	// A stat with a query to approve is taller than when it was placed: the whole board in view, so its buttons are too.
 	await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+	// The stat is the lowest block: a press on one of its buttons selects it, and the request field that then comes up
+	// over the bottom of the board must not come up under the pointer. The board is moved up so the block is clear of it.
+	const area = await page.locator("[data-canvas-area]").boundingBox();
+	const before = await viewOf(page);
+	await page.mouse.move(area!.x + 24, area!.y + 24);
+	await page.mouse.wheel(0, 320);
+	await until("the board moved up", () => viewOf(page), (view) => view.y < before.y - 200, 5000);
 }
 const statBlock = (page: Page) => page.locator(`${TOP}:has([data-stat-block])`);
 /** A question, and what the scripted agent does with it: wait, then hand in a query with `yard insight ask`. */
@@ -83,6 +91,8 @@ describe.skipIf(!PG)("stats on boards", () => {
 			await form.waitFor({ state: "detached", ...T });
 
 			// "Open its log": the block's own chat in the chat panel, titled with the block, saying what it is about.
+			// (The new block is selected, and the request field of a selection floats over the bottom of the board.)
+			await deselect(alex);
 			await block.locator("[data-stat-log]").click();
 			const chat = alex.locator("[data-sidebar='right']");
 			await until("the log is open", () => chat.locator("[data-chat-scope]").getAttribute("data-chat-log"), (id) => id === blockId);
@@ -141,7 +151,7 @@ describe.skipIf(!PG)("stats on boards", () => {
 			await block.getByRole("button", { name: "Edit the query" }).click();
 			await block.locator("[data-stat-block][data-stat-state='editing']").waitFor(T);
 			expect(await block.locator("textarea").inputValue()).toBe("select count(*)::int as value from insight_orders");
-			// A press inside a block selects it, and the selection bar then floats over the bottom of the board.
+			// A press inside a block selects it, and the request field then floats over the bottom of the board.
 			await deselect(alex);
 			await block.getByRole("button", { name: "Cancel" }).click();
 			await block.locator("[data-stat-block][data-stat-state='proposed']").waitFor(T);
@@ -195,64 +205,75 @@ describe.skipIf(!PG)("stats on boards", () => {
 	);
 });
 
-describe("quick start", () => {
+describe("getting started", () => {
 	let page: Page;
 	const guide = async () => (await e2e.api<{ quickStart: { steps: Record<string, boolean>; done: number; total: number; hiddenAt: string | null } }>("alex", `/v1/workspaces/${ws}`)).quickStart;
+	const homeUrl = () => `${e2e.baseUrl}${e2e.path("/:org/w/:workspace/home")}`;
 
 	test(
-		"a workspace whose guide is not hidden opens on Quick start: five rows, done from what the workspace holds",
+		"a workspace whose guide is not hidden opens on Home with the guide: ten rows, done from what the workspace holds",
 		journey("quick-start-open", () => [page], async () => {
 			await e2e.api("alex", `/v1/workspaces/${ws}/quick-start`, { method: "PUT", json: { hidden: false } });
-			// A browser that has not been here before: the bare address opens the guide.
-			page = await e2e.open("alex", "/:org/w/:workspace", WIDE);
-			await page.waitForURL(/\/start$/, T);
-			const rows = page.locator("[data-view='start'] [data-quick-start-row]");
-			await until("five rows", () => rows.count(), (n) => n === 5, 20_000);
-			expect(await rows.evaluateAll((els) => els.map((el) => el.getAttribute("data-quick-start-row")))).toEqual(["repo", "pin", "spec", "monitors", "stats"]);
-			// The seeded workspace has a repository on its board; nothing is pinned yet.
+			// A browser that has not been here before: the bare address opens Home, which is the guide while that is open.
+			page = await e2e.open("alex", "/:org/w/:workspace", WIDE, { places: true });
+			await page.waitForURL(/\/home$/, T);
+			const rows = page.locator("[data-view='home'] [data-getting-started] [data-quick-start-row]");
+			await until("ten rows", () => rows.count(), (n) => n === 10, 20_000);
+			expect(await rows.evaluateAll((els) => els.map((el) => el.getAttribute("data-quick-start-row")))).toEqual(["repo", "context", "invite", "work", "spec", "prototype", "investigate", "monitor", "numbers", "app"]);
+			// The seeded workspace has a repository and notes on its board; nothing was investigated yet.
 			const now = await guide();
+			expect(now.total).toBe(10);
 			expect(now.steps.repo).toBe(true);
-			expect(now.steps.pin).toBe(false);
+			expect(now.steps.context).toBe(true);
+			expect(now.steps.investigate).toBe(false);
 			expect(await page.locator("[data-quick-start-row='repo']").getAttribute("data-done")).toBe("");
-			expect(await page.locator("[data-quick-start-row='pin']").getAttribute("data-done")).toBeNull();
+			expect(await page.locator("[data-quick-start-row='investigate']").getAttribute("data-done")).toBeNull();
 			// A done row has no button; every open one has exactly one.
 			expect(await page.locator("[data-quick-start-row='repo']").getByRole("button").count()).toBe(0);
-			for (const step of ["pin", "spec", "monitors", "stats"]) expect({ step, buttons: await page.locator(`[data-quick-start-row='${step}']`).getByRole("button").count() }).toEqual({ step, buttons: now.steps[step] ? 0 : 1 });
-			// It is a page, not a dialog.
+			for (const step of Object.keys(now.steps)) expect({ step, buttons: await page.locator(`[data-quick-start-row='${step}']`).locator("button, a[href]").count() }).toEqual({ step, buttons: now.steps[step] ? 0 : 1 });
+			// It is a page, not a dialog, and it has no row of its own in the sidebar.
 			expect(await page.getByRole("dialog").count()).toBe(0);
+			expect(await page.locator("[data-sidebar-nav='start']").count()).toBe(0);
 		}),
 		90_000,
 	);
 
 	test(
-		"a row is marked done once the workspace holds what it describes: pinning a block on the board",
+		"a row is marked done once the workspace holds what it describes: an investigation",
 		journey("quick-start-done", () => [page], async () => {
 			const done = (await guide()).done;
-			await page.locator("[data-quick-start-row='pin']").getByRole("button").click();
-			await page.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]", T);
-			await byId(page, e2e.seeded.blocks!.brief).locator("[data-note-head]").click();
-			await page.locator("[data-canvas-selection-bar] [data-selection-pin]").click();
-			await until("the API counts the pin", async () => (await guide()).steps.pin, Boolean, 20_000);
+			expect(await page.locator("[data-getting-started]").getAttribute("data-quick-start")).toBe(`${done}/10`);
+			// Its button brings the request field up over the guide with "Investigate" chosen.
+			await page.locator("[data-quick-start-row='investigate']").getByRole("button").click();
+			const field = page.locator("[data-home-ask] [data-request-field='cards']");
+			await field.waitFor(T);
+			expect(await field.getAttribute("data-request-kind-chosen")).toBe("investigate");
+			await field.locator("[data-request-text]").fill("Where are orders counted?");
+			await field.locator("[data-request-submit] button").click();
+			await page.waitForURL(/[?&]sheet=/, { timeout: 30_000 });
+			await until("the API counts the investigation", async () => (await guide()).steps.investigate, Boolean, 20_000);
+			// The guide's old address leads to Home, where the row is done now.
 			await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/start")}`);
-			await until("the row is done", () => page.locator("[data-quick-start-row='pin']").getAttribute("data-done"), (value) => value === "", 20_000);
-			expect(await page.locator("[data-view='start']").getAttribute("data-quick-start")).toBe(`${done + 1}/5`);
+			await page.waitForURL(/\/home$/, T);
+			await until("the row is done", () => page.locator("[data-quick-start-row='investigate']").getAttribute("data-done"), (value) => value === "", 20_000);
+			expect(await page.locator("[data-getting-started]").getAttribute("data-quick-start")).toBe(`${done + 1}/10`);
+			expect((await page.locator("[data-quick-start-count]").innerText()).trim()).toBe(`${done + 1} of 10 done`);
 		}),
-		90_000,
+		120_000,
 	);
 
 	test(
-		"Hide this guide puts it away for the workspace; the workspace menu brings it back",
+		"Hide the guide puts it away for the workspace and leaves Home with the request field; the workspace menu brings it back",
 		journey("quick-start-hide", () => [page], async () => {
-			await page.locator("[data-quick-start-hide]").click();
-			await page.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]", T);
+			await page.locator("[data-quick-start-hide] button").click();
+			await page.locator("[data-getting-started]").waitFor({ state: "detached", ...T });
+			await page.locator("[data-view='home'] [data-request-field='cards']").waitFor(T);
 			expect((await guide()).hiddenAt).not.toBeNull();
-			expect(await page.locator("[data-sidebar-nav='start']").count()).toBe(0);
 			await page.locator("[data-nav-menu='workspace']").click();
 			await page.locator("[data-nav-panel='workspace'] [data-nav-action='quick-start']").click();
-			await page.waitForURL(/\/start$/, T);
 			await until("the guide is shown again", async () => (await guide()).hiddenAt, (at) => at === null);
-			await until("five rows", () => page.locator("[data-view='start'] [data-quick-start-row]").count(), (n) => n === 5);
-			await until("the sidebar lists it", () => page.locator("[data-sidebar-nav='start']").count(), (n) => n > 0);
+			await until("ten rows", () => page.locator("[data-view='home'] [data-getting-started] [data-quick-start-row]").count(), (n) => n === 10);
+			expect(page.url()).toBe(homeUrl());
 		}),
 		90_000,
 	);

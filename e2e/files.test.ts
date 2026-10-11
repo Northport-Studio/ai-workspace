@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until, blockAction } from "./harness.ts";
-import { blockWith, byId, CANVAS_READY, journey, openCanvas, selectionOf, toast, TOP, topCount } from "./helpers.ts";
+import { blockWith, byId, CANVAS_READY, journey, openCanvas, projectForm, projectPage, selectionOf, specTab, toast, TOP, topCount } from "./helpers.ts";
 
 /**
  * Files of a workspace and a project: the Files view (a tab beside the
@@ -474,20 +474,23 @@ describe("between a project and the workspace", () => {
 			await row("uploads/findings-q3.md").locator(`button[aria-label="Add findings-q3.md to canvas"]`).click();
 			await row("uploads/findings-q3.md").locator("[title='On the canvas']").waitFor(T);
 
-			// The project's page, by the way back in the row: both are rows under Context.
-			await page.locator("[data-view-row] [data-view-tab='page']").click();
+			// The project's page, by the way back in the row: both are rows under Context. The seeded project's spec is still
+			// a draft, so its page is the spec and Context is the tab beside the chat.
+			expect(await page.locator("[data-view-row] [data-view-tab='page']").count()).toBe(1);
+			await projectPage(page);
+			if ((await projectForm(page)) === "spec") await specTab(page, "context");
 			const context = page.locator("[data-project-section='context']");
 			const made = context.locator("[data-context-block]").filter({ hasText: "findings-q3.md" }).first();
 			await made.waitFor(T);
 			const madeId = (await made.getAttribute("data-context-block"))!;
 			expect(await made.locator("[data-project-row-kind]").innerText()).toBe("File");
-			expect(await made.locator("[data-project-row-meta]").innerText()).toContain("Made in this project");
+			expect(await made.locator("[data-project-row-sub]").innerText()).toContain("Made in this project");
 			// Not linked from a board: there is nothing to unlink.
 			expect(await made.locator("[data-context-unlink]").count()).toBe(0);
 			const linked = context.locator(`[data-context-block="${picture}"]`);
 			await linked.waitFor(T);
 			expect(await linked.locator("[data-project-row-kind]").innerText()).toBe("Image");
-			expect(await linked.locator("[data-project-row-meta]").innerText()).not.toContain("Made in this project");
+			expect(await linked.locator("[data-project-row-sub]").innerText()).not.toContain("Made in this project");
 			expect(await linked.locator("[data-context-unlink]").getByRole("button").count()).toBe(1);
 			// No board and no selection bar. "Take into workspace" is on the row made here, not on the linked one.
 			expect(await page.locator("[data-view='container'] [data-canvas], [data-project-selection-bar]").count()).toBe(0);
