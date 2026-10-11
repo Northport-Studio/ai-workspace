@@ -1,16 +1,20 @@
 <script lang="ts">
 	/*
-	 * Files of the workspace: only its own folder (boards, uploads, what the workspace agent writes). Repository files
-	 * are in each project's Files tab, on its branch. An old link to a project's files goes there.
+	 * Files of the workspace: its own folder (boards, uploads, what the workspace agent writes), which is edited here,
+	 * and under it the repositories that are on its boards, which are read here. A repository file is changed in a
+	 * project, on its branch; an old link to a project's files goes there.
 	 */
 	import { untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { ConfirmDialog, Icon } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, FileFinder, FilePreview, FileTree, FileTreeSection, Icon, RepoFileHead } from "@yard/shared/ui";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
+	import "#lib/code/highlight.css";
 	import { fileTarget, type CodeRoot } from "#lib/code/roots.ts";
+	import { useFiles } from "#lib/files/context.ts";
+	import { repoKey } from "#lib/files/repo-nodes.ts";
+	import { RepoFilesState } from "#lib/files/repo-files.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
-	import ViewRow from "#lib/workspace/ViewRow.svelte";
 
 	const shell = useShell();
 	const workspaceId = $derived(shell.workspace.id);
@@ -18,6 +22,15 @@
 
 	$effect(() => untrack(() => shell.setView("files")));
 	const root: CodeRoot = { scope: "workspace" };
+
+	const files = useFiles();
+	const repoFiles = untrack(() => new RepoFilesState(workspaceId, files));
+	$effect(() => untrack(() => repoFiles.start()));
+	// The fenced code of a repository's Markdown is highlighted once it is read.
+	$effect(() => {
+		void repoFiles.markdown;
+		untrack(() => void repoFiles.highlight());
+	});
 
 	// `?root=container:<slug>` or `worktree:<slug>:<repo>` from before: those files live in the project now.
 	$effect(() => {
@@ -31,11 +44,51 @@
 	// A file the address asks for (`?path=…&line=…`, what a file name in the chat links to). Following the
 	// same link again is a navigation too: it opens the file again after another was picked in the tree.
 	let navigations = $state(0);
-	afterNavigate(() => void (navigations += 1));
+	/** A file of the workspace that was found by name or just uploaded: it opens as one from the address does. */
+	let asked = $state.raw<{ path: string } | null>(null);
+	afterNavigate(() => {
+		navigations += 1;
+		asked = null;
+	});
 	const wantedFile = $derived.by(() => {
 		void navigations;
 		return fileTarget(page.url.searchParams);
 	});
+	/**
+	 * The address asks for a file of a repository: `?root=repo:<slug>&path=…` (a code block's "Open in Files"), or a
+	 * path under `repos/<slug>/` (a GitHub link in a chat). It is read here like one picked in the tree.
+	 */
+	const wantedRepoFile = $derived.by(() => {
+		const wanted = wantedFile;
+		if (!wanted || wanted.dir) return null;
+		const slug = page.url.searchParams.get("root")?.match(/^repo:([^:/]+)$/)?.[1];
+		if (slug) return repoKey(slug, wanted.path);
+		return /^repos\/[a-z0-9][a-z0-9._-]*\/./.test(wanted.path) ? wanted.path.slice("repos/".length) : null;
+	});
+	const target = $derived(asked ?? (wantedRepoFile ? null : wantedFile));
+	$effect(() => {
+		const key = wantedRepoFile;
+		const wanted = wantedFile;
+		untrack(() => {
+			if (key) repoFiles.select(key);
+			else if (wanted) repoFiles.clear();
+		});
+	});
+
+	function found(id: string) {
+		const path = repoFiles.pick(id);
+		if (path) asked = { path };
+	}
+
+	let picker = $state<HTMLInputElement>();
+	async function upload(list: FileList | null) {
+		const chosen = [...(list ?? [])];
+		if (picker) picker.value = "";
+		const path = await files?.upload(chosen);
+		if (!path) return;
+		repoFiles.clear();
+		asked = { path };
+	}
 
 	let dirty = $state(false);
 	/** Something that would drop unsaved edits, waiting for the person to confirm. */
@@ -59,13 +112,81 @@
 	}
 </script>
 
+<!-- The repositories, under the workspace's own files in the same column. Nothing in them is changed here: no menu, no upload. -->
+{#snippet repositories(close: () => void)}
+	<FileTreeSection title="Repositories" count={repoFiles.loaded && !repoFiles.error ? repoFiles.repos.length : undefined}>
+		{#if !repoFiles.loaded}
+			<p class="m-0 px-2 py-1.5 text-small text-fg-muted">Listing repositories…</p>
+		{:else if repoFiles.error}
+			<p class="m-0 px-2 py-1.5 text-small text-danger-text">{repoFiles.error}</p>
+		{:else if repoFiles.repos.length === 0}
+			<p class="m-0 px-2 py-1.5 text-small text-fg-muted" data-repo-files-empty>No repository is on a board yet. Add one to a board, and its files can be read here.</p>
+		{:else}
+			<div class="min-w-0" data-repo-files>
+				<FileTree
+					icons
+					label="Repositories"
+					nodes={repoFiles.nodes}
+					busy={repoFiles.busyKey}
+					selected={repoFiles.current ? repoFiles.selectedKey : ""}
+					onselect={(key) => {
+						close();
+						repoFiles.select(key);
+					}}
+					ontoggle={(key) => repoFiles.toggle(key)}
+					onadd={shell.canEdit ? (key) => void repoFiles.addToCanvas(key) : undefined}
+				/>
+			</div>
+		{/if}
+	</FileTreeSection>
+{/snippet}
+
+<!-- A repository file, in place of the editor: read, never written. -->
+{#snippet repoFile(onfiles: (() => void) | undefined)}
+	{@const open = repoFiles.current}
+	{@const preview = repoFiles.preview}
+	{#if open && preview}
+		<section class="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={open.path} data-repo-file={repoKey(open.repo.repo.slug, open.path)}>
+			<RepoFileHead crumbs={open.crumbs} branch={open.branch} href={open.githubUrl} adding={repoFiles.adding} onadd={shell.canEdit ? () => void repoFiles.addToCanvas() : undefined} {onfiles} />
+			{#if preview.kind === "other"}
+				<p class="m-0 px-4 py-3 text-small text-fg-muted" data-repo-file-notice>There is no preview for this kind of file. It can be opened on GitHub.</p>
+			{:else}
+				{#if preview.cut}
+					<p class="m-0 flex-none border-b border-line bg-surface-hover px-4 py-1.5 text-small text-fg-muted" data-repo-file-notice>This file is large: only its beginning is shown. The whole file is on GitHub.</p>
+				{/if}
+				<FilePreview kind={preview.kind} name={open.path} mode="full" src={preview.src} text={preview.text} offline={!shell.runnerOnline} />
+			{/if}
+		</section>
+	{/if}
+{/snippet}
+
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="files">
-	<!-- The same row, in the same place, as a board's toolbar row: what this view is. -->
-	<ViewRow>
-		<h1 class="m-0 flex-none px-2 text-body font-semibold" data-view-bar>Workspace files</h1>
-		<p class="m-0 flex min-w-0 items-center gap-1.5 truncate text-small text-fg-muted max-sm:hidden"><Icon name="info" size={16} class="flex-none" /><span class="truncate">Repository files are in each project's Files tab, on its branch.</span></p>
-	</ViewRow>
-	<FileWorkbench {workspaceId} {root} target={wantedFile} readOnly={!shell.canEdit} {readOnlyReason} toast={(text, tone) => shell.toast(text, tone)} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
+	<div class="flex flex-none items-center gap-3 border-b border-line bg-bg px-6 py-4 max-sm:flex-wrap max-sm:gap-2 max-sm:px-4 max-sm:py-3">
+		<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+			<h1 class="m-0 text-h2 font-bold" data-view-bar>Files</h1>
+			<p class="m-0 text-small text-fg-muted max-sm:hidden">The workspace's own files, and the repositories connected to it.</p>
+		</div>
+		<FileFinder class="w-[260px] flex-none max-sm:order-last max-sm:w-full" query={repoFiles.query} groups={repoFiles.hits} loading={repoFiles.finding} onquery={(value) => repoFiles.find(value)} onfocus={() => repoFiles.prepare()} onpick={found} />
+		{#if files && shell.canEdit}
+			<Button variant="secondary" class="flex-none" loading={files.uploading} onclick={() => picker?.click()}>{#if !files.uploading}<Icon name="upload" size={16} class="flex-none text-fg-muted" />{/if}Upload</Button>
+			<input bind:this={picker} type="file" multiple hidden aria-hidden="true" tabindex="-1" onchange={(event) => void upload(event.currentTarget.files)} data-files-upload />
+		{/if}
+	</div>
+	<FileWorkbench
+		{workspaceId}
+		{root}
+		{target}
+		readOnly={!shell.canEdit}
+		{readOnlyReason}
+		heading="Workspace files"
+		roomy
+		aside={repositories}
+		pane={repoFiles.current ? repoFile : null}
+		onpick={() => repoFiles.clear()}
+		toast={(text, tone) => shell.toast(text, tone)}
+		ondirtychange={(value) => (dirty = value)}
+		onconflict={(id) => shell.openConflict(id)}
+	/>
 </div>
 
 {#if pending}
