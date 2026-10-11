@@ -214,26 +214,31 @@ masked, never sent back by Yard, and kept out of logs. In a value,
 
 **Set up apps** asks the agent to propose the apps. Start it from the
 Apps page (**Set up with the agent**) or from a
-project's empty Apps tab: either way the message goes to your chat in the
-**workspace**, not to a project, and no project is created for it. Started
-from a project, the message names that project.
+project's empty Apps tab: either way the message starts a chat of its own in
+the **workspace** (your empty chat if you have one, else a new tab), not in a
+project, and no project is created for it. Started from a project, the
+message names that project.
 
 The agent reads the repositories, checks what the workspace already has
-(`yard app config show`), and proposes each app as a card in the chat: its
-name, repository and kind, the setup, build and start commands, the ports and
-who may open each URL (**Team** or **Public**), the health check, what it
-depends on and which databases it binds. Edit any field on the card, or
-**Edit as JSON** for the rest. Nothing is saved until you press **Confirm**,
-which saves the card as you edited it to **This project** (offered when the
-setup named one) or the **Whole workspace**. **Skip** leaves it out; **Confirm
-all** saves every card still open. What was saved or skipped stays on the
-cards, for everyone in the chat and after a reload; viewers see the cards
-without the buttons.
+(`yard app config show`), and proposes the apps. However many it proposes,
+the chat shows them as one card with their names and how many are saved,
+skipped and waiting. **Configure apps** on it opens a dialog with the list of
+apps and, beside it, the one you picked: its name, repository and kind, the
+setup, build and start commands, the ports and who may open each URL
+(**Team** or **Public**), the health check, what it depends on and which
+databases it binds. Edit any field, or **Edit as JSON** for the rest. Nothing
+is saved until you press **Confirm**, which saves the app as you edited it to
+**This project** (offered when the setup named one) or the **Whole
+workspace**, and moves on to the next app that waits. **Skip** leaves it out;
+**Confirm all** saves every app still waiting, and stops at one that is
+refused. What was saved or skipped stays on the card and in the dialog, for
+everyone in the chat and after a reload; viewers see the apps without the
+buttons.
 
 In a project, the agent can run the project's apps with the `yard` command
 in its box: `yard app list`, `start`, `stop`, `restart`, `reset`, `logs`,
 `db tables`, `db rows` and `db query`. To set up or change an app it proposes
-a card the same way; it saves one directly with
+it the same way; it saves one directly with
 `yard app config set <repo> <file.json>` (project layer only) only when you
 ask it to. `yard-shot url <app url>` signs in to a team app by
 itself, and `yard app ticket <url>` prints a header for `curl`. The agent

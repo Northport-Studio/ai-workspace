@@ -244,7 +244,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "setting up apps with the agent: the app cards in the chat, their confirm route, and the scripted agent's proposals",
-		paths: ["apps/web/src/lib/chat/app-proposals.svelte.ts", "packages/shared/ui/app/AppProposalCard.svelte", "apps/api/src/v1/app-proposals.ts", "docker/box/fake-agent.ts", "apps/web/src/lib/workspace/view-tabs.ts"],
+		paths: ["apps/web/src/lib/chat/app-proposals.svelte.ts", "apps/web/src/lib/chat/AppProposalsDialog.svelte", "apps/web/src/lib/apps/setup.ts", "packages/shared/ui/app/AppProposalCard.svelte", "apps/api/src/v1/app-proposals.ts", "docker/box/fake-agent.ts", "apps/web/src/lib/workspace/view-tabs.ts"],
 		run: ["apps", "chat"],
 	},
 	{
@@ -529,7 +529,7 @@ export const RULES: readonly Rule[] = [
 	{ why: "the runner's workspace homes, sync and transfer", paths: ["apps/runner/src/workspace/**", "apps/runner/src/sync/**", "apps/runner/src/doc/**"], run: ["workspace", "org", "files", "settings", "groups", "offline-edits", "canvas", "notes"] },
 	{ why: "the canvas going read-only and local edits", paths: ["apps/web/src/lib/state/offline-edits.ts", "packages/shared/ui/canvas/LocalEditsBar.svelte", "packages/shared/ui/canvas/CanvasOfflinePill.svelte", "packages/shared/ui/app/OfflineBanner.svelte"], run: ["offline-edits", "groups", "frame", "workspace"] },
 	{ why: "organizing the canvas", paths: ["packages/shared/ui/canvas/OrganizeDialog.svelte"], run: ["canvas-tools"] },
-	{ why: "repositories and groups on the canvas", paths: ["apps/web/src/lib/canvas/repo-*.svelte.ts", "apps/web/src/lib/canvas/blocks/{Repo,Context,Setup}.svelte", "apps/web/src/lib/canvas/setup.svelte.ts", "packages/shared/ui/canvas/{BranchPicker,ContextBox,RepoBlock}.svelte"], run: ["groups", "code", "canvas", "connections", "repo-status"] },
+	{ why: "repositories and groups on the canvas", paths: ["apps/web/src/lib/canvas/repo-*.svelte.ts", "apps/web/src/lib/canvas/board-repos.ts", "apps/web/src/lib/canvas/blocks/{Repo,Context,Setup}.svelte", "apps/web/src/lib/canvas/setup.svelte.ts", "packages/shared/ui/canvas/{BranchPicker,ContextBox,RepoBlock}.svelte"], run: ["groups", "code", "canvas", "connections", "repo-status"] },
 	{
 		why: "notes and the block editor",
 		paths: ["apps/web/src/lib/editor/**", "apps/web/src/lib/canvas/blocks/Note.svelte", "apps/web/src/lib/canvas/note-dnd.ts", "packages/shared/ui/canvas/{Note*,Reference*,Highlight*}.svelte", "packages/shared/src/doc/**"],

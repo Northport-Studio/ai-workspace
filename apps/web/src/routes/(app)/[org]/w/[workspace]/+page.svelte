@@ -95,6 +95,16 @@
 		return untrack(() => session.pinnedIndex.setLive({ docId: id, blocks: () => state.blocks, titleOf: (block) => state.titleOf(block), unpin: (ids) => state.setPinned(ids, false), synced: () => state.sync === "synced" }));
 	});
 
+	// A repository whose last block leaves the boards is given back; one that returns (undo) is fetched again.
+	$effect(() => {
+		const state = canvas;
+		const id = docId;
+		if (!state || !id) return;
+		const repoIds = state.blocks.flatMap((block) => (block.type === "repo" ? [block.repoId] : []));
+		const ready = state.sync === "synced" && !state.readOnly;
+		untrack(() => session.boardRepos.watch(id, repoIds, ready));
+	});
+
 	// "On this tab" in the sidebar reads the same blocks; a click there selects one and brings it into view.
 	let listEl = $state<HTMLElement>();
 	$effect(() => {

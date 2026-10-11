@@ -30,11 +30,17 @@ describe("containerStatusInfo", () => {
 		}
 	});
 
-	test("a draft reads “Draft” whatever the agent does short of asking, a failed draft included", () => {
-		for (const agentState of ["idle", "running", "error"] as const) expect(of("draft", agentState)).toBe("Draft neutral");
+	test("a draft reads “Draft” while no agent is at it, a failed draft included", () => {
+		for (const agentState of ["idle", "error"] as const) expect(of("draft", agentState)).toBe("Draft neutral");
 	});
 
-	test("work the agent left running in the box reads “Working in background”, at the Working and the Done stage", () => {
+	test("a draft whose agent runs (a chat turn after a Stop) reads “Working”, and stays at the Draft stage", () => {
+		expect(containerStatusInfo("draft", { agentState: "running" })).toEqual({ kind: "working", label: "Working", tone: "info", stageIndex: 1 });
+		expect(containerStatusInfo("draft", { agentState: "background" })).toEqual({ kind: "background", label: "Working in background", tone: "info", stageIndex: 1 });
+	});
+
+	test("work the agent left running in the box reads “Working in background”, at the Draft, the Working and the Done stage", () => {
+		expect(of("draft", "background")).toBe("Working in background info");
 		expect(of("ready", "background")).toBe("Working in background info");
 		expect(of("done", "background")).toBe("Working in background info");
 		expect(containerStatusInfo("done", { agentState: "background", criteria: { done: 1, total: 3 } }).kind).toBe("background");

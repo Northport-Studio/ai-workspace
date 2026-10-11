@@ -147,6 +147,11 @@ export const SetRepoBranchBody = z.object({ branch: z.string().min(1).max(200) }
 export type WorkspaceRepo = z.infer<typeof WorkspaceRepo>;
 
 export const MountRepoBody = z.object({ repoId: z.string() }).meta({ id: "MountRepoBody" });
+/**
+ * What became of the workspace's copy of a repository once its last block left the boards. `kept` says why it is
+ * still there: a project works in it, or a board (one the caller cannot open, perhaps) still shows it.
+ */
+export const ReleaseRepoResult = z.object({ released: z.boolean(), kept: z.enum(["in_use", "on_board"]).nullable(), message: z.string().nullable() }).meta({ id: "ReleaseRepoResult" });
 
 /** Which files a request is about: a container's own files, one of its worktrees, a repo's reference clone, or the workspace. */
 export const FsQuery = z.object({

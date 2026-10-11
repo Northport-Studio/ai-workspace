@@ -187,7 +187,7 @@
 						queue={queueCaption(container)}
 						dropId={container.id}
 						onselect={(event) => rowClick(container, event)}
-						onstop={canEdit && container.status === "ready" && (container.agentState === "running" || container.agentState === "background") ? () => void stop(container) : undefined}
+						onstop={canEdit && (container.status === "ready" || container.status === "draft") && (container.agentState === "running" || container.agentState === "background") ? () => void stop(container) : undefined}
 						onstart={starts ? () => void start(container) : undefined}
 						startLabel={starts ?? undefined}
 						onclose={canEdit ? () => session.closeContainer(container.id, container.slug) : undefined}

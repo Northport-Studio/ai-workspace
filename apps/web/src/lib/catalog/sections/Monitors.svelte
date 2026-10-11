@@ -320,10 +320,10 @@
 	</div>
 </Demo>
 
-<Demo name="DraftMonitorsForm" note="the body of Draft monitors: which repositories, what to look for, the tab the drafts go on, one optional line; while the repositories load; a workspace without a repository" column>
+<Demo name="DraftMonitorsForm" note="the body of Set up monitors: which repositories (one says what was already written from it), what to look for, the tab the drafts go on, one optional line; while the repositories load; a workspace without a repository" column>
 	<div class="grid w-full gap-6 lg:grid-cols-3" data-capture="draft-monitors-form">
 		<div class="rounded-panel border border-line bg-surface p-4">
-			<DraftMonitorsForm repos={[{ id: "atlas", label: "northport/atlas" }, { id: "infra", label: "northport/atlas-infra" }]} picked={draftRepos} kinds={draftKinds} tabs={TABS} tab={draftTab} note={draftLine} onrepos={(next) => (draftRepos = next)} onkinds={(next) => (draftKinds = next)} ontab={(value) => (draftTab = value)} onnote={(value) => (draftLine = value)} />
+			<DraftMonitorsForm repos={[{ id: "atlas", label: "northport/atlas", has: "2 flows, 1 cron monitor" }, { id: "infra", label: "northport/atlas-infra" }]} picked={draftRepos} kinds={draftKinds} tabs={TABS} tab={draftTab} note={draftLine} onrepos={(next) => (draftRepos = next)} onkinds={(next) => (draftKinds = next)} ontab={(value) => (draftTab = value)} onnote={(value) => (draftLine = value)} />
 		</div>
 		<div class="rounded-panel border border-line bg-surface p-4"><DraftMonitorsForm repos={[]} loading picked={new Set()} kinds={draftKinds} tabs={TABS} tab="monitors" note="" onrepos={() => {}} onkinds={() => {}} ontab={() => {}} onnote={() => {}} /></div>
 		<div class="rounded-panel border border-line bg-surface p-4"><DraftMonitorsForm repos={[]} picked={new Set()} kinds={draftKinds} tabs={TABS} tab="monitors" note="" disabled onrepos={() => {}} onkinds={() => {}} ontab={() => {}} onnote={() => {}} /></div>

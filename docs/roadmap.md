@@ -98,7 +98,7 @@ Flows, cron monitors, environments, insights and alerts ported from Internalize 
 - File bodies (`bodyType: file`) and multipart uploads in steps; Internalize stored them in R2.
 - Runner-provided environments (values that live only on the runner, `runner_provided` in Internalize), multi-region runs, SLOs and burn rates, OpenAPI contract drift, escalation policies and on-call: out of scope for the first round.
 - Insight sources other than PostgreSQL, time-range pickers on time-series cards, and a card refined by a follow-up question (Internalize's refinement prompt).
-- Draft monitors in the web app (the Draft monitors dialog, draft blocks and "Needs you", the one Monitors list, linked files and their notice; `apps/web/src/lib/monitors/`): "Ask the agent to check" gives the monitor itself as context of the message (`monitorIds` on `SendChatBody`, a chip "Flow: Sign in"), at most 10 monitors a message; a fork of a chat (`/fork`) and a block's own chat do not take them. An opened draft is a dialog, not a panel beside the board. The Monitors list has no search by name. A flow that names variables but has no environment gets the workspace's first live environment (or a new "production") when its values are saved under "Needs you".
+- Draft monitors in the web app (the Set up monitors dialog, draft blocks and "Needs you", the one Monitors list, linked files and their notice; `apps/web/src/lib/monitors/`): "Ask the agent to check" gives the monitor itself as context of the message (`monitorIds` on `SendChatBody`, a chip "Flow: Sign in"), at most 10 monitors a message; a fork of a chat (`/fork`) and a block's own chat do not take them. An opened draft is a dialog, not a panel beside the board. The Monitors list has no search by name. "Set up monitors" tells the agent what the workspace already has (at most 40 of a kind, by name, steps or schedule, variable names and linked files) and asks it to leave that out; nothing checks afterwards that a draft does not repeat one, and the dialog counts what a repository has only by linked files, so a monitor made by hand without one is not counted there. A flow that names variables but has no environment gets the workspace's first live environment (or a new "production") when its values are saved under "Needs you".
 - A monitor of a workspace whose runner moved keeps its history; runs recorded while the runner was offline are inconclusive, never retried later.
 - The rate limiter for pings and webhooks records each one in `auth_attempt`: fine for a few hundred pings a minute, a sliding window in memory (per process) would scale further.
 - **Canvas connectors set a flow's environment from the browser:** a new connector from an environment block to a flow block is turned into `PATCH environmentId` by a browser that has the board open (`apps/web/src/lib/canvas/monitor-blocks.svelte.ts`). An agent's `yard-canvas connect` while nobody has the board open changes nothing until someone opens it and the connector is new to them; the runner cannot call the API. Applying it on the API side (the runner reporting edge changes over the link) would make it independent of browsers.
@@ -367,6 +367,11 @@ what is still open.
 
 ## Next: in the product
 
+- **Boards: the API is looser than the sidebar for rename and move.**
+  `PATCH /v1/boards/{id}` takes `name` and `position` from anyone who may
+  edit the workspace, while the sidebar offers Rename and Move only to
+  workspace owners and whoever made the board (as the route's own comment
+  says). `icon` is held to that line; `name` and `position` are not yet.
 - **Honest done, what is left.** A tick made by editing spec.md by hand (not
   with `yard criteria tick`) is not stored on the API, so a runner that
   rebuilds spec.md from an older state still loses it. GitHub's

@@ -376,6 +376,13 @@ Commits are made as the person who pressed Start. **Stop** halts the agent
 and returns the project to draft. If the agent stops before finishing, choose
 **Back to draft**, **Mark done** or **Resume**.
 
+What a project reads follows its agent, not only its stage. If you send the
+agent a message in a draft (after a Stop, for example), the project reads
+**Working** for as long as that turn runs, or **Working in background** while
+work it left running in the box goes on. It is listed under **Running**, not
+under **Drafts**, and the footer of the Spec section offers **Stop**. When the
+turn ends it reads **Draft** again.
+
 ## When the agent needs input
 
 When the agent cannot go on without a decision, it asks in the chat. The

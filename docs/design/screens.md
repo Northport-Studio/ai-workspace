@@ -96,8 +96,10 @@ Every workspace page has the same frame: the top bar, the sidebar at the
 left, the page, the chat, and the footer.
 
 - The sidebar (`WorkspaceNav`) is the one list of places, in this order:
-  Home; "Boards" with "+", one row per board with its tab count (shown when
-  it has more than one), and each open investigation as a row indented under
+  Home; "Boards" with "+", one row per board with its icon (the board icon,
+  or one of 24 picked under "Change icon" in the row's menu: a grid six to a
+  row, the current one marked, no colour) and its tab count (shown when it
+  has more than one), and each open investigation as a row indented under
   its board, with a search icon and a dot while it runs; "Work" with
   Projects ("2 need you", in the warning colour), Monitors ("1 failing" in
   the danger colour, else "3 waiting" in the warning colour, else nothing),
@@ -306,8 +308,9 @@ Two columns from 1150px: the checks at the left, the environment editor
 (380px) at the right. Below that the editor is under the checks.
 
 - Header: "Monitors", "Checks that run on your runner against any address. 6
-  passing, 1 failing.", and the primary "Add check" (a menu of the three
-  ways). Under it "A check can be" with three secondary buttons: "Written by
+  passing, 1 failing.", the secondary "New monitor" (a menu of the two ways
+  without the agent) and the primary "Set up monitors" (the agent's dialog).
+  Under them "A check can be" with three secondary buttons: "Written by
   hand", "Written from a repository", "Written from an OpenAPI file".
 - "Write a check by hand": one dialog with a segmented "Health check, API
   flow, Cron" and a sentence on the chosen kind. Health check: Name, Method,

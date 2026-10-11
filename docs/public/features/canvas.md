@@ -307,6 +307,12 @@ with the number of its tabs; **+** beside the heading adds one, and a
 board's menu renames, moves or deletes it. The first one, **Board**, is the
 board the workspace always had.
 
+**Change icon** in a board's menu opens a grid of 24 icons; pick one and the
+board shows it in its row and on the collapsed sidebar, for everyone in the
+workspace. The first icon, **Board**, is the one every board starts with.
+Workspace owners and whoever made the board can change it, as they can
+rename it.
+
 A board has **tabs**, like the sheets of a spreadsheet. They are at the left
 of the row above the board.
 

@@ -62,6 +62,16 @@ export class BlockChats {
 		return this.states.get(blockId)?.caption ?? null;
 	}
 
+	/**
+	 * The agent asked something and waits for the answer: its questions, in words. Null when it does not wait. The
+	 * answer is given in the block's chat ("Answer" opens it, with the form).
+	 */
+	asking(blockId: string): { questions: string[] } | null {
+		if (this.working(blockId)) return null;
+		const state = this.states.get(blockId);
+		return state?.status === "awaiting_input" ? { questions: (state.questions ?? []).map((q) => q.question) } : null;
+	}
+
 	/** When this tab first saw the block working, as a time; undefined when it was working already. */
 	since(blockId: string): number | undefined {
 		return this.#since.get(blockId);
@@ -151,8 +161,8 @@ export class BlockChats {
 					this.#since.delete(payload.blockId);
 					return;
 				}
-				const { blockId, sheetId, chatId, title, status, working, caption } = payload;
-				this.#set({ blockId, sheetId, chatId, title, status, working, caption });
+				const { blockId, sheetId, chatId, title, status, working, caption, questions } = payload;
+				this.#set({ blockId, sheetId, chatId, title, status, working, caption, questions: questions ?? [] });
 			},
 			// On every (re)subscription: what was said meanwhile was not heard.
 			{ onReady: () => void this.load() },

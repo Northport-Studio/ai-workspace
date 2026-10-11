@@ -10,9 +10,10 @@ import { journey } from "./helpers.ts";
  * promotion, the team-app sign-in page refusing a host that is not an app of
  * yours, and a runner's Hosting settings with the DNS records of its domain.
  * "Set up apps" (a project's empty Apps view) and "Set up with the agent" (the workspace's Apps page, e2e/apps-page.test.ts
- * has the page itself) go to the workspace chat: the scripted agent proposes two
- * apps as cards, one is edited and saved to the workspace, the other to the
- * project, which then says it has an app of its own until it is promoted.
+ * has the page itself) each start a workspace chat of their own: the scripted agent proposes two
+ * apps, which the chat shows as one card; "Configure apps" opens the dialog where one is edited and
+ * saved to the workspace, the other to the project, which then says it has an app of its own until
+ * it is promoted.
  * Starting apps needs Docker on a runner; that is covered by
  * apps/runner/src/apps.test.ts and apps/runner/src/hosting-edge.test.ts.
  */
@@ -41,11 +42,18 @@ beforeAll(async () => {
 afterAll(() => e2e?.stop());
 
 const web = { kind: "service", workdir: "apps/web", start: "bun run preview", ports: [{ port: 3000 }] };
-/** The latest setup's cards, web then db (by place: a card's name can be edited). */
-const proposals = (page: Page) => page.locator("[data-chat-action-kind='app']");
-const webCard = (page: Page) => proposals(page).nth(-2);
-const dbCard = (page: Page) => proposals(page).nth(-1);
-const inState = (locator: ReturnType<Page["locator"]>, state: string, timeout = 15_000) => locator.locator(`[data-app-proposal-state='${state}']`).waitFor({ timeout });
+/** The one card the chat has for a setup's apps (the latest setup's), and the dialog it opens. */
+const SIDEBAR = "[data-sidebar='right'], [data-chat]";
+const appsCard = (page: Page) => page.locator("[data-chat-action-kind='app']:not(.hidden)").last();
+const dialog = (page: Page) => page.locator("[data-app-proposals-dialog]");
+const item = (page: Page, name: string) => dialog(page).locator(`[data-app-proposals-item='${name}']`);
+const itemIs = (page: Page, name: string, state: string, timeout = 15_000) => dialog(page).locator(`[data-app-proposals-item='${name}'][data-app-proposals-item-state='${state}']`).waitFor({ timeout });
+/** The app shown in the dialog. */
+const shown = (page: Page, ref: string) => dialog(page).locator(`[data-app-proposals-detail] [data-app-proposal='${ref}']`);
+async function configure(page: Page, timeout = 60_000): Promise<void> {
+	await appsCard(page).locator("[data-chat-action='review']").click({ timeout });
+	await dialog(page).waitFor(T);
+}
 const configs = async () => (await e2e.api<{ configs: { name: string; spec: { ports: { port: number }[] } }[] }>("alex", `/v1/workspaces/${workspaceId}/apps`)).configs;
 const projectCount = async () => (await e2e.api<{ containers: unknown[] }>("alex", `/v1/workspaces/${workspaceId}/containers`)).containers.length;
 /** The chat window back to its bar, so it leaves the app rows' buttons free. */
@@ -57,47 +65,59 @@ async function minimiseChat(page: Page): Promise<void> {
 
 describe("apps", () => {
 	test(
-		"Set up apps from a project asks in the workspace chat; cards are edited and confirmed to the workspace and the project",
+		"Set up apps from a project asks in a workspace chat; the apps are one card, edited and confirmed in a dialog, to the workspace and the project",
 		journey("apps-setup-project", () => [alex, hannah], async () => {
 			await alex.locator("[data-apps-empty]").waitFor(T);
 			const before = await projectCount();
 			await alex.locator("[data-apps-empty]").getByRole("button", { name: "Set up apps" }).click();
 			// The workspace's chat, on the workspace canvas: the project's chat gets nothing.
 			await alex.waitForURL((url) => !url.pathname.includes("/c/"), T);
-			await alex.locator("[data-app-proposal='atlas/db']").waitFor({ timeout: 60_000 });
-			const web = webCard(alex);
-			const db = dbCard(alex);
-			expect(await web.locator("[data-app-proposal]").getAttribute("data-app-proposal")).toBe("atlas/web");
+			// However many apps are proposed, the chat has one card for them; they are configured in a dialog.
+			await appsCard(alex).getByText("2 apps proposed").waitFor({ timeout: 60_000 });
+			expect(await alex.locator("[data-app-proposal]").count()).toBe(0);
+			await configure(alex);
+			expect(await dialog(alex).locator("[data-app-proposals-item]").count()).toBe(2);
+			// It opens at the first app that waits.
+			const web = shown(alex, "atlas/web");
+			await web.waitFor(T);
 			expect(await projectCount()).toBe(before);
 			expect(await web.innerText()).toContain("This project");
 			// Nothing is saved before Confirm.
 			expect((await configs()).map((c) => c.name)).toEqual([]);
 
 			// A bad name is refused on the card, and nothing is sent.
-			const name = web.getByLabel("Name", { exact: true }).first();
+			const detail = dialog(alex).locator("[data-app-proposals-detail]");
+			const name = detail.getByLabel("Name", { exact: true }).first();
 			await name.fill("Bad Name");
-			await web.getByRole("button", { name: "Confirm", exact: true }).click();
-			await web.locator("[data-app-proposal-error]").waitFor(T);
+			await detail.getByRole("button", { name: "Confirm", exact: true }).click();
+			await detail.locator("[data-app-proposal-error]").waitFor(T);
 			expect((await configs()).length).toBe(0);
 			await name.fill("web");
 
-			// Edit the port, save to the whole workspace: the edit is what is saved.
-			await web.locator("[data-app-proposal-port='0']").getByLabel("Port", { exact: true }).fill("3100");
-			await web.getByRole("tab", { name: "Whole workspace" }).click();
-			await web.getByRole("button", { name: "Confirm", exact: true }).click();
-			await inState(web, "saved");
+			// Edit the port, save to the whole workspace: the edit is what is saved, and the dialog moves on to the next app.
+			await detail.locator("[data-app-proposal-port='0']").getByLabel("Port", { exact: true }).fill("3100");
+			await detail.getByRole("tab", { name: "Whole workspace" }).click();
+			await detail.getByRole("button", { name: "Confirm", exact: true }).click();
+			await itemIs(alex, "web", "saved");
 			const saved = (await configs()).find((c) => c.name === "web");
 			expect(saved?.spec.ports[0]?.port).toBe(3100);
 
 			// The database to this project only.
-			await db.getByRole("button", { name: "Confirm", exact: true }).click();
-			await inState(db, "saved");
-			expect(await db.innerText()).toContain("Saved to project");
+			await shown(alex, "atlas/db").waitFor(T);
+			await detail.getByRole("button", { name: "Confirm", exact: true }).click();
+			await itemIs(alex, "db", "saved");
+			expect(await detail.innerText()).toContain("Saved to project");
+			await dialog(alex).getByRole("button", { name: "Done", exact: true }).click();
+			await appsCard(alex).getByText("2 apps saved.").waitFor(T);
 
-			// After a reload, the cards still say what was saved.
+			// After a reload, the card and the dialog still say what was saved.
 			await alex.reload({ waitUntil: "domcontentloaded" });
-			await inState(dbCard(alex), "saved", 30_000);
-			await inState(webCard(alex), "saved");
+			await appsCard(alex).getByText("2 apps saved.").waitFor({ timeout: 30_000 });
+			await configure(alex);
+			await itemIs(alex, "db", "saved");
+			await itemIs(alex, "web", "saved");
+			await alex.keyboard.press("Escape");
+			await dialog(alex).waitFor({ state: "detached", ...T });
 			await minimiseChat(alex);
 		}),
 		120_000,
@@ -194,7 +214,7 @@ describe("apps", () => {
 	);
 
 	test(
-		"Set up with the agent on the Apps page (a repository's menu) asks in the workspace chat; a skipped card says so after a reload",
+		"Set up with the agent on the Apps page (a repository's menu) asks in a chat of its own; a skipped app says so after a reload",
 		journey("apps-setup-settings", () => [alex], async () => {
 			const before = await projectCount();
 			// The workspace settings have no Apps tab any more: the workspace's apps are a page of their own.
@@ -204,16 +224,21 @@ describe("apps", () => {
 			await alex.locator("[data-repo-command='agent']").click();
 			// It stays on the Apps page: the chat opens beside it.
 			expect(new URL(alex.url()).pathname.endsWith("/apps")).toBe(true);
-			// The same chat as before: this setup's cards come after the first one's.
-			await alex.waitForFunction(() => document.querySelectorAll("[data-chat-action-kind='app']").length >= 4, undefined, { timeout: 60_000 });
-			const db = dbCard(alex);
+			// A chat of its own: the first setup's chat keeps its card, and this one starts in a new tab.
+			await alex.waitForFunction((sidebar) => document.querySelectorAll(`:is(${sidebar}) [data-chat-tab][data-chat-tab-mine]`).length === 2, SIDEBAR, { timeout: 30_000 });
+			await appsCard(alex).getByText("2 apps proposed").waitFor({ timeout: 60_000 });
+			expect(await alex.locator("[data-chat-action-kind='app']:not(.hidden)").count()).toBe(1);
+			await configure(alex);
+			await item(alex, "db").click();
+			const db = shown(alex, "atlas/db");
 			// No project named: only the whole workspace is offered.
 			expect(await db.innerText()).toContain("Saves to the whole workspace");
 			expect(await projectCount()).toBe(before);
 			await db.getByRole("button", { name: "Skip", exact: true }).click();
-			await inState(db, "skipped");
+			await itemIs(alex, "db", "skipped");
 			await alex.reload({ waitUntil: "domcontentloaded" });
-			await inState(dbCard(alex), "skipped", 30_000);
+			await configure(alex);
+			await itemIs(alex, "db", "skipped", 30_000);
 			// Skipped is not saved (web and worker are the journeys' above).
 			expect((await configs()).map((c) => c.name)).not.toContain("db");
 		}),

@@ -7,6 +7,7 @@ import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption } from "#lib/canvas/host.ts";
 import { ChatRegistry, type ChatController, type ChatScope, type ChatTabs } from "#lib/chat/chat.svelte.ts";
 import { ConflictsState } from "#lib/conflicts/conflicts.svelte.ts";
+import { BoardRepos } from "#lib/canvas/board-repos.ts";
 import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
 import { projectRequest, type ProjectIntent, type ProjectSource } from "#lib/canvas/repo-refs.ts";
 import { API_URL } from "#lib/env.ts";
@@ -372,8 +373,11 @@ export class WorkspaceSession {
 	};
 	/** Repositories the Repo setup block offers: the organization's connected repositories. */
 	loadRepos: () => Promise<RepoOption[]> = () => this.#repos().loadRepos();
-	/** Mounts a repository in the workspace and waits for the clone. */
+	/** Puts a repository in reach of a board: the workspace gets its copy. Waits for the clone unless told not to. */
 	addRepo: (id: string, options?: MountOptions) => Promise<MountedRepo> = (id, options) => this.#repos().addRepo(id, options);
+	/** Gives the workspace's copy of a repository back once no board shows it (`lib/canvas/board-repos.ts`). */
+	releaseRepo: (id: string) => ReturnType<RepoHost["releaseRepo"]> = (id) => this.#repos().releaseRepo(id);
+	readonly boardRepos = new BoardRepos({ release: (id) => this.releaseRepo(id), mount: (id) => this.#repos().addRepo(id, { wait: false }) });
 	/** Creates a repository on GitHub and mounts it. Null hides the option. */
 	createRepo: ((name: string, options?: MountOptions) => Promise<MountedRepo>) | null = (name, options) => this.#repos().createRepo(name, options);
 	/** Whoever waits for the "Connect a repository" dialog to close (the canvas's repository menu). */
@@ -542,6 +546,7 @@ export class WorkspaceSession {
 		this.#greeting = null;
 		this.#canvas = null;
 		this.pinnedIndex.destroy();
+		this.boardRepos.destroy();
 		this.containerState?.dispose();
 		this.chats.dispose();
 		this.files.dispose();
@@ -1206,6 +1211,8 @@ export class WorkspaceSession {
 		},
 		loadRepos: () => session.loadRepos(),
 		addRepo: (id, options) => session.addRepo(id, options),
+		// Only a board gives a repository back; a project's own canvas shows what the project was given.
+		releaseRepo: container ? undefined : (id) => session.releaseRepo(id),
 		get createRepo() {
 			return session.createRepo ?? undefined;
 		},

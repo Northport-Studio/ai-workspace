@@ -15039,7 +15039,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Rename a board or move it */
+        /** Rename a board, change its icon or move it */
         patch: {
             parameters: {
                 query?: never;
@@ -17876,6 +17876,99 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/repos/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A repository left the boards: remove the workspace's copy, unless a board still shows it or a project works in it */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReleaseRepoResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -46776,9 +46869,12 @@ export interface components {
         Board: {
             id: string;
             name: string;
+            icon: components["schemas"]["BoardIcon"];
             first: boolean;
             canManage: boolean;
         };
+        /** @enum {string|null} */
+        BoardIcon: "board" | "grid" | "layers" | "list" | "table" | "note" | "pencil" | "image" | "code" | "terminal" | "branch" | "activity" | "monitor" | "server" | "globe" | "chat" | "megaphone" | "mail" | "users" | "folder" | "pin" | "bell" | "key" | "home" | null;
         CreateSheetBody: {
             name: string;
             boardId?: string;
@@ -46799,6 +46895,7 @@ export interface components {
         };
         UpdateBoardBody: {
             name?: string;
+            icon?: components["schemas"]["BoardIcon"];
             position?: number;
         };
         SheetMembers: {
@@ -47265,6 +47362,12 @@ export interface components {
         };
         SetRepoReadOnlyBody: {
             readOnly: boolean;
+        };
+        ReleaseRepoResult: {
+            released: boolean;
+            /** @enum {string|null} */
+            kept: "in_use" | "on_board" | null;
+            message: string | null;
         };
         FileList: {
             files: string[];
@@ -47962,6 +48065,13 @@ export interface components {
             status: "idle" | "running" | "awaiting_input" | "error" | "background";
             working: boolean;
             caption: string | null;
+            questions: {
+                id: string;
+                question: string;
+                /** @enum {string} */
+                type: "choice" | "multi" | "text";
+                options?: string[];
+            }[];
         };
         SendChatBody: {
             text: string;

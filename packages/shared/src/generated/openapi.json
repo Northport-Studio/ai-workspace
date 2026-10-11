@@ -5215,6 +5215,9 @@
 					"name": {
 						"type": "string"
 					},
+					"icon": {
+						"$ref": "#/components/schemas/BoardIcon"
+					},
 					"first": {
 						"type": "boolean"
 					},
@@ -5225,8 +5228,42 @@
 				"required": [
 					"id",
 					"name",
+					"icon",
 					"first",
 					"canManage"
+				]
+			},
+			"BoardIcon": {
+				"type": [
+					"string",
+					"null"
+				],
+				"enum": [
+					"board",
+					"grid",
+					"layers",
+					"list",
+					"table",
+					"note",
+					"pencil",
+					"image",
+					"code",
+					"terminal",
+					"branch",
+					"activity",
+					"monitor",
+					"server",
+					"globe",
+					"chat",
+					"megaphone",
+					"mail",
+					"users",
+					"folder",
+					"pin",
+					"bell",
+					"key",
+					"home",
+					null
 				]
 			},
 			"CreateSheetBody": {
@@ -5307,6 +5344,9 @@
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 60
+					},
+					"icon": {
+						"$ref": "#/components/schemas/BoardIcon"
 					},
 					"position": {
 						"type": "integer",
@@ -7421,6 +7461,36 @@
 				},
 				"required": [
 					"readOnly"
+				]
+			},
+			"ReleaseRepoResult": {
+				"type": "object",
+				"properties": {
+					"released": {
+						"type": "boolean"
+					},
+					"kept": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"in_use",
+							"on_board",
+							null
+						]
+					},
+					"message": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"released",
+					"kept",
+					"message"
 				]
 			},
 			"FileList": {
@@ -10438,6 +10508,39 @@
 							"string",
 							"null"
 						]
+					},
+					"questions": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"question": {
+									"type": "string"
+								},
+								"type": {
+									"type": "string",
+									"enum": [
+										"choice",
+										"multi",
+										"text"
+									]
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							},
+							"required": [
+								"id",
+								"question",
+								"type"
+							]
+						}
 					}
 				},
 				"required": [
@@ -10447,7 +10550,8 @@
 					"title",
 					"status",
 					"working",
-					"caption"
+					"caption",
+					"questions"
 				]
 			},
 			"SendChatBody": {
@@ -35809,7 +35913,7 @@
 				"tags": [
 					"sheets"
 				],
-				"summary": "Rename a board or move it",
+				"summary": "Rename a board, change its icon or move it",
 				"parameters": [
 					{
 						"schema": {
@@ -38822,6 +38926,104 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/WorkspaceRepo"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/repos/{id}/release": {
+			"post": {
+				"tags": [
+					"repositories"
+				],
+				"summary": "A repository left the boards: remove the workspace's copy, unless a board still shows it or a project works in it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ReleaseRepoResult"
 								}
 							}
 						}

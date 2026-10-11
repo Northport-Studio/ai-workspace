@@ -1333,7 +1333,9 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "monitors-empty", path: "/:org/w/:workspace/monitors", waitFor: "[data-view='monitors'] [data-monitors-list] [data-monitors-state='empty']", needsStack: true, as: "alex" },
 	{ id: "monitors-alerts", path: "/:org/w/:workspace/monitors?section=alerts", waitFor: "[data-view='monitors'] [data-monitors-group='alerts'][data-open='true'] [data-monitors-alerts]", needsStack: true, as: "alex" },
 	// Drafts on boards, the workspace merge and linked files: the Draft monitors dialog on the Monitors page, and the catalogue's samples of the draft blocks, "Needs you", the changed-files notice, the outputs list and the rows of the Monitors list.
-	{ id: "monitors-draft-dialog", path: "/:org/w/:workspace/monitors", waitFor: "[data-draft-monitors-dialog] [data-draft-repo]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-view='monitors'] [data-monitors-list]" }, { click: "[data-view='monitors'] [data-check-way='repository'] button" }] },
+	{ id: "monitors-draft-dialog", path: "/:org/w/:workspace/monitors", waitFor: "[data-draft-monitors-dialog] [data-draft-repo]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-view='monitors'] [data-monitors-list]" }, { click: "[data-view='monitors'] [data-setup-monitors] button" }] },
+	// "New monitor" on the Monitors page: the ways a check is written without the agent.
+	{ id: "monitors-new-menu", path: "/:org/w/:workspace/monitors", waitFor: "[data-add-check-way='hand']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-view='monitors'] [data-monitors-list]" }, { click: "[data-view='monitors'] [data-add-check] button" }] },
 	{ id: "design-system-monitor-drafts", path: "/design-system?section=monitors", waitFor: "[data-component='FlowBlock'] [data-flow-block][data-draft] [data-draft-footer]" },
 	{ id: "design-system-needs-you", path: "/design-system?section=monitors", waitFor: "[data-component='NeedsYou'] [data-needs-you]", steps: [{ hover: "[data-component='NeedsYou'][data-theme-copy='light']" }] },
 	{ id: "design-system-changed-files", path: "/design-system?section=monitors", waitFor: "[data-component='ChangedFilesNotice'] [data-changed-list]", steps: [{ hover: "[data-component='ChangedFilesNotice'][data-theme-copy='light']" }] },
@@ -1351,6 +1353,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-project-sections", path: "/design-system?section=container", waitFor: "[data-component='ProjectSections'] [data-project-sections] [data-spec-bar='done']", steps: [{ hover: "[data-component='ProjectSections'][data-theme-copy='light']" }] },
 	// The databases stats ask, on the Monitors page (the old Insights address opens the section): name, address, how many stats use each.
 	{ id: "monitors-databases", path: "/:org/w/:workspace/monitors?section=insights", waitFor: "[data-view='insights'] h1", needsStack: true, as: "alex", mocks: STAT_MOCKS },
+	// "Change icon" in a board's menu: the picker open under the row, the board's own icon marked.
+	{ id: "design-system-navigation-board-icon", path: "/design-system?section=navigation", waitFor: "[data-board-icons] [data-board-icon][aria-checked='true']", steps: [{ click: "[data-component='WorkspaceNav'] [data-workspace-nav='open'] [data-nav-board='stats'] [data-nav-board-menu] >> nth=0" }, { click: "[role='menuitem']:has([data-board-command='icon'])" }] },
 	// The simpler workspace: one sidebar of places, and a page for each. The tabs of a board are along its top.
 	{ id: "workspace-home", path: "/:org/w/:workspace", waitFor: "[data-view='home'] h1", needsStack: true, as: "alex", home: true },
 	{ id: "workspace-projects", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-projects-list]", needsStack: true, as: "alex" },

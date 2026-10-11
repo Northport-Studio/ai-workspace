@@ -106,6 +106,36 @@ export async function describeMonitors(deps: Pick<AppDeps, "db">, workspaceId: s
 	return out;
 }
 
+/** How many of a kind "Draft monitors" names to the agent; a workspace with more says how many it left out. */
+const EXISTING_LIMIT = 40;
+
+/**
+ * What a workspace already has, for "Draft monitors": one line per flow, cron monitor and environment, drafts and
+ * the ones projects have not merged included, each with what it checks and the files it was written from. The agent
+ * drafts only what these do not cover. Variables are named, never given.
+ */
+export async function existingMonitorLines(deps: Pick<AppDeps, "db">, workspaceId: string): Promise<string[]> {
+	const { db } = deps;
+	const [flows, crons, envs, sources] = await Promise.all([
+		db.select().from(flow).where(eq(flow.workspaceId, workspaceId)).orderBy(flow.name),
+		db.select().from(cronMonitor).where(eq(cronMonitor.workspaceId, workspaceId)).orderBy(cronMonitor.name),
+		db.select().from(monitorEnvironment).where(eq(monitorEnvironment.workspaceId, workspaceId)).orderBy(monitorEnvironment.name),
+		db.select({ kind: monitorSource.monitorKind, monitorId: monitorSource.monitorId, path: monitorSource.path, slug: repo.slug }).from(monitorSource).innerJoin(repo, eq(repo.id, monitorSource.repoId)).where(eq(monitorSource.workspaceId, workspaceId)),
+	]);
+	const vars = envs.length ? await db.select({ environmentId: monitorEnvVar.environmentId, name: monitorEnvVar.name }).from(monitorEnvVar).where(inArray(monitorEnvVar.environmentId, envs.map((env) => env.id))) : [];
+	const from = (kind: string, id: string) => {
+		const files = sources.filter((source) => source.kind === kind && source.monitorId === id).map((source) => `repos/${source.slug}/${source.path}`);
+		return files.length ? `; written from ${files.join(", ")}` : "";
+	};
+	const state = (row: { liveAt: Date | null; containerId?: string | null }) => (row.liveAt ? "running" : row.containerId ? "a project's draft" : "draft");
+	const capped = <T>(rows: T[], noun: string, line: (row: T) => string) => [...rows.slice(0, EXISTING_LIMIT).map(line), ...(rows.length > EXISTING_LIMIT ? [`- ${rows.length - EXISTING_LIMIT} more ${noun}: \`yard ${noun === "environments" ? "env" : noun === "flows" ? "flow" : "cron"} list\` names them.`] : [])];
+	return [
+		...capped(flows, "flows", (row) => `- Flow “${row.name}” (${row.id}), ${state(row)}: ${row.steps.slice(0, 8).map((step) => `${step.method} ${clip(step.url, 120)}`).join(", ") || "no steps yet"}${row.steps.length > 8 ? `, and ${row.steps.length - 8} more` : ""}${from("flow", row.id)}`),
+		...capped(crons, "cron monitors", (row) => `- Cron monitor “${row.name}” (${row.id}), ${state(row)}: schedule ${row.schedule} (${row.timezone})${from("cron", row.id)}`),
+		...capped(envs, "environments", (row) => `- Environment “${row.name}” (${row.id}), ${state(row)}: ${vars.filter((v) => v.environmentId === row.id).map((v) => v.name).join(", ") || "no variables"}${from("environment", row.id)}`),
+	];
+}
+
 /** Stats given to one turn at most. */
 const STATS_PER_TURN = 30;
 

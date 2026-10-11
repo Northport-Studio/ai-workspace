@@ -1,11 +1,11 @@
 ---
 title: Repositories and git
 slug: features/repositories-and-git
-description: Add GitHub repositories to a workspace, highlight and extract code, and commit, push and open pull requests as yourself.
+description: Connect GitHub repositories to your organization, add them to boards, highlight and extract code, and commit, push and open pull requests as yourself.
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-09
+updated: 2026-10-10
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -43,9 +43,11 @@ covers:
   - apps/api/src/v1/repos.ts
 ---
 
-Yard works with GitHub repositories. A workspace keeps a read-only reference
-copy of each repository you add. Changes happen in projects, each on its own
-branch, and go back to GitHub as commits and pull requests made by you.
+Yard works with GitHub repositories in two steps. A repository is connected to
+your organization once; after that you add it to a board, and remove it from
+one, like any other block. A board reads a repository from a read-only
+reference copy. Changes happen in projects, each on its own branch, and go
+back to GitHub as commits and pull requests made by you.
 
 ## Before you start
 
@@ -65,12 +67,33 @@ so work on GitHub is attributed to you. Without a connection those actions
 are refused. If Yard can no longer use your connection, it says it "needs to
 be renewed" with a **Reconnect** button.
 
-## Adding a repository
+## Connecting a repository
+
+A repository is connected to the organization, under **Settings**,
+**Repositories**: pick it from what your GitHub account can see, or create a
+new one. Every workspace of the organization can then add it to its boards.
+An admin disconnects it there too, once no board shows it and no project
+works in it; Yard says which workspace still has it.
+
+## Adding a repository to a board
 
 Choose **Add** in the board toolbar, then **Repository**. Search the list and pick a
-repository to place it on the board. **Connect a repository…** adds one from
-your GitHub account to the organization, and **Create repository** makes a
-new private repository on GitHub and adds it.
+repository to place it on the board. The list is what the organization has
+connected. **Connect a repository…** connects another one from your GitHub
+account without leaving the board, and **Create repository** makes a new
+private repository on GitHub, connects it and adds it.
+
+There is nothing to set up in the workspace in between: Yard fetches its
+copy when the block is added.
+
+## Removing a repository from a board
+
+Delete its block. The repository stays connected to the organization, so it
+can be added again, here or on another board. When no board of the workspace
+shows it any more (its block or a code excerpt of it), Yard removes the
+workspace's copy a few seconds later; **Undo** brings the block back, and the
+copy with it. The copy stays for as long as a project still works in the
+repository.
 
 The repository block shows its name, the branch the workspace reads with the
 commit it is at and when it was last fetched, its open pull requests (once

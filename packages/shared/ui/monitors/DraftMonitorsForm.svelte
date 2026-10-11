@@ -14,8 +14,8 @@
 	import Select, { type SelectOption } from "../controls/Select.svelte";
 
 	interface Props {
-		/** The workspace's repositories. `id` is what `onrepos` answers with. */
-		repos: { id: string; label: string }[];
+		/** The workspace's repositories. `id` is what `onrepos` answers with; `has`: the monitors already written from it ("2 flows, 1 cron monitor"). */
+		repos: { id: string; label: string; has?: string }[];
 		/** The ones ticked. */
 		picked: ReadonlySet<string>;
 		kinds: ReadonlySet<DraftKind>;
@@ -47,7 +47,7 @@
 	const ROW = "flex min-h-10 min-w-0 items-center gap-2.5 text-body text-fg";
 </script>
 
-<!-- The body of "Draft monitors": which repositories, what to look for, the tab the drafts go on, and one optional line. -->
+<!-- The body of "Set up monitors": which repositories, what to look for, the tab the drafts go on, and one optional line. -->
 <div class="flex min-w-0 flex-col gap-5" data-draft-monitors-form>
 	<fieldset class="m-0 flex min-w-0 flex-col border-none p-0" {disabled}>
 		<legend class="mb-1 p-0 text-small font-semibold text-fg">Repositories</legend>
@@ -57,7 +57,7 @@
 			<p class="m-0 text-small text-fg-muted" data-draft-no-repos>This workspace has no repository yet. Put one on a board first: the agent drafts monitors from its code.</p>
 		{:else}
 			{#each repos as repo (repo.id)}
-				<span class={ROW} data-draft-repo={repo.label}><Checkbox checked={picked.has(repo.id)} label={repo.label} {disabled} onchange={(on) => onrepos(toggle(picked, repo.id, on))} /><span class="min-w-0 truncate font-mono text-small">{repo.label}</span></span>
+				<span class={ROW} data-draft-repo={repo.label}><Checkbox checked={picked.has(repo.id)} label={repo.label} {disabled} onchange={(on) => onrepos(toggle(picked, repo.id, on))} /><span class="flex min-w-0 flex-col py-1"><span class="min-w-0 truncate font-mono text-small">{repo.label}</span>{#if repo.has}<span class="text-small text-fg-muted" data-draft-repo-has>Has {repo.has}</span>{/if}</span></span>
 			{/each}
 		{/if}
 	</fieldset>

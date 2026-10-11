@@ -67,6 +67,8 @@ export interface PrototypeView {
 	comments: number;
 	refine: number;
 	working: { caption: string | null } | null;
+	/** The agent asked something and waits: its questions. The block shows them with "Answer". */
+	asking: { questions: string[] } | null;
 	request: string;
 	error: string | null;
 	selected: ReadonlySet<string>;
@@ -86,6 +88,7 @@ export interface PrototypeReviewView {
 	total: number;
 	refine: number;
 	working: { caption: string | null } | null;
+	asking: { questions: string[] } | null;
 	busy: "refine" | "spec" | "start" | null;
 }
 
@@ -153,6 +156,11 @@ export class PrototypeBlocks {
 		return this.canvas.host.agentWorking && block.comments.some((comment) => commentState(comment) === "sent") ? { caption: null } : null;
 	}
 
+	/** The block's agent asked a question and waits for the answer (a board's block only: a project's agent asks in the project's chat). */
+	asking(block: PrototypeBlock): { questions: string[] } | null {
+		return this.#board ? this.canvas.blockChats.asking(block.id) : null;
+	}
+
 	titleOf(block: PrototypeBlock): string {
 		return block.title || block.request?.what.split("\n")[0]?.slice(0, 80) || "Untitled prototype";
 	}
@@ -174,6 +182,7 @@ export class PrototypeBlocks {
 			comments: pendingComments(block.comments).length,
 			refine: working ? 0 : refinable(block.comments).length,
 			working,
+			asking: this.asking(block),
 			request: block.request?.what ?? "",
 			error: this.failed.get(block.id) ?? (block.screens.length === 0 || refinable(block.comments).some((c) => commentState(c) === "sent") ? stopped : null),
 			selected: this.picked.get(block.id) ?? new Set<string>(),
@@ -376,6 +385,7 @@ export class PrototypeBlocks {
 			total: pendingComments(block.comments).length,
 			refine: working ? 0 : refinable(block.comments).length,
 			working,
+			asking: this.asking(block),
 			busy: this.busy.get(block.id) ?? null,
 		};
 	}
