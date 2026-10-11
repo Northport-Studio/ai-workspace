@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* Organization settings, Storage & git: where workspace files live, buckets and retention. */
 	import { Banner, Button, Select, SettingsHeading, SettingsPanel, TextField } from "@yard/shared/ui";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { RETENTION_OPTIONS, retentionDays } from "#lib/state/retention.ts";
@@ -41,8 +42,6 @@
 		else toasts.show(orgState.error ?? "Could not update retention", "error");
 	}
 </script>
-
-<svelte:head><title>Storage · {org?.name ?? "Yard"}</title></svelte:head>
 
 <div class="flex w-full min-w-0 max-w-[640px] flex-col gap-3" data-page="settings-storage">
 	<SettingsHeading first title="Persistent storage" description="Where workspace files live durably. Runners write here continuously; the API hands out signed upload URLs." />

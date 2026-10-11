@@ -94,6 +94,15 @@
 		outline-offset: 0;
 	}
 
+	/*
+	 * A rich-text document draws its ring around the block being written in (`.block-editing`), not around all of it.
+	 * With no such block (an empty document, a caret outside any block) the document keeps its own ring.
+	 */
+	.paper-doc[contenteditable]:focus-visible:not([tabindex="-1"]):has(.block-editing),
+	.paper-doc > [contenteditable]:focus-visible:not([tabindex="-1"]):has(.block-editing) {
+		outline: none !important;
+	}
+
 	/* Motion is off when asked: no transitions, no animations, no smooth scrolling. */
 	@media (prefers-reduced-motion: reduce) {
 		*,

@@ -218,7 +218,9 @@ describe("the project page", () => {
 			// Progress: the agent's plan, one step done, the next one in progress.
 			await until("the plan's first step is done", () => card("progress").getAttribute("data-plan-steps"), (steps) => steps === "1/3", 30_000);
 			expect(await card("progress").locator("[data-plan-row]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-plan-row")))).toEqual(["done", "current", "later"]);
-			expect((await card("progress").innerText()).replace(/\s+/g, " ")).toContain("1 of 3 steps done");
+			// The agent's own to-do list is counted as tasks, here as on the project's row; one bar says what is done and what is in progress.
+			expect((await card("progress").innerText()).replace(/\s+/g, " ")).toContain("1 of 3 tasks");
+			expect((await card("progress").locator("[data-progress-legend]").innerText()).replace(/\s+/g, " ")).toBe("1 done, 33% 1 in progress, 33% 1 left");
 			expect(await card("progress").locator("[data-plan-row='current']").innerText()).toContain("Change the export");
 			// Context: the block it started from with where it is from, the repository, and what adds more.
 			await card("context").locator(`[data-context-block='${brief}']`).waitFor(T);

@@ -13,6 +13,7 @@
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import ConnectAgentCard from "#lib/chat/ConnectAgentCard.svelte";
 	import SubagentView from "#lib/chat/SubagentView.svelte";
+	import CompletedAgentsView from "#lib/chat/CompletedAgentsView.svelte";
 	import MessageActions from "#lib/chat/MessageActions.svelte";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import { FilePeek } from "#lib/chat/file-peek.svelte.ts";
@@ -22,13 +23,15 @@
 	import { homePath } from "#lib/code/roots.ts";
 	import { isWorkspacePath } from "@yard/shared/doc";
 	import { auth } from "#lib/state/auth.svelte.ts";
+	import { contextDefaults, projectChatReads } from "#lib/state/default-context.ts";
+	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
-		/** The × of the head (or ⇧⌘J): the panel is put away, leaving the chat button in the bottom bar. */
+		/** The bar of the head (or ⇧⌘J): the panel is put away, leaving the chat button in the bottom bar. */
 		onminimise: () => void;
 		/** Shown as a phone's full-screen sheet: a larger close button, and the chat tabs above the feed. */
 		sheet?: boolean;
@@ -115,7 +118,12 @@
 	});
 	/** Pinned blocks are always in the context, whatever is selected; with nothing selected on the workspace canvas they are all of it. */
 	const pinnedText = $derived(session.pinned.length ? ` and ${session.pinned.length} pinned` : "");
-	const noneText = $derived(session.pinned.length ? `${session.pinned.length} pinned. Select blocks to add more.` : "Nothing selected. Select blocks to give context.");
+	/**
+	 * With nothing selected the agent reads what the account says it does then (Account settings → Agent context): the
+	 * line says which. A chat narrowed to one thing (a stat, a prototype) reads that thing, whatever the account says.
+	 */
+	const defaults = $derived(contextDefaults(preferences.value));
+	const noneText = $derived(defaults.workspace === "workspace" && !session.chatFocus ? "Whole workspace. Select blocks to focus." : session.pinned.length ? `${session.pinned.length} pinned. Select blocks to add more.` : "Nothing selected. Select blocks to give context.");
 
 	// Which agent messages go to. The sidebar is recreated with the session, so the workspace is fixed for its lifetime.
 	const agent = untrack(() => new AgentChoiceState(session.workspace!.id, () => ({ provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null })));
@@ -237,6 +245,8 @@
 	// File names in the agent's messages open the file. Which names are files is read from the chat's
 	// directory: the container's (with its worktrees), or the workspace home.
 	const scopeContainer = $derived(scope ? (session.containerState?.byId(scope.containerId) ?? null) : null);
+	/** The context line of a project's chat with nothing selected (see `projectChatReads`). */
+	const projectText = $derived(projectChatReads(defaults.project, scopeContainer) === "pinned" ? "Pinned blocks and the spec. Select cards to add more." : `Whole project${pinnedText}. Select cards to focus.`);
 	// A container chat without its container (deleted, or not loaded yet) has no directory to look in.
 	// Nor has one the runner is still setting up: its directory and worktrees are asked for once its agent is at work.
 	const scopeReady = $derived(!scopeContainer || scopeContainer.status !== "creating" || scopeContainer.agentState === "running" || scopeContainer.agentState === "awaiting_input");
@@ -457,14 +467,15 @@
 		{#if (canStartOwn || canClear) && !log}
 			<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
 		{/if}
+		{#if !sheet && !fixed}
+			<!-- The bar puts the panel away, whatever chat it shows: it is not a close. A chat is closed for good by the × on its tab below. -->
+			<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="minus" size={20} /></IconButton>
+		{/if}
 		{#if ontogglefull}
 			<IconButton label={expanded ? "Shrink chat" : "Expand chat"} onclick={ontogglefull}><Icon name={expanded ? "restore" : "maximize"} size={18} /></IconButton>
 		{/if}
 		{#if sheet}
 			<IconButton label="Close chat" size={44} onclick={onminimise}><Icon name="close" size={20} /></IconButton>
-		{:else if !fixed}
-			<!-- The × puts the panel away, whatever chat it shows. A chat is closed for good by the × on its tab below. -->
-			<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="close" size={20} /></IconButton>
 		{/if}
 	</div>
 
@@ -481,7 +492,7 @@
 	{:else}
 	<!-- A subagent's thread lies over the feed, which stays where it was scrolled to underneath. Some of it always shows. -->
 	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area>
-	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent}>
+	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
 	{#key chat}
 		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
@@ -493,8 +504,14 @@
 		</ChatFeed>
 	{/key}
 	</div>
+	{#if chat.completedOpen}
+		<!-- The agents that have ended, each on a row of its own; a thread opened from here lies over the list and comes back to it. -->
+		<div class="absolute inset-0 z-10 flex flex-col bg-surface" inert={!!chat.openSubagent} data-completed-view>
+			<CompletedAgentsView {chat} />
+		</div>
+	{/if}
 	{#if chat.openSubagent}
-		<div class="absolute inset-0 z-10 flex flex-col bg-surface" data-subagent-view>
+		<div class="absolute inset-0 z-[11] flex flex-col bg-surface" data-subagent-view>
 			<SubagentView {chat} id={chat.openSubagent} canStop={blocked === null} fileHref={hrefOf} fileSrc={srcOf} githubPill={githubPlace ? (url, text) => github.pill(url, text, githubPlace) : undefined} referencePill={githubPlace ? (source) => github.referencePill(source, githubPlace) : undefined} />
 		</div>
 	{/if}
@@ -526,7 +543,7 @@
 					<IconButton label="Got it" size={24} onclick={dismissContinueNote}><Icon name="close" size={16} /></IconButton>
 				</p>
 			{/if}
-			<ContextChips chips={[...(pin?.chips ?? []), ...chat.monitors, ...chat.context]} emptyText={scope ? `Whole project${pinnedText}. Select cards to focus.` : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
+			<ContextChips chips={[...(pin?.chips ?? []), ...chat.monitors, ...chat.context]} emptyText={scope ? projectText : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
 			{#if pin?.oneditcontext && !blocked}
 				<button type="button" class="flex min-h-8 flex-none items-center gap-1.5 self-start rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:min-h-11" data-chat-edit-context onclick={pin.oneditcontext}><Icon name="sliders" size={16} class="text-fg-muted" />Edit context</button>
 			{/if}

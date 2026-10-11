@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* Organization settings, API keys: keys that act for the organization (admins). */
 	import { Banner } from "@yard/shared/ui";
 	import { ApiKeysState } from "#lib/state/api-keys.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -11,8 +12,6 @@
 		if (orgState.org?.id && orgState.isAdmin) void keys.load();
 	});
 </script>
-
-<svelte:head><title>API keys · Settings · Yard</title></svelte:head>
 
 <div class="flex w-full max-w-[640px] flex-col gap-3">
 	{#if orgState.org && !orgState.isAdmin}

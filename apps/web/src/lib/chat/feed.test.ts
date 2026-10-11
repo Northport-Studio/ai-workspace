@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { activitySummary, mergeLiveText } from "./feed.ts";
+import { activitySummary, completedAgents, mergeLiveText, shapeStep, splitCommand } from "./feed.ts";
 
 describe("mergeLiveText", () => {
 	test("skips the pieces the fresh copy already has and appends the rest", () => {
@@ -26,5 +26,47 @@ describe("activitySummary", () => {
 		expect(activitySummary(steps("xxs"))).toBe("Ran 2 commands, searched 1 time");
 		expect(activitySummary(steps("o"))).toBe("1 step");
 		expect(activitySummary([])).toBe("No steps");
+	});
+});
+
+describe("splitCommand", () => {
+	test("takes a leading cd as the folder and cuts the rest at &&", () => {
+		expect(splitCommand(`cd ~/workspace/okay/ai-workspace && git add a.svelte && git commit -m "Marquee: a && b"`)).toEqual({
+			folder: { name: "ai-workspace", path: "~/workspace/okay/ai-workspace" },
+			commands: ["git add a.svelte", `git commit -m "Marquee: a && b"`],
+		});
+		expect(splitCommand(`cd "/tmp/my dir/" && ls`)).toEqual({ folder: { name: "my dir", path: "/tmp/my dir/" }, commands: ["ls"] });
+	});
+
+	test("leaves a command without one alone", () => {
+		expect(splitCommand("bun run typecheck")).toEqual({ commands: ["bun run typecheck"] });
+		expect(splitCommand("cd apps/web")).toEqual({ commands: ["cd apps/web"] });
+		expect(splitCommand("echo $(cd a && pwd) && ls")).toEqual({ commands: ["echo $(cd a && pwd)", "ls"] });
+	});
+});
+
+describe("shapeStep", () => {
+	test("a shell call says what ran, with the folder apart", () => {
+		const one = shapeStep({ kind: "run", label: "Ran cd ~/w/repo && bun run typecheck", detail: "cd ~/w/repo && bun run typecheck", done: false });
+		expect(one).toMatchObject({ label: "Running", detail: "bun run typecheck", folder: { name: "repo" }, command: "cd ~/w/repo && bun run typecheck" });
+		const two = shapeStep({ kind: "run", label: "Ran …", detail: "cd ~/w/repo && git add . && git commit -m x", done: true });
+		expect(two).toMatchObject({ label: "Ran 2 commands", commands: ["git add .", "git commit -m x"] });
+		expect(two.detail).toBeUndefined();
+	});
+
+	test("a sent message names who it went to and shows what it says", () => {
+		const step = { kind: "other", label: "SendMessage", input: JSON.stringify({ to: "agent-1", message: "Reuse the Modal." }), done: true };
+		expect(shapeStep(step, [{ id: "agent-1", description: "Org settings as a dialog" }])).toMatchObject({ label: "Sent a message to", detail: "Org settings as a dialog", message: "Reuse the Modal.", thread: "agent-1" });
+		expect(shapeStep(step)).toMatchObject({ label: "Sent a message to", detail: "agent-1", message: "Reuse the Modal." });
+		expect(shapeStep({ kind: "other", label: "Updated the plan", input: "{}" }).label).toBe("Updated the plan");
+	});
+});
+
+describe("completedAgents", () => {
+	test("counts the agents that ended, and how", () => {
+		const of = (...status: string[]) => status.map((s) => ({ status: s }));
+		expect(completedAgents(of("running", "completed", "completed", "failed"))).toEqual({ count: 3, label: "View 3 completed agents", tally: "2 done, 1 failed" });
+		expect(completedAgents(of("stopped"))).toEqual({ count: 1, label: "View 1 completed agent", tally: "1 stopped" });
+		expect(completedAgents(of("running"))).toBeNull();
 	});
 });

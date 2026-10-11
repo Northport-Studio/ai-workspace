@@ -2,12 +2,57 @@
  * How far a project is and what its agent is doing, in the words the sidebar, the toolbar and the canvas card use.
  * Plain logic, so it can be tested on its own.
  */
-import { summarizeProgress, type ProgressSummary } from "@yard/shared";
+import { tallySteps, type ProgressStepStatus, type StepTally } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 import { openCriteriaCount } from "@yard/shared/ui/app/container-status.ts";
-import { stepText } from "./working-steps.ts";
+import { progressText } from "@yard/shared/ui/container/plan-bar.ts";
+import { stepText, workingLine } from "./working-steps.ts";
 
 type ContainerDto = components["schemas"]["Container"];
+
+/** One step of a project's plan, whichever list it comes from. */
+export interface PlanStep {
+	text: string;
+	status: ProgressStepStatus;
+}
+
+/**
+ * A project's plan and how far it is: the one place that picks the list and counts it. The sidebar row, the Progress
+ * card, the plan under the opened spec and the working strip all read this, so they show the same numbers.
+ */
+export interface ProjectPlan extends StepTally {
+	/** The agent's progress file (`.yard/progress.md`), else its CLI's task list. */
+	source: "file" | "plan";
+	/** What is counted, as the source calls it. */
+	unit: "steps" | "tasks";
+	/** The progress file says the agent is blocked (`state: blocked`, or a step marked `[!]`): the bar turns yellow. */
+	stuck: boolean;
+	steps: PlanStep[];
+}
+
+const TODO_STATUS = { completed: "done", in_progress: "in_progress", pending: "pending" } as const;
+
+/** The project's plan: the steps of its progress file across all phases, else the agent's task list. Null without either. */
+export function projectPlan(container: Pick<ContainerDto, "progress" | "plan">): ProjectPlan | null {
+	const filed = container.progress?.phases.flatMap((phase) => phase.steps) ?? [];
+	if (filed.length > 0) {
+		const tally = tallySteps(filed);
+		return { ...tally, source: "file", unit: "steps", stuck: container.progress!.state === "blocked" || tally.blocked > 0, steps: filed.map((step) => ({ text: step.text, status: step.status })) };
+	}
+	const steps = (container.plan ?? []).map((step): PlanStep => ({ text: stepText(step), status: TODO_STATUS[step.status] ?? "pending" }));
+	return steps.length > 0 ? { ...tallySteps(steps), source: "plan", unit: "tasks", stuck: false, steps } : null;
+}
+
+/** The work waits on a person: the agent asked a question, or its progress file says it is blocked. The bar is yellow meanwhile. */
+export const planWaits = (container: Pick<ContainerDto, "agentState">, plan: ProjectPlan | null): boolean => container.agentState === "awaiting_input" || !!plan?.stuck;
+
+/** The plan's count in a row's words: "5/12 steps done, 3 in progress". */
+export const planLine = (plan: ProjectPlan): string => progressText({ done: plan.done, active: plan.active, total: plan.total }, plan.unit, true);
+
+/** The steps being worked on, as one line ("Stored width, Journeys, Docs"), else the first one not done. */
+export function planCurrent(plan: ProjectPlan): string | null {
+	return workingLine(plan.steps.filter((step) => step.status === "in_progress").map((step) => step.text)) ?? plan.steps.find((step) => step.status !== "done")?.text ?? null;
+}
 
 /**
  * What the agent is doing right now, as one line: the step it is on, else the task of its plan it works at,
@@ -16,11 +61,9 @@ type ContainerDto = components["schemas"]["Container"];
 export function activityLine(container: ContainerDto): string | null {
 	if (container.agentState !== "running") return null;
 	if (container.activity?.text) return container.activity.text;
-	const file = fileProgress(container);
-	if (file?.current) return file.current.text || null;
-	const plan = container.plan ?? [];
-	const at = plan.find((step) => step.status === "in_progress");
-	return (at && stepText(at)) || null;
+	const plan = projectPlan(container);
+	const filed = plan?.source === "file" ? planCurrent(plan) : null;
+	return filed || workingLine((container.plan ?? []).filter((step) => step.status === "in_progress").map(stepText));
 }
 
 /**
@@ -60,14 +103,10 @@ export function agentLine(container: ContainerDto): string | null {
 	if (container.status === "creating") return live ?? (container.flow === "direct" ? "Setting up" : "Agent writing spec.md");
 	if (container.status === "done") return live ? `${live}, was done` : "Agent working, was done";
 	// Between tools, the progress file says where the work is.
-	const file = container.status === "ready" && !container.activity?.text ? fileProgress(container) : null;
-	if (file) return `Agent running, step ${Math.min(file.total, file.done + 1)}/${file.total}${file.current ? `: ${file.current.text}` : ""}`;
+	const plan = container.status === "ready" ? projectPlan(container) : null;
+	if (plan?.source === "file" && !container.activity?.text) return `Agent running, ${planLine(plan)}${planCurrent(plan) ? `: ${planCurrent(plan)}` : ""}`;
 	if (live) return live;
-	if (container.status !== "ready") return "Agent running";
-	const plan = container.plan;
-	if (plan.length === 0) return "Agent running";
-	const current = plan.findIndex((step) => step.status !== "completed");
-	return `Agent running, step ${Math.min(plan.length, (current < 0 ? plan.length - 1 : current) + 1)}/${plan.length}`;
+	return plan ? `Agent running, ${planLine(plan)}` : "Agent running";
 }
 
 /** What the status label needs of a project's criteria (`containerStatusInfo`): N/M · K OPEN until they are ticked or accepted. */
@@ -83,53 +122,40 @@ export function openCriteria(container: ContainerDto): number {
 /** How far a project's work is, for its row in the sidebar. */
 export interface ContainerProgress {
 	done: number;
+	/** Steps being worked on right now; several at once when the agent hands work to others. 0 for criteria. */
+	active: number;
 	total: number;
 	/** Whole percent done, 0–100. */
 	percent: number;
 	/** What is counted: the agent's progress file, else its CLI's task list, else (without either) the criteria ticked in the spec. */
 	source: "file" | "plan" | "criteria";
-	/** The task the agent is on, while it works (or the step it is stuck on, when it is blocked). */
+	/** What the agent is on, while it works (or the step it is stuck on, when it is blocked). */
 	current: string | null;
-	/** From a progress file with phases: the phase the work is in, of how many. */
-	phase: { current: number; total: number; title: string } | null;
 	/** The progress file says the agent is blocked (`state: blocked`, or a step marked `[!]`). */
 	blocked: boolean;
 }
 
-/** The project's progress file, summed up; null without one, or with no steps in it. */
-function fileProgress(container: ContainerDto): ProgressSummary | null {
-	if (!container.progress) return null;
-	const summary = summarizeProgress(container.progress);
-	return summary.total > 0 ? summary : null;
-}
-
 /**
- * Progress of a project that is being worked on (or is done): the steps of the agent's progress file
- * (`.yard/progress.md`, across all its phases), else its CLI's task list as completed/total, else the spec's
- * acceptance criteria. A done project counts its criteria whenever the spec has any: the list only drives progress
- * while the work is under way, so a later chat turn cannot make a finished project look unfinished. Its progress file
- * still counts while the agent is at it again, or when the file says it is blocked.
+ * Progress of a project that is being worked on (or is done): its plan (`projectPlan`: the steps of the agent's
+ * progress file, else its CLI's task list), else the spec's acceptance criteria. A done project counts its criteria
+ * whenever the spec has any: the plan only drives progress while the work is under way, so a later chat turn cannot
+ * make a finished project look unfinished. Its progress file still counts while the agent is at it again, or when the
+ * file says it is blocked.
  * Null when there is nothing to count yet.
  */
 export function containerProgress(container: ContainerDto): ContainerProgress | null {
 	if (container.status !== "ready" && container.status !== "done") return null;
 	const byCriteria = container.status === "done" && container.criteria.total > 0;
 	const working = container.agentState === "running";
+	const plan = projectPlan(container);
+	const blocked = !!plan?.stuck;
 	// On a done project the file still counts while a follow-up turn works through it, or when it says it is stuck.
-	const summary = fileProgress(container);
-	const file = summary && (!byCriteria || working || summary.blocked) ? summary : null;
-	if (file) {
-		const stuck = file.blocked ? container.progress!.phases.flatMap((phase) => phase.steps).find((step) => step.status === "blocked") : undefined;
-		const current = working ? (file.current?.text ?? null) : file.blocked ? (stuck?.text ?? container.progress!.lastAction ?? file.current?.text ?? null) : null;
-		return { done: file.done, total: file.total, percent: Math.round((file.done / file.total) * 100), source: "file", current: current || null, phase: file.phase, blocked: file.blocked };
-	}
-	const plan = container.plan ?? [];
-	if (plan.length > 0 && !byCriteria) {
-		const done = plan.filter((step) => step.status === "completed").length;
-		const at = plan.find((step) => step.status === "in_progress") ?? plan.find((step) => step.status !== "completed");
-		return { done, total: plan.length, percent: Math.round((done / plan.length) * 100), source: "plan", current: working && at ? stepText(at) || null : null, phase: null, blocked: false };
+	if (plan && (!byCriteria || (plan.source === "file" && (working || blocked)))) {
+		const stuck = blocked ? plan.steps.find((step) => step.status === "blocked")?.text : undefined;
+		const current = working ? planCurrent(plan) : blocked ? (stuck ?? container.progress!.lastAction ?? planCurrent(plan)) : null;
+		return { done: plan.done, active: plan.active, total: plan.total, percent: Math.round((plan.done / plan.total) * 100), source: plan.source, current: current || null, blocked };
 	}
 	const { done, total } = container.criteria;
-	if (total > 0) return { done: Math.min(done, total), total, percent: Math.round((Math.min(done, total) / total) * 100), source: "criteria", current: null, phase: null, blocked: false };
+	if (total > 0) return { done: Math.min(done, total), active: 0, total, percent: Math.round((Math.min(done, total) / total) * 100), source: "criteria", current: null, blocked: false };
 	return null;
 }

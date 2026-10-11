@@ -17,10 +17,12 @@
 		dot?: StatusTone | LegacyTone;
 		/** A leading icon for a plain action ("Send feedback"); a status uses `dot`. */
 		icon?: IconName;
+		/** The label is a name a machine has (a runner): set in the monospace face. */
+		mono?: boolean;
 		onclick: (event: MouseEvent) => void;
 	}
 
-	let { label, active = false, tone = "default", dot, icon, onclick }: Props = $props();
+	let { label, active = false, tone = "default", dot, icon, mono = false, onclick }: Props = $props();
 
 	const LEGACY: Record<LegacyTone, StatusTone> = { accent: "info", green: "ok", amber: "warn", red: "danger", muted: "neutral" };
 	const ICON: Record<StatusTone, IconName> = { ok: "check-circle", warn: "alert", danger: "x-circle", info: "commit", neutral: "circle" };
@@ -40,5 +42,5 @@
 	)}
 >
 	{#if resolved}<Icon name={ICON[resolved]} size={14} class={cx("flex-none", TEXT[resolved])} />{:else if icon}<Icon name={icon} size={16} class="flex-none text-fg-muted" />{/if}
-	<span class="min-w-0 truncate">{label}</span>
+	<span class={cx("min-w-0 truncate", mono && "font-mono")}>{label}</span>
 </button>

@@ -114,6 +114,18 @@ describe("the workspace frame", () => {
 			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 30_000 });
 			expect(await alex.locator("[data-top-nav] [data-nav-menu='workspace']").innerText()).toContain("Billing portal");
 			expect(await alex.locator("footer [data-footer-runner]").innerText()).toContain("northport-gpu-01");
+			// The runner in the footer is a button: the organisation's runners, this workspace's marked, and where they are managed.
+			await alex.locator("footer [data-footer-runner] button").click();
+			const runnerMenu = alex.getByRole("menu", { name: "Runners" });
+			await runnerMenu.locator("[data-runner-row='yard-server-01'][data-online='false']").waitFor(T);
+			expect(await runnerMenu.getByRole("menuitemradio", { checked: true }).innerText()).toContain("northport-gpu-01");
+			for (const link of ["Workspace runner settings", "Manage runners", "Connect a runner"]) expect({ link, count: await runnerMenu.getByRole("menuitem", { name: link, exact: true }).count() }).toEqual({ link, count: 1 });
+			// "Connect a runner" lands on the Runners page with the register dialog open, and the address clean.
+			await runnerMenu.getByRole("menuitem", { name: "Connect a runner", exact: true }).click();
+			await alex.waitForURL(new RegExp(`/${org}/runners$`), T);
+			await alex.getByRole("dialog").locator("input").first().waitFor(T);
+			await alex.goBack();
+			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 30_000 });
 			expect(await topCount(alex)).toBe(0);
 			expect(await tools(alex).locator("[data-tool='add']").isEnabled()).toBe(true);
 
@@ -750,10 +762,6 @@ describe("the workspace frame", () => {
 				await menuOf(page).waitFor(T);
 				return menuOf(page);
 			};
-			const back = async () => {
-				await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
-				await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
-			};
 
 			// The avatar is the last thing in the top bar.
 			const last = await alex.locator("[data-top-nav] > div").last().locator("button").last().getAttribute("aria-label");
@@ -788,8 +796,12 @@ describe("the workspace frame", () => {
 			}
 			menu = await open(alex);
 			await menu.getByRole("menuitem", { name: "Organisation settings" }).click();
-			await alex.waitForURL((url) => url.pathname === `/${org}/settings` || url.pathname.startsWith(`/${org}/settings/`), T);
-			await back();
+			// The organization's settings are a dialog over the workspace too, on General.
+			await alex.waitForURL((url) => url.pathname === `/${org}/w/${slug}` && url.searchParams.get("org-settings") === "general", T);
+			await alex.locator("[data-dialog='org-settings'][data-org-settings-section='general'] [data-page='settings-general']").waitFor(T);
+			await alex.getByRole("button", { name: "Close organization settings" }).click();
+			await alex.locator("[data-dialog='org-settings']").waitFor({ state: "detached", ...T });
+			await alex.waitForURL((url) => url.pathname === `/${org}/w/${slug}` && !url.searchParams.has("org-settings"), T);
 
 			// A member who is not an admin of the organization has no "Organisation settings".
 			menu = await open(hannah);

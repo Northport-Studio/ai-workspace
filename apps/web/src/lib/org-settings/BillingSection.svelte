@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* Organization settings, Billing: the plan, what it costs and changing it. */
 	import { page } from "$app/state";
 	import { euros, planById, planFits, planLabel, VAT_NOTE, type PlanId, type PlanInterval } from "@yard/shared";
 	import { Banner, Button, PlanPicker, Segmented, SettingsHeading, SettingsPanel, Status } from "@yard/shared/ui";
@@ -6,6 +7,7 @@
 	import { ROLE_LABEL } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { orgSettingsUrl } from "./tabs.ts";
 
 	const orgState = getOrgState();
 	const org = $derived(orgState.org);
@@ -46,8 +48,6 @@
 		if (ok && (chosen === "free" || paying)) toasts.show(`${org.name} is on ${planLabel(chosen, interval)} now`);
 	}
 </script>
-
-<svelte:head><title>Billing · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#if org}
 	<div class="flex w-full max-w-[720px] flex-col gap-3" data-page="settings-billing">
@@ -126,7 +126,7 @@
 				<div class="flex flex-wrap items-center gap-2">
 					<Button variant="primary" size="lg" loading={bill.busy === "checkout" || bill.busy === "plan"} disabled={unchanged || !target || !planFits(target, b.seats.used, b.viewers.length) || bill.busy !== null} onclick={apply}>{action}</Button>
 					{#if b.overSeats}
-						<Button variant="secondary" size="lg" href="/{org.slug}/settings/members">{plan.viewers ? "Make people viewers instead" : "Remove people instead"}</Button>
+						<Button variant="secondary" size="lg" href={orgSettingsUrl(page.url.href, "members")}>{plan.viewers ? "Make people viewers instead" : "Remove people instead"}</Button>
 					{/if}
 					{#if b.hasCustomer}
 						<Button variant="secondary" size="lg" loading={bill.busy === "portal"} disabled={bill.busy !== null} onclick={() => org && bill.portal(org.id)}>Manage payment and invoices</Button>

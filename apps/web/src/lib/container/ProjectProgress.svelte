@@ -1,12 +1,16 @@
 <script lang="ts">
 	/*
-	 * A project's plan and progress, under the text of its opened spec: the plan from its progress file (phases, their
-	 * steps and commits), then the spec's acceptance criteria, the last check the agent ran, and the agent's time.
+	 * A project's plan and progress, under the text of its opened spec: how much of the plan is done and in progress
+	 * (the same count and bar as the project's row and its Progress card, from `projectPlan`), each phase of its
+	 * progress file with its steps and commits, then the spec's acceptance criteria, the last check the agent ran, and
+	 * the agent's time. No phase is "the current one": an agent that hands work to others is in several at once.
 	 * Read from what the project already reports (`progress`, `criteria`); nothing new is asked of the API.
 	 */
-	import { Button, Icon, Status, type StatusTone } from "@yard/shared/ui";
+	import { tallySteps } from "@yard/shared";
+	import { Button, Icon, PlanBar, Status, type StatusTone } from "@yard/shared/ui";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { planWaits, projectPlan } from "./progress.ts";
 
 	interface Props {
 		container: ContainerDto;
@@ -18,32 +22,26 @@
 
 	type Step = NonNullable<ContainerDto["progress"]>["phases"][number]["steps"][number];
 	const progress = $derived(container.progress);
-	const phases = $derived(progress?.phases ?? []);
-	const steps = $derived(phases.flatMap((phase) => phase.steps));
-	const done = $derived(steps.filter((step) => step.status === "done").length);
-	const at = $derived(steps.findIndex((step) => step.status !== "done"));
-	const waiting = $derived(container.agentState === "awaiting_input" || steps.some((step) => step.status === "blocked"));
-	const headline = $derived(
-		steps.length === 0
-			? container.plan.length
-				? `Step ${Math.min(container.plan.length, container.plan.filter((s) => s.status === "completed").length + 1)} of ${container.plan.length}`
-				: "No plan yet"
-			: done === steps.length
-				? `All ${steps.length} steps done`
-				: `Step ${at + 1} of ${steps.length}${waiting ? ", paused for your answer" : progress?.state === "blocked" ? ", blocked" : ""}`,
-	);
-	/** The phase being worked on: it is open, the others are closed. */
-	const current = $derived(progress?.currentPhase ?? phases.findIndex((phase) => phase.steps.some((step) => step.status !== "done")) + 1);
+	const plan = $derived(projectPlan(container));
+	const phases = $derived(plan?.source === "file" ? (progress?.phases ?? []) : []);
+	const waiting = $derived(planWaits(container, plan));
+	/** After the count: why nothing moves. */
+	const held = $derived(!plan || plan.done === plan.total ? "" : waiting ? ", paused for your answer" : "");
+	/** The phases with work under way, or waiting on an answer, are open; without any, the next one with steps left. */
+	const busy = (list: Step[]) => list.some((step) => step.status === "in_progress" || step.status === "blocked");
+	const next = $derived(phases.some((phase) => busy(phase.steps)) ? -1 : phases.findIndex((phase) => phase.steps.some((step) => step.status !== "done")));
 
 	function phaseStatus(list: Step[]): { label: string; tone: StatusTone } {
-		if (list.every((step) => step.status === "done")) return { label: "Done", tone: "ok" };
-		if (list.some((step) => step.status === "blocked")) return { label: "Needs input", tone: "warn" };
-		if (list.some((step) => step.status === "in_progress" || step.status === "done")) return { label: "Working", tone: "info" };
-		return { label: "Not started", tone: "neutral" };
+		const tally = tallySteps(list);
+		if (tally.done === tally.total) return { label: "Done", tone: "ok" };
+		if (tally.blocked > 0) return { label: "Needs input", tone: "warn" };
+		if (tally.active > 0) return { label: "Working", tone: "info" };
+		return tally.done > 0 ? { label: "Partly done", tone: "neutral" } : { label: "Not started", tone: "neutral" };
 	}
 
 	const STEP_ICON = { done: "check-circle", in_progress: "loader", blocked: "alert", pending: "circle" } as const;
 	const STEP_TONE = { done: "text-ok-text", in_progress: "text-info-text", blocked: "text-warn-text", pending: "text-fg-muted" } as const;
+	const STEP_WORD = { done: "Done", in_progress: "In progress", blocked: "Needs input", pending: "Not started" } as const;
 	const criteria = $derived(container.criteria);
 	const check = $derived(criteria.lastCheck);
 	const commits = (shas: Record<string, string>) => Object.entries(shas).map(([repo, sha]) => `${repo} ${sha.slice(0, 7)}`).join(", ");
@@ -54,44 +52,53 @@
 		<section class="flex min-w-0 flex-col gap-4" aria-labelledby="progress-plan">
 			<div class="flex flex-col gap-2">
 				<h3 id="progress-plan" class="m-0 text-h3 font-bold">Plan</h3>
-				<p class="m-0 text-body" data-progress-headline>{headline}</p>
-				{#if steps.length}
-					<div class="flex h-2 gap-0.5" role="img" aria-label="{done} of {steps.length} steps done">
-						{#each steps as step, i (i)}
-							<span class={["h-full flex-1 rounded-control", step.status === "done" ? "bg-ok" : step.status === "blocked" ? "bg-warn" : step.status === "in_progress" ? "bg-info" : "bg-surface-active"]}></span>
-						{/each}
-					</div>
-				{/if}
+				<p class="m-0 text-body" data-progress-headline data-plan-steps={plan ? `${plan.done}/${plan.total}` : undefined} data-plan-active={plan?.active}>
+					{#if !plan}
+						No plan yet
+					{:else if plan.done === plan.total}
+						<strong>All {plan.total} {plan.unit} done</strong>.
+					{:else}
+						<strong>{plan.done} of {plan.total} {plan.unit} done</strong>{plan.active > 0 ? `, ${plan.active} in progress` : ""}{held}.
+					{/if}
+				</p>
+				{#if plan}<PlanBar done={plan.done} active={plan.active} total={plan.total} unit={plan.unit} warn={waiting} legend />{/if}
 				{#if progress?.lastAction}<p class="m-0 text-small text-fg-muted">Last: {progress.lastAction}{progress.updated ? `, ${relativeTime(progress.updated)}` : ""}</p>{/if}
 			</div>
 
-			{#if phases.length === 0 && container.plan.length}
-				<ol class="m-0 flex list-none flex-col gap-1 rounded-panel border border-line bg-surface p-3" data-plan-card data-plan-source="plan">
-					{#each container.plan as item, i (i)}
-						<li class="flex items-start gap-2 text-body"><Icon name={item.status === "completed" ? "check-circle" : item.status === "in_progress" ? "loader" : "circle"} size={18} class="mt-0.5 flex-none text-fg-muted" />{item.text}</li>
+			{#if plan?.source === "plan"}
+				<ol class="m-0 flex list-none flex-col rounded-panel border border-line bg-surface px-4 py-2" data-plan-card data-plan-source="plan">
+					{#each plan.steps as step, i (i)}
+						<li class="flex items-start gap-2 py-1 text-body">
+							<Icon name={STEP_ICON[step.status]} size={18} class="mt-0.5 flex-none {STEP_TONE[step.status]}" label={STEP_WORD[step.status]} />
+							<span class={["min-w-0 flex-1 [overflow-wrap:anywhere]", step.status === "pending" && "text-fg-muted"]}>{step.text}{#if step.status === "in_progress"}{" "}<span class="whitespace-nowrap text-small text-info-text">In progress</span>{/if}</span>
+						</li>
 					{/each}
 				</ol>
-			{:else if phases.length === 0}
+			{:else if !plan}
 				<p class="m-0 rounded-panel border border-dashed border-line-strong p-4 text-body text-fg-muted">The agent writes its plan to the progress file when it starts work.</p>
 			{/if}
 
 			{#each phases as phase, p (p)}
 				{@const status = phaseStatus(phase.steps)}
 				{@const commit = phase.steps.findLast((step) => step.commit)?.commit}
-				{@const finished = phase.steps.filter((step) => step.status === "done").length}
-				<details class="group rounded-panel border border-line bg-surface" open={p + 1 === current} data-progress-phase={p + 1}>
-					<summary class="flex min-h-14 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 [&::-webkit-details-marker]:hidden">
+				{@const tally = tallySteps(phase.steps)}
+				<details class="group rounded-panel border border-line bg-surface" open={busy(phase.steps) || p === next} data-progress-phase={p + 1}>
+					<summary class="flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 [&::-webkit-details-marker]:hidden">
 						<Icon name="chevron-right" size={16} class="flex-none text-fg-muted transition-transform duration-150 group-open:rotate-90" />
 						<span class="min-w-0 flex-1 font-bold">{phase.title ?? "Steps"}</span>
 						{#if commit}<span class="font-mono text-small text-fg-muted">{commit.slice(0, 7)}</span>{/if}
-						<span class="flex-none text-small tabular-nums text-fg-muted" data-phase-count>{finished}/{phase.steps.length} done</span>
+						<span class="flex-none text-small tabular-nums text-fg-muted" data-phase-count>{tally.done}/{tally.total} done{tally.active > 0 ? `, ${tally.active} in progress` : ""}</span>
 						<Status label={status.label} tone={status.tone} />
 					</summary>
-					<ol class="m-0 flex list-none flex-col gap-1 border-t border-line p-2">
+					<ol class="m-0 flex list-none flex-col border-t border-line px-2 py-2">
 						{#each phase.steps as step, s (s)}
-							<li class={["flex flex-wrap items-start gap-x-2 gap-y-1 rounded-control px-2 py-1.5", step.status === "blocked" && "bg-warn-bg"]}>
-								<Icon name={STEP_ICON[step.status]} size={18} class="mt-0.5 flex-none {STEP_TONE[step.status]}" label={step.status === "done" ? "Done" : step.status === "blocked" ? "Needs input" : step.status === "in_progress" ? "In progress" : "Not started"} />
-								<span class="min-w-0 flex-1 basis-[240px] text-body">{step.n ? `${step.n}. ` : ""}{step.text}{#if step.note}<span class="block text-small text-fg-muted">{step.note}</span>{/if}</span>
+							<li class={["flex flex-wrap items-start gap-x-2 gap-y-1 rounded-control px-2 py-1", step.status === "blocked" && "bg-warn-bg"]} data-progress-step={step.status}>
+								<Icon name={STEP_ICON[step.status]} size={18} class="mt-0.5 flex-none {STEP_TONE[step.status]}" label={STEP_WORD[step.status]} />
+								<span class={["min-w-0 flex-1 basis-[240px] text-body [overflow-wrap:anywhere]", step.status === "pending" && "text-fg-muted"]}>
+									{step.n ? `${step.n}. ` : ""}{step.text}
+									{#if step.status === "in_progress"}<span class="whitespace-nowrap text-small text-info-text">In progress</span>{/if}
+									{#if step.note}<span class="block text-small text-fg-muted">{step.note}</span>{/if}
+								</span>
 								{#if step.status === "blocked"}<Button variant="primary" size="sm" onclick={onanswer}>Answer</Button>{/if}
 							</li>
 						{/each}

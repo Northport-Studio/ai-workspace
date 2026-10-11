@@ -418,8 +418,8 @@
 	<BlockActionBar {actions} onaction={(id) => (miniNote = `Action: ${id}`)} />
 {/snippet}
 
-<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders), done (green: every project that linked it is done; a long title ends in an ellipsis), who made what on a canvas two people worked on (a dot in each person's colour; hovered or selected, their name and an outline), zoomed out (the title alone)" surface="canvas">
-	<div class="relative h-[320px] w-full">
+<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders; its toolbar opens above the Pinned tag), taller than the default cap (cut, with a button for the rest), done (green: every project that linked it is done; a long title ends in an ellipsis), who made what on a canvas two people worked on (a dot in each person's colour; hovered or selected, their name and an outline), zoomed out (the title alone)" surface="canvas">
+	<div class="relative h-[390px] w-full">
 		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")}>
 			<LinkBlock title="Idle block" url="support.northport.dev/t/4471" />
 		</BlockFrame>
@@ -473,8 +473,14 @@
 		<BlockFrame id="fr8" x={10} y={150} width={200} selected={false} pinned>
 			<LinkBlock title="Pinned: always in the agent's context" url="figma.com/file/AL3" />
 		</BlockFrame>
-		<BlockFrame id="fr9" x={240} y={150} width={230} selected pinned>
+		<BlockFrame id="fr9" x={240} y={250} width={230} selected pinned>
+			{#snippet toolbar()}
+				<BlockActionBar actions={blockActions} onaction={(id) => (lastAction = id)} />
+			{/snippet}
 			<LinkBlock title="Pinned and selected" url="figma.com/file/AL3" />
+		</BlockFrame>
+		<BlockFrame id="fr12" x={500} y={200} width={200} selected={false} maxHeight={120} moreLabel="Show all 64 lines" onshowall={(full) => (lastAction = `show all ${full > 120 ? "of a cut block" : ""}`)}>
+			<NoteBlock author="Alex" preview={Array.from({ length: 12 }, (_, i) => ({ kind: "p" as const, text: `Line ${i + 1} of a long pasted note` }))} />
 		</BlockFrame>
 		<BlockFrame id="fr10" x={960} y={214} width={200} selected={false} owner={{ name: "Noor", color: "var(--text)" }}>
 			<LinkBlock title="Made by Noor" url="figma.com/file/AL3" />

@@ -399,11 +399,11 @@ describe("a project from selection to merged pull request, then closed, reopened
 				const seen = { plan: new Set<string>(), criteria: new Set<string>(), agent: new Set<string>(), line: new Set<string>(), steps: new Set<string>(), form: new Set<string>() };
 				(window as unknown as { __seen: typeof seen }).__seen = seen;
 				const sample = () => {
-					// The strip under the stage line says which step of its plan the agent is on ("Agent working: Phase 1/2, step 2/4: …"); the Spec card counts the criteria.
+					// The strip under the stage line counts the plan as everywhere else ("Agent working: 1/4 steps done, 1 in progress: …"); the Spec card counts the criteria.
 					const working = document.querySelector("[data-project-next] [data-working-bar]")?.textContent ?? "";
-					seen.plan.add(working.match(/step (\d+\/\d+)/i)?.[1] ?? "");
+					seen.plan.add(working.match(/(\d+\/\d+) steps done/i)?.[1] ?? "");
 					seen.criteria.add(document.querySelector("[data-project-card='spec'] [data-criteria]")?.getAttribute("data-criteria") ?? "");
-					seen.agent.add(working.match(/Agent working:.*step \d+\/\d+/i)?.[0] ?? "");
+					seen.agent.add(working.match(/Agent working:.*\d+\/\d+ steps done/i)?.[0] ?? "");
 					seen.line.add(document.querySelector("[data-project-stage]")?.getAttribute("data-project-stage") ?? "");
 					seen.steps.add(document.querySelector("[data-project-card='progress']")?.getAttribute("data-plan-steps") ?? "");
 					seen.form.add(document.querySelector("[data-view='container']")?.getAttribute("data-project-form") ?? "");
@@ -443,8 +443,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			const counted = seen.plan!.map((step) => step.split("/").map(Number) as [number, number]);
 			const total = Math.max(...counted.map(([, of]) => of));
 			expect(total).toBeGreaterThanOrEqual(4);
-			// The last step may end between two samples (the strip goes with it): the one before it was seen at least.
-			expect(Math.max(...counted.filter(([, of]) => of === total).map(([at]) => at))).toBeGreaterThanOrEqual(total - 1);
+			// The strip counts the steps done. The last step may end between two samples (the strip goes with it): the one before it was seen in progress at least.
+			expect(Math.max(...counted.filter(([, of]) => of === total).map(([at]) => at))).toBeGreaterThanOrEqual(total - 2);
 			expect(await stage(alex, slugA)).toContain("Done");
 			expect(await row(alex, slugA).innerText()).toContain("Done");
 			// Done with commits that are not pushed: the project is at Review, and the next step is in the Git card.
@@ -467,7 +467,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await card(alex, "progress").locator("[data-plan-open]").click();
 			const plan = alex.locator("[data-spec-opened='plan'] [data-project-progress]");
 			await plan.waitFor(T);
-			expect(await plan.locator("[data-progress-headline]").innerText()).toBe(`All ${total} steps done`);
+			expect(await plan.locator("[data-progress-headline]").innerText()).toBe(`All ${total} steps done.`);
 			expect(await plan.locator("[data-progress-phase]").count()).toBe(2);
 			expect(await plan.locator("[data-progress-phase='2']").innerText()).toMatch(/IMPLEMENT AND VERIFY[\s\S]*[0-9a-f]{7}/i);
 			for (const count of await plan.locator("[data-phase-count]").allInnerTexts()) expect(count).toMatch(/^(\d+)\/\1 done$/);
@@ -479,7 +479,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 	);
 
 	test(
-		"the progress file edited in a terminal moves the project's row for everyone: phase and step in the caption, amber when blocked",
+		"the progress file edited in a terminal moves the project's row for everyone: the same count on the row, the card and the plan, amber when blocked",
 		journey("spec-progress-file", pages, async () => {
 			const spec = [...new Glob(`**/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!;
 			const file = join(dirname(spec), ".yard", "progress.md");
@@ -489,8 +489,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 				for (const page of [alex, hannah]) {
 					const item = row(page, slugA).and(listOf(page).locator("[data-progress-source='file'][data-progress='50'][data-progress-blocked]"));
 					await item.waitFor({ timeout: 10_000 });
-					expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 steps");
-					expect(await item.locator("[data-progress-caption]").innerText()).toContain("Phase 2/2: Pick the grid");
+					expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 steps done");
+					expect(await item.locator("[data-progress-caption]").innerText()).toBe("Pick the grid");
 					expect(await item.locator("[data-progress-bar][data-blocked]").count()).toBe(1);
 				}
 				// The Progress card marks the step that waits; the plan under the opened spec says where: the step's phase reads Needs input, with a way to answer.
@@ -499,7 +499,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 				await card(alex, "progress").locator("[data-plan-open]").click();
 				const plan = alex.locator("[data-spec-opened='plan'] [data-project-progress]");
 				await plan.locator("[data-progress-phase='2']").filter({ hasText: "Needs input" }).filter({ hasText: "Pick the grid" }).waitFor(T);
-				expect(await plan.locator("[data-progress-headline]").innerText()).toContain("Step 3 of 4");
+				expect(await plan.locator("[data-progress-headline]").innerText()).toBe("2 of 4 steps done, paused for your answer.");
 				expect(await plan.locator("[data-progress-phase='2']").getByRole("button", { name: "Answer" }).count()).toBe(1);
 			} finally {
 				// Put back what the agent wrote, whatever happened: the next journeys read this project.

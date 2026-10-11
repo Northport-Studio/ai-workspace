@@ -5,6 +5,8 @@
 	import { loadSource } from "@yard/shared";
 	import { agoText, LAG_AFTER_MS } from "#lib/realtime/health.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
+	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
+	import type { RunnersState } from "#lib/state/runners.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { CommitDiff } from "#lib/state/commit-diff.svelte.ts";
@@ -17,9 +19,13 @@
 		session: WorkspaceSession;
 		/** People who may edit get a terminal; viewers do not. */
 		terminal: boolean;
+		/** The organisation's runners, read when the runner menu opens. */
+		runners: RunnersState;
+		/** Admins of the organisation may connect a runner for it. */
+		orgAdmin: boolean;
 	}
 
-	let { session, terminal }: Props = $props();
+	let { session, terminal, runners, orgAdmin }: Props = $props();
 	const filesHref = $derived(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`);
 
 	const history = $derived(session.history);
@@ -69,6 +75,27 @@
 	let moreButton = $state<HTMLElement | null>(null);
 	let healthTab = $state<HealthTab>("connection");
 
+	// The runner menu: the organisation's runners, this workspace's first, and where runners are managed.
+	let runnerAnchor = $state<HTMLElement | null>(null);
+	const runnersHref = $derived(`/${session.orgSlug}/runners`);
+	const ownRunner = $derived(session.workspace?.runner ?? null);
+	const runnerRows = $derived.by(() => {
+		// The session hears this runner connect and drop; the list is only as fresh as its last reading.
+		const rows = runners.runners.map((r) => ({ id: r.id, name: r.name, online: r.id === ownRunner?.id ? session.runnerOnline : r.online, own: r.id === ownRunner?.id }));
+		// Until the list is read (or when it cannot be), the workspace's own runner is still known.
+		if (ownRunner && !rows.some((r) => r.own)) rows.push({ id: ownRunner.id, name: ownRunner.name, online: session.runnerOnline, own: true });
+		return rows.sort((a, b) => Number(b.own) - Number(a.own) || a.name.localeCompare(b.name));
+	});
+
+	function toggleRunners(event: MouseEvent) {
+		historyAnchor = null;
+		saveAnchor = null;
+		healthAnchor = null;
+		if (runnerAnchor) return void (runnerAnchor = null);
+		runnerAnchor = event.currentTarget as HTMLElement;
+		void runners.load();
+	}
+
 	// The chip goes away once everything is saved, and its popover with it.
 	$effect(() => {
 		if (dirty.length === 0) saveAnchor = null;
@@ -77,11 +104,13 @@
 	function toggleHealth(event: MouseEvent) {
 		historyAnchor = null;
 		saveAnchor = null;
+		runnerAnchor = null;
 		healthAnchor = healthAnchor ? null : (event.currentTarget as HTMLElement);
 	}
 
 	function toggleHistory(event: MouseEvent | HTMLElement) {
 		saveAnchor = null;
+		runnerAnchor = null;
 		healthAnchor = null;
 		if (historyAnchor) return void (historyAnchor = null);
 		historyAnchor = event instanceof HTMLElement ? event : (event.currentTarget as HTMLElement);
@@ -90,6 +119,7 @@
 
 	function toggleSave(event: MouseEvent) {
 		historyAnchor = null;
+		runnerAnchor = null;
 		healthAnchor = null;
 		const chip = event.currentTarget as HTMLElement;
 		const bar = chip.closest("footer");
@@ -178,7 +208,8 @@
 	{/snippet}
 	{#snippet right()}
 		<FeedbackButton variant="footer" where={{ orgId: session.workspace?.orgId, workspaceId: session.workspace?.id }} />
-		<span class="hidden items-center gap-1.5 px-2 text-small text-fg-muted sm:inline-flex" data-footer-runner><Icon name="server" size={16} /><span class="font-mono">{session.workspace?.runner?.name ?? "No runner"}</span></span>
+		<!-- The runner this workspace is on; it opens the organisation's runners and where they are managed. -->
+		<span class="hidden sm:contents" data-footer-runner><FooterButton label={ownRunner?.name ?? "No runner"} icon="server" mono active={runnerAnchor !== null} onclick={toggleRunners} /></span>
 		<!-- One status for the connection, the runner and storage; the card it opens has the round trips, how busy the runner's machine is and the rest. -->
 		<span class="contents" data-footer-status data-lagging={lag ?? undefined} data-load={load?.level ?? "normal"} data-load-source={loadSource(load) ?? undefined}><FooterButton label={status.label} dot={status.dot} active={healthAnchor !== null} onclick={toggleHealth} /></span>
 	{/snippet}
@@ -190,10 +221,46 @@
 		<MenuItem onselect={() => ((moreAnchor = null), void goto(filesHref))}>Files</MenuItem>
 		<MenuItem onselect={() => ((moreAnchor = null), layout.togglePanel("git"))}>Git</MenuItem>
 		{#if terminal}<MenuItem onselect={() => ((moreAnchor = null), layout.togglePanel("terminal"))}>Terminal</MenuItem>{/if}
+		<MenuItem onselect={() => ((moreAnchor = null), void goto(runnersHref))}>Runners</MenuItem>
 		{#if conflictCount > 0}
 			<MenuDivider />
 			<MenuItem tone="danger" onselect={() => ((moreAnchor = null), session.openConflict())}>{conflictCount} conflict{conflictCount === 1 ? "" : "s"}</MenuItem>
 		{/if}
+	</Menu>
+{/if}
+
+{#if runnerAnchor}
+	<Menu anchor={runnerAnchor} placement="top-end" width={320} label="Runners" onclose={() => (runnerAnchor = null)}>
+		<div class="flex max-h-[240px] flex-col overflow-y-auto" data-runner-menu>
+			{#each runnerRows as row (row.id)}
+				<!-- A runner's settings open over the workspace, as from the organisation's Runners menu. -->
+				<MenuItem checked={row.own} onselect={() => void goto(runnerSettingsUrl(location.href, row.id), { replace: true, reset: false })}>
+					{#snippet leading()}<Icon name={row.online ? "check-circle" : "x-circle"} size={14} class={row.online ? "flex-none text-ok-text" : "flex-none text-danger-text"} />{/snippet}
+					<span class="flex min-w-0 items-baseline gap-2" data-runner-row={row.name} data-online={row.online}>
+						<span class="min-w-0 truncate font-mono text-small">{row.name}</span>
+						<span class="flex-none text-small text-fg-muted">{row.own ? "Current" : row.online ? "Online" : "Offline"}</span>
+					</span>
+				</MenuItem>
+			{:else}
+				<p class="m-0 px-2.5 py-2 text-small text-fg-muted">{runners.loaded ? "No runners yet." : "Loading runners…"}</p>
+			{/each}
+		</div>
+		<MenuDivider />
+		{#if session.workspace && session.workspace.role !== "viewer"}
+			<MenuItem onselect={() => void openSettings("runner")}>
+				{#snippet leading()}<Icon name="gear" size={16} class="flex-none text-fg-muted" />{/snippet}
+				Workspace runner settings
+			</MenuItem>
+		{/if}
+		<MenuItem onselect={() => void goto(runnersHref)}>
+			{#snippet leading()}<Icon name="server" size={16} class="flex-none text-fg-muted" />{/snippet}
+			Manage runners
+		</MenuItem>
+		<!-- Anyone may connect a personal runner; an admin connects one for the organisation. -->
+		<MenuItem onselect={() => void goto(`${runnersHref}?register=1`)}>
+			{#snippet leading()}<Icon name="plus" size={16} class="flex-none text-fg-muted" />{/snippet}
+			{orgAdmin ? "Connect a runner" : "Connect your own runner"}
+		</MenuItem>
 	</Menu>
 {/if}
 

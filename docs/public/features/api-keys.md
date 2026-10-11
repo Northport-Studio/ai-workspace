@@ -5,13 +5,13 @@ description: Create, rotate and revoke personal and organization API keys, choos
 section: How-to
 group: Connect and configure
 order: 14
-updated: 2026-10-10
+updated: 2026-10-11
 covers:
   - apps/web/src/lib/settings/ApiKeysPanel.svelte
   - apps/web/src/lib/state/api-keys.svelte.ts
   - apps/web/src/lib/state/cli-login.svelte.ts
   - apps/web/src/routes/(app)/account/api-keys/**
-  - apps/web/src/routes/(app)/*/settings/api-keys/**
+  - apps/web/src/lib/org-settings/ApiKeysSection.svelte
   - apps/web/src/routes/(app)/cli/login/**
   - apps/api/src/lib/api-keys.ts
   - apps/api/src/v1/api-keys.ts

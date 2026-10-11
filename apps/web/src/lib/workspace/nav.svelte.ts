@@ -132,8 +132,9 @@ export class WorkspaceNav {
 		return [{ items }];
 	}
 
-	orgActions(admin: boolean): NavMenuAction[] {
-		return [...(admin ? [{ id: "settings", label: "Organisation settings", href: `/${this.orgSlug()}/settings`, icon: "gear" as const }] : []), { id: "new-org", label: "Create organisation", href: "/setup", icon: "plus" as const }];
+	/** `settingsHref` opens the organisation's settings dialog over the page on screen. */
+	orgActions(admin: boolean, settingsHref: string): NavMenuAction[] {
+		return [...(admin ? [{ id: "settings", label: "Organisation settings", href: settingsHref, icon: "gear" as const }] : []), { id: "new-org", label: "Create organisation", href: "/setup", icon: "plus" as const }];
 	}
 
 	/** A workspace as a card: its status, projects and repository, its runner. */
@@ -196,12 +197,10 @@ export class WorkspaceNav {
 		return [{ items }];
 	}
 
-	settingsGroups(admin: boolean, currentPath: string, accountHref: (tab: AccountSection) => string): NavMenuGroup[] {
+	/** Each organisation section is a section of its settings dialog, opened over the page on screen (`orgHref`); `openSection` is the one that is open. */
+	settingsGroups(admin: boolean, openSection: string | null, orgHref: (section: string) => string, accountHref: (tab: AccountSection) => string): NavMenuGroup[] {
 		const query = this.queries.settings;
-		const org: NavMenuItem[] = SETTINGS_SECTIONS.filter((s) => (!s.admin || admin) && matches(query, s.label)).map((s) => {
-			const href = `/${this.orgSlug()}/settings/${s.id}`;
-			return { id: `org:${s.id}`, name: s.label, href, icon: "gear" as const, current: currentPath.startsWith(href) };
-		});
+		const org: NavMenuItem[] = SETTINGS_SECTIONS.filter((s) => (!s.admin || admin) && matches(query, s.label)).map((s) => ({ id: `org:${s.id}`, name: s.label, href: orgHref(s.id), icon: "gear" as const, current: s.id === openSection }));
 		// Each account section is a tab of the account dialog, opened over the page on screen.
 		const account: NavMenuItem[] = ACCOUNT_SECTIONS.filter((s) => matches(query, s.label, ...(s.id === "appearance" ? ["theme", "text size"] : []))).map((s) => ({
 			id: `account:${s.id}`,
