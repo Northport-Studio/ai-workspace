@@ -94,6 +94,11 @@
 		outline-offset: 0;
 	}
 
+	/* A rich-text document draws its ring around the block being written in (`.block-editing`), not around all of it. */
+	.paper-doc > [contenteditable]:focus-visible:not([tabindex="-1"]) {
+		outline: none !important;
+	}
+
 	/* Motion is off when asked: no transitions, no animations, no smooth scrolling. */
 	@media (prefers-reduced-motion: reduce) {
 		*,

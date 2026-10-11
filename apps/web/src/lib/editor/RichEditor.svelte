@@ -56,6 +56,56 @@
 		},
 	});
 
+	/**
+	 * The block the caret is in, while the editor has the focus: it carries the focus ring, in place of a ring
+	 * around the whole document. In a list that is the item, anywhere else the block at the top of the document.
+	 */
+	const editingBlock = new PluginKey<boolean>("editingBlock");
+	const LIST_ITEMS = new Set(["listItem", "taskItem"]);
+	const EditingBlock = Extension.create({
+		name: "editingBlock",
+		addProseMirrorPlugins() {
+			return [
+				new Plugin<boolean>({
+					key: editingBlock,
+					state: {
+						init: () => false,
+						apply: (tr, value) => {
+							const next = tr.getMeta(editingBlock) as boolean | undefined;
+							return next === undefined ? value : next;
+						},
+					},
+					props: {
+						handleDOMEvents: {
+							focus: (view) => {
+								view.dispatch(view.state.tr.setMeta(editingBlock, true).setMeta("addToHistory", false));
+								return false;
+							},
+							blur: (view) => {
+								view.dispatch(view.state.tr.setMeta(editingBlock, false).setMeta("addToHistory", false));
+								return false;
+							},
+						},
+						decorations(state) {
+							// A node selected as a whole (an attachment, a divider) draws its own ring.
+							if (!editingBlock.getState(state) || state.selection instanceof NodeSelection) return null;
+							const from = state.selection.$from;
+							if (from.depth < 1) return null;
+							let depth = 1;
+							for (let d = from.depth; d > 1; d--) {
+								if (LIST_ITEMS.has(from.node(d).type.name)) {
+									depth = d;
+									break;
+								}
+							}
+							return DecorationSet.create(state.doc, [Decoration.node(from.before(depth), from.after(depth), { class: "block-editing" })]);
+						},
+					},
+				}),
+			];
+		},
+	});
+
 	/** Per-node placeholders: what an empty title and an empty first line under it say. */
 	export interface NotePlaceholders {
 		title: string;
@@ -673,6 +723,7 @@
 						Collaboration.configure({ fragment: text }),
 						ReadOnlyGuard,
 						BlockMark,
+						EditingBlock,
 						BlockKeys,
 						SlashKeys,
 						FilePaste,
@@ -1748,6 +1799,13 @@
 		border-radius: var(--radius-control);
 		background: var(--accent-subtle);
 		box-shadow: 0 0 0 3px var(--accent-subtle);
+	}
+
+	/* The block being written in has the focus ring, with room between it and the text. */
+	:global(.paper-doc .block-editing) {
+		border-radius: var(--radius-control);
+		outline: 2px solid var(--focus);
+		outline-offset: 4px;
 	}
 
 	:global(.paper-doc .block-dragging) {

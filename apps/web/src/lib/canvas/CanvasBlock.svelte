@@ -73,6 +73,9 @@
 	y={rect.y}
 	width={rect.w}
 	height={canvas.fixedHeight(block) ?? (far && block.type !== "tree" && block.type !== "image" ? rect.h : undefined)}
+	maxHeight={preview ? undefined : canvas.autoCap(block)}
+	moreLabel={block.type === "note" ? `Show all ${canvas.noteLines(block.id).length} lines` : "Show all"}
+	onshowall={(full) => canvas.showWhole(block.id, full)}
 	{zoom}
 	title={canvas.titleOf(block)}
 	farContent={block.type === "tree" || block.type === "image" || frame}
