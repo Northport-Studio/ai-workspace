@@ -258,6 +258,16 @@
 		else if (id === "show-on-sheet") canvas.openSheetMenu([...canvas.selection], anchor);
 		else if (id === "draft-monitors") canvas.host.addMonitor?.(undefined, selected.flatMap((block) => (block.type === "repo" ? [block.repoId] : [])));
 	}
+	// The request field comes up once the press that selected a block is over: appearing under the pointer mid-press, it
+	// would take the click meant for a button inside that block.
+	let pressing = $state(false);
+	let requestShown = $state(false);
+	const requestWanted = $derived(!!request && (selected.length > 0 || requestOpen));
+	$effect(() => {
+		if (!requestWanted) requestShown = false;
+		else if (!pressing) requestShown = true;
+	});
+
 	/** The selection's "More" menu over the request field, and the button it hangs from. */
 	let moreAnchor = $state<HTMLElement | null>(null);
 	const moreEntries = $derived([...(pinnable.length ? [{ id: "pin", label: allPinned ? "Unpin" : "Pin" }] : []), ...sheetActions.map((action) => ({ id: action.id, label: action.label }))]);
@@ -489,7 +499,7 @@
 
 		<!-- The selection bar, at the bottom of the canvas: centred in it, or in the room left of the open chat panel (`--chat-cover`, set by the frame from the chat's mode and size). A project's page shows only its unsynced edits there. -->
 		<!-- Not while a spec is open: its own footer has the next step, and a view has one primary button. -->
-		{#if bar || (request && !canvas.host.container && !docked && (selected.length > 0 || requestOpen) && !openSpec && !canvas.prototypes.opened && !canvas.expanded)}
+		{#if bar || (request && requestShown && !canvas.host.container && !docked && !openSpec && !canvas.prototypes.opened && !canvas.expanded)}
 			<div class="pointer-events-none absolute z-20 flex justify-center" style="bottom:{barBottom}px;left:14px;right:calc(14px + var(--chat-cover, 0px))" data-canvas-selection-bar="beside">
 				<div class={["flex flex-col items-center gap-[8px]", request && !bar ? "w-full max-w-[760px]" : "w-max max-w-full"]}>
 					{#if bar}
@@ -537,7 +547,7 @@
 		<BoardPrototypes {canvas} />
 	</div>
 
-	{#if docked && request && (selected.length > 0 || requestOpen) && !openSpec && !canvas.prototypes.opened && !canvas.expanded}
+	{#if docked && request && requestShown && !openSpec && !canvas.prototypes.opened && !canvas.expanded}
 		<!-- A narrow board: the request field is a strip across the bottom, right above the chat bar, never a card over the board. -->
 		{#if viewport.phone && !requestOpen && onrequestopen}
 			<!-- A phone: one line, so the board keeps its height; the field opens from it. -->
@@ -562,6 +572,9 @@
 
 	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Upload files to the canvas" data-canvas-upload onchange={filesChosen} oncancel={filesCancelled} />
 </div>
+
+<!-- The click of a press is dispatched right after its pointerup: the field waits one task, so it never lands under that click. -->
+<svelte:window onpointerdown={() => (pressing = true)} onpointerup={() => setTimeout(() => (pressing = false), 0)} onpointercancel={() => (pressing = false)} />
 
 {#snippet requestBar()}
 	<div class="pointer-events-auto flex w-full flex-col gap-1" data-board-request>

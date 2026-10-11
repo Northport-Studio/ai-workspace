@@ -215,7 +215,8 @@
 	// The canvas selection is the chat's context. A page change empties the selection (its canvas goes away);
 	// that is not the person deselecting, so the chips of each chat stay until the selection changes again.
 	let navigating = false;
-	let keepOnEmpty = false;
+	// True from the start: a column that is drawn anew (a page with its own chat was left) finds the selection empty too.
+	let keepOnEmpty = true;
 	beforeNavigate(() => {
 		navigating = true;
 	});
@@ -237,7 +238,9 @@
 	// directory: the container's (with its worktrees), or the workspace home.
 	const scopeContainer = $derived(scope ? (session.containerState?.byId(scope.containerId) ?? null) : null);
 	// A container chat without its container (deleted, or not loaded yet) has no directory to look in.
-	const files = $derived(scope && !scopeContainer ? null : chatFilesOf(workspace.id, scopeContainer?.slug ?? null));
+	// Nor has one the runner is still setting up: its directory and worktrees are asked for once its agent is at work.
+	const scopeReady = $derived(!scopeContainer || scopeContainer.status !== "creating" || scopeContainer.agentState === "running" || scopeContainer.agentState === "awaiting_input");
+	const files = $derived(scope && (!scopeContainer || !scopeReady) ? null : chatFilesOf(workspace.id, scopeContainer?.slug ?? null));
 	const worktrees = $derived((scopeContainer?.repos ?? []).filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved).map((repo) => repo.slug).join("\n"));
 	$effect(() => {
 		const current = files;
