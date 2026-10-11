@@ -77,9 +77,11 @@
 		 */
 		request?: Snippet;
 		requestOpen?: boolean;
+		/** A phone shows one line for a selection ("2 selected", "Ask for something"): this opens the field over it. */
+		onrequestopen?: () => void;
 	}
 
-	let { canvas, bar, heading, tabs, end, list, notice, toolsRight = false, request, requestOpen = false }: Props = $props();
+	let { canvas, bar, heading, tabs, end, list, notice, toolsRight = false, request, requestOpen = false, onrequestopen }: Props = $props();
 
 	/** The delete dialog's "Delete the monitor too": off each time it opens. */
 	let deleteMonitors = $state(false);
@@ -537,7 +539,18 @@
 
 	{#if docked && request && (selected.length > 0 || requestOpen) && !openSpec && !canvas.prototypes.opened}
 		<!-- A narrow board: the request field is a strip across the bottom, right above the chat bar, never a card over the board. -->
-		<div class="relative z-20 flex flex-none flex-col border-t border-line bg-surface p-2" data-canvas-selection-bar="docked">{@render requestBar()}</div>
+		{#if viewport.phone && !requestOpen && onrequestopen}
+			<!-- A phone: one line, so the board keeps its height; the field opens from it. -->
+			<div class="relative z-20 flex flex-none items-center gap-2 border-t border-line bg-surface px-3 py-1.5" data-canvas-selection-bar="docked" data-board-request="closed">
+				<span class="min-w-0 flex-1 truncate text-small text-fg-muted" data-selection-count>{selected.length} selected</span>
+				{#if moreEntries.length > 0 && !canvas.readOnly}
+					<button type="button" class="inline-flex h-11 flex-none items-center gap-1.5 rounded-control border border-line bg-surface px-3 text-small font-medium text-fg" aria-haspopup="menu" aria-expanded={moreAnchor !== null} data-selection-more onclick={(event) => (moreAnchor = moreAnchor ? null : event.currentTarget)}>More<Icon name="chevron-down" size={16} /></button>
+				{/if}
+				<button type="button" class="inline-flex h-11 flex-none items-center rounded-control border border-line-strong bg-surface px-3 text-body font-medium text-fg" data-request-open onclick={onrequestopen}>Ask for something</button>
+			</div>
+		{:else}
+			<div class="relative z-20 flex max-h-[70%] flex-none flex-col overflow-y-auto border-t border-line bg-surface p-2" data-canvas-selection-bar="docked">{@render requestBar()}</div>
+		{/if}
 	{/if}
 
 	{#if canvas.expanded}

@@ -2045,7 +2045,7 @@ export class ChatEngine {
 	 * taken back to wait too. Turns of other accounts carry on.
 	 */
 	private turnRef(turn: LiveTurn): Pick<TurnEnd, "turnId" | "itemId" | "resumesTurnId" | "steered"> {
-		return { turnId: turn.turnId, itemId: turn.item?.id ?? null, resumesTurnId: turn.item?.resumesTurnId ?? null, steered: [...turn.steeredIds] };
+		return { turnId: turn.turnId, itemId: turn.item?.id ?? null, resumesTurnId: turn.item?.resumesTurnId ?? null, steered: [...(turn.steeredIds ?? [])] };
 	}
 
 	private async held(turn: LiveTurn, key: string): Promise<void> {

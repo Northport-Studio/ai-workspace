@@ -270,9 +270,9 @@
 		{#key canvas}
 			{#if canvas}
 				{@const state = canvas}
-				<WorkspaceCanvas {canvas} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!viewport.phone} end={viewport.phone ? undefined : viewSwitch} request={session.workspace?.role === "viewer" ? undefined : requestField} requestOpen={requesting} />
+				<WorkspaceCanvas {canvas} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!viewport.phone} end={viewport.phone ? undefined : viewSwitch} request={session.workspace?.role === "viewer" ? undefined : requestField} requestOpen={requesting} onrequestopen={() => (requesting = true)} />
 				{#snippet requestField()}
-					<RequestFieldHost {session} {draft} layout="bar" placeholder={state.contextualSelection.length ? "Say what should happen with the selection." : "Say what you want. Select blocks to give it context."} autofocus={requesting && state.contextualSelection.length === 0} onclose={state.contextualSelection.length === 0 ? () => (requesting = false) : undefined} onsent={() => ((requesting = false), state.select([]))} />
+					<RequestFieldHost {session} {draft} layout="bar" placeholder={state.contextualSelection.length ? "Say what should happen with the selection." : "Say what you want. Select blocks to give it context."} autofocus={requesting && state.contextualSelection.length === 0} onclose={state.contextualSelection.length === 0 || viewport.phone ? () => (requesting = false) : undefined} onsent={() => ((requesting = false), state.select([]))} />
 				{/snippet}
 				{#snippet drafts()}
 					{#if investigation}
