@@ -4,10 +4,9 @@
 		/** Null for the first sheet, the workspace canvas itself. */
 		id: string | null;
 		name: string;
-		restricted: boolean;
 		/** Rename and move are offered. */
 		canEdit: boolean;
-		/** Access and delete are offered. */
+		/** Delete is offered. */
 		canManage: boolean;
 		/** An investigation's tab: a search icon before its name. */
 		investigation?: boolean;
@@ -31,7 +30,6 @@
 		onrenamestart: (id: string) => void;
 		onrename: (id: string, name: string | null) => void;
 		onmove: (id: string, by: -1 | 1) => void;
-		onaccess: (id: string) => void;
 		ondelete: (id: string) => void;
 		/** Blocks on the open tab, shown on it. */
 		count?: number;
@@ -41,7 +39,7 @@
 		onrunstats?: () => void;
 	}
 
-	let { tabs, active, canCreate, renaming = null, onselect, oncreate, onrenamestart, onrename, onmove, onaccess, ondelete, count, onfind, onrunstats }: Props = $props();
+	let { tabs, active, canCreate, renaming = null, onselect, oncreate, onrenamestart, onrename, onmove, ondelete, count, onfind, onrunstats }: Props = $props();
 
 	/** The tab whose menu is open, and the button it hangs from. */
 	let menu = $state<{ id: string; anchor: HTMLElement } | null>(null);
@@ -132,7 +130,6 @@
 						onkeydown={(event) => hasMenu(tab) && tabKeydown(event, tab.id ?? FIRST)}
 					>
 						{#if tab.investigation}<span class="text-fg-muted" title="Investigation" data-sheet-investigation><Icon name="search" size={14} label="Investigation" /></span>{/if}
-						{#if tab.restricted}<span class="text-fg-muted" title="Only some people can open this tab" data-sheet-locked><Icon name="lock" size={14} label="Private" /></span>{/if}
 						{tab.name}
 						{#if selected && count !== undefined}<span class="text-small font-normal text-fg-muted" data-sheet-count>{count}</span>{/if}
 					</button>
@@ -180,9 +177,8 @@
 			<MenuItem disabled={place(menuTab.id!) <= 0} onselect={() => choose((id) => onmove(id, -1))}><span data-sheet-command="left">Move left</span></MenuItem>
 			<MenuItem disabled={place(menuTab.id!) >= others.length - 1} onselect={() => choose((id) => onmove(id, 1))}><span data-sheet-command="right">Move right</span></MenuItem>
 		{/if}
-		{#if manageable}<MenuItem onselect={() => choose(onaccess)}><span data-sheet-command="access">Access</span></MenuItem>{/if}
 		{#if manageable && menuTab?.canManage}
-			<MenuDivider />
+			{#if menuTab.canEdit}<MenuDivider />{/if}
 			<MenuItem tone="danger" onselect={() => choose(ondelete)}><span data-sheet-command="delete">Delete</span></MenuItem>
 		{/if}
 	</Menu>

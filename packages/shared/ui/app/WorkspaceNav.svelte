@@ -52,6 +52,10 @@
 		canEdit?: boolean;
 		/** Delete is offered in its menu (never for the first board). */
 		canDelete?: boolean;
+		/** Only the people on its list can open it: a lock beside its name. */
+		restricted?: boolean;
+		/** Access is offered in its menu (never for the first board, which everyone in the workspace can open). */
+		canAccess?: boolean;
 		/** Rows under it: its open investigations. */
 		rows?: NavBoardRow[];
 	}
@@ -96,6 +100,8 @@
 		/** An icon was picked for a board in "Change icon". */
 		onboardicon?: (id: string, icon: BoardIcon) => void;
 		onboardmove?: (id: string, by: -1 | 1) => void;
+		/** "Access" in a board's menu: who can open it. */
+		onboardaccess?: (id: string) => void;
 		onboarddelete?: (id: string) => void;
 		/** A place or a board was clicked without a modifier key: the host goes there (and closes a drawer). */
 		onnavigate: (href: string) => void;
@@ -116,7 +122,7 @@
 		toggleKeys?: string;
 	}
 
-	let { open, variant = "beside", only, places, boards, work, foot = [], onfoot, runner = null, onaddboard, renamingBoard = null, onboardrenamestart, onboardrename, onboardicon, onboardmove, onboarddelete, onnavigate, level = null, onlevel, nested, outline, outlineCount, header, ontoggle, toggleKeys }: Props = $props();
+	let { open, variant = "beside", only, places, boards, work, foot = [], onfoot, runner = null, onaddboard, renamingBoard = null, onboardrenamestart, onboardrename, onboardicon, onboardmove, onboardaccess, onboarddelete, onnavigate, level = null, onlevel, nested, outline, outlineCount, header, ontoggle, toggleKeys }: Props = $props();
 
 	const roomy = $derived(variant !== "beside");
 	const row = $derived(roomy ? "min-h-11" : "min-h-9");
@@ -211,9 +217,10 @@
 				<a href={board.href} class={[LINK, row, board.current && "font-semibold"]} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" onclick={(event) => go(event, board.href)} ondblclick={() => board.canEdit && onboardrenamestart?.(board.id)}>
 					<Icon name={board.icon ?? "board"} size={16} class={board.current ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />
 					<span class="min-w-0 flex-1 truncate" title={board.name}>{board.name}</span>
+					{#if board.restricted}<span class="flex-none text-fg-muted" title="Only some people can open this board" data-nav-board-locked><Icon name="lock" size={14} label="Private" /></span>{/if}
 					{#if board.tabs !== undefined && board.tabs > 1}<span class="flex-none text-small font-normal text-fg-muted" title="{board.tabs} tabs" data-nav-board-tabs>{board.tabs}</span>{/if}
 				</a>
-				{#if board.canEdit || board.canDelete}
+				{#if board.canEdit || board.canDelete || (board.canAccess && onboardaccess)}
 					<button
 						type="button"
 						class={["mr-1 grid flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-active hover:text-fg", roomy ? "size-10" : "size-7", menu?.id === board.id || picker?.id === board.id ? "opacity-100" : "opacity-0 focus-visible:opacity-100 group-hover/board:opacity-100 [@media(hover:none)]:opacity-100"]}
@@ -410,8 +417,9 @@
 			<MenuItem disabled={at <= 0} onselect={() => choose((id) => onboardmove?.(id, -1))}><span data-board-command="up">Move up</span></MenuItem>
 			<MenuItem disabled={at >= boards.length - 1} onselect={() => choose((id) => onboardmove?.(id, 1))}><span data-board-command="down">Move down</span></MenuItem>
 		{/if}
+		{#if menuBoard.canAccess && onboardaccess}<MenuItem onselect={() => choose(onboardaccess)}><span data-board-command="access">Access</span></MenuItem>{/if}
 		{#if menuBoard.canDelete}
-			{#if menuBoard.canEdit}<MenuDivider />{/if}
+			{#if menuBoard.canEdit || (menuBoard.canAccess && onboardaccess)}<MenuDivider />{/if}
 			<MenuItem tone="danger" onselect={() => choose(onboarddelete)}><span data-board-command="delete">Delete</span></MenuItem>
 		{/if}
 	</Menu>

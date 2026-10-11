@@ -4,7 +4,7 @@ import { errorText } from "./nav.ts";
 
 export type SheetDto = components["schemas"]["Sheet"];
 export type BoardDto = components["schemas"]["Board"];
-export type SheetMembersDto = components["schemas"]["SheetMembers"];
+export type BoardMembersDto = components["schemas"]["BoardMembers"];
 
 /** What the first tab of the first board is called while it still has the name it was made with. */
 export const FIRST_TAB_NAME = "Main";
@@ -13,7 +13,8 @@ export const FIRST_TAB_NAME = "Main";
 export const tabName = (sheet: Pick<SheetDto, "id" | "name">): string => (sheet.id === null && (sheet.name === "Canvas" || !sheet.name) ? FIRST_TAB_NAME : sheet.name);
 
 /**
- * The boards of a workspace and their tabs (the code's "sheets") this person may open. The first tab of the first
+ * The boards of a workspace this person may open and their tabs (the code's "sheets"); who may open a board is set
+ * on the board, for all its tabs. The first tab of the first
  * board is the workspace canvas itself (id null). Kept live: a change anyone makes arrives as `sheets.changed` on the
  * workspace channel, and the list is read again (the server only ever answers with what this person may see).
  */
@@ -151,40 +152,40 @@ export class SheetsState {
 		await this.load();
 	}
 
-	async members(id: string): Promise<SheetMembersDto> {
-		return unwrap(api.GET("/v1/sheets/{id}/members", { params: { path: { id } } }));
+	async boardMembers(id: string): Promise<BoardMembersDto> {
+		return unwrap(api.GET("/v1/boards/{id}/members", { params: { path: { id } } }));
 	}
 
-	async setAccess(id: string, access: SheetDto["access"]): Promise<void> {
-		await unwrap(api.PATCH("/v1/sheets/{id}", { params: { path: { id } }, body: { access } }));
+	async setBoardAccess(id: string, access: BoardDto["access"]): Promise<void> {
+		await unwrap(api.PATCH("/v1/boards/{id}", { params: { path: { id } }, body: { access } }));
 		await this.load();
 	}
 
-	async setMember(id: string, userId: string, role: "editor" | "viewer"): Promise<SheetMembersDto> {
-		return unwrap(api.PUT("/v1/sheets/{id}/members/{user}", { params: { path: { id, user: userId } }, body: { role } }));
+	async setBoardMember(id: string, userId: string, role: "editor" | "viewer"): Promise<BoardMembersDto> {
+		return unwrap(api.PUT("/v1/boards/{id}/members/{user}", { params: { path: { id, user: userId } }, body: { role } }));
 	}
 
-	async removeMember(id: string, userId: string): Promise<SheetMembersDto> {
-		return unwrap(api.DELETE("/v1/sheets/{id}/members/{user}", { params: { path: { id, user: userId } } }));
+	async removeBoardMember(id: string, userId: string): Promise<BoardMembersDto> {
+		return unwrap(api.DELETE("/v1/boards/{id}/members/{user}", { params: { path: { id, user: userId } } }));
 	}
 }
 
 type ShareDto = components["schemas"]["Share"];
 
-/** A person on a restricted sheet's list, or one who could be put on it. */
-export interface SheetPerson {
+/** A person on a restricted board's list, or one who could be put on it. */
+export interface BoardPerson {
 	userId: string;
 	name: string;
 	email: string;
-	/** Their role on the sheet; null when they are not on its list. */
+	/** Their role on the board; null when they are not on its list. */
 	role: "editor" | "viewer" | null;
-	/** Workspace owners (and org admins): they always have the sheet. */
+	/** Workspace owners (and org admins): they always have the board. */
 	owner: boolean;
 }
 
-/** Who may open one sheet, while its Access dialog is open. */
-export class SheetAccessState {
-	members = $state.raw<SheetMembersDto | null>(null);
+/** Who may open one board, while its Access dialog is open. */
+export class BoardAccessState {
+	members = $state.raw<BoardMembersDto | null>(null);
 	/** Everyone who can open the workspace: the list can only narrow it. */
 	share = $state.raw<ShareDto | null>(null);
 	loading = $state(true);
@@ -193,15 +194,15 @@ export class SheetAccessState {
 
 	constructor(
 		private readonly sheets: SheetsState,
-		readonly sheetId: string,
+		readonly boardId: string,
 	) {}
 
-	get sheet(): SheetDto | undefined {
-		return this.sheets.byId(this.sheetId);
+	get board(): BoardDto | undefined {
+		return this.sheets.boards.find((board) => board.id === this.boardId);
 	}
 
-	/** The people with access to the workspace, each with their place on this sheet's list. */
-	get people(): SheetPerson[] {
+	/** The people with access to the workspace, each with their place on this board's list. */
+	get people(): BoardPerson[] {
 		const listed = new Map((this.members?.members ?? []).map((member) => [member.userId, member.role]));
 		return (this.share?.members ?? [])
 			.filter((member) => member.role !== null)
@@ -210,7 +211,7 @@ export class SheetAccessState {
 
 	async load(): Promise<void> {
 		try {
-			const [members, share] = await Promise.all([this.sheets.members(this.sheetId), unwrap(api.GET("/v1/workspaces/{ws}/share", { params: { path: { ws: this.sheets.workspaceId } } }))]);
+			const [members, share] = await Promise.all([this.sheets.boardMembers(this.boardId), unwrap(api.GET("/v1/workspaces/{ws}/share", { params: { path: { ws: this.sheets.workspaceId } } }))]);
 			this.members = members;
 			this.share = share;
 			this.error = null;
@@ -221,7 +222,7 @@ export class SheetAccessState {
 		}
 	}
 
-	async #run(work: () => Promise<SheetMembersDto | void>): Promise<void> {
+	async #run(work: () => Promise<BoardMembersDto | void>): Promise<void> {
 		this.busy = true;
 		try {
 			const members = await work();
@@ -234,15 +235,15 @@ export class SheetAccessState {
 		}
 	}
 
-	setAccess(access: SheetDto["access"]): Promise<void> {
+	setAccess(access: BoardDto["access"]): Promise<void> {
 		return this.#run(async () => {
-			await this.sheets.setAccess(this.sheetId, access);
-			return this.sheets.members(this.sheetId);
+			await this.sheets.setBoardAccess(this.boardId, access);
+			return this.sheets.boardMembers(this.boardId);
 		});
 	}
 
 	/** Puts someone on the list with this role, takes them off it (`none`), or changes their role there. */
 	setRole(userId: string, role: "editor" | "viewer" | "none"): Promise<void> {
-		return this.#run(() => (role === "none" ? this.sheets.removeMember(this.sheetId, userId) : this.sheets.setMember(this.sheetId, userId, role)));
+		return this.#run(() => (role === "none" ? this.sheets.removeBoardMember(this.boardId, userId) : this.sheets.setBoardMember(this.boardId, userId, role)));
 	}
 }
