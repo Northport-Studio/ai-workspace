@@ -494,7 +494,7 @@
 	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area>
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline}>
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}

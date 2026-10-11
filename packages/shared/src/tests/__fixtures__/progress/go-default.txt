@@ -1,0 +1,10 @@
+--- FAIL: TestMultiplies (0.00s)
+    math_test.go:9: got 6, want 7
+FAIL
+FAIL	example.com/fx/mathx	0.003s
+--- FAIL: TestText (0.20s)
+    --- FAIL: TestText/splits (0.00s)
+        text_test.go:15: got ["a" "b"]
+FAIL
+FAIL	example.com/fx/textx	0.203s
+FAIL

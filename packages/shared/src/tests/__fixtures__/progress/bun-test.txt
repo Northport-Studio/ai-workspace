@@ -1,0 +1,35 @@
+bun test v1.4.3 (c6da4a4d3)
+
+math.test.ts:
+(pass) math > adds [0.05ms]
+(pass) math > subtracts [0.02ms]
+error: expect(received).toBe(expected)
+
+Expected: 7
+Received: 6
+
+(fail) math > multiplies [0.15ms]
+(skip) math > divides
+
+text.test.ts:
+(pass) text > joins [0.05ms]
+(pass) text > trims [50.42ms]
+error: expect(received).toEqual(expected)
+
+  [
+    "a",
+-   "c",
++   "b",
+  ]
+
+- Expected  - 1
++ Received  + 1
+
+(fail) text > splits [0.32ms]
+(pass) top level passes [0.04ms]
+
+ 5 pass
+ 1 skip
+ 2 fail
+ 7 expect() calls
+Ran 8 tests across 2 files. [57.00ms]

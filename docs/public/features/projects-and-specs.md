@@ -391,7 +391,8 @@ and returns the project to draft. If the agent stops before finishing, choose
 What a project reads follows its agent, not only its stage. If you send the
 agent a message in a draft (after a Stop, for example), the project reads
 **Working** for as long as that turn runs, or **Working in background** while
-work it left running in the box goes on. It is listed under **Running**, not
+work it left running in the box goes on (a test run among it says how far it
+is: see [test progress](test-progress.md)). It is listed under **Running**, not
 under **Drafts**, and the footer of the Spec section offers **Stop**. When the
 turn ends it reads **Draft** again.
 

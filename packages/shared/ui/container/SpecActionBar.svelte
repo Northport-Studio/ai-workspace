@@ -29,6 +29,8 @@
 		worktreeCount?: number;
 		/** Working state: "Step 3 of 6: Selection state". */
 		stepText?: string;
+		/** Working state: a test of a run still going failed. The step text, which says how many failed, takes the failing colour. */
+		failing?: boolean;
 		/** Done state: bold lead, e.g. Done / PRs open / Merged. */
 		doneHead?: string;
 		/** Done state: the sentence after the lead. It says what the next step is. */
@@ -51,7 +53,7 @@
 		flat?: boolean;
 	}
 
-	let { state: mode, worktreeCount = 1, stepText = "", doneHead = "Done", doneText = "", actions = [], busy = false, onstart, ondiscard, onstop, onaction, onmore, flat = false }: Props = $props();
+	let { state: mode, worktreeCount = 1, stepText = "", failing = false, doneHead = "Done", doneText = "", actions = [], busy = false, onstart, ondiscard, onstop, onaction, onmore, flat = false }: Props = $props();
 
 	const reasons = $derived(actions.filter((action) => action.reason));
 	/** The caret a step's dropdown hangs from, while it is open. */
@@ -81,7 +83,7 @@
 {:else if mode === "working"}
 	<div class={cx(BAR, fill("bg-bg-subtle"))} data-spec-bar="working">
 		<Spinner size={14} />
-		<span class={TEXT}><b class="font-semibold">Agent working</b>{stepText ? `: ${stepText}` : ""}</span>
+		<span class={TEXT} data-working-failing={failing || undefined}><b class="font-semibold">Agent working</b>{#if stepText}: <span class={failing ? "text-danger-text" : undefined} data-working-step>{stepText}</span>{/if}</span>
 		<button type="button" disabled={busy} class={STOP} onclick={() => onstop?.()}>Stop</button>
 	</div>
 {:else if mode === "needs-input"}

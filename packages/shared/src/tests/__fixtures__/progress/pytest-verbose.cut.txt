@@ -1,0 +1,9 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.2, pytest-9.1.1, pluggy-1.6.0 -- /home/dev/app/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/dev/py
+collecting ... collected 8 items
+
+tests/test_math.py::test_adds PASSED                                     [ 12%]
+tests/test_math.py::test_subtracts PASSED                                [ 25%]
+tests/test_math.py::test_multiplies FAILED                               [ 37%]

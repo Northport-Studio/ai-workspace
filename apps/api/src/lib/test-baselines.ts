@@ -1,6 +1,6 @@
 import { compareVersions, criterionKey, RequestError, tickCriterion } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
-import type { TestBaseline, TestCommandResult, TestComparison, TestConfig, TestConfigBody, TestFailure } from "@yard/shared/contract";
+import type { TestBaseline, TestCommandResult, TestComparison, TestConfig, TestConfigBody, TestFailure, TestRun } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { TestsRunResult } from "@yard/shared/protocol";
 import { compareFailures, describeFailure } from "@yard/shared/tests";
@@ -70,13 +70,17 @@ export class TestBaselines {
 	/** The last run queued on each runner: the next one starts after it. */
 	readonly #queues = new Map<string, Promise<unknown>>();
 	/** Long work the `yard` command polls for (`job`), by id. */
-	readonly #jobs = new Map<string, { done: boolean; value?: unknown; error?: unknown; at: number }>();
+	readonly #jobs = new Map<string, { done: boolean; value?: unknown; error?: unknown; at: number; progress?: () => string[] }>();
 	/** Re-checks running now, by `<block id>:<sha>`. */
 	readonly #rechecks = new Map<string, Promise<void>>();
 
 	constructor(private readonly deps: AppDeps) {}
 
 	install(): void {
+		// A baseline's commands moved on: everyone looking at the repository sees how far they are, without reading it again.
+		this.deps.testRuns.changed.push((workspaceId, containerId, _runs, run) => {
+			if (containerId === null && run.origin === "baseline" && run.repo) this.deps.broker.publish(`ws:${workspaceId}`, "tests.baseline", { workspaceId, repo: run.repo, progress: this.deps.testRuns.forBaseline(workspaceId, run.repo) });
+		});
 		// The workspace's copy of a repository moved: a baseline for the new head, where tests are set up.
 		this.deps.repos.headChanged.push((ws, repoRow, head) => {
 			void this.config(ws.id, repoRow.id)
@@ -134,7 +138,7 @@ export class TestBaselines {
 	}
 
 	/** The latest baseline of the workspace's branch, stale when the branch has moved past it. */
-	async latest(workspaceId: string, repoRow: RepoRow): Promise<{ baseline: TestBaseline | null; configured: boolean }> {
+	async latest(workspaceId: string, repoRow: RepoRow): Promise<{ baseline: TestBaseline | null; configured: boolean; progress: TestRun[] }> {
 		const { branch, head } = await this.mount(workspaceId, repoRow);
 		const [row] = await this.deps.db
 			.select()
@@ -142,7 +146,7 @@ export class TestBaselines {
 			.where(and(eq(testBaseline.workspaceId, workspaceId), eq(testBaseline.repoId, repoRow.id), eq(testBaseline.branch, branch)))
 			.orderBy(desc(testBaseline.startedAt))
 			.limit(1);
-		return { baseline: row ? this.dto(row, repoRow.slug, head) : null, configured: !!(await this.config(workspaceId, repoRow.id)) };
+		return { baseline: row ? this.dto(row, repoRow.slug, head) : null, configured: !!(await this.config(workspaceId, repoRow.id)), progress: row?.status === "running" ? this.deps.testRuns.forBaseline(workspaceId, repoRow.slug) : [] };
 	}
 
 	/**
@@ -456,17 +460,20 @@ export class TestBaselines {
 
 	// ---- long work for the box CLI ----------------------------------------------------
 
-	/** Starts work the `yard` command waits for by polling `job`. Answers within `withinMs` when it can. */
-	async start(work: Promise<unknown>, withinMs: number): Promise<unknown> {
+	/**
+	 * Starts work the `yard` command waits for by polling `job`. Answers within `withinMs` when it can. `progress`: how
+	 * far it is, as lines the command prints while it waits ("e2e: 42 of 118, 2 failed, 6 min").
+	 */
+	async start(work: Promise<unknown>, withinMs: number, progress?: () => string[]): Promise<unknown> {
 		const id = crypto.randomUUID();
-		const entry: { done: boolean; value?: unknown; error?: unknown; at: number } = { done: false, at: Date.now() };
+		const entry: { done: boolean; value?: unknown; error?: unknown; at: number; progress?: () => string[] } = { done: false, at: Date.now(), progress };
 		this.#jobs.set(id, entry);
 		work.then(
 			(value) => Object.assign(entry, { done: true, value }),
 			(error) => Object.assign(entry, { done: true, error }),
 		);
-		const late = new Promise<{ pending: true; job: string }>((resolve) => {
-			const timer = setTimeout(() => resolve({ pending: true, job: id }), withinMs);
+		const late = new Promise<{ pending: true; job: string; progress: string[] }>((resolve) => {
+			const timer = setTimeout(() => resolve({ pending: true, job: id, progress: progress?.() ?? [] }), withinMs);
 			void work.finally(() => clearTimeout(timer)).catch(() => {});
 		});
 		const first = await Promise.race([work.then(() => null, () => null), late]);
@@ -479,7 +486,7 @@ export class TestBaselines {
 		this.#sweepJobs();
 		const entry = this.#jobs.get(id);
 		if (!entry) throw new RequestError(404, "job_not_found", "Yard does not know this run any more (the API restarted?). Run the command again.");
-		if (!entry.done) return { pending: true, job: id };
+		if (!entry.done) return { pending: true, job: id, progress: entry.progress?.() ?? [] };
 		this.#jobs.delete(id);
 		if (entry.error) throw entry.error;
 		return entry.value;

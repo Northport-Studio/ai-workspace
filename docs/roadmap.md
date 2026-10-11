@@ -143,6 +143,16 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 - A baseline for a project's base when it is not the workspace's branch: `compare` uses the workspace's branch.
 - Setting up a repository's tests in the web app (today: `yard tests config set` and the API).
 
+### Test progress, the rest
+
+- Runs still going are held in the API's memory: after an API restart a run shows again with its next report, and a runner restart loses the runs it followed (their `yard run` goes on, unread) until a turn or terminal next runs in that box.
+- A run is tied to its background process by the turn and the command; two runs of the same command started in one turn share a row.
+- More readers (JUnit XML written as it goes, RSpec, PHPUnit, `cargo test`, `dotnet test`, Mocha's spec reporter outside Cypress), and Jest and `go test` counting tests without `--verbose` / `-v`.
+- `yard run` in a person's terminal keeps the tool's own display and is not followed (its output is a terminal's); following it would need a pty of its own.
+- Under `yard run` an agent sees every passing test of bun, Jest and Vitest again (the agent markers are cleared so there is something to count): a quiet copy of the output for the agent would save tokens on large suites.
+- The status line's time moves on with the run's reports, not every second, in the sidebar row.
+- Estimated time remaining, and rerunning or filtering tests from the progress view, are out of scope so far.
+
 ### Merge conflicts, the rest
 
 - Renumbering clashing migrations knows drizzle only (`apps/runner/src/git/migrations.ts`); Prisma, Rails and Alembic number theirs differently.

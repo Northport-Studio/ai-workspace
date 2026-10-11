@@ -1,0 +1,12 @@
+TAP version 13
+# Subtest: adds
+ok 1 - adds
+  ---
+  duration_ms: 0.648753
+  type: 'test'
+  ...
+# Subtest: subtracts
+ok 2 - subtracts
+  ---
+  duration_ms: 0.116209
+  type: 'test'

@@ -1,5 +1,11 @@
 <script lang="ts" module>
+	import { failureLine, hasCounts, lastOutputText, stalledText, testRunCount, testRunFinished, testRunPercent, testRunResult, testRunStateWord, testRunTook, testRunTotal, type TestRunLike } from "../../src/tests/progress-text.ts";
+	import type { StatusTone } from "../Status.svelte";
+
 	export type BackgroundState = "running" | "exited" | "stopped";
+
+	/** A test run as a row shows it: how far it is, what runs now, what failed (`TestRun` of the API). */
+	export type BackgroundTestRun = TestRunLike;
 
 	export interface BackgroundRow {
 		id: string;
@@ -11,6 +17,13 @@
 		endedAt?: string;
 		/** Who stopped it, when it was stopped. */
 		stoppedBy?: string;
+		/**
+		 * The row is a test run: it shows its counts, a bar when the total is known, the test running now and the
+		 * failures so far. Without counts (`source: "activity"`) it shows its last line of output and how old that is.
+		 */
+		test?: BackgroundTestRun;
+		/** False for a row that is not a process of its own to stop (a test run of the agent's own turn, or one that ended). */
+		stoppable?: boolean;
 	}
 
 	/** "45 s", "12 min", "1 h 05 min": how long a process ran, or has run so far (`now`). */
@@ -30,9 +43,26 @@
 		if (row.state === "stopped") return `Stopped${row.stoppedBy ? ` by ${row.stoppedBy}` : ""} after ${took}`;
 		return `Ended after ${took}`;
 	}
+
+	/**
+	 * What a test run's row says under its command: "42 of 118, 2 failed, 6 min" while it runs with counts, "Running 6
+	 * min" without them, and how it ended once it is over ("118 passed in 14 min", "3 of 118 failed in 14 min").
+	 */
+	export function testRowText(run: BackgroundTestRun, now: number): string {
+		if (run.state !== "running") return testRunResult(run, now);
+		if (!hasCounts(run)) return `Running ${testRunTook(run, now)}`;
+		return `${testRunCount(run)}${run.failed ? `, ${run.failed} failed` : ""}, ${testRunTook(run, now)}`;
+	}
+
+	/** A test run's status colour. The words are in the row: "2 failed", "No output for 4 min", how it ended. */
+	export function testRowTone(run: BackgroundTestRun, now: number): StatusTone {
+		if (run.state === "running") return run.failed > 0 ? "danger" : stalledText(run, now) ? "warn" : "info";
+		return { passed: "ok", failed: "danger", stopped: "neutral", timed_out: "warn", oom: "danger" }[run.state] as StatusTone;
+	}
 </script>
 
 <script lang="ts">
+	import { untrack } from "svelte";
 	import Icon from "../Icon.svelte";
 	import Status from "../Status.svelte";
 
@@ -48,9 +78,14 @@
 		note?: string;
 		/** Absent: no Stop buttons (someone who can only read). */
 		onstop?: (id: string) => void;
+		/** Rows whose failing tests are listed from the start; a person opens and closes them from there. */
+		open?: string[];
 	}
 
-	let { processes, now, stopping = [], title, note, onstop }: Props = $props();
+	let { processes, now, stopping = [], title, note, onstop, open = [] }: Props = $props();
+
+	/** Rows whose failing tests are listed. */
+	let opened = $state<Record<string, boolean>>(untrack(() => Object.fromEntries(open.map((id) => [id, true]))));
 </script>
 
 <section class="flex flex-col gap-1" aria-label={title ?? "Background work"} data-background-list>
@@ -60,20 +95,84 @@
 	<ul class="m-0 flex list-none flex-col gap-0.5 p-0">
 		{#each processes as row (row.id)}
 			{@const halting = stopping.includes(row.id)}
-			<li class="flex min-w-0 items-center gap-1.5 rounded-control pr-1 transition-colors duration-150 hover:bg-surface-hover" data-background-process={row.id} data-background-state={row.state}>
+			{@const test = row.test}
+			{@const tone = test ? testRowTone(test, now) : row.state === "running" ? "info" : row.state === "stopped" ? "neutral" : "ok"}
+			{@const total = test ? testRunTotal(test) : null}
+			{@const stalled = test ? stalledText(test, now) : null}
+			{@const listed = !!opened[row.id]}
+			<li class="flex min-w-0 items-start gap-1.5 rounded-control pr-1 transition-colors duration-150 hover:bg-surface-hover" data-background-process={row.id} data-background-state={row.state} data-test-run={test?.state} data-test-source={test?.source}>
 				<span class="flex min-w-0 flex-1 items-start gap-2 px-1.5 py-1.5">
 					<span class="flex h-6 flex-none items-center">
-						<Status variant="icon" tone={row.state === "running" ? "info" : row.state === "stopped" ? "neutral" : "ok"} label={row.state === "running" ? "Running" : row.state === "stopped" ? "Stopped" : "Ended"} />
+						<Status variant="icon" {tone} label={test ? testRunStateWord(test) : row.state === "running" ? "Running" : row.state === "stopped" ? "Stopped" : "Ended"} />
 					</span>
 					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 						<span class="min-w-0 truncate font-mono text-small text-fg" title={row.command} data-background-command>{row.command}</span>
-						<span class="text-small tabular-nums text-fg-muted" data-background-duration>{halting ? "Stopping…" : backgroundStateText(row, now)}</span>
+						{#if !test}
+							<span class="text-small tabular-nums text-fg-muted" data-background-duration>{halting ? "Stopping…" : backgroundStateText(row, now)}</span>
+						{:else}
+							<span class={["min-w-0 break-words text-small tabular-nums", test.failed > 0 || test.state === "failed" || test.state === "oom" ? "text-danger-text" : "text-fg-muted"]} data-background-duration data-test-counts>{halting ? "Stopping…" : testRowText(test, now)}</span>
+							{#if total && test.state === "running"}
+								<!-- Only with a total: without one there is no bar and no percent. -->
+								<span
+									class="my-0.5 flex h-1.5 overflow-hidden rounded-control bg-surface-active"
+									role="progressbar"
+									aria-label="{testRunCount(test)} tests done{test.failed ? `, ${test.failed} failed` : ''}"
+									aria-valuemin={0}
+									aria-valuemax={total.total}
+									aria-valuenow={testRunFinished(test)}
+									data-test-bar={testRunPercent(test)}
+									data-test-total={total.estimate ? "estimate" : "exact"}
+								>
+									<span class="block h-full bg-ok" style="width:{((test.passed + test.skipped) / total.total) * 100}%"></span>
+									<span class="block h-full bg-danger" style="width:{(test.failed / total.total) * 100}%"></span>
+								</span>
+							{/if}
+							{#if stalled}
+								<span data-test-stalled><Status variant="plain" tone="warn" label={stalled} /></span>
+							{/if}
+							{#if test.state === "running" && test.current}
+								<span class="min-w-0 truncate text-small text-fg-muted" title={test.current} data-test-current>Now: <span class="font-mono">{test.current}</span></span>
+							{/if}
+							{#if test.state === "running" && !hasCounts(test)}
+								<!-- Output no reader knows: its last line and how old it is, never a count. -->
+								{#if test.lastLine}
+									<span class="min-w-0 truncate font-mono text-small text-fg-muted" title={test.lastLine} data-test-last-line>{test.lastLine}</span>
+									{#if !stalled}<span class="text-small tabular-nums text-fg-muted" data-test-last-age>{lastOutputText(test, now)}</span>{/if}
+								{:else if test.lastReportAt === null}
+									<span class="min-w-0 break-words text-small text-fg-muted" data-test-unread>Its output is not read: it was started without <span class="font-mono">yard run</span>.</span>
+								{:else}
+									<span class="text-small text-fg-muted" data-test-last-line>No output yet</span>
+								{/if}
+							{/if}
+							{#if test.failed > 0 && test.failures.length > 0}
+								<button
+									type="button"
+									class="-ml-1 flex min-h-6 w-fit cursor-pointer items-center gap-1 rounded-control border-0 bg-transparent px-1 text-small text-fg underline-offset-2 hover:underline"
+									aria-expanded={listed}
+									aria-controls="failures-{row.id}"
+									data-test-failures-toggle
+									onclick={() => (opened = { ...opened, [row.id]: !listed })}
+								>
+									<Icon name={listed ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />{listed ? "Hide" : "Show"} {test.failed === 1 ? "the failing test" : `${test.failed} failing tests`}
+								</button>
+								{#if listed}
+									<ul class="m-0 flex list-none flex-col gap-1 p-0 pb-1" id="failures-{row.id}" data-test-failures>
+										{#each test.failures as failure, i (i)}
+											<li class="min-w-0 break-words font-mono text-small text-fg" data-test-failure>{failureLine(failure)}</li>
+										{/each}
+										{#if test.failed > test.failures.length}
+											<li class="text-small text-fg-muted">and {test.failed - test.failures.length} more</li>
+										{/if}
+									</ul>
+								{/if}
+							{/if}
+						{/if}
 					</span>
 				</span>
-				{#if onstop && row.state === "running"}
+				{#if onstop && row.state === "running" && row.stoppable !== false}
 					<button
 						type="button"
-						class="flex h-7 flex-none cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-transparent px-2 text-small text-fg transition-colors duration-150 hover:bg-surface-hover disabled:cursor-default disabled:opacity-60"
+						class="mt-3 flex h-7 flex-none cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-transparent px-2 text-small text-fg transition-colors duration-150 hover:bg-surface-hover disabled:cursor-default disabled:opacity-60"
 						disabled={halting}
 						title="Stop this process only; the others go on"
 						aria-label="Stop {row.command}"

@@ -1,10 +1,13 @@
 import { join } from "node:path";
 import type { TestsRunCommand, TestsRunResult } from "@yard/shared/protocol";
 import { OOM_EXIT, parseTestOutput, type TestFormat } from "@yard/shared/tests";
+import type { TestRun } from "@yard/shared/contract";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
+import { safeList, safeReadFrom, safeRemove, safeRemoveDir } from "../fs/safe.ts";
 import type { Git } from "../git/run.ts";
 import { type GitOps, withLock, YARD_AUTHOR } from "../git/ops.ts";
 import { log } from "../log.ts";
+import { RUNS_DIR, RunProgress, SUITE_PREFIX } from "./progress.ts";
 
 export interface TestCommandSpec {
 	name: string;
@@ -40,12 +43,22 @@ export const oomWhy = (spec: BoxSpec) => {
 	return `killed: out of memory (limit ${mb ? `${mb} MB` : "the machine's memory"})`;
 };
 
+/** Where a suite's commands are told about while they run: which repository, for a comparison or a baseline. */
+export interface SuiteReport {
+	origin: "compare" | "baseline";
+	repo: string;
+	emit(run: TestRun): void;
+}
+
+/** How often a command's progress is reported while it runs, at most. */
+const REPORT_EVERY_MS = 1_000;
+
 /**
  * Runs one shell command in the box with stdout and stderr together, as a test tool's output is read. The exit code is
- * null when the command ran past its timeout and was stopped.
+ * null when the command ran past its timeout and was stopped. `onOutput` gets each piece as it comes.
  */
-async function runShell(driver: BoxDriver, spec: BoxSpec, cwd: string, command: string, timeoutMs: number): Promise<{ exit: number | null; output: string }> {
-	const handle = driver.exec(spec, ["sh", "-c", `exec 2>&1\n${command}`], { cwd, env: TEST_ENV });
+async function runShell(driver: BoxDriver, spec: BoxSpec, cwd: string, command: string, timeoutMs: number, onOutput?: (chunk: Uint8Array) => void, env: Record<string, string> = {}): Promise<{ exit: number | null; output: string }> {
+	const handle = driver.exec(spec, ["sh", "-c", `exec 2>&1\n${command}`], { cwd, env: { ...TEST_ENV, ...env } });
 	let timedOut = false;
 	const timer = setTimeout(() => {
 		timedOut = true;
@@ -64,6 +77,7 @@ async function runShell(driver: BoxDriver, spec: BoxSpec, cwd: string, command: 
 			chunks.push(value);
 			size += value.length;
 		}
+		onOutput?.(value);
 	}
 	const code = await handle.exited;
 	clearTimeout(timer);
@@ -71,8 +85,57 @@ async function runShell(driver: BoxDriver, spec: BoxSpec, cwd: string, command: 
 	return { exit: timedOut ? null : code, output: Buffer.concat(chunks).toString("utf8") + stray };
 }
 
-/** Runs the commands in a checkout and reads each one's output. The setup command, when there is one, goes first. */
-export async function runSuite(driver: BoxDriver, spec: BoxSpec, dir: string, setup: string | null | undefined, commands: TestCommandSpec[]): Promise<Pick<TestsRunResult, "setupFailed" | "commands">> {
+/**
+ * One command of a suite, with its progress reported while it runs: read from its output as any test run's, or from
+ * the progress file it writes (`$YARD_TEST_PROGRESS`, a file under the box's run directory made for this command).
+ */
+async function runReported(driver: BoxDriver, spec: BoxSpec, dir: string, c: TestCommandSpec, report: SuiteReport): Promise<{ exit: number | null; output: string }> {
+	const started = new Date();
+	const name = `${SUITE_PREFIX}${started.getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+	const rel = `${RUNS_DIR}/${name}`;
+	const inBox = `${driver.runPath(spec)}/${rel}`;
+	const progress = new RunProgress({ id: `${spec.id}:${name}`.slice(0, 100), command: c.run, label: c.name, repo: report.repo, origin: report.origin, processId: null, startedAt: started.toISOString() });
+	let offset = 0;
+	let sent = 0;
+	const readFile = () => {
+		const file = safeReadFrom(spec.runDir, `${rel}/progress.jsonl`, offset);
+		if (!file?.data.length) return;
+		offset = file.offset;
+		progress.file(file.data);
+	};
+	const tell = (force = false) => {
+		if (!force && Date.now() - sent < REPORT_EVERY_MS) return;
+		sent = Date.now();
+		readFile();
+		report.emit(progress.run());
+	};
+	tell(true);
+	// A quiet command is still looked at: its progress file, and the time since it last said anything.
+	const timer = setInterval(() => tell(), REPORT_EVERY_MS * 5);
+	try {
+		// The box's own user makes the directory, so the command can write the file in it.
+		const res = await runShell(driver, spec, dir, `mkdir -p "${inBox}" 2>/dev/null\n${c.run}`, c.timeoutMin * 60_000, (chunk) => {
+			progress.output(chunk);
+			tell();
+		}, { YARD_TEST_PROGRESS: `${inBox}/progress.jsonl` });
+		readFile();
+		report.emit(progress.run({ exitCode: res.exit, timedOut: res.exit === null }));
+		return res;
+	} catch (err) {
+		report.emit(progress.run({ exitCode: null, state: "stopped" }));
+		throw err;
+	} finally {
+		clearInterval(timer);
+		for (const file of safeList(spec.runDir, rel)) safeRemove(spec.runDir, `${rel}/${file}`);
+		safeRemoveDir(spec.runDir, rel);
+	}
+}
+
+/**
+ * Runs the commands in a checkout and reads each one's output. The setup command, when there is one, goes first. With
+ * `report`, each command's progress is told while it runs.
+ */
+export async function runSuite(driver: BoxDriver, spec: BoxSpec, dir: string, setup: string | null | undefined, commands: TestCommandSpec[], report?: SuiteReport): Promise<Pick<TestsRunResult, "setupFailed" | "commands">> {
 	if (setup) {
 		const res = await runShell(driver, spec, dir, setup, SETUP_TIMEOUT_MS);
 		if (res.exit !== 0) {
@@ -84,7 +147,7 @@ export async function runSuite(driver: BoxDriver, spec: BoxSpec, dir: string, se
 	const results: TestsRunCommand[] = [];
 	for (const c of commands) {
 		const started = Date.now();
-		const res = await runShell(driver, spec, dir, c.run, c.timeoutMin * 60_000);
+		const res = report ? await runReported(driver, spec, dir, c, report) : await runShell(driver, spec, dir, c.run, c.timeoutMin * 60_000);
 		const oomKilled = res.exit === OOM_EXIT;
 		const parsed = parseTestOutput(c.format, res);
 		const why = parsed.ok ? null : oomKilled ? oomWhy(spec) : res.exit === null ? `timed out after ${c.timeoutMin} min` : parsed.why;
@@ -110,6 +173,7 @@ export async function runAtCommit(
 	checkout: { sha: string; mergeBranch?: string },
 	setup: string | null | undefined,
 	commands: TestCommandSpec[],
+	report?: SuiteReport,
 ): Promise<TestsRunResult> {
 	const { driver, git, gitOps } = deps;
 	const base = scratchDir(spec.home, repo);
@@ -130,7 +194,7 @@ export async function runAtCommit(
 				}
 			}
 			await git.exec(spec, target, ["sh", "-c", `if [ -d "${cache}" ]; then mv "${cache}" node_modules; fi; exit 0`]);
-			const ran = await runSuite(driver, spec, target, setup, commands);
+			const ran = await runSuite(driver, spec, target, setup, commands, report);
 			return { head: checkout.sha, dirty: !!checkout.mergeBranch, conflict: false, ...ran };
 		} finally {
 			await git.exec(spec, target, ["sh", "-c", `if [ -d node_modules ]; then rm -rf "${cache}"; mv node_modules "${cache}"; fi; exit 0`]).catch(() => {});

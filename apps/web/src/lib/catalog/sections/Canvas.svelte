@@ -892,7 +892,7 @@
 		<ContainerBox title="Asset folders with nested permissions and an audit trail" status="ready" agentState="awaiting_input" agentText="Agent: waiting for an answer" additions={18} deletions={2} worktrees={1} {linked} specLine="spec.md, 1/4 criteria" selected={false} />
 	</div>
 	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Slow suite" status="ready" agentState="background" agentText="In background: bun run e2e, 12 min" additions={96} deletions={7} worktrees={1} {linked} specLine="spec.md, 5/5 criteria" selected={false} />
+		<ContainerBox title="Slow suite" status="ready" agentState="background" agentText="e2e: 42 of 118, 2 failed, 6 min" agentFailing additions={96} deletions={7} worktrees={1} {linked} specLine="spec.md, 5/5 criteria" selected={false} />
 		<ContainerBox title="Search index rebuild" status="ready" agentState="error" additions={31} deletions={4} worktrees={1} {linked} specLine="spec.md, 1/5 criteria" selected={false} />
 	</div>
 	<div class="h-[230px] w-[440px]">
