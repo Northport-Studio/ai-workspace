@@ -76,7 +76,7 @@ chat.
 | `Shift+W` | Show who made what on a board several people made blocks on, or hide it. |
 | hold `Alt` (`Option`) while dragging | Over a note, put the dragged image, file, link or note block into it when you let go. Without it a drag only moves the block. |
 | `⌘/Ctrl` + wheel, or pinch | Zoom. |
-| wheel | Pan; over a selected block that scrolls, scroll it. |
+| wheel | Pan; over a selected block that scrolls, scroll it. A sideways swipe on a trackpad pans too: on a board it never goes Back or Forward in the browser. |
 
 On a touch screen:
 

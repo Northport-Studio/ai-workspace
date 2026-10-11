@@ -95,6 +95,34 @@ function snapping(canvas: CanvasState, alt: boolean): { threshold: number; grid?
 	return { threshold: SNAP_PX / canvas.viewport.zoom, grid: settings.gridSnap ? GRID_PX : undefined, blocks: settings.snap };
 }
 
+/** Whether something from `target` up to `root` can still scroll sideways the way `dx` goes. */
+export function scrollsSideways(target: EventTarget | null, root: Element, dx: number): boolean {
+	for (let el = target instanceof Element ? target : null; el; el = el === root ? null : el.parentElement) {
+		if (!(el instanceof HTMLElement) || el.scrollWidth - el.clientWidth <= 1) continue;
+		if (!/auto|scroll/.test(getComputedStyle(el).overflowX)) continue;
+		// `scrollLeft` is negative in a right-to-left box.
+		const at = Math.abs(el.scrollLeft);
+		const forward = getComputedStyle(el).direction === "rtl" ? dx < 0 : dx > 0;
+		if (forward ? at < el.scrollWidth - el.clientWidth - 1 : at > 1) return true;
+	}
+	return false;
+}
+
+/** Canvases on the page: while there is one, the page itself does not swipe to Back and Forward. */
+let held = 0;
+
+/**
+ * `overscroll-behavior-x` on the page, for the swipes the wheel handlers never see as theirs (a gesture
+ * that begins up and down in a block's text and turns sideways). Returns what lets go of it.
+ */
+function holdOverscroll(): () => void {
+	const style = document.documentElement.style;
+	if (held++ === 0) style.setProperty("overscroll-behavior-x", "none");
+	return () => {
+		if (--held === 0) style.removeProperty("overscroll-behavior-x");
+	};
+}
+
 export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	const surface = root.querySelector<HTMLElement>("[data-canvas-surface]") ?? root;
 	let gesture: Gesture | null = null;
@@ -513,6 +541,19 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		}
 	}
 
+	/**
+	 * A sideways swipe on a trackpad that nothing takes is the browser's Back and Forward. On the canvas it is
+	 * a pan, so anywhere in the canvas (its toolbar, a bar or a pill over it, a block scrolled to its end) a
+	 * sideways wheel either scrolls what is under it or goes nowhere: it never leaves the page.
+	 */
+	function onWheelAway(event: WheelEvent) {
+		if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
+		// Shift turns an up-and-down wheel sideways. A swipe more up and down than sideways is the browser's to scroll.
+		const dx = event.deltaX || (event.shiftKey ? event.deltaY : 0);
+		if (dx === 0 || (!event.shiftKey && Math.abs(dx) < Math.abs(event.deltaY))) return;
+		if (!scrollsSideways(event.target, root, dx)) event.preventDefault();
+	}
+
 	function onPointerTrack(event: PointerEvent) {
 		if (event.pointerType === "touch") return;
 		canvas.pointerAt(canvas.toCanvas(local(event)));
@@ -732,6 +773,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	surface.addEventListener("pointermove", onPointerTrack);
 	surface.addEventListener("pointerleave", onPointerLeave);
 	surface.addEventListener("wheel", onWheel, { passive: false });
+	root.addEventListener("wheel", onWheelAway, { passive: false });
+	const releaseOverscroll = holdOverscroll();
 	surface.addEventListener("dragstart", onNativeDrag);
 	surface.addEventListener("contextmenu", onContextMenu);
 	root.addEventListener("dragenter", onDragOver);
@@ -756,6 +799,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			surface.removeEventListener("pointermove", onPointerTrack);
 			surface.removeEventListener("pointerleave", onPointerLeave);
 			surface.removeEventListener("wheel", onWheel);
+			root.removeEventListener("wheel", onWheelAway);
+			releaseOverscroll();
 			surface.removeEventListener("dragstart", onNativeDrag);
 			surface.removeEventListener("contextmenu", onContextMenu);
 			root.removeEventListener("dragenter", onDragOver);
