@@ -1,0 +1,44 @@
+..Fs..F.                                                                 [100%]
+=================================== FAILURES ===================================
+_______________________________ test_multiplies ________________________________
+
+>   def test_multiplies(): assert 2 * 3 == 7
+                           ^^^^^^^^^^^^^^^^^
+E   assert (2 * 3) == 7
+
+tests/test_math.py:4: AssertionError
+_____________________________ TestText.test_splits _____________________________
+
+self = <test_text.TestText object at 0x7f16e57ded10>
+
+>   def test_splits(self): assert "a,b".split(",") == ["a", "c"]
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['a', 'b'] == ['a', 'c']
+E     
+E     At index 1 diff: 'b' != 'c'
+E     
+E     Full diff:
+E       [
+E           'a',
+E     -     'c',
+E     ?      ^
+E     +     'b',
+E     ?      ^
+E       ]
+
+tests/test_text.py:6: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_math.py::test_multiplies - assert (2 * 3) == 7
+FAILED tests/test_text.py::TestText::test_splits - AssertionError: assert ['a', 'b'] == ['a', 'c']
+  
+  At index 1 diff: 'b' != 'c'
+  
+  Full diff:
+    [
+        'a',
+  -     'c',
+  ?      ^
+  +     'b',
+  ?      ^
+    ]
+2 failed, 5 passed, 1 skipped in 0.22s

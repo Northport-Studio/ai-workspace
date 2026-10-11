@@ -1,0 +1,7 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.2, pytest-9.1.1, pluggy-1.6.0
+rootdir: /home/dev/py
+collected 8 items
+
+tests/test_math.py ..Fs                                                  [ 50%]
+tests/test_text.py ..

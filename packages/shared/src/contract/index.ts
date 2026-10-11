@@ -15,6 +15,7 @@ export * from "./apps.ts";
 export * from "./sheet.ts";
 export * from "./investigation.ts";
 export * from "./tests.ts";
+export * from "./test-runs.ts";
 export * from "./public-hosting.ts";
 export * from "./monitors.ts";
 export * from "./status.ts";
