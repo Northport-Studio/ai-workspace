@@ -11,6 +11,7 @@
 	 * On a wide window (`docked`) it is a column at the right of the page instead: nothing lies under it, its left edge
 	 * resizes it, and minimising it leaves the chat button in the bottom bar as everywhere else.
 	 */
+	import { untrack } from "svelte";
 	import { afterNavigate } from "$app/navigation";
 	import { formatKeys, hotkeys } from "#lib/hotkeys.svelte.ts";
 	import { Icon, IconButton, Sheet } from "@yard/shared/ui";
@@ -40,6 +41,11 @@
 	let pinTab = $state<"chat" | "context">("chat");
 	$effect(() => {
 		if (!pin?.context) pinTab = "chat";
+	});
+	// A page with its chat as a sheet (below the docking width) opens on the page, not under the sheet: the chat button brings it up.
+	const sheetPinned = $derived(!!pin && !docked && !viewport.phone);
+	$effect(() => {
+		if (sheetPinned) untrack(() => layout.chat !== "minimised" && layout.setChat("minimised"));
 	});
 
 	const KEYS = "Mod+Shift+J";
