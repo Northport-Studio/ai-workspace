@@ -1,9 +1,12 @@
 /**
  * The places of a workspace, as the sidebar and a phone's bottom bar list them, and which one a browser opens the
- * workspace on. Addresses: the board `<base>` (a tab: `?sheet=<id>`), `<base>/pinned`, `<base>/files`,
- * `<base>/monitors…`, `<base>/start`, a project `<base>/c/<slug>`.
+ * workspace on. Addresses: Home `<base>/home`, the board `<base>` (a tab: `?sheet=<id>`), `<base>/projects`,
+ * `<base>/monitors…`, `<base>/insights`, `<base>/apps`, `<base>/pinned`, `<base>/files`, a project `<base>/c/<slug>`.
+ * `<base>/start` is the old address of the guide, which is on Home now.
  */
-export type WorkspacePlace = "start" | "pinned" | "board" | "files" | "monitors" | "project" | "other";
+export type WorkspacePlace = "home" | "start" | "pinned" | "board" | "files" | "projects" | "monitors" | "insights" | "apps" | "project" | "other";
+
+const NAMED = ["home", "pinned", "files", "projects", "monitors", "insights", "apps", "start"] as const;
 
 /** The place an address is, in the workspace at `base` (`/<org>/w/<workspace>`). Everything under Monitors is Monitors. */
 export function placeOf(pathname: string, base: string): WorkspacePlace {
@@ -12,8 +15,7 @@ export function placeOf(pathname: string, base: string): WorkspacePlace {
 	if (!path.startsWith(`${base}/`)) return "other";
 	const [first] = path.slice(base.length + 1).split("/");
 	if (first === "c") return "project";
-	if (first === "pinned" || first === "files" || first === "monitors" || first === "start") return first;
-	return "other";
+	return (NAMED as readonly string[]).includes(first ?? "") ? (first as WorkspacePlace) : "other";
 }
 
 /** A tab's address: the workspace canvas (null) is the bare workspace address. */
@@ -50,14 +52,23 @@ export function rememberPlace(userId: string, workspaceId: string, base: string,
 export function lastPlace(userId: string, workspaceId: string, base: string): string | null {
 	const rest = read()[`${userId}:${workspaceId}`];
 	// Only what `rememberPlace` writes: nothing, a query, or a path of this workspace.
-	if (typeof rest !== "string" || !/^(|\?[^#]*|\/(pinned|files|monitors|start)([/?][^#]*)?)$/.test(rest)) return null;
+	if (typeof rest !== "string" || !/^(|\?[^#]*|\/(home|pinned|files|projects|monitors|insights|apps)([/?][^#]*)?)$/.test(rest)) return null;
 	return `${base}${rest}`;
 }
 
+/** Home's address. */
+export const homeHref = (base: string): string => `${base}/home`;
+
 /**
- * Where a workspace opens for someone this browser has no memory of: Quick start while its guide is neither hidden
- * nor complete, else the board.
+ * Where a workspace opens for someone this browser has no memory of: Home (which is the guide while that is open).
+ * A browser may say otherwise (`yard:first-place` = `board`): the browser journeys and the screenshot capture, which
+ * open the bare address for the board, keep landing on it with that.
  */
-export function firstPlace(base: string, quickStart?: { done: number; total: number; hiddenAt: string | null } | null): string {
-	return quickStart && !quickStart.hiddenAt && quickStart.done < quickStart.total ? `${base}/start` : base;
+export function firstPlace(base: string): string {
+	try {
+		if (localStorage.getItem("yard:first-place") === "board") return base;
+	} catch {
+		// Storage is blocked: Home.
+	}
+	return homeHref(base);
 }

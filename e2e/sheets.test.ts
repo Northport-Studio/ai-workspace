@@ -2,11 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, blockAction, startE2E, until } from "./harness.ts";
-import { byId, CANVAS_READY, grip, journey, openCanvas, posOf, selectionOf, showProjects, TOP, WIDE } from "./helpers.ts";
+import { byId, CANVAS_READY, grip, journey, openCanvas, posOf, selectionOf, showProjects, TOP, viaPalette, WIDE } from "./helpers.ts";
 
 /**
  * Boards and their tabs (sheets): more canvases in one workspace. A board is a row of the sidebar; its tabs are along the
- * bottom. Alex adds a tab, Hannah sees it arrive; a note of the first tab is shown on the new one (a mirror at a place of
+ * top of the board. Alex adds a tab, Hannah sees it arrive; a note of the first tab is shown on the new one (a mirror at a place of
  * its own, with the same text), and the tabs switch between them. Then a second board with a tab of its own, the same
  * tab as a list, the Pinned page with what is pinned on either board, and an icon for the board. One journey: each test builds on the one before.
  */
@@ -216,7 +216,7 @@ describe("sheets", () => {
 			await name.press("Enter");
 			await until("the new board is the open one", () => nav.locator("[data-nav-board][data-current]").innerText().catch(() => ""), (t) => t.includes("Support"));
 			await until("Hannah has it in her sidebar", () => hannah.locator("[data-workspace-nav='open'] [data-nav-board]").allInnerTexts(), (names) => names.some((n) => n.includes("Support")));
-			// The bottom bar holds this board's tabs only.
+			// The board's top row holds this board's tabs only.
 			await until("its one tab", () => tabNames(alex), (names) => names.join() === "Tab 1");
 			const support = new URL(alex.url()).searchParams.get("sheet")!;
 			expect(support).toMatch(/^sht_/);
@@ -243,7 +243,8 @@ describe("sheets", () => {
 			await until("the list's pick is the canvas's selection", () => selectionOf(alex), (ids) => ids.join() === first);
 			await list.locator(`[data-list-row='${second}']`).click({ modifiers: ["ControlOrMeta"] });
 			await until("both are selected", () => selectionOf(alex), (ids) => ids.length === 2);
-			await alex.locator("[data-canvas-selection-bar]").getByText("2 blocks selected").waitFor({ timeout: 10_000 });
+			await until("the request field counts both", () => alex.locator("[data-board-request] [data-selection-count]").innerText().catch(() => ""), (t) => t.trim() === "2 selected", 10_000);
+			expect(await alex.locator("[data-board-request] [data-request-field='bar'] [data-request-chip]").count()).toBe(2);
 			const chat = alex.locator("[data-sidebar='right']");
 			expect(await chat.locator("[data-context-place]").innerText()).toBe("Context: pinned, and what you select");
 			await until("the chat's context has both", () => chat.locator("[data-chat-composer-area]").innerText(), (t) => t.includes("Thread 4471") && t.includes("Thread 4502"));
@@ -258,13 +259,12 @@ describe("sheets", () => {
 			doc.update(first, { pinned: true });
 			const main = await openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId: `ws:${e2e.seeded.workspace!.id}` });
 			main.update(brief, { pinned: true });
-			await showProjects(alex, "boards");
-			await until("the sidebar counts both pins", () => alex.locator("[data-sidebar-nav='pinned'] [data-nav-count]").innerText().catch(() => ""), (t) => t === "2", 15_000);
-			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='pinned']").click();
+			// Pinned is not a row of the sidebar: the command palette goes there.
+			await viaPalette(alex, "Go to Pinned");
 			const pinned = alex.locator("[data-view='pinned']");
 			await until("both pins are listed with their board", () => pinned.locator("[data-list-row]").allInnerTexts(), (rows) => rows.some((r) => r.includes("Thread 4471") && r.includes("On Support")) && rows.some((r) => r.includes("Bulk select") && r.includes("On Board")), 15_000);
 			expect(new URL(alex.url()).pathname.endsWith("/pinned")).toBe(true);
-			expect(await alex.locator("[data-canvas-dock] [data-sheet-tabs]").count()).toBe(0);
+			expect(await alex.locator("[data-sheet-tabs]").count()).toBe(0);
 			await shot(alex, "sheets-pinned");
 			// The chat says what it works from here; the pin of the other board is in it wherever Alex is.
 			expect(await alex.locator("[data-sidebar='right'] [data-context-place]").innerText()).toContain("everything pinned");
@@ -273,7 +273,7 @@ describe("sheets", () => {
 			await pinned.locator(`[data-unpin='${first}'] button`).click();
 			await until("the row is gone", () => pinned.locator(`[data-list-row='${first}']`).count(), (n) => n === 0);
 			await until("the block is not pinned any more", async () => (doc.blocks() as { id: string; pinned?: boolean }[]).find((b) => b.id === first)?.pinned, (v) => !v);
-			await until("the sidebar counts one", () => alex.locator("[data-sidebar-nav='pinned'] [data-nav-count]").innerText().catch(() => ""), (t) => t === "1");
+			await until("one pin is left", () => pinned.locator("[data-list-row]").count(), (n) => n === 1);
 			main.update(brief, { pinned: undefined });
 			await pinned.locator("[data-pinned-state='empty']").waitFor({ timeout: 10_000 });
 			await pinned.getByRole("link", { name: "Open a board" }).click();

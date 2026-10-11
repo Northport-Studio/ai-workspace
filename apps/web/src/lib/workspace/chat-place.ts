@@ -19,6 +19,7 @@ export const CHAT_FOCUS: Record<string, string> = {
 	prototype: "this prototype",
 	spec: "this spec",
 	monitor: "this monitor",
+	investigation: "this tab, and what you select",
 };
 
 const PLACE: Record<WorkspacePlace, string> = {
@@ -28,6 +29,10 @@ const PLACE: Record<WorkspacePlace, string> = {
 	files: "pinned",
 	monitors: "pinned",
 	start: "pinned",
+	home: "pinned",
+	projects: "pinned",
+	insights: "the stats on this page",
+	apps: "pinned",
 	other: "pinned",
 };
 

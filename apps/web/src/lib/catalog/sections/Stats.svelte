@@ -1,8 +1,42 @@
 <script lang="ts">
-	import { QuickStartRow, StatBlock, StatForm, type StatShowAs } from "@yard/shared/ui";
+	import { type AccessColumn, Button, ColumnAccessList, GettingStartedGuide, type GuideGroup, Icon, IconButton, QuickStartRow, StatBlock, StatForm, StatMenu, type StatShowAs } from "@yard/shared/ui";
+	import type { DemoTheme } from "../Demo.svelte";
 	import Demo from "../Demo.svelte";
 
 	let note = $state("nothing yet");
+
+	const step = (id: string, title: string, text: string, action: string, done = false, primary = false) => ({ id, title, text, done, ...(done ? {} : { action, primary }) });
+	const GUIDE: GuideGroup[] = [
+		{
+			id: "bring",
+			title: "Bring things in",
+			rows: [
+				step("repo", "Connect a repository", "northport/atlas is connected. Agents work in their own branch, never on main.", "Add a repository", true),
+				step("context", "Add context", "Your boards hold context. Notes, screenshots, documents and links are what you point an agent at.", "Open Dev", true),
+				step("invite", "Invite someone", "Everyone sees the same boards and projects, and can comment and start work.", "Invite", false, true),
+			],
+		},
+		{
+			id: "ask",
+			title: "Ask for something",
+			note: "The same field every time. You choose what comes back.",
+			rows: [
+				step("work", "Work now", "A fix or a small change. An agent starts at once in its own branch.", "Start a small change"),
+				step("spec", "Write a spec", "A larger task. You get a plan to edit before any code is written.", "Plan a task"),
+				step("prototype", "Prototype", "Something new. You get screens to review and comment on.", "Mock a screen"),
+				step("investigate", "Investigate", "A question about the code. The answer is posted on a board tab, with a chat to go on.", "Ask a question"),
+			],
+		},
+		{
+			id: "keep",
+			title: "Keep it running",
+			rows: [
+				step("monitor", "Add a monitor", "A health check, or a flow of API calls, on a schedule.", "Add a check"),
+				step("numbers", "Read your numbers", "Stats and charts from your database. Personal fields stay away from the AI.", "Add a source"),
+				step("app", "Host an app", "Run what a repository contains on your runner, at an address of its own.", "Add an app"),
+			],
+		},
+	];
 
 	const NUMBER = { viz: "stat" as const, mapping: { value: "signups", label: "label" }, result: { columns: ["signups", "label"], rows: [{ signups: 184, label: "151 the week before" }], truncated: false, durationMs: 12 }, trend: [121, 139, 151, 184], ran: "6m ago" };
 	const DAYS = ["10 Sep", "13 Sep", "16 Sep", "19 Sep", "22 Sep", "25 Sep", "28 Sep", "1 Oct", "4 Oct", "7 Oct", "10 Oct"];
@@ -12,6 +46,24 @@
 	const SQL = "select date_trunc('week', created_at),\n       count(*) as failed\nfrom billing_events\nwhere type = 'payment_failed'\ngroup by 1 order by 1";
 
 	let draft = $state<string | null>(SQL);
+
+	// Insights: a funnel as bars on their side, a table with "Only people" columns, and what the AI may read of them.
+	const FUNNEL = { viz: "bar" as const, mapping: { x: "step", y: ["accounts"], horizontal: true }, result: { columns: ["step", "accounts"], rows: [{ step: "Signed up", accounts: 38 }, { step: "Connected a repository", accounts: 24 }, { step: "Created a workspace", accounts: 17 }, { step: "Started work", accounts: 12 }], truncated: false, durationMs: 21 }, ran: "6 minutes ago" };
+	const CUSTOMERS = { viz: "table" as const, mapping: {}, result: { columns: ["name", "email", "plan", "country", "created_at"], rows: [{ name: "Dana Example", email: "dana@example.com", plan: "Team", country: "DE", created_at: "10 Oct" }, { name: "Lee Example", email: "lee@example.com", plan: "Team", country: "NO", created_at: "10 Oct" }], truncated: false, durationMs: 9 }, ran: "6 minutes ago", locked: ["name", "email"] };
+	let columns = $state<AccessColumn[]>([
+		{ name: "name", type: "text", access: "people", detected: "personal" },
+		{ name: "email", type: "text", access: "people", detected: "personal" },
+		{ name: "plan", type: "text", access: "ai" },
+		{ name: "country", type: "text", access: "ai" },
+		{ name: "lookup", type: "text", access: "people", note: "Made from what only people read" },
+		{ name: "created_at", type: "timestamptz", access: "ai" },
+	]);
+	const setAccess = (name: string, access: AccessColumn["access"]) => {
+		columns = columns.map((column) => (column.name === name ? { ...column, access } : column));
+		note = `${name}: ${access === "ai" ? "AI can read" : "Only people"}`;
+	};
+	let menuAnchor = $state<HTMLElement | null>(null);
+	let menuOpen = $state(false);
 
 	const SOURCES = [
 		{ id: "a", name: "atlas-production" },
@@ -57,6 +109,55 @@
 		<div class="w-[340px] max-w-full"><StatBlock title="Failed payments per week" database="atlas-production" proposal={{ sql: SQL, shownAs: "a graph (chosen from the result)" }} /></div>
 	</div>
 	<span class="text-small text-fg-muted" data-stat-demo-note>Last: {note}</span>
+	<!-- As cards of the Insights page: the "Stat" label, a "more" button in every state, bars on their side, locked columns. -->
+	<div class="flex w-full flex-wrap items-stretch gap-4" data-demo="insights-cards">
+		<div class="min-w-0 max-w-full flex-[3_1_420px]">
+			<StatBlock tagged title="Where new accounts stop, this week" database="users, workspaces and projects" answer={FUNNEL} canEdit>
+				{#snippet more()}<IconButton label="More for Where new accounts stop, this week" size={28} onclick={() => (note = "more")}><Icon name="dots" size={16} /></IconButton>{/snippet}
+			</StatBlock>
+		</div>
+		<div class="min-w-0 max-w-full flex-[1_1_240px]">
+			<StatBlock tagged title="Sign-ups this week" database="users" answer={NUMBER} canEdit>
+				{#snippet more()}<IconButton label="More for Sign-ups this week" size={28} onclick={() => (note = "more")}><Icon name="dots" size={16} /></IconButton>{/snippet}
+			</StatBlock>
+		</div>
+		<div class="min-w-0 max-w-full basis-full">
+			<StatBlock tagged title="Newest customers" database="users" answer={{ ...CUSTOMERS, locked: columns.filter((column) => column.access === "people").map((column) => column.name) }} canEdit>
+				{#snippet more()}<IconButton label="More for Newest customers" size={28} onclick={() => (note = "more")}><Icon name="dots" size={16} /></IconButton>{/snippet}
+			</StatBlock>
+		</div>
+		<div class="min-w-0 max-w-full flex-[3_1_420px]">
+			<StatBlock tagged title="Failed payments per week" database="billing_events" proposal={{ sql: SQL, shownAs: "a graph (chosen from the result)" }} canEdit onapprove={() => (note = "approve and run")} onedit={() => (note = "edit the query")}>
+				{#snippet more()}<IconButton label="More for Failed payments per week" size={28} onclick={() => (note = "more")}><Icon name="dots" size={16} /></IconButton>{/snippet}
+			</StatBlock>
+		</div>
+	</div>
+</Demo>
+
+<Demo name="ColumnAccessList" note="what the AI may read, one row per column: its name and type, why it starts as it does (detected as personal, or made from a column only people read), and the select of AI can read and Only people; a table that is turned off (nothing can be changed)" column>
+	<div class="flex w-full flex-wrap items-start gap-6">
+		<div class="w-[336px] max-w-full rounded-panel border border-line bg-surface px-3 py-1" data-demo="column-access">
+			<ColumnAccessList {columns} label="Columns of Newest customers" onchange={setAccess} />
+		</div>
+		<div class="w-[336px] max-w-full rounded-panel border border-line bg-surface px-3 py-1">
+			<ColumnAccessList columns={columns.slice(0, 3)} label="Columns of a table that is turned off" disabled onchange={() => {}} />
+		</div>
+	</div>
+	<span class="text-small text-fg-muted">Last: {note}</span>
+</Demo>
+
+<Demo name="StatMenu" note="a stat's more menu on the Insights page: Edit the query, What the AI may read with one select per result column (the menu stays open while a select is used), and All tables in Settings; a stat that has not run yet">
+	{#snippet children(theme: DemoTheme)}
+		{#if theme === "light"}
+			<span bind:this={menuAnchor} data-demo="stat-menu-open"><Button variant="secondary" onclick={() => (menuOpen = !menuOpen)}>More for Newest customers</Button></span>
+			{#if menuOpen}
+				<StatMenu anchor={menuAnchor} title="Newest customers" {columns} canEdit onedit={() => (note = "edit the query")} onaccess={setAccess} onsettings={() => (note = "all tables in Settings")} onclose={() => (menuOpen = false)} />
+			{/if}
+			<span class="text-small text-fg-muted">Last: {note}</span>
+		{:else}
+			<span class="text-small text-fg-muted">The menu opens from the light copy.</span>
+		{/if}
+	{/snippet}
 </Demo>
 
 <Demo name="StatForm" note="Add, then Stat: the database (or Connect a database), the question, and how to show the answer; with no database connected; Change the question on a stat that exists (its database is fixed); while the question is sent; refused" column>
@@ -79,13 +180,21 @@
 	</div>
 </Demo>
 
-<Demo name="QuickStartRow" note="a step of the Quick start guide: done (marked from what the workspace holds, no button), the next open step (the page's one primary button), an open step, one whose place is being opened, one that cannot be done right now" column>
-	<ul class="m-0 flex w-full max-w-[740px] list-none flex-col p-0">
-		<QuickStartRow step="repo" title="Put a repository on a board" done>A repository is on a board. The agent can read it, and projects can get it as a worktree.</QuickStartRow>
-		<QuickStartRow step="pin" title="Pin what every project should know" done>2 blocks are pinned. Every chat and every project starts with what is pinned.</QuickStartRow>
-		<QuickStartRow step="spec" title="Write a spec and make a project from it" action="Add a spec to Dev" primary onaction={() => (note = "add a spec")}>Collect notes on a board, add a spec block and link them to it. "Write spec" makes the project that does the work.</QuickStartRow>
-		<QuickStartRow step="monitors" title="Draft monitors from your repositories" action="Draft monitors" onaction={() => (note = "draft monitors")}>The agent reads the code and puts draft flows, cron monitors and environments on a board. Nothing runs until you turn them on.</QuickStartRow>
-		<QuickStartRow step="stats" title="Ask your database a question" action="Connect a database" busy onaction={() => {}}>Connect a PostgreSQL database, read-only, and add a stat to a board: a number, a graph or a table.</QuickStartRow>
-		<QuickStartRow step="stats" title="Ask your database a question" action="Add a stat" disabled onaction={() => {}}>Connect a PostgreSQL database, read-only, and add a stat to a board: a number, a graph or a table.</QuickStartRow>
+<Demo name="QuickStartRow" note="a step of the guide, as a row of its list: done (marked from what the workspace holds, no button), the next open step (the guide's one primary button), an open step, one whose place is being opened, one that cannot be done right now" column>
+	<ul class="m-0 flex w-full max-w-[740px] list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0">
+		<QuickStartRow step="repo" title="Connect a repository" done>northport/atlas is connected. Agents work in their own branch, never on main.</QuickStartRow>
+		<QuickStartRow step="invite" title="Invite someone" action="Invite" primary onaction={() => (note = "invite")}>Everyone sees the same boards and projects, and can comment and start work.</QuickStartRow>
+		<QuickStartRow step="work" title="Work now" action="Start a small change" onaction={() => (note = "work now")}>A fix or a small change. An agent starts at once in its own branch.</QuickStartRow>
+		<QuickStartRow step="numbers" title="Read your numbers" action="Add a source" busy onaction={() => {}}>Stats and charts from your database. Personal fields stay away from the AI.</QuickStartRow>
+		<QuickStartRow step="spec" title="Write a spec" action="Plan a task" disabled onaction={() => {}}>A larger task. You get a plan to edit before any code is written.</QuickStartRow>
 	</ul>
+</Demo>
+
+<Demo name="GettingStartedGuide" note="Getting started, one of each, as Home shows it while the guide is open: the workspace's name, how many of the ten are done, three groups of steps, and Hide the guide. Only the first open step is primary; the second sample is a viewer's (no buttons) with the runner offline" column>
+	{#snippet children(theme)}
+		<div class="flex w-full max-w-[776px] flex-col gap-10" data-guide-demo={theme}>
+			<GettingStartedGuide name="useyard.app" done={2} total={10} groups={GUIDE} onaction={(id) => (note = `guide: ${id}`)} onhide={() => (note = "hide the guide")} />
+			<GettingStartedGuide name="useyard.app" done={2} total={10} groups={GUIDE.map((group) => ({ ...group, rows: group.rows.map(({ action: _action, primary: _primary, ...row }) => row) }))} notice="The runner is offline, so boards and projects cannot be changed right now. Those steps open again when it is back." onaction={() => {}} />
+		</div>
+	{/snippet}
 </Demo>

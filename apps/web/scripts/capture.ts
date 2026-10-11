@@ -125,6 +125,8 @@ for (const target of targets) {
 		}
 		// A tab opens as a list under 900px. The shots of the board are of the canvas, at both sizes; the list has targets of its own.
 		if (!target.id.startsWith("workspace-list")) await context.addInitScript(() => localStorage.setItem("yard:board-view-default", "canvas"));
+		// The bare workspace address opens Home for a browser that has not been here; the board's shots open it for the board.
+		if (!target.home) await context.addInitScript(() => localStorage.setItem("yard:first-place", "board"));
 		const page = await context.newPage();
 		const consoleErrors: string[] = [];
 		page.on("console", (msg) => {

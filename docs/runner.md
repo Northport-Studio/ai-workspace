@@ -1216,6 +1216,11 @@ Docker, hosting reports "Docker is not available" and runs nothing.
 `yard-proxy` network's gateway only, and reports `hosting.state` (proxy,
 ports, certificate, Docker, tunnel, last error). Its domain serves apps only
 after **Verify** found `_yard-verify.<domain> TXT "yard-verify=<token>"`.
+From runner 0.24.0 a runner can have several domains ("More domains" in its
+Hosting settings), each verified the same way; the first is its default, and
+a workspace chooses the one its apps are under on its Apps page. The same
+version runs apps of a workspace itself, from the workspace's own copy of a
+repository, beside the previews of projects.
 Turning it off stops the app containers and removes the proxy; volumes stay
 until the apps are reset. **Use for workspaces** off makes it a hosting-only
 runner that never gets workspaces.

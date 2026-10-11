@@ -1,7 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import type { InsightMapping, InsightResult, InsightViz } from "../../src/contract/monitors.ts";
+	import Icon from "../Icon.svelte";
 	import Sparkline from "../settings/Sparkline.svelte";
+	import Tag from "../Tag.svelte";
 	import BarChart from "./BarChart.svelte";
 	import LineChart from "./LineChart.svelte";
 
@@ -27,9 +29,17 @@
 		actions?: Snippet;
 		/** Fewer rows and a smaller chart (a canvas block). */
 		compact?: boolean;
+		/** Columns set to "Only people": a table's header marks them with a lock, and its foot says what the lock means. */
+		locked?: string[];
+		/** The sentence under a table that says what the lock means. Off when whoever draws the card says it in a line of its own. */
+		lockNote?: boolean;
+		/** A kind label before the title ("Stat"). */
+		kind?: string;
+		/** A control at the end of the header (a "more" button). */
+		aside?: Snippet;
 	}
 
-	let { title, question, viz, mapping, result, error, trend = [], when, sql, tag, actions, compact = false }: Props = $props();
+	let { title, question, viz, mapping, result, error, trend = [], when, sql, tag, actions, compact = false, locked = [], lockNote = true, kind, aside }: Props = $props();
 
 	const rows = $derived(result?.rows ?? []);
 	const columns = $derived(result?.columns ?? []);
@@ -46,15 +56,25 @@
 	const statLabel = $derived(mapping.label && rows[0] ? cell(rows[0][mapping.label]) : null);
 	const labels = $derived(rows.map((r) => cell(xKey ? r[xKey] : "")));
 	const shownRows = $derived(rows.slice(0, compact ? 5 : 50));
+	/** Bars as rows, longest value first to last in the query's order: steps one after another (a funnel), or names too long for an axis. */
+	const bars = $derived.by(() => {
+		const values = rows.map((r) => num(r[yKeys[0] ?? ""]));
+		const top = Math.max(...values.map((v) => v ?? 0), 0) || 1;
+		return rows.slice(0, compact ? 6 : 30).map((_, i) => ({ label: labels[i] ?? "", value: values[i] ?? null, share: Math.max(0, Math.min(100, (((values[i] ?? 0) as number) / top) * 100)) }));
+	});
+	const barDigits = $derived(Math.max(2, ...bars.map((b) => (b.value === null ? 4 : b.value.toLocaleString().length))));
+	const anyLocked = $derived(lockNote && columns.some((c) => locked.includes(c)));
 </script>
 
 <article class="flex min-w-0 flex-col gap-3" data-insight-card={viz}>
 	<header class="flex min-w-0 items-start gap-2">
-		<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+		{#if kind}<Tag>{kind}</Tag>{/if}
+		<div class={["flex min-w-0 flex-1 flex-col gap-0.5", kind && "min-h-6 justify-center"]}>
 			<h3 class="m-0 truncate text-body font-semibold text-fg">{title}</h3>
 			{#if question && question !== title}<p class="m-0 line-clamp-2 text-small text-fg-muted">{question}</p>{/if}
 		</div>
 		{#if tag}<span class="flex-none rounded-control bg-info-bg px-2 py-0.5 text-small text-info-text">{tag}</span>{/if}
+		{#if aside}<span class="-my-0.5 -mr-1 flex flex-none items-center">{@render aside()}</span>{/if}
 	</header>
 
 	{#if error}
@@ -70,22 +90,44 @@
 		</div>
 	{:else if viz === "line" && rows.length}
 		<LineChart {labels} series={yKeys.map((k) => ({ name: k, values: rows.map((r) => num(r[k])) }))} label={title} height={compact ? 110 : 160} />
+	{:else if viz === "bar" && rows.length && mapping.horizontal}
+		<ol class="m-0 flex min-w-0 list-none flex-col gap-1.5 p-0" aria-label={title} data-insight-bars="horizontal">
+			{#each bars as bar, i (i)}
+				<li class="grid min-w-0 items-center gap-3 text-small" style="grid-template-columns:minmax(0,2fr) minmax(0,3fr) {barDigits}ch">
+					<span class="truncate text-fg" title={bar.label}>{bar.label}</span>
+					<span class="h-4 overflow-hidden rounded-control bg-surface-hover"><span class="block h-full rounded-control bg-gray-8" style="width:{bar.share}%"></span></span>
+					<span class="text-right tabular-nums text-fg">{bar.value === null ? "None" : bar.value.toLocaleString()}</span>
+				</li>
+			{/each}
+		</ol>
+		{#if rows.length > bars.length}<p class="m-0 text-small text-fg-muted">{rows.length - bars.length} more rows</p>{/if}
 	{:else if viz === "bar" && rows.length}
 		<BarChart {labels} values={rows.map((r) => num(r[yKeys[0] ?? ""]))} label={title} height={compact ? 110 : 160} />
 	{:else if rows.length}
-		<div class="min-w-0 overflow-x-auto">
+		<div class={["min-w-0 overflow-x-auto", !compact && "rounded-control border border-line"]}>
 			<table class="w-full border-collapse text-small">
-				<thead>
-					<tr>{#each columns as c (c)}<th class="border-b border-line px-1 py-1.5 text-left font-medium text-fg-muted" scope="col">{c}</th>{/each}</tr>
+				<thead class={[!compact && "bg-bg-subtle"]}>
+					<tr>
+						{#each columns as c (c)}
+							<th class={["text-left", compact ? "border-b border-line px-1 py-1.5 font-medium text-fg-muted" : "h-9 whitespace-nowrap px-3 font-semibold text-fg"]} scope="col" data-insight-column={c} data-insight-locked={locked.includes(c) ? "" : undefined}>
+								{#if locked.includes(c)}<span class="inline-flex items-center gap-1.5">{c}<Icon name="lock" size={14} class="flex-none text-fg-muted" label="Only people" /></span>{:else}{c}{/if}
+							</th>
+						{/each}
+					</tr>
 				</thead>
 				<tbody>
 					{#each shownRows as row, i (i)}
-						<tr>{#each columns as c (c)}<td class="border-b border-line px-1 py-1.5 text-fg">{cell(row[c])}</td>{/each}</tr>
+						<tr>{#each columns as c (c)}<td class={["text-fg", compact ? "border-b border-line px-1 py-1.5" : "h-9 whitespace-nowrap border-t border-line px-3"]}>{cell(row[c])}</td>{/each}</tr>
 					{/each}
 				</tbody>
 			</table>
-			{#if rows.length > shownRows.length || result.truncated}<p class="m-0 pt-1.5 text-small text-fg-muted">{rows.length > shownRows.length ? `${rows.length - shownRows.length} more rows` : "More rows than were kept"}</p>{/if}
 		</div>
+		{#if rows.length > shownRows.length || result.truncated || anyLocked}
+			<p class="m-0 text-small text-fg-muted" data-insight-table-foot>
+				{#if rows.length > shownRows.length}{rows.length - shownRows.length} more rows.{:else if result.truncated}More rows than were kept.{/if}
+				{#if anyLocked}<span data-insight-lock-note>Columns with a lock are shown to you and never sent to the AI.</span>{/if}
+			</p>
+		{/if}
 	{:else}
 		<p class="m-0 text-small text-fg-muted">The query answered no rows.</p>
 	{/if}

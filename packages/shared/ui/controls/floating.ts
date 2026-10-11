@@ -9,8 +9,8 @@ export interface FloatingOptions {
 	shift?: number;
 	/** Make the panel at least as wide as the anchor (select listboxes). */
 	matchWidth?: boolean;
-	/** Pointer went down outside both the panel and its anchor. */
-	onoutside?: () => void;
+	/** Pointer went down outside both the panel and its anchor. `event` is that press, for a panel that owns layers drawn elsewhere (a select's list). */
+	onoutside?: (event: PointerEvent) => void;
 	/** Escape was pressed while this panel is the topmost overlay. */
 	onescape?: () => void;
 }
@@ -43,7 +43,7 @@ export function floating(node: HTMLElement, options: FloatingOptions) {
 	const onDown = (event: PointerEvent) => {
 		const target = event.target as Node;
 		if (node.contains(target) || current.anchor?.contains(target)) return;
-		current.onoutside?.();
+		current.onoutside?.(event);
 	};
 	const onKey = (event: KeyboardEvent) => {
 		if (event.key !== "Escape" || !entry || !isTopmost(entry.id)) return;

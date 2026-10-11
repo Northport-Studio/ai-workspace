@@ -11,20 +11,27 @@ covers:
   - packages/shared/ui/canvas/**
   - packages/shared/src/canvas/**
   - apps/web/src/lib/state/offline-edits.ts
+  - packages/shared/ui/app/RequestField.svelte
+  - apps/web/src/lib/workspace/request.svelte.ts
+  - apps/web/src/lib/workspace/RequestFieldHost.svelte
+  - apps/web/src/lib/workspace/ContextPickerDialog.svelte
+  - apps/web/src/lib/workspace/context-picker.svelte.ts
 ---
 
-Every workspace opens on its board: an open surface where you collect what a
-task is about. Everything on it is a **block**: a note, an image, a file, a
+A workspace's board is an open surface where you collect what a task is
+about. The boards are listed in the sidebar, under **Home**. Everything on it is a **block**: a note, an image, a file, a
 link, a repository, a code excerpt, a group or a tree. Everyone in the workspace sees
 the same board, live, with each other's pointers and selections.
 
 ## Adding blocks
 
-The toolbar is one row above the board. It starts with the view tabs,
-**Board**, **Files** and **Monitors** (keys `1` to `3`), then **Select** and **Hand**, then the tools, and
-the zoom at its right end. On a phone the view tabs are icons and the row
-keeps **Select**, **Hand**, **Add** and **…**; the other tools, zooming,
-**Fit** and 100% are under **…**, and a pinch zooms.
+There is one row above the board. It starts with the board's
+[tabs](#board-tabs), then **Select** and **Hand**, the tools, the
+**Canvas** and **List** switch, and the zoom at its right end. On a phone the
+tabs are a row of their own above it, and the tool row keeps **Select**,
+**Hand**, **Add** and **…**; the other tools, zooming, **Fit** and 100% are
+under **…**, and a pinch zooms. The keys `1` to `4` go to Home, the board,
+Projects and Monitors.
 
 - **Add** opens one menu of tiles, each with a sentence on what it is:
   **Note, upload or link** (a note with `N`; **Upload files** with `U` and
@@ -95,7 +102,7 @@ environment. A block whose monitor no longer exists shows as missing.
 
 ## Monitors on the board
 
-**Add** → **Flow…** (or **Cron monitor…**, **Insight…**, **Environment…**)
+**Add**, then **Flow…** (or **Cron monitor…**, **Insight…**, **Environment…**)
 asks which of the workspace's monitors to show, or for the name of a new one,
 which it creates. An insight board needs a connected database first.
 
@@ -166,40 +173,89 @@ the whole board instead.
 **Pin**, in the **…** menu, keeps a block in the agent's context for this
 workspace and for new projects. A pinned block has a ring and a
 **Pinned** tag, selected or not; **Unpin** is in the same menu. **Link to
-project**, also there, puts the block into an existing project; dragging
-blocks onto a project's row in the sidebar does the same.
+project**, also there, puts the block into an existing project.
 
-## The selection bar
+## The request field {#the-request-field}
 
-While blocks are selected, a bar at the bottom says how many ("3 blocks
-selected"). It is centred on the board, or on the room left of the chat
-while the chat lies over the board. With nothing selected there is no bar.
-On a window narrower than 900px it is a strip across the bottom of the
-board, above the chat. On a phone the strip is one row: the count, **…**
-and **Start work**. Pin, Prototype, Frame and Create spec are at the top of
-the **…** menu there.
+While blocks are selected, a field stands at the bottom of the board. It is
+the same field as on Home: you say what you want, and choose what comes
+back. It is centred on the board; on a window narrower than 900px it is a
+strip across the bottom of the board, above the chat button. Press `R` to
+open it with nothing selected; its **×**, or `Esc` in the empty field, puts
+it away again. Viewers do not get it.
+
+- **Context** lists the selected blocks as chips, each with its kind and
+  title. Remove a chip with its **×** and that block is deselected. "and 2
+  pinned" after the chips says how many pinned blocks go along, as they do
+  with every chat and every new project.
+- **Edit context** opens the picker (below) to add blocks from other tabs
+  and boards, or to leave pinned ones out of this request.
+- **Attach** uploads a file for this request only. It is not put on a
+  board.
+- The text field takes what you want, in your own words.
+- Under it you choose what you get, with one sentence on each:
+  - **Work now**: for a fix or a small change. An agent starts at once in
+    its own project and branch. See
+    [start without a spec](projects-and-specs.md#start-without-a-spec).
+  - **Write a spec**: for a larger task. You get a plan to edit before any
+    code is written. See
+    [the spec page](projects-and-specs.md#the-spec-page).
+  - **Prototype**: for something new. You get screens to review and comment
+    on, as a block on this tab. See [prototypes](prototypes.md).
+  - **Investigate**: for a question. The answer is posted on a board tab of
+    its own, with a chat. See [investigations](investigations.md).
+- The model button chooses the agent and model for this request, and the
+  microphone dictates into the text.
+- The one filled button follows the choice: **Start work**, **Write spec**,
+  **Build prototype** or **Investigate**. `⌘/Ctrl+Enter` presses it. It
+  needs some text. There is no dialog after it: you land on the project, the
+  spec, the prototype block or the investigation's tab.
+
+When the runner is offline, the field says so and nothing can be started.
+
+Over the field, at the right, a line says how many blocks are selected, with
+**More** for what else the selection can do:
 
 - **Pin** makes the selection part of every chat message and every new
   project of the workspace. It reads **Unpin** when everything selected is
   pinned already.
-- **Prototype** has the agent mock a change from the selection: a gallery
-  of screens you review and refine. See [prototypes](prototypes.md).
-- **Create spec** puts a spec block next to the selection, joined to each
-  selected block by a thin line, and opens it. See Specs on the board below.
-- **Start work** is the one primary button: it makes a project with the
-  selection as its context and no spec, and asks only for one line of
-  instructions. See
-  [start without a spec](projects-and-specs.md#start-without-a-spec).
-- **…** has what else the selection can do: **Frame** for two or more blocks
-  (as `⌘/Ctrl+G` does, see [frames](groups-and-contexts.md)) and **Show on
-  sheet**.
+- **Frame** puts two or more blocks into a frame (as `⌘/Ctrl+G` does, see
+  [frames](groups-and-contexts.md)).
+- **Show on sheet** shows the selection on another tab.
+- **Draft monitors**, when only repositories are selected, has the agent
+  draft checks from them. See [monitors](monitors.md#drafts).
+
+### Edit context: the picker {#context-picker}
+
+**Edit context** opens **Context for this request**, a dialog with two
+sides.
+
+- Left, **Boards**: every board, with how many of its blocks you have chosen
+  ("2 selected"). Under them, **Whole things**: **Pinned blocks**,
+  **Repositories**, **Monitors** and **Insights**. Each lists every block of
+  that kind from every tab, with the board it is on, as a row with a
+  checkbox.
+- Right: the tabs of the chosen board, and the open tab as it is now, small
+  and read-only. Click a block to choose it, or drag a box around several.
+  **Select all N** takes every block of the tab, and reads **Clear these**
+  once they are all chosen. Scroll to pan, and use the zoom buttons or
+  **Fit** at the bottom right. A frame is chosen whole.
+- The foot lists what is **In context** as chips, each with an **×**, then
+  **Cancel** and **Use N blocks**.
+
+Blocks can come from several boards and tabs in one request. A pinned block
+you remove here is left out of this request only; it stays pinned.
+
+The same picker adds blocks to a project (**Add from a board** on its
+page): blocks already in the project are faded and marked **In project**.
 
 ## Specs on the board
 
 A **spec** is a block: a document for one piece of work, with text,
 pictures and checklists. **Add**, then **Spec** puts an empty one on the
-tab; **Create spec** on a selection makes one joined to the selected blocks.
-A workspace can hold many, on any board and tab.
+tab. A workspace can hold many, on any board and tab. To have the agent
+write the spec for you, use **Write a spec** in the
+[request field](#the-request-field) instead.
 
 The block shows the spec's title, its first paragraph and first picture, a
 count ("3 linked blocks, 4 criteria, 1 image") and its state. Click it to
@@ -246,37 +302,51 @@ restore or archive.
 ## Board tabs
 
 A workspace can have several **boards**: one for Creative, one for Dev, one
-for Leadership. Their tabs are on the left of the bar under the board, like
-the sheets of a spreadsheet, on the board, the Files view and every project
-page; the chats are on the right of the same bar (see [chat](chat.md)). The
-first one, **Board**, is the board the workspace always had. The sidebar's
-**Workspace** row opens the board (or the Files view) that was open last.
+for Leadership. The boards are rows of the sidebar, under **Boards**, each
+with the number of its tabs; **+** beside the heading adds one, and a
+board's menu renames, moves or deletes it. The first one, **Board**, is the
+board the workspace always had.
 
-- **+** adds a board. Double-click a tab to rename it; its menu moves it
-  left or right, sets who can open it (**Access…**) and deletes it.
-- A board's row in the sidebar has a **…** menu. **Change icon** there
-  opens a grid of 24 icons; pick one and the board shows it in its row and
-  on the collapsed sidebar, for everyone in the workspace. The first icon,
-  **Board**, is the one every board starts with. Workspace owners and
-  whoever made the board can change it, as they can rename it.
-- Each board has its own blocks and its own pins. The chat and **Write
-  spec** take their context from the board that is open.
-- The open board is in the page's address, so a link opens that board.
-- **Show on board…** in a block's **…** menu (or in the selection bar)
-  shows the same block on another board, at a place and size of its own
+**Change icon** in a board's menu opens a grid of 24 icons; pick one and the
+board shows it in its row and on the collapsed sidebar, for everyone in the
+workspace. The first icon, **Board**, is the one every board starts with.
+Workspace owners and whoever made the board can change it, as they can
+rename it.
+
+A board has **tabs**, like the sheets of a spreadsheet. They are at the left
+of the row above the board.
+
+- **+** adds a tab. Double-click a tab to rename it; its menu moves it
+  left or right, sets who can open it (**Access**) and deletes it.
+- A lock marks a tab only some people can open. A search icon marks an
+  [investigation](investigations.md)'s tab; an investigation is also a row
+  under its board in the sidebar.
+- **Find on all boards** at the right of the tabs searches every board.
+- Each tab has its own blocks and its own pins. The chat and the request
+  field take their context from the tab that is open.
+- The open tab is in the page's address, so a link opens that tab.
+- **Canvas** and **List** switch how the tab is shown. The list is the same
+  blocks in sections that fold (Specs, Prototypes, Repositories, Groups,
+  Notes and files, Links, Stats, Monitors), with the same selection. It is
+  what a window narrower than 900px starts with.
+- **Show on sheet** in a block's **…** menu (or in **More** over the request
+  field) shows the same block on another tab, at a place and size of its own
   there, with a **From <board>** tag. Text written in a note shown this way
-  changes it on every board. Deleting it there only takes it off that board;
+  changes it everywhere. Deleting it there only takes it off that tab;
   if the original is deleted, a **Removed** placeholder stays until you
   delete it too.
-- **Turn off on this board** hides such a block on one board only.
+- **Turn off on this board** hides such a block on one tab only.
   **Show hidden** in the toolbar draws hidden blocks, faded, so you can turn
   one back on.
-- A board can be limited to some people (see [Sharing and
-  roles](sharing-and-roles.md#boards)). A block of it shown on a board
+- A tab can be limited to some people (see [Sharing and
+  roles](sharing-and-roles.md#boards)). A block of it shown on a tab
   someone else can open reads **No access** to them, without its title.
 
-Deleting a board removes it for everyone; its files stay in the workspace's
-[history](history.md).
+Under the places, the sidebar lists what is **On this tab** as a tree. A
+click selects that block and brings it into view.
+
+Deleting a tab or a board removes it for everyone; its files stay in the
+workspace's [history](history.md).
 
 ## Working together
 

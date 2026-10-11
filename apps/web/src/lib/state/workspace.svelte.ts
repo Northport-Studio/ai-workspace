@@ -15,6 +15,7 @@ import { WorkspaceFiles, type AddedFile, type AddToCanvasOptions, type FileRef }
 import { ConnectionHealth } from "#lib/realtime/health.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
+import type { ChatPin } from "#lib/workspace/chat-pin.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { ContainersState } from "./containers.svelte.ts";
 import { SheetsState, tabName } from "./sheets.svelte.ts";
@@ -134,8 +135,6 @@ const firstLine = (markdown: string): string =>
 		.trim();
 
 const CANVAS_VIEW = "canvas";
-/** The view the Quick start page announces (`setView`): a chat message written there says so. */
-export const QUICK_START_VIEW = "start";
 /** How often provisioning is polled, in case its event was published before this tab subscribed. */
 const PROVISION_POLL_MS = 1500;
 /** How often the workspace is re-read while the tab is visible: a change of role is not announced over the socket. */
@@ -196,7 +195,7 @@ export class WorkspaceSession {
 	/** Which chat the sidebar shows: null is the workspace's, otherwise the open container's. */
 	chatScope = $state.raw<ChatScope | null>(null);
 	/** One controller per chat, so each keeps its messages and its composer while another is shown. */
-	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user, sheetId: () => this.sheetId, place: () => (this.view === QUICK_START_VIEW ? "quick-start" : undefined) });
+	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user, sheetId: () => this.sheetId, place: () => (this.view === "home" && this.quickStart ? "quick-start" : undefined), stats: () => this.chatStats });
 	/** The sheets of the workspace canvas this person may open. Set once the row is known. */
 	sheets = $state.raw<SheetsState | null>(null);
 	/** The sheet the workspace canvas shows (`?sheet=<id>`); null is the first sheet, the workspace canvas itself. */
@@ -217,6 +216,14 @@ export class WorkspaceSession {
 	blockLog = $state.raw<{ blockId: string; sheetId: string | null; title: string; kind: string; chatId: string | null; error: string | null } | null>(null);
 	/** Asked for away from the board (Quick start, the palette): done by the board page as soon as its tab can take it. */
 	boardRequest = $state.raw<"stat" | "spec" | "repo" | null>(null);
+	/** Which tab of a pinned chat column shows: the chat, or the page's "Context N" list. A page may ask for the list (`#context`). */
+	chatPinTab = $state<"chat" | "context">("chat");
+	/** The stats a workspace chat message is asked about: set by the Insights page while it shows. */
+	chatStats = $state.raw<{ allStats: true } | { statIds: string[] } | null>(null);
+	/** The page on screen has its chat as part of it (`PageWithChat`): how the frame draws the chat. Null on other pages. */
+	chatPin = $state.raw<ChatPin | null>(null);
+	/** A prototype asked for with the request field: made on the open tab (from Home, on the first tab once it is open). */
+	prototypeRequest = $state.raw<{ what: string; links: string[] } | null>(null);
 	/**
 	 * "Draft monitors" on Quick start: the dialog that drafts monitors from the repositories onto the first board.
 	 * Set by whoever owns that dialog; while absent, Quick start links to the Monitors page instead.
@@ -1018,6 +1025,17 @@ export class WorkspaceSession {
 		} catch (err) {
 			if (this.blockLog?.blockId === blockId) this.blockLog = { ...this.blockLog, error: errorText(err) };
 		}
+	}
+
+	/**
+	 * An investigation's tab is on screen: its own chat (bound to the tab) is the one the chat column shows, titled
+	 * with the question. Leaving the tab gives the workspace's chats back (`closeBlockLog`).
+	 */
+	openInvestigationChat(sheetId: string, chatId: string | null, title: string): void {
+		const blockId = `investigation:${sheetId}`;
+		if (this.blockLog?.blockId === blockId && this.blockLog.chatId === chatId) return;
+		this.blockLog = { blockId, sheetId, title, kind: "investigation", chatId, error: chatId ? null : "This investigation's chat is gone." };
+		this.chatFocus = { kind: "investigation", title };
 	}
 
 	/** The log's tab was closed, or another chat was picked: the workspace's chats are back. The block keeps its chat. */

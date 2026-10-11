@@ -4,12 +4,19 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-09
+updated: 2026-10-11
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
   - apps/web/src/lib/state/setup.svelte.ts
   - apps/web/src/lib/workspace/nav.svelte.ts
+  - apps/web/src/lib/workspace/places.ts
+  - apps/web/src/lib/workspace/WorkspaceNavHost.svelte
+  - packages/shared/ui/app/WorkspaceNav.svelte
+  - apps/web/src/lib/workspace/GettingStarted.svelte
+  - apps/web/src/lib/workspace/getting-started.ts
+  - apps/web/src/routes/(app)/*/w/*/home/**
+  - apps/web/src/routes/(app)/*/w/*/projects/**
 ---
 
 ## Create an account
@@ -57,14 +64,70 @@ can use it. [Connect a runner](install/runner.md) has the details.
 
 From the workspace switcher in the top bar, choose **Create workspace**, give it a
 name, pick the runner it lives on (and whether it may use the runner's GPU)
-and, when the organization has several, the storage bucket. The workspace
-opens on its board. From there:
+and, when the organization has several, the storage bucket.
 
-- paste or drop in images, files and links, or start a note;
-- add a repository from the toolbar;
-- invite people to the workspace from **Share**;
-- select the blocks that describe a task and choose **Write spec** to
-  start a project.
+## Your first workspace
+
+A new workspace opens on **Home**, which shows **Get started with
+<workspace>** until you hide it or finish it: ten small things a workspace
+does, one of each, with "2 of 10 done" at the top.
+
+- **Bring things in:** connect a repository, add context to a board (notes,
+  screenshots, documents, links), invite someone.
+- **Ask for something:** work now, write a spec, prototype, investigate.
+- **Keep it running:** add a monitor, read your numbers, host an app.
+
+Each row has one button that opens the real place for it, and a row is done
+when the workspace holds what it describes, not when you press its button.
+Only the first open row has the filled button. **Hide the guide** puts it
+away for everyone; **Show the quick start** in the workspace menu of the top
+bar brings it back. See [the guide](features/stats.md#quick-start).
+
+With the guide hidden or done, Home asks **What do you want to do?** with
+one field:
+
+1. **Context**: your pinned blocks, as chips. Remove one to leave it out of
+   this request, or choose **Edit context** to pick blocks from any board.
+2. Say what you want in the text field.
+3. Choose what you get: **Work now** (an agent starts at once in its own
+   branch), **Write a spec** (a plan to edit before any code is written),
+   **Prototype** (screens to review) or **Investigate** (an answer on a
+   board tab of its own, with a chat).
+4. Press the button, which reads **Start work**, **Write spec**, **Build
+   prototype** or **Investigate**. There is no dialog: you land on the
+   project, the spec, the prototype or the investigation.
+
+Under the field, **Needs you** lists the projects that wait for an answer
+(**Answer**) or are done and wait for a review (**Review**), and **In
+progress** lists the projects and investigations an agent is working on
+(**Open**). The same field is at the bottom of a board when you select
+blocks there; see [the board](features/canvas.md#the-request-field).
+
+## Finding your way
+
+The left sidebar lists every place of the workspace, in the same spot on
+every page:
+
+- **Home**.
+- **Boards**: one row per board, with the number of its tabs, and **+** for
+  a new board. An open [investigation](features/investigations.md) is a row
+  under its board.
+- **Work**: **Projects** ("2 need you" when agents wait for an answer),
+  **Monitors** ("1 failing", else "3 waiting"), **Insights** and **Apps**
+  (the number of apps running).
+- At the foot: **Repositories** and **People** with their counts,
+  **Settings**, and the runner's state, "Runner connected" or "Runner
+  offline".
+
+`⌘B` (or `Ctrl+B`) collapses the sidebar to a rail of icons or opens it
+again, and the choice is kept across reloads. The keys `1` to `4` go to
+Home, the board, Projects and Monitors. On a phone the bottom bar has
+**Home**, **Boards**, **Projects** and **Monitors**; Insights, Apps, Pinned,
+Files, Repositories and the workspace settings are under **Menu**.
+
+**Repositories** opens the workspace settings on the list of connected
+repositories, with **Add a repository**. **People** opens the share dialog,
+and so does **Invite** in the top bar.
 
 Your avatar at the top right opens the account menu: **Account settings**,
 **Appearance**, **Organisation settings** (for admins) and **Sign out**.
@@ -73,13 +136,13 @@ Integrations, API keys) open as a dialog over the page you are on; old
 `/account/…` links open it on the dashboard.
 On organization pages the top bar has the **Runners** and **Settings**
 menus; a runner in the **Runners** menu opens its settings as
-a dialog, also over the page you are on. In a workspace the top bar has
-**Projects** and **Files**, and **Workspace settings** holds the
-workspace's own settings. The left sidebar lists the workspace's
-**Boards** (with **New board**) and its projects; `⌘B` (or `Ctrl+B`)
-collapses it to a rail or opens it again, on every page, and the choice is
-kept across reloads. **Send feedback** is at the right end of the footer. **Search** (`⌘K`, or `Ctrl+K`) searches the workspace's
-projects, blocks, settings and actions ([hotkeys](reference/hotkeys.md)).
+a dialog, also over the page you are on. **Files** is in the footer, and
+**Send feedback** is at its right end. **Search** (`⌘K`, or `Ctrl+K`)
+searches the workspace's projects, blocks, settings and actions
+([hotkeys](reference/hotkeys.md)).
+
+A workspace you have been to before opens on the place you were last, kept
+per browser.
 
 [Board basics](tutorials/canvas-basics.md) and [your first
 project](tutorials/first-project.md) walk through both.

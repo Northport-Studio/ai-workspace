@@ -40,6 +40,10 @@
 
 <script lang="ts">
 	import Button from "../Button.svelte";
+	import Menu from "../controls/Menu.svelte";
+	import MenuItem from "../controls/MenuItem.svelte";
+	import Icon from "../Icon.svelte";
+	import IconButton from "../IconButton.svelte";
 	import Status from "../Status.svelte";
 	import Tag from "../Tag.svelte";
 
@@ -79,23 +83,108 @@
 		onedit?: () => void;
 		/** Project-layer apps only. */
 		onpromote?: () => void;
+		/**
+		 * `card` (the default) is a project's Apps view: a card per app with its buttons. `line` is one row of a list
+		 * (the workspace's Apps page): name over `summary`, where it runs from, its address, its state, and the rest in a menu.
+		 */
+		layout?: "card" | "line";
+		/** `line`: under the name, "Service, port 5173" or "Its branch, web only". */
+		summary?: string;
+		/** `line`: the name is a link (a project's preview links to the project). */
+		href?: string;
+		/** `line`: the app has no public port, so it never gets an address ("Internal only, no address"). Databases never do. */
+		internal?: boolean;
+		/** `line`: removes the app's config (asks first, in the caller's dialog). */
+		onremove?: () => void;
 	}
 
-	let { name, repo, kind, detail, state, error = null, urls = [], source, overrides = null, missing = [], noWorktree = false, blocked = false, readOnly = false, busy = null, active = null, onstart, onstop, onrestart, onlogs, onbrowse, onreset, onedit, onpromote }: Props = $props();
+	// `state` comes in as `phase`: a variable of that name would turn `$state` into a store read.
+	let { name, repo, kind, detail, state: phase, error = null, urls = [], source, overrides = null, missing = [], noWorktree = false, blocked = false, readOnly = false, busy = null, active = null, onstart, onstop, onrestart, onlogs, onbrowse, onreset, onedit, onpromote, layout = "card", summary, href, internal = false, onremove }: Props = $props();
 
-	const info = $derived(appStateInfo(state));
+	const info = $derived(appStateInfo(phase));
 	const notOnBranch = $derived(missing.length > 0);
-	const live = $derived(info.working || state === "running" || state === "sleeping");
+	const live = $derived(info.working || phase === "running" || phase === "sleeping");
 	const database = $derived(kind === "database");
 	/** A database needs no source, so a missing checkout does not stop it. */
 	const cannotStart = $derived(blocked || notOnBranch || (noWorktree && !database));
 	const startTitle = $derived(notOnBranch ? `This branch lacks ${missing.join(", ")}. Merge the branch that adds it first.` : noWorktree && !database ? "The project has no writable checkout of this repository." : blocked ? "Apps cannot start right now." : undefined);
 	const LAYERS: Record<AppRowLayer, string> = { org: "Organization", workspace: "Workspace", project: "Only in this project" };
 	const shortUrl = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+	/** `line` shows one address: the first, which is the one under the workspace's domain. */
+	const address = $derived(urls[0] ?? null);
+	const hasMenu = $derived(!!(onrestart || onlogs || onbrowse || onreset || onedit || onremove));
+	let more = $state<HTMLElement | null>(null);
+	let menuOpen = $state(false);
+	const choose = (run?: () => void) => {
+		menuOpen = false;
+		run?.();
+	};
 </script>
 
+{#if layout === "line"}
+	<!-- One app as a row of a list: what it is, where it runs from, its address, its state. -->
+	<div class="flex flex-col gap-1 px-4 py-2 text-fg" data-app-row="{repo}/{name}" data-app-state={phase ?? "none"} data-app-source={source} data-app-layout="line">
+		<div class="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
+			<span class={detail ? "min-w-0 max-sm:order-1 max-sm:flex-1 sm:flex-[0_1_170px]" : "min-w-0 flex-1 max-sm:order-1"}>
+				{#if href}
+					<a {href} class="block truncate text-body font-medium text-fg no-underline hover:underline">{name}</a>
+				{:else}
+					<span class="block truncate text-body font-medium">{name}</span>
+				{/if}
+				{#if summary}<span class="block truncate text-small text-fg-muted">{summary}</span>{/if}
+			</span>
+			{#if detail}<span class="min-w-0 flex-1 truncate font-mono text-small text-fg-muted max-sm:order-3 max-sm:basis-full sm:min-w-[110px]">{detail}</span>{/if}
+			<span class="min-w-0 truncate text-small max-sm:order-4 max-sm:flex-1 sm:flex-[0_1_280px]" data-app-address={address ? shortUrl(address.url) : ""}>
+				{#if address && phase === "running"}
+					<a href={address.href ?? address.url} target="_blank" rel="noopener noreferrer" class="inline-flex max-w-full items-center gap-1.5 font-mono text-fg no-underline hover:underline" title={address.visibility === "team" ? "Opens after a Yard sign-in" : "Anyone with the link can open it"}>
+						<span class="min-w-0 truncate">{shortUrl(address.url)}</span><Icon name="external" size={14} class="flex-none text-fg-muted" />
+					</a>
+				{:else if address}
+					<span class="block truncate font-mono text-fg-muted">{shortUrl(address.url)}</span>
+				{:else if internal || database}
+					<span class="text-fg-muted">Internal only, no address</span>
+				{:else if notOnBranch}
+					<span class="text-fg-muted" title={`Missing: ${missing.join(", ")}`}>Not on this branch yet</span>
+				{:else}
+					<span class="text-fg-muted">Gets its address when it starts</span>
+				{/if}
+			</span>
+			<span class="flex w-[100px] flex-none justify-end max-sm:order-2 max-sm:w-auto"><Status variant="plain" tone={info.tone} label={info.label} /></span>
+			{#if !readOnly && (onstart || onstop)}
+				<span class="flex flex-none items-center gap-1 max-sm:order-5" data-app-actions>
+					{#if live}
+						<Button variant="ghost" size="sm" loading={busy === "stop"} disabled={!!busy} onclick={() => onstop?.()}>Stop</Button>
+					{:else}
+						<span title={startTitle} class="inline-flex">
+							<Button variant="ghost" size="sm" loading={busy === "start"} disabled={cannotStart || !!busy} onclick={() => onstart?.()}>Start</Button>
+						</span>
+					{/if}
+					{#if hasMenu}
+						<span bind:this={more} class="inline-flex" data-app-more>
+							<IconButton label="More for {name}" active={menuOpen} onclick={() => (menuOpen = !menuOpen)}><Icon name="dots" size={16} /></IconButton>
+						</span>
+					{/if}
+				</span>
+			{/if}
+		</div>
+		{#if phase === "error" && error}
+			<p class="m-0 line-clamp-3 font-mono text-small text-danger-text" data-app-error>{error}</p>
+		{/if}
+	</div>
+	{#if menuOpen}
+		<Menu anchor={more} placement="bottom-end" width={200} label="More for {name}" onclose={() => (menuOpen = false)}>
+			{#if onrestart}<MenuItem disabled={!!busy || cannotStart || !(phase === "running" || phase === "error" || phase === "sleeping")} onselect={() => choose(onrestart)}><span data-app-command="restart">Restart</span></MenuItem>{/if}
+			{#if onlogs}<MenuItem disabled={!phase} onselect={() => choose(onlogs)}><span data-app-command="logs">Logs</span></MenuItem>{/if}
+			{#if database && onbrowse}<MenuItem disabled={phase !== "running"} onselect={() => choose(onbrowse)}><span data-app-command="data">Browse data</span></MenuItem>{/if}
+			{#if onedit}<MenuItem onselect={() => choose(onedit)}><span data-app-command="edit">Edit</span></MenuItem>{/if}
+			{#if onreset && phase}<MenuItem disabled={!!busy} onselect={() => choose(onreset)}><span data-app-command="reset">Reset</span></MenuItem>{/if}
+			{#if onremove}<MenuItem tone="danger" disabled={!!busy} onselect={() => choose(onremove)}><span data-app-command="remove">Remove</span></MenuItem>{/if}
+		</Menu>
+	{/if}
+{:else}
+
 <!-- One app of a project: its state, its hosted URLs and what can be done with it. -->
-<div class="flex flex-col gap-2 rounded-panel border border-line bg-surface px-3 py-2.5 text-fg" data-app-row="{repo}/{name}" data-app-state={state ?? "none"} data-app-source={source}>
+<div class="flex flex-col gap-2 rounded-panel border border-line bg-surface px-3 py-2.5 text-fg" data-app-row="{repo}/{name}" data-app-state={phase ?? "none"} data-app-source={source}>
 	<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
 		<span class="flex min-w-0 flex-[1_1_160px] items-center gap-2">
 			<span class="min-w-0 truncate text-body font-semibold">{name}</span>
@@ -115,7 +204,7 @@
 		<span class="truncate font-mono text-small text-fg-muted">{detail}</span>
 	{/if}
 
-	{#if urls.length && state === "running"}
+	{#if urls.length && phase === "running"}
 		<div class="flex flex-col gap-1" data-app-urls>
 			{#each urls as link (link.url)}
 				<a href={link.href ?? link.url} target="_blank" rel="noopener noreferrer" class="flex min-w-0 items-baseline gap-2 text-small text-accent-text no-underline hover:underline" data-app-url={link.where ?? ""}>
@@ -128,7 +217,7 @@
 		</div>
 	{/if}
 
-	{#if state === "error" && error}
+	{#if phase === "error" && error}
 		<p class="m-0 line-clamp-3 font-mono text-small text-danger-text" data-app-error>{error}</p>
 	{/if}
 
@@ -141,13 +230,13 @@
 					<Button variant="primary" size="sm" loading={busy === "start"} disabled={cannotStart || !!busy} onclick={() => onstart?.()}>Start</Button>
 				</span>
 			{/if}
-			<Button variant="secondary" size="sm" loading={busy === "restart"} disabled={!!busy || cannotStart || !(state === "running" || state === "error" || state === "sleeping")} onclick={() => onrestart?.()}>Restart</Button>
+			<Button variant="secondary" size="sm" loading={busy === "restart"} disabled={!!busy || cannotStart || !(phase === "running" || phase === "error" || phase === "sleeping")} onclick={() => onrestart?.()}>Restart</Button>
 			<Button variant={active === "logs" ? "secondary" : "ghost"} size="sm" onclick={() => onlogs?.()}>Logs</Button>
 			{#if database && onbrowse}
-				<Button variant={active === "data" ? "secondary" : "ghost"} size="sm" disabled={state !== "running"} title={state === "running" ? undefined : "Start the database to browse it."} onclick={() => onbrowse()}>Browse data</Button>
+				<Button variant={active === "data" ? "secondary" : "ghost"} size="sm" disabled={phase !== "running"} title={phase === "running" ? undefined : "Start the database to browse it."} onclick={() => onbrowse()}>Browse data</Button>
 			{/if}
 			<span class="flex-1"></span>
-			{#if onreset && state}<Button variant="ghost" size="sm" disabled={!!busy} onclick={() => onreset()}>Reset…</Button>{/if}
+			{#if onreset && phase}<Button variant="ghost" size="sm" disabled={!!busy} onclick={() => onreset()}>Reset…</Button>{/if}
 			{#if onedit}<Button variant="ghost" size="sm" onclick={() => onedit()}>Edit</Button>{/if}
 			{#if source === "project" && onpromote}
 				<Button variant="ghost" size="sm" loading={busy === "promote"} disabled={!!busy} onclick={() => onpromote()}>Promote to workspace</Button>
@@ -155,3 +244,4 @@
 		</div>
 	{/if}
 </div>
+{/if}

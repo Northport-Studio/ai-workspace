@@ -51,6 +51,10 @@ export const workspace = pgTable(
 		historyRemote: text("history_remote"),
 		/** The runner this workspace's apps run on; null: its own runner if it hosts, else one of the org's (docs/hosting.md). */
 		appsRunnerId: text("apps_runner_id").references(() => runner.id, { onDelete: "set null" }),
+		/** The domain this workspace's apps get their addresses under: one of the hosting runner's, or the public edge's. Null: the runner's default. */
+		appsDomain: text("apps_domain"),
+		/** Who can open a project preview started from now on, where its app's config does not say: the team (signed in), or anyone with the link. */
+		appsPreviewVisibility: text("apps_preview_visibility", { enum: ["team", "public"] }).notNull().default("team"),
 		/** A small picture for the workspace (`data:image/…;base64,…`, at most 128 KB); null shows its initials. */
 		logo: text("logo"),
 		/** Where the logo came from: a repository's owner on GitHub, an upload, or a file of the workspace. */
@@ -127,6 +131,19 @@ export const canvasSheet = pgTable(
 		/** Order of the tabs, after the first sheet. */
 		position: integer("position").notNull().default(0),
 		access: text("access", { enum: ["workspace", "restricted"] }).notNull().default("workspace"),
+		/**
+		 * `investigation`: a tab an agent posts what it found onto, answering `question` in the chat `chatId` (a chat bound
+		 * to this tab: `chat.sheet_id` with no `block_id`). `state` follows that chat's turns: `running` while one works,
+		 * `finished` when it ended with blocks on the tab, `failed` (with `error`) when it did not. `blocksPosted`: the
+		 * blocks on the tab when its last turn ended. All null for an ordinary tab.
+		 */
+		kind: text("kind", { enum: ["tab", "investigation"] }).notNull().default("tab"),
+		question: text("question"),
+		chatId: text("chat_id"),
+		state: text("state", { enum: ["running", "finished", "failed"] }),
+		finishedAt: ts("finished_at"),
+		error: text("error"),
+		blocksPosted: integer("blocks_posted"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},

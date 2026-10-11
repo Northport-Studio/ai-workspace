@@ -198,3 +198,53 @@ export const DEMO_ORG_CONFIGS = [
 	config("org", "db", { kind: "database", engine: "postgres", version: "16" }),
 	config("org", "storybook", { workdir: "apps/web", start: "bun run storybook" }),
 ];
+
+const wsApp = (name: string, over: Record<string, unknown>, inst: ReturnType<typeof instance> | null) => ({
+	repo: "atlas",
+	repoId: "repo_atlas",
+	name,
+	source: "workspace" as const,
+	overrides: null,
+	missing: [],
+	noWorktree: false,
+	spec: spec(over),
+	instance: inst,
+});
+
+/**
+ * `GET /v1/workspaces/{ws}/apps/view`: the workspace's own apps of one repository, running under the edge's domain
+ * (which another runner than the one hosting holds), and one project's preview.
+ */
+export const DEMO_WORKSPACE_APPS = {
+	runsOn: { id: "rnr_runner2", name: "runner-2", domain: "apps.example.com", edgeDomain: "yrd.sh", online: true, kind: "org" as const },
+	blocked: null,
+	hidden: [],
+	apps: [
+		wsApp("web", { workdir: "apps/web", start: "bun run dev", ports: [{ name: "web", port: 5173, protocol: "http", public: true }] }, instance("hin_ws_web", "running", [{ port: "web", url: "https://web-asset-library.yrd.sh", visibility: "team", kind: "edge" }])),
+		wsApp("api", { workdir: "apps/api", start: "bun run start", ports: [{ name: "api", port: 8787, protocol: "http", public: true }] }, instance("hin_ws_api", "running", [{ port: "api", url: "https://api-asset-library.yrd.sh", visibility: "team", kind: "edge" }])),
+		wsApp("db", { kind: "database", engine: "postgres", version: "16" }, instance("hin_ws_db", "running")),
+	],
+	previews: [
+		{ containerId: "ctr_docked_chat", slug: "docked-chat", title: "Rework the docked chat panel", repo: "atlas", name: "web", instance: instance("hin_preview_web", "running", [{ port: "web", url: "https://web-docked-chat.yrd.sh", visibility: "team", kind: "edge" }]) },
+	],
+};
+
+/** `GET /v1/workspaces/{ws}/apps/settings` for the above: two domains, the chosen one proxied by the runner it belongs to. */
+export const DEMO_WORKSPACE_APPS_SETTINGS = {
+	runnerId: null,
+	runners: [
+		{ id: "rnr_runner2", name: "runner-2", domain: "apps.example.com", edgeDomain: "yrd.sh", online: true, kind: "org" as const },
+		{ id: "rnr_preview01", name: "preview-01", domain: "preview.northport.dev", edgeDomain: null, online: true, kind: "org" as const },
+	],
+	hostedOn: { id: "rnr_runner2", name: "runner-2" },
+	domain: "yrd.sh",
+	domains: [
+		{ domain: "yrd.sh", runnerId: "rnr_runner1", runnerName: "runner-1", reach: "tunnel" as const, proxiedBy: "runner-1" },
+		{ domain: "apps.example.com", runnerId: "rnr_runner2", runnerName: "runner-2", reach: "direct" as const, proxiedBy: null },
+	],
+	previewVisibility: "team" as const,
+};
+
+/** The same workspace before its first app: a runner hosts and has a domain, nothing is set up. */
+export const DEMO_WORKSPACE_APPS_EMPTY = { runsOn: DEMO_WORKSPACE_APPS.runsOn, blocked: null, hidden: [], apps: [], previews: [] };
+export const DEMO_WORKSPACE_APPS_EMPTY_SETTINGS = { ...DEMO_WORKSPACE_APPS_SETTINGS, domain: "apps.example.com", domains: [DEMO_WORKSPACE_APPS_SETTINGS.domains[1]!] };

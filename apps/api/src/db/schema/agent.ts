@@ -176,6 +176,28 @@ export const containerRepo = pgTable(
 	(t) => [primaryKey({ columns: [t.containerId, t.repoId] })],
 );
 
+/**
+ * A file a person attached to a project after it was made ("Attach" under Context on the project page). The bytes are
+ * in the project's directory on the runner at `path` (`.yard/attachments/…`); every turn of the project's agent is
+ * told the paths, as it is told the linked blocks.
+ */
+export const containerAttachment = pgTable(
+	"container_attachment",
+	{
+		id: id("catt"),
+		containerId: text("container_id")
+			.notNull()
+			.references(() => container.id, { onDelete: "cascade" }),
+		/** Where the file is, under the project's directory. */
+		path: text("path").notNull(),
+		name: text("name").notNull(),
+		size: bigint("size", { mode: "number" }).notNull().default(0),
+		attachedBy: text("attached_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+	},
+	(t) => [unique("container_attachment_path").on(t.containerId, t.path)],
+);
+
 /** The HEAD of each worktree of a project when something was verified: `{ "<repo slug>": "<sha>" }`. */
 export type CommitShas = Record<string, string>;
 
@@ -333,6 +355,11 @@ export interface ChatMessageMeta {
 	draftMonitors?: DraftMonitorsChoice;
 	/** A user message that named monitors as context (they are in `context` too): a retry names them again. */
 	monitorIds?: string[];
+	/** A user message sent with pinned blocks taken out of its context: a retry leaves them out again. */
+	excludedPins?: string[];
+	/** A user message that gave stats as context (Insights): a retry gives them again. */
+	statIds?: string[];
+	allStats?: boolean;
 	attachments?: string[];
 	activity?: ChatActivity[];
 	/** The subagents an agent message's turn handed work to. */
@@ -423,6 +450,10 @@ export const chatQueue = pgTable(
 		text: text("text").notNull(),
 		mode: text("mode", { enum: ["chat", "spec-draft", "implement"] }).notNull().default("chat"),
 		contextBlockIds: jsonb("context_block_ids").$type<string[]>().notNull().default([]),
+		/** Context blocks of other tabs than `sheetId`, each read from its own tab's document (`sheetId` null: the first tab). */
+		contextBlocks: jsonb("context_blocks").$type<{ sheetId: string | null; blockId: string }[]>().notNull().default([]),
+		/** Pinned blocks the person took out of this message's context. */
+		excludedPins: jsonb("excluded_pins").$type<string[]>().notNull().default([]),
 		/** The sheet the message was sent from (its context comes from there); null: the workspace canvas, or a project. */
 		sheetId: text("sheet_id"),
 		attachments: jsonb("attachments").$type<string[]>().notNull().default([]),
@@ -441,6 +472,9 @@ export const chatQueue = pgTable(
 		draftMonitors: jsonb("draft_monitors").$type<DraftMonitorsChoice>(),
 		/** Monitors named as context without a board block ("Ask the agent to check"): their own ids. */
 		monitorIds: jsonb("monitor_ids").$type<string[]>().notNull().default([]),
+		/** Stats given as context (Insights): their card ids, or every stat the sender may open (`allStats`). */
+		statIds: jsonb("stat_ids").$type<string[]>().notNull().default([]),
+		allStats: boolean("all_stats").notNull().default(false),
 		createdAt: createdAt(),
 	},
 	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt), index("chat_queue_held_idx").on(t.heldBy)],

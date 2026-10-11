@@ -233,6 +233,8 @@
 							oncopy={(text) => void copyRecord(text)}
 							onsave={() => void saveHosting()}
 							onverify={() => void verifyHosting()}
+							onadddomain={(domain) => hosting.addDomain(domain)}
+							onremovedomain={(domain) => void hosting.removeDomain(domain)}
 						/>
 					{/if}
 					<SettingRow label="Token" description="Rotate it when it may have leaked, or when someone who had it leaves. The old token stops working.">

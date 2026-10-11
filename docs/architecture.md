@@ -197,6 +197,40 @@ keeps its rows. Clearing (`POST /v1/chats/{id}/clear`) closes the chat and
 returns a new empty one, so the agent starts without the old session.
 Both are the owner's only, and refused while a turn runs.
 
+A chat is the workspace's, a project's (`chat.container_id`), a block's own
+(`block_id` and `sheet_id`: a stat, a prototype) or a tab's (`sheet_id`
+alone). The last is an **investigation**: a `canvas_sheet` row of kind
+`investigation` with its `question`, `chat_id`, `state` (`running`,
+`finished`, `failed`), `error` and `blocks_posted`. `POST
+/v1/workspaces/{ws}/investigations` makes the tab, the chat bound to it and
+the repository blocks to read, and sends the question as the chat's first
+turn. That turn's prompt is written in mode `investigate`
+(`investigateSection` in `lib/chat/prompt.ts`): work in `sheets/<id>/`, read
+the repositories, change no code, post notes and excerpts onto the tab, end
+with `next` cards. To the runner it is an ordinary chat turn. The end of a
+turn sets the state (`Investigations.onTurnEnd`, hooked into the engine's
+`turnEnded`): `finished` when it ended well with something on the tab,
+`failed` otherwise; a follow-up message sets it back to `running`. Each
+change is told as `sheets.changed`, so the sidebar, Home and the bar over
+the tab follow. `POST /v1/investigations/{id}/continue` makes a project (or
+a prototype block on the tab) with every block of the tab as context.
+Deleting the tab closes its chat.
+
+**What a model may read of a stat.** Each column of an insight source has an
+access, `ai` or `people` (`insight_source.table_structure`; columns that
+look personal are detected by `packages/monitors/src/personal.ts` and start
+as `people`), and a stat can set its own per result column
+(`insight_card.column_access`). The rule is enforced in one function on the
+API, `forAgent` in `lib/monitors/insights.ts`: it returns the stat with the
+values of every column that is not `ai` left out, and the column's name and
+type kept. Everything that reaches a model goes through it: the stat section
+of a prompt, stats given as context of a chat message
+(`lib/monitors/context.ts`, which also writes the "Read: … Not read: …"
+line under the answer), and the `insights.list` box operation behind `yard
+insight list` (`lib/monitors/box-ops.ts`). The browser gets the full result
+from `v1/insights.ts`. Queries are not checked for the columns they name: a
+person approves every query before it runs.
+
 Nothing waits for a browser. Turns run between the API and the runner;
 closing the page changes nothing. Queued messages are kept in `chat_queue`
 and wait while the runner is offline; when it connects (also after an API
@@ -218,6 +252,7 @@ Where the code is:
 | --- | --- | --- |
 | Agent accounts, sign-in | `lib/agents.ts`, `v1/agent-accounts.ts` | `agent/login/*`, `agent/creds.ts` |
 | Chat turns | `lib/chat/{engine,prompt,context}.ts`, `v1/chats.ts` | `agent/turn.ts`, `agent/adapters/*` |
+| Investigations | `lib/chat/investigations.ts`, `v1/investigations.ts` | none of its own: a chat turn in `sheets/<id>/` |
 | Projects | `lib/containers.ts`, `v1/containers.ts` | `container/lifecycle.ts` |
 | GitHub | `lib/github/*`, `v1/{github,repos,fs}.ts` | `git/*` |
 | Screenshots | `v1/screens.ts` | `screen.capture` in `runner.ts`, `docker/box/yard-shot.ts` |
@@ -245,5 +280,6 @@ period.
 | Paths | symlink-aware jail on every wire path |
 | Internet → hosted apps | a runner's Traefik routes only hosts under its verified domain or its edge names; `team` apps behind forward-auth with a host-only cookie; app containers only on their project's network; the edge forwards only, rate-limits, and strips Yard's session cookie |
 | Secrets | sealed at rest (AES-256-GCM), passed per call, redacted from logs |
+| Stat values → models | `forAgent` (`apps/api/src/lib/monitors/insights.ts`): values of "Only people" columns are left out of every prompt and box operation; proven in `v1/field-access.test.ts` |
 
 More in [security.md](security.md).

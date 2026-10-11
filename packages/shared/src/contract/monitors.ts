@@ -340,6 +340,10 @@ export const FlowListItem = Flow.omit({ steps: true }).extend({
 	stepCount: z.number().int(),
 	/** Response times of the last runs, oldest first, for the sparkline. */
 	recent: z.array(z.object({ status: FlowRunStatus, responseTimeMs: z.number().int().nullable(), at: z.string() })),
+	/** When the first of the failed runs in a row started; null while it is not failing. */
+	failingSince: z.string().nullable(),
+	/** How many runs in a row failed (inconclusive runs and runs with another environment do not count). */
+	failStreak: z.number().int(),
 }).meta({ id: "FlowListItem" });
 export type FlowListItem = z.infer<typeof FlowListItem>;
 
@@ -502,7 +506,16 @@ export const CronPingBody = z
 
 export const InsightSslMode = z.enum(["disable", "require", "verify-full"]).meta({ id: "InsightSslMode" });
 
-export const InsightColumn = z.object({ name: z.string(), type: z.string(), nullable: z.boolean(), visible: z.boolean() }).meta({ id: "InsightColumn" });
+/** Who gets a column's values: `ai` ("AI can read"), or `people` ("Only people": shown in the app, never sent to a model). */
+export const InsightAccess = z.enum(["ai", "people"]).meta({ id: "InsightAccess" });
+export type InsightAccess = z.infer<typeof InsightAccess>;
+/** What the column's name and type look like (`packages/monitors/src/personal.ts`); a detected column starts as `people`. */
+export const InsightDetected = z.enum(["personal"]).nullable().meta({ id: "InsightDetected" });
+export type InsightDetected = z.infer<typeof InsightDetected>;
+
+/** `visible` is the flag from before field access and follows `access`: true when the AI can read the column. */
+export const InsightColumn = z.object({ name: z.string(), type: z.string(), nullable: z.boolean(), visible: z.boolean(), access: InsightAccess, detected: InsightDetected }).meta({ id: "InsightColumn" });
+export type InsightColumn = z.infer<typeof InsightColumn>;
 export const InsightTable = z
 	.object({ schema: z.string(), name: z.string(), visible: z.boolean(), columns: z.array(InsightColumn) })
 	.meta({ id: "InsightTable" });
@@ -541,17 +554,22 @@ export const PatchInsightSourceBody = z
 		url: z.string().regex(/^postgres(ql)?:\/\//i).max(2000).optional(),
 		sslMode: InsightSslMode.optional(),
 		allowSelfSigned: z.boolean().optional(),
-		/** Which tables and columns the model may see. */
-		tables: z.array(InsightTable).optional(),
+		/**
+		 * Field access: a table's own switch (`visible`) and, per column, `access`. Only the tables and columns sent
+		 * change. A column sent with `visible` alone (the flag from before field access) sets `people` for false.
+		 */
+		tables: z.array(z.object({ schema: z.string().max(200), name: z.string().max(200), visible: z.boolean().optional(), columns: z.array(z.object({ name: z.string().max(200), access: InsightAccess.optional(), visible: z.boolean().optional() })).max(2000).default([]) })).max(2000).optional(),
 	})
 	.meta({ id: "PatchInsightSourceBody" });
+/** A stat's own choice per result column; null takes the choice away, so the column follows its table again. */
+export const PatchCardColumnsBody = z.object({ columns: z.record(z.string().min(1).max(200), InsightAccess.nullable()) }).meta({ id: "PatchCardColumnsBody" });
 
 export const InsightViz = z.enum(["stat", "table", "line", "bar"]).meta({ id: "InsightViz" });
 export type InsightViz = z.infer<typeof InsightViz>;
 
-/** Which columns a chart draws. */
+/** Which columns a chart draws. `horizontal`: a `bar` chart's bars lie on their side, one row per bar in the query's order (steps one after another, or long names). */
 export const InsightMapping = z
-	.object({ x: z.string().optional(), y: z.array(z.string()).optional(), value: z.string().optional(), label: z.string().optional() })
+	.object({ x: z.string().optional(), y: z.array(z.string()).optional(), value: z.string().optional(), label: z.string().optional(), horizontal: z.boolean().optional() })
 	.meta({ id: "InsightMapping" });
 export type InsightMapping = z.infer<typeof InsightMapping>;
 
@@ -570,6 +588,26 @@ export const InsightResult = z
 	})
 	.meta({ id: "InsightResult" });
 export type InsightResult = z.infer<typeof InsightResult>;
+
+/**
+ * A column of a stat's result and who gets its values. `access` is what applies: the stat's own choice (`own`), else
+ * the choice of the source column of that name, else `people` when the name looks personal or the query reads from
+ * what the AI may not read (`derived`), else `ai`.
+ */
+export const InsightResultColumn = z
+	.object({
+		name: z.string(),
+		/** The source column's type, else what the values look like; empty when neither is known. */
+		type: z.string(),
+		access: InsightAccess,
+		detected: InsightDetected,
+		/** The access is this stat's own choice, not the table's. */
+		own: z.boolean(),
+		/** Not a column of the source by name, in a query that names an "Only people" column or a table turned off: held back until a person decides. */
+		derived: z.boolean(),
+	})
+	.meta({ id: "InsightResultColumn" });
+export type InsightResultColumn = z.infer<typeof InsightResultColumn>;
 
 export const InsightSnapshot = z
 	.object({ id: z.string(), result: InsightResult.nullable(), error: z.string().nullable(), takenAt: z.string() })
@@ -616,6 +654,11 @@ export const InsightCard = z
 		latest: InsightSnapshot.nullable(),
 		/** The single value of the last snapshots, oldest first, for `stat` cards. */
 		trend: z.array(z.number()),
+		/** The columns of the last result, each with who gets its values. Empty before the first result. */
+		columns: z.array(InsightResultColumn),
+		/** The database's name, and the tables the approved query reads from ("users, projects"), for the line under a stat. */
+		sourceName: z.string(),
+		tables: z.array(z.string()),
 		createdAt: z.string(),
 	})
 	.meta({ id: "InsightCard" });
@@ -668,6 +711,8 @@ export const CreateStatBody = z
 	.object({
 		/** The tab the stat is on; null or absent: the first tab. */
 		sheetId: z.string().max(40).nullable().optional(),
+		/** Asked on the Insights page: the stat goes on the first tab of the board "Stats" when there is one (`sheetId` is ignored then), else on the first tab. */
+		place: z.enum(["insights"]).optional(),
 		/** The stat block the browser already drew. Absent: the API adds the block to the tab. */
 		blockId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
 		sourceId: z.string().max(64),
@@ -679,7 +724,8 @@ export const CreateStatBody = z
 	.meta({ id: "CreateStatBody" });
 /** A stat with the chat its agent works in. */
 export const StatAsked = z.object({ card: InsightCard, chatId: z.string(), blockId: z.string() }).meta({ id: "StatAsked" });
-export const StatList = z.object({ stats: z.array(InsightCard) }).meta({ id: "StatList" });
+/** `scope` (only with `place=insights`): `stats-board` when the workspace has a board named "Stats" and these are its stats, else `all`. */
+export const StatList = z.object({ stats: z.array(InsightCard), scope: z.enum(["stats-board", "all"]).optional() }).meta({ id: "StatList" });
 export const ApproveStatBody = z.object({ /** The query as the person edited it; absent approves the proposed one as written. */ sql: z.string().trim().min(1).max(20_000).optional() }).meta({ id: "ApproveStatBody" });
 export const AskStatBody = z.object({ question: z.string().trim().min(3).max(1000), ...StatAgent }).meta({ id: "AskStatBody" });
 export const FixStatBody = z.object({ ...StatAgent }).meta({ id: "FixStatBody" });

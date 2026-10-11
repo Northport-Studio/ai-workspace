@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from "$app/navigation";
 	import { belowMinimum } from "@yard/shared";
 	import { ConfirmDialog, FooterBar, Icon, IconButton, FooterButton, HealthCard, HistoryList, Menu, MenuDivider, MenuItem, Popover, SavePanel, type HealthTab, type HistoryCommit } from "@yard/shared/ui";
 	import { loadSource } from "@yard/shared";
@@ -19,6 +20,7 @@
 	}
 
 	let { session, terminal }: Props = $props();
+	const filesHref = $derived(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`);
 
 	const history = $derived(session.history);
 	const layout = $derived(session.layout);
@@ -167,6 +169,7 @@
 			<span class="contents" data-footer-conflicts><FooterButton label={`${conflictCount} conflict${conflictCount === 1 ? "" : "s"}`} dot="danger" active={session.view === "conflicts"} onclick={() => session.openConflict()} /></span>
 		{/if}
 		{#if !viewport.phone}
+			<span class="contents" data-footer-files><FooterButton label="Files" active={session.view === "files"} onclick={() => void goto(filesHref)} /></span>
 			<FooterButton label="Git" active={layout.panel === "git"} onclick={() => layout.togglePanel("git")} />
 			{#if terminal}
 				<FooterButton label="Terminal" active={layout.panel === "terminal"} onclick={() => layout.togglePanel("terminal")} />
@@ -184,6 +187,7 @@
 {#if moreAnchor}
 	<Menu anchor={moreAnchor} placement="top-start" width={240} label="More" onclose={() => (moreAnchor = null)}>
 		<MenuItem onselect={() => ((moreAnchor = null), moreButton && toggleHistory(moreButton))}>History</MenuItem>
+		<MenuItem onselect={() => ((moreAnchor = null), void goto(filesHref))}>Files</MenuItem>
 		<MenuItem onselect={() => ((moreAnchor = null), layout.togglePanel("git"))}>Git</MenuItem>
 		{#if terminal}<MenuItem onselect={() => ((moreAnchor = null), layout.togglePanel("terminal"))}>Terminal</MenuItem>{/if}
 		{#if conflictCount > 0}
