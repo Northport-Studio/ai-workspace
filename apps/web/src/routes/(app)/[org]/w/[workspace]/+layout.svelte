@@ -397,7 +397,7 @@
 			{/if}
 
 			<!-- A phone's footer sits over its bottom bars, so the places are the last thing on the screen. -->
-			{#snippet footer()}<WorkspaceFooter session={session!} terminal={canTerminal} />{/snippet}
+			{#snippet footer()}<WorkspaceFooter session={session!} terminal={canTerminal} runners={nav.runners} {orgAdmin} />{/snippet}
 
 			<div class="relative flex min-h-0 flex-1" bind:clientWidth={rowWidth} bind:clientHeight={rowHeight} data-workspace-row>
 				<!-- Beside the page on every page, so going from a board to a project and back changes only what is right of it. -->

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { belowMinimum, RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
 	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerDeviceChange, RunnerRow, Segmented, TextField } from "@yard/shared/ui";
+	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { copyText } from "#lib/state/nav.ts";
@@ -132,6 +133,15 @@
 		const url = new URL(page.url.href);
 		url.searchParams.delete("settings");
 		void goto(runnerSettingsUrl(url, wanted), { replace: true });
+	});
+
+	// `?register=1` ("Connect a runner" in the Runners menu and a workspace's footer) opens the register dialog; the address is then clean again.
+	$effect(() => {
+		if (!page.url.searchParams.has("register") || !org.org?.id) return;
+		const url = new URL(page.url.href);
+		url.searchParams.delete("register");
+		untrack(openRegister);
+		void goto(`${url.pathname}${url.search}${url.hash}`, { replace: true, reset: false });
 	});
 
 	async function confirmRemove() {
