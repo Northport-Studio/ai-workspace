@@ -123,7 +123,9 @@ export const ChatSubagent = z
 	.meta({ id: "ChatSubagent" });
 export type ChatSubagent = z.infer<typeof ChatSubagent>;
 
-export const ChatQuestionDto = z.object({ id: z.string(), question: z.string(), type: z.enum(["choice", "multi", "text"]), options: z.array(z.string()).optional() });
+/** The picture of one option of a question: a workspace path, drawn as an image (raster, SVG) or in a sandboxed frame (HTML). */
+export const ChatOptionMediaDto = z.object({ option: z.string(), kind: z.enum(["image", "svg", "html"]), path: z.string() });
+export const ChatQuestionDto = z.object({ id: z.string(), question: z.string(), type: z.enum(["choice", "multi", "text"]), options: z.array(z.string()).optional(), media: z.array(ChatOptionMediaDto).optional() });
 
 /**
  * Something an agent offers the person instead of doing it: send the

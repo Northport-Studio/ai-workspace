@@ -7,7 +7,7 @@
 	 * Once started it is the project page: its name, where it is (Spec, Work, Review, Merged), and the cards Spec,
 	 * Progress, App, Context, Changes and Git, with Worktrees and what it made as sections under them. The next step is
 	 * the page's one primary button (`SpecActions`). Files, Git and Apps are views the header links to
-	 * (`?tab=files|git|apps`); the spec opens over the project page (`?open=spec`). A finished project shows its
+	 * (`?tab=files|git|apps|ports`); the spec opens over the project page (`?open=spec`). A finished project shows its
 	 * sections read-only (`ClosedProject`).
 	 */
 	import { tick, untrack } from "svelte";
@@ -38,6 +38,8 @@
 	import { tabName } from "#lib/state/sheets.svelte.ts";
 	import { tabHref } from "#lib/workspace/places.ts";
 	import AppsPanel from "#lib/apps/AppsPanel.svelte";
+	import PortsPanel from "#lib/container/PortsPanel.svelte";
+	import { projectPreviews } from "#lib/container/previews.svelte.ts";
 	import { AppsView } from "#lib/apps/apps.svelte.ts";
 	import { askToSetUpApps } from "#lib/apps/setup.ts";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
@@ -531,6 +533,7 @@
 			<a href={hrefFor("git")} class={NAV} aria-current={tab === "git" ? "page" : undefined} data-view-tab="git"><Icon name="branch" size={16} class="text-fg-muted" />Git{#if prNumbers}<span class="font-normal text-fg-muted">{prNumbers}</span>{/if}</a>
 			{#if canEdit}<button type="button" class={NAV} data-view-tab="terminal" onclick={() => session.openTerminal()}><Icon name="terminal" size={16} class="text-fg-muted" />Terminal</button>{/if}
 			<a href={hrefFor("apps")} class={NAV} aria-current={tab === "apps" ? "page" : undefined} data-view-tab="apps"><Icon name="server" size={16} class="text-fg-muted" />Apps{#if onlyHere}<span class="font-normal text-fg-muted">{onlyHere}</span>{/if}</a>
+			<a href={hrefFor("ports")} class={NAV} aria-current={tab === "ports" ? "page" : undefined} data-view-tab="ports"><Icon name="globe" size={16} class="text-fg-muted" />Ports</a>
 		</nav>
 	{/if}
 {/snippet}
@@ -921,7 +924,7 @@
 			<ViewRow>
 				<a href={pageHref} class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control px-2 text-small font-medium text-fg no-underline hover:bg-surface-hover max-sm:h-11" data-view-tab="page" data-project-back><Icon name="arrow-left" size={16} class="text-fg-muted" />Project page</a>
 				<span class="h-6 w-px flex-none bg-line" aria-hidden="true"></span>
-				<span class="flex-none text-small font-semibold text-fg" data-project-view-name>{tab === "files" ? "Files" : tab === "git" ? "Git" : "Apps"}</span>
+				<span class="flex-none text-small font-semibold text-fg" data-project-view-name>{tab === "files" ? "Files" : tab === "git" ? "Git" : tab === "ports" ? "Ports" : "Apps"}</span>
 				{#if tab === "files" && roots.length > 1}
 					<span class="flex min-w-0 items-center gap-2" data-view-bar>
 						<span class="text-small text-fg-muted max-sm:hidden">Showing</span>
@@ -936,6 +939,10 @@
 							<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={wantedFile} readOnly={!canEdit || !!root.readonly} {readOnlyReason} {toast} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
 						{/key}
 					{/if}
+				{:else if tab === "ports"}
+					{#key container.id}
+						<PortsPanel previews={projectPreviews(container.id)} runnerOnline={session.runnerOnline} />
+					{/key}
 				{:else if tab === "apps"}
 					{#if apps}
 						{#key apps}
@@ -1022,6 +1029,7 @@
 			<MenuItem onselect={() => void goto(hrefFor("git"))}>Git</MenuItem>
 			{#if canEdit}<MenuItem onselect={() => session.openTerminal()}>Terminal</MenuItem>{/if}
 			<MenuItem onselect={() => void goto(hrefFor("apps"))}>Apps</MenuItem>
+			<MenuItem onselect={() => void goto(hrefFor("ports"))}>Ports</MenuItem>
 			{#if canEdit}<MenuDivider />{/if}
 		{/if}
 		{#if canEdit}

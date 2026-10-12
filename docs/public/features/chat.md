@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -18,6 +18,7 @@ covers:
   - packages/shared/ui/app/ChatTabs.svelte
   - packages/shared/ui/app/ChatForkConfirm.svelte
   - packages/shared/ui/app/ChatMessage.svelte
+  - packages/shared/ui/app/ImageLightbox.svelte
   - packages/shared/ui/app/ChatActivity.svelte
   - packages/shared/ui/app/QuestionsCard.svelte
   - packages/shared/ui/app/ChatActionCard.svelte
@@ -327,6 +328,26 @@ A reply shows the agent's text and, folded underneath, the steps it took
 at a picture, its step shows that picture. File names in a reply that exist
 in the workspace open in [Files](files.md), at the line when one is given.
 
+### Pictures in a reply
+
+Agents show the screenshots and images they make in the reply. Pictures in a
+row form a gallery of thumbnails; pictures the turn made but only named (a
+path in the text, a file a command wrote such as a `yard-shot` capture) are
+added under the reply as **Images from this turn**, once each file exists.
+
+Click a picture to open it in a lightbox. **←** and **→** step through the
+reply's pictures, **Esc** closes, and **Open in Files** opens the file. From
+the lightbox you can:
+
+- **Reference in message**: attach the picture to the message you are
+  writing, so the agent knows which one you mean.
+- **Comment**: write what should change and press **Add comment** (or ⌘/Ctrl
+  Enter). The picture is attached and a line ``On `uploads/today.png`: …`` is
+  added to your message. Step to the next picture and comment on it too, then
+  send them together.
+
+Hold ⌘ or Ctrl when clicking to open the file instead of the lightbox.
+
 Agents name repository files, pull requests, issues and commits by their
 address on GitHub, so what they write still works when it is copied out of
 Yard. A link to one of the workspace's repositories shows as a chip: a file
@@ -396,6 +417,17 @@ When an agent cannot continue without you, it ends with questions. They
 show as a form: pick one option, tick several, or type an answer, then
 choose **Submit**. In a project, the project shows **Needs input**
 until you answer, and the person who started the work is notified.
+
+When the choice is between things to look at, such as design directions,
+mockups or charts, the agent can give each option a picture. The options
+then show as cards, the picture over the option's name: press a card to
+choose it (or tick it, when you may pick several). The expand button at
+the top right of a picture shows it large, with **Choose this**. A picture
+is a PNG, JPEG, GIF, WebP or SVG file, or a small HTML page from the
+workspace (up to 256 KB). An SVG is drawn as an image, and an HTML page in
+a sandboxed frame: neither runs scripts or loads anything from the
+internet. Only the page's own stylesheets and images, beside it in the
+workspace, are shown with it.
 
 An agent can also end with an action card:
 

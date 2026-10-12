@@ -15,16 +15,18 @@
 		/** Links to the workspace's repositories on GitHub, as chips (`lib/github/links.svelte.ts`). */
 		githubPill?: RenderOptions["githubPill"];
 		referencePill?: RenderOptions["referencePill"];
+		/** Pictures the turn made that the text only names: shown after it as a gallery (`turn-images.ts`). */
+		moreImages?: string[];
 	}
 
-	let { text, streaming = false, fileHref, fileSrc, githubPill, referencePill }: Props = $props();
+	let { text, streaming = false, fileHref, fileSrc, githubPill, referencePill, moreImages }: Props = $props();
 
 	/** Bumped when highlighted code for this reply becomes available. */
 	let highlighted = $state(0);
 
 	const html = $derived.by(() => {
 		void highlighted;
-		return renderMarkdown(streaming ? hideOpenQuestions(text) : text, { fileHref, workspaceUrl: fileSrc, githubPill, referencePill });
+		return renderMarkdown(streaming ? hideOpenQuestions(text) : text, { fileHref, workspaceUrl: fileSrc, githubPill, referencePill, moreImages: streaming ? undefined : moreImages });
 	});
 
 	$effect(() => {

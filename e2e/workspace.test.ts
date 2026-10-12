@@ -393,7 +393,7 @@ describe("the workspace frame", () => {
 				const header = page.locator("[data-project-header]");
 				await header.waitFor(T);
 				const links = page.getByRole("navigation", { name: "Project views" });
-				expect(await links.locator("[data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["files", "git", "terminal", "apps"]);
+				expect(await links.locator("[data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["files", "git", "terminal", "apps", "ports"]);
 				expect(await header.locator("[data-project-title]").innerText()).toBe("Bulk select for assets");
 				expect(await header.locator("[data-status-pill]").count()).toBe(1);
 				// The title and the links share the header's one line; none of the links is the open view on the page.

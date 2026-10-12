@@ -105,12 +105,41 @@ describe("images", () => {
 
 	test("with a source for it, an image inside the workspace is drawn, escaped; anything else stays text", () => {
 		const html = renderMarkdown('![A "mock"](uploads/a.png)\n\n![x](https://evil.test/x.png) ![y](javascript:alert(1)) ![clip](uploads/a.mp4) ![logo](uploads/a.svg)', { workspaceUrl });
-		expect(html).toContain('<a href="https://api.test/file?path=uploads%2Fa.png&amp;x=&quot;&gt;&lt;script&gt;" target="_blank" rel="noopener noreferrer" data-workspace-file class="chat-media"><img src="https://api.test/file?path=uploads%2Fa.png&amp;x=&quot;&gt;&lt;script&gt;" alt="A &quot;mock&quot;" loading="lazy"></a>');
+		expect(html).toContain('<a href="https://api.test/file?path=uploads%2Fa.png&amp;x=&quot;&gt;&lt;script&gt;" target="_blank" rel="noopener noreferrer" data-workspace-file class="chat-media" data-chat-image="uploads/a.png"><img src="https://api.test/file?path=uploads%2Fa.png&amp;x=&quot;&gt;&lt;script&gt;" alt="A &quot;mock&quot;" loading="lazy"></a>');
 		expect(html).toContain('<video src="https://api.test/file?path=uploads%2Fa.mp4" controls preload="metadata" aria-label="clip"></video>');
 		expect(html).toContain("![logo](uploads/a.svg)");
 		expect(html).not.toContain("evil.test/x.png\"");
 		expect(html.match(/<img/g)?.length).toBe(1);
 		expect(html).not.toContain("<script");
+	});
+});
+
+describe("galleries", () => {
+	const workspaceUrl = (src: string) => (/^uploads\/[a-z]+\.(png|mp4)$/.test(src) ? `https://api.test/file?path=${encodeURIComponent(src)}` : null);
+	const fileHref = (text: string) => (/^uploads\/[a-z]+\.png$/.test(text) ? `/files?path=${encodeURIComponent(text)}` : null);
+	const galleryCount = (html: string) => html.match(/class="chat-gallery"/g)?.length ?? 0;
+
+	test("pictures one after another, on one line or in paragraphs of their own, are one gallery", () => {
+		const html = renderMarkdown("Screens:\n\n![Today](uploads/today.png)\n![Bulk](uploads/bulk.png)\n\n![Empty](uploads/empty.png)\n\nThen text.", { workspaceUrl, fileHref });
+		expect(galleryCount(html)).toBe(1);
+		expect(html).toMatch(/<div class="chat-gallery">(.|\n)*today(.|\n)*bulk(.|\n)*empty(.|\n)*<\/div>/);
+		expect(html).toContain('data-chat-image="uploads/bulk.png"');
+		expect(html).toContain("<p>Then text.</p>");
+	});
+
+	test("a lone picture, a picture inside a sentence and a video stay as they were", () => {
+		const html = renderMarkdown("![One](uploads/one.png)\n\nSee ![two](uploads/two.png) here.\n\n![clip](uploads/clip.mp4)\n![three](uploads/three.png)", { workspaceUrl, fileHref });
+		expect(galleryCount(html)).toBe(0);
+		expect(html.match(/data-chat-image/g)?.length).toBe(3);
+	});
+
+	test("pictures the turn made but only named come after the text, without the ones it shows or that do not exist", () => {
+		const html = renderMarkdown("Saved ![Today](uploads/today.png) and `uploads/bulk.png`.", { workspaceUrl, fileHref, moreImages: ["uploads/today.png", "uploads/bulk.png", "uploads/gone.jpg", "uploads/bulk.png"] });
+		expect(html).toContain('<p class="chat-gallery-label">Image from this turn</p>');
+		const strip = html.slice(html.indexOf("data-chat-turn-images"));
+		expect(strip.match(/data-chat-image=/g)?.length).toBe(1);
+		expect(strip).toContain('data-chat-image="uploads/bulk.png"');
+		expect(renderMarkdown("Nothing new.", { workspaceUrl, fileHref, moreImages: ["uploads/gone.jpg"] })).not.toContain("chat-gallery");
 	});
 });
 

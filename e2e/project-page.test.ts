@@ -199,7 +199,7 @@ describe("the project page", () => {
 			expect(await head.locator("[data-status-pill]").innerText()).toBe("Working");
 			// (How it started is the next journey's.)
 			expect(await head.locator("[data-project-started]").innerText()).toMatch(/^Started by Alex /);
-			expect(await head.locator("[data-project-links] [data-view-tab]").evaluateAll((links) => links.map((link) => link.getAttribute("data-view-tab")))).toEqual(["files", "git", "terminal", "apps"]);
+			expect(await head.locator("[data-project-links] [data-view-tab]").evaluateAll((links) => links.map((link) => link.getAttribute("data-view-tab")))).toEqual(["files", "git", "terminal", "apps", "ports"]);
 
 			// The stage line: Spec, Work, Review, Merged, at Work.
 			expect(await view().locator("[data-project-stage]").getAttribute("data-project-stage")).toBe("Work");

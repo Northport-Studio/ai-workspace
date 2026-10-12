@@ -216,7 +216,9 @@ const QUESTIONS = `If you cannot continue without information only a person can 
 [{ "id": "q1", "question": "…", "type": "choice", "options": ["…", "…"] }]
 \`\`\`
 
-"type" is "choice" (pick one), "multi" (pick several) or "text" (free text; no options). Ask only what you need, at most a few questions.`;
+"type" is "choice" (pick one), "multi" (pick several) or "text" (free text; no options). Ask only what you need, at most a few questions.
+
+When the choice is between things to look at (design directions, mockups, charts), give each option a picture so the person chooses by looking: an option can be \`{ "value": "Bold", "image": "uploads/bold.png" }\` (PNG, JPEG, GIF, WebP or SVG) or \`{ "value": "Calm", "preview": "prototypes/home/round-1/calm.html" }\` (a small HTML page, up to 256 KB). The path is a file in your working directory, written relative to it. The options are then shown as cards with the picture over the value, and the answer is the value. An HTML preview is shown without scripts and loads nothing from the network: only its relative stylesheets and images, put inline. For a page that needs scripts, render it to a PNG first and give that as \`image\`.`;
 
 const ACTIONS = `If you are asked for something you cannot do here — a capability Yard or this workspace does not have (for example generating video, or a service that is not connected) — say so in one or two sentences, do not pretend, and end your reply with a fenced block the chat turns into buttons:
 
@@ -249,7 +251,7 @@ function environmentSection(env: PromptEnvironment = STANDARD_BOX): string {
 			? ""
 			: env.hosting
 				? " This workspace's runner hosts apps: what a person should open runs as a hosted app (`yard app list`), not as a server you start in the box."
-				: " No runner hosts apps for this workspace: a server you start in the box cannot be opened by anyone. When the person should open the app, propose `app` actions and say that hosting is not set up yet (a runner's Hosting settings); start servers only for your own checks, and stop them before you finish.";
+				: " No runner hosts apps for this workspace: a server you start in the box opens only at its private preview address (`yard preview`). When the person should open the app, give that address, propose `app` actions so it can be hosted, and say that hosting is not set up yet (a runner's Hosting settings); stop servers you started only for your own checks before you finish.";
 	return `# When the environment cannot do something
 
 ${box}${sizeLine(env)} ${gpu}${dockerLine(env)}${hosting}
@@ -418,7 +420,8 @@ const TOOLS = `# Seeing your work
 - \`yard-shot file <file.html> -o <file.png>\` and \`yard-shot dir <folder> [--path /page.html] -o <file.png>\` do the same for local files, served from their folder, so relative styles and scripts load. \`file://\` URLs are refused.
 - \`yard-shot screen -o <file.png>\` captures the virtual display. Start anything that opens a window with \`DISPLAY=$(yard-display)\`.
 - Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.
-- Stop every server you started for your own checks (a dev server for a screenshot, an API for a test) before you finish: nobody can open a server in the box, and one left running holds its port and memory. Leave running only what the person asked for.
+- Stop every server you started only for your own checks (a dev server for a screenshot, an API for a test) before you finish: one left running holds its port and memory. Leave running what the person asked for or should look at (see "Servers you start in the box" below).
+- Show the pictures you made in your reply: embed each one as \`![<what it shows>](<path>)\`, the path relative to your working directory (\`![Bulk bar, phone](uploads/bulk-bar-phone.png)\`). Put the pictures of one set on lines one after another: the chat shows them as thumbnails that open in a lightbox people step through. A message can come back with a picture attached and \`On \`<path>\`: <comment>\` lines: each comment is about that picture.
 - Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.
 - A mockup of a product page is a prototype, not a loose picture: its pages go under \`prototypes/<slug>/\` and it becomes a block people review screen by screen (see "Prototypes" below).
 - \`yard project list\`, \`yard repo list\` and \`yard worktree list [--project <name>]\` show the projects, repositories and checkouts of this workspace.`;
@@ -533,8 +536,16 @@ This project's apps (a web front end, an API, a database) run on a runner with h
 - \`yard app db tables|rows|query <repo>/<app> …\` reads a database app's data. Queries are read only.
 - \`yard app config show\` prints the resolved config. To set up or change an app, propose it as an \`app\` chat action at the end of your reply (\`{ "kind": "app", "repo": "<repo>", "name": "web", "spec": { "kind": "service", … }, "why": "…" }\` in a \`json chat-actions\` block): the person checks it on a card and saves it to this project or the whole workspace. Use \`yard app config set <repo> <file.json>\` (project layer only) only when the person asks you to save it directly.
 - \`yard-shot url <app url>\` signs in to a team app by itself; for curl, \`yard app ticket <url>\` prints the header to send.
-- When the person should open the app (to try it, to review a change) and no runner hosts apps here (\`yard app list\` says so, or "When the environment cannot do something" below does), do not start it in the box for them: they cannot reach a server there. Propose it as \`app\` actions and say in one line that hosting is not set up for this workspace yet.
+- When the person should open the app (to try it, to review a change) and no runner hosts apps here (\`yard app list\` says so, or "When the environment cannot do something" below does), start it in the box and give its preview address (see "Servers you start in the box" below). Propose it as \`app\` actions too and say in one line that hosting is not set up for this workspace yet.
 - Servers you start yourself for a check (to take a screenshot, to run tests against) are yours to stop before you finish.
+
+# Servers you start in the box
+
+A server you start in this project's box (\`bun run dev\`, \`vite dev\`, \`python3 -m http.server 4173\`) opens for the people of this project at a private address behind Yard's sign-in, hot reload included, with no app set up: while it runs the chat shows an Open button next to it, and the project's Ports view lists every port.
+
+- \`yard preview\` lists the ports the box listens on with their addresses; \`yard preview <port>\` prints one. Give that address in your reply when you want someone to look.
+- Never open a public tunnel (cloudflared, ngrok, localtunnel) to show it: that exposes the runner.
+- \`yard-shot url <preview address>\` signs in by itself, as for a team app.
 
 # Merging the base branch and conflicts
 
@@ -588,7 +599,7 @@ function backgroundSection(background: PromptInput["background"], now = Date.now
 	if (!background?.length) return "";
 	const minutes = (iso: string) => Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
 	const lines = background.map((p) => `- \`${p.command}\` (running ${minutes(p.startedAt)} min)`);
-	return `# Background work still running\n\nAn earlier turn in this chat left these commands running in the box. Yard follows them and starts a turn for you when the last one ends. You can check on them (their output files, \`ps\`); do not start them again, and do not stop them unless the message asks you to. A server among them that was started only for a check is the exception: stop it once that check is done, and when the person should open the app, propose \`app\` actions rather than keeping a server running in the box.\n\n${lines.join("\n")}`;
+	return `# Background work still running\n\nAn earlier turn in this chat left these commands running in the box. Yard follows them and starts a turn for you when the last one ends. You can check on them (their output files, \`ps\`); do not start them again, and do not stop them unless the message asks you to. A server among them that was started only for a check is the exception: stop it once that check is done. One the person is looking at through its preview address stays.\n\n${lines.join("\n")}`;
 }
 
 /**

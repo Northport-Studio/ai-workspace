@@ -120,6 +120,7 @@ a secret environment variable. It wins over the file.
 | `PUBLIC_API_URL`, `PUBLIC_WEB_URL` | yes | the two public origins |
 | `WEB_ORIGINS` | yes | origins allowed to call the API (comma-separated); normally the web URL |
 | `COOKIE_DOMAIN` | usually | the shared parent domain, e.g. `.example.com` |
+| `PREVIEW_URL` | no | where private previews of ports in project boxes are served, e.g. `https://preview.example.net` ([previews.md](previews.md)): `*.preview.example.net` must reach the API, with a wildcard certificate. Best on a domain outside `COOKIE_DOMAIN`. Unset: `preview.localhost` on a local instance, off elsewhere |
 | `TRUST_PROXY` | behind a proxy | use `X-Forwarded-For` for rate limits |
 | `S3_*` | no | the bucket for account content (avatars, org images); not used for workspace files |
 | `GITHUB_APP_*` | no | see [github-app.md](github-app.md); without it people connect with personal tokens |

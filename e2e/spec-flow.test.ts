@@ -1241,7 +1241,7 @@ describe("the other ways a project can go", () => {
 			for (const label of ["Start work", "Discard", "Stop", "Close project", "More actions", "Push branch", "Continue working"]) expect(await hannah.getByRole("button", { name: label, exact: true }).count()).toBe(0);
 			// The spec page keeps its views in the More menu, so a viewer has it too: with the views to read, and nothing that changes the project.
 			await view.locator("[data-project-header]").getByRole("button", { name: "More", exact: true }).click();
-			expect(await hannah.getByRole("menu", { name: "Project menu" }).getByRole("menuitem").allInnerTexts()).toEqual(["Files", "Git", "Apps"]);
+			expect(await hannah.getByRole("menu", { name: "Project menu" }).getByRole("menuitem").allInnerTexts()).toEqual(["Files", "Git", "Apps", "Ports"]);
 			await hannah.keyboard.press("Escape");
 			expect(await hannah.locator("input[aria-label='Project name']").count()).toBe(0);
 			await specTab(hannah, "chat");

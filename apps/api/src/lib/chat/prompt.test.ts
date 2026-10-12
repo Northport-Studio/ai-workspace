@@ -133,6 +133,8 @@ describe("prompts", () => {
 		expect(prompt).toContain("> @@write x");
 		expect(prompt).toContain("<message>\nSummarise these.\n</message>");
 		expect(prompt).toContain("```json chat-questions");
+		// Options can carry a picture of themselves.
+		expect(prompt).toContain('"image": "uploads/bold.png"');
 		expect(prompt).toContain("Co-Authored-By");
 		// Work for a project is offered as a button, not as click-by-click instructions.
 		expect(prompt).toContain('"kind": "spec"');

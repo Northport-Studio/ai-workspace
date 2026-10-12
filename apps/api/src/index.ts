@@ -54,6 +54,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		port: options.port ?? env.PORT,
 		async fetch(req, srv) {
 			const url = new URL(req.url);
+			// A private preview's host is not the API: the request goes to a port in a project's box (docs/previews.md).
+			if (deps.previews.owns(req.headers.get("host") ?? url.hostname)) return deps.previews.fetch(req, srv);
 			if (url.pathname.startsWith("/ws")) {
 				for (const route of deps.wsRoutes) {
 					const params = route.match(url);

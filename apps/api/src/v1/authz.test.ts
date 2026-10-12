@@ -518,6 +518,10 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/conflicts/{id}/resolve": { policy: "ws.edit", body: { pick: "ours" } },
 	"POST /v1/workspaces/{ws}/conflicts/{id}/ask-agent": { policy: "ws.edit" },
 
+	// Private previews (docs/previews.md). No runner is connected: the list says nothing runs; opening needs the preview domain (a local instance has one).
+	"GET /v1/containers/{id}/previews": { policy: "ws.view" },
+	"POST /v1/containers/{id}/previews/{port}/open": { policy: "ws.view", body: {} },
+
 	// Apps (docs/hosting.md). No runner is connected: a call past the gate ends in 404 (no such app) or 409.
 	"GET /v1/containers/{id}/apps": { policy: "ws.view" },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/start": { policy: "ws.edit", body: {} },
@@ -755,6 +759,7 @@ beforeAll(async () => {
 		code: "ABCD-EFGH",
 		repo: "atlas",
 		name: "web",
+		port: "5173",
 		domain: "more.northport.dev",
 		provider: "mistral",
 		"id@notifications": ntf!.id,
