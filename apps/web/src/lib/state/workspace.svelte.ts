@@ -988,6 +988,30 @@ export class WorkspaceSession {
 	}
 
 	/**
+	 * "Ask in chat" from the request bar: this person's own chat opens with the blocks as its context. Typed text is sent
+	 * at once (with the files); without any, the composer takes the focus. Resolves to whether the chat took it.
+	 */
+	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = []): Promise<boolean> {
+		this.layout.setRightOpen(true);
+		if (this.layout.chat === "minimised") this.layout.setChat("open");
+		const tabs = this.chatTabs;
+		if (!tabs.loaded) await tabs.load();
+		if (!tabs.mineId) return false;
+		tabs.select(tabs.mineId);
+		const chat = this.chats.controller(tabs.mineId, tabs.containerId);
+		// Blocks of the tab on screen go by id; one from another tab names its tab.
+		chat.setContext(refs.map((ref) => ({ id: ref.id, label: ref.title.slice(0, 22) || "Untitled", ...(ref.sheetId !== this.sheetId ? { sheetId: ref.sheetId } : {}) })));
+		if (!text) {
+			if (attachments.length) chat.attachments = attachments.map((file, i) => ({ id: `ask-${i}-${file.path}`, name: file.name, path: file.path }));
+			requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']")?.focus());
+			return true;
+		}
+		chat.draft = text;
+		chat.attachments = attachments.map((file, i) => ({ id: `ask-${i}-${file.path}`, name: file.name, path: file.path }));
+		return chat.submit();
+	}
+
+	/**
 	 * This person just set an agent to work (created a container, pressed Start): the chat opens so they can
 	 * watch it. Once, when they do it: closing the chat while the agent runs keeps it closed, and nothing opens
 	 * for the other people here. Where the chat lies over the page (a small window) it would hide the spec

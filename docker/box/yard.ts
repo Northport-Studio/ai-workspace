@@ -20,7 +20,7 @@
  *   yard tests config show|set | baseline <repo> | compare <repo>
  *   yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>
  *   yard pg start | stop | reset | url
- *   yard feedback "<title>" --details "<text>" [--area environment]
+ *   yard feedback ["<title>"] --details "<text>" [--area environment]
  *   yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>
  *   yard cron list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…
  *   yard env list | set <environment> <NAME> [<value>|-] [--secret] [--create [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…]
@@ -102,7 +102,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard pg reset                                  empty the database (drop and create it again)
   yard pg stop                                   stop the server; it stops with the box too
 
-  yard feedback "<title>" --details "<text>" [--area environment]
+  yard feedback ["<title>"] --details "<text>" [--area environment]
                                                  tell the people who build Yard what this environment lacks (when the
                                                  organization lets agents do so); the runner's details go with it
 
@@ -1150,9 +1150,10 @@ if (group === "incident" || group === "incidents") {
 }
 
 if (group === "feedback") {
-	const title = positional[1];
+	// The title is optional; the details stand in for it. One of the two is needed.
+	const title = positional[1] ?? "";
 	const area = flag("--area");
-	if (!title) fail('usage: yard feedback "<title>" --details "<text>" [--area environment]');
+	if (!title.trim() && !flag("--details")?.trim()) fail('usage: yard feedback ["<title>"] --details "<text>" [--area environment]');
 	if (area !== undefined && area !== "environment") fail("--area can only be environment");
 	done(await ask({ op: "feedback", title, details: flag("--details") ?? "", ...(area ? { area } : {}) }), () => console.log("Sent to the people who build Yard, with this runner's details. Say so in one line in your reply."));
 }

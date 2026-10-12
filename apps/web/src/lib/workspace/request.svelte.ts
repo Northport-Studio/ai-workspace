@@ -223,7 +223,14 @@ export class RequestDraft {
 	async submit(): Promise<boolean> {
 		const session = this.#session;
 		const text = this.text.trim();
-		if (!text || this.busy || this.blocked) return false;
+		if ((!text && this.kind !== "chat") || this.busy || this.blocked) return false;
+		if (this.kind === "chat") {
+			// The board chat, with the picked blocks as its context: the text goes as a message, or the composer takes the focus.
+			const refs = this.picked;
+			const attachments = this.attachments.flatMap((item) => (item.path ? [{ name: item.name, path: item.path }] : []));
+			this.reset();
+			return session.askInChat(refs, text, attachments);
+		}
 		this.busy = true;
 		this.error = null;
 		try {

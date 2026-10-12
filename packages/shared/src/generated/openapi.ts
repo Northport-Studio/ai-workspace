@@ -51147,6 +51147,7 @@ export interface components {
         FeedbackBody: {
             /** @enum {string} */
             kind: "feature" | "bug" | "other";
+            /** @default  */
             title: string;
             /** @default  */
             body: string;
@@ -51250,6 +51251,7 @@ export interface components {
         FeedbackStatus: "new" | "seen" | "done";
         CreateFeedbackEntryBody: {
             kind?: components["schemas"]["FeedbackKind"];
+            /** @default  */
             title: string;
             /** @default  */
             body: string;
@@ -51307,6 +51309,7 @@ export interface components {
         };
         SubmitFeedbackBody: {
             kind?: components["schemas"]["FeedbackKind"];
+            /** @default  */
             title: string;
             /** @default  */
             body: string;

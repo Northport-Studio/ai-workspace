@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -279,7 +279,7 @@ everything it can do needs edit access to the workspace anyway.
 | `yard tests compare <repo> [--cached] [--for "<criterion>"]` | Run the checkout's tests and sort the failures into new, also failing on main, and fixed; waits up to 30 minutes. Exits non-zero on new failures or a command with no result. `--for` marks that spec criterion blocked by the base branch when only the base's failures remain. |
 | `yard run [--timeout <minutes>] [--memory [<size>]] -- <command…>` | Run a slow command (tests above all) with its output kept for Yard, so the project shows how far the run is: tests done of the total and the failing ones by name. The output and the exit code stay the command's. `$YARD_TEST_PROGRESS` names a file the command may write its own progress to. See [Test progress](../features/test-progress.md). |
 | `yard run [--memory [<size>]] -- <command…>` | Run a command, with its container's memory limit raised to `<size>` (`8g`, `6144m`; by default the workspace's **Check runs may use up to**) while it runs, when the workspace allows it and the runner has room. The command always runs; `yard run` ends with its exit code. See [agents](../features/agents.md#when-a-command-runs-out-of-memory). |
-| `yard feedback "<title>" --details "<text>" [--area environment]` | Tell the people who build Yard what this environment lacks, with the runner's details, as sent by an agent on behalf of the person whose turn it is. Only when the organization turned on **Let agents send feedback about the environment to Yard**; at most five per turn. See [feedback](../features/feedback.md#agents-sending-it-themselves). |
+| `yard feedback ["<title>"] --details "<text>" [--area environment]` | Tell the people who build Yard what this environment lacks, with the runner's details, as sent by an agent on behalf of the person whose turn it is. Only when the organization turned on **Let agents send feedback about the environment to Yard**; at most five per turn. See [feedback](../features/feedback.md#agents-sending-it-themselves). |
 | `yard flow list` | The workspace's [flows](../features/monitors.md): health, schedule, step count and last run. |
 | `yard flow show <flw_…>` | A flow's steps and its last run, step by step, with why a failing step failed. |
 | `yard flow create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…` | Create a flow from `{ "name", "steps": […], "schedule", "active", "environmentId" }` (the environment by name or id). Prints its id and the commands to run it and put it on the canvas. `--draft` makes a [draft](../features/monitors.md#drafts) with its block on the board tab the turn was sent from (or `--sheet`), connected to its repositories; in a project's box it is always a draft of the project. `--source` (repeatable) records a [file it was written from](../features/monitors.md#linked-files). Needs edit access. |

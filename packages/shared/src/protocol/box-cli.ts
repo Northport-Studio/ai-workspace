@@ -127,7 +127,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * `yard feedback`: an agent reports something its environment lacks to the people who build Yard, when the
 	 * organization lets agents do so. Stored as the person's, marked as sent by an agent.
 	 */
-	z.object({ op: z.literal("feedback"), title: z.string().trim().min(1).max(140), details: z.string().trim().max(5000).default(""), area: z.enum(["environment"]).optional() }),
+	z.object({ op: z.literal("feedback"), title: z.string().trim().max(140).default(""), details: z.string().trim().max(5000).default(""), area: z.enum(["environment"]).optional() }),
 	/**
 	 * Monitors of the workspace (`yard flow|cron|env|insight`), with the same checks as the routes: viewers read,
 	 * editors write and run. Ids are the monitors' own (`flw_…`, `cmon_…`, `ibrd_…`); an environment may be named.

@@ -5,7 +5,7 @@ description: Add, select, move and arrange blocks on a workspace's board, and wh
 section: How-to
 group: Plan on the board
 order: 1
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
@@ -137,7 +137,7 @@ way from then on.
 
 The zoom control at the right end of the toolbar row has **−**, the current percentage (click it to go back to
 100%), **+** and **Fit**, which shows every block. `⌘/Ctrl`+scroll or a
-trackpad pinch zooms around the pointer; `Shift`+scroll pans sideways. Zoom
+trackpad pinch zooms around the pointer, about 15% per notch of a mouse wheel; `Shift`+scroll pans sideways. Zoom
 goes from 25% to 200%.
 
 Blocks keep showing their content down to 50%. Zoomed out further, below
@@ -165,7 +165,9 @@ clicked.
 
 **Expand** opens the block in a large panel over the board: a note to
 write in, a file's full preview, a link's page, a group's contents or a
-repository's explorer. Double-click or `Enter` does the same; **Close**,
+repository's explorer. Double-click or `Enter` does the same, and so does
+the expand button in a block's bottom-right corner, shown while you point at
+the block (always there on a touch screen); **Close**,
 `Esc` or a click outside the panel puts it away. The left sidebar, the
 chat and the footer stay usable while it is open. On a narrow screen the block takes
 the whole board instead.
@@ -204,11 +206,14 @@ it away again. Viewers do not get it.
     on, as a block on this tab. See [prototypes](prototypes.md).
   - **Investigate**: for a question. The answer is posted on a board tab of
     its own, with a chat. See [investigations](investigations.md).
+  - **Ask in chat**: for a quick question. Your own board chat opens with
+    the selected blocks as its context, and what you typed is sent there. With
+    nothing typed, the chat opens ready for you to write.
 - The model button chooses the agent and model for this request, and the
   microphone dictates into the text.
 - The one filled button follows the choice: **Start work**, **Write spec**,
-  **Build prototype** or **Investigate**. `⌘/Ctrl+Enter` presses it. It
-  needs some text. There is no dialog after it: you land on the project, the
+  **Build prototype**, **Investigate** or **Ask in chat**. `⌘/Ctrl+Enter`
+  presses it. It needs some text, except for **Ask in chat**. There is no dialog after it: you land on the project, the
   spec, the prototype block or the investigation's tab.
 
 When the runner is offline, the field says so and nothing can be started.

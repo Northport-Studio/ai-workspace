@@ -117,8 +117,8 @@ ${form.description ? `<p class="muted lead">${esc(form.description)}</p>` : ""}
 ${notice ? `<p class="notice tone-${notice.tone}" role="${notice.tone === "ok" ? "status" : "alert"}">${esc(notice.text)}</p>` : ""}
 <form method="post" action="${path}">
 <fieldset><legend>What is it about?</legend><div class="kinds">${KINDS.map((k) => `<label><input type="radio" name="kind" value="${k.value}"${k.value === kind ? " checked" : ""}>${k.label}</label>`).join("")}</div></fieldset>
-<div class="field"><label for="title">Title</label><input id="title" name="title" type="text" maxlength="140" required value="${esc(draft.title ?? "")}"></div>
-<div class="field"><label for="body">Details${optional}</label><textarea id="body" name="body" maxlength="5000">${esc(draft.body ?? "")}</textarea></div>
+<div class="field"><label for="title">Title${optional}</label><input id="title" name="title" type="text" maxlength="140" value="${esc(draft.title ?? "")}"></div>
+<div class="field"><label for="body">Details</label><textarea id="body" name="body" maxlength="5000">${esc(draft.body ?? "")}</textarea></div>
 <div class="${form.email === "off" ? "field" : "pair"}"><div class="field"><label for="name">Your name${optional}</label><input id="name" name="name" type="text" maxlength="120" autocomplete="name" value="${esc(draft.name ?? "")}"></div>${email}</div>
 <div class="trap" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
 <button type="submit">Send feedback</button>

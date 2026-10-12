@@ -234,7 +234,8 @@ export type FeedbackContext = z.infer<typeof FeedbackContext>;
 export const FeedbackBody = z
 	.object({
 		kind: z.enum(["feature", "bug", "other"]),
-		title: z.string().trim().min(1).max(140),
+		/** Optional: the details stand in for it. A title and details both empty is refused (`feedback_empty`). */
+		title: z.string().trim().max(140).default(""),
 		body: z.string().trim().max(5000).default(""),
 		workspaceId: z.string().optional(),
 		chatId: z.string().optional(),

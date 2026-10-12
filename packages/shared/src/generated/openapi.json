@@ -19279,8 +19279,8 @@
 					},
 					"title": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 140
+						"maxLength": 140,
+						"default": ""
 					},
 					"body": {
 						"type": "string",
@@ -19307,8 +19307,7 @@
 					}
 				},
 				"required": [
-					"kind",
-					"title"
+					"kind"
 				]
 			},
 			"FeedbackContext": {
@@ -19763,8 +19762,8 @@
 					},
 					"title": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 140
+						"maxLength": 140,
+						"default": ""
 					},
 					"body": {
 						"type": "string",
@@ -19784,10 +19783,7 @@
 						"type": "string",
 						"maxLength": 300
 					}
-				},
-				"required": [
-					"title"
-				]
+				}
 			},
 			"PatchFeedbackEntryBody": {
 				"type": "object",
@@ -19990,8 +19986,8 @@
 					},
 					"title": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 140
+						"maxLength": 140,
+						"default": ""
 					},
 					"body": {
 						"type": "string",
@@ -20011,10 +20007,7 @@
 						"type": "string",
 						"maxLength": 300
 					}
-				},
-				"required": [
-					"title"
-				]
+				}
 			},
 			"FeedbackConnection": {
 				"type": "object",

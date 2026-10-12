@@ -23,6 +23,18 @@ export const REDO_KEYS = formatKeys(KEYS.redo);
 /** The expanded block's pane beside the canvas (inside the canvas root): it has its own keys and its own drops. */
 export const EXPAND_PANE = "[data-expand-pane]";
 
+/** The most one Ctrl+wheel event zooms by: a mouse notch (100px or 3 lines) is about 15%, not the 2.7× its delta would give. */
+export const WHEEL_ZOOM_STEP = 1.15;
+
+/**
+ * How much a Ctrl+wheel event of `deltaY` pixels zooms. Trackpad pinches arrive as many small deltas (a few px each)
+ * and keep their smooth exponential feel; a mouse wheel's large notches are capped at `WHEEL_ZOOM_STEP` each way.
+ */
+export function wheelZoomFactor(deltaY: number): number {
+	const factor = Math.exp(-deltaY * 0.01);
+	return Math.min(WHEEL_ZOOM_STEP, Math.max(1 / WHEEL_ZOOM_STEP, factor));
+}
+
 /** Pointer travel before a press becomes a drag. */
 const DRAG_THRESHOLD = 4;
 /** A finger wobbles more than a mouse: its travel before a touch becomes a pan or a drag (and stops being a long press). */
@@ -532,8 +544,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		event.preventDefault();
 		const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.size.h : 1;
 		if (event.ctrlKey || event.metaKey) {
-			// Trackpad pinches arrive as ctrl+wheel with small deltas.
-			canvas.zoomAt(local(event), Math.exp(-event.deltaY * unit * 0.01));
+			canvas.zoomAt(local(event), wheelZoomFactor(event.deltaY * unit));
 		} else if (event.shiftKey && event.deltaX === 0) {
 			canvas.panBy(-event.deltaY * unit, 0);
 		} else {

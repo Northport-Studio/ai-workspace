@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { Button, ConfirmDialog, EmptyState, Segmented, Select, SettingRow, SettingsHeading, Skeleton, Status, Tag } from "@yard/shared/ui";
-	import { feedbackRunnerLine } from "@yard/shared";
+	import { feedbackHeadline, feedbackRunnerLine } from "@yard/shared";
 	import { admin, type FeedbackItem } from "#lib/admin/admin.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -85,7 +85,7 @@
 					{#if f.context?.by === "agent"}<span class="contents" data-feedback-by-agent><Tag>Sent by an agent</Tag></span>{/if}
 					<span class="text-small text-fg-muted">{KIND[f.kind] ?? f.kind}, {f.author ? `${f.author.name} <${f.author.email}>` : "someone who left"}, {relativeTime(f.createdAt)}{f.context?.path ? `, from ${f.context.path}` : ""}{f.archivedAt ? `, archived ${relativeTime(f.archivedAt)}` : ""}</span>
 				</div>
-				<span class="text-body font-medium text-fg">{f.title}</span>
+				<span class="text-body font-medium text-fg">{feedbackHeadline(f)}</span>
 				{#if f.body}<p class="m-0 whitespace-pre-wrap text-body text-fg">{f.body}</p>{/if}
 				{#if f.context?.appVersion || f.context?.viewport}
 					<span class="text-small text-fg-muted">{f.context?.appVersion ? `App ${f.context.appVersion}` : ""}{f.context?.viewport ? `, ${f.context.viewport.w}×${f.context.viewport.h}` : ""}</span>

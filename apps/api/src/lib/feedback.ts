@@ -1,9 +1,9 @@
-import { feedbackRunnerLine } from "@yard/shared";
+import { feedbackHeadline, feedbackRunnerLine } from "@yard/shared";
 import type { FeedbackContext, FeedbackRunner } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import { feedback, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { mirrorFeedback } from "./feedback-inbox.ts";
+import { feedbackEmpty, mirrorFeedback } from "./feedback-inbox.ts";
 import { runnerKind } from "./workspace-scope.ts";
 
 /** The runner of a workspace, as stored and as it last reported itself. */
@@ -25,6 +25,7 @@ export async function storeFeedback(
 	deps: Pick<AppDeps, "db" | "links" | "env">,
 	input: { user: { id: string; name: string; email: string }; kind: "feature" | "bug" | "other"; title: string; body: string; area?: "environment"; by?: "agent"; workspaceId: string | null; chatId?: string | null; messageId?: string | null; context?: FeedbackContext | null },
 ): Promise<typeof feedback.$inferSelect> {
+	if (!input.title.trim() && !input.body.trim()) throw feedbackEmpty();
 	const host = input.workspaceId ? await feedbackRunnerOf(deps, input.workspaceId) : null;
 	let context = input.context ?? null;
 	if (input.area || host || input.by) context = { ...context, ...(input.area ? { area: input.area } : {}), ...(host ? { runner: host } : {}), ...(input.by ? { by: input.by } : {}) };
@@ -37,7 +38,7 @@ export async function storeFeedback(
 		const quiet = (t: string) => t.replace(/<([!@#])/g, "‹$1").replace(/@(everyone|here|channel)\b/gi, "@​$1");
 		const label = input.kind === "feature" ? "Feature request" : input.kind === "bug" ? "Problem" : "Feedback";
 		const from = `${input.by === "agent" ? "an agent of " : ""}${input.user.name} <${input.user.email}>`;
-		const text = quiet(`${label} from ${from}: ${input.title}${input.area ? ` [${input.area}]` : ""}${input.body ? `\n\n${input.body}` : ""}${host ? `\n\nRunner: ${feedbackRunnerLine(host)}` : ""}`);
+		const text = quiet(`${label} from ${from}: ${feedbackHeadline(input)}${input.area ? ` [${input.area}]` : ""}${input.body ? `\n\n${input.body}` : ""}${host ? `\n\nRunner: ${feedbackRunnerLine(host)}` : ""}`);
 		void fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, content: text, allowed_mentions: { parse: [] }, feedback: { id: row!.id, kind: input.kind, title: input.title, body: input.body, from: input.user.email, ...(input.by ? { by: input.by } : {}) } }), signal: AbortSignal.timeout(10_000) }).catch((err) =>
 			console.error(JSON.stringify({ tag: "feedback_forward_failed", error: String(err) })),
 		);

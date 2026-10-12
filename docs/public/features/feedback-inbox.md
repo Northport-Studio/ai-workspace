@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -117,7 +117,7 @@ Under **Where feedback comes from**, choose **Set up form**.
 
 **Copy link** gives you the link to share or to put behind a button in your
 product. Anyone with it can send feedback without an account: what it is
-about, a title, details, and their name and email address if they give
+about, a title (optional) and details, and their name and email address if they give
 them. The page works without JavaScript, in light and dark, and on a phone.
 
 A form that is not published is a draft: its link answers "No feedback
@@ -141,8 +141,10 @@ curl -X POST https://<your API>/v1/workspaces/<workspace id>/feedback \
   -d '{"kind":"bug","title":"Export fails over 10 MB","body":"Steps to reproduce","email":"sam@example.com","page":"/exports"}'
 ```
 
-Only `title` is required. `kind` is `feature`, `bug` or `other`; `body`,
-`name`, `email` and `page` are optional. The same key reads the inbox
+Give a `title`, a `body` or both: an entry with neither is refused
+(`feedback_empty`), and one without a title is listed by the start of its
+`body`. `kind` is `feature`, `bug` or `other`; `name`, `email`
+and `page` are optional. The same key reads the inbox
 (`GET` on the same address) and marks entries
 (`PATCH /v1/feedback-entries/<id>`).
 

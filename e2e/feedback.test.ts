@@ -275,4 +275,33 @@ describe("a workspace's feedback", () => {
 		}),
 		120_000,
 	);
+
+	test(
+		"the Feedback button sends a problem with details and no title, then opens on Idea again; a draft closed with text in it keeps its kind",
+		journey("feedback-button", () => [alex], async () => {
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
+			const open = async () => {
+				await alex.locator("[data-feedback-button] button").first().click();
+				const dialog = alex.locator("[data-dialog='feedback']");
+				await dialog.waitFor(T);
+				return dialog;
+			};
+			const kindOf = (dialog: Awaited<ReturnType<typeof open>>) => dialog.getByRole("tab", { selected: true }).innerText();
+			let dialog = await open();
+			expect(await kindOf(dialog)).toBe("Idea");
+			await dialog.getByRole("tab", { name: "Problem" }).click();
+			expect(await dialog.getByRole("button", { name: "Send" }).isDisabled()).toBe(true);
+			await dialog.getByLabel("Details").fill("The canvas zoom jumps with each wheel notch.");
+			// Closed by accident with text in it: the kind stays.
+			await dialog.getByRole("button", { name: "Cancel" }).click();
+			dialog = await open();
+			expect(await kindOf(dialog)).toBe("Problem");
+			await dialog.getByRole("button", { name: "Send" }).click();
+			await toast(alex, "Feedback sent. Thanks.").waitFor(T);
+			dialog = await open();
+			expect(await kindOf(dialog)).toBe("Idea");
+			await dialog.getByRole("button", { name: "Cancel" }).click();
+		}),
+		60_000,
+	);
 });
