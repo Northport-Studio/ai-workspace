@@ -266,7 +266,7 @@ When something needs a change to a repository (or any work that belongs in a pro
 \`\`\`
 
 - "instructions" is what the project should do, concrete: target paths, names, constraints. It becomes the project's first request.
-- "blocks" are the ids shown as [block …] in the context list (or the file names in .yard/canvas/); "repos" the directory names under repos/ to work in; "files" files under the workspace home the project should get, such as uploads that are not on the canvas.
+- "blocks" are the ids shown as [block …] in the context list (or the file names in .yard/canvas/); "repos" the directory names under repos/ to work in, only repositories that are part of this request; "files" files under the workspace home the project should get, such as uploads that are not on the canvas.
 - People see a card with "Select on canvas" and "Create spec…", which opens the dialog filled in; they review it and create the project.`;
 
 /** Workspace turns only: setting up apps is proposals the person confirms (`app` chat actions), never files or saves. */
@@ -274,7 +274,7 @@ const APPS_ACTION = `# Setting up apps
 
 When asked to set up apps (a web front end, an API, a worker, a database that run on a runner with hosting on), propose them; do not save them. The person checks each one on a card and saves it to a project or the whole workspace.
 
-1. Read the repositories under \`~/workspace/repos/<repo>\`, read only: package.json scripts, Dockerfiles, compose files, \`.env.example\`, framework configs.
+1. Read the repositories this request is about (under \`~/workspace/repos/<repo>\`; when none is, ask which one), read only: package.json scripts, Dockerfiles, compose files, \`.env.example\`, framework configs.
 2. Run \`yard app config show [<repo>]\` to see the apps the workspace already has (with the layer each comes from), and do not propose those again unless one needs changing.
 3. End the reply with one \`app\` action per app, in one chat-actions block:
 
@@ -613,8 +613,29 @@ function historySection(history: PromptInput["history"], handover = false): stri
 	return `${handover ? `${HANDOVER}\n\n` : ""}<conversation>\nEarlier in this chat (oldest first):\n\n${history.map((h) => `${h.who}:\n${quote(h.text)}`).join("\n\n")}\n</conversation>`;
 }
 
+/**
+ * Which of the turn's repositories the request is about: those its context gives (`BuiltContext.repos`), an
+ * investigation's and the "Draft monitors" dialog's. The others are mounted in the workspace but not part of it. A
+ * project turn's repositories are all its own.
+ */
+export function repoScope(input: PromptInput): { inScope: PromptRepo[]; others: PromptRepo[] } {
+	if (input.container) return { inScope: input.repos, others: [] };
+	const given = new Set([...input.context.repos, ...(input.investigation?.repos ?? []), ...(input.draftMonitors?.repos ?? [])]);
+	return { inScope: input.repos.filter((r) => given.has(r.slug)), others: input.repos.filter((r) => !given.has(r.slug)) };
+}
+
+/** The `repos/` entry of a workspace turn's layout: the repositories the request is about in full, the others by name only. */
+function reposEntry(input: PromptInput): string {
+	if (!input.repos.length) return "- repos/ — read-only reference clones of the workspace's repositories:\n  (none yet)";
+	const { inScope, others } = repoScope(input);
+	const given = inScope.length
+		? `The ${inScope.length === 1 ? "one" : "ones"} this request is about:\n${inScope.map((r) => `  - repos/${r.slug}/ — ${r.fullName} (${r.branch})${r.readOnly ? READ_ONLY : ""}`).join("\n")}`
+		: "No repository was given with this request.";
+	const rest = others.length ? `\n  Mounted in the workspace but not part of this request (do not open them; see the rules): ${others.map((r) => r.slug).join(", ")}.` : "";
+	return `- repos/ — read-only reference clones of the workspace's repositories. ${given}${rest}`;
+}
+
 function workspaceLayout(input: PromptInput): string {
-	const repos = input.repos.length ? input.repos.map((r) => `  - repos/${r.slug}/ — ${r.fullName} (${r.branch})${r.readOnly ? READ_ONLY : ""}`).join("\n") : "  (none yet)";
 	return `# Where you are
 
 You are the agent for the Yard workspace “${input.workspaceName}”, running inside its isolated container as the workspace's own user. Your working directory is the workspace, \`~/workspace\`; all paths below are relative to it. \`$HOME\` around it only holds tool settings and caches.
@@ -622,17 +643,22 @@ You are the agent for the Yard workspace “${input.workspaceName}”, running i
 - canvas/ — the notes on the workspace canvas, one Markdown file each. A new \`.md\` file you create here appears on the canvas as a note; editing a file edits the note live.
 - uploads/ — images and files people attached.
 - sheets/<id>/ — the other sheets of the workspace canvas, each with a canvas/ of its own. canvas/ above is the first sheet.${input.sheet ? ` This message was sent from the sheet “${input.sheet.name}”: its notes are in ${input.sheet.dir}canvas/, and a note about it belongs there.` : ""}
-- repos/ — read-only reference clones of the workspace's repositories:
-${repos}
+${reposEntry(input)}
 - Every other directory in the workspace is a project with its own agent. Leave those alone.
 
 # Rules
 
 - Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec” or “Work”: offer it as a spec action (below).
-- Put new material of your own in canvas/ as Markdown notes with a clear \`# Title\` first line. Files from repos/ go on the canvas with \`yard-canvas extract\`, never as copies.
+${input.repos.length ? `${REPO_SCOPE}\n` : ""}- Put new material of your own in canvas/ as Markdown notes with a clear \`# Title\` first line. Files from repos/ go on the canvas with \`yard-canvas extract\`, never as copies.
 - In a note, show an image on its own line as \`![Title](uploads/name.png)\` and attach a file as \`[name.pdf](uploads/name.pdf)\`; paths start at the workspace home (\`uploads/…\`), never \`../\`. A web page on its own line becomes a card with \`[Title](https://… "card")\`.
 ${rules()}`;
 }
+
+/** Workspace turns: which repositories under repos/ the agent may read (`repoScope`). */
+const REPO_SCOPE = `- Work only with the repositories listed above as part of this request: “the repo” or “the codebase” in a message means those. A repository the message names (or a person named earlier in this chat) is part of the request too, even without a block in the context.
+- Do not open, search, list, quote or summarise anything under another \`repos/<slug>/\`, with \`rg\`, \`git\`, \`ls\`, \`cat\`, \`yard-canvas extract\` or any other command, and put nothing from one on a board, in a note, a prototype, a spec action or a reply.
+- When the request cannot be answered without another repository, do not read it: ask with a \`chat-questions\` block, a \`choice\` question that names the repository and says why it is needed, and stop. Once the person agrees, it is part of the request for the rest of this chat.
+- A repository being mounted is not consent to use it. A workspace often holds other products and client projects: their material must not reach anything written for others (marketing, sales, public docs) unless a person asked for it.`;
 
 /** Said of a repository marked read-only in the workspace. */
 const READ_ONLY = " A reference repository, read-only in this workspace: never change it, never `yard worktree add` it, never push it.";
@@ -752,7 +778,7 @@ This message was written on the workspace's Home while its getting-started guide
 
 Bring things in
 1. Connect a repository (${mark(steps.repo)}). Only a person can: it needs their GitHub access (“Repositories” in the sidebar, then “Add a repository”). Say so, and name the repositories already under repos/ if there are any.
-2. Put context on a board (${mark(steps.context)}). A note, a file or a link. You can write a note in canvas/ (conventions, how to test, where things are), grounded in the repositories under repos/.
+2. Put context on a board (${mark(steps.context)}). A note, a file or a link. You can write a note in canvas/ (conventions, how to test, where things are), grounded in the repositories this request is about (when none is, ask which one).
 3. Invite someone (${mark(steps.invite)}). Only a person can (“Invite” in the top bar).
 
 Ask for something (each is asked with the request field on Home or on a board: the person says what they want and chooses what comes back)
@@ -762,7 +788,7 @@ Ask for something (each is asked with the request field on Home or on a board: t
 7. Investigate (${mark(steps.investigate)}): a question answered on a board tab of its own, with a chat.
 
 Keep it running
-8. Add a check (${mark(steps.monitor)}). Read the repositories under repos/ for what is worth checking (health endpoints, the main API calls, scheduled jobs), then write each as a draft: \`yard flow create <file.json> --draft --sheet <tab>\` and \`yard cron create … --draft --sheet <tab>\`. A draft does not run until a person turns it on, and says what it still needs (an address, a secret); the step is done once one runs.
+8. Add a check (${mark(steps.monitor)}). Read the repositories this request is about (when none is, ask which one) for what is worth checking (health endpoints, the main API calls, scheduled jobs), then write each as a draft: \`yard flow create <file.json> --draft --sheet <tab>\` and \`yard cron create … --draft --sheet <tab>\`. A draft does not run until a person turns it on, and says what it still needs (an address, a secret); the step is done once one runs.
 9. See numbers from your database (${mark(steps.numbers)}). A person connects the database on Insights (its address is a secret you never see). Then \`yard insight add "<question>"\` makes a stat: its own agent writes the query and a person approves it before it runs. \`yard insight list\` shows the databases and stats.
 10. Add an app (${mark(steps.app)}). Propose it as an app action; a person saves it, and it runs on the workspace's runner under the runner's domain (the Apps page).
 
@@ -777,8 +803,8 @@ Run \`yard-canvas --help\`, \`yard flow --help\` or \`yard insight --help\` befo
 export function investigateSection(input: PromptInvestigation): string {
 	const dir = `sheets/${input.sheetId}`;
 	const repos = input.repos.length
-		? `The ${input.repos.length === 1 ? "repository" : "repositories"} to read ${input.repos.length === 1 ? "is" : "are"} on the tab already, as ${input.repos.length === 1 ? "a repository block" : "repository blocks"}: ${input.repos.map((slug) => `\`repos/${slug}\``).join(", ")}. Read ${input.repos.length === 1 ? "it" : "them"} first; read another repository under repos/ only when the question leads there.`
-		: "No repository was named: read the repositories under repos/ that the question is about.";
+		? `The ${input.repos.length === 1 ? "repository" : "repositories"} to read ${input.repos.length === 1 ? "is" : "are"} on the tab already, as ${input.repos.length === 1 ? "a repository block" : "repository blocks"}: ${input.repos.map((slug) => `\`repos/${slug}\``).join(", ")}. Read ${input.repos.length === 1 ? "it" : "them"} first; if the question cannot be answered from ${input.repos.length === 1 ? "it" : "them"}, say which other repository it needs as an open question and ask before reading it.`
+		: "No repository was named: read the repository the question names; if it names none, ask which one with a `chat-questions` block and stop.";
 	const steps = `1. Read. ${repos} Use \`rg\`, \`git log\` and \`git blame\` in the read-only clones; run nothing that writes there.
 2. Write the note “Answer” as \`canvas/answer.md\` (first line \`# Answer\`): the answer in a few plain sentences, first what is the case, then why. If the code does not settle it, say what it does show.
 3. Write the note “What it found” as \`canvas/what-it-found.md\` (first line \`# What it found\`): the findings as a short list, each naming its file as a link on GitHub.

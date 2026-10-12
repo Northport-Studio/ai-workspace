@@ -43,8 +43,12 @@ describe("what an investigation's agent is told", () => {
 		expect(prompt).toContain("This message is a follow-up in the same investigation. Add to the same tab");
 		expect(prompt).toContain("Do not start over and do not use another tab.");
 		expect(prompt).toContain("as repository blocks: `repos/atlas`, `repos/web`");
+		expect(prompt).toContain("if the question cannot be answered from them, say which other repository it needs as an open question and ask before reading it.");
+		expect(prompt).not.toContain("read another repository under repos/");
 		expect(prompt).toContain("<conversation>");
-		expect(buildPrompt({ ...base, mode: "investigate", investigation: { ...investigation, repos: [] }, message: "?" })).toContain("No repository was named");
+		const unnamed = buildPrompt({ ...base, mode: "investigate", investigation: { ...investigation, repos: [] }, message: "?" });
+		expect(unnamed).toContain("No repository was named: read the repository the question names; if it names none, ask which one with a `chat-questions` block and stop.");
+		expect(unnamed).not.toContain("read the repositories under repos/");
 		// Any other workspace turn has no such section.
 		expect(buildPrompt({ ...base, mode: "chat", message: "Hello" })).not.toContain("# Investigation");
 	});

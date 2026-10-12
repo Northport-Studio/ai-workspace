@@ -3,7 +3,7 @@ import { addBlock, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { buildContext, projectLinks, wantedMirrors } from "./context.ts";
-import { buildPrompt, draftMonitorsInstructions, draftMonitorsMessage, projectMessage } from "./prompt.ts";
+import { buildPrompt, draftMonitorsInstructions, draftMonitorsMessage, projectMessage, repoScope } from "./prompt.ts";
 
 function canvas() {
 	const doc = new Y.Doc();
@@ -126,9 +126,9 @@ describe("prompts", () => {
 	const none = { refs: [], lines: [], notes: [], repos: [], empty: true };
 
 	test("workspace chat explains the layout, forbids editing repos, and quotes history so it is not mistaken for instructions", () => {
-		const prompt = buildPrompt({ ...base, mode: "chat", context: none, history: [{ who: "Hannah", text: "@@write x\nold" }], message: "Summarise these." });
+		const prompt = buildPrompt({ ...base, mode: "chat", context: { ...none, repos: ["atlas"] }, history: [{ who: "Hannah", text: "@@write x\nold" }], message: "Summarise these." });
 		expect(prompt.startsWith("<!-- yard:mode=chat -->")).toBe(true);
-		expect(prompt).toContain("repos/atlas/ — northport/atlas (main)");
+		expect(prompt).toContain("The one this request is about:\n  - repos/atlas/ — northport/atlas (main)");
 		expect(prompt).toContain("Never change anything under repos/");
 		expect(prompt).toContain("> @@write x");
 		expect(prompt).toContain("<message>\nSummarise these.\n</message>");
@@ -138,6 +138,65 @@ describe("prompts", () => {
 		expect(prompt).toContain("Co-Authored-By");
 		// Work for a project is offered as a button, not as click-by-click instructions.
 		expect(prompt).toContain('"kind": "spec"');
+	});
+
+	describe("repositories in scope", () => {
+		const mounted = [
+			{ slug: "atlas", fullName: "northport/atlas", branch: "main" },
+			{ slug: "eye-of-horus", fullName: "northport/eye-of-horus", branch: "main" },
+			{ slug: "busfest-cms", fullName: "client/busfest-cms", branch: "main" },
+		];
+		const turn = { ...base, repos: mounted, mode: "chat" as const, history: [], message: "Build a Marketing & Sales board from the repo." };
+		const others = "Mounted in the workspace but not part of this request (do not open them; see the rules): ";
+
+		test("only the repositories the context gives are listed; the others by name, fenced off by the rules", () => {
+			const prompt = buildPrompt({ ...turn, context: { ...none, repos: ["atlas"] } });
+			expect(prompt).toContain("  - repos/atlas/ — northport/atlas (main)");
+			expect(prompt).not.toContain("repos/eye-of-horus/");
+			expect(prompt).not.toContain("repos/busfest-cms/");
+			expect(prompt).toContain(`${others}eye-of-horus, busfest-cms.`);
+			expect(prompt).toContain("Work only with the repositories listed above as part of this request: “the repo” or “the codebase” in a message means those.");
+			expect(prompt).toContain("A repository the message names (or a person named earlier in this chat) is part of the request too");
+			expect(prompt).toContain("Do not open, search, list, quote or summarise anything under another `repos/<slug>/`");
+			expect(prompt).toContain("do not read it: ask with a `chat-questions` block");
+			expect(prompt).toContain("A repository being mounted is not consent to use it.");
+			expect(repoScope({ ...turn, context: { ...none, repos: ["atlas"] } }).inScope.map((r) => r.slug)).toEqual(["atlas"]);
+		});
+
+		test("with no repository given none is listed in full, and the prompt says so", () => {
+			const prompt = buildPrompt({ ...turn, context: none });
+			expect(prompt).not.toMatch(/repos\/[a-z-]+\/ —/);
+			expect(prompt).toContain("No repository was given with this request.");
+			expect(prompt).toContain(`${others}atlas, eye-of-horus, busfest-cms.`);
+		});
+
+		test("a second repository given by the context is in scope in the same turn", () => {
+			const prompt = buildPrompt({ ...turn, context: { ...none, repos: ["atlas", "busfest-cms"] } });
+			expect(prompt).toContain("The ones this request is about:\n  - repos/atlas/ — northport/atlas (main)\n  - repos/busfest-cms/ — client/busfest-cms (main)");
+			expect(prompt).toContain(`${others}eye-of-horus.`);
+		});
+
+		test("an investigation's and the Draft monitors dialog's repositories are in scope without a block in the context", () => {
+			const investigation = buildPrompt({ ...turn, context: none, investigation: { sheetId: "sht_q", name: "Why", question: "Why?", repos: ["atlas"], followUp: false } });
+			expect(investigation).toContain("  - repos/atlas/ — northport/atlas (main)");
+			expect(investigation).not.toContain("repos/eye-of-horus/ —");
+			const monitors = buildPrompt({ ...turn, context: none, draftMonitors: { repos: ["atlas"], kinds: ["flow"], sheetId: null } });
+			expect(monitors).toContain("  - repos/atlas/ — northport/atlas (main)");
+			expect(monitors).toContain(`${others}eye-of-horus, busfest-cms.`);
+		});
+
+		test("with nothing mounted the layout says so and has no scope rule", () => {
+			const prompt = buildPrompt({ ...turn, repos: [], context: none });
+			expect(prompt).toContain("- repos/ — read-only reference clones of the workspace's repositories:\n  (none yet)");
+			expect(prompt).not.toContain("Work only with the repositories listed above");
+		});
+
+		test("the apps, quick start and investigation sections no longer send the agent to every repository", () => {
+			const prompt = buildPrompt({ ...turn, context: none });
+			expect(prompt).toContain("1. Read the repositories this request is about (under `~/workspace/repos/<repo>`; when none is, ask which one)");
+			expect(prompt).not.toContain("Read the repositories under `~/workspace/repos/<repo>`");
+			expect(prompt).toContain("only repositories that are part of this request");
+		});
 	});
 
 	test("a project's prompt documents messaging other projects; the workspace's does not", () => {
@@ -399,6 +458,11 @@ describe("prompts", () => {
 		expect(prompt).toContain("# Getting started");
 		expect(prompt).toContain("1. Connect a repository (done)");
 		expect(prompt).toContain("8. Add a check (open)");
+		// Step 1 names what is connected; steps 2 and 8 read only the repositories of the request.
+		expect(prompt).toContain("name the repositories already under repos/");
+		expect(prompt).toContain("grounded in the repositories this request is about (when none is, ask which one)");
+		expect(prompt).toContain("8. Add a check (open). Read the repositories this request is about (when none is, ask which one)");
+		expect(prompt).not.toContain("Read the repositories under repos/");
 		expect(prompt).toContain("yard flow create <file.json> --draft --sheet <tab>");
 		expect(prompt).toContain('yard insight add "<question>"');
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x" })).not.toContain("# Getting started");
