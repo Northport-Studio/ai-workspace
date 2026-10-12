@@ -116,9 +116,11 @@ export class RequestDraft {
 		return this.host.session;
 	}
 
-	/** The pinned blocks of the workspace, as context entries. */
+	/** The pinned blocks of the open board, as context entries: a new project reads no other board's. */
 	get pins(): ContextRef[] {
-		return this.#session.pinnedIndex.entries.map((entry) => contextRef(entry.block, entry.sheet.id, entry.title));
+		const session = this.#session;
+		// The board the project is made from: the open tab's on the canvas, else the first (as `submit` sends it).
+		return session.pinnedIndex.entriesOn(session.sheets?.boardOf(session.view === "canvas" ? session.sheetId : null)?.id).map((entry) => contextRef(entry.block, entry.sheet.id, entry.title));
 	}
 
 	/** Everything in the context that was put there by hand: the selection, then what "Edit context" added. Pinned ones are not repeated. */

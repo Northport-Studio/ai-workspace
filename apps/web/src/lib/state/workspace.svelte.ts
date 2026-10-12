@@ -173,8 +173,8 @@ export class WorkspaceSession {
 	/** The canvas selection, for the chat's context chips. */
 	selection = $state.raw<Block[]>([]);
 	/**
-	 * The pinned blocks of every tab of every board (fed from `pinnedIndex`): always part of the agent's context and of
-	 * new projects (the API adds them), so the chat's context line and "Write spec" name them.
+	 * The pinned blocks of the open board's tabs (fed from `pinnedIndex`): always part of the agent's context and of
+	 * new projects made on that board (the API adds them), so the chat's context line and "Write spec" name them.
 	 */
 	pinned = $state.raw<{ id: string; label: string; repoId?: string }[]>([]);
 	/** Blocks on the workspace canvas, as the runner last counted them. */

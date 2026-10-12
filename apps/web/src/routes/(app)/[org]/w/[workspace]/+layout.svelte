@@ -201,7 +201,8 @@
 	$effect(() => {
 		const current = session;
 		if (!current) return;
-		const refs = current.pinnedIndex.refs;
+		// Only the open board's pins: the agent reads no other board's.
+		const refs = current.pinnedIndex.refsOn(current.sheets?.boardOf(current.sheetId)?.id);
 		untrack(() => {
 			const now = current.pinned;
 			if (now.length !== refs.length || now.some((entry, i) => entry.id !== refs[i]!.id || entry.label !== refs[i]!.label || entry.repoId !== refs[i]!.repoId)) current.pinned = refs;
