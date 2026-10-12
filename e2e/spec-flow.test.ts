@@ -531,7 +531,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 
 			// Files: the container's own files first (spec.md), then the worktree through the switcher.
 			await alex.locator("[data-view-tab='files']").click();
-			await alex.waitForSelector("[data-file-workbench='container'] [data-code-editor][data-ready='true'] .view-line", T);
+			// spec.md, a Markdown file, opens rendered.
+			await alex.waitForSelector("[data-file-workbench='container'] [data-workbench-md-preview] .file-md", T);
 			expect(await alex.locator("[data-file-workbench] [role='treeitem'][aria-selected='true']").innerText()).toContain("spec.md");
 			await alex.locator("[data-view='container'] [role='combobox'], [data-view='container'] button[aria-haspopup='listbox']").first().click();
 			await alex.getByRole("option", { name: /atlas/ }).click();

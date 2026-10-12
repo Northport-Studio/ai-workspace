@@ -5,7 +5,7 @@
  * realtime changes until its teardown is called.
  */
 import type { PaperFileNode } from "@yard/shared/ui";
-import { SvelteSet } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
 import { fileView } from "#lib/files/view-options.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
@@ -341,3 +341,41 @@ export function formatSize(bytes: number): string {
 	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
 	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
+
+/** A Markdown file: opened rendered, with Source a switch away. */
+export const isMarkdownPath = (path: string): boolean => /\.(md|markdown)$/i.test(path);
+
+/**
+ * How each Markdown file was last shown (Preview or Source), for the rest of the browser session: by root and path, so
+ * a file opened again (in this workbench, another one, or after a reload) is shown the way it was left. Kept in
+ * `sessionStorage` where the browser allows it; without it, until the page is left.
+ */
+class MarkdownViews {
+	static readonly KEY = "yard:md-views";
+	readonly #views = new SvelteMap<string, "preview" | "raw">();
+	#key = (root: CodeRoot, path: string) => `${root.scope}:${root.container ?? ""}:${root.repo ?? ""}:${path}`;
+
+	constructor() {
+		try {
+			const saved = JSON.parse(sessionStorage.getItem(MarkdownViews.KEY) ?? "{}") as Record<string, unknown>;
+			for (const [key, view] of Object.entries(saved)) if (view === "preview" || view === "raw") this.#views.set(key, view);
+		} catch {
+			// Nothing kept, or no storage here: every file starts in Preview.
+		}
+	}
+
+	get(root: CodeRoot, path: string): "preview" | "raw" | undefined {
+		return this.#views.get(this.#key(root, path));
+	}
+
+	set(root: CodeRoot, path: string, view: "preview" | "raw"): void {
+		this.#views.set(this.#key(root, path), view);
+		try {
+			sessionStorage.setItem(MarkdownViews.KEY, JSON.stringify(Object.fromEntries(this.#views)));
+		} catch {
+			// Remembered until the page is left.
+		}
+	}
+}
+
+export const markdownViews = new MarkdownViews();
