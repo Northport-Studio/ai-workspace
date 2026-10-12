@@ -8,6 +8,7 @@
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
 	import { activitySummary, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
+	import { OptionPictures } from "./option-pictures.svelte.ts";
 
 	interface Props {
 		chat: ChatController;
@@ -51,6 +52,9 @@
 
 	/** How many people wrote in this chat: with more than one, every message says whose it is, yours included. */
 	const writers = $derived(new Set(chat.messages.flatMap((m) => (m.role === "user" && m.author ? [m.author.id] : []))).size);
+
+	// The pictures of question options load from the chat's directory, as images in replies do.
+	const pictures = $derived(fileSrc ? new OptionPictures(fileSrc) : null);
 
 	const githubPill = $derived(github && githubPlace ? (url: string, text: string | null) => github.pill(url, text, githubPlace) : undefined);
 	const referencePill = $derived(github && githubPlace ? (source: string) => github.referencePill(source, githubPlace) : undefined);
@@ -370,6 +374,7 @@
 								onanswer={(id, value) => chat.setAnswer(id, value)}
 								onnote={(value) => chat.setNote(value)}
 								onsubmit={onanswer}
+								picture={pictures ? (media) => pictures.picture(media) : undefined}
 							/>
 						</div>
 					{/if}

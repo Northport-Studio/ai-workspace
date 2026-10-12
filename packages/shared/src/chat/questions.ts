@@ -1,3 +1,5 @@
+import { isWorkspacePath } from "../doc/schema.ts";
+
 /**
  * Questions an agent asks mid-task. The agent ends its reply with a fenced
  * block the chat renders as a form:
@@ -5,12 +7,53 @@
  *   ```json chat-questions
  *   [{ "id": "q1", "question": "Which table?", "type": "choice", "options": ["users", "accounts"] }]
  *   ```
+ *
+ * An option may be an object that carries a picture of itself, so the person
+ * chooses by looking: `{ "value": "Bold", "image": "uploads/bold.png" }` or
+ * `{ "value": "Calm", "preview": "prototypes/home/round-1/calm.html" }`. Only
+ * files of the workspace are taken; the value is still what the answer says.
  */
 export interface ChatQuestion {
 	id: string;
 	question: string;
 	type: "choice" | "multi" | "text";
 	options?: string[];
+	/** Pictures of options, by option value: only the options that have one. */
+	media?: ChatOptionMedia[];
+}
+
+/**
+ * The picture of one option: a raster image, an SVG (drawn as an image: no
+ * script, nothing fetched) or a small HTML page (drawn in a sandboxed frame).
+ */
+export interface ChatOptionMedia {
+	option: string;
+	kind: "image" | "svg" | "html";
+	/** A path in the chat's directory as the agent wrote it (relative, or under `~/workspace/`). */
+	path: string;
+}
+
+const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif"]);
+const MAX_PATH = 512;
+
+/** What kind of picture a path is, or null when it is not one, or not a path inside the workspace. */
+export function optionMediaKind(path: string): ChatOptionMedia["kind"] | null {
+	if (path.length > MAX_PATH) return null;
+	// The box's own absolute form (`~/workspace/…`, `/home/<user>/workspace/…`) names a workspace path too.
+	const relative = path.replace(/^(?:~|\/home\/[^/]+)\/workspace\//, "").replace(/^(?:\.\/)+/, "");
+	if (!isWorkspacePath(relative)) return null;
+	const ext = relative.slice(relative.lastIndexOf(".") + 1).toLowerCase();
+	return IMAGE_EXT.has(ext) ? "image" : ext === "svg" ? "svg" : ext === "html" || ext === "htm" ? "html" : null;
+}
+
+/** The picture an option object names: `image` first, then `preview`. */
+function mediaOf(option: string, raw: Record<string, unknown>): ChatOptionMedia | null {
+	for (const key of ["image", "preview"]) {
+		const path = typeof raw[key] === "string" ? (raw[key] as string).trim() : "";
+		const kind = path ? optionMediaKind(path) : null;
+		if (kind) return { option, kind, path };
+	}
+	return null;
 }
 
 const FENCE_RE = /```json\s+chat-questions\s*\n([\s\S]*?)\n```/i;
@@ -36,13 +79,20 @@ export function parseChatQuestions(text: string): ChatQuestion[] {
 		const question = typeof r.question === "string" ? r.question.trim() : "";
 		const type = r.type === "choice" || r.type === "multi" || r.type === "text" ? r.type : null;
 		if (!id || !question || !type) continue;
-		const options = (Array.isArray(r.options) ? r.options : [])
-			.map((o) => (typeof o === "string" ? o : o && typeof o === "object" && typeof (o as { value?: unknown }).value === "string" ? (o as { value: string }).value : ""))
-			.map((o) => o.trim())
-			.filter(Boolean)
-			.slice(0, 12);
+		const options: string[] = [];
+		const media: ChatOptionMedia[] = [];
+		for (const o of Array.isArray(r.options) ? r.options : []) {
+			const obj = o && typeof o === "object" ? (o as Record<string, unknown>) : null;
+			const value = (typeof o === "string" ? o : typeof obj?.value === "string" ? obj.value : "").trim();
+			// The card is keyed by value: a repeated one would be the same option twice.
+			if (!value || options.includes(value)) continue;
+			options.push(value);
+			const picture = obj ? mediaOf(value, obj) : null;
+			if (picture) media.push(picture);
+			if (options.length === 12) break;
+		}
 		if (type !== "text" && options.length === 0) continue;
-		out.push(type === "text" ? { id, question, type } : { id, question, type, options });
+		out.push(type === "text" ? { id, question, type } : media.length ? { id, question, type, options, media } : { id, question, type, options });
 		if (out.length === 8) break;
 	}
 	return out;

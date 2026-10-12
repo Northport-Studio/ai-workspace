@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -320,6 +320,29 @@
 		{ id: "limit", question: "Is there a maximum number of assets a user can select at once?", type: "text" },
 	];
 	let answers = $state<Record<string, QuestionAnswer>>({ scope: "Grid and list", actions: ["Move", "Delete"] });
+	// Options with pictures: two screenshots, an SVG and a small HTML page, and one option without a picture.
+	const directionQuestions: Question[] = [
+		{
+			id: "direction",
+			question: "Which direction should the homepage take?",
+			type: "choice",
+			options: ["Board first", "Spec first", "Bold type", "Logo-led", "Keep today's"],
+			media: [
+				{ option: "Board first", kind: "image", path: "uploads/board.png" },
+				{ option: "Spec first", kind: "image", path: "uploads/spec.png" },
+				{ option: "Bold type", kind: "html", path: "prototypes/home/round-1/bold.html" },
+				{ option: "Logo-led", kind: "svg", path: "uploads/logo.svg" },
+			],
+		},
+	];
+	const directionPage = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>body{margin:0;font-family:system-ui,sans-serif;background:#111;color:#fff;display:grid;place-items:center;height:100vh}h1{font-size:120px;margin:0}p{font-size:28px;opacity:.7}</style></head><body><div><h1>Build together.</h1><p>One canvas, one spec, agents that ship.</p></div></body></html>`;
+	const directionPictures: Record<string, OptionPicture> = {
+		"uploads/board.png": { status: "image", src: "/marketing/board-light.png" },
+		"uploads/spec.png": { status: "image", src: "/marketing/spec-light.png" },
+		"prototypes/home/round-1/bold.html": { status: "page", html: directionPage },
+		"uploads/logo.svg": { status: "image", src: "/favicon.svg" },
+	};
+	let directionAnswers = $state<Record<string, QuestionAnswer>>({ direction: "Spec first" });
 	let note = $state("");
 	let submitting = $state(false);
 	let submitted = $state(false);
@@ -810,7 +833,7 @@
 	</div>
 </Demo>
 
-<Demo name="QuestionsCard" note="choice, multi and text, then an optional note (⌘/Ctrl+Enter sends); busy; answered summary with the note">
+<Demo name="QuestionsCard" note="choice, multi and text, then an optional note (⌘/Ctrl+Enter sends); busy; answered summary with the note; options with pictures (PNG, an HTML page in a sandboxed frame, SVG) as a card grid, ⤢ enlarges">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<QuestionsCard
 			{questions}
@@ -832,6 +855,16 @@
 	</div>
 	<div class="w-[340px] self-start">
 		<QuestionsCard {questions} answers={{ scope: "Grid only", actions: ["Move", "Tag", "Delete"], limit: "500, then show “Select all 1,204”" }} note="Keep the toolbar where it is today." answered onanswer={() => {}} onsubmit={() => {}} />
+	</div>
+	<div class="w-[440px] self-start" data-catalog-question-pictures>
+		<QuestionsCard
+			questions={directionQuestions}
+			answers={directionAnswers}
+			answered={false}
+			onanswer={(id, value) => (directionAnswers = { ...directionAnswers, [id]: value })}
+			onsubmit={() => {}}
+			picture={(media) => directionPictures[media.path] ?? { status: "unavailable", reason: "No preview" }}
+		/>
 	</div>
 </Demo>
 

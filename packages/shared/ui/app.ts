@@ -41,7 +41,7 @@ export { default as NavMenu, type NavMenuAction, type NavMenuGroup, type NavMenu
 export { default as NotificationItem, type NotificationKind } from "./app/NotificationItem.svelte";
 export { default as OfflineBanner } from "./app/OfflineBanner.svelte";
 export { default as PageHeader } from "./app/PageHeader.svelte";
-export { default as QuestionsCard, type Question, type QuestionAnswer } from "./app/QuestionsCard.svelte";
+export { default as QuestionsCard, type OptionPicture, type Question, type QuestionAnswer, type QuestionOptionMedia } from "./app/QuestionsCard.svelte";
 export { default as RepoRow } from "./app/RepoRow.svelte";
 export { default as RunnerDeviceChange } from "./app/RunnerDeviceChange.svelte";
 export { default as RunnerRow, type RunnerKind } from "./app/RunnerRow.svelte";

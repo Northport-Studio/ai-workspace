@@ -212,7 +212,9 @@ const QUESTIONS = `If you cannot continue without information only a person can 
 [{ "id": "q1", "question": "…", "type": "choice", "options": ["…", "…"] }]
 \`\`\`
 
-"type" is "choice" (pick one), "multi" (pick several) or "text" (free text; no options). Ask only what you need, at most a few questions.`;
+"type" is "choice" (pick one), "multi" (pick several) or "text" (free text; no options). Ask only what you need, at most a few questions.
+
+When the choice is between things to look at (design directions, mockups, charts), give each option a picture so the person chooses by looking: an option can be \`{ "value": "Bold", "image": "uploads/bold.png" }\` (PNG, JPEG, GIF, WebP or SVG) or \`{ "value": "Calm", "preview": "prototypes/home/round-1/calm.html" }\` (a small HTML page, up to 256 KB). The path is a file in your working directory, written relative to it. The options are then shown as cards with the picture over the value, and the answer is the value. An HTML preview is shown without scripts and loads nothing from the network: only its relative stylesheets and images, put inline. For a page that needs scripts, render it to a PNG first and give that as \`image\`.`;
 
 const ACTIONS = `If you are asked for something you cannot do here — a capability Yard or this workspace does not have (for example generating video, or a service that is not connected) — say so in one or two sentences, do not pretend, and end your reply with a fenced block the chat turns into buttons:
 
