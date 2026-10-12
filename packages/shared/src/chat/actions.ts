@@ -1,4 +1,5 @@
 import { ChatAction } from "../contract/agent.ts";
+import { AppSecretProposal } from "../protocol/hosting.ts";
 
 /**
  * Offers an agent makes instead of doing something: send a request to the
@@ -27,6 +28,23 @@ const MAX_APP_ACTIONS = 12;
 
 const FENCE_RE = /```json\s+chat-actions\s*\n([\s\S]*?)\n```/i;
 
+/**
+ * An app proposal keeps its app when one of its secrets is malformed: that entry is dropped (and a name given twice
+ * counts once), instead of the whole card.
+ */
+function withSoundSecrets(raw: unknown): unknown {
+	if (!raw || typeof raw !== "object" || (raw as { kind?: unknown }).kind !== "app" || !("secrets" in raw)) return raw;
+	const given = (raw as { secrets?: unknown }).secrets;
+	const seen = new Set<string>();
+	const secrets = (Array.isArray(given) ? given : []).flatMap((entry) => {
+		const parsed = AppSecretProposal.safeParse(entry);
+		if (!parsed.success || seen.has(parsed.data.name)) return [];
+		seen.add(parsed.data.name);
+		return [parsed.data];
+	});
+	return { ...raw, secrets: secrets.slice(0, 40) };
+}
+
 /** The actions in a reply, or an empty list. Anything that does not fit the schema is dropped, never thrown on. */
 export function parseChatActions(text: string): ChatAction[] {
 	if (!text.includes("chat-actions")) return [];
@@ -44,7 +62,7 @@ export function parseChatActions(text: string): ChatAction[] {
 	let apps = 0;
 	let others = 0;
 	for (const raw of list) {
-		const action = ChatAction.safeParse(raw);
+		const action = ChatAction.safeParse(withSoundSecrets(raw));
 		if (!action.success) continue;
 		// Monitor proposals come one per monitor too, and share the apps' cap.
 		if (action.data.kind === "app" || action.data.kind === "monitor" ? apps++ >= MAX_APP_ACTIONS : others++ >= MAX_OTHER_ACTIONS) continue;

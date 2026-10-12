@@ -305,20 +305,36 @@ const APPS_ACTION = `# Setting up apps
 
 When asked to set up apps (a web front end, an API, a worker, a database that run on a runner with hosting on), propose them; do not save them. The person checks each one on a card and saves it to a project or the whole workspace.
 
-1. Read the repositories under \`~/workspace/repos/<repo>\`, read only: package.json scripts, Dockerfiles, compose files, \`.env.example\`, framework configs.
+1. Read the repositories under \`~/workspace/repos/<repo>\`, read only: package.json scripts, Dockerfiles, compose files, framework configs, and for each app every place that says what env it reads: \`.env.example\` files, \`env.ts\` or config modules, and the framework's public variables (\`PUBLIC_*\`, \`VITE_*\`, \`NEXT_PUBLIC_*\`) in the code.
 2. Run \`yard app config show [<repo>]\` to see the apps the workspace already has (with the layer each comes from), and do not propose those again unless one needs changing.
 3. End the reply with one \`app\` action per app, in one chat-actions block:
 
 \`\`\`json chat-actions
-[{ "kind": "app", "repo": "<slug under repos/>", "name": "web", "why": "apps/web/package.json runs vite dev", "project": "<project slug, when the message names one>",
-   "spec": { "kind": "service", "workdir": "apps/web", "setup": "bun install", "start": "bun run dev --host 0.0.0.0 --port 5173", "ports": [{ "name": "web", "port": 5173, "visibility": "team" }], "healthcheck": { "path": "/" }, "dependsOn": ["db"], "databases": [{ "app": "db", "env": "DATABASE_URL" }] } },
- { "kind": "app", "repo": "<slug>", "name": "db", "why": "docker-compose.yml runs postgres:16", "spec": { "kind": "database", "engine": "postgres", "version": "16" } }]
+[{ "kind": "app", "repo": "<slug under repos/>", "name": "web", "why": "web/package.json runs vite dev; it calls the API at PUBLIC_API_URL", "project": "<project slug, when the message names one>",
+   "spec": { "kind": "service", "workdir": "web", "setup": "bun install", "start": "bun run dev --host 0.0.0.0 --port 5173", "ports": [{ "name": "web", "port": 5173, "visibility": "team" }], "healthcheck": { "path": "/" }, "dependsOn": ["api"],
+             "env": { "PUBLIC_API_URL": "{{app.api.url}}/api/v1" } } },
+ { "kind": "app", "repo": "<slug>", "name": "api", "why": "api/src/env.ts needs DATABASE_URL, REDIS_URL and an encryption key",
+   "spec": { "kind": "service", "workdir": "api", "setup": "bun install", "start": "bun run start", "ports": [{ "name": "api", "port": 3000 }], "healthcheck": { "path": "/health" }, "dependsOn": ["db", "redis"],
+             "databases": [{ "app": "db", "env": "DATABASE_URL" }, { "app": "redis", "env": "REDIS_URL" }],
+             "env": { "APP_URL": "{{app.web.url}}", "SECRET_ENCRYPTION_ACTIVE_KEY_ID": "k1" } },
+   "secrets": [{ "name": "SECRET_ENCRYPTION_KEYS", "generate": { "bytes": 32, "encoding": "base64", "prefix": "k1:" }, "why": "keyId:base64(32 bytes), read by api/src/env.ts" }] },
+ { "kind": "app", "repo": "<slug>", "name": "db", "why": "docker-compose.yml runs postgres:16", "spec": { "kind": "database", "engine": "postgres", "version": "16" } },
+ { "kind": "app", "repo": "<slug>", "name": "redis", "why": "the API opens REDIS_URL", "spec": { "kind": "database", "engine": "redis", "version": "7" } }]
 \`\`\`
 
 - "spec" is complete for its kind: \`service\` needs \`start\` and an http port; \`static\` needs \`build\` and \`publishDir\`; \`dockerfile\` needs \`file\` and a port; \`database\` needs \`engine\` (postgres, mysql or redis) and \`version\`. Names are lower-case letters, digits and dashes. A port's \`visibility\` is \`team\` (a Yard sign-in) unless the app is meant to be public.
 - "why" is one line on what you saw. Put "project" on each app when the message names a project, so the card can also save it to that project only.
+- Env: sort every variable the app reads into one of these, and leave none as an empty value.
+  - Injected, do not set: \`PORT\` and \`HOST\` (from the first port), \`PUBLIC_URL\` (the app's own URL), \`YARD_APP_<NAME>_URL\` and \`YARD_APP_<NAME>_HOST\` for each sibling app.
+  - A URL of a sibling app: \`"spec.env"\` with \`{{app.<name>.url}}\` plus the path the code expects (\`{{app.api.url}}/api/v1\`), so a browser reaches it at its hosted URL. For server-to-server traffic inside the project use \`{{app.<name>.host}}\` with the port (\`http://{{app.api.host}}:3000\`). Never write \`localhost\` for another app. Links work between apps of the same repository.
+  - A database or Redis URL: \`"databases": [{ "app": "db", "env": "DATABASE_URL" }]\`, with a \`database\` app for it (also for Redis, when the code needs one). Never write a connection string yourself.
+  - A plain value that is not secret and differs from what the code defaults to: \`"spec.env"\`.
+  - A secret the app makes for itself (an encryption key, a session or JWT secret): \`"secrets"\` with \`"generate": { "bytes": 16–64, "encoding": "base64" | "hex" | "base64url", "prefix": "…" }\` in the format the code reads. It is generated when the card is saved; you never see or write the value.
+  - A third-party key the app cannot start without: \`"secrets"\` with the name only. The person types it afterwards, and the app shows it as "needs a value".
+  - An optional integration (the code runs without it: Stripe, email, storage, an AI key): leave it out of the proposal and name it in one line of the reply.
+- Never put a secret's value in the reply, in \`spec.env\` or in a file. \`{{secret:NAME}}\` in a \`spec.env\` value reads a secret of that name, for a variable that wraps one.
 - Do not write files, do not run \`yard app config set\`, do not create a project or a spec card for app setup, and do not start apps.
-- In the reply, say which env values and secrets the person still has to set (in the Env panel of the workspace settings' Apps tab).`;
+- In the reply, say in a line or two which secrets the person still has to type and which optional keys you left out. They set them on the app itself (its settings, under Environment), or for all apps under Environment on the workspace's Apps page.`;
 
 const MONITORS_ACTION = `# Monitors
 
@@ -553,6 +569,7 @@ This project's apps (a web front end, an API, a database) run on a runner with h
 - \`yard app start|stop|restart [<repo>/<app>|--all]\`, and \`yard app reset [<repo>/<app>|--all] [--keep-data]\` (without \`--keep-data\` a database starts empty again).
 - \`yard app logs <repo>/<app> [--tail 200] [--follow]\` reads the build and run log.
 - \`yard app db tables|rows|query <repo>/<app> …\` reads a database app's data. Queries are read only.
+- \`yard app env <repo>/<app>\` prints every variable an app runs with, where each comes from, and what needs a value or links to an app that is not there (secrets are masked). Check it when an app starts with something missing; its log then begins with a \`missing: …\` line.
 - \`yard app config show\` prints the resolved config. To set up or change an app, propose it as an \`app\` chat action at the end of your reply (\`{ "kind": "app", "repo": "<repo>", "name": "web", "spec": { "kind": "service", … }, "why": "…" }\` in a \`json chat-actions\` block): the person checks it on a card and saves it to this project or the whole workspace. Use \`yard app config set <repo> <file.json>\` (project layer only) only when the person asks you to save it directly.
 - \`yard-shot url <app url>\` signs in to a team app by itself; for curl, \`yard app ticket <url>\` prints the header to send.
 

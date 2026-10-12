@@ -65,4 +65,27 @@ describe("chat actions", () => {
 			{ kind: "next", title: "Show delivery state in the list", why: "People cannot see failures.", suggest: "prototype" },
 		]);
 	});
+
+	test("an app proposal carries its secrets by name; a malformed one is dropped, not the app", () => {
+		const spec = { kind: "service", start: "bun run start", ports: [{ port: 3000 }], env: { APP_URL: "{{app.web.url}}" } };
+		const secrets = [
+			{ name: "SECRET_ENCRYPTION_KEYS", generate: { bytes: 32, encoding: "base64", prefix: "k1:" }, why: "keyId:base64(32 bytes)" },
+			{ name: "STRIPE_SECRET_KEY" },
+			{ name: "SESSION_SECRET", generate: {} },
+			{ name: "STRIPE_SECRET_KEY", generate: { bytes: 32 } },
+			{ name: "not a name" },
+			{ name: "TOO_SHORT", generate: { bytes: 4 } },
+			{ name: "BAD_PREFIX", generate: { prefix: "a b" } },
+			"nonsense",
+		];
+		const [action, plain] = parseChatActions(`x\n\n\`\`\`json chat-actions\n${JSON.stringify([{ kind: "app", repo: "shop", name: "api", spec, secrets }, { kind: "app", repo: "shop", name: "db", spec: { kind: "database", engine: "postgres" }, secrets: "none" }])}\n\`\`\``);
+		if (action?.kind !== "app" || plain?.kind !== "app") throw new Error("expected two app actions");
+		expect(action.spec.env).toEqual({ APP_URL: "{{app.web.url}}" });
+		expect(action.secrets).toEqual([
+			{ name: "SECRET_ENCRYPTION_KEYS", generate: { bytes: 32, encoding: "base64", prefix: "k1:" }, why: "keyId:base64(32 bytes)" },
+			{ name: "STRIPE_SECRET_KEY" },
+			{ name: "SESSION_SECRET", generate: { bytes: 32, encoding: "base64" } },
+		]);
+		expect(plain.secrets).toEqual([]);
+	});
 });

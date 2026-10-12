@@ -15,6 +15,7 @@ import { channels } from "@yard/shared/protocol";
 import { hub } from "#lib/realtime/hub.ts";
 import { copyText, errorText } from "#lib/state/nav.ts";
 import { appsApi, type AppAction } from "./client.ts";
+import { AppEnvState } from "./app-env.svelte.ts";
 import { ConfigEditor, type ConfigLayer } from "./config-editor.svelte.ts";
 import { EnvLayer } from "./env.svelte.ts";
 
@@ -318,9 +319,26 @@ export class AppsView {
 	 * Edit an app: a project app is saved in the project, any other in the
 	 * workspace (an org default edited here becomes the workspace's own copy).
 	 */
-	edit(app: ResolvedApp): void {
+	/** An app's settings on its Environment section, from its group in the Environment list. */
+	openEnv(repo: string, name: string): void {
+		const app = this.apps.find((entry) => entry.repo === repo && entry.name === name);
+		if (app) this.edit(app, "env");
+	}
+
+	/** `focus`: open on the Environment section (from a row's "N need a value"). */
+	edit(app: ResolvedApp, focus?: "env"): void {
 		const layer: ConfigLayer = app.source === "project" ? "project" : "workspace";
+		const { containerId } = this.options;
+		// In a project, a value set on the app is the project's own: it wins over the workspace's there and nowhere else.
+		const env = new AppEnvState(
+			{ load: () => appsApi.appEnv(containerId, app.repo, app.name), set: (name, value, secret) => appsApi.setAppEnv(containerId, app.repo, app.name, name, value, secret), remove: (name) => appsApi.removeAppEnv(containerId, app.repo, app.name, name) },
+			"project",
+			this.apps.filter((other) => other.repo === app.repo && other.name !== app.name && other.spec.kind !== "database").map((other) => other.name),
+			() => void this.load(),
+		);
 		this.editor = new ConfigEditor({
+			env,
+			focus,
 			layer,
 			repo: app.repo,
 			name: app.name,

@@ -518,6 +518,73 @@ describe("the Apps page", () => {
 		}),
 		120_000,
 	);
+
+	test(
+		"an app's settings list everything it runs with; what is missing shows on its row, and a value set there is the app's own at its next start",
+		journey("apps-page", () => [alex], async () => {
+			// The web app points at an API that is not set up: a link to an app that is not there.
+			const web = (await appOf("web"))!;
+			await e2e.api("alex", `/v1/workspaces/${ws}/apps/atlas/web`, { method: "PUT", json: { spec: { ...web.spec, env: { PUBLIC_API_URL: "{{app.api.url}}/api/v1" } } } });
+			await openApps(alex);
+			const count = row(alex, "atlas/web").locator("button[data-app-env-issues]");
+			await count.waitFor(T);
+			expect(await text(count)).toBe("1 needs a value");
+			expect(await row(alex, "atlas/db").locator("[data-app-env-issues]").count()).toBe(0);
+
+			// From the count, straight to the app's Environment: what needs attention first, each value with where it comes from.
+			await count.click();
+			const dialog = alex.locator("[data-dialog='app-config']");
+			const env = dialog.locator("[data-app-config-env] [data-app-env]");
+			await env.locator("[data-app-env-var='PUBLIC_API_URL'][data-app-env-status='broken-link']").waitFor(T);
+			expect(await env.getAttribute("data-app-env-issues")).toBe("1");
+			expect(await text(env.locator("[data-app-env-group='attention']"))).toContain("{{app.api.url}}: no app named api");
+			expect(await text(env.locator("[data-app-env-var='PORT']"))).toContain("Set by Yard");
+			expect(await text(env.locator("[data-app-env-var='YARD_APP_DB_HOST']"))).toContain("db-atlas");
+
+			// A secret of this app's own: typed once, hidden from then on.
+			await env.getByRole("button", { name: "Variable" }).click();
+			const draft = env.locator("[data-app-env-draft]");
+			await draft.getByLabel("Name", { exact: true }).fill("STRIPE_SECRET_KEY");
+			await draft.getByRole("checkbox", { name: "Secret" }).click();
+			await draft.getByLabel("Value (hidden once saved)").fill("sk_test_e2e_only");
+			await draft.getByRole("button", { name: "Save value" }).click();
+			const stripe = env.locator("[data-app-env-var='STRIPE_SECRET_KEY'][data-app-env-status='ok']");
+			await stripe.waitFor(T);
+			expect(await text(stripe)).toContain("Hidden");
+			expect(await text(stripe)).toContain("Workspace, this app");
+			expect(await alex.content()).not.toContain("sk_test_e2e_only");
+
+			// The broken link, changed where it is listed: saved as the app's own value, the config left alone.
+			await env.getByRole("button", { name: "Change PUBLIC_API_URL" }).click();
+			await draft.getByLabel("Value", { exact: true }).fill("https://api.example.test/api/v1");
+			await draft.getByRole("button", { name: "Save value" }).click();
+			await env.locator("[data-app-env-var='PUBLIC_API_URL'][data-app-env-status='ok']").waitFor(T);
+			expect(await env.getAttribute("data-app-env-issues")).toBe("0");
+			expect(await text(env.locator("[data-app-env-group='own']"))).toContain("https://api.example.test/api/v1");
+			await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+			await dialog.waitFor({ state: "detached", ...T });
+			await row(alex, "atlas/web").locator("[data-app-env-issues]").waitFor({ state: "detached", ...T });
+			expect(((await appOf("web"))!.spec.env as Record<string, string>).PUBLIC_API_URL).toBe("{{app.api.url}}/api/v1");
+
+			// The page's Environment lists the same two values under the app, with a way back to everything it gets.
+			const group = alex.locator("[data-apps-env] [data-env-group='atlas/web']");
+			await group.locator("[data-env-row='STRIPE_SECRET_KEY']").waitFor(T);
+			await group.locator("[data-env-row='PUBLIC_API_URL']").waitFor(T);
+			await group.getByRole("button", { name: "Everything web gets" }).click();
+			await env.locator("[data-app-env-var='STRIPE_SECRET_KEY']").waitFor(T);
+			await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+			await dialog.waitFor({ state: "detached", ...T });
+
+			// At the next start the app runs with them, the secret marked as one for the runner's logs.
+			await e2e.api("alex", `/v1/workspaces/${ws}/apps/atlas/web/restart`, { method: "POST", json: {} });
+			await inState(alex, "atlas/web", "running");
+			const started = hosting.calls.filter((call) => call.method === "app.start" || call.method === "app.restart").at(-1)!.params;
+			expect(started.env).toMatchObject({ PUBLIC_API_URL: "https://api.example.test/api/v1", STRIPE_SECRET_KEY: "sk_test_e2e_only" });
+			expect(started.secretNames).toContain("STRIPE_SECRET_KEY");
+			expect(started.notices).toEqual([]);
+		}),
+		120_000,
+	);
 });
 
 test("the Apps page logged no errors", () => {

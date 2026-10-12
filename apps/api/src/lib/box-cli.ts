@@ -282,6 +282,10 @@ export class BoxCli {
 					hidden: merged.hidden.map((h) => ({ repo: slugOf.get(h.repoId) ?? "", name: h.name, by: h.by })),
 				};
 			}
+			case "apps.env": {
+				if (params.container || request.project) return this.deps.apps.envView(await projectOf(request.project), request.app);
+				return this.deps.apps.envView({ workspace: ws }, request.app);
+			}
 			case "apps.list": {
 				const row = await projectOf(request.project);
 				return this.deps.apps.view(row);
