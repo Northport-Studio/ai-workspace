@@ -418,9 +418,9 @@
 	<BlockActionBar {actions} onaction={(id) => (miniNote = `Action: ${id}`)} />
 {/snippet}
 
-<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders; its toolbar opens above the Pinned tag), taller than the default cap (cut, with a button for the rest), done (green: every project that linked it is done; a long title ends in an ellipsis), who made what on a canvas two people worked on (a dot in each person's colour; hovered or selected, their name and an outline), zoomed out (the title alone)" surface="canvas">
+<Demo name="BlockFrame" note="positioned wrapper: idle (hover it: the expand button in its bottom-right corner opens it, as a double-click does), selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders; its toolbar opens above the Pinned tag), taller than the default cap (cut, with a button for the rest), done (green: every project that linked it is done; a long title ends in an ellipsis), who made what on a canvas two people worked on (a dot in each person's colour; hovered or selected, their name and an outline), zoomed out (the title alone)" surface="canvas">
 	<div class="relative h-[390px] w-full">
-		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")}>
+		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")} onexpand={() => (frameSelected = "fr1")} expandLabel="Open link">
 			<LinkBlock title="Idle block" url="support.northport.dev/t/4471" />
 		</BlockFrame>
 		<BlockFrame

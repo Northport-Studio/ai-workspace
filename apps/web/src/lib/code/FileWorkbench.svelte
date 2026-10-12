@@ -11,7 +11,9 @@
 	 * repository file in place of the editor (`pane`).
 	 */
 	import { untrack, type Snippet } from "svelte";
-	import { Button, ConfirmDialog, cx, FilePathBar, FileTree, FileTreeSection, Icon, ImageViewer, PaperPane, Skeleton, Spinner, type FileTreeNode, type IconName } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, cx, FilePathBar, FilePreview, FileTree, FileTreeSection, Icon, ImageViewer, PaperPane, Skeleton, Spinner, ViewSwitch, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
+	import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
+	import { workspaceUrlFor } from "#lib/files/preview-kind.ts";
 	import { useFiles } from "#lib/files/context.ts";
 	import FileMenu from "#lib/files/FileMenu.svelte";
 	import FilesViewMenu from "#lib/files/FilesViewMenu.svelte";
@@ -22,7 +24,7 @@
 	import QuickOpen from "./QuickOpen.svelte";
 	import SearchPanel from "./SearchPanel.svelte";
 	import { rawFileUrl, rootLabel, type CodeRoot } from "./roots.ts";
-	import { formatSize, WorkbenchState } from "./workbench.svelte.ts";
+	import { formatSize, isMarkdownPath, markdownViews, WorkbenchState } from "./workbench.svelte.ts";
 
 	interface Props {
 		workspaceId: string;
@@ -95,7 +97,7 @@
 		onpick?.(path);
 	}
 
-	/** Bumped to put the caret in the search box again. */
+	/** Bumped to put the caret in the search box again. */	/** Bumped to put the caret in the search box again. */
 	let searchFocus = $state(0);
 	function openSearch(selected = "") {
 		bench.openSearch(selected);
@@ -142,6 +144,29 @@
 	}
 
 	const file = $derived(bench.file);
+
+	/**
+	 * A Markdown file opens rendered; Source is the editor. The choice is kept per file for the session. A file with
+	 * unsaved edits opens in Source, where they were made; its Preview shows the edited text.
+	 */
+	const markdown = $derived(file?.kind === "text" && isMarkdownPath(file.path) ? file.path : null);
+	// A link to a line of it (from the chat, a search hit) shows that line, in Source.
+	const mdView = $derived<FileView>(!markdown ? "raw" : bench.reveal?.path === markdown ? "raw" : (markdownViews.get(root, markdown) ?? (bench.dirty ? "raw" : "preview")));
+	function showMarkdown(path: string, view: FileView) {
+		if (bench.reveal?.path === path) bench.reveal = null;
+		markdownViews.set(root, path, view);
+	}
+	/** Bumped when fenced code was highlighted: the preview is rendered again with it. */
+	let fenced = $state(0);
+	const mdHtml = $derived.by(() => {
+		if (!markdown || mdView !== "preview") return "";
+		void fenced;
+		return renderMarkdown(bench.draft, { workspaceUrl: workspaceUrlFor(rawFileUrl(workspaceId, root, markdown)) });
+	});
+	$effect(() => {
+		const text = markdown && mdView === "preview" ? bench.draft : null;
+		if (text) void highlightFences(text).then((fresh) => fresh && (fenced += 1));
+	});
 
 	// What a row can do besides being opened: onto a canvas, or between a project and the workspace.
 	const files = useFiles();
@@ -265,6 +290,9 @@
 								<button type="button" class="h-8 flex-none rounded-control border border-line-strong bg-surface px-[12px] font-sans text-small font-medium text-fg hover:bg-surface-hover" aria-expanded={treeOpen} onclick={() => (treeOpen = !treeOpen)}>Files</button>
 							{/if}
 							{#if bench.loading}<Spinner size={10} />{/if}
+							{#if markdown}
+								<span class="flex flex-none font-sans" data-workbench-md-view={mdView}><ViewSwitch view={mdView} labels={{ preview: "Preview", raw: "Source" }} onchange={(view) => showMarkdown(markdown, view)} /></span>
+							{/if}
 							<FilesViewMenu tone="paper" showHidden={fileView.showHidden} onshowhiddenchange={(value) => fileView.setShowHidden(value)} />
 							{#if !locked && file?.kind === "text"}
 								<Button variant="primary" size="sm" class="font-sans" loading={bench.saving} disabled={!bench.dirty} title="Save (⌘/Ctrl+S)" onclick={() => void bench.save()}>Save</Button>
@@ -293,6 +321,10 @@
 							{:else}
 								<p class="m-0 px-[14px] py-[12px] text-small text-fg-muted">{bench.files.length ? "Choose a file to open it, or press ⌘/Ctrl+P to open one by name." : "Nothing to open."}</p>
 							{/if}
+						{:else if file.kind === "text" && markdown && mdView === "preview"}
+							<div class="flex min-h-0 flex-1 flex-col overflow-auto" data-workbench-md-preview>
+								<FilePreview kind="markdown" name={file.path} mode="full" text={{ status: "ready", text: bench.draft, truncated: false, html: mdHtml }} />
+							</div>
 						{:else if file.kind === "text"}
 							{@const opened = file.path}
 							<CodeEditor

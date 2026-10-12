@@ -286,7 +286,7 @@ describe("canvas tools", () => {
 			// The field: the two blocks as chips, the four kinds with "Work now" chosen, and the one primary, whose word follows the kind.
 			const field = alex.locator("[data-board-request] [data-request-field='bar']");
 			expect((await field.locator("[data-request-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-request-chip")!))).sort()).toEqual([brief, thread].sort());
-			expect(await field.locator("[data-request-kind]").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-request-kind")}:${el.getAttribute("aria-checked")}`))).toEqual(["work:true", "spec:false", "prototype:false", "investigate:false"]);
+			expect(await field.locator("[data-request-kind]").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-request-kind")}:${el.getAttribute("aria-checked")}`))).toEqual(["work:true", "spec:false", "prototype:false", "investigate:false", "chat:false"]);
 			expect((await field.locator("[data-request-submit] button").innerText()).trim()).toBe("Start work");
 			for (const [kind, word] of [["spec", "Write spec"], ["prototype", "Build prototype"], ["investigate", "Investigate"], ["work", "Start work"]] as const) {
 				await field.locator(`[data-request-kind='${kind}']`).click();
@@ -317,6 +317,14 @@ describe("canvas tools", () => {
 			const zoomBox = await boxOf(alex.locator("[data-canvas-zoom]"));
 			expect(zoomBox.x + zoomBox.width).toBeGreaterThan(area.x + area.width - 20);
 			expect(zoomBox.y + zoomBox.height).toBeLessThanOrEqual(area.y);
+			// "Ask in chat" with no words: the board chat opens with the two blocks as its context and the focus in its composer.
+			await field.locator("[data-request-kind='chat']").click();
+			await until("the button says Ask in chat", async () => (await field.locator("[data-request-submit] button").innerText()).trim(), (t) => t === "Ask in chat");
+			await field.locator("[data-request-submit] button").click();
+			const chat = alex.locator("[data-chat-window='open']");
+			await until("the chat has both blocks as context", () => chat.locator("[data-context-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-context-chip")!).sort().join()), (ids) => ids === [brief, thread].sort().join());
+			await until("the composer has the focus", () => alex.evaluate(() => document.activeElement?.getAttribute("aria-label")), (label) => label === "Message");
+			expect((await selectionOf(alex)).length).toBe(2);
 			await alex.locator("[data-canvas]").first().focus();
 			await alex.keyboard.press("Escape");
 			await until("nothing selected", () => selectionOf(alex), (ids) => ids.length === 0);

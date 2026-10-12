@@ -157,7 +157,7 @@ export class BackgroundWatcher {
 
 	constructor(
 		private readonly driver: BoxDriver,
-		private readonly hold: (boxId: string) => () => void,
+		private readonly hold: (spec: BoxSpec) => () => void,
 		private readonly report: (report: BackgroundReport) => void,
 		private readonly pollMs = POLL_MS,
 	) {}
@@ -180,7 +180,7 @@ export class BackgroundWatcher {
 		const key = this.key(spec);
 		let box = this.boxes.get(key);
 		if (!box) {
-			box = { spec, turns: new Map(), timer: null, release: this.hold(spec.id), polling: false };
+			box = { spec, turns: new Map(), timer: null, release: this.hold(spec), polling: false };
 			this.boxes.set(key, box);
 			box.timer = setInterval(() => void this.poll(key), this.pollMs);
 			box.timer.unref?.();

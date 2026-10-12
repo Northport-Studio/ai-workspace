@@ -9,7 +9,7 @@ import type { ComposerAttachment, PickerAgent, RequestChip, RequestKind } from "
 import { api, unwrap } from "#lib/api.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { BLOCK_KIND } from "#lib/container/project-page.ts";
-import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
+import { AgentAccountsState, pickerModels } from "#lib/state/agent-accounts.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -79,7 +79,7 @@ export class AgentChoiceState {
 	get agents(): PickerAgent[] {
 		return this.accounts.catalog
 			.filter((agent) => agent.provider !== "fake" || this.accounts.activeFor(agent.provider, this.#workspace.id))
-			.map((agent) => ({ id: agent.provider, label: agent.name, connected: !!this.accounts.activeFor(agent.provider, this.#workspace.id), models: agent.models.map((m) => ({ id: m.id, label: m.name, hint: m.id === agent.defaultModel ? "Default" : undefined })) }));
+			.map((agent) => ({ id: agent.provider, label: agent.name, connected: !!this.accounts.activeFor(agent.provider, this.#workspace.id), models: pickerModels(agent) }));
 	}
 	get label(): string {
 		if (!this.accounts.loaded) return "Agent…";
@@ -225,7 +225,14 @@ export class RequestDraft {
 	async submit(): Promise<boolean> {
 		const session = this.#session;
 		const text = this.text.trim();
-		if (!text || this.busy || this.blocked) return false;
+		if ((!text && this.kind !== "chat") || this.busy || this.blocked) return false;
+		if (this.kind === "chat") {
+			// The board chat, with the picked blocks as its context: the text goes as a message, or the composer takes the focus.
+			const refs = this.picked;
+			const attachments = this.attachments.flatMap((item) => (item.path ? [{ name: item.name, path: item.path }] : []));
+			this.reset();
+			return session.askInChat(refs, text, attachments);
+		}
 		this.busy = true;
 		this.error = null;
 		try {

@@ -1,16 +1,19 @@
 /**
- * Theme and text size, per browser (Settings → Account → Appearance).
+ * Theme, text size and font, per browser (Settings → Account → Appearance).
  *
  * They live in `localStorage` only, not on the account: the preferences schema is closed and the API does
  * not change for them. app.html reads the same keys before the first paint, so a reload never flashes the
- * other theme; this module keeps `<html data-theme data-text-size>` in step afterwards.
+ * other theme; this module keeps `<html data-theme data-text-size data-font>` in step afterwards.
  */
 
 export type Theme = "system" | "light" | "dark";
 export type TextSize = "default" | "large";
+/** `dyslexic`: OpenDyslexic for the interface; code keeps the mono font. */
+export type Font = "default" | "dyslexic";
 
 export const THEME_KEY = "yard:theme";
 export const TEXT_SIZE_KEY = "yard:text-size";
+export const FONT_KEY = "yard:font";
 
 function read<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
 	try {
@@ -35,6 +38,7 @@ const darkQuery = () => (typeof window !== "undefined" && window.matchMedia ? wi
 export class Appearance {
 	theme = $state<Theme>("system");
 	textSize = $state<TextSize>("default");
+	font = $state<Font>("default");
 	/** What the system asks for, kept live so "System" follows a change while the page is open. */
 	systemDark = $state(false);
 
@@ -47,6 +51,7 @@ export class Appearance {
 		if (typeof window === "undefined") return;
 		this.theme = read<Theme>(THEME_KEY, ["system", "light", "dark"], "system");
 		this.textSize = read<TextSize>(TEXT_SIZE_KEY, ["default", "large"], "default");
+		this.font = read<Font>(FONT_KEY, ["default", "dyslexic"], "default");
 		const query = darkQuery();
 		this.systemDark = query?.matches ?? false;
 		query?.addEventListener("change", (event) => {
@@ -57,6 +62,7 @@ export class Appearance {
 		window.addEventListener("storage", (event) => {
 			if (event.key === THEME_KEY) this.theme = read<Theme>(THEME_KEY, ["system", "light", "dark"], "system");
 			if (event.key === TEXT_SIZE_KEY) this.textSize = read<TextSize>(TEXT_SIZE_KEY, ["default", "large"], "default");
+			if (event.key === FONT_KEY) this.font = read<Font>(FONT_KEY, ["default", "dyslexic"], "default");
 			this.#apply();
 		});
 	}
@@ -73,6 +79,12 @@ export class Appearance {
 		this.#apply();
 	}
 
+	setFont(font: Font): void {
+		this.font = font;
+		write(FONT_KEY, font, "default");
+		this.#apply();
+	}
+
 	/** Calls `fn` with the shown theme whenever it changes (the terminal and code editor recolour themselves). */
 	subscribe(fn: (theme: "light" | "dark") => void): () => void {
 		this.#listeners.add(fn);
@@ -85,6 +97,8 @@ export class Appearance {
 		else root.dataset.theme = this.theme;
 		if (this.textSize === "large") root.dataset.textSize = "large";
 		else root.removeAttribute("data-text-size");
+		if (this.font === "dyslexic") root.dataset.font = "dyslexic";
+		else root.removeAttribute("data-font");
 		const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
 		if (meta) meta.content = this.theme === "system" ? "light dark" : this.theme;
 		this.#notify();

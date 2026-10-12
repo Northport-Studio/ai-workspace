@@ -195,8 +195,9 @@ describe("the Files view of the workspace", () => {
 			await blockWith(page, "notes-from-agent.md").click({ position: { x: 20, y: 12 } });
 			await page.locator("[aria-label='Block actions']").getByRole("button", { name: "Open in Files" }).click();
 			await page.waitForURL(/\/files\?path=notes-from-agent\.md/, T);
-			await page.waitForSelector("[data-file-workbench='workspace'] [data-code-editor][data-ready='true'] .view-line", T);
-			await until("the editor shows the file", editorText, (text) => text.includes("Written on the runner."), 15_000);
+			// A Markdown file opens rendered.
+			const rendered = page.locator("[data-file-workbench='workspace'] [data-workbench-md-preview]");
+			await until("the file is shown rendered", () => rendered.innerText().catch(() => ""), (text) => text.includes("Written on the runner."), 15_000);
 			// A row of the tree opens another file there.
 			await row("later.txt").locator("[role='treeitem']").click();
 			await until("the editor shows the other file", editorText, (text) => text.includes("Appeared later."), 15_000);
@@ -444,8 +445,8 @@ describe("between a project and the workspace", () => {
 
 			await moved.getByRole("button", { name: "Show" }).click();
 			await page.waitForURL(new RegExp(`/c/${slug}\\?tab=files&path=uploads%2Fbrief\\.md`), T);
-			await page.waitForSelector("[data-file-workbench='container'] [data-code-editor][data-ready='true'] .view-line", T);
-			await until("the editor shows the moved file", editorText, (text) => text.includes("The brief for the project."), 15_000);
+			const rendered = page.locator("[data-file-workbench='container'] [data-workbench-md-preview]");
+			await until("the moved file is shown rendered", () => rendered.innerText().catch(() => ""), (text) => text.includes("The brief for the project."), 15_000);
 		}),
 		90_000,
 	);

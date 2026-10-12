@@ -135,13 +135,16 @@ export class BoxCli {
 				});
 				await this.deps.limiter.hit(`container:${claims.userId}`, LIMITS.containerCreate);
 				const callerRepos = caller ? (await containers.toDto(caller)).repos.filter((r) => !r.worktreeRemoved) : [];
-				const slugs = [...new Set(request.repos ?? callerRepos.map((r) => r.slug))];
+				const slugs = [...new Set([...(request.repos ?? callerRepos.map((r) => r.slug)), ...Object.keys(request.onBranch ?? {})])];
 				const repos = [];
 				for (const slug of slugs) {
 					const found = await this.mounted(ws.id, slug);
 					// A fresh branch from the repository's default branch (fetched before the branch is made), not from the
 					// calling project's branch or the one the workspace reads it at: a follow-up starts after the merge.
-					repos.push({ repoId: found.id, mode: callerRepos.find((r) => r.slug === slug)?.mode ?? ("worktree" as const), base: request.base ?? found.defaultBranch });
+					// `--repo <repo>@<branch>`: that existing branch, worked on as it is; its pull request goes to the default branch.
+					const existing = request.onBranch?.[slug];
+					if (existing) repos.push({ repoId: found.id, mode: "worktree" as const, branch: existing, base: found.defaultBranch });
+					else repos.push({ repoId: found.id, mode: callerRepos.find((r) => r.slug === slug)?.mode ?? ("worktree" as const), base: request.base ?? found.defaultBranch });
 				}
 				const choice = caller ? { ...(caller.provider ? { provider: caller.provider } : {}), ...(caller.model ? { model: caller.model } : {}), ...(caller.effort ? { effort: caller.effort } : {}) } : {};
 				const body = CreateContainerBody.parse({ title: request.title, instructions: request.instructions, start: false, flow: "spec", repos, blockIds: request.blockIds ?? caller?.links ?? [], attachments: request.attachments ?? [], ...choice });

@@ -426,13 +426,14 @@ export class GitOps {
 
 	/** Remote branches of a primary clone, asked from the remote now (refs only: the checkout does not move). */
 	async remoteBranches(spec: BoxSpec, dir: string, options: Pick<GitOptions, "auth"> = {}): Promise<string[]> {
+		return (await this.remoteBranchDetails(spec, dir, options)).map((b) => b.name).sort();
+	}
+
+	/** The remote's branches after a fetch, each with its last commit: newest first. */
+	async remoteBranchDetails(spec: BoxSpec, dir: string, options: Pick<GitOptions, "auth"> = {}): Promise<RemoteBranch[]> {
 		await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, allowFail: true, timeoutMs: 5 * 60_000 });
-		const res = await this.git.run(spec, dir, ["for-each-ref", "--format=%(refname:short)", "refs/remotes/origin"], { allowFail: true });
-		return res.stdout
-			.split("\n")
-			.map((line) => line.trim().replace(/^origin\//, ""))
-			.filter((name) => name && name !== "HEAD" && name !== "origin")
-			.sort();
+		const res = await this.git.run(spec, dir, ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)%09%(objectname:short)%09%(committerdate:iso-strict)%09%(subject)", "refs/remotes/origin"], { allowFail: true });
+		return parseRemoteBranches(res.stdout);
 	}
 
 	/** Fetches and puts a primary clone on `branch` of its remote. Refuses a branch the remote does not have. */
@@ -582,4 +583,27 @@ export class GitOps {
 
 function assertBranchOrSha(value: string): string {
 	return SHA.test(value) ? value : assertBranch(value);
+}
+
+/** A branch of the remote with its last commit, as `git for-each-ref` reports it. */
+export interface RemoteBranch {
+	name: string;
+	commit: string;
+	/** ISO 8601, the committer's date. */
+	date: string;
+	subject: string;
+}
+
+/**
+ * Parses `git for-each-ref --format=%(refname:short)%09%(objectname:short)%09%(committerdate:iso-strict)%09%(subject)
+ * refs/remotes/origin` (fixture: `__fixtures__/remote-branches.txt`). `origin/HEAD` and the bare `origin` (a symbolic ref
+ * git sometimes shortens so) are not branches.
+ */
+export function parseRemoteBranches(stdout: string): RemoteBranch[] {
+	return stdout
+		.split("\n")
+		.map((line) => line.split("\t"))
+		.filter((parts) => parts.length >= 3)
+		.map(([ref, commit, date, ...subject]) => ({ name: ref!.trim().replace(/^origin\//, ""), commit: commit!.trim(), date: date!.trim(), subject: subject.join("\t").trim() }))
+		.filter((b) => b.name && b.name !== "HEAD" && b.name !== "origin");
 }

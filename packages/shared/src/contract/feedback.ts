@@ -50,7 +50,8 @@ export const FeedbackEntryList = z.object({ entries: z.array(FeedbackEntry), inb
 
 const entryFields = {
 	kind: FeedbackKind.default("other"),
-	title: Text(140).min(1),
+	/** Optional: the details stand in for it. A title and details both empty is refused (`feedback_empty`). */
+	title: Text(140).default(""),
 	body: Text(5000).default(""),
 	name: Text(120).optional(),
 	email: z.email().max(254).optional(),

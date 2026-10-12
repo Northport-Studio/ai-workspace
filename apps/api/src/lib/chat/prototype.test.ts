@@ -5,7 +5,7 @@ import * as Y from "yjs";
 import { buildContext } from "./context.ts";
 import { buildPrompt, prototypeInstructions, type PromptInput } from "./prompt.ts";
 
-const none = { refs: [], lines: [], notes: [], empty: false };
+const none = { refs: [], lines: [], notes: [], repos: [], empty: false };
 const base: Omit<PromptInput, "mode" | "message"> = { workspaceName: "Asset library", repos: [{ slug: "atlas", fullName: "northport/atlas", branch: "main" }], context: none, attachments: [], history: [], sender: "Alex" };
 
 describe("what a prototype's agent is told", () => {

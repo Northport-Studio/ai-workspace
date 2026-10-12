@@ -157,3 +157,11 @@ export function failureCause(input: { exitCode: number | null; logs: string[]; t
 		fix: `yard runner service logs -n 100${d}, fix what it says, then: yard runner up${d}`,
 	};
 }
+
+/**
+ * Commands to run one after the other, as the shell of this machine takes them: `a && b` in sh, `a; b` in PowerShell,
+ * whose version 5 (the one Windows ships) does not know `&&`.
+ */
+export function commandChain(commands: string[], platform: NodeJS.Platform = process.platform): string {
+	return commands.join(platform === "win32" ? "; " : " && ");
+}

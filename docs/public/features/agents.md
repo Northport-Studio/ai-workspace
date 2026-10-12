@@ -10,6 +10,7 @@ covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
   - apps/web/src/lib/state/agent-accounts.svelte.ts
+  - apps/api/src/lib/agents.ts
   - packages/shared/ui/app/AgentAddPanel.svelte
   - packages/shared/ui/app/AgentLoginPanel.svelte
   - packages/shared/ui/app/AgentAccountRow.svelte
@@ -44,7 +45,10 @@ Under **Account settings**, **Agents**, choose **Add agent**. For each agent you
 **Sign in** with your account or **Use an API key**.
 
 Signing in runs the agent's own sign-in on one of your organization's
-runners, so a runner must be online:
+runners, so a runner must be online. Started from a workspace's chat, it
+runs on that workspace's runner when that one is online; otherwise on your
+own runner first, then your organization's, then an official one. If it
+fails, **Start again** lets you pick another runner.
 
 1. Choose **Open the sign-in page** and approve Yard there.
 2. **Claude Code** and **Cursor** show a code: paste it into Yard and choose
@@ -71,7 +75,7 @@ in the Write spec dialog:
 | Agent | Models | Effort |
 | --- | --- | --- |
 | Claude Code | Fable, **Opus**, Sonnet, Haiku | low, medium, high |
-| Codex | **GPT-5 Codex**, GPT-5 | low, medium, high |
+| Codex | **Default**, then the models its CLI offers your account | what the CLI offers (low to xhigh) |
 | Cursor | **Auto** | none |
 
 When a person has not picked one, the workspace's default applies
@@ -79,6 +83,13 @@ When a person has not picked one, the workspace's default applies
 organization's (under **Settings**, **Models**, set by admins). When none of
 those names a model, the agent's default model (in bold) is used. The
 model button always names the model a message runs with.
+
+Codex lists the models its CLI offers the account you signed in with: a
+ChatGPT plan offers fewer than an API key. Yard asks the CLI when you sign in,
+and again after a turn once a day. **Default** passes no model, so Codex runs
+the default of your plan; the reply then names the model it ran. A model your
+account is not offered (one picked before, or a workspace default) gives way
+to the default, and the chat says so.
 
 ## Agents run only in containers
 
@@ -217,6 +228,30 @@ that is not started yet only gets the message.
 
 Because each message carries its own context, a conversation can continue
 with another person's account, another agent, or on another runner.
+
+### Which repositories the agent reads
+
+On a board, the workspace agent works only with the repositories that are
+part of your request:
+
+- the repository blocks you selected or pinned (pins count on every tab), or
+  that sit in a selected or pinned group;
+- the repositories of code excerpts in the context;
+- a repository your message names;
+- for an investigation, the repository blocks on its tab, and for **Draft
+  monitors**, the repositories you chose in the dialog.
+
+"The repo" in your message means those. The other repositories of the
+workspace are named to the agent but it is told not to open, search or quote
+them, and to put nothing from them on a board. When your request needs one,
+the agent asks first with a question card that names it. Once you agree, it
+can use that repository for the rest of the chat. With your
+[context setting](chat.md#context) set to the whole workspace, the
+repository blocks of every board count.
+
+This is an instruction to the agent, not a lock: the workspace's copies are
+all in the same box. A project's agent only sees the repositories of its
+project.
 
 ## Work left running in the background
 

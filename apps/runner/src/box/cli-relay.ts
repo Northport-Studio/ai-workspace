@@ -1,4 +1,5 @@
-import { BOX_CLI_DIR, BoxCliRequest, BoxCliRequestName, type BoxCliResult } from "@yard/shared/protocol";
+import { BOX_CLI_DIR, BoxCliOp, BoxCliRequest, BoxCliRequestName, type BoxCliResult } from "@yard/shared/protocol";
+import { RUNNER_VERSION } from "../version.ts";
 import { log } from "../log.ts";
 import { safeList, safeRead, safeRemove, safeWrite } from "../fs/safe.ts";
 import type { BoxSpec } from "./driver.ts";
@@ -81,18 +82,34 @@ export class BoxCliRelay {
 
 	private async answer(spec: BoxSpec, raw: Buffer): Promise<BoxCliResult> {
 		if (raw.length > MAX_REQUEST) return { ok: false, code: "invalid_request", error: "The request is too large." };
-		let parsed: ReturnType<typeof BoxCliRequest.safeParse>;
+		let json: unknown;
 		try {
-			parsed = BoxCliRequest.safeParse(JSON.parse(raw.toString("utf8")));
+			json = JSON.parse(raw.toString("utf8"));
 		} catch {
 			return { ok: false, code: "invalid_request", error: "The request is not JSON." };
 		}
-		if (!parsed.success) return { ok: false, code: "invalid_request", error: parsed.error.issues[0]?.message ?? "invalid request" };
+		const parsed = BoxCliRequest.safeParse(json);
+		if (!parsed.success) return newerThanRunner(json) ?? { ok: false, code: "invalid_request", error: parsed.error.issues[0]?.message ?? "invalid request" };
 		try {
 			return await this.call({ workspaceId: spec.workspaceId, container: spec.container, session: parsed.data.session, request: parsed.data.request });
 		} catch (err) {
 			const code = (err as { code?: string }).code ?? "unavailable";
+			// The runner knew the command and Yard's server did not: the server is the older one.
+			if (code === "invalid_params") return { ok: false, code: "api_too_old", error: `Yard's server does not know this command yet (this runner, ${RUNNER_VERSION}, is newer). It works once the server is updated.` };
 			return { ok: false, code, error: code === "link_closed" ? "The runner is not connected to Yard right now; try again in a moment." : (err as Error).message || "The request failed." };
 		}
 	}
+}
+
+/**
+ * A request this runner's schema refuses because the `yard` command in the box is newer than the runner: a command it
+ * does not know at all. The box gets its tools from the runner, so this happens while the runner itself waits for an
+ * update (or a box kept an older runner's tools); the answer says so instead of "Invalid discriminator value".
+ */
+export function newerThanRunner(json: unknown): BoxCliResult | null {
+	const request = (json as { request?: { op?: unknown } } | null)?.request;
+	if (!request || typeof request.op !== "string") return null;
+	// A command it knows with a field it refuses is a bad request (`../repos`), not a newer command.
+	if (BoxCliOp.options.some((option) => option.shape.op.safeParse(request.op).success)) return null;
+	return { ok: false, code: "runner_too_old", error: `This command needs a newer runner (yours is ${RUNNER_VERSION}). Update the runner: Update on the Runners page, or yard update on its machine.` };
 }

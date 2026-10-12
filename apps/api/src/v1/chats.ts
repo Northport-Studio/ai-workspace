@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, RequestError } from "@yard/shared";
-import { BlockChatState, Chat, ChatMessage, ChatQueueItem, ChatSummary, ChatUsage, Ok, OpenBlockChatBody, SendChatBody } from "@yard/shared/contract";
+import { BlockChatState, Chat, ChatMessage, ChatQueueItem, ChatSummary, ChatUsage, EditQueuedBody, Ok, OpenBlockChatBody, SendChatBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import { eq } from "drizzle-orm";
 import type { App, AppEnv } from "../app.ts";
@@ -53,6 +53,14 @@ const get = createRoute({ method: "get", path: "/chats/{id}", tags, summary: "A 
 const older = createRoute({ method: "get", path: "/chats/{id}/messages", tags, summary: "Older messages", request: { params: IdParam, query: z.object({ before: z.coerce.number().int().positive() }) }, responses: { 200: jsonRes(z.object({ messages: z.array(ChatMessage), hasMore: z.boolean() })), ...errorResponses } });
 const send = createRoute({ method: "post", path: "/chats/{id}/messages", tags, summary: "Send a message to the agent (queued if it is busy)", request: { params: IdParam, body: jsonBody(SendChatBody) }, responses: { 200: jsonRes(ChatQueueItem), ...errorResponses } });
 const unqueue = createRoute({ method: "delete", path: "/chats/{id}/queue/{item}", tags, summary: "Take back a message that has not started", request: { params: IdParam.extend({ item: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const editQueued = createRoute({
+	method: "patch",
+	path: "/chats/{id}/queue/{item}",
+	tags,
+	summary: "Change the words of a message that has not started; it keeps its place in the queue. Its author or the chat's owner. 409 `queue_item_taken` once the turn took it (or it is on its way into the running turn), 409 `cannot_edit` for an item Yard queued itself.",
+	request: { params: IdParam.extend({ item: z.string() }), body: jsonBody(EditQueuedBody) },
+	responses: { 200: jsonRes(ChatQueueItem), ...errorResponses },
+});
 const steer = createRoute({
 	method: "post",
 	path: "/chats/{id}/queue/{item}/steer",
@@ -257,6 +265,12 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const { row, scope } = await open(c, id, "edit");
 		await chats.unqueue(row, item, scope.auth.user.id, scope.role === "owner");
 		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(editQueued, async (c) => {
+		const { id, item } = c.req.valid("param");
+		const { row, scope } = await open(c, id, "edit");
+		return c.json(await chats.editQueued(row, item, scope.auth.user.id, scope.role === "owner", c.req.valid("json").text), 200);
 	});
 
 	v1.openapi(steer, async (c) => {

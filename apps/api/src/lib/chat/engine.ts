@@ -286,10 +286,25 @@ export const isSheetChat = (row: Pick<ChatRow, "blockId" | "sheetId" | "containe
  * the API builds the prompt, relays what comes back to everyone watching, and
  * stores the result. Nothing of the agent runs here.
  */
+
+/** The model a turn ran: what the CLI said it ran ("auto"/"default" say nothing), beating the alias it was given, or none for the CLI's default. */
+function ranModel(turn: { reportedModel: string | null; agent: { model: string | null } | null }): string | null {
+	return (turn.reportedModel && !/^(auto|default)$/i.test(turn.reportedModel) ? turn.reportedModel : null) ?? turn.agent?.model ?? turn.reportedModel ?? null;
+}
+
+/** The model a reply names: the one picked (as the picker calls it), else, for the CLI's default (Codex), the one it said it ran. */
+function shownModel(turn: { reportedModel: string | null; agent: { model: string | null } | null }): string | null {
+	return turn.agent?.model ?? ranModel(turn);
+}
+
 export class ChatEngine {
 	private readonly live = new Map<string, LiveTurn>();
 	/** Turns Yard carried on by itself in a row, by chat: a turn that keeps getting cut off stops being carried on. */
 	private readonly resumes = new Map<string, number>();
+	/** Chats whose turn an update someone asked for cuts off, by the runner: they carry on once it is back (`markForResume`). */
+	private readonly forcedResume = new Map<string, string>();
+	/** Projects being set up: their chats' messages wait until `releaseSetup`. */
+	private readonly settingUp = new Set<string>();
 	/** The "Retrying when the runner is back (attempt N of 3)" line of each chat whose turn is being carried on, rewritten in place. */
 	private readonly attemptLines = new Map<string, string>();
 	/** Turns stopped while their runner was away: the runner is told to stop them too when it is back. */
@@ -432,12 +447,13 @@ export class ChatEngine {
 			.select({ chat })
 			.from(chat)
 			.innerJoin(workspace, eq(workspace.id, chat.workspaceId))
-			.where(and(inArray(chat.workspaceId, workspaceIds), eq(workspace.autoResume, true), eq(chat.status, "error"), isNull(chat.closedAt), isNotNull(chat.userId)));
+			.where(and(inArray(chat.workspaceId, workspaceIds), this.forcedResume.size ? or(eq(workspace.autoResume, true), inArray(chat.id, [...this.forcedResume.keys()])) : eq(workspace.autoResume, true), eq(chat.status, "error"), isNull(chat.closedAt), isNotNull(chat.userId)));
 		for (const { chat: row } of rows) {
 			if (this.isRunning(row.id)) continue;
 			const cut = await this.interruptedTurn(row);
 			if (!cut) continue;
 			if (!(await this.queueResume(row, cut, true))) continue;
+			this.forcedResume.delete(row.id);
 			await this.setStatus(row, "idle");
 			// Spent: a continuation that is cut off again is not carried on before the runner's next return.
 			this.resumes.set(row.id, MAX_AUTO_RESUMES);
@@ -641,6 +657,20 @@ export class ChatEngine {
 	}
 
 	/** The chat a running turn is in, by the turn's id (a box session's `ref`): null once it has ended. */
+	/**
+	 * A runner is about to be updated with turns running on it (Stop and update): each of those chats carries its turn
+	 * on once the runner is back, whatever its workspace's "carry on interrupted work" says and however often it was
+	 * carried on before.
+	 */
+	markForResume(runnerId: string): void {
+		for (const [chatId, turn] of this.live) if (turn.runnerId === runnerId && !turn.finished) this.forcedResume.set(chatId, runnerId);
+	}
+
+	/** The update did not happen: nothing is to be carried on because of it. */
+	unmarkForResume(runnerId: string): void {
+		for (const [chatId, by] of this.forcedResume) if (by === runnerId) this.forcedResume.delete(chatId);
+	}
+
 	chatOfTurn(turnId: string): string | null {
 		for (const [chatId, turn] of this.live) if (turn.turnId === turnId && !turn.finished) return chatId;
 		return null;
@@ -861,7 +891,7 @@ export class ChatEngine {
 	async queue(chatId: string): Promise<ChatQueueItem[]> {
 		const rows = await this.deps.db.select().from(chatQueue).where(eq(chatQueue.chatId, chatId)).orderBy(asc(chatQueue.createdAt), asc(chatQueue.id));
 		const names = await this.names(rows.map((r) => r.userId));
-		return rows.map((r) => ({ id: r.id, chatId: r.chatId, author: { id: r.userId, name: names.get(r.userId) ?? "Someone" }, text: r.resumesTurnId ? (r.text ? "Pick up the background work's result" : "Carry on after the interruption") : r.text || (r.mode === "implement" ? "Work on the spec" : r.mode === "spec-draft" ? "Write the spec" : ""), held: !!r.heldBy, steerable: steerableItem(r), createdAt: r.createdAt.toISOString() }));
+		return rows.map((r) => ({ id: r.id, chatId: r.chatId, author: { id: r.userId, name: names.get(r.userId) ?? "Someone" }, text: r.resumesTurnId ? (r.text ? "Pick up the background work's result" : "Carry on after the interruption") : r.text || (r.mode === "implement" ? "Work on the spec" : r.mode === "spec-draft" ? "Write the spec" : ""), held: !!r.heldBy, steerable: steerableItem(r), editable: !r.resumesTurnId, createdAt: r.createdAt.toISOString() }));
 	}
 
 	async state(row: ChatRow): Promise<Chat> {
@@ -983,7 +1013,7 @@ export class ChatEngine {
 		// Its block shows Working from now, also while the turn still waits for the runner.
 		if (row.blockId) for (const hook of this.blockChatChanged) hook(row);
 		void this.drain(row.id);
-		return { id: item!.id, chatId: row.id, author: { id: sender.id, name: sender.name }, text: item!.text, held: false, steerable: steerableItem(item!), createdAt: item!.createdAt.toISOString() };
+		return { id: item!.id, chatId: row.id, author: { id: sender.id, name: sender.name }, text: item!.text, held: false, steerable: steerableItem(item!), editable: true, createdAt: item!.createdAt.toISOString() };
 	}
 
 	/** Takes a waiting message back. People remove their own; `anyone` lets an owner clear others'. */
@@ -994,6 +1024,25 @@ export class ChatEngine {
 			.returning({ id: chatQueue.id });
 		if (!removed) throw new RequestError(404, "queue_item_not_found");
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
+	}
+
+	/**
+	 * New words for a message that waits: it keeps its place in the queue. People edit their own; `anyone` lets an
+	 * owner edit others'. Once a turn took it (the row is gone) or it is being pushed into the running turn, it is too late.
+	 */
+	async editQueued(row: ChatRow, itemId: string, userId: string, anyone: boolean, text: string): Promise<ChatQueueItem> {
+		const { db } = this.deps;
+		const taken = () => new RequestError(409, "queue_item_taken", "That message has already gone to the agent, so it can no longer be edited.");
+		const [item] = await db.select().from(chatQueue).where(and(eq(chatQueue.id, itemId), eq(chatQueue.chatId, row.id)));
+		if (!item) throw taken();
+		if (!anyone && item.userId !== userId) throw new RequestError(404, "queue_item_not_found");
+		if (item.resumesTurnId) throw new RequestError(409, "cannot_edit", "Yard queued this itself. It can be taken back, not edited.");
+		if (this.live.get(row.id)?.steers.has(item.id)) throw taken();
+		const [updated] = await db.update(chatQueue).set({ text }).where(and(eq(chatQueue.id, item.id), eq(chatQueue.chatId, row.id))).returning({ id: chatQueue.id });
+		if (!updated) throw taken();
+		const queue = await this.queue(row.id);
+		this.publish(row, "chat.queue", { chatId: row.id, queue });
+		return queue.find((entry) => entry.id === item.id)!;
 	}
 
 	/** Takes back every waiting message: the person's own, or all of them with `anyone`. Returns how many went. */
@@ -1128,11 +1177,31 @@ export class ChatEngine {
 			await this.deps.db.delete(chatQueue).where(eq(chatQueue.id, item.id));
 			this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 			if (text || activity.length) {
-				await this.post(row, { role: "agent", text, meta: { activity, continued: true, ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model } } : {}), mode: turn.mode } });
+				await this.post(row, { role: "agent", text, meta: { activity, continued: true, ...(turn.agent ? { agent: { provider: turn.agent.provider, model: shownModel(turn) } } : {}), mode: turn.mode } });
 			}
 			await this.post(row, { role: "user", userId: item.userId, text: item.text, meta: { attachments: item.attachments, mode: item.mode, steered: true } });
 		}).catch((err) => console.error(JSON.stringify({ tag: "chat_steer_post_failed", chatId: row.id, error: String(err) })));
 		return turn.steering;
+	}
+
+	/**
+	 * A project being set up (`Containers.provision`): its chats' messages wait in the queue until it is, so the first
+	 * turn always has the worktrees. Held from creation; `releaseSetup` lets them run.
+	 */
+	holdForSetup(containerId: string): void {
+		this.settingUp.add(containerId);
+	}
+
+	/** The project is set up (or its set-up failed): what waited in its chats runs now, in order. */
+	async releaseSetup(containerId: string): Promise<void> {
+		if (!this.settingUp.delete(containerId)) return;
+		const rows = await this.deps.db.selectDistinct({ id: chatQueue.chatId }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(eq(chat.containerId, containerId));
+		for (const r of rows) void this.drain(r.id);
+	}
+
+	/** Whether a project's messages wait for its set-up to end. */
+	isSettingUp(containerId: string | null): boolean {
+		return !!containerId && this.settingUp.has(containerId);
 	}
 
 	private async drain(chatId: string): Promise<void> {
@@ -1143,6 +1212,8 @@ export class ChatEngine {
 			const { db, links } = this.deps;
 			const row = await this.byId(chatId);
 			if (!row) return;
+			// The project is still being set up: what was sent waits for its worktrees (`releaseSetup`).
+			if (this.isSettingUp(row.containerId)) return;
 			this.startingIn.set(chatId, row.containerId);
 			this.startingWs.set(chatId, row.workspaceId);
 			// Messages wait for an offline runner rather than failing: `resume` runs them when it is back.
@@ -1310,6 +1381,7 @@ export class ChatEngine {
 				agentFeedback: await this.agentFeedbackOf(ws.orgId),
 				docker: ws.useDocker && !!caps?.sandboxedDocker,
 				dockerOnRunner: !!caps?.sandboxedDocker,
+				hosting: !!limit?.hostingEnabled,
 			};
 
 			const prompt = buildPrompt({
@@ -1333,6 +1405,8 @@ export class ChatEngine {
 				message: item.resumesTurnId ? item.text || RESUME_MESSAGE : item.text,
 				...(fromProject && !item.resumesTurnId ? { fromProject: { slug: fromProject.slug, title: fromProject.title } } : {}),
 				environment,
+				// How far it verifies its work: the project's own depth, else the workspace's.
+				verification: { depth: ctr?.verificationDepth ?? ws.verificationDepth, from: ctr?.verificationDepth ? "project" : "workspace" },
 				background: runningBackground(row.background).map((p) => ({ command: p.command, startedAt: p.startedAt })),
 				...(ctr ? { testRuns: await this.deps.testRuns.forContainer(ws.id, ctr.id) } : {}),
 			});
@@ -1340,6 +1414,8 @@ export class ChatEngine {
 			if (item.resumesTurnId && item.text) await this.setBackground(row, runningBackground(row.background));
 
 			await postUser(context.refs);
+			// The model asked for is not one this account's CLI offers: its default runs instead, and the chat says so.
+			if (turn.agent.droppedModel) await this.post(row, { role: "system", text: `${turn.agent.droppedModel} is not offered to this ${turn.agent.provider === "codex" ? "Codex" : "agent"} account, so this turn runs on its default model. Pick another model to change it.` }).catch(() => {});
 			this.live.set(row.id, turn);
 			await this.setStatus(row, "running");
 
@@ -1349,7 +1425,7 @@ export class ChatEngine {
 			// The limit saved for the runner goes with every turn: a runner that restarted, or was offline when it changed, has it again.
 			// `git fetch` and `gh` in the turn: the sender's GitHub, in the process's environment only.
 			const github = await this.deps.repos.boxGithub(ws.orgId, sender.id, ws.id).catch(() => undefined);
-			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row) };
+			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row), ...(turn.agent.discoverModels ? { discoverModels: true } : {}) };
 			Object.assign(turn, { runnerId: ws.runnerId, runnerVersion: links.version(ws.runnerId), params });
 			const stream = await links.openStream(ws.runnerId, "agent.turn", params, { timeoutMs: 60_000 });
 			turn.stream = stream;
@@ -1428,6 +1504,10 @@ export class ChatEngine {
 		switch (event.type) {
 			case "session":
 				if (event.model) turn.reportedModel = event.model;
+				return;
+			case "models":
+				// What the CLI offers the account, read after the turn because the API had none (or old ones).
+				if (turn.agent?.accountId) await this.deps.agents.saveModels(turn.agent.accountId, event.models).catch((err) => console.error(JSON.stringify({ tag: "agent_models_save_failed", error: String(err) })));
 				return;
 			case "queued": {
 				turn.queuedPosition = event.position;
@@ -1589,10 +1669,13 @@ export class ChatEngine {
 			const actions = cancelled ? [] : parseChatActions(text);
 			let error = cancelled ? null : paused ? { message: "Paused for the move to another runner.", auth: false } : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was stopped or killed (exit 137)." : `The agent exited with code ${code}.`, auth: false } : null));
 			// Cut off by its runner going away (not stopped): it carries on by itself, unless that keeps happening.
+			// A turn cut off by an update someone asked for (Stop and update) always carries on.
+			const forced = turn.interrupted && this.forcedResume.has(row.id);
 			const continues =
 				!!error &&
 				(turn.interrupted || paused) &&
-				(await this.queueResume(row, { userId: turn.userId, mode: turn.mode, turnId: turn.turnId, provider: turn.agent?.provider, model: turn.agent?.model, effort: turn.agent?.effort, at: new Date(turn.startedAt), fromContainerId: turn.item?.fromContainerId }, paused).catch(() => false));
+				(await this.queueResume(row, { userId: turn.userId, mode: turn.mode, turnId: turn.turnId, provider: turn.agent?.provider, model: turn.agent?.model, effort: turn.agent?.effort, at: new Date(turn.startedAt), fromContainerId: turn.item?.fromContainerId }, paused || forced).catch(() => false));
+			if (continues && forced) this.forcedResume.delete(row.id);
 			// The line that says how carrying it on goes, posted after the reply (or rewritten where it is).
 			let attempt: string | null = null;
 			const keepAttempt = this.attemptLines.has(row.id);
@@ -1631,7 +1714,7 @@ export class ChatEngine {
 					...(error && !(continues && !paused) ? { error } : {}),
 					...(continues ? { resume: true } : {}),
 					...(cancelled ? { cancelled: true } : {}),
-					...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model }, turnUsage: { ...turn.usage }, limitsKey: usageKey(turn.userId, turn.agent) } : {}),
+					...(turn.agent ? { agent: { provider: turn.agent.provider, model: shownModel(turn) }, turnUsage: { ...turn.usage }, limitsKey: usageKey(turn.userId, turn.agent) } : {}),
 					mode: turn.mode,
 					turnId: turn.turnId,
 				},
@@ -2101,7 +2184,7 @@ export class ChatEngine {
 		for (const a of turn.activity) if (!a.done) Object.assign(a, { done: true, ok: false });
 		this.endSubagents(turn, true);
 		// What the agent did get done before the limit is kept; the limit itself is not shown as its error.
-		if (text || turn.activity.length) await this.post(row, { role: "agent", text: withStatsLine(turn, text), meta: { activity: turn.activity, ...(turn.subagents.length ? { subagents: turn.subagents } : {}), questions: [], ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model }, turnUsage: { ...turn.usage } } : {}), mode: turn.mode, turnId: turn.turnId } });
+		if (text || turn.activity.length) await this.post(row, { role: "agent", text: withStatsLine(turn, text), meta: { activity: turn.activity, ...(turn.subagents.length ? { subagents: turn.subagents } : {}), questions: [], ...(turn.agent ? { agent: { provider: turn.agent.provider, model: shownModel(turn) }, turnUsage: { ...turn.usage } } : {}), mode: turn.mode, turnId: turn.turnId } });
 		if (turn.item) await this.holdItem(row, turn.item, key, resetsAt);
 		this.live.delete(row.id);
 		await this.setStatus(row, "idle");
@@ -2388,7 +2471,7 @@ export class ChatEngine {
 			chatId: turn.chat.id,
 			provider: turn.agent.provider,
 			// "auto"/"default" say nothing; otherwise what the CLI ran beats the alias it was given (or none, for the default).
-			model: (turn.reportedModel && !/^(auto|default)$/i.test(turn.reportedModel) ? turn.reportedModel : null) ?? turn.agent.model ?? turn.reportedModel ?? null,
+			model: ranModel(turn),
 			accountKind: turn.agent.apiKey ? "key" : "signin",
 			inputTokens: Math.round(turn.usage.inputTokens),
 			outputTokens: Math.round(turn.usage.outputTokens),

@@ -29,6 +29,14 @@ const plain = (text: string) => text.replace(/ /g, " ");
 const editorText = () => page.evaluate(() => [...document.querySelectorAll(".monaco-editor .view-line")].map((l) => l.textContent ?? "").join("\n")).then(plain);
 const editorShows = (text: string) => until(`the editor shows "${text}"`, editorText, (t) => t.includes(text), 15_000);
 const editorReady = (scope: string) => page.waitForSelector(`[data-file-workbench='${scope}'] [data-code-editor][data-ready='true'] .view-line`, T);
+/** The workbench shows its open file: in the editor, or a Markdown file rendered. */
+const workbenchReady = (scope: string) => page.waitForSelector(`[data-file-workbench='${scope}'] :is([data-code-editor][data-ready='true'] .view-line, [data-workbench-md-preview])`, T);
+/** A Markdown file shown rendered goes to its Source, the editor. */
+async function toSource(scope: string) {
+	const source = page.locator(`[data-file-workbench='${scope}'] [data-workbench-md-view='preview'] [data-view='raw']`);
+	if (await source.count()) await source.click();
+	await editorReady(scope);
+}
 const highlightNotes = () => page.locator("[data-explorer-highlights] input").evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
 /** The name of the file open in the workbench (the tree row also carries its git status letter). */
 const openFile = async () => (await page.locator("[role=treeitem][aria-selected='true']").innerText()).split("\n")[0]!.trim();
@@ -180,9 +188,15 @@ describe("the file workbench", () => {
 		"a note's file in the workspace is edited and saved; leaving unsaved changes asks first",
 		journey("code-files-edit", pages, async () => {
 			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
-			await editorReady("workspace");
+			await workbenchReady("workspace");
 			const path = await openFile();
 			expect(path).toMatch(/\.md$/);
+			// A Markdown file opens rendered; Source, a switch away, is the editor.
+			const preview = page.locator("[data-file-workbench='workspace'] [data-workbench-md-preview] .file-md");
+			await preview.waitFor(T);
+			expect(await page.locator("[data-file-workbench='workspace'] [data-code-editor]").count()).toBe(0);
+			expect(await page.locator("[data-workbench-md-view] [role='radio']").allInnerTexts()).toEqual(["Preview", "Source"]);
+			await toSource("workspace");
 			const original = await editorText();
 			await page.click(".monaco-editor .view-lines");
 			await page.keyboard.press("Control+End");
@@ -193,9 +207,14 @@ describe("the file workbench", () => {
 			// It is a file on the runner now.
 			await until("the saved file on the runner", () => runnerFiles("**/canvas/*.md"), (files) => files.some((f) => f.includes(STAMP)));
 
+			// Back in Preview, the saved text is rendered; the choice is kept for the file through a reload.
+			await page.locator("[data-workbench-md-view] [data-view='preview']").click();
+			await until("the preview shows the saved text", () => preview.innerText(), (t) => t.includes(STAMP));
+			await page.locator("[data-workbench-md-view] [data-view='raw']").click();
 			await page.reload({ waitUntil: "domcontentloaded" });
-			await editorReady("workspace");
+			await workbenchReady("workspace");
 			await page.click(`[role=treeitem]:has-text("${path}")`);
+			await editorReady("workspace");
 			await editorShows(STAMP);
 			expect(await editorText()).toContain(original.split("\n")[0]!);
 
@@ -222,7 +241,7 @@ describe("the file workbench", () => {
 	test(
 		"the workspace's Files page lists the repositories of its boards under its own files: one unfolds to its files, a file is read in place of the editor with its branch, and is added to the canvas as a read-only block; the repository's clone refuses writes",
 		journey("code-files-repositories", pages, async () => {
-			await editorReady("workspace");
+			await workbenchReady("workspace");
 			const repos = page.locator("[data-repo-files]");
 			const repoRow = (key: string) => repos.locator(`[data-file-row="${key}"] [role='treeitem']`);
 			// The repository is one row, with the branch the workspace reads it at; its files are listed once it is unfolded.
@@ -260,7 +279,7 @@ describe("the file workbench", () => {
 
 			// A file of the workspace takes the editor back.
 			await page.locator("[data-workbench-sections] [data-file-section]").first().locator("[role='treeitem']:not([aria-expanded])").first().click();
-			await editorReady("workspace");
+			await workbenchReady("workspace");
 			expect(await page.locator("[data-repo-file]").count()).toBe(0);
 
 			const res = await fetch(`${e2e.apiUrl}/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?scope=repo&repo=atlas&path=README.md`, {
@@ -340,8 +359,9 @@ describe("git", () => {
 		"a change written in a container's worktree shows under Uncommitted with its diff, and can be committed",
 		journey("code-git-commit", pages, async () => {
 			await page.goto(`${wsUrl}/c/${e2e.seeded.container!.slug}?tab=files&root=atlas`, { waitUntil: "domcontentloaded" });
-			await editorReady("worktree");
+			await workbenchReady("worktree");
 			await page.click("[role=treeitem]:has-text('README.md')");
+			await toSource("worktree");
 			await editorShows("The Northport web app");
 			await page.click(".monaco-editor .view-lines");
 			await page.keyboard.press("Control+End");

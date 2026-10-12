@@ -48,6 +48,9 @@ export function dockerProblem(res: { code: number; stdout: string; stderr: strin
 	// The program itself could not be run: a spawn error (hostExec keeps its code), never a daemon that is down.
 	if (/EACCES|EPERM|ENOEXEC|posix_spawn|exec format error/i.test(err)) return "cannot-exec";
 	if (/Cannot connect to the Docker daemon|Is the docker daemon running|docker daemon is not running/i.test(err)) return "daemon-down";
+	// Docker Desktop on Windows that is not running: its CLI finds no named pipe (`//./pipe/dockerDesktopLinuxEngine`,
+	// `//./pipe/docker_engine`): "The system cannot find the file specified."
+	if (/[/\\]pipe[/\\](dockerDesktopLinuxEngine|docker_engine|dockerDesktopWindowsEngine)|%2F%2F\.%2Fpipe%2Fdocker/i.test(err)) return "daemon-down";
 	return "unknown";
 }
 
@@ -80,12 +83,25 @@ export const DOCKER_INSTALL_SCRIPT = "curl -fsSL https://get.docker.com | sh";
 export const ENABLE_DOCKER = ["systemctl", "enable", "--now", "docker"];
 
 export type DockerPlan =
-	/** Ask `question` (Enter is yes); on yes run `commands` in order, then check again. */
-	| { action: "ask"; question: string; commands: string[][]; what: string }
+	/**
+	 * Ask `question` (Enter is yes); on yes run `commands` in order, then check again: with `waitMs`, every few seconds
+	 * until docker answers or that much time has passed (Docker Desktop takes a while to start its engine).
+	 */
+	| { action: "ask"; question: string; commands: string[][]; what: string; waitMs?: number }
 	/** Run `commands` without asking (`--install-docker`). */
 	| { action: "run"; commands: string[][]; what: string }
 	/** Nothing is run here: fail with `headline` on the step line, `lines` under it, and `next` as the last line. */
 	| { action: "fail"; headline: string; lines: string[]; next: string };
+
+/** How long the setup waits for Docker Desktop to answer once it was started. */
+export const DOCKER_DESKTOP_WAIT_MS = 120_000;
+
+/** The command that starts Docker Desktop, where there is one. */
+export function startDockerDesktop(platform: NodeJS.Platform): string[] | null {
+	if (platform === "win32") return ["powershell.exe", "-NoProfile", "-Command", 'Start-Process -FilePath "$Env:ProgramFiles\\Docker\\Docker\\Docker Desktop.exe"'];
+	if (platform === "darwin") return ["open", "-a", "Docker"];
+	return null;
+}
 
 /** Shown once, as the last line under a failed Docker step. */
 export const DIRECT_HINT = "(A machine that cannot run Docker can host workspaces without containers: yard runner up --mode direct. Read what that gives up first.)";
@@ -108,7 +124,12 @@ export function dockerPlan(s: DockerSituation): DockerPlan {
 	if (s.problem === "group-not-active") return fail(`${user} is in the docker group, but this shell started before that`, groupNotActiveLines(user).slice(1).map((l) => l.trim()), `log in again (su - ${user}), then run ${UP}`);
 
 	if (s.platform !== "linux") {
-		if (s.problem === "daemon-down") return fail("Docker Desktop is not running", ["Start Docker Desktop and wait until it says it is running.", GET_DOCKER], `start Docker Desktop, then run ${UP}`);
+		if (s.problem === "daemon-down") {
+			// Installed (its CLI answered) but not running: it can be started for the person, and waited for.
+			const start = startDockerDesktop(s.platform);
+			if (start && s.tty && s.flag !== "never") return { action: "ask", question: "Docker Desktop is installed but not running. Start it now and wait for it? (Enter for yes, n for no): ", commands: [start], what: "start Docker Desktop", waitMs: DOCKER_DESKTOP_WAIT_MS };
+			return fail("Docker Desktop is installed but not running", ["Start Docker Desktop and wait until it says it is running.", GET_DOCKER], `start Docker Desktop, then run ${UP}`);
+		}
 		return fail("Docker is not available", ["Install Docker Desktop (macOS, Windows) and make sure it is running:", GET_DOCKER], `install Docker Desktop, then run ${UP}`);
 	}
 

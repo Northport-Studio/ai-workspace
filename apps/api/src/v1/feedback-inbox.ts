@@ -170,13 +170,14 @@ export function registerFeedbackFormHtmlRoutes(app: App, deps: AppDeps): void {
 		const parsed = SubmitFeedbackBody.safeParse({ kind: draft.kind, title: draft.title, body: draft.body, ...(draft.name ? { name: draft.name } : {}), ...(draft.email ? { email: draft.email } : {}) });
 		if (!parsed.success) {
 			const field = parsed.error.issues[0]?.path[0];
-			return again(field === "email" ? "That does not look like an email address. Check it and send again." : field === "title" ? "Give your feedback a title of up to 140 characters, then send again." : "Something in the form is too long. Shorten it and send again.");
+			return again(field === "email" ? "That does not look like an email address. Check it and send again." : field === "title" ? "Keep the title to 140 characters, then send again." : "Something in the form is too long. Shorten it and send again.");
 		}
 		try {
 			await takeSubmission(c, deps, row, "form", parsed.data);
 			return sent();
 		} catch (err) {
 			if (err instanceof RequestError && err.code === "email_required") return again("Add your email address, then send again.");
+			if (err instanceof RequestError && err.code === "feedback_empty") return again("Write what your feedback is about, then send again.");
 			if (err instanceof RequestError && err.status === 429) return again("Too many messages from here. Wait a few minutes and send again.", 429);
 			throw err;
 		}

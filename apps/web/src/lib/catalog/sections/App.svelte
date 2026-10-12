@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -719,7 +719,7 @@
 	</div>
 </Demo>
 
-<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; the usage ring (first one) before the send buttons, when the caller passes usage; Queue, Steer (⌘/Ctrl+Enter) and Stop while working, shortened to icons when the box is narrow; Steer on a queued message pushes it into the running turn; Clear all with two or more queued; disabled">
+<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; the usage ring (first one) before the send buttons, when the caller passes usage; Queue, Steer (⌘/Ctrl+Enter) and Stop while working, shortened to icons when the box is narrow; Steer on a queued message pushes it into the running turn, Edit puts its words in the box (Editing queued message · Cancel, and Send becomes Save; second one); Clear all with two or more queued; disabled">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-panel bg-surface p-[12px]">
 		<Composer
 			value={draft}
@@ -737,6 +737,7 @@
 			onremovequeued={(id) => (queued = queued.filter((q) => q.id !== id))}
 			onclearqueued={() => (queued = [])}
 			onsteerqueued={(id) => steer(id)}
+			oneditqueued={(id) => (draft = queued.find((q) => q.id === id)?.text ?? draft)}
 			onsteer={() => steer()}
 			commands={demoCommands}
 			files={demoFiles}
@@ -769,16 +770,19 @@
 	</div>
 	<div class="w-[340px] self-start rounded-panel bg-surface p-[12px]">
 		<Composer
-			value="Then run the e2e suite"
+			value="Add a test for selecting across pages and tabs"
 			placeholder="Ask about the workspace or the open project…"
 			working
 			modelLabel="Claude Opus, high"
 			attachments={[]}
 			queued={[
 				{ id: "s1", text: "Also keep Undo working after a bulk delete", steering: true },
-				{ id: "s2", text: "Add a test for selecting across pages" },
+				{ id: "s2", text: "Add a test for selecting across pages", editing: true },
 				{ id: "s3", text: "Hannah: Check the empty state too", removable: false, steerable: false },
 			]}
+			editing
+			oneditqueued={() => {}}
+			oncanceledit={() => {}}
 			oninput={() => {}}
 			onsend={() => {}}
 			onstop={() => {}}
@@ -1246,6 +1250,20 @@
 			</span>
 			{#snippet trailing()}<Button variant="secondary" size="sm">Connect</Button>{/snippet}
 		</CardRow>
+	</div>
+</Demo>
+
+<Demo name="RunnerBusyList" note="what a runner update stops, in its confirmation: each thing with its project (or workspace), what it is and for how long; what the person cannot see is only counted" column>
+	<div class="w-[420px] self-start rounded-panel bg-surface p-[12px]">
+		<RunnerBusyList
+			rows={[
+				{ title: "Bulk select in the asset library", what: "Agent turn", since: "for 4 min" },
+				{ title: "Asset library, workspace chat", what: "Agent turn", since: "just started" },
+				{ title: "Billing portal", what: "Terminal", since: "for 1 h 12 min" },
+				{ title: "Bulk select in the asset library", what: "Background work", since: "for 20 min" },
+			]}
+			hidden={2}
+		/>
 	</div>
 </Demo>
 

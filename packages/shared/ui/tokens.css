@@ -12,6 +12,9 @@
 @import "@fontsource/atkinson-hyperlegible-mono/400.css";
 @import "@fontsource/atkinson-hyperlegible-mono/500.css";
 @import "@fontsource/atkinson-hyperlegible-mono/700.css";
+/* The dyslexia-friendly font (Appearance, Font). Its files are only fetched once a page uses it: `data-font="dyslexic"`. */
+@import "@fontsource/opendyslexic/400.css";
+@import "@fontsource/opendyslexic/700.css";
 
 /*
  * `inline`: utilities read the variables where they are used, so a theme set on any element (the root,
@@ -19,7 +22,10 @@
  */
 @theme inline {
 	--font-*: initial;
-	--font-sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+	/* The interface font is the one Appearance chose (`--font-ui`, below); `font-default` and `font-dyslexic` are each choice, for its sample. */
+	--font-sans: var(--font-ui);
+	--font-default: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+	--font-dyslexic: "OpenDyslexic", "Atkinson Hyperlegible Next", system-ui, sans-serif;
 	--font-mono: "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
 	/* Type scale. Nothing is smaller than `small`. The root stays at 100% so browser zoom and font settings work. */
@@ -315,6 +321,14 @@
 	--code-tag: #e7a6f0;
 	--overlay-shadow: 0 8px 24px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
 	--grid-dot: var(--gray-5);
+}
+
+/* Font (Appearance): the interface's text, everywhere but code, which keeps the mono font. */
+:root {
+	--font-ui: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+:root[data-font="dyslexic"] {
+	--font-ui: "OpenDyslexic", "Atkinson Hyperlegible Next", system-ui, sans-serif;
 }
 
 /* Text size "Large" (Appearance): the root scales, so every rem-based size follows. */

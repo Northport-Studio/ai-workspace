@@ -633,6 +633,52 @@ test("the theme follows the system by default; Light or Dark in Appearance is ke
 	}
 }, 60_000);
 
+test("Appearance's dyslexia-friendly font applies at once, is set before the first paint after a reload, and leaves code in the mono font", async () => {
+	const context = await e2e.context("alex");
+	const page = await context.newPage();
+	try {
+		await page.goto(`${e2e.baseUrl}/account/appearance`, { waitUntil: "domcontentloaded" });
+		const fonts = page.locator("[data-appearance='font']");
+		const dyslexic = fonts.getByRole("radio", { name: /^Dyslexia-friendly/ });
+		await dyslexic.waitFor(T);
+		expect(await fonts.getByRole("radio", { name: /^Default/ }).isChecked()).toBe(true);
+		const family = (selector: string) => page.evaluate((s) => getComputedStyle(document.querySelector(s)!).fontFamily, selector);
+		expect(await family("body")).toContain("Atkinson Hyperlegible Next");
+
+		await dyslexic.check();
+		await until("the interface is in OpenDyslexic", () => family("body"), (f) => f.startsWith('"OpenDyslexic"') || f.startsWith("OpenDyslexic"));
+		expect(await page.evaluate(() => document.documentElement.dataset.font)).toBe("dyslexic");
+		expect(await page.evaluate(() => localStorage.getItem("yard:font"))).toBe("dyslexic");
+		// Code keeps the mono font.
+		expect(await page.evaluate(() => {
+			const code = document.createElement("code");
+			code.textContent = "x";
+			document.body.append(code);
+			const font = getComputedStyle(code).fontFamily;
+			code.remove();
+			return font;
+		})).toContain("Atkinson Hyperlegible Mono");
+
+		// Before any of the app's code runs, the page already has it: no flash of the other font on load.
+		const bare = await e2e.browser.newContext({ storageState: await context.storageState() });
+		try {
+			const first = await bare.newPage();
+			await first.route(/\/_app\//, (route) => route.abort());
+			await first.goto(`${e2e.baseUrl}/account/appearance`, { waitUntil: "domcontentloaded" });
+			expect(await first.evaluate(() => document.documentElement.dataset.font ?? null)).toBe("dyslexic");
+		} finally {
+			await bare.close();
+		}
+
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await fonts.getByRole("radio", { name: /^Default/ }).check();
+		await until("back to the default font", () => family("body"), (f) => f.includes("Atkinson Hyperlegible Next") && !f.includes("OpenDyslexic"));
+		expect(await page.evaluate(() => localStorage.getItem("yard:font"))).toBe(null);
+	} finally {
+		await context.close();
+	}
+}, 60_000);
+
 test("the settings logged no errors", () => {
 	// Requests refused on purpose (a member changing limits) are logged by the browser as failed resources.
 	expect(e2e.errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);

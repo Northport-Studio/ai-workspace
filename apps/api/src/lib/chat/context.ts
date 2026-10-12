@@ -146,6 +146,7 @@ export function addContext(into: BuiltContext, more: BuiltContext, sheetId: stri
 	}
 	for (const ref of more.refs) if (!into.refs.some((r) => r.id === ref.id)) into.refs.push({ ...ref, sheetId });
 	for (const note of more.notes) if (!into.notes.some((n) => n.path === note.path)) into.notes.push(note);
+	for (const slug of more.repos) if (!into.repos.includes(slug)) into.repos.push(slug);
 	if (more.monitors?.length) into.monitors = [...(into.monitors ?? []), ...more.monitors.filter((m) => !into.monitors?.some((n) => n.id === m.id))];
 }
 
@@ -210,6 +211,8 @@ export interface BuiltContext {
 	lines: string[];
 	/** Note text, inlined so the agent does not have to open each file. */
 	notes: { title: string; path: string; text: string }[];
+	/** Directory names under `repos/` of the repositories the context gives (its repository blocks and the repositories of its code excerpts), once each. */
+	repos: string[];
 	/** The canvas has no blocks at all (not only none in this context). */
 	empty: boolean;
 	/** Monitor blocks picked as context: the engine adds their definitions (`describeMonitors`). */
@@ -243,7 +246,10 @@ export function buildContext(doc: Y.Doc, picked: string[], repoPath: (slug: stri
 	const leftOut = (b: Block) => !!b.pinned && left.includes(b.id) && !selected.includes(b.id);
 	for (const b of all) if (b.parent && wanted.has(b.parent) && !archived.has(b.id) && !leftOut(b)) wanted.add(b.id);
 
-	const out: BuiltContext = { refs: [], lines: [], notes: [], empty: !all.some(isContextual) };
+	const out: BuiltContext = { refs: [], lines: [], notes: [], repos: [], empty: !all.some(isContextual) };
+	const given = (slug: string | undefined) => {
+		if (slug && !out.repos.includes(slug)) out.repos.push(slug);
+	};
 	/** Each block to describe: one of this sheet, or the source of a mirror on it (and a mirrored group's members), with where its files are. */
 	const items: { id: string; block: Block; noteText: string | null; prefix: string; from: string | null; pinned: boolean; parentTitle: string | null; top: boolean; /** On another tab, not shown on this one. */ elsewhere?: boolean }[] = [];
 	for (const id of wanted) {
@@ -312,6 +318,7 @@ export function buildContext(doc: Y.Doc, picked: string[], repoPath: (slug: stri
 				out.lines.push(`- ${KIND.link} “${title}” — ${block.url}${inside}${tag}`);
 				break;
 			case "repo": {
+				given(block.slug);
 				const dir = repoPath(block.slug);
 				if (dir === null) {
 					out.lines.push(`- ${KIND.repo} ${title} — ${MISSING}${tag}`);
@@ -327,6 +334,7 @@ export function buildContext(doc: Y.Doc, picked: string[], repoPath: (slug: stri
 			case "code": {
 				const repo = all.find((b) => b.id === block.repoBlockId) ?? items.find((i) => i.id === block.repoBlockId)?.block;
 				// An excerpt a project's agent made names its repository itself.
+				given(repo?.type === "repo" ? repo.slug : block.repo);
 				const dir = repo?.type === "repo" ? repoPath(repo.slug) : block.repo ? repoPath(block.repo) : "repos";
 				if (dir === null) {
 					out.lines.push(`- ${KIND.code} ${block.path} in ${repo?.type === "repo" ? repo.title : (block.repo ?? "a repository")} — ${MISSING}${tag}`);

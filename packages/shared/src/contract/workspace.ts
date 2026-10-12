@@ -4,6 +4,14 @@ import { OrgRole, WorkspaceOrgAccess, WorkspaceRole } from "../roles.ts";
 import { Email } from "./auth.ts";
 import { RunnerKind } from "./runner.ts";
 
+/**
+ * How far an agent goes to verify its work, told to it in one sentence: `quick` (fast checks and the tests next to the
+ * change), `standard` (also the wider set the repository's guide asks for once, before finishing), `thorough` (also the
+ * slow suites that cover the change, even when they take long). Set for a workspace; a project may have its own.
+ */
+export const VerificationDepth = z.enum(["quick", "standard", "thorough"]).meta({ id: "VerificationDepth" });
+export type VerificationDepth = z.infer<typeof VerificationDepth>;
+
 /** Ceilings for each container of a workspace: CPU cores and memory. Null means no limit. Storage is reported, not capped. */
 export const WorkspaceLimits = z
 	.object({
@@ -105,6 +113,8 @@ export const Workspace = z
 		autoOpenPr: z.boolean(),
 		/** A chat whose turn was cut off by its runner going offline carries on by itself when the runner is back. */
 		autoResume: z.boolean(),
+		/** How far its agents go to verify their work; a project may set its own. */
+		verificationDepth: VerificationDepth,
 		/** The merge queue waits for every CI check of a pull request to pass before it merges it. Off: as soon as GitHub allows it. */
 		mergeQueueWaitForChecks: z.boolean(),
 		limits: WorkspaceLimits,
@@ -171,6 +181,7 @@ export const UpdateWorkspaceBody = z
 		/** Needs `autoPush`: turning this on turns that on, and turning that off turns this off. */
 		autoOpenPr: z.boolean(),
 		autoResume: z.boolean(),
+		verificationDepth: VerificationDepth,
 		mergeQueueWaitForChecks: z.boolean(),
 		limits: WorkspaceLimits,
 		/** Push every canvas commit of this workspace to this https git remote; null turns it off. */

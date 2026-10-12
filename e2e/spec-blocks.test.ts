@@ -54,7 +54,7 @@ describe("spec blocks", () => {
 			await field.waitFor(T);
 			expect((await alex.locator("[data-board-request] [data-selection-count]").innerText()).trim()).toBe("2 selected");
 			expect(await field.locator("[data-request-chip]").count()).toBe(2);
-			expect(await field.locator("[data-request-kind]").evaluateAll((els) => els.map((el) => el.getAttribute("data-request-kind")))).toEqual(["work", "spec", "prototype", "investigate"]);
+			expect(await field.locator("[data-request-kind]").evaluateAll((els) => els.map((el) => el.getAttribute("data-request-kind")))).toEqual(["work", "spec", "prototype", "investigate", "chat"]);
 			expect((await field.locator("[data-request-submit] button").innerText()).trim()).toBe("Start work");
 			await alex.locator("[data-selection-more]").click();
 			expect((await alex.locator("[data-selection-action='pin']").innerText()).trim()).toBe("Pin");

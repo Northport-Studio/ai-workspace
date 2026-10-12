@@ -17,11 +17,17 @@
 		busy?: string | null;
 		/** Why the list could not be read, or why the last switch did not work. */
 		error?: string | null;
+		/** A line under a branch's name: its last commit (`2 days ago · Fix the export`). */
+		details?: Record<string, string>;
+		/** What the checked row says. */
+		currentLabel?: string;
+		/** The line under the list; null for none. */
+		hint?: string | null;
 		onquery?: (value: string) => void;
 		onpick: (branch: string) => void;
 	}
 
-	let { branches, current, loading = false, searchable = false, query = "", busy = null, error = null, onquery, onpick }: Props = $props();
+	let { branches, current, loading = false, searchable = false, query = "", busy = null, error = null, details, currentLabel = "Current", hint = "The workspace reads this branch from now on. New projects start from it.", onquery, onpick }: Props = $props();
 
 	let list = $state<HTMLDivElement>();
 
@@ -82,11 +88,18 @@
 					onclick={() => onpick(branch)}
 				>
 					<Icon name="branch" size={16} class="flex-none text-fg-muted" />
-					<span class="min-w-0 flex-1 truncate font-mono text-small">{branch}</span>
+					{#if details?.[branch]}
+						<span class="flex min-w-0 flex-1 flex-col">
+							<span class="min-w-0 truncate font-mono text-small">{branch}</span>
+							<span class="min-w-0 truncate text-small text-fg-muted">{details[branch]}</span>
+						</span>
+					{:else}
+						<span class="min-w-0 flex-1 truncate font-mono text-small">{branch}</span>
+					{/if}
 					{#if busy === branch}
 						<Spinner size={14} />
 					{:else if checked}
-						<span class="flex flex-none items-center gap-1 text-small text-fg-muted"><Icon name="check" size={16} />Current</span>
+						<span class="flex flex-none items-center gap-1 text-small text-fg-muted"><Icon name="check" size={16} />{currentLabel}</span>
 					{/if}
 				</button>
 			{/each}
@@ -100,5 +113,5 @@
 	{#if error}
 		<span role="alert" class="break-words border-line px-3 py-2 text-small text-danger-text [&:not(:first-child)]:border-t">{error}</span>
 	{/if}
-	<span class="border-t border-line px-3 py-2 text-small text-fg-muted">The workspace reads this branch from now on. New projects start from it.</span>
+	{#if hint}<span class="border-t border-line px-3 py-2 text-small text-fg-muted">{hint}</span>{/if}
 </div>
