@@ -303,6 +303,8 @@ export class ChatEngine {
 	private readonly resumes = new Map<string, number>();
 	/** Chats whose turn an update someone asked for cuts off, by the runner: they carry on once it is back (`markForResume`). */
 	private readonly forcedResume = new Map<string, string>();
+	/** Projects being set up: their chats' messages wait until `releaseSetup`. */
+	private readonly settingUp = new Set<string>();
 	/** The "Retrying when the runner is back (attempt N of 3)" line of each chat whose turn is being carried on, rewritten in place. */
 	private readonly attemptLines = new Map<string, string>();
 	/** Turns stopped while their runner was away: the runner is told to stop them too when it is back. */
@@ -1182,6 +1184,26 @@ export class ChatEngine {
 		return turn.steering;
 	}
 
+	/**
+	 * A project being set up (`Containers.provision`): its chats' messages wait in the queue until it is, so the first
+	 * turn always has the worktrees. Held from creation; `releaseSetup` lets them run.
+	 */
+	holdForSetup(containerId: string): void {
+		this.settingUp.add(containerId);
+	}
+
+	/** The project is set up (or its set-up failed): what waited in its chats runs now, in order. */
+	async releaseSetup(containerId: string): Promise<void> {
+		if (!this.settingUp.delete(containerId)) return;
+		const rows = await this.deps.db.selectDistinct({ id: chatQueue.chatId }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(eq(chat.containerId, containerId));
+		for (const r of rows) void this.drain(r.id);
+	}
+
+	/** Whether a project's messages wait for its set-up to end. */
+	isSettingUp(containerId: string | null): boolean {
+		return !!containerId && this.settingUp.has(containerId);
+	}
+
 	private async drain(chatId: string): Promise<void> {
 		if (this.isRunning(chatId)) return;
 		this.starting.add(chatId);
@@ -1190,6 +1212,8 @@ export class ChatEngine {
 			const { db, links } = this.deps;
 			const row = await this.byId(chatId);
 			if (!row) return;
+			// The project is still being set up: what was sent waits for its worktrees (`releaseSetup`).
+			if (this.isSettingUp(row.containerId)) return;
 			this.startingIn.set(chatId, row.containerId);
 			this.startingWs.set(chatId, row.workspaceId);
 			// Messages wait for an offline runner rather than failing: `resume` runs them when it is back.
@@ -1355,6 +1379,7 @@ export class ChatEngine {
 				agentFeedback: await this.agentFeedbackOf(ws.orgId),
 				docker: ws.useDocker && !!caps?.sandboxedDocker,
 				dockerOnRunner: !!caps?.sandboxedDocker,
+				hosting: !!limit?.hostingEnabled,
 			};
 
 			const prompt = buildPrompt({
@@ -1377,6 +1402,8 @@ export class ChatEngine {
 				message: item.resumesTurnId ? item.text || RESUME_MESSAGE : item.text,
 				...(fromProject && !item.resumesTurnId ? { fromProject: { slug: fromProject.slug, title: fromProject.title } } : {}),
 				environment,
+				// How far it verifies its work: the project's own depth, else the workspace's.
+				verification: { depth: ctr?.verificationDepth ?? ws.verificationDepth, from: ctr?.verificationDepth ? "project" : "workspace" },
 				background: runningBackground(row.background).map((p) => ({ command: p.command, startedAt: p.startedAt })),
 				...(ctr ? { testRuns: await this.deps.testRuns.forContainer(ws.id, ctr.id) } : {}),
 			});

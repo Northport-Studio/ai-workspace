@@ -19,6 +19,9 @@ with the exit code it ended with.
 | `tsc-plain.txt` | `tsc --noEmit -p .` | 2 |
 | `tsc-pretty.txt` | `tsc --noEmit -p . --pretty` (colours kept) | 2 |
 | `tsc-filter.txt` | `bun --filter '*' typecheck` over two projects | 2 |
+| `vitest-junit.txt` | `vitest run --reporter=junit` (Vitest 3.2.7): nested describes, a title with ` > ` and entities, a skipped test | 1 |
+| `vitest-junit-pass.txt` | the same, `-t adds` (one passing, the rest skipped) | 0 |
+| `vitest-junit-load-error.txt` | a spec file with a missing import beside a failing one | 1 |
 
 ## Live progress (`progress/`)
 

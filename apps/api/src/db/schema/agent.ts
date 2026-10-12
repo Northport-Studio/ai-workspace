@@ -110,6 +110,8 @@ export const container = pgTable(
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		/** Who pressed Work: they are told when it finishes or needs something. */
 		startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
+		/** The project's own verification depth, over the workspace's. Null: the workspace's. */
+		verificationDepth: text("verification_depth", { enum: ["quick", "standard", "thorough"] }),
 		/** The project's own limits for its box, over the workspace's (`limitCpus`…). Null: the workspace's. */
 		limitCpus: real("limit_cpus"),
 		limitMemoryMb: integer("limit_memory_mb"),

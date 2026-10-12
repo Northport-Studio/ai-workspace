@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { failureCause, headerLine, lastErrorLine, type PreflightInput, preflight, prompt, resumeSkips, stepLine, tildePath, yesNoPrompt } from "./setup-steps.ts";
+import { commandChain, failureCause, headerLine, lastErrorLine, type PreflightInput, preflight, prompt, resumeSkips, stepLine, tildePath, yesNoPrompt } from "./setup-steps.ts";
 
 describe("the guided setup", () => {
 	test("steps are numbered and aligned, marked done, failed or waiting", () => {
@@ -91,5 +91,14 @@ describe("the pre-flight, before the token is asked for", () => {
 		expect(note).toHaveLength(1);
 		expect(note[0]).toHaveLength(1);
 		expect(note[0]![0]).toStartWith("(");
+	});
+});
+
+describe("commands to run in a row", () => {
+	test("joined with && for sh, and with ; for PowerShell 5, which does not know &&", () => {
+		const steps = ["yard runner service stop", "yard runner adopt-data-dir --yes", "yard runner up --token <token> --replace"];
+		expect(commandChain(steps, "linux")).toBe("yard runner service stop && yard runner adopt-data-dir --yes && yard runner up --token <token> --replace");
+		expect(commandChain(steps, "win32")).toBe("yard runner service stop; yard runner adopt-data-dir --yes; yard runner up --token <token> --replace");
+		expect(commandChain(steps, "win32")).not.toContain("&&");
 	});
 });

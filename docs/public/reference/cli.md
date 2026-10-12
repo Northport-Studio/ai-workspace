@@ -296,6 +296,7 @@ everything it can do needs edit access to the workspace anyway.
 | `yard incident update <inc_…> <status> "<text>"` | Post an update (`investigating`, `identified`, `monitoring`, `resolved`); a published incident's subscribers are emailed. Needs edit access. |
 | `yard incident postmortem <inc_…> [--brief]` | Draft a postmortem (or a brief) from the incident's evidence with your own agent account. Claims that cite no evidence are dropped; a person reviews and applies the draft in the app, and it is never published by this. Needs edit access. |
 | `yard pg start\|url\|reset\|stop` | A PostgreSQL server of this box's own, as your user, on 127.0.0.1 only: `start` prints its `DATABASE_URL` (`postgres://yard@127.0.0.1:<port>/yard`), `url` prints it again, `reset` empties the database, `stop` stops it. Its data is kept in `~/.cache/yard/pg/<box>`; it stops with the box. |
+| `yard redis start\|url\|reset\|stop` | A Redis server of this box's own, as your user, on 127.0.0.1 only: `start` prints its `REDIS_URL` (`redis://127.0.0.1:<port>/0`), `url` prints it again, `reset` empties it (`FLUSHALL`), `stop` stops it. Its data is kept in `~/.cache/yard/redis/<box>`; it stops with the box. |
 
 `--project` is only needed in the workspace's own terminal. In a project it is
 always that project. `--json` prints the answer as one line of JSON. A person

@@ -47846,6 +47846,7 @@ export interface components {
             autoPush: boolean;
             autoOpenPr: boolean;
             autoResume: boolean;
+            verificationDepth: components["schemas"]["VerificationDepth"];
             mergeQueueWaitForChecks: boolean;
             limits: components["schemas"]["WorkspaceLimits"];
             historyRemote: string | null;
@@ -47881,6 +47882,8 @@ export interface components {
                 othersCanEdit: boolean;
             } | null;
         } | null;
+        /** @enum {string} */
+        VerificationDepth: "quick" | "standard" | "thorough";
         WorkspaceLimits: {
             cpus: number | null;
             memoryMb: number | null;
@@ -47928,6 +47931,7 @@ export interface components {
             autoPush?: boolean;
             autoOpenPr?: boolean;
             autoResume?: boolean;
+            verificationDepth?: components["schemas"]["VerificationDepth"];
             mergeQueueWaitForChecks?: boolean;
             limits?: components["schemas"]["WorkspaceLimits"];
             historyRemote?: string | null;
@@ -48310,6 +48314,8 @@ export interface components {
             };
             repos: components["schemas"]["ContainerRepo"][];
             limits: components["schemas"]["ContainerLimits"];
+            /** @enum {string|null} */
+            verificationDepth: "quick" | "standard" | "thorough" | null;
             mergeQueue: {
                 state: components["schemas"]["MergeQueueState"];
                 position: number;
@@ -49556,6 +49562,8 @@ export interface components {
         UpdateContainerBody: {
             title?: string;
             limits?: components["schemas"]["ContainerLimits"];
+            /** @enum {string|null} */
+            verificationDepth?: "quick" | "standard" | "thorough" | null;
         };
         AttachContainerReposBody: {
             repos: {
@@ -50136,7 +50144,7 @@ export interface components {
             timeoutMin: number;
         };
         /** @enum {string} */
-        TestFormat: "bun-test" | "playwright" | "tsc";
+        TestFormat: "bun-test" | "playwright" | "tsc" | "junit";
         TestConfigBody: {
             /** @default null */
             setup: string | null;

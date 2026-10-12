@@ -152,7 +152,9 @@ service, started at boot? (Enter for yes, n for no)`.
    in the `docker` group, and one added to the group after this shell
    started (log in again: `su - <user>`, a new SSH session or `newgrp
    docker`). Anything else is shown as Docker said it. On macOS and
-   Windows, install and start Docker Desktop first.
+   Windows, install Docker Desktop first. When it is installed but not
+   running, the setup says so and offers to start it, then waits up to two
+   minutes for it to answer.
 5. **Box image.** Builds the workspace image (a few minutes the first time).
 6. **Service.** Installs the background service, enables it at login or
    boot, and starts it. For an ordinary account on Linux it first turns on
@@ -234,10 +236,13 @@ Choose 1 or 2 [1]:
   the new one in the first free `runner-N` folder, with a service of its
   own.
 - **2** moves the existing service to the new token. The workspaces in that
-  directory belong to the old runner, so the setup first asks you to release
-  them (`yard runner service stop`, then `yard runner adopt-data-dir
-  --yes`), and then to run it again with `--replace`. Only do this when the
-  old runner is gone for good.
+  directory belong to the old runner: the setup says whether it is running
+  on this machine and offers to stop it and release the directory, then
+  carries on with the new token. Only do this when the old runner is gone for
+  good. Said no to, it prints the commands to do it yourself (`yard runner
+  service stop`, `yard runner adopt-data-dir --yes`, then `yard runner up
+  --token <token> --replace`), joined with `;` on Windows so they run in
+  PowerShell 5.
 
 Without a terminal to ask on, nothing is changed and both commands are
 printed. To choose up front, give the new runner its own directory:

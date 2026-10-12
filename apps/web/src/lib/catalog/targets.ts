@@ -612,6 +612,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		// "Settings" at the foot of the sidebar; on a phone "Workspace settings" in the "Menu" panel.
 		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "[data-top-nav-menu]" }, { click: "[data-sidebar='left'] [data-sidebar-foot='settings']:visible, [data-menu-settings]:visible" }],
 	},
+	// General, scrolled to "How far agents verify their work".
+	{ id: "workspace-settings-verification", path: "/:org/w/:workspace?settings=general", waitFor: "[data-dialog='workspace-settings'] [data-verification-depth]", needsStack: true, as: "alex", steps: [{ hover: "[data-verification-depth] button" }] },
 	// The other tabs, each by its address (`?settings=<tab>`). The test stack's runner works in direct mode: Resources shows the disk and says why the rest is missing.
 	{ id: "workspace-settings-runner", path: "/:org/w/:workspace?settings=runner", waitFor: "[data-dialog='workspace-settings'] [data-runner-spec]", needsStack: true, as: "alex" },
 	{ id: "workspace-settings-resources", path: "/:org/w/:workspace?settings=resources", waitFor: "[data-dialog='workspace-settings'] [data-storage] [data-legend]", needsStack: true, as: "alex" },

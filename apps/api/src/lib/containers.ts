@@ -234,6 +234,7 @@ export class Containers {
 			unstarted: row.unstarted,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
 			limits: { cpus: row.limitCpus, memoryMb: row.limitMemoryMb, shmMb: row.shmMb },
+			verificationDepth: row.verificationDepth ?? null,
 			mergeQueue: await this.deps.mergeQueue.placeOf(row),
 			repos: repos.map(({ link, repo: r }) => ({
 				repoId: r.id,
@@ -502,6 +503,8 @@ export class Containers {
 		if (spec) await rooms.edit(place.docId, runnerId, (doc) => void updateBlock(doc, body.specBlockId!, { containerId: saved.id, slug: saved.slug } as Parameters<typeof updateBlock>[2])).catch((err) => console.error(JSON.stringify({ tag: "spec_block_mark_failed", containerId: saved.id, error: String(err) })));
 		// The chat card it was proposed on says so. A source that is not a spec action of this workspace changes nothing.
 		if (body.fromChat) await chats.specCreated(ws.id, body.fromChat, row!.id).catch((err) => console.error(JSON.stringify({ tag: "spec_created_mark_failed", error: String(err) })));
+		// Messages sent while it is set up wait for its worktrees: the first turn always has them.
+		chats.holdForSetup(saved.id);
 		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources, elsewhere, excludedPins: body.excludedPins, start, spec: spec?.markdown, naming: { context: named, keepTitle: !!body.title || !!spec?.title } });
 		return saved;
 	}
@@ -605,6 +608,9 @@ export class Containers {
 			const message = err instanceof Error ? err.message : String(err);
 			await this.set(row.id, { agentState: "error", error: message.slice(0, 300) }).catch(() => {});
 			console.error(JSON.stringify({ tag: "container_create_failed", containerId: row.id, error: message }));
+		} finally {
+			// Set up, or failed: what people sent meanwhile runs now (after a failure it fails as any turn would, and says why).
+			await chats.releaseSetup(row.id).catch((err) => console.error(JSON.stringify({ tag: "setup_release_failed", containerId: row.id, error: String(err) })));
 		}
 	}
 
@@ -1386,6 +1392,11 @@ export class Containers {
 				}
 			})
 			.catch(() => {});
+	}
+
+	/** The project's own verification depth (null: the workspace's), told to its agent from its next turn. */
+	setVerificationDepth(row: ContainerRow, depth: ContainerRow["verificationDepth"]): Promise<ContainerRow> {
+		return this.set(row.id, { verificationDepth: depth });
 	}
 
 	/**

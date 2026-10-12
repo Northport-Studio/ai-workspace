@@ -464,7 +464,11 @@ describe("the yard command in a box", () => {
 		expect(await ask(box, { session: forged, request: { op: "whoami" } })).toMatchObject({ ok: false, code: "not_found" });
 		expect(await ask(box, { session: session(alex.id, wsA, other.slug, -1000), request: { op: "whoami" } })).toMatchObject({ ok: false, code: "not_found" });
 		expect(await ask(box, "{not json")).toMatchObject({ ok: false, code: "invalid_request" });
-		expect(await ask(box, { session: genuine, request: { op: "shell", command: "id" } })).toMatchObject({ ok: false, code: "invalid_request" });
+		// A command this runner does not know: as a newer `yard` than the runner would send it, it names the runner's version.
+		const unknown = await ask(box, { session: genuine, request: { op: "shell", command: "id" } });
+		expect(unknown).toMatchObject({ ok: false, code: "runner_too_old" });
+		expect(unknown.error).toMatch(/^This command needs a newer runner \(yours is \d+\.\d+\.\d+\)\. Update the runner/);
+		expect(unknown.error).not.toContain("discriminator");
 		expect(await ask(box, { session: genuine, request: { op: "worktrees.add", repo: "../repos" } })).toMatchObject({ ok: false, code: "invalid_request" });
 	}, 60_000);
 

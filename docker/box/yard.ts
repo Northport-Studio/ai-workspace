@@ -20,6 +20,7 @@
  *   yard tests config show|set | baseline <repo> | compare <repo>
  *   yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>
  *   yard pg start | stop | reset | url
+ *   yard redis start | stop | reset | url
  *   yard feedback ["<title>"] --details "<text>" [--area environment]
  *   yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>
  *   yard cron list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…
@@ -84,6 +85,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
 
   yard tests config show <repo>                  how Yard runs a repository's tests (commands, formats, setup)
   yard tests config set <repo> <file.json>       set them for the workspace: { "setup", "commands": [{ "name", "run", "format", "timeoutMin" }] }
+                                                 format: bun-test | playwright | tsc | junit (vitest run --reporter=junit)
   yard tests baseline <repo>                     take the base branch's baseline now: what already fails there
   yard tests compare <repo> [--cached] [--for "<criterion>"]
                                                  run this checkout's tests and sort failures into new / also on main / fixed;
@@ -101,6 +103,10 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard pg url                                    the DATABASE_URL of the running server
   yard pg reset                                  empty the database (drop and create it again)
   yard pg stop                                   stop the server; it stops with the box too
+  yard redis start                               a Redis server of this box's own (127.0.0.1 only); prints its REDIS_URL
+  yard redis url                                 the REDIS_URL of the running server
+  yard redis reset                               empty it (FLUSHALL)
+  yard redis stop                                stop the server (its data is kept); it stops with the box too
 
   yard feedback ["<title>"] --details "<text>" [--area environment]
                                                  tell the people who build Yard what this environment lacks (when the
@@ -416,6 +422,92 @@ if (args[0] === "pg") {
 		say("Postgres stopped. Its data is kept; yard pg start starts it again.");
 	}
 	fail("usage: yard pg start | stop | reset | url");
+}
+/**
+ * `yard redis`: a Redis server for this box alone, run as the box's user, with its data under `~/.cache/yard/redis/<box>`.
+ * It listens on 127.0.0.1 only, on a free port, with no Unix socket and protected mode on, and ends with the box.
+ * Needs no runner: everything happens here. `$YARD_REDIS_BIN` / `$YARD_REDIS_CLI` name other binaries than the box's.
+ */
+if (args[0] === "redis") {
+	const sub = args[1] ?? "url";
+	const box = (process.env.YARD_CONTAINER || "workspace").replace(/[^A-Za-z0-9_-]/g, "-");
+	const dir = join(process.env.YARD_REDIS_DIR || join(homedir(), ".cache", "yard", "redis"), box);
+	const portFile = join(dir, "port");
+	const pidFile = join(dir, "redis.pid");
+	const server = process.env.YARD_REDIS_BIN || "redis-server";
+	const cli = process.env.YARD_REDIS_CLI || "redis-cli";
+	const port = () => (existsSync(portFile) ? Number(readFileSync(portFile, "utf8").trim()) : null);
+	const url = () => `redis://127.0.0.1:${port()}/0`;
+	const run = (argv: string[]) => {
+		try {
+			const r = Bun.spawnSync(argv, { stdout: "pipe", stderr: "pipe" });
+			return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
+		} catch (err) {
+			return { ok: false, out: String(err instanceof Error ? err.message : err) };
+		}
+	};
+	const ask = (...command: string[]) => run([cli, "-h", "127.0.0.1", "-p", String(port()), ...command]);
+	/** Running, by its pid file; a pid left from before the box restarted (another process now, or none) is removed. */
+	const running = () => {
+		if (!existsSync(pidFile)) return false;
+		const pid = Number(readFileSync(pidFile, "utf8").trim());
+		let comm = "";
+		try {
+			comm = readFileSync(`/proc/${pid}/comm`, "utf8").trim();
+		} catch {}
+		if (comm.startsWith("redis-server")) return true;
+		rmSync(pidFile, { force: true });
+		return false;
+	};
+	const freePort = () => {
+		const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+		const p = listener.port;
+		listener.stop(true);
+		return p;
+	};
+	const say = (text: string) => {
+		if (json) console.log(JSON.stringify({ ok: true, data: { url: port() && running() ? url() : null } }));
+		else console.log(text);
+		process.exit(0);
+	};
+	const start = async () => {
+		if (running()) return false;
+		if (!run([server, "--version"]).ok) fail("Redis is not installed in this box image (no redis-server). Ask for it with yard feedback --area environment.");
+		mkdirSync(dir, { recursive: true, mode: 0o700 });
+		writeFileSync(portFile, String(freePort()));
+		const started = run([server, "--bind", "127.0.0.1", "--port", String(port()), "--protected-mode", "yes", "--dir", dir, "--dbfilename", "dump.rdb", "--save", "60 1", "--appendonly", "no", "--daemonize", "yes", "--pidfile", pidFile, "--logfile", join(dir, "server.log")]);
+		if (!started.ok) fail(`the server did not start:\n${started.out}\n(log: ${join(dir, "server.log")})`);
+		for (let i = 0; i < 100; i++) {
+			if (ask("ping").out === "PONG") return true;
+			await Bun.sleep(100);
+		}
+		fail(`the server did not answer (log: ${join(dir, "server.log")})`);
+	};
+	if (sub === "start") {
+		const fresh = await start();
+		say(`${fresh ? "Redis is running" : "Redis was already running"} (data in ${dir}).\nREDIS_URL=${url()}`);
+	}
+	if (sub === "url") {
+		if (!running()) fail("Redis is not running in this box: yard redis start");
+		if (json) say("");
+		console.log(url());
+		process.exit(0);
+	}
+	if (sub === "reset") {
+		await start();
+		const flushed = ask("flushall");
+		if (!flushed.ok) fail(`could not empty it:\n${flushed.out}`);
+		say(`Redis is empty again.\nREDIS_URL=${url()}`);
+	}
+	if (sub === "stop") {
+		if (!running()) say("Redis is not running.");
+		const stopped = ask("shutdown", "save");
+		// The connection closes as the server goes: that is the answer, not a failure.
+		for (let i = 0; i < 50 && running(); i++) await Bun.sleep(100);
+		if (running()) fail(`could not stop the server:\n${stopped.out}`);
+		say("Redis stopped. Its data is kept; yard redis start starts it again.");
+	}
+	fail("usage: yard redis start | stop | reset | url");
 }
 if (!session || !runDir) {
 	if (positional.length === 0 || positional[0] === "help") {
@@ -861,7 +953,7 @@ if (group === "tests" || group === "test") {
 			});
 		}
 		if (sub === "set") {
-			if (!repo || !file) fail("usage: yard tests config set <repo> <file.json>");
+			if (!repo || !file) fail("usage: yard tests config set <repo> <file.json>   (format: bun-test | playwright | tsc | junit)");
 			let config;
 			try {
 				config = JSON.parse(readFileSync(file, "utf8"));

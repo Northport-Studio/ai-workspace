@@ -297,6 +297,33 @@ describe("prompts", () => {
 		expect(buildPrompt({ ...base, repos, container: { ...container, status: "creating", spec: "" }, mode: "spec-draft", context: none, history: [], message: "Add bulk select." })).toContain('"### Phase N: <title>" sections');
 	});
 
+	test("the testing rules are scoped to what changed, announce long runs, never block finishing, and end with the depth set for the workspace or the project", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
+		const work = (verification?: Parameters<typeof buildPrompt>[0]["verification"]) => buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", ...(verification ? { verification } : {}) });
+		const standard = work();
+		expect(standard).toContain("Scope every slow run (browser, end-to-end, integration, a whole suite) to what changed");
+		expect(standard).toContain("Before a run you expect to take longer than about 10 minutes, say so in one line");
+		expect(standard).toContain("A long run never blocks finishing: when a criterion could only be verified by one, leave it open with the reason");
+		expect(standard).toContain("Verification depth set for this workspace: standard:");
+		expect(work({ depth: "quick", from: "workspace" })).toContain("Verification depth set for this workspace: quick: the fast checks and the tests next to what you changed are enough");
+		expect(work({ depth: "thorough", from: "project" })).toContain("Verification depth set for this project: thorough:");
+		expect(standard).not.toContain("Before you finish, run the wider set the guide asks for once.");
+	});
+
+	test("servers: stopped once a check is done, and proposed as apps instead of started in the box when no runner hosts apps", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
+		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
+		const without = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", environment: { ...env, hosting: false } });
+		expect(without).toContain("Stop every server you started for your own checks");
+		expect(without).toContain("No runner hosts apps for this workspace: a server you start in the box cannot be opened by anyone. When the person should open the app, propose `app` actions and say that hosting is not set up yet");
+		expect(without).toContain("do not start it in the box for them");
+		const hosted = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", environment: { ...env, hosting: true } });
+		expect(hosted).toContain("This workspace's runner hosts apps");
+		expect(hosted).not.toContain("No runner hosts apps for this workspace");
+		const background = buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "x", background: [{ command: "bun run dev", startedAt: new Date().toISOString() }] });
+		expect(background).toContain("A server among them that was started only for a check is the exception: stop it once that check is done");
+	});
+
 	test("every prompt says what the box is, the ladder when it falls short, and never advice that needs the runner's machine", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
 		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: true, canManageWorkspace: true };

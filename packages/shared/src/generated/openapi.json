@@ -3941,6 +3941,9 @@
 					"autoResume": {
 						"type": "boolean"
 					},
+					"verificationDepth": {
+						"$ref": "#/components/schemas/VerificationDepth"
+					},
 					"mergeQueueWaitForChecks": {
 						"type": "boolean"
 					},
@@ -4040,6 +4043,7 @@
 					"autoPush",
 					"autoOpenPr",
 					"autoResume",
+					"verificationDepth",
 					"mergeQueueWaitForChecks",
 					"limits",
 					"historyRemote",
@@ -4136,6 +4140,14 @@
 					"gpu",
 					"sandboxedDocker",
 					"personal"
+				]
+			},
+			"VerificationDepth": {
+				"type": "string",
+				"enum": [
+					"quick",
+					"standard",
+					"thorough"
 				]
 			},
 			"WorkspaceLimits": {
@@ -4343,6 +4355,9 @@
 					},
 					"autoResume": {
 						"type": "boolean"
+					},
+					"verificationDepth": {
+						"$ref": "#/components/schemas/VerificationDepth"
 					},
 					"mergeQueueWaitForChecks": {
 						"type": "boolean"
@@ -6050,6 +6065,18 @@
 					"limits": {
 						"$ref": "#/components/schemas/ContainerLimits"
 					},
+					"verificationDepth": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"quick",
+							"standard",
+							"thorough",
+							null
+						]
+					},
 					"mergeQueue": {
 						"type": [
 							"object",
@@ -6147,6 +6174,7 @@
 					"agent",
 					"repos",
 					"limits",
+					"verificationDepth",
 					"mergeQueue",
 					"additions",
 					"deletions",
@@ -11608,6 +11636,18 @@
 					},
 					"limits": {
 						"$ref": "#/components/schemas/ContainerLimits"
+					},
+					"verificationDepth": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"quick",
+							"standard",
+							"thorough",
+							null
+						]
 					}
 				}
 			},
@@ -13896,7 +13936,8 @@
 				"enum": [
 					"bun-test",
 					"playwright",
-					"tsc"
+					"tsc",
+					"junit"
 				]
 			},
 			"TestConfigBody": {

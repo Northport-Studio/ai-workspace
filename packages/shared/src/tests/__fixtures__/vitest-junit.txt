@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="5" failures="2" errors="0" time="0.015033814">
+    <testsuite name="src/math.test.ts" timestamp="2026-10-12T01:14:18.652Z" hostname="box" tests="3" failures="1" errors="0" skipped="1" time="0.010192457">
+        <testcase classname="src/math.test.ts" name="math &gt; adding &gt; adds two numbers" time="0.001581605">
+        </testcase>
+        <testcase classname="src/math.test.ts" name="math &gt; adding &gt; carries over &gt; ten" time="0.007415836">
+            <failure message="expected 12 to be 13 // Object.is equality" type="AssertionError">
+AssertionError: expected 12 to be 13 // Object.is equality
+
+- Expected
++ Received
+
+- 13
++ 12
+
+ ❯ src/math.test.ts:5:48
+            </failure>
+        </testcase>
+        <testcase classname="src/math.test.ts" name="math &gt; is skipped" time="0">
+            <skipped/>
+        </testcase>
+    </testsuite>
+    <testsuite name="src/ok.test.ts" timestamp="2026-10-12T01:14:18.656Z" hostname="box" tests="2" failures="1" errors="0" skipped="0" time="0.004841357">
+        <testcase classname="src/ok.test.ts" name="plain &amp; simple &lt;ok&gt;" time="0.001146843">
+        </testcase>
+        <testcase classname="src/ok.test.ts" name="throws" time="0.002873939">
+            <failure message="boom &lt;here&gt;" type="Error">
+Error: boom &lt;here&gt;
+ ❯ src/ok.test.ts:3:30
+            </failure>
+        </testcase>
+    </testsuite>
+</testsuites>

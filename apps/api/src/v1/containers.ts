@@ -157,6 +157,7 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		let { row } = await open(c, c.req.valid("param").id, body.limits ? "own" : "edit", false);
 		if (body.limits) row = await containers.setLimits(row, body.limits);
 		if (body.title !== undefined) row = await containers.rename(row, body.title);
+		if (body.verificationDepth !== undefined) row = await containers.setVerificationDepth(row, body.verificationDepth);
 		return c.json(await containers.toDto(row), 200);
 	});
 

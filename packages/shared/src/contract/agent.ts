@@ -5,6 +5,10 @@ import { TestRun } from "./test-runs.ts";
 import { AppName, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
 import { EnvVarName, FlowStep } from "./monitors.ts";
+import { VerificationDepth } from "./workspace.ts";
+
+/** `VerificationDepth` where it may be null: a named schema would lose its null in the generated client. */
+const ProjectVerificationDepth = z.enum(VerificationDepth.options).nullable();
 
 /**
  * The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked
@@ -896,6 +900,8 @@ export const Container = z
 		repos: z.array(ContainerRepo),
 		/** The project's own limits for its box; each null field is the workspace's. */
 		limits: ContainerLimits,
+		/** How far its agent goes to verify its work, when the project has its own; null: the workspace's. */
+		verificationDepth: ProjectVerificationDepth,
 		/** Its place in the workspace's merge queue, while it is in it (failed included); null otherwise. */
 		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable(), paused: z.boolean() }).nullable(),
 		additions: z.number().int(),
@@ -977,8 +983,8 @@ export const CreateContainerBody = z
 
 /** Rename a project, or (owners) give its box limits of its own; its box restarts with them. */
 export const UpdateContainerBody = z
-	.object({ title: z.string().trim().min(1).max(80).optional(), limits: ContainerLimits.optional() })
-	.refine((body) => body.title !== undefined || body.limits !== undefined, "Nothing to change.")
+	.object({ title: z.string().trim().min(1).max(80).optional(), limits: ContainerLimits.optional(), /** The project's own verification depth; null: the workspace's again. */ verificationDepth: ProjectVerificationDepth.optional() })
+	.refine((body) => body.title !== undefined || body.limits !== undefined || body.verificationDepth !== undefined, "Nothing to change.")
 	.meta({ id: "UpdateContainerBody" });
 /** Repositories to check out in a project that exists: new ones, or read-only ones made writable (`worktree`). */
 export const AttachContainerReposBody = z

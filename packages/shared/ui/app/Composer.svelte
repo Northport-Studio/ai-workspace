@@ -75,6 +75,8 @@
 		dictation?: { listening: boolean; supported: boolean; busy?: boolean; ontoggle: () => void };
 		/** Said above the box while the agent's turn waits for the runner's load: `Runner busy`. */
 		busy?: string | null;
+		/** The sentence beside `busy`: why a message waits now. */
+		busyText?: string;
 		/** The tallest the text box grows (px) before it scrolls; ten lines when left out. The toolbar below it always shows. */
 		maxHeight?: number;
 		/** The word on the send button: `Send`, or what sending does elsewhere (`Create`). */
@@ -113,6 +115,7 @@
 		onmention,
 		dictation,
 		busy = null,
+		busyText = "Your message waits until the runner's load comes down.",
 		maxHeight,
 		sendLabel = "Send",
 		rows = 3,
@@ -247,7 +250,7 @@
 	{#if busy}
 		<div class="flex items-center gap-1.5 text-small text-fg-muted" data-composer-busy>
 			<Status tone="warn" label={busy} />
-			<span class="min-w-0 truncate">Your message waits until the runner's load comes down.</span>
+			<span class="min-w-0 truncate">{busyText}</span>
 		</div>
 	{/if}
 	{#if queued.length > 0}

@@ -250,6 +250,8 @@
 	// A container chat without its container (deleted, or not loaded yet) has no directory to look in.
 	// Nor has one the runner is still setting up: its directory and worktrees are asked for once its agent is at work.
 	const scopeReady = $derived(!scopeContainer || scopeContainer.status !== "creating" || scopeContainer.agentState === "running" || scopeContainer.agentState === "awaiting_input");
+	/** The project is still being set up (no agent at work yet): what is sent waits for its worktrees, and the composer says so. */
+	const settingUp = $derived(!!scopeContainer && !scopeReady && !scopeContainer.error);
 	const files = $derived(scope && (!scopeContainer || !scopeReady) ? null : chatFilesOf(workspace.id, scopeContainer?.slug ?? null));
 	const worktrees = $derived((scopeContainer?.repos ?? []).filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved).map((repo) => repo.slug).join("\n"));
 	$effect(() => {
@@ -557,7 +559,8 @@
 			placeholder={blocked ? "Chat is read-only" : pin?.placeholder ? pin.placeholder : log ? (log.kind === "stat" ? "Change the question or the query" : log.kind === "prototype" ? "Ask, or tell the agent what to change in the prototype" : "Tell this block's agent what to change") : chat.mine && !scope && session.view === "start" ? "Ask how something works, or tell the agent to do a step" : chat.mine ? "Ask about the workspace or the open project…" : `Continue ${chat.owner?.name ?? "their"}'s chat…`}
 			working={chat.running && blocked === null}
 			disabled={blocked !== null}
-			busy={chat.live?.queuedReason === "load" ? "Runner busy" : null}
+			busy={chat.live?.queuedReason === "load" ? "Runner busy" : settingUp ? "Setting up the project…" : null}
+			busyText={settingUp && chat.live?.queuedReason !== "load" ? "Messages wait until its worktrees are ready, then go to the agent in order." : undefined}
 			modelLabel={agent.label}
 			attachments={chat.attachments}
 			{queued}
