@@ -53,12 +53,27 @@ export interface VaultCandidate {
 export class Vaults {
 	/** One reconcile per org at a time in this process. */
 	private readonly locks = new Map<string, Promise<unknown>>();
+	/** The vault load of each runner that just connected (`connected`), until it is done. */
+	private readonly loading = new Map<string, Promise<unknown>>();
 
 	constructor(private readonly deps: AppDeps) {}
 
 	/** Called by the runner link once a runner is welcomed (on the API process that holds its link). */
 	connected(runnerId: string): void {
-		void this.runnerOnline(runnerId).catch((err) => console.error(JSON.stringify({ tag: "vault_reconcile_failed", runnerId, error: String(err) })));
+		const loading = this.runnerOnline(runnerId).catch((err) => console.error(JSON.stringify({ tag: "vault_reconcile_failed", runnerId, error: String(err) })));
+		this.loading.set(runnerId, loading);
+		void loading.finally(() => {
+			if (this.loading.get(runnerId) === loading) this.loading.delete(runnerId);
+		});
+	}
+
+	/**
+	 * Waits until a runner that just connected holds its vault keys: work queued while it was away starts the moment
+	 * it is attached, before `vault.load` reached it. At most `ms`; whatever then fails says so itself.
+	 */
+	async ready(runnerId: string, ms = 10_000): Promise<void> {
+		const loading = this.loading.get(runnerId);
+		if (loading) await Promise.race([loading, Bun.sleep(ms)]);
 	}
 
 	private serial<T>(key: string, run: () => Promise<T>): Promise<T> {
@@ -347,6 +362,7 @@ export class Vaults {
 	 * workspaces is granted on the spot (when a holder is online to wrap the key); any other gets `vault_missing`.
 	 */
 	async ensureAccess(orgId: string, runnerId: string): Promise<void> {
+		await this.ready(runnerId);
 		if (await this.holds(orgId, runnerId)) return;
 		const [row] = await this.deps.db.select().from(runner).where(eq(runner.id, runnerId));
 		if (row?.scope === "official") {
@@ -363,6 +379,7 @@ export class Vaults {
 		const grants = (await this.grants(vault.id)).filter((g) => g.wrappedPrivateKey && this.deps.links.isOnline(g.runnerId));
 		const pick = grants.find((g) => g.runnerId === prefer) ?? grants.find((g) => this.deps.links.isLocal(g.runnerId)) ?? grants[0];
 		if (!pick) throw vaultUnavailable();
+		await this.ready(pick.runnerId);
 		return pick.runnerId;
 	}
 
