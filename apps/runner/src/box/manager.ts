@@ -23,6 +23,9 @@ interface Stopped {
 }
 
 /** What `box.status` says besides running: who stopped it, and why it started. */
+/** What holds a box (`BoxManager.hold`): an agent turn, a terminal (`cli`), work left in the background, a screenshot, an export or import of files. */
+export type HoldWork = { kind: "turn" | "cli" | "background" | "screenshot" | "export"; workspaceId?: string; container?: string | null; turnId?: string };
+
 export interface BoxStatusInfo {
 	stoppedBy?: StoppedBy | null;
 	paused?: boolean;
@@ -71,6 +74,9 @@ export const containerBoxId = (workspaceId: string, slug: string) => `ctr-${work
 export class BoxManager {
 	private readonly lastUsed = new Map<string, number>();
 	private readonly busy = new Map<string, number>();
+	/** Each hold with what it is, by a number of its own: `busyWork`. */
+	private readonly holds = new Map<number, { work: HoldWork; since: number }>();
+	private holdSeq = 0;
 	/** When each box was last confirmed running. Forgotten when the runner stops or removes it. */
 	private readonly seenRunning = new Map<string, number>();
 	private readonly starting = new Map<string, Promise<void>>();
@@ -293,16 +299,27 @@ export class BoxManager {
 		this.lastUsed.set(boxId, Date.now());
 	}
 
-	/** Marks the box as in use (a terminal, an agent turn) so the idle sweeper leaves it alone. */
-	hold(boxId: string): () => void {
+	/**
+	 * Marks the box as in use (a terminal, an agent turn) so the idle sweeper leaves it alone. `work` says what holds it,
+	 * for `busyWork`: what an update would stop.
+	 */
+	hold(boxId: string, work: HoldWork = { kind: "export" }): () => void {
 		this.busy.set(boxId, (this.busy.get(boxId) ?? 0) + 1);
+		const id = ++this.holdSeq;
+		this.holds.set(id, { work, since: Date.now() });
 		let released = false;
 		return () => {
 			if (released) return;
 			released = true;
+			this.holds.delete(id);
 			this.busy.set(boxId, Math.max(0, (this.busy.get(boxId) ?? 1) - 1));
 			this.touch(boxId);
 		};
+	}
+
+	/** What holds a box now, oldest first: what a runner update stops. */
+	busyWork(): (HoldWork & { since: string })[] {
+		return [...this.holds.values()].sort((a, b) => a.since - b.since).map(({ work, since }) => ({ ...work, since: new Date(since).toISOString() }));
 	}
 
 	/** Who stopped this box, while it is down; null when it runs or nobody recorded it. */

@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -460,9 +460,13 @@ machine. `yard update --check`
 only says whether there is one.
 
 Organization admins can also choose **Update** next to an online runner on
-the Runners page. If a terminal command or an agent turn is running on it,
-Yard asks you to try again once it is idle. Runners
-too old for that button need one `yard update` on the machine first.
+the Runners page. If something is running on it (an agent turn, a terminal,
+work the agent left in the background), Yard first lists what will stop: the
+project or chat, what runs, and for how long. **Stop and update** updates it
+anyway. The agent turns it stopped carry on by themselves once the runner is
+back, whatever the workspace's **Carry on interrupted work when the runner is back** setting says;
+terminals and background work are not started again. Runners too old for that
+button need one `yard update` on the machine first.
 
 To have a runner install new builds by itself, between jobs, set
 `RUNNER_AUTO_UPDATE=1` in its environment before installing the service.

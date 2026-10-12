@@ -175,6 +175,28 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "org-workspaces", path: "/:org", waitFor: "[data-page='workspaces'] h1", needsStack: true, as: "alex" },
 	{ id: "org-runners", path: "/:org/runners", waitFor: "[data-runner-list]", needsStack: true, as: "alex" },
 	{
+		id: "org-runners-update-busy",
+		path: "/:org/runners",
+		waitFor: "[data-runner='northport-gpu-01'] button:has-text('Update')",
+		needsStack: true,
+		as: "alex",
+		mocks: [
+			{ path: "^/v1/runner/releases$", method: "GET", body: { latest: { version: "99.0.0", builtAt: "2026-10-12T00:00:00.000Z", files: [] }, installScript: { sh: "", ps1: "" }, composeFile: "" } },
+			{
+				path: "^/v1/orgs/[^/]+/runners/[^/]+/busy$",
+				method: "GET",
+				body: {
+					work: [
+						{ kind: "turn", workspace: { id: "ws_demo", name: "Asset library", slug: "asset-library" }, project: { id: "ctr_demo", slug: "bulk-select", title: "Bulk select in the asset library" }, chatId: "cht_demo", since: "2026-10-12T00:00:00.000Z" },
+						{ kind: "cli", workspace: { id: "ws_demo", name: "Asset library", slug: "asset-library" }, project: null, chatId: null, since: "2026-10-12T00:00:00.000Z" },
+					],
+					hidden: 1,
+				},
+			},
+		],
+		steps: [{ click: "[data-runner='northport-gpu-01'] button:has-text('Update')" }, { waitFor: "[data-runner-busy-list]" }],
+	},
+	{
 		id: "org-runners-register",
 		path: "/:org/runners",
 		waitFor: "[data-runner-list]",

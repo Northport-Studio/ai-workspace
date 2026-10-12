@@ -7248,7 +7248,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Have an online organization runner install the newest build and restart (org admins) */
+        /** Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back. */
         post: {
             parameters: {
                 query?: never;
@@ -7259,7 +7259,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateRunnerNowBody"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -7332,6 +7336,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{org}/runners/{id}/busy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What runs on an organization runner now and an update would stop: agent turns, terminals, background work (org admins). Work in workspaces the caller cannot see is only counted. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunnerBusy"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/runners/{id}/update": {
         parameters: {
             query?: never;
@@ -7341,7 +7438,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Have any online runner install the newest build and restart (instance admins) */
+        /** Have any online runner install the newest build and restart (instance admins). `force` as for an organization runner. */
         post: {
             parameters: {
                 query?: never;
@@ -7351,7 +7448,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateRunnerNowBody"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -47401,6 +47502,30 @@ export interface components {
             to: string;
             /** @enum {string} */
             restart: "service" | "container" | "self";
+        };
+        UpdateRunnerNowBody: {
+            /** @default false */
+            force: boolean;
+        };
+        RunnerBusy: {
+            work: components["schemas"]["RunnerBusyItem"][];
+            hidden: number;
+        };
+        RunnerBusyItem: {
+            /** @enum {string} */
+            kind: "turn" | "cli" | "background" | "screenshot" | "export";
+            workspace: {
+                id: string;
+                name: string;
+                slug: string;
+            } | null;
+            project: {
+                id: string;
+                slug: string;
+                title: string;
+            } | null;
+            chatId: string | null;
+            since: string;
         };
         RunnerHosting: {
             enabled: boolean;

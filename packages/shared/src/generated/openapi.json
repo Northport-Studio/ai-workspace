@@ -2415,6 +2415,108 @@
 					"restart"
 				]
 			},
+			"UpdateRunnerNowBody": {
+				"type": "object",
+				"properties": {
+					"force": {
+						"type": "boolean",
+						"default": false
+					}
+				}
+			},
+			"RunnerBusy": {
+				"type": "object",
+				"properties": {
+					"work": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RunnerBusyItem"
+						}
+					},
+					"hidden": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"work",
+					"hidden"
+				]
+			},
+			"RunnerBusyItem": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"turn",
+							"cli",
+							"background",
+							"screenshot",
+							"export"
+						]
+					},
+					"workspace": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"slug": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"slug"
+						]
+					},
+					"project": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"slug": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"slug",
+							"title"
+						]
+					},
+					"chatId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"since": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"workspace",
+					"project",
+					"chatId",
+					"since"
+				]
+			},
 			"RunnerHosting": {
 				"type": "object",
 				"properties": {
@@ -28571,7 +28673,7 @@
 				"tags": [
 					"runners"
 				],
-				"summary": "Have an online organization runner install the newest build and restart (org admins)",
+				"summary": "Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back.",
 				"parameters": [
 					{
 						"schema": {
@@ -28590,6 +28692,16 @@
 						"in": "path"
 					}
 				],
+				"requestBody": {
+					"required": false,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateRunnerNowBody"
+							}
+						}
+					}
+				},
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -28664,12 +28776,110 @@
 				}
 			}
 		},
+		"/v1/orgs/{org}/runners/{id}/busy": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "What runs on an organization runner now and an update would stop: agent turns, terminals, background work (org admins). Work in workspaces the caller cannot see is only counted.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerBusy"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/admin/runners/{id}/update": {
 			"post": {
 				"tags": [
 					"runners"
 				],
-				"summary": "Have any online runner install the newest build and restart (instance admins)",
+				"summary": "Have any online runner install the newest build and restart (instance admins). `force` as for an organization runner.",
 				"parameters": [
 					{
 						"schema": {
@@ -28680,6 +28890,16 @@
 						"in": "path"
 					}
 				],
+				"requestBody": {
+					"required": false,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateRunnerNowBody"
+							}
+						}
+					}
+				},
 				"responses": {
 					"200": {
 						"description": "OK",

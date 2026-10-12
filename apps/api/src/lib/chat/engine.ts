@@ -290,6 +290,8 @@ export class ChatEngine {
 	private readonly live = new Map<string, LiveTurn>();
 	/** Turns Yard carried on by itself in a row, by chat: a turn that keeps getting cut off stops being carried on. */
 	private readonly resumes = new Map<string, number>();
+	/** Chats whose turn an update someone asked for cuts off, by the runner: they carry on once it is back (`markForResume`). */
+	private readonly forcedResume = new Map<string, string>();
 	/** The "Retrying when the runner is back (attempt N of 3)" line of each chat whose turn is being carried on, rewritten in place. */
 	private readonly attemptLines = new Map<string, string>();
 	/** Turns stopped while their runner was away: the runner is told to stop them too when it is back. */
@@ -432,12 +434,13 @@ export class ChatEngine {
 			.select({ chat })
 			.from(chat)
 			.innerJoin(workspace, eq(workspace.id, chat.workspaceId))
-			.where(and(inArray(chat.workspaceId, workspaceIds), eq(workspace.autoResume, true), eq(chat.status, "error"), isNull(chat.closedAt), isNotNull(chat.userId)));
+			.where(and(inArray(chat.workspaceId, workspaceIds), this.forcedResume.size ? or(eq(workspace.autoResume, true), inArray(chat.id, [...this.forcedResume.keys()])) : eq(workspace.autoResume, true), eq(chat.status, "error"), isNull(chat.closedAt), isNotNull(chat.userId)));
 		for (const { chat: row } of rows) {
 			if (this.isRunning(row.id)) continue;
 			const cut = await this.interruptedTurn(row);
 			if (!cut) continue;
 			if (!(await this.queueResume(row, cut, true))) continue;
+			this.forcedResume.delete(row.id);
 			await this.setStatus(row, "idle");
 			// Spent: a continuation that is cut off again is not carried on before the runner's next return.
 			this.resumes.set(row.id, MAX_AUTO_RESUMES);
@@ -641,6 +644,20 @@ export class ChatEngine {
 	}
 
 	/** The chat a running turn is in, by the turn's id (a box session's `ref`): null once it has ended. */
+	/**
+	 * A runner is about to be updated with turns running on it (Stop and update): each of those chats carries its turn
+	 * on once the runner is back, whatever its workspace's "carry on interrupted work" says and however often it was
+	 * carried on before.
+	 */
+	markForResume(runnerId: string): void {
+		for (const [chatId, turn] of this.live) if (turn.runnerId === runnerId && !turn.finished) this.forcedResume.set(chatId, runnerId);
+	}
+
+	/** The update did not happen: nothing is to be carried on because of it. */
+	unmarkForResume(runnerId: string): void {
+		for (const [chatId, by] of this.forcedResume) if (by === runnerId) this.forcedResume.delete(chatId);
+	}
+
 	chatOfTurn(turnId: string): string | null {
 		for (const [chatId, turn] of this.live) if (turn.turnId === turnId && !turn.finished) return chatId;
 		return null;
@@ -1605,10 +1622,13 @@ export class ChatEngine {
 			const actions = cancelled ? [] : parseChatActions(text);
 			let error = cancelled ? null : paused ? { message: "Paused for the move to another runner.", auth: false } : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was stopped or killed (exit 137)." : `The agent exited with code ${code}.`, auth: false } : null));
 			// Cut off by its runner going away (not stopped): it carries on by itself, unless that keeps happening.
+			// A turn cut off by an update someone asked for (Stop and update) always carries on.
+			const forced = turn.interrupted && this.forcedResume.has(row.id);
 			const continues =
 				!!error &&
 				(turn.interrupted || paused) &&
-				(await this.queueResume(row, { userId: turn.userId, mode: turn.mode, turnId: turn.turnId, provider: turn.agent?.provider, model: turn.agent?.model, effort: turn.agent?.effort, at: new Date(turn.startedAt), fromContainerId: turn.item?.fromContainerId }, paused).catch(() => false));
+				(await this.queueResume(row, { userId: turn.userId, mode: turn.mode, turnId: turn.turnId, provider: turn.agent?.provider, model: turn.agent?.model, effort: turn.agent?.effort, at: new Date(turn.startedAt), fromContainerId: turn.item?.fromContainerId }, paused || forced).catch(() => false));
+			if (continues && forced) this.forcedResume.delete(row.id);
 			// The line that says how carrying it on goes, posted after the reply (or rewritten where it is).
 			let attempt: string | null = null;
 			const keepAttempt = this.attemptLines.has(row.id);

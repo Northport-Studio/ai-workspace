@@ -727,10 +727,12 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 			state.outcome = "updated";
 		};
 		// Asked for by an admin in the app.
-		runner.selfUpdate = async () => {
+		runner.selfUpdate = async (force = false) => {
 			if (!compiled) throw new RpcError("update_unavailable", "This runner runs from a checkout. Update the checkout: git pull && bun install.");
 			if (installing || state.outcome === "updated") throw new RpcError("update_in_progress", "An update is already being installed.");
-			if (runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this runner. Try again when it is idle.");
+			// Asked to anyway (the person saw what stops): the turns are carried on by the API once the runner is back.
+			if (!force && runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this runner. Try again when it is idle.");
+			if (force) log.info("update_forced", { work: runner.boxes.busyWork().length });
 			const update = await checkForUpdate(config.apiUrl!);
 			if (!update) throw new RpcError("up_to_date", `yard ${RUNNER_VERSION} is already the newest build.`);
 			log.info("update_requested", { from: update.current, to: update.latest });

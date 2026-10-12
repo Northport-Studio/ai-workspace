@@ -215,7 +215,15 @@ export const runnerMethods = {
 	/** The load gate's settings (`load.ts`). Applies at once; answers the policy in force. Not saved on the machine: the API sends it again with every turn. */
 	"runner.setLoadPolicy": defineMethod(LoadPolicy, LoadPolicy),
 	/** Install the newest build the API serves and restart into it. Answers once the new executable is in place; the runner leaves the link a moment later. */
-	"runner.update": defineMethod(Empty, z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) })),
+	/** `force`: update even while turns, terminals or background work run (they stop; the API carries the turns on afterwards). Without it a busy runner refuses (`runner_busy`). */
+	"runner.update": defineMethod(z.object({ force: z.boolean().optional() }), z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) })),
+	/** What holds the runner's boxes now, oldest first: what an update would stop. */
+	"runner.busyWork": defineMethod(
+		Empty,
+		z.object({
+			work: z.array(z.object({ kind: z.enum(["turn", "cli", "background", "screenshot", "export"]), workspaceId: z.string().optional(), container: z.string().nullable().optional(), turnId: z.string().optional(), since: z.string() })),
+		}),
+	),
 
 	/** `gpu` records whether this workspace's boxes get the machine's GPU; changing it restarts them. */
 	"workspace.provision": defineMethod(
