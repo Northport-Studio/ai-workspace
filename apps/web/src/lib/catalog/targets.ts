@@ -1297,6 +1297,18 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		mocks: APPS_MOCKS(DEMO_PROJECT_APPS),
 		steps: [{ waitFor: "[data-app-row]" }, { click: "[data-apps-view] button:text-is('Env')" }],
 	},
+	// The Ports view: the ports the project's box listens on, and one shown in the frame (docs/previews.md). The stack's box runs no server, so the ports are answered here.
+	{ id: "ports-view", path: "/:org/w/:workspace/c/:container?tab=ports", waitFor: "[data-preview-view] [data-preview-port='5173']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS(demoPreviewPorts()) },
+	{ id: "ports-empty", path: "/:org/w/:workspace/c/:container?tab=ports", waitFor: "[data-preview-view] [data-preview-empty='none']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS([]) },
+	{
+		id: "ports-frame",
+		path: "/:org/w/:workspace/c/:container?tab=ports",
+		waitFor: "[data-preview-frame='5173'] iframe",
+		needsStack: true,
+		as: "alex",
+		mocks: PREVIEW_MOCKS(demoPreviewPorts()),
+		steps: [{ click: "[data-preview-show='5173']" }],
+	},
 	// A project's Git tab with its worktree collapsed from the chevron before the repository's name.
 	{
 		id: "workspace-git-collapsed",
@@ -1469,6 +1481,23 @@ function APPS_PAGE_MOCKS(view: unknown, settings: unknown, running: number): Moc
 }
 
 /** The apps routes, answered from the demo data; `apps` is what the project's list says. */
+/** Ports of a box running a static server, a Vite dev server on 127.0.0.1 and an API. */
+function demoPreviewPorts() {
+	return [
+	{ port: 4173, address: "0.0.0.0", pid: 3120, ancestors: [3101], command: "python3 -m http.server 4173", url: "http://4173-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/" },
+	{ port: 5173, address: "127.0.0.1", pid: 4310, ancestors: [4302, 4290], command: "node /home/yws/bulk-select/atlas/node_modules/.bin/vite dev --port 5173", url: "http://5173-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/" },
+	{ port: 8787, address: "::", pid: 4402, ancestors: [4290], command: "bun --watch apps/api/src/index.ts", url: "http://8787-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/" },
+	];
+}
+
+/** The previews routes, answered as for a box with these ports; "Show here" loads one of Yard's own pages in the frame. */
+function PREVIEW_MOCKS(ports: unknown[]): Mocks {
+	return [
+		{ path: "^/v1/containers/[^/]+/previews$", body: { enabled: true, running: true, ports } },
+		{ path: "^/v1/containers/[^/]+/previews/[0-9]+/open$", method: "POST", body: { url: "/design-system?section=primitives", redirect: "/design-system?section=primitives", expiresAt: "2026-10-12T12:05:00Z" } },
+	];
+}
+
 function APPS_MOCKS(apps: unknown): Mocks {
 	return [
 		{ path: "^/v1/containers/[^/]+/apps$", body: apps },

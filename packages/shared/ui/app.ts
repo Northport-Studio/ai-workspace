@@ -50,7 +50,7 @@ export { default as SavePanel } from "./app/SavePanel.svelte";
 export { default as SidebarClosedRow } from "./app/SidebarClosedRow.svelte";
 export { default as SidebarContainerRow, containerStatusInfo, criteriaLabel, criteriaSentence, openCriteriaCount, type ContainerAgentState, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo } from "./app/SidebarContainerRow.svelte";
 export { default as SidebarSectionLabel } from "./app/SidebarSectionLabel.svelte";
-export { default as BackgroundWorkList, backgroundDuration, backgroundStateText, testRowText, testRowTone, type BackgroundRow, type BackgroundState, type BackgroundTestRun } from "./app/BackgroundWorkList.svelte";
+export { default as BackgroundWorkList, backgroundDuration, backgroundStateText, testRowText, testRowTone, type BackgroundRow, type BackgroundState, type BackgroundTestRun, type ListeningPort } from "./app/BackgroundWorkList.svelte";
 export { default as SubagentList, subagentDuration, subagentStatus, type SubagentRow, type SubagentStatus } from "./app/SubagentList.svelte";
 export { default as SubagentThread } from "./app/SubagentThread.svelte";
 export { default as TopNav } from "./app/TopNav.svelte";

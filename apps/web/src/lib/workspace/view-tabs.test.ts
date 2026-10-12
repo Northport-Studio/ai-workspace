@@ -15,12 +15,13 @@ describe("view tabs", () => {
 		expect(placeTabs(BASE)[1]!.href).toBe(BASE);
 	});
 
-	test("a project has its page and Files, Git and Apps, keyed 1 to 4 in that order", () => {
+	test("a project has its page and Files, Git, Apps and Ports, the first four keyed 1 to 4", () => {
 		expect(projectTabs(BASE, "bulk", { git: "#214" }).map((tab) => [tab.label, tab.href, tab.key, tab.count])).toEqual([
 			["Project", `${BASE}/c/bulk`, "1", undefined],
 			["Files", `${BASE}/c/bulk?tab=files`, "2", undefined],
 			["Git", `${BASE}/c/bulk?tab=git`, "3", "#214"],
 			["Apps", `${BASE}/c/bulk?tab=apps`, "4", undefined],
+			["Ports", `${BASE}/c/bulk?tab=ports`, "", undefined],
 		]);
 	});
 
@@ -30,6 +31,7 @@ describe("view tabs", () => {
 		expect(projectViewOf(new URLSearchParams("tab=files"))).toBe("files");
 		expect(projectViewOf(new URLSearchParams("tab=git"))).toBe("git");
 		expect(projectViewOf(new URLSearchParams("tab=apps"))).toBe("apps");
+		expect(projectViewOf(new URLSearchParams("tab=ports"))).toBe("ports");
 		for (const query of ["", "tab=spec", "tab=context", "tab=progress", "tab=canvas", "tab=nope", "tab=page"]) expect(projectViewOf(new URLSearchParams(query))).toBe("page");
 	});
 

@@ -2,16 +2,16 @@ import type { ViewTab } from "@yard/shared/ui";
 import { KEYS } from "#lib/hotkey-match.ts";
 
 /** What a project's address shows: its page (the bare address), or one of the views its header links to. */
-export type ProjectViewId = "page" | "files" | "git" | "apps";
+export type ProjectViewId = "page" | "files" | "git" | "apps" | "ports";
 /** The sections of a project's page, in order; the address may name one (`#context`). */
 export type ProjectSectionId = "spec" | "worktrees" | "context" | "made";
 export const PROJECT_SECTIONS: ProjectSectionId[] = ["spec", "worktrees", "context", "made"];
 
 const key = (index: number): string => KEYS.views[index] ?? "";
 
-const PROJECT_VIEWS: ProjectViewId[] = ["page", "files", "git", "apps"];
-const LABEL: Record<ProjectViewId, string> = { page: "Project", files: "Files", git: "Git", apps: "Apps" };
-const ICON: Record<ProjectViewId, NonNullable<ViewTab["icon"]>> = { page: "file-text", files: "folder", git: "branch", apps: "server" };
+const PROJECT_VIEWS: ProjectViewId[] = ["page", "files", "git", "apps", "ports"];
+const LABEL: Record<ProjectViewId, string> = { page: "Project", files: "Files", git: "Git", apps: "Apps", ports: "Ports" };
+const ICON: Record<ProjectViewId, NonNullable<ViewTab["icon"]>> = { page: "file-text", files: "folder", git: "branch", apps: "server", ports: "globe" };
 
 /**
  * The places of the workspace the keys 1 to 4 go to, in key order: Home, the board, Projects, Monitors (a phone's
@@ -41,7 +41,7 @@ export function projectPageHref(base: string, slug: string, at: { open?: "spec" 
 	return `${base}/c/${slug}${at.open ? `?open=${at.open}` : ""}${at.section ? `#${at.section}` : ""}`;
 }
 
-/** The view a project's address asks for: `?tab=files|git|apps`, its page otherwise. */
+/** The view a project's address asks for: `?tab=files|git|apps|ports`, its page otherwise. */
 export function projectViewOf(params: Pick<URLSearchParams, "get">): ProjectViewId {
 	const wanted = params.get("tab");
 	return wanted !== "page" && PROJECT_VIEWS.includes(wanted as ProjectViewId) ? (wanted as ProjectViewId) : "page";
@@ -72,7 +72,7 @@ export function projectSectionOf(hash: string): ProjectSectionId | null {
 	return PROJECT_SECTIONS.includes(wanted as ProjectSectionId) ? (wanted as ProjectSectionId) : null;
 }
 
-/** A project's page and the views its header links to (Files, Git, Apps), on the keys 1 to 4 in that order. */
+/** A project's page and the views its header links to (Files, Git, Apps, Ports); the first four on the keys 1 to 4. */
 export function projectTabs(base: string, slug: string, counts: Partial<Record<ProjectViewId, string>> = {}): ViewTab[] {
 	return PROJECT_VIEWS.map((id, index) => ({ id, label: LABEL[id], icon: ICON[id], count: counts[id], href: projectViewHref(base, slug, id), key: key(index) }));
 }

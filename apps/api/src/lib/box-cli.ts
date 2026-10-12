@@ -332,6 +332,10 @@ export class BoxCli {
 				configsChanged(this.deps.apps, owner);
 				return { project: row.slug, repo: request.repo, name: request.name, layer: "project" };
 			}
+			case "previews.list": {
+				const row = await projectOf(request.project);
+				return { project: row.slug, ...(await this.deps.previews.ports(row)) };
+			}
 			case "apps.ticket": {
 				// Only this project's apps: a box never gets into another project's.
 				const row = await projectOf(request.project);
