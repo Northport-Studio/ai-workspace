@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AppProposalCard, AppRow, DbTableView, DomainOptionRow, EnvEditor, LogView, type AppProposalLayer, type AppProposalSpec, type DbTableItem, type EnvRow } from "@yard/shared/ui";
+	import { AppProposalCard, AppRow, DbTableView, DomainOptionRow, EnvEditor, LogView, type AppProposalLayer, type AppProposalSecret, type AppProposalSpec, type DbTableItem, type EnvRow } from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 	import { DEMO_ENV, DEMO_LOGS, DEMO_ROWS, DEMO_TABLES } from "../apps-demo.ts";
 
@@ -20,6 +20,14 @@
 	let proposalLayer = $state<AppProposalLayer>("project");
 	const database: AppProposalSpec = { kind: "database", engine: "postgres", version: "16" };
 	const siblings = [{ name: "web", kind: "service" as const }, { name: "db", kind: "database" as const }];
+	// An API as proposed for a real codebase: links to its siblings, bound databases, a generated key and one to type.
+	const apiSiblings = [{ name: "web", kind: "service" as const }, { name: "api", kind: "service" as const }, { name: "db", kind: "database" as const }, { name: "redis", kind: "database" as const }];
+	let apiProposal = $state<AppProposalSpec>({ kind: "service", workdir: "api", setup: "bun install", start: "bun run start", ports: [{ name: "api", port: 3000 }], healthcheck: { path: "/health" }, dependsOn: ["db", "redis"], databases: [{ app: "db", env: "DATABASE_URL" }, { app: "redis", env: "REDIS_URL" }], env: { APP_URL: "{{app.web.url}}", SECRET_ENCRYPTION_ACTIVE_KEY_ID: "k1", DOCS_URL: "{{app.docs.url}}/api" } });
+	let apiSecrets = $state<AppProposalSecret[]>([
+		{ name: "SECRET_ENCRYPTION_KEYS", generate: { bytes: 32, encoding: "base64", prefix: "k1:" }, why: "keyId:base64(32 bytes), read by api/src/env.ts" },
+		{ name: "SESSION_SECRET", generate: { bytes: 32, encoding: "hex" }, own: true },
+		{ name: "STRIPE_SECRET_KEY", why: "Billing does not start without it" },
+	]);
 </script>
 
 {#if event}<p class="m-0 font-mono text-small text-fg-muted" data-catalog-event>last: {event}</p>{/if}
@@ -80,6 +88,13 @@
 		<AppProposalCard name="docs" repo="atlas" spec={{ kind: "static", build: "bun run build", publishDir: "dist", ports: [{ port: 8080, visibility: "public" }] }} state="error" error="Give the app at least one http port." layer="workspace" onconfirm={say("confirm docs")} onskip={say("skip docs")} />
 		<AppProposalCard name="api" repo="atlas" spec={{ kind: "dockerfile", file: "Dockerfile" }} state="proposed" layer="workspace" json={'{\n  "kind": "dockerfile",\n  "file": "Dockerfile",\n  "ports": [{ "port": 8787 }],\n  "env": { "LOG_LEVEL": "info" }\n}'} onjson={say("back to the form")} />
 		<AppProposalCard name="web" repo="atlas" spec={proposal} why="apps/web/package.json runs vite dev" state="proposed" {siblings} layer="project" projectName="Bulk select" readOnly />
+	</div>
+</Demo>
+
+<Demo name="AppProposalCard" note="with env and secrets: values that link to a sibling app (and one that names an app that is not there), a key generated on save, one switched to pasting your own, one only a person has; the same for a viewer" surface="paper" column>
+	<div class="grid max-w-[1120px] gap-[12px] lg:grid-cols-2" data-demo="app-proposal-env">
+		<AppProposalCard name="api" repo="internalize" spec={apiProposal} secrets={apiSecrets} why="api/src/env.ts needs DATABASE_URL, REDIS_URL and an encryption key" state="proposed" siblings={apiSiblings} layer="workspace" onchange={(spec) => (apiProposal = spec)} onsecrets={(secrets) => (apiSecrets = secrets)} onjson={say("edit as json")} onconfirm={say("confirm api")} onskip={say("skip api")} />
+		<AppProposalCard name="web" repo="internalize" spec={{ kind: "service", workdir: "web", setup: "bun install", start: "bun run dev --host 0.0.0.0 --port 5173", ports: [{ name: "web", port: 5173 }], dependsOn: ["api"], env: { PUBLIC_API_URL: "{{app.api.url}}/api/v1" } }} secrets={[{ name: "SENTRY_AUTH_TOKEN" }]} why="web/.env.example sets PUBLIC_API_URL" state="proposed" siblings={apiSiblings} layer="workspace" readOnly />
 	</div>
 </Demo>
 

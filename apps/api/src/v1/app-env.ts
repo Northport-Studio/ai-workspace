@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { appEnv, repo, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { envSecretName, storedSecretRows } from "../lib/apps/env.ts";
 import { type AppEnvRow, envRows } from "../lib/apps/resolve.ts";
 import { requireProject } from "../lib/apps/scope.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -24,15 +25,16 @@ const ctrPut = createRoute({ method: "put", path: "/containers/{id}/apps/env", t
 export function registerAppEnvRoutes(v1: App, deps: AppDeps): void {
 	const { db, secrets, apps } = deps;
 
-	const list = async (workspaceId: string, containerId: string | null) => {
+	const list = async (orgId: string, workspaceId: string, containerId: string | null) => {
 		const rows = await envRows(db, { workspaceId, containerId });
+		const stored = await storedSecretRows(db, orgId, rows);
 		const slugs = new Map((await db.select({ id: repo.id, slug: repo.slug }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, workspaceId))).map((r) => [r.id, r.slug]));
 		const order = (r: AppEnvRow) => `${r.repoId ? slugs.get(r.repoId) : ""}\u0000${r.appName ?? ""}\u0000${r.name}`;
 		return {
 			entries: rows
 				.sort((a, b) => order(a).localeCompare(order(b)))
 				// A secret's value stays in the API: the answer says only that one is set.
-				.map((r) => ({ repo: r.repoId ? (slugs.get(r.repoId) ?? null) : null, app: r.appName, name: r.name, value: r.secret ? null : r.value, secret: r.secret, set: r.secret ? true : r.value !== null })),
+				.map((r) => ({ repo: r.repoId ? (slugs.get(r.repoId) ?? null) : null, app: r.appName, name: r.name, value: r.secret ? null : r.value, secret: r.secret, set: r.secret ? stored.has(r.id) : r.value !== null })),
 		};
 	};
 
@@ -56,36 +58,36 @@ export function registerAppEnvRoutes(v1: App, deps: AppDeps): void {
 			const [row] = old
 				? await db.update(appEnv).set(values).where(eq(appEnv.id, old.id)).returning()
 				: await db.insert(appEnv).values({ scope: owner.containerId ? "container" : "workspace", orgId: owner.orgId, workspaceId: owner.workspaceId, containerId: owner.containerId, repoId: repoId ?? null, appName: entry.app, name: entry.name, ...values }).returning();
-			if (entry.secret && entry.value !== null) await secrets.put("org", owner.orgId, `app-env:${row!.id}`, entry.value);
-			if (!entry.secret && old?.secret) await secrets.delete("org", owner.orgId, `app-env:${old.id}`);
+			if (entry.secret && entry.value !== null) await secrets.put("org", owner.orgId, envSecretName(row!.id), entry.value);
+			if (!entry.secret && old?.secret) await secrets.delete("org", owner.orgId, envSecretName(old.id));
 		}
 		for (const [key, old] of byKey) {
 			if (seen.has(key)) continue;
 			await db.delete(appEnv).where(eq(appEnv.id, old.id));
-			if (old.secret) await secrets.delete("org", owner.orgId, `app-env:${old.id}`);
+			if (old.secret) await secrets.delete("org", owner.orgId, envSecretName(old.id));
 		}
 		apps.configChanged(owner.workspaceId, owner.containerId);
 	};
 
 	v1.openapi(wsGet, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		return c.json(await list(scope.workspace.id, null), 200);
+		return c.json(await list(scope.org.id, scope.workspace.id, null), 200);
 	});
 
 	v1.openapi(wsPut, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		await replace({ orgId: scope.org.id, workspaceId: scope.workspace.id, containerId: null }, c.req.valid("json"), scope.auth.user.id);
-		return c.json(await list(scope.workspace.id, null), 200);
+		return c.json(await list(scope.org.id, scope.workspace.id, null), 200);
 	});
 
 	v1.openapi(ctrGet, async (c) => {
-		const { row } = await requireProject(c, c.req.valid("param").id, "view");
-		return c.json(await list(row.workspaceId, row.id), 200);
+		const { row, scope } = await requireProject(c, c.req.valid("param").id, "view");
+		return c.json(await list(scope.org.id, row.workspaceId, row.id), 200);
 	});
 
 	v1.openapi(ctrPut, async (c) => {
 		const { row, scope } = await requireProject(c, c.req.valid("param").id, "edit");
 		await replace({ orgId: scope.org.id, workspaceId: row.workspaceId, containerId: row.id }, c.req.valid("json"), scope.auth.user.id);
-		return c.json(await list(row.workspaceId, row.id), 200);
+		return c.json(await list(scope.org.id, row.workspaceId, row.id), 200);
 	});
 }

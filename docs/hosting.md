@@ -466,7 +466,9 @@ app containers on the hosting runner, never in a box or on the API.
 defaults, workspace env, project env (`app_env`; a row may be for every
 repository, one repository, or one app). No value is personal, so whoever
 starts an app gets the same env. Secret values are sealed in `secret`
-(`app-env:<row id>`), never returned by the API (`{ secret: true, set: true }`)
+(`app-env:<row id>`), never returned by the API (`{ secret: true, set: true }`;
+`set: false` for a secret row that has no sealed value yet, which an app
+proposal makes for a key only a person has)
 and redacted from logs by the runner. `{{secret:NAME}}` resolves to a secret
 env value called `NAME` in the workspace or project layer, else to the org
 secret `app:NAME`; `{{app.<name>.url}}` to a sibling app's URL.
@@ -569,6 +571,35 @@ opens a dialog where a person edits and confirms each app and picks **This
 project** or **Whole workspace**; apps kept in a project show an "Only in this
 project · Promote to workspace" badge until promoted. Drafting several repositories at once with
 prompt templates is open work in the [roadmap](roadmap.md).
+
+A proposal comes with its env (`APPS_ACTION` in
+`apps/api/src/lib/chat/prompt.ts` tells the agent how to sort every variable
+the app reads):
+
+- **Links and plain values** are in `spec.env`: a sibling app's URL as
+  `{{app.<name>.url}}` plus the path the code expects (a web app's
+  `PUBLIC_API_URL` is `{{app.api.url}}/api/v1`, an API's `APP_URL` is
+  `{{app.web.url}}`), `{{app.<name>.host}}` for traffic inside the project,
+  and plain values that differ from the code's default. Databases and Redis
+  are bound with `databases`, never written as a connection string.
+- **Secrets** are in the action's `secrets` (`AppSecretProposal`), by name
+  only. One with `generate: { bytes, encoding, prefix? }` is made when the
+  card is confirmed (`saveProposedSecrets` in `apps/api/src/lib/apps/env.ts`):
+  random bytes (16 to 64), `base64`, `hex` or `base64url`, after the prefix,
+  sealed under `app-env:<row id>` and returned to nobody. One without
+  `generate` becomes a secret row with no sealed value, shown as **Needs a
+  value** until a person types it. Both are `app_env` rows of that one app
+  in the layer the card saves to. A name that already has a row applying to
+  the app (in that layer, or for a project in the workspace's too) is left
+  alone, so confirming again never replaces a key.
+- **Optional integrations** (keys the code runs without) are left out and
+  named in the reply.
+
+The card lists the env values (a link reads "→ api URL"; one that names no
+proposed app is marked) and the secrets ("Generated on save" or "You set this
+after saving"); a generated one can be switched to **I'll paste my own**,
+which saves it without a value. A malformed secret entry is dropped from the
+proposal, not the app with it (`parseChatActions`).
 
 ## Data model and names
 

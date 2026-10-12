@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { AppConfig, ChatMessage } from "@yard/shared/contract";
 import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
-import { appConfig, chat, chatMessage, container, containerRepo, repo, runner, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { appConfig, appEnv, chat, chatMessage, container, containerRepo, repo, runner, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { BoxCli } from "../lib/box-cli.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -23,6 +23,8 @@ let runnerId: string;
 
 const web = { kind: "service", start: "bun run dev", ports: [{ port: 5173 }], dependsOn: ["db"] };
 const db = { kind: "database", engine: "postgres", version: "16" };
+const api = { kind: "service", start: "bun run start", ports: [{ port: 3000 }], env: { APP_URL: "{{app.web.url}}", SECRET_ENCRYPTION_ACTIVE_KEY_ID: "k1" } };
+const apiSecrets = [{ name: "SECRET_ENCRYPTION_KEYS", generate: { bytes: 32, encoding: "base64", prefix: "k1:" }, why: "keyId:base64(32 bytes)" }, { name: "STRIPE_SECRET_KEY" }, { name: "SESSION_SECRET", generate: { bytes: 24, encoding: "hex" } }];
 const confirmPath = (index: number) => `/v1/chats/${chatId}/messages/${messageId}/apps/${index}`;
 const message = async () => ((await (await alex.get(`/v1/chats/${chatId}`)).json()) as { messages: ChatMessage[] }).messages.find((m) => m.id === messageId)!;
 
@@ -54,6 +56,7 @@ beforeAll(async () => {
 		{ kind: "app", repo: "shop", name: "web", spec: web, why: "package.json has vite dev", project: "checkout" },
 		{ kind: "app", repo: "shop", name: "db", spec: db },
 		{ kind: "feedback", title: "t", summary: "s" },
+		{ kind: "app", repo: "shop", name: "api", spec: api, secrets: apiSecrets },
 	];
 	const text = `Two apps.\n\n\`\`\`json chat-actions\n${JSON.stringify(actions)}\n\`\`\``;
 	const { parseChatActions } = await import("@yard/shared/chat");
@@ -130,6 +133,51 @@ describe("app proposals", () => {
 		expect(res.status).toBe(200);
 		expect(((await res.json()) as ChatMessage).appsSkipped).toEqual([1]);
 		expect((await message()).appsSkipped).toEqual([1]);
+	});
+
+	test("confirming creates the proposal's secrets as env of that app: generated ones sealed, the others without a value, none ever returned", async () => {
+		const d = t.deps.db;
+		// The person switched SESSION_SECRET to "I'll paste my own" on the card.
+		const edited = apiSecrets.map((s) => (s.name === "SESSION_SECRET" ? { name: s.name } : s));
+		const res = await alex.post(confirmPath(3), { layer: "workspace", name: "api", spec: api, secrets: edited });
+		expect(res.status).toBe(200);
+		const answered = await res.text();
+		const rows = await d.select().from(appEnv).where(eq(appEnv.appName, "api"));
+		expect(rows.map((r) => [r.name, r.scope, r.containerId, r.secret, r.value]).sort()).toEqual([
+			["SECRET_ENCRYPTION_KEYS", "workspace", null, true, null],
+			["SESSION_SECRET", "workspace", null, true, null],
+			["STRIPE_SECRET_KEY", "workspace", null, true, null],
+		]);
+		expect(rows.every((r) => r.repoId !== null)).toBe(true);
+		const sealed = async (name: string) => t.deps.secrets.get("org", rows[0]!.orgId, `app-env:${rows.find((r) => r.name === name)!.id}`);
+		const key = (await sealed("SECRET_ENCRYPTION_KEYS"))!;
+		expect(key).toMatch(/^k1:[A-Za-z0-9+/]{43}=$/);
+		expect(Buffer.from(key.slice(3), "base64")).toHaveLength(32);
+		expect(await sealed("STRIPE_SECRET_KEY")).toBeNull();
+		expect(await sealed("SESSION_SECRET")).toBeNull();
+		// Not in the answer, not in the env list, not on the chat message.
+		const listed = await (await alex.get(`/v1/workspaces/${wsId}/apps/env`)).text();
+		for (const text of [answered, listed, JSON.stringify(await message())]) expect(text).not.toContain(key.slice(3));
+		const entries = (JSON.parse(listed) as { entries: { name: string; app: string; repo: string; secret: boolean; set: boolean; value: string | null }[] }).entries;
+		expect(entries.map((e) => [e.name, e.repo, e.app, e.secret, e.set, e.value])).toEqual([
+			["SECRET_ENCRYPTION_KEYS", "shop", "api", true, true, null],
+			["SESSION_SECRET", "shop", "api", true, false, null],
+			["STRIPE_SECRET_KEY", "shop", "api", true, false, null],
+		]);
+
+		// Confirming again (the proposal's own secrets this time: no list sent) overwrites nothing and adds nothing.
+		expect((await alex.post(confirmPath(3), { layer: "workspace", name: "api", spec: api })).status).toBe(200);
+		expect(await d.select().from(appEnv).where(eq(appEnv.appName, "api"))).toHaveLength(3);
+		expect(await sealed("SECRET_ENCRYPTION_KEYS")).toBe(key);
+		expect(await sealed("SESSION_SECRET")).toBeNull();
+
+		// To a project: its own rows, except for names the workspace already answers for this app.
+		const more = [...apiSecrets, { name: "JWT_SECRET", generate: { bytes: 16, encoding: "base64url" } }];
+		expect((await alex.post(confirmPath(3), { layer: "project", projectId: ctrId, name: "api", spec: api, secrets: more })).status).toBe(200);
+		const project = (await d.select().from(appEnv).where(eq(appEnv.appName, "api"))).filter((r) => r.scope === "container");
+		expect(project.map((r) => [r.name, r.containerId])).toEqual([["JWT_SECRET", ctrId]]);
+		expect(await t.deps.secrets.get("org", project[0]!.orgId, `app-env:${project[0]!.id}`)).toMatch(/^[A-Za-z0-9_-]{22}$/);
+		await d.delete(appConfig).where(eq(appConfig.name, "api"));
 	});
 
 	test("the workspace box's yard app config show lists the workspace's apps with their layer", async () => {

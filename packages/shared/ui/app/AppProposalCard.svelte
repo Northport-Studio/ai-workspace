@@ -34,6 +34,26 @@
 		databases?: { app: string; env: string }[];
 		healthcheck?: { path?: string; intervalS?: number; graceS?: number } | null;
 		visibility?: AppProposalAccess;
+		/** Plain values and links to sibling apps (`{{app.api.url}}/api/v1`). Never a secret's value. */
+		env?: Record<string, string>;
+	}
+
+	/**
+	 * A secret the app needs, by name: never a value. With `generate`, one is made when the card is saved, unless the
+	 * person switched it to pasting their own (`own`); without it, they type it after saving.
+	 */
+	export interface AppProposalSecret {
+		name: string;
+		generate?: { bytes?: number; encoding?: "base64" | "hex" | "base64url"; prefix?: string };
+		own?: boolean;
+		why?: string;
+	}
+
+	const LINK = /\{\{\s*app\.([a-z0-9-]+)\.(url|host)\s*\}\}/g;
+
+	/** The sibling apps a value links to (`{{app.api.url}}`), each with what it stands for. */
+	export function envLinks(value: string): { app: string; field: "url" | "host" }[] {
+		return [...value.matchAll(LINK)].map((m) => ({ app: m[1]!, field: m[2] as "url" | "host" }));
 	}
 
 	/** Another app proposed or set up for the same repository: what this one can depend on. */
@@ -62,8 +82,10 @@
 		state: AppProposalState;
 		/** The API's message (state `error`) or why the edit is not valid (any editable state). */
 		error?: string | null;
-		/** Other apps of the same repository, for "Depends on" and "Databases". */
+		/** Other apps of the same repository, for "Depends on", "Databases" and the links in env values. */
 		siblings?: AppProposalSibling[];
+		/** Secrets proposed with the app: generated on save, or typed by the person afterwards. */
+		secrets?: AppProposalSecret[];
 		/** Where Confirm saves. */
 		layer: AppProposalLayer;
 		/** The project the setup was started from: "This project" is offered only with it. */
@@ -76,6 +98,7 @@
 		readOnly?: boolean;
 		onname?: (name: string) => void;
 		onchange?: (spec: AppProposalSpec) => void;
+		onsecrets?: (secrets: AppProposalSecret[]) => void;
 		onlayer?: (layer: AppProposalLayer) => void;
 		/** Opens (with the current spec as text) or closes Edit as JSON. */
 		onjson?: (open: boolean) => void;
@@ -88,7 +111,7 @@
 		onreopen?: () => void;
 	}
 
-	let { name, repo, spec, why, state, error = null, siblings = [], layer, projectName = null, savedText = "Saved", json = null, readOnly = false, onname, onchange, onlayer, onjson, onjsontext, onconfirm, onskip, onopen, onreopen }: Props = $props();
+	let { name, repo, spec, why, state, error = null, siblings = [], secrets = [], layer, projectName = null, savedText = "Saved", json = null, readOnly = false, onname, onchange, onsecrets, onlayer, onjson, onjsontext, onconfirm, onskip, onopen, onreopen }: Props = $props();
 
 	const KINDS: Record<AppProposalKind, string> = { service: "Service", static: "Static", dockerfile: "Dockerfile", database: "Database" };
 	const editable = $derived(!readOnly && (state === "proposed" || state === "error"));
@@ -109,6 +132,21 @@
 	const toggleDb = (app: string) => set({ databases: bound(app) ? databases.filter((d) => d.app !== app) : [...databases, { app, env: "DATABASE_URL" }] });
 	const setDbEnv = (app: string, env: string) => set({ databases: databases.map((d) => (d.app === app ? { ...d, env } : d)) });
 	const setHealth = (path: string) => set({ healthcheck: path.trim() ? { ...(spec.healthcheck ?? {}), path } : null });
+	const env = $derived(Object.entries(spec.env ?? {}));
+	/** Rebuilds the env in the same order with one row changed; a name another row already has is not taken. */
+	const setEnv = (index: number, name: string, value: string) => {
+		if (env.some(([other], i) => i !== index && other === name)) return;
+		set({ env: Object.fromEntries(env.map((row, i) => (i === index ? [name, value] : row))) });
+	};
+	const addEnv = () => {
+		let name = "NAME";
+		for (let n = 2; env.some(([other]) => other === name); n++) name = `NAME_${n}`;
+		set({ env: { ...(spec.env ?? {}), [name]: "" } });
+	};
+	const known = (app: string) => siblings.some((s) => s.name === app);
+	const setSecret = (index: number, patch: Partial<AppProposalSecret>) => onsecrets?.(secrets.map((s, i) => (i === index ? { ...s, ...patch } : s)));
+	const generated = (s: AppProposalSecret) => !!s.generate && !s.own;
+	const format = (g: NonNullable<AppProposalSecret["generate"]>) => `${g.prefix ? `${g.prefix} then ` : ""}${g.bytes ?? 32} random bytes, ${g.encoding ?? "base64"}`;
 	/** A port's own access, else the app's. */
 	const access = (port: AppProposalPort): AppProposalAccess => port.visibility ?? spec.visibility ?? "team";
 
@@ -246,6 +284,59 @@
 						{/if}
 					</div>
 				{/each}
+			</div>
+		{/if}
+
+		{#if spec.kind !== "database" && (env.length > 0 || editable)}
+			<div class="flex flex-col gap-1.5" data-app-proposal-env>
+				<span class="text-small font-medium text-fg-muted">Env</span>
+				{#each env as [key, value], i (i)}
+					{@const links = envLinks(value)}
+					<div class="flex flex-col gap-0.5" data-app-proposal-env-row={key}>
+						<div class="flex flex-wrap items-end gap-2">
+							<TextField size="sm" mono label="Name" value={key} disabled={!editable} class="w-[200px] max-w-full" oninput={(next) => setEnv(i, next.trim(), value)} />
+							<TextField size="sm" mono label="Value" value={value} disabled={!editable} class="min-w-[180px] flex-1" oninput={(next) => setEnv(i, key, next)} />
+							{#if editable}<Button variant="ghost" size="sm" label={`Remove ${key}`} onclick={() => set({ env: Object.fromEntries(env.filter((_, j) => j !== i)) })}><Icon name="close" size={14} /></Button>{/if}
+						</div>
+						{#each links as link (`${link.app}.${link.field}`)}
+							{#if known(link.app)}
+								<span class="text-small text-fg-muted" data-app-proposal-env-link={link.app}>→ {link.app} {link.field === "url" ? "URL" : "host"}{link.field === "url" ? ", filled in when the app starts" : " on the project's network"}</span>
+							{:else}
+								<span class="text-small text-danger-text" data-app-proposal-env-link={link.app}>→ {link.app}: no app of that name in {repo}</span>
+							{/if}
+						{/each}
+					</div>
+				{:else}
+					<span class="text-small text-fg-muted">No values of its own.</span>
+				{/each}
+				{#if editable}
+					<span><Button variant="ghost" size="sm" onclick={addEnv}>Add a variable</Button></span>
+				{/if}
+			</div>
+		{/if}
+
+		{#if secrets.length > 0}
+			<div class="flex flex-col gap-1.5" data-app-proposal-secrets>
+				<span class="text-small font-medium text-fg-muted">Secrets</span>
+				{#each secrets as secret, i (secret.name)}
+					<div class="flex flex-wrap items-center gap-x-2 gap-y-0.5" data-app-proposal-secret={secret.name} data-app-proposal-secret-mode={generated(secret) ? "generate" : "own"}>
+						<span class="min-w-0 break-all font-mono text-small text-fg">{secret.name}</span>
+						{#if generated(secret)}
+							<Tag>Generated on save</Tag>
+						{:else}
+							<Tag class="text-warn-text">You set this after saving</Tag>
+						{/if}
+						<span class="flex-1"></span>
+						{#if editable && secret.generate}
+							<Button variant="ghost" size="sm" onclick={() => setSecret(i, { own: !secret.own })}>{secret.own ? "Generate it" : "I'll paste my own"}</Button>
+						{/if}
+						{#if editable}<Button variant="ghost" size="sm" label={`Leave out ${secret.name}`} onclick={() => onsecrets?.(secrets.filter((_, j) => j !== i))}><Icon name="close" size={14} /></Button>{/if}
+						{#if secret.why || generated(secret)}
+							<span class="w-full break-words text-small text-fg-muted">{[generated(secret) ? format(secret.generate!) : "", secret.why ?? ""].filter(Boolean).join(". ")}</span>
+						{/if}
+					</div>
+				{/each}
+				<span class="text-small text-fg-muted">Values never appear here or in the chat. A name that already has a value for this app is left as it is.</span>
 			</div>
 		{/if}
 	{/if}

@@ -9436,6 +9436,13 @@
 												"kind"
 											]
 										},
+										"secrets": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/AppSecretProposal"
+											},
+											"maxItems": 40
+										},
 										"why": {
 											"type": "string",
 											"maxLength": 500
@@ -9857,6 +9864,47 @@
 					"status",
 					"startedAt",
 					"canStop"
+				]
+			},
+			"AppSecretProposal": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+					},
+					"generate": {
+						"type": "object",
+						"properties": {
+							"bytes": {
+								"type": "integer",
+								"minimum": 16,
+								"maximum": 64,
+								"default": 32
+							},
+							"encoding": {
+								"type": "string",
+								"enum": [
+									"base64",
+									"hex",
+									"base64url"
+								],
+								"default": "base64"
+							},
+							"prefix": {
+								"type": "string",
+								"maxLength": 40,
+								"pattern": "^[A-Za-z0-9_.:\\-]*$"
+							}
+						}
+					},
+					"why": {
+						"type": "string",
+						"maxLength": 300
+					}
+				},
+				"required": [
+					"name"
 				]
 			},
 			"FlowStep": {
@@ -13026,6 +13074,13 @@
 						"required": [
 							"kind"
 						]
+					},
+					"secrets": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AppSecretProposal"
+						},
+						"maxItems": 40
 					}
 				},
 				"required": [
@@ -51441,7 +51496,7 @@
 				"tags": [
 					"apps"
 				],
-				"summary": "Save an app the agent proposed in a chat (the card at `index` of the message), as the person edited it, to the workspace or to a project; saving it again replaces the config. 404 `action_not_found` when there is no app proposal there.",
+				"summary": "Save an app the agent proposed in a chat (the card at `index` of the message), as the person edited it, to the workspace or to a project; saving it again replaces the config. Its secrets become env values of that app in the same layer: a generated one is made and sealed here (never returned), another is left without a value, and a name that already applies to the app is not touched. 404 `action_not_found` when there is no app proposal there.",
 				"parameters": [
 					{
 						"schema": {

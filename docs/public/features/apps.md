@@ -231,7 +231,8 @@ skipped and waiting. **Configure apps** on it opens a dialog with the list of
 apps and, beside it, the one you picked: its name, repository and kind, the
 setup, build and start commands, the ports and who may open each URL
 (**Team** or **Public**), the health check, what it depends on and which
-databases it binds. Edit any field, or **Edit as JSON** for the rest. Nothing
+databases it binds, its **Env** and its **Secrets**. Edit any field, or
+**Edit as JSON** for the rest. Nothing
 is saved until you press **Confirm**, which saves the app as you edited it to
 **This project** (offered when the setup named one) or the **Whole
 workspace**, and moves on to the next app that waits. **Skip** leaves it out;
@@ -239,6 +240,26 @@ workspace**, and moves on to the next app that waits. **Skip** leaves it out;
 refused. What was saved or skipped stays on the card and in the dialog, for
 everyone in the chat and after a reload; viewers see the apps without the
 buttons.
+
+The agent fills in the env it finds in the code and its env examples:
+
+- **Links to other apps.** A URL that points at another app of the
+  repository is written as a link, for example
+  `PUBLIC_API_URL={{app.api.url}}/api/v1` on a web app and
+  `APP_URL={{app.web.url}}` on its API. The card shows where it points
+  ("→ api URL"), and the real address is filled in when the app starts.
+- **Databases and Redis** are bound to a database app, so their URL is never
+  typed.
+- **Secrets** are listed by name, never with a value. A key the app makes
+  for itself (an encryption key, a session secret) is **Generated on save**:
+  Yard creates it when you confirm, stores it sealed and shows it to nobody.
+  Press **I'll paste my own** to set it yourself instead. A key only you
+  have (a payment provider's, say) reads **You set this after saving** and
+  shows on the app as **Needs a value** until you type it.
+- **Optional keys** the app runs without are left out; the agent names them
+  in its reply.
+
+Confirming again does not replace a secret that already has a value.
 
 In a project, the agent can run the project's apps with the `yard` command
 in its box: `yard app list`, `start`, `stop`, `restart`, `reset`, `logs`,

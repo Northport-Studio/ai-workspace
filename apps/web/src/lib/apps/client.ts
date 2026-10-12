@@ -3,7 +3,7 @@
  * client, so the views do not depend on the client's call shape.
  */
 import type { PutAppEnvBody } from "@yard/shared/contract";
-import { AppSpec, type AppSpecInput } from "@yard/shared/protocol";
+import { type AppSecretProposal, AppSpec, type AppSpecInput } from "@yard/shared/protocol";
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 
@@ -65,7 +65,7 @@ export const appsApi = {
 	workspaceLogs: (ws: string, repo: string, name: string, since = 0) => unwrap(api.GET("/v1/workspaces/{ws}/apps/{repo}/{name}/logs", { params: { path: { ws, repo, name }, query: { since } } })),
 
 	// ── Apps the agent proposed in a chat ─────────────────────────────
-	confirmProposal: (chatId: string, messageId: string, index: number, body: { layer: "workspace" | "project"; projectId?: string; name: string; spec: AppSpecInput }) =>
+	confirmProposal: (chatId: string, messageId: string, index: number, body: { layer: "workspace" | "project"; projectId?: string; name: string; spec: AppSpecInput; secrets?: AppSecretProposal[] }) =>
 		unwrap(api.POST("/v1/chats/{id}/messages/{messageId}/apps/{index}", { params: { path: { id: chatId, messageId, index } }, body: { ...body, ...full(body.spec) } })),
 	skipProposal: (chatId: string, messageId: string, index: number) => unwrap(api.POST("/v1/chats/{id}/messages/{messageId}/apps/{index}/skip", { params: { path: { id: chatId, messageId, index } } })),
 

@@ -19,6 +19,7 @@ import { container, containerRepo, hostedDbCredential, hostedInstance, org, publ
 import type { AppDeps } from "../../deps.ts";
 import { keys } from "../storage.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
+import { envSecretName } from "./env.ts";
 import { envRows, layerRows, type MergedApp, mergeLayers, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
 
 type ContainerRow = typeof container.$inferSelect;
@@ -555,7 +556,7 @@ export class Apps {
 		const secretValues = new Map<string, string>();
 		for (const r of [...workspaceRows, ...projectRows]) {
 			if (!r.secret) continue;
-			const value = await secrets.get("org", ctx.ws.orgId, `app-env:${r.id}`);
+			const value = await secrets.get("org", ctx.ws.orgId, envSecretName(r.id));
 			if (value !== null) secretValues.set(r.id, value);
 		}
 		const orgSecrets = new Map<string, string | null>();

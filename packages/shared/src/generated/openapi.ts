@@ -28080,7 +28080,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Save an app the agent proposed in a chat (the card at `index` of the message), as the person edited it, to the workspace or to a project; saving it again replaces the config. 404 `action_not_found` when there is no app proposal there. */
+        /** Save an app the agent proposed in a chat (the card at `index` of the message), as the person edited it, to the workspace or to a project; saving it again replaces the config. Its secrets become env values of that app in the same layer: a generated one is made and sealed here (never returned), another is left without a value, and a name that already applies to the app is not touched. 404 `action_not_found` when there is no app proposal there. */
         post: {
             parameters: {
                 query?: never;
@@ -48884,6 +48884,7 @@ export interface components {
                     /** @default false */
                     disabled: boolean;
                 };
+                secrets?: components["schemas"]["AppSecretProposal"][];
                 why?: string;
                 project?: string;
             } | {
@@ -48980,6 +48981,20 @@ export interface components {
             endedAt?: string;
             text?: string;
             canStop: boolean;
+        };
+        AppSecretProposal: {
+            name: string;
+            generate?: {
+                /** @default 32 */
+                bytes: number;
+                /**
+                 * @default base64
+                 * @enum {string}
+                 */
+                encoding: "base64" | "hex" | "base64url";
+                prefix?: string;
+            };
+            why?: string;
         };
         FlowStep: {
             id: string;
@@ -49748,6 +49763,7 @@ export interface components {
                 /** @default false */
                 disabled: boolean;
             };
+            secrets?: components["schemas"]["AppSecretProposal"][];
         };
         ProjectApps: {
             apps: components["schemas"]["ResolvedApp"][];

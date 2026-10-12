@@ -198,7 +198,7 @@ export interface EnvLayers {
 }
 
 /** Which env rows of a layer apply to one app: every-app rows first, then the repository's, then the app's own (later wins). */
-function applicable(rows: AppEnvRow[], repoId: string, app: string): AppEnvRow[] {
+export function applicable(rows: AppEnvRow[], repoId: string, app: string): AppEnvRow[] {
 	const rank = (r: AppEnvRow) => (r.repoId ? (r.appName ? 2 : 1) : 0);
 	return rows.filter((r) => (!r.repoId || r.repoId === repoId) && (!r.appName || (r.repoId === repoId && r.appName === app))).sort((a, b) => rank(a) - rank(b));
 }

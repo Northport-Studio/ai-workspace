@@ -3,9 +3,9 @@
  * tab shows, env values and the data browser.
  */
 import { z } from "zod";
-import { AppLogLine, AppName, AppSpec, DbRows, DbTable, HostedInstanceState } from "../protocol/hosting.ts";
+import { AppLogLine, AppName, AppSecretProposal, AppSpec, DbRows, DbTable, HostedInstanceState } from "../protocol/hosting.ts";
 
-export { AppName, AppSpec, DbRows, DbTable };
+export { AppName, AppSecretProposal, AppSpec, DbRows, DbTable };
 
 /** Where an app's config comes from. A lower layer replaces an app of a higher one as a whole. */
 export const AppConfigLayer = z.enum(["org", "workspace", "project"]).meta({ id: "AppConfigLayer" });
@@ -220,8 +220,12 @@ export const HostedTicket = z
 /**
  * Saves an app the agent proposed in a chat, as the person edited it on its card, to the layer they chose.
  * `projectId`: the project, for the project layer. The repository is the one the proposal names.
+ *
+ * `secrets`: the proposal's secrets as the person left them on the card (one switched to "I'll paste my own" comes
+ * without `generate`). Left out: the proposal's own. Each becomes an env value of that app in the same layer, unless
+ * a value of that name already applies to the app; a generated value never leaves the API.
  */
 export const ConfirmAppProposalBody = z
-	.object({ layer: z.enum(["workspace", "project"]), projectId: z.string().max(64).optional(), name: AppName, spec: AppSpec })
+	.object({ layer: z.enum(["workspace", "project"]), projectId: z.string().max(64).optional(), name: AppName, spec: AppSpec, secrets: z.array(AppSecretProposal).max(40).optional() })
 	.meta({ id: "ConfirmAppProposalBody" });
 export type ConfirmAppProposalBody = z.infer<typeof ConfirmAppProposalBody>;
