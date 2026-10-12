@@ -5,7 +5,7 @@ description: Ask your database a question on a board, approve the query an agent
 section: How-to
 group: Plan on the board
 order: 22
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/web/src/lib/canvas/stat-blocks.svelte.ts
   - apps/web/src/lib/canvas/block-chats.svelte.ts
@@ -40,7 +40,8 @@ On any board choose **Add**, then **Stat**. The form asks for three things:
 
 - **Database**: a PostgreSQL database connected to the workspace, or
   **Connect a database** to add one. Use a read-only user. The address and
-  password are sealed; nobody reads them back, agents included. The
+  password are sealed in your browser to your organization's vault: only its runners can open it, Yard's servers cannot; the runner opens them for each query, and nobody reads
+  them back, agents included. The
   workspace's databases are listed, renamed and removed on the
   [Insights](#insights) page, under **Sources**.
 - **Question**: in plain words, such as "How many teams signed up this week?".

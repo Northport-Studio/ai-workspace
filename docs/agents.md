@@ -27,8 +27,9 @@ Signing in runs the CLI's own login in a throwaway sandbox on a runner:
    API relays the code; the runner types it in. (Codex uses a device code
    instead: there is nothing to paste.)
 4. When the CLI writes its credential files, the runner packs them and
-   returns them. The API seals the bundle (AES-256-GCM, master key) in the
-   `secret` table. The sandbox is deleted.
+   seals them to the vault of each of the person's organizations (decision 22)
+   and returns only the envelopes, which the API keeps in `sealed_secret` and
+   cannot open. The sandbox is deleted.
 
 The timings of the Claude driver (`apps/runner/src/agent/login/claude.ts`)
 were tuned against the real CLI and should not be changed casually: 600 ms

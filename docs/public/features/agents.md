@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex or Cursor with your own account, pick a 
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -55,7 +55,8 @@ runners, so a runner must be online:
 If your connection drops for a moment, the sign-in waits for you. If it
 takes too long, choose **Start again**.
 
-An API key is stored encrypted and never shown again. A key account is
+An API key, like a sign-in, is sealed to your organization's vault: only its runners can open it, Yard's servers cannot.
+The runner opens it only for the turn. It is never shown again. A key account is
 marked "API key" and has **Replace key** instead of **Sign in again**.
 
 You can connect more than one account of the same agent; **Use this**

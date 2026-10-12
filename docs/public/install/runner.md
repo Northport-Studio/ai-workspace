@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -13,6 +13,7 @@ covers:
   - apps/runner/src/config-command.ts
   - apps/runner/src/update.ts
   - apps/runner/src/device.ts
+  - apps/runner/src/vault/keys.ts
   - apps/runner/src/data-dir-mount.ts
   - apps/api/src/v1/runners.ts
   - apps/api/src/lib/install-scripts.ts
@@ -593,6 +594,32 @@ the new one.
 
 Rotating the token keeps the pin: the pin belongs to the runner, not the
 token. Give every machine its own runner; two machines cannot share one.
+
+## Vault access {#vault}
+
+Secrets you store (agent sign-ins and API keys, app and monitor secrets,
+database addresses, bucket keys, webhooks, integration keys) are sealed to
+your organization's **vault**. Only runners that hold it can open them;
+Yard's servers store them sealed and cannot.
+
+- The organization's first runner makes the vault when it connects. Its
+  fingerprint is shown under **Settings**, **Vault**, and the runner logs the
+  same one when it loads it (`vault_loaded`).
+- Every other runner, a personal runner of a member included, waits on the
+  Runners page with its machine and key fingerprint until an admin chooses
+  **Approve vault access**. A runner that already holds the vault then shares
+  it, so one of them must be online.
+- A runner without access answers "This runner has no vault access" for work
+  that needs a secret. When no runner that holds the vault is online, bucket
+  links, alert webhooks and transcription wait or fail with a message.
+- **Revoke** next to a runner under **Settings**, **Vault** (or deleting the
+  runner, or rejecting its new machine) takes the access away. The machine may still know the old key, so
+  choose **Rotate vault** under **Settings**, **Vault**: a runner that holds
+  it makes a new key and seals every secret again.
+- If every runner that holds the vault loses its data folder, the secrets
+  cannot be opened any more: the next runner makes a new vault and you enter
+  them again. Keep at least two runners with access, or back up the data
+  folders, if that matters to you.
 
 ## Rotating the token
 

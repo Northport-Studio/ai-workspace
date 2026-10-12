@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your runne
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -205,8 +205,9 @@ An app runs with, in this order (the later one wins):
 4. the project's values (the Env panel of the Apps tab).
 
 There are no personal values: whoever starts an app, a person or the agent,
-it gets the same env. A value can be **secret**: it is stored sealed, shown
-masked, never sent back by Yard, and kept out of logs. In a value,
+it gets the same env. A value can be **secret**: it is sealed in your browser to
+your organization's vault: only its runners can open it, Yard's servers cannot. The runner fills it in when the app starts. It is shown masked, never
+sent back by Yard, and kept out of logs. In a value,
 `{{secret:NAME}}` is filled in with a secret value called `NAME`, and
 `{{app.<name>.url}}` with another app's URL.
 
