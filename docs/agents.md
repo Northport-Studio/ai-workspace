@@ -297,6 +297,22 @@ and `done → ready | draft`; anything else is refused
   its spec and the working strip all read it; the row falls back to the
   criteria (`containerProgress()`). `current_phase` is parsed but nothing
   is drawn from it.
+- **The report.** When the work is done the agent writes
+  `.yard/report.md` in the task directory (the `REPORT` section of the
+  implement prompt: summary, what changed per repository, screenshots it
+  captured into `uploads/`, checks, notes for the reviewer); a follow-up
+  turn that changes code updates it. It travels like the progress file:
+  `pollFiles` reads it with `readReport` (`packages/shared/src/report.ts`,
+  which cuts it at `REPORT_MAX`) and emits `container.report` when it
+  changes, and `container.status` returns it for a missed event. The API
+  keeps the text in `container.report` with `report_at`, publishes
+  `container.report` (`{ containerId, reportAt }`) to the workspace, puts
+  `reportAt` on the project and serves the text at
+  `GET /v1/containers/{id}/report`. A closed project keeps its report: the
+  API ignores what a runner says about a closed project's file. The web
+  draws it in `ReportCard.svelte` with the chat's Markdown renderer, so
+  nothing in it runs and pictures load only from the project's own
+  directory (from `.archived/<slug>/` once it is closed).
 - **Done**: the bar under the spec always names the next step
   (`apps/web/src/lib/container/done-bar.ts`). With commits: Push, Open PRs
   and Merge, which act with the GitHub token of the person who presses

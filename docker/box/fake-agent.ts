@@ -708,6 +708,10 @@ if (mode === "implement") {
 	commit = worktrees.length ? Bun.spawnSync(["git", "-C", worktrees[0]!, "rev-parse", "--short", "HEAD"], { stdout: "pipe" }).stdout.toString().trim() : "";
 	await plan(todos.length);
 	await progress(todos.length, "All steps are finished and committed");
+	// The report, as the prompt asks: what changed, per repository, and what was checked.
+	const title = spec.match(/^# (.+)$/m)?.[1] ?? "The work";
+	const changed = worktrees.length ? worktrees.map((dir) => `- \`${dir}\`: \`yard-changes.md\` lists what was done${commit ? ` (commit ${commit})` : ""}.`) : ["- No repository was changed."];
+	await write(".yard/report.md", [`# ${title}`, "", "## Summary", "", `Every step of the plan is finished: ${criteria.length} of the spec's criteria were worked through.`, "", "## What changed", "", ...changed, "", "## Checks", "", ...(criteria.length ? criteria.map((c) => `- ${c}`) : ["- Nothing to check."]), "", "## For the reviewer", "", "- Written by the scripted agent: nothing here was run.", ""].join("\n"));
 	await say("All steps are finished and committed in the worktrees.");
 	await finish("Done.");
 }

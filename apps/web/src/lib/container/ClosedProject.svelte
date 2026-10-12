@@ -2,7 +2,7 @@
 	/*
 	 * A finished project, opened from "Done" in the sidebar: the sections of its page, read-only. Its worktrees and
 	 * its box are gone; its spec, the blocks it linked and what it made are read from the workspace's archive
-	 * (`GET /v1/containers/{id}/archive`), its criteria and pull requests from the project itself. "Reopen" in the
+	 * (`GET /v1/containers/{id}/archive`), its criteria, its report and pull requests from the project itself. "Reopen" in the
 	 * header brings it back.
 	 */
 	import { untrack } from "svelte";
@@ -18,6 +18,7 @@
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import ReportCard from "./ReportCard.svelte";
 	import { BLOCK_KIND, contextCount, criteriaCount, isMade, moreLine, pinnedLine, planSteps, specOutline, SUMMARY_CRITERIA, worktreeLine } from "./project-page.ts";
 
 	interface Props {
@@ -131,6 +132,8 @@
 				{canEdit ? "Reopening checks its worktrees out again." : session.runnerOnline ? "Someone who can edit this workspace can reopen it." : "It can be reopened when the runner is back online."}
 				<a href={base} class="text-accent-text underline underline-offset-2">Back to the board</a>
 			</p>
+
+			<ReportCard {session} {container} {base} />
 
 			<div id="spec" data-project-section="spec">
 				<ListSection label="Spec" count={criteriaCount(done, total)} open={!folded.has("spec")} ontoggle={() => fold("spec")}>

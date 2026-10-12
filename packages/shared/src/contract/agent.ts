@@ -788,6 +788,16 @@ export const ContainerArchive = z
 	.meta({ id: "ContainerArchive" });
 export type ContainerArchive = z.infer<typeof ContainerArchive>;
 
+/** A project's report: what the agent wrote in `.yard/report.md` when the work was done, as Markdown. Kept after the project is closed. */
+export const ContainerReport = z
+	.object({
+		/** Markdown. Pictures and files are named by their path in the project's directory (`uploads/card.png`). */
+		text: z.string(),
+		updatedAt: z.string(),
+	})
+	.meta({ id: "ContainerReport" });
+export type ContainerReport = z.infer<typeof ContainerReport>;
+
 /** A file attached to a project after it was made: listed under Context on the project page ("Attached by Alex, 1 hour ago"). */
 export const ContainerAttachment = z
 	.object({
@@ -839,6 +849,8 @@ export const Container = z
 		testRuns: z.array(TestRun),
 		/** The agent's progress file, kept across turns. Null when the project has none. */
 		progress: ProjectProgress.nullable(),
+		/** When the agent's report (`.yard/report.md`) was last written; null without one. Its text: `GET /v1/containers/{id}/report`. */
+		reportAt: z.string().nullable(),
 		/**
 		 * Spec acceptance criteria: ticked / total, the unticked ones (the first 20), and when someone accepted the
 		 * project as it is with criteria still open ("Accept as is"; cleared when the criteria change). `ticks`: the
