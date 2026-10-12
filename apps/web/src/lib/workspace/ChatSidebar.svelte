@@ -193,6 +193,8 @@
 					: // Only its owner finds a personal runner in their list; for anyone else the page just opens.
 						`/${session.orgSlug}/runners?runner=${workspace.runner.id}`,
 	);
+	// A runner without vault access cannot open the agent's sign-in: org admins approve it on the Runners page.
+	const vaultHref = $derived(workspace.runner && hostKind !== "official" && hostKind !== "official-pro" && org.isAdmin ? `/${session.orgSlug}/runners?runner=${workspace.runner.id}` : null);
 	// A command killed for memory, or a box said to be small: the limits are on Settings → Resources, which owners
 	// change; in a project's chat, at that project's own limits.
 	const memoryHref = $derived.by(() => {
@@ -529,6 +531,7 @@
 			{#if chat.problem && chat.problem.code !== "agent_not_connected" && chat.problem.code !== "container_deleted"}
 				<Banner tone="red">
 					{chat.problem.message}
+					{#if chat.problem.code === "vault_missing" && vaultHref}<a href={vaultHref} class="underline hover:text-fg" data-chat-vault-approve>Approve it on the Runners page</a>{/if}
 					{#snippet action()}
 						<IconButton label="Dismiss" size={24} onclick={() => chat.dismissProblem()}><Icon name="close" size={16} /></IconButton>
 					{/snippet}
