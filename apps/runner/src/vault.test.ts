@@ -157,6 +157,27 @@ describe("moving master-key secrets into the vault", () => {
 	});
 });
 
+describe("incident evidence", () => {
+	test("a holder masks sealed secrets wherever they still appear (vault.redact); the API opens none", async () => {
+		const { deps } = stack.api;
+		const v = (await vaultOf()).vault!;
+		await deps.sealed.put("org", orgId, "monitor-env:mvar_evidence", v.id, await sealSecret(v, "org", orgId, "leaky-token-6620"));
+		const { forRunner } = await import("../../api/src/lib/vault.ts");
+		const row = (await deps.sealed.get("org", orgId, "monitor-env:mvar_evidence"))!;
+		const evidence = [{ id: "ev1", sourceType: "step_result", sourceId: "r1", occurredAt: new Date().toISOString(), title: "GET /health", detail: { error: "upstream said leaky-token-6620", nested: ["Bearer leaky-token-6620"] } }];
+		const masked = await deps.links.call(first.runnerId, "vault.redact", { values: [forRunner(row)], evidence });
+		const text = JSON.stringify(masked.evidence);
+		expect(text).not.toContain("leaky-token-6620");
+		expect(text).toContain("GET /health");
+		// A runner without the vault cannot unmask anything: it refuses.
+		await alex.json(`/v1/orgs/${orgId}/vault/grants/${second.runnerId}`, { method: "DELETE" });
+		await until(() => !second.test.runner.vault.holds(v.id), 8000, "second runner forgets the vault");
+		await expect(deps.links.call(second.runnerId, "vault.redact", { values: [forRunner(row)], evidence })).rejects.toMatchObject({ code: "vault_missing" });
+		await alex.json(`/v1/orgs/${orgId}/vault/grants/${second.runnerId}`, { method: "POST", json: {} });
+		await until(() => second.test.runner.vault.holds(v.id), 8000, "second runner holds the vault again");
+	});
+});
+
 describe("rotating the vault", () => {
 	test("every envelope is sealed again for a new key, holders get it, and the old key opens nothing sealed after", async () => {
 		const { deps } = stack.api;
