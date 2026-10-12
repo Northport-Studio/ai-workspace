@@ -366,7 +366,7 @@ describe("spec blocks", () => {
 			// It made nothing: that section is not shown.
 			expect(await section("made").isVisible()).toBe(false);
 			// The head: the title, the status word, and the views it links to.
-			expect((await alex.locator("[data-project-header] [data-project-links] [data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).join()).toBe("files,git,terminal,apps");
+			expect((await alex.locator("[data-project-header] [data-project-links] [data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).join()).toBe("files,git,terminal,apps,ports");
 			await keepShot(alex, "impl-project-done");
 
 			// The old addresses on the project page: the Context card, and the spec opened over (or beside) the cards.
