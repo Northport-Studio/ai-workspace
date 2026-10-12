@@ -85,6 +85,21 @@ describe("chat context", () => {
 		expect(buildPrompt({ ...base, sheet: { name: "Dev", dir: "sheets/sht_dev/" }, context: { ...context, lines: [] } })).toContain("nothing is pinned on sheet “Dev”");
 	});
 
+	test("every workspace message names its board and tab, lists the board's tabs, and keeps other boards out", () => {
+		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], notes: [], empty: true } };
+		const cutroom = buildPrompt({ ...base, sheet: { name: "Edits", dir: "sheets/sht_e/" }, board: { name: "Cutroom", tab: "Edits", dir: "sheets/sht_e/", tabs: [{ name: "Edits", dir: "sheets/sht_e/" }, { name: "Takes", dir: "sheets/sht_t/" }] } });
+		expect(cutroom).toContain("# The board of this message");
+		expect(cutroom).toContain("This message was sent from the board “Cutroom”, tab “Edits”: its notes are in sheets/sht_e/canvas/");
+		expect(cutroom).toContain("The workspace's other boards are separate");
+		expect(cutroom).toContain("when earlier turns worked on another board, this message's board is the one that counts now");
+		expect(cutroom).toContain("- “Takes” — sheets/sht_t/canvas/");
+		// The first tab of the first board is named too, so a chat coming back from another board moves back with it.
+		const home = buildPrompt({ ...base, board: { name: "Homepage", tab: "Canvas", dir: "", tabs: [{ name: "Canvas", dir: "" }] } });
+		expect(home).toContain("sent from the board “Homepage”, tab “Canvas”: its notes are in canvas/, `yard-canvas` run in the workspace home");
+		expect(home).not.toContain("The tabs of “Homepage”");
+		expect(buildPrompt(base)).not.toContain("# The board of this message");
+	});
+
 	test("selected blocks are listed with paths; notes are inlined; highlights set priority", () => {
 		const { doc, note, repo, ctx, inside } = canvas();
 		const built = buildContext(doc, [note.id, repo.id, ctx.id], (slug) => `repos/${slug}`);

@@ -50,6 +50,8 @@ export interface PromptInput {
 	repos: PromptRepo[];
 	/** Workspace turns sent from a sheet other than the first: its name and its directory (`sheets/<id>/`). */
 	sheet?: { name: string; dir: string };
+	/** Workspace turns: the board and tab the message was sent from (`dir` "" for the first tab), and the board's tabs this person may open. */
+	board?: PromptBoard;
 	/** The turn runs in a block's own chat (a prototype, a stat): the block and the tab it works for. */
 	block?: PromptBlock;
 	/** The message was written on the Quick start page: which of its five steps the workspace has done. */
@@ -76,6 +78,13 @@ export interface PromptInput {
 	background?: { command: string; startedAt: string }[];
 	/** The project's test runs as Yard reads them: those going, and the last ones that ended. */
 	testRuns?: TestRun[];
+}
+
+export interface PromptBoard {
+	name: string;
+	tab: string;
+	dir: string;
+	tabs: { name: string; dir: string }[];
 }
 
 /** The block a block chat works for. `sheetId` null: the first tab (the workspace canvas itself). */
@@ -704,16 +713,29 @@ You are the agent for the Yard workspace “${input.workspaceName}”, running i
 
 - canvas/ — the notes on the workspace canvas, one Markdown file each. A new \`.md\` file you create here appears on the canvas as a note; editing a file edits the note live.
 - uploads/ — images and files people attached.
-- sheets/<id>/ — the other sheets of the workspace canvas, each with a canvas/ of its own. canvas/ above is the first sheet.${input.sheet ? ` This message was sent from the sheet “${input.sheet.name}”: its notes are in ${input.sheet.dir}canvas/, and a note about it belongs there.` : ""}
+- sheets/<id>/ — the other sheets of the workspace canvas, each with a canvas/ of its own. canvas/ above is the first sheet.${input.board ? "" : input.sheet ? ` This message was sent from the sheet “${input.sheet.name}”: its notes are in ${input.sheet.dir}canvas/, and a note about it belongs there.` : ""}
 ${reposEntry(input)}
 - Every other directory in the workspace is a project with its own agent. Leave those alone.
-
+${input.board ? `\n${boardSection(input.board)}\n` : ""}
 # Rules
 
 - Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec” or “Work”: offer it as a spec action (below).
 ${input.repos.length ? `${REPO_SCOPE}\n` : ""}- Put new material of your own in canvas/ as Markdown notes with a clear \`# Title\` first line. Files from repos/ go on the canvas with \`yard-canvas extract\`, never as copies.
 - In a note, show an image on its own line as \`![Title](uploads/name.png)\` and attach a file as \`[name.pdf](uploads/name.pdf)\`; paths start at the workspace home (\`uploads/…\`), never \`../\`. A web page on its own line becomes a card with \`[Title](https://… "card")\`.
 ${rules()}`;
+}
+
+/**
+ * The board a workspace message was sent from. The sheets of all boards sit side by side under sheets/, and one chat
+ * carries on across boards: the agent is told each time which board this message is about, so it does not keep
+ * working on the board an earlier turn was on.
+ */
+function boardSection(board: PromptBoard): string {
+	const where = (dir: string) => (dir ? `${dir}canvas/, \`yard-canvas\` run in ${dir}` : "canvas/, `yard-canvas` run in the workspace home");
+	const tabs = board.tabs.length > 1 ? `\n\nThe tabs of “${board.name}”:\n${board.tabs.map((tab) => `- “${tab.name}” — ${where(tab.dir)}`).join("\n")}` : "";
+	return `# The board of this message
+
+This message was sent from the board “${board.name}”, tab “${board.tab}”: its notes are in ${where(board.dir)}. Work on that board: new notes, extracts, prototypes and drafts go on that tab unless the message names another tab of the board. The workspace's other boards are separate: do not read, change or post onto their sheets unless the message asks for them by name. People switch boards between messages of one chat: when earlier turns worked on another board, this message's board is the one that counts now.${tabs}`;
 }
 
 /** Workspace turns: which repositories under repos/ the agent may read (`repoScope`). */

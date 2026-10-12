@@ -169,8 +169,11 @@ The line above the composer shows what the agent will look at:
   **Only pinned blocks** for projects, it reads "Pinned blocks and the
   spec" and the agent gets only those.)
 - **Pinned blocks** are always part of the context, in every chat and every
-  new project. Pin a block from its menu on the board; it shows a
-  ring and a **Pinned** tag.
+  new project made on their board. Pin a block from its menu on the board;
+  it shows a ring and a **Pinned** tag. Boards are kept apart: what is
+  pinned on another board stays out, and each message tells the agent which
+  board and tab it was sent from, so one chat follows you when you switch
+  boards.
 
 Note text is passed in full; for repositories, the lines you highlighted
 are marked as worth particular attention.
