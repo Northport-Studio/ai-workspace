@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { AGENT_CATALOG, AgentAccount, AgentAccountWorkspaceParam, AgentLoginCodeBody, AgentLoginState, AgentProvider, CreateAgentAccountBody, Ok, StartAgentLoginBody } from "@yard/shared/contract";
+import { AgentAccount, AgentAccountWorkspaceParam, AgentLoginCodeBody, AgentLoginState, AgentProvider, CreateAgentAccountBody, Ok, StartAgentLoginBody } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { toAgentAccount } from "../lib/agents.ts";
@@ -11,7 +11,7 @@ const tags = ["agent accounts"];
 const IdParam = z.object({ id: z.string() });
 const CatalogEntry = z.object({ provider: AgentProvider, name: z.string(), login: z.enum(["code", "device"]), models: z.array(z.object({ id: z.string(), name: z.string() })), defaultModel: z.string(), efforts: z.array(z.string()) });
 
-const catalog = createRoute({ method: "get", path: "/agent/catalog", tags, summary: "Agents that can be connected, with their models", responses: { 200: jsonRes(z.object({ agents: z.array(CatalogEntry) })), ...errorResponses } });
+const catalog = createRoute({ method: "get", path: "/agent/catalog", tags, summary: "Agents that can be connected, with their models: for Codex, the ones its CLI offers the caller's account, once it said. An empty defaultModel: the CLI's own default for the account.", responses: { 200: jsonRes(z.object({ agents: z.array(CatalogEntry) })), ...errorResponses } });
 const list = createRoute({ method: "get", path: "/agent-accounts", tags, summary: "The caller's agent accounts", responses: { 200: jsonRes(z.object({ accounts: z.array(AgentAccount) })), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/agent-accounts", tags, summary: "Add an agent account (then sign it in)", request: { body: jsonBody(CreateAgentAccountBody) }, responses: { 200: jsonRes(AgentAccount), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/agent-accounts/{id}", tags, summary: "Remove an agent account and its stored credentials", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
@@ -26,9 +26,10 @@ const loginCancel = createRoute({ method: "post", path: "/agent-accounts/{id}/lo
 export function registerAgentAccountRoutes(v1: App, deps: AppDeps): void {
 	const { agents, env, limiter } = deps;
 
-	v1.openapi(catalog, (c) => {
-		requireAuth(c);
-		return c.json({ agents: AGENT_CATALOG.filter((a) => a.provider !== "fake" || env.YARD_ENABLE_FAKE_AGENT) }, 200);
+	v1.openapi(catalog, async (c) => {
+		const auth = requireAuth(c);
+		// Codex lists what its CLI offers the caller's account, once it said (a ChatGPT plan offers fewer models than an API key).
+		return c.json({ agents: await agents.catalogFor(auth.user.id, !!env.YARD_ENABLE_FAKE_AGENT) }, 200);
 	});
 
 	v1.openapi(list, async (c) => {
@@ -73,7 +74,8 @@ export function registerAgentAccountRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(loginStart, async (c) => {
 		const auth = requireAuth(c);
 		await limiter.hit(`agent-login:${auth.user.id}`, LIMITS.agentLogin);
-		return c.json(await agents.startLogin(auth.user.id, c.req.valid("param").id, c.req.valid("json").runnerId), 200);
+		const { runnerId, workspaceId } = c.req.valid("json");
+		return c.json(await agents.startLogin(auth.user.id, c.req.valid("param").id, { runnerId, workspaceId }), 200);
 	});
 
 	v1.openapi(loginStatus, async (c) => {

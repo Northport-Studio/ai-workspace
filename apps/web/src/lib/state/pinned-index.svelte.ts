@@ -208,8 +208,15 @@ export class PinnedIndex {
 		return this.all.entries;
 	}
 
-	/** What the chat's context line and "Write spec" name: one per pinned block, with the repository it brings. */
-	readonly refs = $derived(this.entries.map(({ block, title }) => ({ id: block.id, label: title, ...((block.type === "repo" || block.type === "code") && block.repoId ? { repoId: block.repoId } : {}) })));
+	/** The pinned blocks of one board: what a chat message or a new project from that board reads (boards are kept apart). */
+	entriesOn(boardId: string | undefined): PinnedEntry[] {
+		return this.entries.filter((entry) => entry.sheet.boardId === boardId);
+	}
+
+	/** What the chat's context line and "Write spec" name on a board: one per pinned block of it, with the repository it brings. */
+	refsOn(boardId: string | undefined): { id: string; label: string; repoId?: string }[] {
+		return this.entriesOn(boardId).map(({ block, title }) => ({ id: block.id, label: title, ...((block.type === "repo" || block.type === "code") && block.repoId ? { repoId: block.repoId } : {}) }));
+	}
 
 	/** Unpins a block in its own document. False when it is not there any more, or the person may not change that tab. */
 	unpin(blockId: string): boolean {

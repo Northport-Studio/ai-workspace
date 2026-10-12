@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan on the board
 order: 23
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/web/src/lib/canvas/prototype-blocks.svelte.ts
   - apps/web/src/lib/canvas/BoardPrototypes.svelte
@@ -182,3 +182,10 @@ exists, and makes the prototype block or updates the one that shows the
 folder. `--link` joins it to a block it was made from. `--block` fills a
 block that is already on the board, and `--sheet` names its tab when that
 is not the first.
+
+A round that only made it into `prototype.json` (an agent that forgot the
+command, or a person who edited the folder) still reaches its block: Yard
+reads the manifest of every prototype block when an agent's turn ends and
+whenever the folder changes, and brings a newer round onto the block. The
+comments sent for that round become its history, so **Refine** no longer
+offers them.

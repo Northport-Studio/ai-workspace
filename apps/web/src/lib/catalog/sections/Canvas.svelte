@@ -418,9 +418,9 @@
 	<BlockActionBar {actions} onaction={(id) => (miniNote = `Action: ${id}`)} />
 {/snippet}
 
-<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders; its toolbar opens above the Pinned tag), taller than the default cap (cut, with a button for the rest), done (green: every project that linked it is done; a long title ends in an ellipsis), who made what on a canvas two people worked on (a dot in each person's colour; hovered or selected, their name and an outline), zoomed out (the title alone)" surface="canvas">
+<Demo name="BlockFrame" note="positioned wrapper: idle (hover it: the expand button in its bottom-right corner opens it, as a double-click does), selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders; its toolbar opens above the Pinned tag), taller than the default cap (cut, with a button for the rest), done (green: every project that linked it is done; a long title ends in an ellipsis), who made what on a canvas two people worked on (a dot in each person's colour; hovered or selected, their name and an outline), zoomed out (the title alone)" surface="canvas">
 	<div class="relative h-[390px] w-full">
-		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")}>
+		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")} onexpand={() => (frameSelected = "fr1")} expandLabel="Open link">
 			<LinkBlock title="Idle block" url="support.northport.dev/t/4471" />
 		</BlockFrame>
 		<BlockFrame
@@ -689,7 +689,7 @@
 	<div class="w-[230px] self-start"><FileAttachmentBlock name="northport-asset-library-research-interviews-round-2.docx" size="412 KB" type="DOCX" /></div>
 </Demo>
 
-<Demo name="RepoBlock" note="at its default size with head, open pull requests and its project worktrees (one with a pull request) above the files, the branch as a dropdown; a reference repository marked read-only in the workspace; cloning (still moves by its button); error with when it happened; the list open; checking a branch out; dropdown disabled (read-only, runner offline); a long branch name; branch as plain text (a project's canvas); fetching again; the runner offline" surface="canvas">
+<Demo name="RepoBlock" note="at its default size with head, open pull requests and its project worktrees (one with a pull request) above the files, the branch as a dropdown and the Branches button; no highlights and no projects say nothing; a reference repository marked read-only in the workspace; cloning (still moves by its button); error with when it happened; the list open; checking a branch out; dropdown disabled (read-only, runner offline); a long branch name; branch as plain text (a project's canvas); fetching again; the runner offline" surface="canvas">
 	<div class="h-[320px] w-[360px] self-start">
 		<RepoBlock
 			name="northport/atlas"
@@ -716,6 +716,7 @@
 				{ path: "tsconfig.json", name: "tsconfig.json", dir: false },
 			]}
 			onexplore={() => (lastAction = "explore atlas")}
+			onbranches={() => (lastAction = "list the branches")}
 		/>
 	</div>
 	<div class="w-[280px] self-start"><RepoBlock name="northport/brand-reference" branch="main" highlights={0} locked onexplore={() => {}} /></div>

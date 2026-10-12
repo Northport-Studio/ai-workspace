@@ -31,7 +31,7 @@ import type { HostedAppRequest, HostingTls } from "@yard/shared/protocol";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Docker, ensureNetwork, imageExists, inspectContainer, removeContainer } from "./docker.ts";
+import { connectNetwork, type Docker, ensureNetwork, imageExists, inspectContainer, removeContainer } from "./docker.ts";
 
 export const PROXY_IMAGE = "traefik:v3.4";
 export const PROXY_CONTAINER = "yard-proxy";
@@ -66,8 +66,10 @@ export interface ProxySettings {
 	edgeServer: { domain: string; url: string } | null;
 	/** Host port on 127.0.0.1 for the tunnel entrypoint. */
 	tunnelPort: number;
-	/** Where Traefik reaches the runner's own pages (`http://<gateway>:<port>`). */
+	/** Where Traefik reaches the runner's own pages (`http://<gateway>:<port>`; `http://<runner container>:<port>` when the runner is a container). */
 	daemonUrl: string;
+	/** The runner is a container on the proxy's network: it reaches the proxy by name there, not on the host's 127.0.0.1. */
+	onNetwork?: boolean;
 	/** The forward-auth paths on the runner, with their unguessable part. */
 	authPath: string;
 	edgeAuthPath: string;
@@ -240,7 +242,7 @@ export interface HostingProxy {
 	unpublish(instanceId: string): void;
 	/** Instance ids with routes (after a runner restart). */
 	published(): string[];
-	/** Where the tunnel client sends what comes through the tunnel (`127.0.0.1:<port>`), or null. */
+	/** Where the tunnel client sends what comes through the tunnel (`127.0.0.1:<port>`, or the proxy by name from a runner container), or null. */
 	tunnelEntrypoint(): string | null;
 	/** Where to read the certificate a proxy-mode origin shows (`host:port` of `listen`). */
 	originAddress(): string | null;
@@ -324,8 +326,7 @@ export class Proxy implements HostingProxy {
 
 	/** Lets the proxy reach the apps of a project network. */
 	async join(network: string): Promise<void> {
-		const r = await this.docker.run(["network", "connect", network, PROXY_CONTAINER]);
-		if (r.code !== 0 && !/already exists|already attached|endpoint with name/i.test(r.stderr)) throw new Error(`connecting the proxy to ${network}: ${r.stderr.trim()}`);
+		await connectNetwork(this.docker, network, PROXY_CONTAINER);
 	}
 
 	async leave(network: string): Promise<void> {
@@ -370,11 +371,13 @@ export class Proxy implements HostingProxy {
 	}
 
 	tunnelEntrypoint(): string | null {
-		return this.settings?.edge?.mode === "tunnel" ? `127.0.0.1:${this.settings.tunnelPort}` : null;
+		if (this.settings?.edge?.mode !== "tunnel") return null;
+		return this.settings.onNetwork ? `${PROXY_CONTAINER}:${TUNNEL_PORT}` : `127.0.0.1:${this.settings.tunnelPort}`;
 	}
 
 	originAddress(): string | null {
 		if (!this.settings) return null;
+		if (this.settings.onNetwork) return `${PROXY_CONTAINER}:${WEB_PORT}`;
 		const l = this.settings.listen;
 		const host = l.slice(0, l.lastIndexOf(":"));
 		return `${!host || host === "0.0.0.0" || host === "::" || host === "[::]" ? "127.0.0.1" : host}:${l.slice(l.lastIndexOf(":") + 1)}`;

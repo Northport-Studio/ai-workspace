@@ -7248,7 +7248,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Have an online organization runner install the newest build and restart (org admins) */
+        /** Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back. */
         post: {
             parameters: {
                 query?: never;
@@ -7259,7 +7259,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateRunnerNowBody"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -7332,6 +7336,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{org}/runners/{id}/busy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What runs on an organization runner now and an update would stop: agent turns, terminals, background work (org admins). Work in workspaces the caller cannot see is only counted. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunnerBusy"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/runners/{id}/update": {
         parameters: {
             query?: never;
@@ -7341,7 +7438,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Have any online runner install the newest build and restart (instance admins) */
+        /** Have any online runner install the newest build and restart (instance admins). `force` as for an organization runner. */
         post: {
             parameters: {
                 query?: never;
@@ -7351,7 +7448,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateRunnerNowBody"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -18121,7 +18222,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Branches of a mounted repository */
+        /** Branches of a mounted repository, fetched from its remote first, each with its last commit (`details`, newest first) */
         get: {
             parameters: {
                 query?: never;
@@ -20804,7 +20905,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Agents that can be connected, with their models */
+        /** Agents that can be connected, with their models: for Codex, the ones its CLI offers the caller's account, once it said. An empty defaultModel: the CLI's own default for the account. */
         get: {
             parameters: {
                 query?: never;
@@ -22855,7 +22956,88 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change the words of a message that has not started; it keeps its place in the queue. Its author or the chat's owner. 409 `queue_item_taken` once the turn took it (or it is on its way into the running turn), 409 `cannot_edit` for an item Yard queued itself. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    item: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EditQueuedBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatQueueItem"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/v1/chats/{id}/queue/{item}/steer": {
@@ -26481,6 +26663,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/containers/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The project's report: what the agent wrote up when the work was done, as Markdown (404 `report_not_found` without one). A closed project keeps it */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContainerReport"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/containers/{id}/archive": {
         parameters: {
             query?: never;
@@ -27110,6 +27384,550 @@ export interface paths {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/apps/{repo}/{name}/env": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every variable one app of the workspace runs with: its value (a secret's is never returned), where it comes from (injected, a database, a link to a sibling app, the app's own default, or a layer's env value) and whether it needs a value or links to an app that is not there */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    repo: string;
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppResolvedEnv"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/containers/{id}/apps/{repo}/{name}/env": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every variable one app of a project runs with, its source and status (the project's values over the workspace's) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    repo: string;
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppResolvedEnv"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/apps/{repo}/{name}/env/{var}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set one variable for one app in the workspace's env: a value of that app's own, which wins over what it inherits at the next start */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    repo: string;
+                    name: string;
+                    var: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PutAppEnvVarBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppResolvedEnv"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Remove one app's own value of a variable from the workspace's env: the app gets what it inherits again. 404 `env_not_found` when it has none. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    repo: string;
+                    name: string;
+                    var: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppResolvedEnv"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/containers/{id}/apps/{repo}/{name}/env/{var}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set one variable for one app in the project's env: it wins over the workspace's at the next start */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    repo: string;
+                    name: string;
+                    var: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PutAppEnvVarBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppResolvedEnv"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Remove one app's own value of a variable from the project's env. 404 `env_not_found` when it has none. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    repo: string;
+                    name: string;
+                    var: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppResolvedEnv"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -28696,7 +29514,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Save an app the agent proposed in a chat (the card at `index` of the message), as the person edited it, to the workspace or to a project; saving it again replaces the config. 404 `action_not_found` when there is no app proposal there. */
+        /** Save an app the agent proposed in a chat (the card at `index` of the message), as the person edited it, to the workspace or to a project; saving it again replaces the config. Its secrets become env values of that app in the same layer: a generated one is made and sealed here (never returned), another is left without a value, and a name that already applies to the app is not touched. 404 `action_not_found` when there is no app proposal there. */
         post: {
             parameters: {
                 query?: never;
@@ -48127,6 +48945,30 @@ export interface components {
             /** @enum {string} */
             restart: "service" | "container" | "self";
         };
+        UpdateRunnerNowBody: {
+            /** @default false */
+            force: boolean;
+        };
+        RunnerBusy: {
+            work: components["schemas"]["RunnerBusyItem"][];
+            hidden: number;
+        };
+        RunnerBusyItem: {
+            /** @enum {string} */
+            kind: "turn" | "cli" | "background" | "screenshot" | "export";
+            workspace: {
+                id: string;
+                name: string;
+                slug: string;
+            } | null;
+            project: {
+                id: string;
+                slug: string;
+                title: string;
+            } | null;
+            chatId: string | null;
+            since: string;
+        };
         RunnerHosting: {
             enabled: boolean;
             supported: boolean | null;
@@ -48169,6 +49011,7 @@ export interface components {
         HostingState: {
             enabled: boolean;
             docker: boolean;
+            dockerReason?: string | null;
             /** @enum {string} */
             proxy: "off" | "starting" | "up" | "down";
             ports: string[];
@@ -48511,6 +49354,7 @@ export interface components {
             autoPush: boolean;
             autoOpenPr: boolean;
             autoResume: boolean;
+            verificationDepth: components["schemas"]["VerificationDepth"];
             mergeQueueWaitForChecks: boolean;
             limits: components["schemas"]["WorkspaceLimits"];
             historyRemote: string | null;
@@ -48546,6 +49390,8 @@ export interface components {
                 othersCanEdit: boolean;
             } | null;
         } | null;
+        /** @enum {string} */
+        VerificationDepth: "quick" | "standard" | "thorough";
         WorkspaceLimits: {
             cpus: number | null;
             memoryMb: number | null;
@@ -48593,6 +49439,7 @@ export interface components {
             autoPush?: boolean;
             autoOpenPr?: boolean;
             autoResume?: boolean;
+            verificationDepth?: components["schemas"]["VerificationDepth"];
             mergeQueueWaitForChecks?: boolean;
             limits?: components["schemas"]["WorkspaceLimits"];
             historyRemote?: string | null;
@@ -48949,6 +49796,7 @@ export interface components {
             background: components["schemas"]["ChatBackgroundProcess"][];
             testRuns: components["schemas"]["TestRun"][];
             progress: components["schemas"]["ProjectProgress"];
+            reportAt: string | null;
             criteria: {
                 done: number;
                 total: number;
@@ -48975,6 +49823,8 @@ export interface components {
             };
             repos: components["schemas"]["ContainerRepo"][];
             limits: components["schemas"]["ContainerLimits"];
+            /** @enum {string|null} */
+            verificationDepth: "quick" | "standard" | "thorough" | null;
             mergeQueue: {
                 state: components["schemas"]["MergeQueueState"];
                 position: number;
@@ -49271,6 +50121,14 @@ export interface components {
         RepoBranches: {
             branches: string[];
             current: string;
+            /** @default [] */
+            details: components["schemas"]["RepoBranch"][];
+        };
+        RepoBranch: {
+            name: string;
+            commit: string;
+            date: string;
+            subject: string;
         };
         RepoPulls: {
             pulls: components["schemas"]["RepoPull"][];
@@ -49582,6 +50440,7 @@ export interface components {
         };
         StartAgentLoginBody: {
             runnerId?: string;
+            workspaceId?: string;
         };
         AgentLoginCodeBody: {
             code: string;
@@ -49755,6 +50614,7 @@ export interface components {
                     /** @default false */
                     disabled: boolean;
                 };
+                secrets?: components["schemas"]["AppSecretProposal"][];
                 why?: string;
                 project?: string;
             } | {
@@ -49851,6 +50711,20 @@ export interface components {
             endedAt?: string;
             text?: string;
             canStop: boolean;
+        };
+        AppSecretProposal: {
+            name: string;
+            generate?: {
+                /** @default 32 */
+                bytes: number;
+                /**
+                 * @default base64
+                 * @enum {string}
+                 */
+                encoding: "base64" | "hex" | "base64url";
+                prefix?: string;
+            };
+            why?: string;
         };
         FlowStep: {
             id: string;
@@ -50009,6 +50883,7 @@ export interface components {
             text: string;
             held: boolean;
             steerable: boolean;
+            editable: boolean;
             createdAt: string;
         };
         ChatLive: {
@@ -50102,6 +50977,9 @@ export interface components {
             model?: string;
             effort?: string;
         };
+        EditQueuedBody: {
+            text: string;
+        };
         ChatUsage: {
             chatId: string;
             totals: {
@@ -50154,6 +51032,7 @@ export interface components {
                 mode: "worktree" | "readonly";
                 base?: string;
                 pull?: number;
+                branch?: string;
             }[];
             /** @default [] */
             attachments: string[];
@@ -50221,6 +51100,8 @@ export interface components {
         UpdateContainerBody: {
             title?: string;
             limits?: components["schemas"]["ContainerLimits"];
+            /** @enum {string|null} */
+            verificationDepth?: "quick" | "standard" | "thorough" | null;
         };
         AttachContainerReposBody: {
             repos: {
@@ -50268,6 +51149,10 @@ export interface components {
             copied: number;
             merged: number;
             conflicts: components["schemas"]["FileConflict"][];
+        };
+        ContainerReport: {
+            text: string;
+            updatedAt: string;
         };
         ContainerArchive: {
             spec: string | null;
@@ -50325,6 +51210,36 @@ export interface components {
             /** @default true */
             closeAfter: boolean;
             force?: boolean;
+        };
+        AppResolvedEnv: {
+            repo: string;
+            app: string;
+            vars: components["schemas"]["AppEnvVar"][];
+            issues: number;
+        };
+        AppEnvVar: {
+            name: string;
+            value: string | null;
+            raw: string | null;
+            secret: boolean;
+            source: {
+                /** @enum {string} */
+                kind: "injected" | "database" | "link" | "spec" | "row";
+                app: string | null;
+                /** @enum {string|null} */
+                layer: "workspace" | "project" | null;
+                /** @enum {string|null} */
+                scope: "all" | "repo" | "app" | null;
+            };
+            /** @enum {string} */
+            status: "ok" | "needs-value" | "broken-link";
+            detail: string | null;
+        };
+        PutAppEnvVarBody: {
+            value: string | null;
+            /** @default false */
+            secret: boolean;
+            sealed?: components["schemas"]["SealedSecret"];
         };
         AppEnvList: {
             entries: components["schemas"]["AppEnvEntry"][];
@@ -50620,6 +51535,7 @@ export interface components {
                 /** @default false */
                 disabled: boolean;
             };
+            secrets?: components["schemas"]["AppSecretProposal"][];
         };
         ProjectApps: {
             apps: components["schemas"]["ResolvedApp"][];
@@ -50710,6 +51626,7 @@ export interface components {
             overrides: components["schemas"]["AppConfigLayer"] & (string | null);
             missing: string[];
             noWorktree: boolean;
+            envIssues: number;
             instance: components["schemas"]["AppInstance"];
         };
         AppInstance: {
@@ -50823,7 +51740,7 @@ export interface components {
             timeoutMin: number;
         };
         /** @enum {string} */
-        TestFormat: "bun-test" | "playwright" | "tsc";
+        TestFormat: "bun-test" | "playwright" | "tsc" | "junit";
         TestConfigBody: {
             /** @default null */
             setup: string | null;
@@ -52065,6 +52982,7 @@ export interface components {
         FeedbackBody: {
             /** @enum {string} */
             kind: "feature" | "bug" | "other";
+            /** @default  */
             title: string;
             /** @default  */
             body: string;
@@ -52168,6 +53086,7 @@ export interface components {
         FeedbackStatus: "new" | "seen" | "done";
         CreateFeedbackEntryBody: {
             kind?: components["schemas"]["FeedbackKind"];
+            /** @default  */
             title: string;
             /** @default  */
             body: string;
@@ -52225,6 +53144,7 @@ export interface components {
         };
         SubmitFeedbackBody: {
             kind?: components["schemas"]["FeedbackKind"];
+            /** @default  */
             title: string;
             /** @default  */
             body: string;

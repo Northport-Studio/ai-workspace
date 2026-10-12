@@ -198,7 +198,7 @@ export interface EnvLayers {
 }
 
 /** Which env rows of a layer apply to one app: every-app rows first, then the repository's, then the app's own (later wins). */
-function applicable(rows: AppEnvRow[], repoId: string, app: string): AppEnvRow[] {
+export function applicable(rows: AppEnvRow[], repoId: string, app: string): AppEnvRow[] {
 	const rank = (r: AppEnvRow) => (r.repoId ? (r.appName ? 2 : 1) : 0);
 	return rows.filter((r) => (!r.repoId || r.repoId === repoId) && (!r.appName || (r.repoId === repoId && r.appName === app))).sort((a, b) => rank(a) - rank(b));
 }
@@ -226,13 +226,52 @@ export function databaseUrl(sibling: Pick<SiblingInfo, "alias" | "engine" | "por
 
 const envKey = (name: string) => name.toUpperCase().replace(/[^A-Z0-9]/g, "_");
 
+/** Where a variable's value comes from. A `row` is an `app_env` value of a layer, for every app, a repository or this app. */
+export type EnvSource =
+	| { kind: "injected" }
+	| { kind: "database"; app: string }
+	/** The app's own default that points at a sibling app (`{{app.<name>.url}}`). */
+	| { kind: "link"; app: string }
+	| { kind: "spec" }
+	| { kind: "row"; rowId: string; layer: "workspace" | "project"; scope: "all" | "repo" | "app" };
+
+/**
+ * One variable an app gets, as its Environment section and `yard app env` show it. `needs-value`: a secret nobody
+ * has typed yet, or a `{{secret:NAME}}` with no value. `broken-link`: a placeholder or a database binding that names
+ * an app that is not there (or one with no URL).
+ */
+export interface EnvVar {
+	name: string;
+	value: string;
+	/** The value as written, when placeholders in it were filled in. */
+	raw: string | null;
+	secret: boolean;
+	source: EnvSource;
+	status: "ok" | "needs-value" | "broken-link";
+	/** Why it is not `ok`, as the start log says it. */
+	detail: string | null;
+}
+
+const PLACEHOLDER = /\{\{\s*(secret:([A-Za-z0-9_.-]+)|app\.([a-z0-9-]+)\.(url|host))\s*\}\}/g;
+const rowScope = (r: AppEnvRow) => (r.repoId ? (r.appName ? "app" : "repo") : "all");
+
+/** The line a start writes to the app's log when values are missing, or null. */
+export function missingLine(vars: EnvVar[]): string | null {
+	const bad = vars.filter((v) => v.status !== "ok");
+	return bad.length ? `missing: ${bad.map((v) => `${v.name} (${v.detail ?? "needs a value"})`).join(", ")}` : null;
+}
+
 /**
  * The env one instance runs with, in this order (later wins): what hosting
  * injects (`PORT`, `HOST`, `PUBLIC_URL`, sibling and database
  * URLs), the app's own defaults, the workspace's values, the project's. It
  * depends on nobody's identity: whoever starts the app gets the same env.
  * Then `{{app.<name>.url}}` and `{{secret:NAME}}` are filled in. Returns
- * the names whose values are secret, so the runner can keep them out of logs.
+ * the names whose values are secret, so the runner can keep them out of logs,
+ * and `vars`: every variable with where its value comes from and whether
+ * something is missing, including the ones that have no value yet (a secret
+ * row nobody filled in, a database whose credentials are made at its first
+ * start) and so are not in `env`.
  */
 export function renderEnv(input: {
 	spec: AppSpec;
@@ -243,36 +282,53 @@ export function renderEnv(input: {
 	layers: EnvLayers;
 	/** `{{secret:NAME}}` that no env row answers: an org secret, or null. */
 	orgSecret: (name: string) => string | null;
-}): { env: Record<string, string>; secretNames: string[]; missing: string[] } {
+}): { env: Record<string, string>; secretNames: string[]; missing: string[]; vars: EnvVar[] } {
 	const { spec, layers } = input;
 	const env: Record<string, string> = {};
+	const from = new Map<string, EnvSource>();
 	const secret = new Set<string>();
+	/** Names with no value: why, and where the value would come from. */
+	const open = new Map<string, { source: EnvSource; status: EnvVar["status"]; detail: string | null; secret: boolean }>();
+	const put = (name: string, value: string, source: EnvSource) => {
+		env[name] = value;
+		from.set(name, source);
+		open.delete(name);
+	};
 	const firstPort = spec.ports[0];
 	if (firstPort && spec.kind !== "database") {
-		env.PORT = String(firstPort.port);
-		env.HOST = "0.0.0.0";
+		put("PORT", String(firstPort.port), { kind: "injected" });
+		put("HOST", "0.0.0.0", { kind: "injected" });
 	}
-	if (input.hosts[0]) env.PUBLIC_URL = input.hosts[0].url;
-	for (const h of input.hosts) env[`PUBLIC_URL_${envKey(h.port)}`] ??= h.url;
+	if (input.hosts[0]) put("PUBLIC_URL", input.hosts[0].url, { kind: "injected" });
+	for (const h of input.hosts) if (env[`PUBLIC_URL_${envKey(h.port)}`] === undefined) put(`PUBLIC_URL_${envKey(h.port)}`, h.url, { kind: "injected" });
 	for (const s of input.siblings) {
 		if (s.name === input.app) continue;
-		if (s.url) env[`YARD_APP_${envKey(s.name)}_URL`] = s.url;
-		env[`YARD_APP_${envKey(s.name)}_HOST`] = s.alias;
+		if (s.url) put(`YARD_APP_${envKey(s.name)}_URL`, s.url, { kind: "injected" });
+		put(`YARD_APP_${envKey(s.name)}_HOST`, s.alias, { kind: "injected" });
 	}
 	for (const binding of spec.databases) {
 		const target = input.siblings.find((s) => s.name === binding.app && s.kind === "database");
 		const url = target ? databaseUrl(target) : null;
+		const source: EnvSource = { kind: "database", app: binding.app };
 		if (url) {
-			env[binding.env] = url;
+			put(binding.env, url, source);
 			secret.add(binding.env);
-		}
+		} else if (target) open.set(binding.env, { source, status: "ok", detail: null, secret: true });
+		else open.set(binding.env, { source, status: "broken-link", detail: `no database app named ${binding.app}`, secret: true });
 	}
-	Object.assign(env, spec.env);
-	for (const layer of [layers.workspace, layers.project]) {
-		for (const row of applicable(layer, input.repoId, input.app)) {
+	for (const [name, value] of Object.entries(spec.env)) {
+		put(name, value, { kind: "spec" });
+	}
+	for (const [layer, rows] of [["workspace", layers.workspace], ["project", layers.project]] as const) {
+		for (const row of applicable(rows, input.repoId, input.app)) {
+			const source: EnvSource = { kind: "row", rowId: row.id, layer, scope: rowScope(row) };
 			const value = row.secret ? layers.secretValues.get(row.id) : row.value;
-			if (value === undefined || value === null) continue;
-			env[row.name] = value;
+			if (value === undefined || value === null) {
+				// A secret nobody typed yet: whatever a higher layer says stays, and without one the app is missing it.
+				if (row.secret && env[row.name] === undefined) open.set(row.name, { source, status: "needs-value", detail: "needs a value", secret: true });
+				continue;
+			}
+			put(row.name, value, source);
 			if (row.secret) secret.add(row.name);
 			else secret.delete(row.name);
 		}
@@ -284,25 +340,41 @@ export function renderEnv(input: {
 		if (value !== undefined) named.set(row.name, value);
 	}
 	const missing: string[] = [];
+	const vars: EnvVar[] = [];
 	for (const [name, raw] of Object.entries(env)) {
 		let usesSecret = false;
-		env[name] = raw.replace(/\{\{\s*(secret:([A-Za-z0-9_.-]+)|app\.([a-z0-9-]+)\.(url|host))\s*\}\}/g, (_all, _ref, secretName?: string, app?: string, field?: string) => {
+		let status: EnvVar["status"] = "ok";
+		let detail: string | null = null;
+		let linked: string | null = null;
+		const flag = (next: EnvVar["status"], why: string) => {
+			if (status === "ok") [status, detail] = [next, why];
+		};
+		env[name] = raw.replace(PLACEHOLDER, (all, _ref, secretName?: string, app?: string, field?: string) => {
 			if (secretName) {
 				usesSecret = true;
 				const value = named.get(secretName) ?? input.orgSecret(secretName);
-				if (value === null) missing.push(`secret:${secretName}`);
+				if (value === null) {
+					missing.push(`secret:${secretName}`);
+					flag("needs-value", `${all}: no secret named ${secretName} has a value`);
+				}
 				return value ?? "";
 			}
+			linked ??= app!;
 			const sibling = input.siblings.find((s) => s.name === app);
 			if (!sibling) {
 				missing.push(`app.${app}`);
+				flag("broken-link", `${all}: no app named ${app}`);
 				return "";
 			}
+			if (field === "url" && !sibling.url) flag("broken-link", `${all}: the app ${app} has no URL (no domain yet, or no public port)`);
 			return (field === "url" ? sibling.url : sibling.alias) ?? "";
 		});
 		if (usesSecret) secret.add(name);
+		const source = from.get(name)!;
+		vars.push({ name, value: env[name]!, raw: env[name] === raw ? null : raw, secret: secret.has(name), source: source.kind === "spec" && linked ? { kind: "link", app: linked } : source, status, detail });
 	}
-	return { env, secretNames: [...secret], missing };
+	for (const [name, o] of open) vars.push({ name, value: "", raw: null, secret: o.secret, source: o.source, status: o.status, detail: o.detail });
+	return { env, secretNames: [...secret], missing, vars };
 }
 
 /** Env rows of one layer owner. */

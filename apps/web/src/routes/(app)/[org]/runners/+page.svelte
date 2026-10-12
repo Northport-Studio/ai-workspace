@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { belowMinimum, RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
-	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerDeviceChange, RunnerRow, RunnerVaultApproval, Segmented, TextField } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerBusyList, RunnerDeviceChange, RunnerRow, RunnerVaultApproval, Segmented, TextField } from "@yard/shared/ui";
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { type CreatedRunner, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
+	import { busyRows, type CreatedRunner, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { VaultState } from "#lib/state/vault.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -116,11 +116,13 @@
 	const hostingBadge = (runner: Runner): string | undefined =>
 		runner.hosting.enabled ? (runner.hosting.domainStatus === "verified" && runner.hosting.domain ? runner.hosting.domain : runner.hosting.publicSubdomains ? "yrd.sh" : "") : undefined;
 
-	async function update(runner: Runner) {
+	async function update(runner: Runner, force = false) {
 		updateBusy = runner.id;
-		const started = await runners.update(runner.id);
+		const started = force ? await runners.update(runner.id, true) : await runners.requestUpdate(runner.id);
 		updateBusy = null;
-		if (started) toasts.show(`${runner.name} is updating to ${started.to}. It goes offline for a moment.`);
+		// Something runs on it: the confirmation lists what stops.
+		if (started === "confirm") return;
+		if (started) toasts.show(force ? `${runner.name} is updating to ${started.to}. The stopped agent turns carry on once it is back.` : `${runner.name} is updating to ${started.to}. It goes offline for a moment.`);
 		else toasts.show(runners.error ?? "Could not update the runner", "error");
 	}
 
@@ -341,6 +343,21 @@
 			</DialogFooter>
 		{/if}
 	</Modal>
+{/if}
+
+{#if runners.confirmUpdate}
+	{@const pending = runners.confirmUpdate}
+	{@const target = runners.runners.find((r) => r.id === pending.id)}
+	<ConfirmDialog
+		title={`Update "${target?.name ?? "the runner"}" now?`}
+		body={pending.busy.work.some((item) => item.kind === "turn") ? "This stops what runs on it. These turns resume after the update; terminals and background work do not." : "This stops what runs on it. Terminals and background work do not start again by themselves."}
+		confirmLabel="Stop and update"
+		busy={updateBusy === pending.id}
+		onconfirm={() => target && void update(target, true)}
+		oncancel={() => (runners.confirmUpdate = null)}
+	>
+		<RunnerBusyList rows={busyRows(pending.busy)} hidden={pending.busy.hidden} />
+	</ConfirmDialog>
 {/if}
 
 {#if removing}

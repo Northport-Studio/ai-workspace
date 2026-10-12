@@ -73,9 +73,15 @@ export const TOOL_TEXT_MAX = 4000;
  * What an agent turn emits, whatever CLI produced it. Each adapter on the
  * runner turns its CLI's own output into these.
  */
+/** A model an agent CLI offers the signed-in account (`codex debug models`): its id, its name, and the efforts it takes. */
+export const AgentModelInfo = z.object({ id: z.string().max(200), name: z.string().max(200), efforts: z.array(z.string().max(40)).max(20).optional() });
+export type AgentModelInfo = z.infer<typeof AgentModelInfo>;
+
 export const AgentEvent = z.discriminatedUnion("type", [
 	/** The CLI's own session id, kept so the next turn can resume the conversation, and the model it runs when it says. */
 	z.object({ type: z.literal("session"), id: z.string(), model: z.string().optional() }),
+	/** The models the CLI offers the turn's account, read after the turn when the API asked (`discoverModels`). */
+	z.object({ type: z.literal("models"), models: z.array(AgentModelInfo).max(100) }),
 	/**
 	 * A piece of the reply as it is being written. `parent` on this, `message` and `tool`: the id of the tool call that
 	 * launched the subagent which wrote it; absent for the main agent.
@@ -143,9 +149,17 @@ export const AgentLoginEvent = z.discriminatedUnion("type", [
 	/** Device flow (Codex): enter this code on the page at `url`. */
 	z.object({ type: z.literal("device"), url: z.string(), userCode: z.string() }),
 	z.object({ type: z.literal("verifying") }),
-	/** Signed in. `bundle` is the credential directory as a base64 tar.gz. */
-	/** `bundle` is empty when the runner sealed it to the vaults the API named (`sealed`, decision 22). */
-	z.object({ type: z.literal("authorized"), bundle: z.string(), sealed: SealedBundle.optional() }),
+	/**
+	 * Signed in. `bundle` is the credential directory as a base64 tar.gz; `models`, what the CLI offers the account
+	 * (Codex), when it could say. `bundle` is empty when the runner sealed it to the vaults the API named (`sealed`,
+	 * decision 22).
+	 */
+	z.object({
+		type: z.literal("authorized"),
+		bundle: z.string(),
+		sealed: SealedBundle.optional(),
+		models: z.array(AgentModelInfo).max(100).optional(),
+	}),
 	z.object({ type: z.literal("error"), message: z.string() }),
 ]);
 export type AgentLoginEvent = z.infer<typeof AgentLoginEvent>;

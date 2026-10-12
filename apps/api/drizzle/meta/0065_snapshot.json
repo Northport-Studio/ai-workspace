@@ -1,6 +1,6 @@
 {
-  "id": "fa42dcff-1c50-432f-8130-306a8c4785ad",
-  "prevId": "77101a8c-0581-413f-bd09-b72a71d1bebc",
+  "id": "8e40ca87-2122-4b70-b9d9-f2af07a106d9",
+  "prevId": "6664b648-5d5b-4670-9488-00aa3571e8e9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2397,6 +2397,13 @@
           "notNull": true,
           "default": true
         },
+        "verification_depth": {
+          "name": "verification_depth",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'standard'"
+        },
         "merge_queue_wait_for_checks": {
           "name": "merge_queue_wait_for_checks",
           "type": "boolean",
@@ -3184,6 +3191,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "models": {
+          "name": "models",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "models_at": {
+          "name": "models_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "last_used_at": {
           "name": "last_used_at",
@@ -4206,6 +4225,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "report": {
+          "name": "report",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "report_at": {
+          "name": "report_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "criteria_done": {
           "name": "criteria_done",
           "type": "integer",
@@ -4310,6 +4341,12 @@
         },
         "started_by": {
           "name": "started_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "verification_depth": {
+          "name": "verification_depth",
           "type": "text",
           "primaryKey": false,
           "notNull": false

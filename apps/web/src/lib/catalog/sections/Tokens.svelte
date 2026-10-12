@@ -114,7 +114,7 @@
 
 	<div class="flex flex-col gap-3">
 		{@render heading("Type")}
-		<p class="m-0 max-w-[72ch] text-body text-fg-muted">Atkinson Hyperlegible Next for the interface and reading, Atkinson Hyperlegible Mono for code, paths, hashes and branches. Nothing is smaller than 14px.</p>
+		<p class="m-0 max-w-[72ch] text-body text-fg-muted">Atkinson Hyperlegible Next for the interface and reading (OpenDyslexic when Appearance, Font says so: <span class="font-mono">--font-ui</span>), Atkinson Hyperlegible Mono for code, paths, hashes and branches. Nothing is smaller than 14px.</p>
 		<div class="flex flex-col gap-4 rounded-panel border border-line bg-surface p-5">
 			{#each TYPE as [name, size, use] (name)}
 				<div class="flex flex-col gap-1 border-b border-line pb-4 last:border-b-0 last:pb-0 md:flex-row md:items-baseline md:gap-5">

@@ -9,7 +9,7 @@ import { detectCapabilities } from "./capabilities.ts";
 import { defaultDataDir, directToolsDir, isRoot, isYardDataDir, loadConfig, type RunnerConfig, validateDataDir } from "./config.ts";
 import { configView, envWinsNotice, formatConfigView, isConfigKey, CONFIG_KEYS, setToken, type TokenCheck } from "./config-command.ts";
 import { type DockerGroup, dockerGroup, dockerPlan, dockerProblem, yes } from "./docker-install.ts";
-import { detailLine, failureCause, headerLine, type SetupStep, nextLine, noUserSessionLines, preflight, prompt, resumeSkips, stepLine, tildePath, yesNoPrompt } from "./setup-steps.ts";
+import { commandChain, detailLine, failureCause, headerLine, type SetupStep, nextLine, noUserSessionLines, preflight, prompt, resumeSkips, stepLine, tildePath, yesNoPrompt } from "./setup-steps.ts";
 import { hostCwd, hostExec, resolveProgram, spawnError, unrunnableOnPath } from "./exec.ts";
 import { encryptionKeyFingerprint } from "./vault/keys.ts";
 import { acquireInstanceLock, clearRuntimeStatus, heartbeatInstanceLock, heldByOtherRunner, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
@@ -494,9 +494,17 @@ async function checkDocker(): Promise<boolean> {
 		did = problem === "cli-missing" ? "installed just now" : "started just now";
 		res = await dockerVersion();
 		problem = dockerProblem(res, accountDockerGroup());
+		// Docker Desktop starts its engine a while after its window: asked again every few seconds, for so long.
+		const until = Date.now() + (plan.action === "ask" ? (plan.waitMs ?? 0) : 0);
+		if (problem !== "ok" && until > Date.now()) say(detailLine(`waiting for Docker to answer (up to ${Math.round((until - Date.now()) / 60_000)} minutes)…`));
+		while (problem !== "ok" && Date.now() < until) {
+			await new Promise((resolve) => setTimeout(resolve, 3_000));
+			res = await dockerVersion();
+			problem = dockerProblem(res, accountDockerGroup());
+		}
 		if (problem !== "ok") {
 			const error = res.stderr.trim().split("\n")[0];
-			failStep("Docker", `still not running after trying to ${plan.what}`, error ? [`(${error})`] : [], `look at "systemctl status docker", then run "${upCommand}"`);
+			failStep("Docker", `still not running after trying to ${plan.what}`, error ? [`(${error})`] : [], process.platform === "linux" ? `look at "systemctl status docker", then run "${upCommand}"` : `look at Docker Desktop (it may still be starting), then run "${upCommand}"`);
 			return false;
 		}
 	}
@@ -728,10 +736,12 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 			state.outcome = "updated";
 		};
 		// Asked for by an admin in the app.
-		runner.selfUpdate = async () => {
+		runner.selfUpdate = async (force = false) => {
 			if (!compiled) throw new RpcError("update_unavailable", "This runner runs from a checkout. Update the checkout: git pull && bun install.");
 			if (installing || state.outcome === "updated") throw new RpcError("update_in_progress", "An update is already being installed.");
-			if (runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this runner. Try again when it is idle.");
+			// Asked to anyway (the person saw what stops): the turns are carried on by the API once the runner is back.
+			if (!force && runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this runner. Try again when it is idle.");
+			if (force) log.info("update_forced", { work: runner.boxes.busyWork().length });
 			const update = await checkForUpdate(config.apiUrl!);
 			if (!update) throw new RpcError("up_to_date", `yard ${RUNNER_VERSION} is already the newest build.`);
 			log.info("update_requested", { from: update.current, to: update.latest });
@@ -1375,7 +1385,7 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 	say("What should this token do?");
 	say(`  1) Add a second runner next to it, in ${second.dir} (recommended)`);
 	say(`  2) Replace that runner: move its service to this token (its workspaces stay in ${current})`);
-	const replaceSteps = owner?.runnerId ? `yard runner service stop && yard runner adopt-data-dir --yes, then: yard runner up --token <token> --replace` : "yard runner up --token <token> --replace";
+	const replaceSteps = owner?.runnerId ? commandChain(["yard runner service stop", "yard runner adopt-data-dir --yes", "yard runner up --token <token> --replace"]) : "yard runner up --token <token> --replace";
 	let answer: string | null;
 	if (has("yes")) answer = "1";
 	else {
@@ -1388,6 +1398,22 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 	if (answer.trim() === "2") {
 		if (owner?.runnerId) {
 			// Its workspaces belong to that runner: the new one would be refused the data directory at its first connection.
+			// Asked here, the steps are done here: its service stopped, the directory released, then this runner takes it.
+			const pid = runningInstance(current);
+			say(`The workspaces in ${current} belong to runner ${owner.runnerId}, which ${pid !== null ? `is running on this machine now (pid ${pid})` : "is not running on this machine now"}.`);
+			if (yes(ask(yesNoPrompt(pid !== null ? "Stop it and let this token's runner take the data directory over?" : "Let this token's runner take the data directory over?")))) {
+				if (pid !== null && state?.running && (await serviceControlCommand(loadConfig(), "stop")) !== 0) {
+					failStep("Data directory", `the service of runner ${owner.runnerId} did not stop`, [], replaceSteps);
+					return 1;
+				}
+				const still = runningInstance(current);
+				if (still !== null) {
+					failStep("Data directory", `a runner still runs from ${current} (pid ${still}): stop it first`, [], replaceSteps);
+					return 1;
+				}
+				releaseOwner(current);
+				return { dir: current, note: `replacing runner ${owner.runnerId}: ${pid !== null ? "it was stopped and " : ""}its data directory released` };
+			}
 			failStep("Data directory", `the workspaces in ${current} belong to runner ${owner.runnerId}`, ["Release them first, only if that runner is gone for good."], replaceSteps);
 			return 1;
 		}

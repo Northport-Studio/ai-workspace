@@ -57,7 +57,8 @@ export { default as SubagentThread } from "./app/SubagentThread.svelte";
 export { default as TopNav } from "./app/TopNav.svelte";
 export { default as UsageMeter, costText, resetText, tokensText, windowName, type UsageTotals, type UsageWindow } from "./app/UsageMeter.svelte";
 export { default as UserBadge } from "./app/UserBadge.svelte";
-export { default as AppProposalCard, type AppProposalAccess, type AppProposalKind, type AppProposalLayer, type AppProposalPort, type AppProposalSibling, type AppProposalSpec, type AppProposalState } from "./app/AppProposalCard.svelte";
+export { default as AppEnvList, envSourceText, type AppEnvListDraft, type AppEnvListSource, type AppEnvListVar } from "./app/AppEnvList.svelte";
+export { default as AppProposalCard, envLinks, type AppProposalSecret, type AppProposalAccess, type AppProposalKind, type AppProposalLayer, type AppProposalPort, type AppProposalSibling, type AppProposalSpec, type AppProposalState } from "./app/AppProposalCard.svelte";
 export { default as AppRow, appStateInfo, type AppRowBusy, type AppRowLayer, type AppRowState, type AppRowUrl } from "./app/AppRow.svelte";
 export { default as DbTableView, type DbRowsView, type DbTableItem } from "./app/DbTableView.svelte";
 export { default as DnsRecordList, type DnsRecordItem } from "./app/DnsRecordList.svelte";
@@ -70,3 +71,4 @@ export { default as WorkspaceNav, type NavBoard, type NavBoardRow, type NavFootR
 export { default as PlaceBar, type PlaceBarItem } from "./app/PlaceBar.svelte";
 export { default as QuickStartRow } from "./app/QuickStartRow.svelte";
 export { default as GettingStartedGuide, type GuideGroup, type GuideRow } from "./app/GettingStartedGuide.svelte";
+export { default as RunnerBusyList, type RunnerBusyRow } from "./app/RunnerBusyList.svelte";

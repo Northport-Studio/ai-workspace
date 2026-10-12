@@ -107,7 +107,12 @@ machine by itself.
   traffic: your apps always run on your runner. An org admin can switch to readable names,
   `<app>-<repo>-<org>.yrd.sh`, in Organization settings → General.
 - **Max apps** caps how many apps the runner runs at once. The section also
-  shows the live state: proxy, ports, certificate, Docker, tunnel.
+  shows the live state: proxy, ports, certificate, Docker, tunnel. When
+  hosting cannot start, it and a refused start say why: Docker is not
+  available (with the reason), or the proxy could not start (with its error,
+  for example the container that already holds port 443). The runner tries
+  again by itself. A runner in a container or behind Coolify:
+  [Connect a runner](../install/runner.md#hosting).
 - **Use for workspaces** off makes a **hosting-only** runner: it gets no
   workspaces. Use it when you would rather not have an internet-facing
   proxy on the machine that holds your workspaces' files.
@@ -209,7 +214,40 @@ it gets the same env. A value can be **secret**: it is sealed in your browser to
 your organization's vault: only its runners can open it, Yard's servers cannot. The runner fills it in when the app starts. It is shown masked, never
 sent back by Yard, and kept out of logs. In a value,
 `{{secret:NAME}}` is filled in with a secret value called `NAME`, and
-`{{app.<name>.url}}` with another app's URL.
+`{{app.<name>.url}}` with the URL of another app of the same repository.
+
+### See what an app gets
+
+Open an app's settings (**Edit** on its row). Under the form, **Environment**
+lists every variable that app runs with and where each value comes from:
+
+| Group | What is in it |
+| --- | --- |
+| Needs attention | a secret nobody has typed yet (**Needs a value**), and a link to an app that does not exist |
+| This app's own values | values set for this app only |
+| Inherited | values for all apps or for the repository |
+| From the app's config | the app's defaults, including links such as `{{app.api.url}}/api/v1`, shown with the address they resolve to |
+| Databases | the URL of each database the app binds |
+| Set by Yard | `PORT`, `HOST`, `PUBLIC_URL` and the other apps' addresses |
+
+Press **Set** or **Change** on a row to give this app its own value: paste a
+secret, type a value, or pick **Link to app** to insert another app's URL.
+It is saved at once for that app only, in the workspace (on the Apps page) or
+in the project (in a project's Apps tab, where it wins over the workspace's),
+and applies at the app's next start. The **×** on one of the app's own
+values removes it, and the app gets what it inherits again. **Variable** adds
+a new one.
+
+A row in the list of apps shows how many variables still need attention
+("2 need a value"); pressing it opens that app's Environment. An app with
+missing values still starts, and the first line of its log says what is
+missing, for example
+`missing: STRIPE_SECRET_KEY (needs a value)`.
+
+**Environment** on the Apps page (and the Env panel of a project) is the
+place for values shared by all apps or by a repository. It is grouped by
+what each value applies to, and an app's group has a button to that app's
+own list.
 
 ## The agent
 
@@ -227,7 +265,8 @@ skipped and waiting. **Configure apps** on it opens a dialog with the list of
 apps and, beside it, the one you picked: its name, repository and kind, the
 setup, build and start commands, the ports and who may open each URL
 (**Team** or **Public**), the health check, what it depends on and which
-databases it binds. Edit any field, or **Edit as JSON** for the rest. Nothing
+databases it binds, its **Env** and its **Secrets**. Edit any field, or
+**Edit as JSON** for the rest. Nothing
 is saved until you press **Confirm**, which saves the app as you edited it to
 **This project** (offered when the setup named one) or the **Whole
 workspace**, and moves on to the next app that waits. **Skip** leaves it out;
@@ -236,9 +275,31 @@ refused. What was saved or skipped stays on the card and in the dialog, for
 everyone in the chat and after a reload; viewers see the apps without the
 buttons.
 
+The agent fills in the env it finds in the code and its env examples:
+
+- **Links to other apps.** A URL that points at another app of the
+  repository is written as a link, for example
+  `PUBLIC_API_URL={{app.api.url}}/api/v1` on a web app and
+  `APP_URL={{app.web.url}}` on its API. The card shows where it points
+  ("→ api URL"), and the real address is filled in when the app starts.
+- **Databases and Redis** are bound to a database app, so their URL is never
+  typed.
+- **Secrets** are listed by name, never with a value. A key the app makes
+  for itself (an encryption key, a session secret) is **Generated on save**:
+  Yard creates it when you confirm, stores it sealed and shows it to nobody.
+  Press **I'll paste my own** to set it yourself instead. A key only you
+  have (a payment provider's, say) reads **You set this after saving** and
+  shows on the app as **Needs a value** until you type it.
+- **Optional keys** the app runs without are left out; the agent names them
+  in its reply.
+
+Confirming again does not replace a secret that already has a value.
+
 In a project, the agent can run the project's apps with the `yard` command
 in its box: `yard app list`, `start`, `stop`, `restart`, `reset`, `logs`,
-`db tables`, `db rows` and `db query`. To set up or change an app it proposes
+`db tables`, `db rows` and `db query`; `yard app env <repo>/<app>` prints what
+an app runs with, where each value comes from and what is missing, with
+secrets masked. To set up or change an app it proposes
 it the same way; it saves one directly with
 `yard app config set <repo> <file.json>` (project layer only) only when you
 ask it to. `yard-shot url <app url>` signs in to a team app by

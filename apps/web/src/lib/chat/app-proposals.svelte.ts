@@ -6,7 +6,7 @@
  * says so after a reload and for everyone watching the chat.
  */
 import { AppName, AppSpec, type AppSpecInput } from "@yard/shared/protocol";
-import type { AppProposalLayer, AppProposalSibling, AppProposalSpec, AppProposalState } from "@yard/shared/ui";
+import type { AppProposalLayer, AppProposalSecret, AppProposalSibling, AppProposalSpec, AppProposalState } from "@yard/shared/ui";
 import { appsApi } from "#lib/apps/client.ts";
 import { errorText } from "#lib/state/nav.ts";
 import type { ChatMessageDto } from "./chat.svelte.ts";
@@ -29,6 +29,8 @@ export interface AppProposalsHost {
 interface Draft {
 	name: string;
 	spec: AppProposalSpec;
+	/** The proposal's secrets as the person left them: one switched to "I'll paste my own" keeps its format and says `own`. */
+	secrets: AppProposalSecret[];
 	layer: AppProposalLayer;
 	/** Edit as JSON is open, with this text. */
 	json: string | null;
@@ -61,7 +63,7 @@ export class AppProposals {
 
 	draft(message: ChatMessageDto, index: number, action: AppAction): Draft {
 		const key = keyOf(message.id, index);
-		return this.drafts[key] ?? { name: action.name, spec: action.spec as AppProposalSpec, layer: this.project(action) ? "project" : "workspace", json: null, reopened: false };
+		return this.drafts[key] ?? { name: action.name, spec: action.spec as AppProposalSpec, secrets: action.secrets ?? [], layer: this.project(action) ? "project" : "workspace", json: null, reopened: false };
 	}
 
 	private put(message: ChatMessageDto, index: number, action: AppAction, patch: Partial<Draft>): void {
@@ -79,6 +81,7 @@ export class AppProposals {
 
 	setName = (message: ChatMessageDto, index: number, action: AppAction, name: string) => this.put(message, index, action, { name });
 	setSpec = (message: ChatMessageDto, index: number, action: AppAction, spec: AppProposalSpec) => this.put(message, index, action, { spec });
+	setSecrets = (message: ChatMessageDto, index: number, action: AppAction, secrets: AppProposalSecret[]) => this.put(message, index, action, { secrets });
 	setLayer = (message: ChatMessageDto, index: number, action: AppAction, layer: AppProposalLayer) => this.put(message, index, action, { layer });
 	setJson = (message: ChatMessageDto, index: number, action: AppAction, text: string) => this.put(message, index, action, { json: text });
 	reopen = (message: ChatMessageDto, index: number, action: AppAction) => this.put(message, index, action, { reopened: true });
@@ -166,7 +169,7 @@ export class AppProposals {
 		this.saving = key;
 		this.setError(key, null);
 		try {
-			await appsApi.confirmProposal(message.chatId, message.id, index, { layer: draft.layer, ...(project ? { projectId: project.id } : {}), name: parsed.name, spec: parsed.spec });
+			await appsApi.confirmProposal(message.chatId, message.id, index, { layer: draft.layer, ...(project ? { projectId: project.id } : {}), name: parsed.name, spec: parsed.spec, secrets: draft.secrets.map((s) => ({ name: s.name, ...(s.generate && !s.own ? { generate: { bytes: s.generate.bytes ?? 32, encoding: s.generate.encoding ?? "base64", ...(s.generate.prefix ? { prefix: s.generate.prefix } : {}) } } : {}), ...(s.why ? { why: s.why } : {}) })) });
 			// The message comes back with `appsSaved` (chat.message); until then the card says what this tab saved.
 			this.local = { ...this.local, [key]: { index, layer: draft.layer, containerId: project?.id ?? null, name: parsed.name, savedBy: "", at: new Date().toISOString() } };
 			this.drafts = { ...this.drafts, [key]: { ...draft, name: parsed.name, json: null, reopened: false } };

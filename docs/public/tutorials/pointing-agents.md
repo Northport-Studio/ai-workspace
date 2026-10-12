@@ -4,7 +4,7 @@ slug: tutorials/pointing-agents
 description: Give an agent exactly the context it needs: selected blocks as chips, pinned blocks, groups, the design system, a repository or one file.
 section: Tutorials
 order: 3
-updated: 2026-10-09
+updated: 2026-10-12
 covers:
   - packages/shared/ui/app/ContextChips.svelte
   - apps/web/src/lib/chat/**
@@ -29,7 +29,9 @@ Try it here, on sample data:
 Some blocks belong in every conversation: the product brief, the design
 system, the coding conventions. Pin them from the block's "…" menu. A pinned block gets a ring
 and a **Pinned** tag on its corner, and pinned blocks go along with every
-message and every new project, selected or not.
+message and every new project started from their board, selected or not.
+Boards are kept apart: a pin on one board never reaches a message sent
+from another.
 
 ## Point at the design system
 

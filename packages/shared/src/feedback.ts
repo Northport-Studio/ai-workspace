@@ -4,6 +4,20 @@ import type { FeedbackRunner } from "./contract/agent.ts";
 export const feedbackRunnerLine = (r: FeedbackRunner): string =>
 	[`${r.kind} runner${r.version ? ` ${r.version}` : ""}`, r.driver, r.os ? `${r.os}${r.arch ? `/${r.arch}` : ""}` : null, r.gpu ? (r.useGpu ? "GPU" : "GPU (off for this workspace)") : "no GPU"].filter(Boolean).join(" · ");
 
+/**
+ * What a feedback item is called in a list, a webhook or a confirmation: its title, or without one the start of its
+ * details (80 characters, cut at a word where it can be).
+ */
+export function feedbackHeadline(item: { title: string; body: string }): string {
+	const title = item.title.trim();
+	if (title) return title;
+	const body = item.body.trim().replace(/\s+/g, " ");
+	if (body.length <= 80) return body || "Untitled feedback";
+	const cut = body.slice(0, 80);
+	const space = cut.lastIndexOf(" ");
+	return `${(space > 50 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
 const REQUEST_KIND = { feature: "idea", bug: "problem", other: "other" } as const;
 
 type RequestEntry = { title: string; body: string; name: string | null; email: string | null; kind: keyof typeof REQUEST_KIND; page: string | null; context?: { area?: string; runner?: FeedbackRunner } | null };

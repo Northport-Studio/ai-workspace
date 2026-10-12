@@ -310,6 +310,9 @@ export class ContainersState {
 		} else if (name === "container.progress") {
 			const event = payload as { containerId: string; progress: ContainerDto["progress"] };
 			this.#patch(event.containerId, { progress: event.progress });
+		} else if (name === "container.report") {
+			const event = payload as { containerId: string; reportAt: ContainerDto["reportAt"] };
+			this.#patch(event.containerId, { reportAt: event.reportAt });
 		} else if (name === "git.changed") {
 			const slug = (payload as { container?: string | null } | null)?.container;
 			const container = slug ? this.bySlug(slug) : null;
@@ -372,6 +375,11 @@ export class ContainersState {
 
 	rename(id: string, title: string): Promise<boolean> {
 		return this.#act("rename", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { title } })));
+	}
+
+	/** The project's own verification depth for its agent; null: the workspace's again. */
+	setVerificationDepth(id: string, verificationDepth: "quick" | "standard" | "thorough" | null): Promise<boolean> {
+		return this.#act("depth", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { verificationDepth } })));
 	}
 
 	/** Gives a project's box limits of its own (owners); each null field is the workspace's. Its box restarts with them. */

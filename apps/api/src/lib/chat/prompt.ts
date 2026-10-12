@@ -50,6 +50,8 @@ export interface PromptInput {
 	repos: PromptRepo[];
 	/** Workspace turns sent from a sheet other than the first: its name and its directory (`sheets/<id>/`). */
 	sheet?: { name: string; dir: string };
+	/** Workspace turns: the board and tab the message was sent from (`dir` "" for the first tab), and the board's tabs this person may open. */
+	board?: PromptBoard;
 	/** The turn runs in a block's own chat (a prototype, a stat): the block and the tab it works for. */
 	block?: PromptBlock;
 	/** The message was written on the Quick start page: which of its five steps the workspace has done. */
@@ -70,10 +72,19 @@ export interface PromptInput {
 	fromProject?: { slug: string; title: string };
 	/** What the agent's box is and what can be changed about it; left out, the box is taken to be a standard one without a GPU. */
 	environment?: PromptEnvironment;
+	/** How far the agent goes to verify its work: the project's own, else the workspace's (standard when neither says). */
+	verification?: { depth: "quick" | "standard" | "thorough"; from: "workspace" | "project" };
 	/** Commands an earlier turn of this chat left running in the box, which Yard still follows. */
 	background?: { command: string; startedAt: string }[];
 	/** The project's test runs as Yard reads them: those going, and the last ones that ended. */
 	testRuns?: TestRun[];
+}
+
+export interface PromptBoard {
+	name: string;
+	tab: string;
+	dir: string;
+	tabs: { name: string; dir: string }[];
 }
 
 /** The block a block chat works for. `sheetId` null: the first tab (the workspace canvas itself). */
@@ -129,6 +140,8 @@ export interface PromptEnvironment {
 	project?: boolean;
 	/** The organization lets agents send environment feedback themselves (`yard feedback`) instead of offering a card. */
 	agentFeedback?: boolean;
+	/** The workspace's runner hosts apps (Hosting is on): people reach them at hosted URLs. Off: nothing in the box can be opened by a person. */
+	hosting?: boolean;
 	/** "Docker inside containers" is on: `docker` reaches the workspace's sandboxed daemon. */
 	docker?: boolean;
 	/** The runner could give the workspace Docker (it has Sysbox), but the setting is off. */
@@ -206,6 +219,37 @@ last_action: Wiring the progress event into the API
 - If you cannot go on: mark the step \`[!]\`, set \`state: blocked\` and put the question in \`last_action\`, then ask (below). When everything is done, set \`state: done\`.
 - Your CLI's own to-do list may still be used, but the file is what the team sees.`;
 
+/** The report the agent writes when the work is done (`.yard/report.md`): shown on the project's page and kept after the project is closed. */
+const REPORT = `# Report
+
+When the work is done, write \`.yard/report.md\` in the task directory: the report of this project. The team reads it on the project's page to see what changed without opening the diff or the chat, and it is kept after the project is closed. Write it for someone who was not here: plain Markdown, short, facts only.
+
+\`\`\`markdown
+# <what was built, in a few words>
+
+## Summary
+Two or three sentences: what changed for the people who use it, and why.
+
+## What changed
+- **<repository>**: what changed, by area, naming the files that matter. One bullet per area, not per file.
+
+## Screenshots
+![The bulk bar with three assets selected](uploads/report-bulk-bar.png)
+
+## Checks
+- What you ran and how it ended (\`bun run check\`: passed; the browser journey \`assets\`: 12 of 12).
+- What you could not check, and why.
+
+## For the reviewer
+- What deserves a careful look: a decision you took, a risk, a migration, something left open, a follow-up.
+\`\`\`
+
+- Pictures: when the change is something people look at, start it and capture the result with \`yard-shot\` into \`uploads/\` (a before and an after when it changed a page that existed), look at each picture, and embed it with its path relative to the task directory. Leave the section out when there is nothing to show; never embed a picture you did not look at.
+- Only what is true now: what is committed in the worktrees and what your checks really said. A check that failed or was skipped is named as that. Leave out a section that would be empty.
+- Name a repository file as a link to it on GitHub, and a pull request, issue or commit by its URL, as in your replies.
+- Write it once, at the end, before your final reply. When a later turn changes code, update the report so it still describes the whole project, not only that turn.
+- It does not replace your final reply, which stays a short summary, and it is not progress: steps go in \`.yard/progress.md\`.`;
+
 const QUESTIONS = `If you cannot continue without information only a person can give, ask instead of guessing. End your reply with a fenced block exactly like this and then stop:
 
 \`\`\`json chat-questions
@@ -239,11 +283,18 @@ function environmentSection(env: PromptEnvironment = STANDARD_BOX): string {
 			: `No GPU is attached to this box, and the runner it runs on has none. The workspace can be moved to another runner (one with a GPU) in the workspace's Runner settings.${who}`;
 	const box =
 		env.driver === "docker"
-			? "You run in a Debian (bookworm) box as the workspace's own user: there is no root and no `sudo`, and `apt-get install` does not work. Its tool set is fixed: git, git-lfs, gh, Python 3 with pip and venv, build-essential, Node 22 with npm and npx, Bun, Chromium, ImageMagick, jq, ripgrep, PostgreSQL and the agent CLIs. The display is a virtual one (Xvfb), not a screen. For a database, \`yard pg start\` runs a Postgres server of this box's own and prints its \`DATABASE_URL\` (\`yard pg url\` prints it again, \`yard pg reset\` empties it, \`yard pg stop\` stops it); use that instead of looking for a hosted database or Docker."
+			? "You run in a Debian (bookworm) box as the workspace's own user: there is no root and no `sudo`, and `apt-get install` does not work. Its tool set is fixed: git, git-lfs, gh, Python 3 with pip and venv, build-essential, Node 22 with npm and npx, Bun, Chromium, ImageMagick, jq, ripgrep, PostgreSQL, Redis and the agent CLIs. The display is a virtual one (Xvfb), not a screen. For a database, \`yard pg start\` runs a Postgres server of this box's own and prints its \`DATABASE_URL\` (\`yard pg url\` prints it again, \`yard pg reset\` empties it, \`yard pg stop\` stops it); for Redis (a cache, a queue), \`yard redis start\` does the same and prints its \`REDIS_URL\` (\`yard redis url|reset|stop\`). Use those instead of looking for a hosted service or Docker."
 			: "This runner runs agents directly on its machine, without a box, as the workspace's own user: there is no root and no `sudo`, and the installed tools are whatever that machine has.";
+	// Whether a person can open what runs here: only through hosted apps.
+	const hosting =
+		env.hosting === undefined
+			? ""
+			: env.hosting
+				? " This workspace's runner hosts apps: what a person should open runs as a hosted app (`yard app list`), not as a server you start in the box."
+				: " No runner hosts apps for this workspace: a server you start in the box opens only at its private preview address (`yard preview`). When the person should open the app, give that address, propose `app` actions so it can be hosted, and say that hosting is not set up yet (a runner's Hosting settings); stop servers you started only for your own checks before you finish.";
 	return `# When the environment cannot do something
 
-${box}${sizeLine(env)} ${gpu}${dockerLine(env)}
+${box}${sizeLine(env)} ${gpu}${dockerLine(env)}${hosting}
 
 When a command fails because something is missing here (a system package, a library, a GPU, a device, root), do not give up silently and do not invent a workaround that hides it. Go down this list and stop at the first step that works:
 
@@ -266,7 +317,7 @@ When something needs a change to a repository (or any work that belongs in a pro
 \`\`\`
 
 - "instructions" is what the project should do, concrete: target paths, names, constraints. It becomes the project's first request.
-- "blocks" are the ids shown as [block …] in the context list (or the file names in .yard/canvas/); "repos" the directory names under repos/ to work in; "files" files under the workspace home the project should get, such as uploads that are not on the canvas.
+- "blocks" are the ids shown as [block …] in the context list (or the file names in .yard/canvas/); "repos" the directory names under repos/ to work in, only repositories that are part of this request; "files" files under the workspace home the project should get, such as uploads that are not on the canvas.
 - People see a card with "Select on canvas" and "Create spec…", which opens the dialog filled in; they review it and create the project.`;
 
 /** Workspace turns only: setting up apps is proposals the person confirms (`app` chat actions), never files or saves. */
@@ -274,20 +325,36 @@ const APPS_ACTION = `# Setting up apps
 
 When asked to set up apps (a web front end, an API, a worker, a database that run on a runner with hosting on), propose them; do not save them. The person checks each one on a card and saves it to a project or the whole workspace.
 
-1. Read the repositories under \`~/workspace/repos/<repo>\`, read only: package.json scripts, Dockerfiles, compose files, \`.env.example\`, framework configs.
+1. Read the repositories this request is about (under \`~/workspace/repos/<repo>\`; when none is, ask which one), read only: package.json scripts, Dockerfiles, compose files, framework configs, and for each app every place that says what env it reads: \`.env.example\` files, \`env.ts\` or config modules, and the framework's public variables (\`PUBLIC_*\`, \`VITE_*\`, \`NEXT_PUBLIC_*\`) in the code.
 2. Run \`yard app config show [<repo>]\` to see the apps the workspace already has (with the layer each comes from), and do not propose those again unless one needs changing.
 3. End the reply with one \`app\` action per app, in one chat-actions block:
 
 \`\`\`json chat-actions
-[{ "kind": "app", "repo": "<slug under repos/>", "name": "web", "why": "apps/web/package.json runs vite dev", "project": "<project slug, when the message names one>",
-   "spec": { "kind": "service", "workdir": "apps/web", "setup": "bun install", "start": "bun run dev --host 0.0.0.0 --port 5173", "ports": [{ "name": "web", "port": 5173, "visibility": "team" }], "healthcheck": { "path": "/" }, "dependsOn": ["db"], "databases": [{ "app": "db", "env": "DATABASE_URL" }] } },
- { "kind": "app", "repo": "<slug>", "name": "db", "why": "docker-compose.yml runs postgres:16", "spec": { "kind": "database", "engine": "postgres", "version": "16" } }]
+[{ "kind": "app", "repo": "<slug under repos/>", "name": "web", "why": "web/package.json runs vite dev; it calls the API at PUBLIC_API_URL", "project": "<project slug, when the message names one>",
+   "spec": { "kind": "service", "workdir": "web", "setup": "bun install", "start": "bun run dev --host 0.0.0.0 --port 5173", "ports": [{ "name": "web", "port": 5173, "visibility": "team" }], "healthcheck": { "path": "/" }, "dependsOn": ["api"],
+             "env": { "PUBLIC_API_URL": "{{app.api.url}}/api/v1" } } },
+ { "kind": "app", "repo": "<slug>", "name": "api", "why": "api/src/env.ts needs DATABASE_URL, REDIS_URL and an encryption key",
+   "spec": { "kind": "service", "workdir": "api", "setup": "bun install", "start": "bun run start", "ports": [{ "name": "api", "port": 3000 }], "healthcheck": { "path": "/health" }, "dependsOn": ["db", "redis"],
+             "databases": [{ "app": "db", "env": "DATABASE_URL" }, { "app": "redis", "env": "REDIS_URL" }],
+             "env": { "APP_URL": "{{app.web.url}}", "SECRET_ENCRYPTION_ACTIVE_KEY_ID": "k1" } },
+   "secrets": [{ "name": "SECRET_ENCRYPTION_KEYS", "generate": { "bytes": 32, "encoding": "base64", "prefix": "k1:" }, "why": "keyId:base64(32 bytes), read by api/src/env.ts" }] },
+ { "kind": "app", "repo": "<slug>", "name": "db", "why": "docker-compose.yml runs postgres:16", "spec": { "kind": "database", "engine": "postgres", "version": "16" } },
+ { "kind": "app", "repo": "<slug>", "name": "redis", "why": "the API opens REDIS_URL", "spec": { "kind": "database", "engine": "redis", "version": "7" } }]
 \`\`\`
 
 - "spec" is complete for its kind: \`service\` needs \`start\` and an http port; \`static\` needs \`build\` and \`publishDir\`; \`dockerfile\` needs \`file\` and a port; \`database\` needs \`engine\` (postgres, mysql or redis) and \`version\`. Names are lower-case letters, digits and dashes. A port's \`visibility\` is \`team\` (a Yard sign-in) unless the app is meant to be public.
 - "why" is one line on what you saw. Put "project" on each app when the message names a project, so the card can also save it to that project only.
+- Env: sort every variable the app reads into one of these, and leave none as an empty value.
+  - Injected, do not set: \`PORT\` and \`HOST\` (from the first port), \`PUBLIC_URL\` (the app's own URL), \`YARD_APP_<NAME>_URL\` and \`YARD_APP_<NAME>_HOST\` for each sibling app.
+  - A URL of a sibling app: \`"spec.env"\` with \`{{app.<name>.url}}\` plus the path the code expects (\`{{app.api.url}}/api/v1\`), so a browser reaches it at its hosted URL. For server-to-server traffic inside the project use \`{{app.<name>.host}}\` with the port (\`http://{{app.api.host}}:3000\`). Never write \`localhost\` for another app. Links work between apps of the same repository.
+  - A database or Redis URL: \`"databases": [{ "app": "db", "env": "DATABASE_URL" }]\`, with a \`database\` app for it (also for Redis, when the code needs one). Never write a connection string yourself.
+  - A plain value that is not secret and differs from what the code defaults to: \`"spec.env"\`.
+  - A secret the app makes for itself (an encryption key, a session or JWT secret): \`"secrets"\` with \`"generate": { "bytes": 16–64, "encoding": "base64" | "hex" | "base64url", "prefix": "…" }\` in the format the code reads. It is generated when the card is saved; you never see or write the value.
+  - A third-party key the app cannot start without: \`"secrets"\` with the name only. The person types it afterwards, and the app shows it as "needs a value".
+  - An optional integration (the code runs without it: Stripe, email, storage, an AI key): leave it out of the proposal and name it in one line of the reply.
+- Never put a secret's value in the reply, in \`spec.env\` or in a file. \`{{secret:NAME}}\` in a \`spec.env\` value reads a secret of that name, for a variable that wraps one.
 - Do not write files, do not run \`yard app config set\`, do not create a project or a spec card for app setup, and do not start apps.
-- In the reply, say which env values and secrets the person still has to set (in the Env panel of the workspace settings' Apps tab).`;
+- In the reply, say in a line or two which secrets the person still has to type and which optional keys you left out. They set them on the app itself (its settings, under Environment), or for all apps under Environment on the workspace's Apps page.`;
 
 const MONITORS_ACTION = `# Monitors
 
@@ -409,6 +476,7 @@ const TOOLS = `# Seeing your work
 - \`yard-shot file <file.html> -o <file.png>\` and \`yard-shot dir <folder> [--path /page.html] -o <file.png>\` do the same for local files, served from their folder, so relative styles and scripts load. \`file://\` URLs are refused.
 - \`yard-shot screen -o <file.png>\` captures the virtual display. Start anything that opens a window with \`DISPLAY=$(yard-display)\`.
 - Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.
+- Stop every server you started only for your own checks (a dev server for a screenshot, an API for a test) before you finish: one left running holds its port and memory. Leave running what the person asked for or should look at (see "Servers you start in the box" below).
 - Show the pictures you made in your reply: embed each one as \`![<what it shows>](<path>)\`, the path relative to your working directory (\`![Bulk bar, phone](uploads/bulk-bar-phone.png)\`). Put the pictures of one set on lines one after another: the chat shows them as thumbnails that open in a lightbox people step through. A message can come back with a picture attached and \`On \`<path>\`: <comment>\` lines: each comment is about that picture.
 - Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.
 - A mockup of a product page is a prototype, not a loose picture: its pages go under \`prototypes/<slug>/\` and it becomes a block people review screen by screen (see "Prototypes" below).
@@ -494,7 +562,7 @@ yard project create --title "<short title>" --instructions <file> [--repo <repo>
 \`\`\`
 
 - Write the instructions to a file first (e.g. \`.yard/sources/follow-up.md\`) or pass \`--instructions -\` and pipe them in. They become the new project's spec draft, so make them complete and concrete: what is left to do (the open criteria, the review comments, what the person listed), with target paths, names and constraints. The new project does not see this chat.
-- Each repository gets a fresh \`ctr/…\` branch from its default branch, fetched first, so the merged work is in it. \`--repo\` defaults to this project's repositories and \`--base\` to the default branch; this project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
+- Each repository gets a fresh \`ctr/…\` branch from its default branch, fetched first, so the merged work is in it. \`--repo\` defaults to this project's repositories and \`--base\` to the default branch; \`--repo <repo>@<branch>\` works on that existing branch as it is instead. This project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
 - It is set up but not started: its agent writes the spec once a person opens it and sends a message or edits spec.md. Do not try to start it, and do not do its work here.
 - Then say in your reply what you created: its title and the URL the command printed.
 
@@ -522,8 +590,11 @@ This project's apps (a web front end, an API, a database) run on a runner with h
 - \`yard app start|stop|restart [<repo>/<app>|--all]\`, and \`yard app reset [<repo>/<app>|--all] [--keep-data]\` (without \`--keep-data\` a database starts empty again).
 - \`yard app logs <repo>/<app> [--tail 200] [--follow]\` reads the build and run log.
 - \`yard app db tables|rows|query <repo>/<app> …\` reads a database app's data. Queries are read only.
+- \`yard app env <repo>/<app>\` prints every variable an app runs with, where each comes from, and what needs a value or links to an app that is not there (secrets are masked). Check it when an app starts with something missing; its log then begins with a \`missing: …\` line.
 - \`yard app config show\` prints the resolved config. To set up or change an app, propose it as an \`app\` chat action at the end of your reply (\`{ "kind": "app", "repo": "<repo>", "name": "web", "spec": { "kind": "service", … }, "why": "…" }\` in a \`json chat-actions\` block): the person checks it on a card and saves it to this project or the whole workspace. Use \`yard app config set <repo> <file.json>\` (project layer only) only when the person asks you to save it directly.
 - \`yard-shot url <app url>\` signs in to a team app by itself; for curl, \`yard app ticket <url>\` prints the header to send.
+- When the person should open the app (to try it, to review a change) and no runner hosts apps here (\`yard app list\` says so, or "When the environment cannot do something" below does), start it in the box and give its preview address (see "Servers you start in the box" below). Propose it as \`app\` actions too and say in one line that hosting is not set up for this workspace yet.
+- Servers you start yourself for a check (to take a screenshot, to run tests against) are yours to stop before you finish.
 
 # Servers you start in the box
 
@@ -585,7 +656,7 @@ function backgroundSection(background: PromptInput["background"], now = Date.now
 	if (!background?.length) return "";
 	const minutes = (iso: string) => Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
 	const lines = background.map((p) => `- \`${p.command}\` (running ${minutes(p.startedAt)} min)`);
-	return `# Background work still running\n\nAn earlier turn in this chat left these commands running in the box. Yard follows them and starts a turn for you when the last one ends. You can check on them (their output files, \`ps\`); do not start them again, and do not stop them unless the message asks you to.\n\n${lines.join("\n")}`;
+	return `# Background work still running\n\nAn earlier turn in this chat left these commands running in the box. Yard follows them and starts a turn for you when the last one ends. You can check on them (their output files, \`ps\`); do not start them again, and do not stop them unless the message asks you to. A server among them that was started only for a check is the exception: stop it once that check is done. One the person is looking at through its preview address stays.\n\n${lines.join("\n")}`;
 }
 
 /**
@@ -613,26 +684,65 @@ function historySection(history: PromptInput["history"], handover = false): stri
 	return `${handover ? `${HANDOVER}\n\n` : ""}<conversation>\nEarlier in this chat (oldest first):\n\n${history.map((h) => `${h.who}:\n${quote(h.text)}`).join("\n\n")}\n</conversation>`;
 }
 
+/**
+ * Which of the turn's repositories the request is about: those its context gives (`BuiltContext.repos`), an
+ * investigation's and the "Draft monitors" dialog's. The others are mounted in the workspace but not part of it. A
+ * project turn's repositories are all its own.
+ */
+export function repoScope(input: PromptInput): { inScope: PromptRepo[]; others: PromptRepo[] } {
+	if (input.container) return { inScope: input.repos, others: [] };
+	const given = new Set([...input.context.repos, ...(input.investigation?.repos ?? []), ...(input.draftMonitors?.repos ?? [])]);
+	return { inScope: input.repos.filter((r) => given.has(r.slug)), others: input.repos.filter((r) => !given.has(r.slug)) };
+}
+
+/** The `repos/` entry of a workspace turn's layout: the repositories the request is about in full, the others by name only. */
+function reposEntry(input: PromptInput): string {
+	if (!input.repos.length) return "- repos/ — read-only reference clones of the workspace's repositories:\n  (none yet)";
+	const { inScope, others } = repoScope(input);
+	const given = inScope.length
+		? `The ${inScope.length === 1 ? "one" : "ones"} this request is about:\n${inScope.map((r) => `  - repos/${r.slug}/ — ${r.fullName} (${r.branch})${r.readOnly ? READ_ONLY : ""}`).join("\n")}`
+		: "No repository was given with this request.";
+	const rest = others.length ? `\n  Mounted in the workspace but not part of this request (do not open them; see the rules): ${others.map((r) => r.slug).join(", ")}.` : "";
+	return `- repos/ — read-only reference clones of the workspace's repositories. ${given}${rest}`;
+}
+
 function workspaceLayout(input: PromptInput): string {
-	const repos = input.repos.length ? input.repos.map((r) => `  - repos/${r.slug}/ — ${r.fullName} (${r.branch})${r.readOnly ? READ_ONLY : ""}`).join("\n") : "  (none yet)";
 	return `# Where you are
 
 You are the agent for the Yard workspace “${input.workspaceName}”, running inside its isolated container as the workspace's own user. Your working directory is the workspace, \`~/workspace\`; all paths below are relative to it. \`$HOME\` around it only holds tool settings and caches.
 
 - canvas/ — the notes on the workspace canvas, one Markdown file each. A new \`.md\` file you create here appears on the canvas as a note; editing a file edits the note live.
 - uploads/ — images and files people attached.
-- sheets/<id>/ — the other sheets of the workspace canvas, each with a canvas/ of its own. canvas/ above is the first sheet.${input.sheet ? ` This message was sent from the sheet “${input.sheet.name}”: its notes are in ${input.sheet.dir}canvas/, and a note about it belongs there.` : ""}
-- repos/ — read-only reference clones of the workspace's repositories:
-${repos}
+- sheets/<id>/ — the other sheets of the workspace canvas, each with a canvas/ of its own. canvas/ above is the first sheet.${input.board ? "" : input.sheet ? ` This message was sent from the sheet “${input.sheet.name}”: its notes are in ${input.sheet.dir}canvas/, and a note about it belongs there.` : ""}
+${reposEntry(input)}
 - Every other directory in the workspace is a project with its own agent. Leave those alone.
-
+${input.board ? `\n${boardSection(input.board)}\n` : ""}
 # Rules
 
 - Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec” or “Work”: offer it as a spec action (below).
-- Put new material of your own in canvas/ as Markdown notes with a clear \`# Title\` first line. Files from repos/ go on the canvas with \`yard-canvas extract\`, never as copies.
+${input.repos.length ? `${REPO_SCOPE}\n` : ""}- Put new material of your own in canvas/ as Markdown notes with a clear \`# Title\` first line. Files from repos/ go on the canvas with \`yard-canvas extract\`, never as copies.
 - In a note, show an image on its own line as \`![Title](uploads/name.png)\` and attach a file as \`[name.pdf](uploads/name.pdf)\`; paths start at the workspace home (\`uploads/…\`), never \`../\`. A web page on its own line becomes a card with \`[Title](https://… "card")\`.
 ${rules()}`;
 }
+
+/**
+ * The board a workspace message was sent from. The sheets of all boards sit side by side under sheets/, and one chat
+ * carries on across boards: the agent is told each time which board this message is about, so it does not keep
+ * working on the board an earlier turn was on.
+ */
+function boardSection(board: PromptBoard): string {
+	const where = (dir: string) => (dir ? `${dir}canvas/, \`yard-canvas\` run in ${dir}` : "canvas/, `yard-canvas` run in the workspace home");
+	const tabs = board.tabs.length > 1 ? `\n\nThe tabs of “${board.name}”:\n${board.tabs.map((tab) => `- “${tab.name}” — ${where(tab.dir)}`).join("\n")}` : "";
+	return `# The board of this message
+
+This message was sent from the board “${board.name}”, tab “${board.tab}”: its notes are in ${where(board.dir)}. Work on that board: new notes, extracts, prototypes and drafts go on that tab unless the message names another tab of the board. The workspace's other boards are separate: do not read, change or post onto their sheets unless the message asks for them by name. People switch boards between messages of one chat: when earlier turns worked on another board, this message's board is the one that counts now.${tabs}`;
+}
+
+/** Workspace turns: which repositories under repos/ the agent may read (`repoScope`). */
+const REPO_SCOPE = `- Work only with the repositories listed above as part of this request: “the repo” or “the codebase” in a message means those. A repository the message names (or a person named earlier in this chat) is part of the request too, even without a block in the context.
+- Do not open, search, list, quote or summarise anything under another \`repos/<slug>/\`, with \`rg\`, \`git\`, \`ls\`, \`cat\`, \`yard-canvas extract\` or any other command, and put nothing from one on a board, in a note, a prototype, a spec action or a reply.
+- When the request cannot be answered without another repository, do not read it: ask with a \`chat-questions\` block, a \`choice\` question that names the repository and says why it is needed, and stop. Once the person agrees, it is part of the request for the rest of this chat.
+- A repository being mounted is not consent to use it. A workspace often holds other products and client projects: their material must not reach anything written for others (marketing, sales, public docs) unless a person asked for it.`;
 
 /** Said of a repository marked read-only in the workspace. */
 const READ_ONLY = " A reference repository, read-only in this workspace: never change it, never `yard worktree add` it, never push it.";
@@ -671,7 +781,23 @@ const NO_INSTRUCTIONS = `<instructions>
 const instructionsOf = (text: string): string => (text.trim() ? `<instructions>\n${text.trim()}\n</instructions>` : NO_INSTRUCTIONS);
 
 /** How much to test: a long browser suite rerun on every step costs more than the pull request's checks save. */
-const TESTING = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed) and at most the few slow tests (browser, end-to-end) that cover it. Before you finish, run the wider set the guide asks for once. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase. If a command is killed for memory (a `yard:` line in its output says so), do not just rerun it: run test files in smaller batches or one at a time, avoid running the whole suite in parallel, or run it as `yard run --memory -- <command>`, which borrows more memory for that one command when the workspace allows it. Start every slow test run (browser, end-to-end, integration, a whole suite) as `yard run -- <command>`, in the foreground or in the background, whatever the repository and its test tool: Yard then reads its output and shows people how far it is (tests done of the total, the failing ones by name) instead of only that something runs. The output and the exit code stay yours, and `--timeout <minutes>` stops a run that hangs. A tool Yard does not recognise can report by itself: one JSON line per event appended to the file `$YARD_TEST_PROGRESS` names (`{\"total\": 40}`, `{\"passed\": 12, \"failed\": 1, \"current\": \"<test>\"}`, `{\"failure\": {\"file\": \"<file>\", \"name\": \"<test>\"}}`). To judge test and typecheck failures, run `yard tests compare <repo>`: it runs the repository's tests in your checkout and sorts the failures into new, also failing on the base branch, and fixed. Only the new ones are yours to fix.";
+/**
+ * How the agent tests: scoped to what changed, slow runs announced and never in the way of finishing, and the depth
+ * the workspace or project set, in one sentence.
+ */
+const TESTING_RULES = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed). Scope every slow run (browser, end-to-end, integration, a whole suite) to what changed: the test files that cover it, not the whole suite, unless the guide or the depth below asks for more. Before a run you expect to take longer than about 10 minutes, say so in one line (what, why, about how long). A long run never blocks finishing: when a criterion could only be verified by one, leave it open with the reason (`yard criteria open <n> \"needs the full e2e suite, about 40 minutes\"`) and offer the run in your reply instead of waiting on it. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase. If a command is killed for memory (a `yard:` line in its output says so), do not just rerun it: run test files in smaller batches or one at a time, avoid running the whole suite in parallel, or run it as `yard run --memory -- <command>`, which borrows more memory for that one command when the workspace allows it. Start every slow test run (browser, end-to-end, integration, a whole suite) as `yard run -- <command>`, in the foreground or in the background, whatever the repository and its test tool: Yard then reads its output and shows people how far it is (tests done of the total, the failing ones by name) instead of only that something runs. The output and the exit code stay yours, and `--timeout <minutes>` stops a run that hangs. A tool Yard does not recognise can report by itself: one JSON line per event appended to the file `$YARD_TEST_PROGRESS` names (`{\"total\": 40}`, `{\"passed\": 12, \"failed\": 1, \"current\": \"<test>\"}`, `{\"failure\": {\"file\": \"<file>\", \"name\": \"<test>\"}}`). To judge test and typecheck failures, run `yard tests compare <repo>`: it runs the repository's tests in your checkout and sorts the failures into new, also failing on the base branch, and fixed. Only the new ones are yours to fix.";
+
+/** The depth the workspace (or the project) set, as the sentence that ends the testing rules. */
+const DEPTH: Record<"quick" | "standard" | "thorough", string> = {
+	quick: "quick: the fast checks and the tests next to what you changed are enough; run a slow suite only when a criterion cannot be verified any other way.",
+	standard: "standard: the fast checks after each step, and before you finish the wider set the guide asks for, once, scoped to what changed.",
+	thorough: "thorough: besides the fast checks, run the slow tests that cover what changed after each phase, and before you finish the whole set the guide asks for, even when it takes long (say so first).",
+};
+
+function testingRules(verification: PromptInput["verification"]): string {
+	const depth = verification?.depth ?? "standard";
+	return `${TESTING_RULES} Verification depth set for this ${verification?.from === "project" ? "project" : "workspace"}: ${DEPTH[depth]}`;
+}
 
 /** What the agent does with an acceptance criterion it cannot meet or check: it stays unticked and says why. */
 const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` with the reason under it: `yard criteria open <n> \"<reason>\"`, or a sub-bullet that starts `Open:`, e.g. `  - Open: the browser tests cannot run in this container`. When the reason is something the environment lacks, say in the `Open:` note which card you offered for it (the setting to change, or the feedback to the Yard team). A criterion that fails only because of failures the base branch has too (no new failures in `yard tests compare <repo>`): run `yard tests compare <repo> --for \"<criterion text>\"`, leave it `- [ ]` with `  - Open: blocked by base branch`, and do not chase those failures; Yard re-checks it when the base branch moves.";
@@ -752,7 +878,7 @@ This message was written on the workspace's Home while its getting-started guide
 
 Bring things in
 1. Connect a repository (${mark(steps.repo)}). Only a person can: it needs their GitHub access (“Repositories” in the sidebar, then “Add a repository”). Say so, and name the repositories already under repos/ if there are any.
-2. Put context on a board (${mark(steps.context)}). A note, a file or a link. You can write a note in canvas/ (conventions, how to test, where things are), grounded in the repositories under repos/.
+2. Put context on a board (${mark(steps.context)}). A note, a file or a link. You can write a note in canvas/ (conventions, how to test, where things are), grounded in the repositories this request is about (when none is, ask which one).
 3. Invite someone (${mark(steps.invite)}). Only a person can (“Invite” in the top bar).
 
 Ask for something (each is asked with the request field on Home or on a board: the person says what they want and chooses what comes back)
@@ -762,7 +888,7 @@ Ask for something (each is asked with the request field on Home or on a board: t
 7. Investigate (${mark(steps.investigate)}): a question answered on a board tab of its own, with a chat.
 
 Keep it running
-8. Add a check (${mark(steps.monitor)}). Read the repositories under repos/ for what is worth checking (health endpoints, the main API calls, scheduled jobs), then write each as a draft: \`yard flow create <file.json> --draft --sheet <tab>\` and \`yard cron create … --draft --sheet <tab>\`. A draft does not run until a person turns it on, and says what it still needs (an address, a secret); the step is done once one runs.
+8. Add a check (${mark(steps.monitor)}). Read the repositories this request is about (when none is, ask which one) for what is worth checking (health endpoints, the main API calls, scheduled jobs), then write each as a draft: \`yard flow create <file.json> --draft --sheet <tab>\` and \`yard cron create … --draft --sheet <tab>\`. A draft does not run until a person turns it on, and says what it still needs (an address, a secret); the step is done once one runs.
 9. See numbers from your database (${mark(steps.numbers)}). A person connects the database on Insights (its address is a secret you never see). Then \`yard insight add "<question>"\` makes a stat: its own agent writes the query and a person approves it before it runs. \`yard insight list\` shows the databases and stats.
 10. Add an app (${mark(steps.app)}). Propose it as an app action; a person saves it, and it runs on the workspace's runner under the runner's domain (the Apps page).
 
@@ -777,8 +903,8 @@ Run \`yard-canvas --help\`, \`yard flow --help\` or \`yard insight --help\` befo
 export function investigateSection(input: PromptInvestigation): string {
 	const dir = `sheets/${input.sheetId}`;
 	const repos = input.repos.length
-		? `The ${input.repos.length === 1 ? "repository" : "repositories"} to read ${input.repos.length === 1 ? "is" : "are"} on the tab already, as ${input.repos.length === 1 ? "a repository block" : "repository blocks"}: ${input.repos.map((slug) => `\`repos/${slug}\``).join(", ")}. Read ${input.repos.length === 1 ? "it" : "them"} first; read another repository under repos/ only when the question leads there.`
-		: "No repository was named: read the repositories under repos/ that the question is about.";
+		? `The ${input.repos.length === 1 ? "repository" : "repositories"} to read ${input.repos.length === 1 ? "is" : "are"} on the tab already, as ${input.repos.length === 1 ? "a repository block" : "repository blocks"}: ${input.repos.map((slug) => `\`repos/${slug}\``).join(", ")}. Read ${input.repos.length === 1 ? "it" : "them"} first; if the question cannot be answered from ${input.repos.length === 1 ? "it" : "them"}, say which other repository it needs as an open question and ask before reading it.`
+		: "No repository was named: read the repository the question names; if it names none, ask which one with a `chat-questions` block and stop.";
 	const steps = `1. Read. ${repos} Use \`rg\`, \`git log\` and \`git blame\` in the read-only clones; run nothing that writes there.
 2. Write the note “Answer” as \`canvas/answer.md\` (first line \`# Answer\`): the answer in a few plain sentences, first what is the case, then why. If the code does not settle it, say what it does show.
 3. Write the note “What it found” as \`canvas/what-it-found.md\` (first line \`# What it found\`): the findings as a short list, each naming its file as a link on GitHub.
@@ -890,14 +1016,15 @@ ${QUESTIONS}`);
 		const specless = !input.container!.spec.trim();
 		const criteria = specless ? "" : `\n- Work through the acceptance criteria. ${TICK_CRITERIA} ${OPEN_CRITERIA}`;
 		parts.push(PROGRESS);
+		parts.push(REPORT);
 		parts.push(`# What to do now
 
 ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable worktree yet: run `yard worktree add <repo>` for each repository the task changes before you edit code.\n\n"}${specless ? "Do the task in the instructions below in the worktrees. There is no spec: plan as you go." : "Implement `spec.md` in the worktrees."}
 
 - Keep \`.yard/progress.md\` as described above, step by step: it is shown to the team as your progress.${criteria} Do not write progress into spec.md.
 - Commit once per phase as described above. Leave nothing uncommitted when you finish.
-- ${TESTING}
-- When everything is done, finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}
+- ${testingRules(input.verification)}
+- When everything is done, write the report (\`.yard/report.md\`, above), then finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}
 
 ${QUESTIONS}`);
 		if (specless) parts.push(instructionsOf(input.container!.instructions));
@@ -912,9 +1039,9 @@ ${QUESTIONS}`);
 	if (input.container) {
 		const stage =
 			input.container.status === "ready" || input.container.status === "done"
-				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above. When you change code: ${TESTING}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"` (it drops its `Open:` note; ticking `- [x]` by hand still counts), and run the checks that verify it with `yard check -- <command>`. When every criterion is ticked and the work is committed, run `yard spec status done`." : ""}`
+				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above, and bring \`.yard/report.md\` up to date before you finish (write it when there is none). When you change code: ${testingRules(input.verification)}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"` (it drops its `Open:` note; ticking `- [x]` by hand still counts), and run the checks that verify it with `yard check -- <command>`. When every criterion is ticked and the work is committed, run `yard spec status done`." : ""}`
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
-		if (input.container.status === "ready" || input.container.status === "done") parts.push(PROGRESS);
+		if (input.container.status === "ready" || input.container.status === "done") parts.push(PROGRESS, REPORT);
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);
 	} else {
 		if (input.block) parts.push(blockSection(input.block));

@@ -14,12 +14,13 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { Block } from "@yard/shared/canvas";
-	import { Avatar, Banner, Button, ConfirmDialog, CriteriaProgress, Icon, IconButton, ListSection, Menu, MenuDivider, MenuItem, PageCard, PaperPane, ProjectRow, Select, Skeleton, SpecPanel, Spinner, StageTracker, Status, Tag, type SelectOption } from "@yard/shared/ui";
+	import { Avatar, Banner, Button, ConfirmDialog, CriteriaProgress, DialogBody, DialogFooter, DialogHeader, Icon, IconButton, ListSection, Menu, MenuDivider, MenuItem, Modal, PageCard, PaperPane, ProjectRow, Select, Skeleton, SpecPanel, Spinner, StageTracker, Status, Tag, type SelectOption } from "@yard/shared/ui";
 	import AppCard from "#lib/container/AppCard.svelte";
 	import ChangesCard from "#lib/container/ChangesCard.svelte";
 	import ProgressCard from "#lib/container/ProgressCard.svelte";
 	import { ProjectAttachments } from "#lib/container/project-attachments.svelte.ts";
 	import { ProjectChanges } from "#lib/container/project-changes.svelte.ts";
+	import ReportCard from "#lib/container/ReportCard.svelte";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
 	import { blockIcon } from "#lib/canvas/list-rows.ts";
 	import { agentAtWork } from "#lib/state/containers.svelte.ts";
@@ -306,6 +307,13 @@
 	}
 	/** "Rename" in the project menu: the caret goes into the title. */
 	let renaming = $state(false);
+	/** The project's verification depth being picked (its own, or "" for the workspace's). */
+	let depthDraft = $state<string | null>(null);
+	async function saveDepth(id: string, value: string) {
+		const ok = await containers.setVerificationDepth(id, value ? (value as "quick" | "standard" | "thorough") : null);
+		if (ok) depthDraft = null;
+		else session.toast(containers.error ?? "The verification depth could not be saved.", "error");
+	}
 
 	// ── Files ───────────────────────────────────────────────────────────
 	interface RootChoice extends SelectOption {
@@ -855,6 +863,8 @@
 								<SpecActions {session} {view} {container} ongit={(repo) => void showGit(repo)} />
 							</div>
 						{/if}
+						<!-- What the agent wrote up when the work was done: the overview, before the cards it is made from. -->
+						<ReportCard {session} {container} {base} />
 						<div class={["grid min-w-0 items-start gap-4", twoColumns ? "grid-cols-2" : "grid-cols-1"]} data-project-cards={twoColumns ? "2" : "1"}>
 							<div class="flex min-w-0 flex-col gap-4">
 								{@render specCard()}
@@ -1027,6 +1037,7 @@
 		{/if}
 		{#if canEdit}
 			<MenuItem onselect={() => (renaming = true)}>Rename</MenuItem>
+			<MenuItem onselect={() => (depthDraft = target.verificationDepth ?? "")}>Verification depth…</MenuItem>
 			<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on the board" : "Add chat log to the board"}</MenuItem>
 			<MenuItem disabled={target.status === "creating"} onselect={() => session.takeFiles(target.id)}>Take files into the workspace…</MenuItem>
 			<MenuItem disabled={target.status === "creating"} onselect={() => (shotAnchor = anchor)}>Take a screenshot…</MenuItem>
@@ -1041,6 +1052,33 @@
 	{#key container.slug}
 		<ScreenshotPopover workspaceId={container.workspaceId} container={container.slug} anchor={shotAnchor} onclose={() => (shotAnchor = null)} />
 	{/key}
+{/if}
+
+{#if depthDraft !== null && container}
+	{@const target = container}
+	<Modal width={460} label="Verification depth" onclose={() => (depthDraft = null)}>
+		<DialogHeader title="Verification depth" description="How far this project's agent goes to verify its work. Slow runs are always scoped to what changed, and never hold up finishing." />
+		<DialogBody>
+			<div data-project-verification-depth>
+				<Select
+					label="Verification depth"
+					full
+					value={depthDraft}
+					options={[
+						{ value: "", label: `The workspace's (${session.workspace?.verificationDepth ?? "standard"})` },
+						{ value: "quick", label: "Quick: fast checks and the tests next to the change" },
+						{ value: "standard", label: "Standard: also the wider checks the repository asks for, once" },
+						{ value: "thorough", label: "Thorough: also the slow suites that cover the change" },
+					]}
+					onchange={(value) => (depthDraft = value)}
+				/>
+			</div>
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="secondary" size="md" onclick={() => (depthDraft = null)}>Cancel</Button>
+			<Button variant="primary" size="md" onclick={() => void saveDepth(target.id, depthDraft ?? "")}>Save</Button>
+		</DialogFooter>
+	</Modal>
 {/if}
 
 {#if pending}

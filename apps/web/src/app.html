@@ -7,7 +7,7 @@
 		<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)" />
 		<script>
-			// Theme and text size before the first paint, so a reload never flashes the other theme
+			// Theme, text size and font before the first paint, so a reload never flashes the other theme
 			// (lib/state/appearance.svelte.ts keeps them in step afterwards).
 			try {
 				var theme = localStorage.getItem("yard:theme");
@@ -16,6 +16,7 @@
 					document.querySelector('meta[name="color-scheme"]').content = theme;
 				}
 				if (localStorage.getItem("yard:text-size") === "large") document.documentElement.dataset.textSize = "large";
+				if (localStorage.getItem("yard:font") === "dyslexic") document.documentElement.dataset.font = "dyslexic";
 			} catch (e) {}
 		</script>
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />

@@ -159,6 +159,14 @@ Built in `apps/api/src/lib/chat/prompt.ts`:
 
 - where the agent is (the layout of `~` or of `~/<container>`), which
   repositories are there and which of them it may change;
+- in a workspace turn, only the repositories in scope in full under
+  `repos/` (`repoScope()`: those `BuiltContext.repos` gives, from the
+  repository blocks and code excerpts in the context, plus an
+  investigation's and the "Draft monitors" dialog's), the other mounted ones
+  by name only, and the `REPO_SCOPE` rule: work only with the ones in scope
+  (and one the message names), never open or quote another, and ask with a
+  `chat-questions` block before reading one. It is an instruction, not a
+  file-system boundary;
 - rules: never touch `~/repos`, no attribution trailers, do not push or
   open pull requests, never print secrets;
 - how to take screenshots of its own work (`yard-shot`);
@@ -298,6 +306,22 @@ and `done → ready | draft`; anything else is refused
   its spec and the working strip all read it; the row falls back to the
   criteria (`containerProgress()`). `current_phase` is parsed but nothing
   is drawn from it.
+- **The report.** When the work is done the agent writes
+  `.yard/report.md` in the task directory (the `REPORT` section of the
+  implement prompt: summary, what changed per repository, screenshots it
+  captured into `uploads/`, checks, notes for the reviewer); a follow-up
+  turn that changes code updates it. It travels like the progress file:
+  `pollFiles` reads it with `readReport` (`packages/shared/src/report.ts`,
+  which cuts it at `REPORT_MAX`) and emits `container.report` when it
+  changes, and `container.status` returns it for a missed event. The API
+  keeps the text in `container.report` with `report_at`, publishes
+  `container.report` (`{ containerId, reportAt }`) to the workspace, puts
+  `reportAt` on the project and serves the text at
+  `GET /v1/containers/{id}/report`. A closed project keeps its report: the
+  API ignores what a runner says about a closed project's file. The web
+  draws it in `ReportCard.svelte` with the chat's Markdown renderer, so
+  nothing in it runs and pictures load only from the project's own
+  directory (from `.archived/<slug>/` once it is closed).
 - **Done**: the bar under the spec always names the next step
   (`apps/web/src/lib/container/done-bar.ts`). With commits: Push, Open PRs
   and Merge, which act with the GitHub token of the person who presses

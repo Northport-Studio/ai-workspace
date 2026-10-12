@@ -43,15 +43,27 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("projects.list") }),
 	/**
 	 * `yard project create`: a follow-up project, set up but not started, with its spec draft seeded from
-	 * `instructions`. Each repository gets a fresh `ctr/<slug>` branch from `base` (default: the repository's default
-	 * branch, fetched first). `repos` and `blockIds` default to those of `followUpOf`, the calling project (always the
-	 * box's own in a project's box). `attachments` are files under the workspace home it should get.
+	 * `instructions` (none: an empty project). Each repository gets a fresh `ctr/<slug>` branch from `base` (default:
+	 * the repository's default branch, fetched first), except one named in `onBranch` (`--repo <repo>@<branch>`), whose
+	 * existing branch the project works on as it is. `repos` and `blockIds` default to those of `followUpOf`, the calling
+	 * project (always the box's own in a project's box). `attachments` are files under the workspace home it should get.
 	 */
 	z.object({
 		op: z.literal("projects.create"),
 		title: z.string().trim().min(1).max(80),
-		instructions: z.string().trim().min(1).max(20_000),
+		instructions: z.string().trim().max(20_000).default(""),
 		repos: z.array(RepoSlug).max(20).optional(),
+		onBranch: z
+			.record(
+				RepoSlug,
+				z
+					.string()
+					.trim()
+					.min(1)
+					.max(200)
+					.regex(/^(?!-)[A-Za-z0-9._/-]+$/, "Not a branch name."),
+			)
+			.optional(),
 		base: z
 			.string()
 			.trim()
@@ -89,6 +101,8 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("apps.db.rows"), project: Slug.optional(), app: AppRef, table: z.string().min(1).max(200), limit: z.number().int().min(1).max(500).optional(), offset: z.number().int().min(0).optional() }),
 	z.object({ op: z.literal("apps.db.query"), project: Slug.optional(), app: AppRef, sql: z.string().min(1).max(20_000) }),
 	z.object({ op: z.literal("apps.config.show"), project: Slug.optional(), repo: RepoSlug.optional() }),
+	/** Every variable one app runs with, its source and status; secret values are left out (`yard app env`). In the workspace box with no project named: the workspace's own app. */
+	z.object({ op: z.literal("apps.env"), project: Slug.optional(), app: AppRef }),
 	/** Writes a project-layer app; people promote it to the workspace. */
 	z.object({ op: z.literal("apps.config.set"), project: Slug.optional(), repo: RepoSlug, name: AppName, spec: AppSpec }),
 	/**
@@ -130,7 +144,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * `yard feedback`: an agent reports something its environment lacks to the people who build Yard, when the
 	 * organization lets agents do so. Stored as the person's, marked as sent by an agent.
 	 */
-	z.object({ op: z.literal("feedback"), title: z.string().trim().min(1).max(140), details: z.string().trim().max(5000).default(""), area: z.enum(["environment"]).optional() }),
+	z.object({ op: z.literal("feedback"), title: z.string().trim().max(140).default(""), details: z.string().trim().max(5000).default(""), area: z.enum(["environment"]).optional() }),
 	/**
 	 * Monitors of the workspace (`yard flow|cron|env|insight`), with the same checks as the routes: viewers read,
 	 * editors write and run. Ids are the monitors' own (`flw_…`, `cmon_…`, `ibrd_…`); an environment may be named.

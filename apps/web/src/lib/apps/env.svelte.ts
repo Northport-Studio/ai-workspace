@@ -66,8 +66,8 @@ export class EnvLayer {
 		this.saving = true;
 		this.error = null;
 		try {
-			// A secret left empty keeps its stored value; typing replaces it.
-			const body = this.entries.map((row) => ({ name: row.name, repo: row.repo, app: row.app, secret: row.secret, value: row.secret && row.set && !row.value ? null : (row.value ?? "") }));
+			// A secret left empty keeps its stored value (or stays without one, "needs a value"); typing replaces it.
+			const body = this.entries.map((row) => ({ name: row.name, repo: row.repo, app: row.app, secret: row.secret, value: row.secret && !row.value && (row.set || row.value === null) ? null : (row.value ?? "") }));
 			this.#take((await this.source.save(body)).entries);
 			return true;
 		} catch (err) {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AppSpec } from "@yard/shared/protocol";
-import { hostLabel, plannedHosts } from "./resolve.ts";
+import { type AppEnvRow, hostLabel, missingLine, plannedHosts, renderEnv, type SiblingInfo } from "./resolve.ts";
 
 const web = AppSpec.parse({ kind: "service", start: "bun run dev", ports: [{ name: "web", port: 5173 }] });
 const two = AppSpec.parse({ kind: "service", start: "bun run dev", ports: [{ name: "site", port: 3000 }, { name: "admin", port: 3001, visibility: "public" }] });
@@ -46,5 +46,76 @@ describe("plannedHosts", () => {
 		const label = hostLabel("web", null, "a-very-long-workspace-name-that-goes-on-and-on-and-on-past-the-limit", null);
 		expect(label.length).toBeLessThanOrEqual(63);
 		expect(label).toStartWith("web-a-very-long-workspace");
+	});
+});
+
+describe("renderEnv", () => {
+	// The internalize apps: a web front end that calls the API, the API with Postgres, Redis and an encryption key.
+	const webApp = AppSpec.parse({ kind: "service", start: "bun run dev", ports: [{ name: "web", port: 5173 }], env: { PUBLIC_API_URL: "{{app.api.url}}/api/v1", DOCS_URL: "{{app.docs.url}}" } });
+	const apiApp = AppSpec.parse({
+		kind: "service",
+		start: "bun run start",
+		ports: [{ name: "api", port: 3000 }],
+		databases: [{ app: "db", env: "DATABASE_URL" }, { app: "redis", env: "REDIS_URL" }, { app: "search", env: "SEARCH_URL" }],
+		env: { APP_URL: "{{app.web.url}}", SECRET_ENCRYPTION_ACTIVE_KEY_ID: "k1", INTERNAL_WEB: "http://{{app.web.host}}:5173", WEBHOOK_SECRET: "whsec_{{secret:WEBHOOK}}", LOG_LEVEL: "info" },
+	});
+	const siblings: SiblingInfo[] = [
+		{ name: "web", alias: "web-internalize", url: "https://web-internalize.apps.example.com", kind: "service", engine: null, port: 5173, db: null },
+		{ name: "api", alias: "api-internalize", url: "https://api-internalize.apps.example.com", kind: "service", engine: null, port: 3000, db: null },
+		{ name: "db", alias: "db-internalize", url: null, kind: "database", engine: "postgres", port: null, db: { user: "app", password: "pw", database: "db" } },
+		{ name: "redis", alias: "redis-internalize", url: null, kind: "database", engine: "redis", port: null, db: null },
+	];
+	const row = (over: Partial<AppEnvRow>): AppEnvRow => ({ id: "aen_x", scope: "workspace", orgId: "org_1", workspaceId: "ws_1", containerId: null, repoId: null, appName: null, name: "X", value: null, secret: false, updatedBy: null, updatedAt: new Date(), ...over });
+	const hosts = (app: string) => [{ port: app, portNumber: 1, host: `${app}-internalize.apps.example.com`, url: `https://${app}-internalize.apps.example.com`, visibility: "team" as const, kind: "domain" as const }];
+	const byName = <T extends { name: string }>(vars: T[]) => Object.fromEntries(vars.map((v) => [v.name, v]));
+
+	test("a web app's link to its API is the API's hosted URL plus the path; a link to an app that is not there is broken", () => {
+		const out = renderEnv({ spec: webApp, repoId: "rep_1", app: "web", hosts: hosts("web"), siblings, layers: { workspace: [], project: [], secretValues: new Map() }, orgSecret: () => null });
+		expect(out.env.PUBLIC_API_URL).toBe("https://api-internalize.apps.example.com/api/v1");
+		const vars = byName(out.vars);
+		expect(vars.PUBLIC_API_URL).toEqual({ name: "PUBLIC_API_URL", value: "https://api-internalize.apps.example.com/api/v1", raw: "{{app.api.url}}/api/v1", secret: false, source: { kind: "link", app: "api" }, status: "ok", detail: null });
+		expect(vars.DOCS_URL).toMatchObject({ value: "", source: { kind: "link", app: "docs" }, status: "broken-link", detail: "{{app.docs.url}}: no app named docs" });
+		expect(vars.PORT).toMatchObject({ value: "5173", source: { kind: "injected" }, status: "ok" });
+		expect(vars.YARD_APP_API_URL).toMatchObject({ source: { kind: "injected" } });
+		expect(missingLine(out.vars)).toBe("missing: DOCS_URL ({{app.docs.url}}: no app named docs)");
+	});
+
+	test("every variable says where it comes from: databases, the app's defaults, layer rows by scope, and secrets nobody typed", () => {
+		const workspace = [
+			row({ id: "aen_all", name: "LOG_LEVEL", value: "warn" }),
+			row({ id: "aen_key", repoId: "rep_1", appName: "api", name: "SECRET_ENCRYPTION_KEYS", secret: true }),
+			row({ id: "aen_stripe", repoId: "rep_1", appName: "api", name: "STRIPE_SECRET_KEY", secret: true }),
+			row({ id: "aen_other", repoId: "rep_1", appName: "web", name: "ONLY_WEB", value: "1" }),
+			row({ id: "aen_repo", repoId: "rep_1", name: "REGION", value: "eu" }),
+		];
+		const project = [row({ id: "aen_proj", scope: "container", containerId: "ctr_1", repoId: "rep_1", appName: "api", name: "LOG_LEVEL", value: "debug" })];
+		const out = renderEnv({ spec: apiApp, repoId: "rep_1", app: "api", hosts: hosts("api"), siblings, layers: { workspace, project, secretValues: new Map([["aen_key", "k1:c2VjcmV0"]]) }, orgSecret: () => null });
+		const vars = byName(out.vars);
+		expect(out.env).toMatchObject({ APP_URL: "https://web-internalize.apps.example.com", INTERNAL_WEB: "http://web-internalize:5173", DATABASE_URL: "postgres://app:pw@db-internalize:5432/db", REDIS_URL: "redis://redis-internalize:6379", SECRET_ENCRYPTION_KEYS: "k1:c2VjcmV0", SECRET_ENCRYPTION_ACTIVE_KEY_ID: "k1", LOG_LEVEL: "debug", REGION: "eu" });
+		expect(out.env.ONLY_WEB).toBeUndefined();
+		expect(vars.APP_URL!.source).toEqual({ kind: "link", app: "web" });
+		expect(vars.DATABASE_URL).toMatchObject({ secret: true, source: { kind: "database", app: "db" }, status: "ok" });
+		expect(vars.SEARCH_URL).toMatchObject({ value: "", source: { kind: "database", app: "search" }, status: "broken-link", detail: "no database app named search" });
+		expect(vars.SECRET_ENCRYPTION_ACTIVE_KEY_ID!.source).toEqual({ kind: "spec" });
+		expect(vars.SECRET_ENCRYPTION_KEYS).toMatchObject({ secret: true, source: { kind: "row", rowId: "aen_key", layer: "workspace", scope: "app" }, status: "ok" });
+		expect(vars.REGION!.source).toEqual({ kind: "row", rowId: "aen_repo", layer: "workspace", scope: "repo" });
+		// The project's value wins over the workspace's and the app's own default.
+		expect(vars.LOG_LEVEL!.source).toEqual({ kind: "row", rowId: "aen_proj", layer: "project", scope: "app" });
+		// A secret row with no sealed value is not in the env, and is listed as needing one.
+		expect(out.env.STRIPE_SECRET_KEY).toBeUndefined();
+		expect(vars.STRIPE_SECRET_KEY).toEqual({ name: "STRIPE_SECRET_KEY", value: "", raw: null, secret: true, source: { kind: "row", rowId: "aen_stripe", layer: "workspace", scope: "app" }, status: "needs-value", detail: "needs a value" });
+		expect(vars.WEBHOOK_SECRET).toMatchObject({ value: "whsec_", secret: true, status: "needs-value", detail: "{{secret:WEBHOOK}}: no secret named WEBHOOK has a value" });
+		expect(out.secretNames.sort()).toEqual(["DATABASE_URL", "REDIS_URL", "SECRET_ENCRYPTION_KEYS", "WEBHOOK_SECRET"]);
+		expect(missingLine(out.vars)).toBe("missing: WEBHOOK_SECRET ({{secret:WEBHOOK}}: no secret named WEBHOOK has a value), SEARCH_URL (no database app named search), STRIPE_SECRET_KEY (needs a value)");
+		expect(missingLine(out.vars.filter((v) => v.status === "ok"))).toBeNull();
+	});
+
+	test("a link to an app with no URL yet, and a database whose credentials come at its first start", () => {
+		const noUrls = siblings.map((s) => ({ ...s, url: null, db: null }));
+		const vars = byName(renderEnv({ spec: apiApp, repoId: "rep_1", app: "api", hosts: [], siblings: noUrls, layers: { workspace: [], project: [], secretValues: new Map() }, orgSecret: (name) => (name === "WEBHOOK" ? "abc" : null) }).vars);
+		expect(vars.APP_URL).toMatchObject({ value: "", status: "broken-link", detail: "{{app.web.url}}: the app web has no URL (no domain yet, or no public port)" });
+		expect(vars.INTERNAL_WEB).toMatchObject({ value: "http://web-internalize:5173", status: "ok" });
+		expect(vars.DATABASE_URL).toMatchObject({ value: "", secret: true, source: { kind: "database", app: "db" }, status: "ok" });
+		expect(vars.WEBHOOK_SECRET).toMatchObject({ value: "whsec_abc", secret: true, status: "ok" });
 	});
 });

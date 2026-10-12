@@ -57,6 +57,7 @@ export const DEMO_PROJECT_APPS = {
 			overrides: null,
 			missing: [],
 			noWorktree: false,
+			envIssues: 2,
 			spec: spec({ workdir: "apps/web", build: "bun install && bun run build", start: "bun run preview --port 3000", ports: [{ name: "web", port: 3000, protocol: "http", public: true }], dependsOn: ["api"] }),
 			instance: instance("ins_web", "running", [
 				{ port: "web", url: "https://web-bulk-select-atlas.preview.northport.dev", visibility: "team" },
@@ -71,6 +72,7 @@ export const DEMO_PROJECT_APPS = {
 			overrides: "org",
 			missing: [],
 			noWorktree: false,
+			envIssues: 0,
 			spec: spec({ workdir: "apps/api", build: "bun install", start: "bun run start", ports: [{ name: "api", port: 8787, protocol: "http", public: true }, { name: "docs", port: 8788, protocol: "http", public: true, visibility: "public" }], databases: [{ app: "db", env: "DATABASE_URL" }] }),
 			instance: instance("ins_api", "running", [
 				{ port: "api", url: "https://api-api-bulk-select-atlas.preview.northport.dev", visibility: "team" },
@@ -85,6 +87,7 @@ export const DEMO_PROJECT_APPS = {
 			overrides: null,
 			missing: [],
 			noWorktree: false,
+			envIssues: 0,
 			spec: spec({ kind: "database", engine: "postgres", version: "16", ports: [{ name: "db", port: 5432, protocol: "tcp", public: false }], volumes: [{ name: "data", path: "/var/lib/postgresql/data" }] }),
 			instance: instance("ins_db", "running"),
 		},
@@ -96,6 +99,7 @@ export const DEMO_PROJECT_APPS = {
 			overrides: null,
 			missing: [],
 			noWorktree: false,
+			envIssues: 0,
 			spec: spec({ workdir: "apps/worker", build: "bun install", start: "bun run worker" }),
 			instance: instance("ins_worker", "building"),
 		},
@@ -107,6 +111,7 @@ export const DEMO_PROJECT_APPS = {
 			overrides: null,
 			missing: ["apps/emails"],
 			noWorktree: false,
+			envIssues: 0,
 			spec: spec({ workdir: "apps/emails", start: "bun run dev", ports: [{ name: "web", port: 3030, protocol: "http", public: true }] }),
 			instance: null,
 		},
@@ -162,6 +167,8 @@ export const DEMO_ENV = {
 	entries: [
 		{ repo: null, app: null, name: "NODE_ENV", value: "production", secret: false, set: true },
 		{ repo: "atlas", app: "api", name: "STRIPE_KEY", value: null, secret: true, set: true },
+		{ repo: "atlas", app: "api", name: "POSTMARK_API_KEY", value: null, secret: true, set: false },
+		{ repo: "atlas", app: null, name: "SENTRY_ENV", value: "preview", secret: false, set: true },
 		{ repo: "atlas", app: "web", name: "PUBLIC_API_URL", value: "{{app.api.url}}", secret: false, set: true },
 	],
 };
@@ -170,6 +177,8 @@ export const DEMO_WORKSPACE_ENV = {
 	entries: [
 		{ repo: null, app: null, name: "LOG_LEVEL", value: "info", secret: false, set: true },
 		{ repo: "atlas", app: null, name: "SENTRY_DSN", value: null, secret: true, set: true },
+		{ repo: "atlas", app: "api", name: "SECRET_ENCRYPTION_KEYS", value: null, secret: true, set: true },
+		{ repo: "atlas", app: "api", name: "STRIPE_SECRET_KEY", value: null, secret: true, set: false },
 	],
 };
 
@@ -199,7 +208,7 @@ export const DEMO_ORG_CONFIGS = [
 	config("org", "storybook", { workdir: "apps/web", start: "bun run storybook" }),
 ];
 
-const wsApp = (name: string, over: Record<string, unknown>, inst: ReturnType<typeof instance> | null) => ({
+const wsApp = (name: string, over: Record<string, unknown>, inst: ReturnType<typeof instance> | null, envIssues = 0) => ({
 	repo: "atlas",
 	repoId: "repo_atlas",
 	name,
@@ -207,6 +216,7 @@ const wsApp = (name: string, over: Record<string, unknown>, inst: ReturnType<typ
 	overrides: null,
 	missing: [],
 	noWorktree: false,
+	envIssues,
 	spec: spec(over),
 	instance: inst,
 });
@@ -221,7 +231,7 @@ export const DEMO_WORKSPACE_APPS = {
 	hidden: [],
 	apps: [
 		wsApp("web", { workdir: "apps/web", start: "bun run dev", ports: [{ name: "web", port: 5173, protocol: "http", public: true }] }, instance("hin_ws_web", "running", [{ port: "web", url: "https://web-asset-library.yrd.sh", visibility: "team", kind: "edge" }])),
-		wsApp("api", { workdir: "apps/api", start: "bun run start", ports: [{ name: "api", port: 8787, protocol: "http", public: true }] }, instance("hin_ws_api", "running", [{ port: "api", url: "https://api-asset-library.yrd.sh", visibility: "team", kind: "edge" }])),
+		wsApp("api", { workdir: "apps/api", start: "bun run start", ports: [{ name: "api", port: 8787, protocol: "http", public: true }] }, instance("hin_ws_api", "running", [{ port: "api", url: "https://api-asset-library.yrd.sh", visibility: "team", kind: "edge" }]), 2),
 		wsApp("db", { kind: "database", engine: "postgres", version: "16" }, instance("hin_ws_db", "running")),
 	],
 	previews: [
@@ -248,3 +258,22 @@ export const DEMO_WORKSPACE_APPS_SETTINGS = {
 /** The same workspace before its first app: a runner hosts and has a domain, nothing is set up. */
 export const DEMO_WORKSPACE_APPS_EMPTY = { runsOn: DEMO_WORKSPACE_APPS.runsOn, blocked: null, hidden: [], apps: [], previews: [] };
 export const DEMO_WORKSPACE_APPS_EMPTY_SETTINGS = { ...DEMO_WORKSPACE_APPS_SETTINGS, domain: "apps.example.com", domains: [DEMO_WORKSPACE_APPS_SETTINGS.domains[1]!] };
+
+/** One app's resolved env, as `GET …/apps/{repo}/{name}/env` answers it: what needs attention first. */
+export const DEMO_APP_ENV = {
+	repo: "internalize",
+	app: "api",
+	issues: 2,
+	vars: [
+		{ name: "STRIPE_SECRET_KEY", value: null, raw: null, secret: true, source: { kind: "row" as const, app: null, layer: "workspace" as const, scope: "app" as const }, status: "needs-value" as const, detail: "needs a value" },
+		{ name: "DOCS_URL", value: "", raw: "{{app.docs.url}}", secret: false, source: { kind: "link" as const, app: "docs", layer: null, scope: null }, status: "broken-link" as const, detail: "{{app.docs.url}}: no app named docs" },
+		{ name: "SECRET_ENCRYPTION_KEYS", value: null, raw: null, secret: true, source: { kind: "row" as const, app: null, layer: "workspace" as const, scope: "app" as const }, status: "ok" as const, detail: null },
+		{ name: "LOG_LEVEL", value: "info", raw: null, secret: false, source: { kind: "row" as const, app: null, layer: "workspace" as const, scope: "all" as const }, status: "ok" as const, detail: null },
+		{ name: "APP_URL", value: "https://web-internalize.apps.northport.dev", raw: "{{app.web.url}}", secret: false, source: { kind: "link" as const, app: "web", layer: null, scope: null }, status: "ok" as const, detail: null },
+		{ name: "SECRET_ENCRYPTION_ACTIVE_KEY_ID", value: "k1", raw: null, secret: false, source: { kind: "spec" as const, app: null, layer: null, scope: null }, status: "ok" as const, detail: null },
+		{ name: "DATABASE_URL", value: null, raw: null, secret: true, source: { kind: "database" as const, app: "db", layer: null, scope: null }, status: "ok" as const, detail: null },
+		{ name: "REDIS_URL", value: null, raw: null, secret: true, source: { kind: "database" as const, app: "redis", layer: null, scope: null }, status: "ok" as const, detail: null },
+		{ name: "PORT", value: "3000", raw: null, secret: false, source: { kind: "injected" as const, app: null, layer: null, scope: null }, status: "ok" as const, detail: null },
+		{ name: "PUBLIC_URL", value: "https://api-internalize.apps.northport.dev", raw: null, secret: false, source: { kind: "injected" as const, app: null, layer: null, scope: null }, status: "ok" as const, detail: null },
+	],
+};

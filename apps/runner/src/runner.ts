@@ -193,7 +193,7 @@ export class Runner {
 	/** How handlers reach the API. A no-op until the link is up. */
 	api: ApiChannel = nullChannel;
 	/** Set by the daemon (`yard runner start`): installs the newest build and schedules the restart. Null in tests and checkouts. */
-	selfUpdate: (() => Promise<{ from: string; to: string; restart: "service" | "container" | "self" }>) | null = null;
+	selfUpdate: ((force?: boolean) => Promise<{ from: string; to: string; restart: "service" | "container" | "self" }>) | null = null;
 
 	constructor(
 		readonly config: RunnerConfig,
@@ -281,6 +281,9 @@ export class Runner {
 			emitProgress: (ref, progress) => {
 				if (ref.container) this.api.emit("container.progress", { workspaceId: ref.workspaceId, container: ref.container, progress });
 			},
+			emitReport: (ref, report) => {
+				if (ref.container) this.api.emit("container.report", { workspaceId: ref.workspaceId, container: ref.container, report });
+			},
 			touched: (account) => this.sync.schedule(account),
 			// Only the workspace's own home: a project directory vanishing is a different problem.
 			rootGone: (ref) => {
@@ -344,7 +347,7 @@ export class Runner {
 			pollMs: config.oomPollMs,
 		});
 		this.ports = new BoxPortProxy(this.driver);
-		this.background = new BackgroundWatcher(this.driver, (boxId) => this.boxes.hold(boxId), (report) => this.api.emit("agent.background", report), config.backgroundPollMs);
+		this.background = new BackgroundWatcher(this.driver, (spec) => this.boxes.hold(spec.id, { kind: "background", workspaceId: spec.workspaceId, container: spec.container }), (report) => this.api.emit("agent.background", report), config.backgroundPollMs);
 		this.load.onChange((reading) => {
 			this.turns.loadChanged();
 			this.api.emit("runner.load", { ...reading, running: this.turns.runningCount, queued: this.turns.queueLength });
@@ -595,10 +598,11 @@ export class Runner {
 			log.info("token_rotated", { note: "saved the new runner token; the old one stops working now" });
 			return { ok: true as const, fromEnv: this.config.tokenFromEnv === true };
 		});
-		r.method("runner.update", () => {
+		r.method("runner.update", (p) => {
 			if (!this.selfUpdate) throw new RpcError("update_unavailable", "This runner cannot update itself (it runs from a checkout). Update the checkout: git pull && bun install.");
-			return this.selfUpdate();
+			return this.selfUpdate(p.force === true);
 		});
+		r.method("runner.busyWork", () => ({ work: this.boxes.busyWork() }));
 
 		// Not saved on the machine: the API keeps the setting and sends it again with every turn.
 		r.method("runner.setConcurrency", (p) => {
@@ -984,7 +988,7 @@ export class Runner {
 		r.method("workspace.manifest", async (p) => {
 			const account = this.account(p.workspaceId);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			const release = this.boxes.hold(spec.id);
+			const release = this.boxes.hold(spec.id, { kind: "export", workspaceId: p.workspaceId, container: null });
 			try {
 				return await manifestOf(this.driver, spec, account.home, p.list);
 			} catch (err) {
@@ -1034,7 +1038,8 @@ export class Runner {
 			const dir = repoDir(account, p.slug);
 			if (!existsSync(join(dir, ".git"))) throw new RpcError("repo_not_cloned", `${p.slug} is not cloned in this workspace yet.`);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			return { branches: await this.gitOps.remoteBranches(spec, dir, { auth: p.auth }), current: (await this.gitOps.status(spec, dir)).branch ?? "" };
+			const details = await this.gitOps.remoteBranchDetails(spec, dir, { auth: p.auth });
+			return { branches: details.map((b) => b.name).sort(), current: (await this.gitOps.status(spec, dir)).branch ?? "", details };
 		});
 		r.method("repo.blobs", async (p) => {
 			const account = this.account(p.workspaceId);
@@ -1271,7 +1276,7 @@ export class Runner {
 			ensureDir(root, "uploads", this.owner(account));
 			const path = `uploads/screenshot-${new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "-")}.png`;
 			const argv = ["bun", posix.join(this.driver.toolsDir, "yard-shot.ts"), p.mode, ...(p.mode === "url" ? [p.url!, "--viewport", `${p.width}x${p.height}`, ...(p.fullPage ? ["--full-page"] : [])] : []), "-o", posix.join(root, path)];
-			const release = this.boxes.hold(spec.id);
+			const release = this.boxes.hold(spec.id, { kind: "screenshot", workspaceId: p.workspaceId, container: p.container ?? null });
 			try {
 				const res = await runInBox(this.driver, spec, argv, { cwd: root, timeoutMs: 90_000 });
 				const line = res.stdout.trim().split("\n").at(-1) ?? "";
@@ -1363,7 +1368,7 @@ export class Runner {
 			const prepare = async (emit: (event: AgentEvent) => void) => {
 				await this.boxes.ensure(spec);
 				this.runOwners.set(spec.runDir, account);
-				release = this.boxes.hold(spec.id);
+				release = this.boxes.hold(spec.id, { kind: "turn", workspaceId: p.workspaceId, container, turnId: p.turnId });
 				await this.stopLeftovers(spec, p.turnId, p.keepBackground ?? [], emit);
 				return { spec, cwd: spec.workdir, release: () => release() };
 			};
@@ -1414,6 +1419,14 @@ export class Runner {
 				const gone = !this.homeExpected(p.workspaceId);
 				// Whatever the agent wrote to canvas files or the spec is picked up now rather than at the next poll.
 				void (gone ? Promise.resolve() : this.docs.rescan(ref).catch(() => {})).then(() => {
+					// A prototype round the agent wrote to its manifest without `yard-canvas prototype` reaches its block now.
+					if (!gone) {
+						try {
+							this.docs.followPrototypes(p.workspaceId, container);
+						} catch (err) {
+							log.warn("prototype_follow_failed", { turn: p.turnId, error: String(err) });
+						}
+					}
 					uncount();
 					if (!gone) {
 						this.api.emit("git.changed", { workspaceId: p.workspaceId, container, repo: null });
@@ -1471,7 +1484,7 @@ export class Runner {
 			// Everything in memory goes to disk first, so the archive holds the latest canvas.
 			await this.docs.closeWorkspace(p.workspaceId);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			const release = this.boxes.hold(spec.id);
+			const release = this.boxes.hold(spec.id, { kind: "export", workspaceId: p.workspaceId, container: null });
 			stream.onEnd(release);
 			exportWorkspace(this.driver, spec, account.home, stream, release);
 		});
@@ -1479,7 +1492,7 @@ export class Runner {
 			const account = this.account(p.workspaceId);
 			await this.docs.closeWorkspace(p.workspaceId);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			const release = this.boxes.hold(spec.id);
+			const release = this.boxes.hold(spec.id, { kind: "export", workspaceId: p.workspaceId, container: null });
 			stream.onEnd(release);
 			importWorkspace(this.driver, spec, account.home, stream, release);
 		});
@@ -1507,7 +1520,7 @@ export class Runner {
 		r.stream("pty.open", async (p, stream) => {
 			const account = this.account(p.workspaceId);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
-			const release = this.boxes.hold(spec.id);
+			const release = this.boxes.hold(spec.id, { kind: "cli", workspaceId: p.workspaceId, container: p.container ?? null });
 			// A new shell with a box session: the `yard` command in it is answered for as long as the shell lives.
 			const existing = this.ptys.get(p.terminalId);
 			const fresh = !existing || existing.exited;

@@ -166,6 +166,26 @@ export const RotatedRunnerToken = CreatedRunner.extend({
 }).meta({ id: "RotatedRunnerToken" });
 
 /** The runner installed `to` and is restarting into it; it is offline for a moment. */
+/**
+ * Something running on a runner that an update would stop, as the caller may see it: an agent turn (with its chat),
+ * a terminal (`cli`), work left running in the background, a screenshot, or files being exported. `since`: when it began.
+ */
+export const RunnerBusyItem = z
+	.object({
+		kind: z.enum(["turn", "cli", "background", "screenshot", "export"]),
+		workspace: z.object({ id: z.string(), name: z.string(), slug: z.string() }).nullable(),
+		project: z.object({ id: z.string(), slug: z.string(), title: z.string() }).nullable(),
+		chatId: z.string().nullable(),
+		since: z.string(),
+	})
+	.meta({ id: "RunnerBusyItem" });
+export type RunnerBusyItem = z.infer<typeof RunnerBusyItem>;
+/** What a runner is busy with: what the caller may see, and how many other things (in workspaces they cannot see). */
+export const RunnerBusy = z.object({ work: z.array(RunnerBusyItem), hidden: z.number().int() }).meta({ id: "RunnerBusy" });
+export type RunnerBusy = z.infer<typeof RunnerBusy>;
+/** `force`: update even while something runs. It stops; agent turns carry on by themselves once the runner is back. */
+export const UpdateRunnerNowBody = z.object({ force: z.boolean().default(false) }).meta({ id: "UpdateRunnerNowBody" });
+
 export const RunnerUpdateStarted = z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) }).meta({ id: "RunnerUpdateStarted" });
 
 export const RunnerReleaseFile = z

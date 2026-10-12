@@ -397,6 +397,9 @@ export class TurnRunner {
 					return true;
 				};
 				let stderrTail = "";
+				/** The CLI's session id, and whether it named the model it runs (else it is asked after the turn). */
+				let sessionId: string | null = null;
+				let modelSaid = false;
 				// A process the CLI left behind may still hold its output open: once the CLI exited, reading stops soon after.
 				const readers: { cancel(): Promise<void> }[] = [];
 				const readLines = async (stream: ReadableStream<Uint8Array>, onLine: (line: string) => void) => {
@@ -444,6 +447,10 @@ export class TurnRunner {
 				const [, , code] = await Promise.all([
 					readLines(handle.stdout, (line) => {
 						for (const event of adapter.parse(line, state)) {
+							if (event.type === "session") {
+								sessionId = event.id;
+								if (event.model) modelSaid = true;
+							}
 							if (event.type === "error") {
 								reportedError = true;
 								emit({ ...event, auth: event.auth || adapter.isAuthError(event.message), ...limitOf(event.message) });
@@ -466,6 +473,22 @@ export class TurnRunner {
 					}),
 					exited,
 				]);
+
+				// A CLI that does not say which model it ran (Codex) is asked afterwards, from its own record of the session; and
+				// what it offers the account, when the API asked. Both in the box, with the turn's credentials, before they go.
+				if (!cancelled && !detached) {
+					const query = sessionId && !modelSaid ? adapter.modelQuery?.(sessionId) : null;
+					if (query && sessionId) {
+						const found = await runInBox(this.deps.driver, spec, query, { env, timeoutMs: 15_000, maxBytes: 256 * 1024 }).catch(() => null);
+						const model = found?.code === 0 ? adapter.modelOf?.(found.stdout) : null;
+						if (model) emit({ type: "session", id: sessionId, model });
+					}
+					if (params.discoverModels && adapter.models) {
+						const listed = await runInBox(this.deps.driver, spec, adapter.models.argv, { env, timeoutMs: 30_000, maxBytes: 4 * 1024 * 1024 }).catch(() => null);
+						const models = listed?.code === 0 ? adapter.models.parse(listed.stdout) : [];
+						if (models.length) emit({ type: "models", models });
+					}
+				}
 
 				// Tokens the CLI refreshed during the turn go back to the API before the turn is reported done, so the next
 				// turn (on any runner) starts from them.

@@ -153,7 +153,9 @@ service, started at boot? (Enter for yes, n for no)`.
    in the `docker` group, and one added to the group after this shell
    started (log in again: `su - <user>`, a new SSH session or `newgrp
    docker`). Anything else is shown as Docker said it. On macOS and
-   Windows, install and start Docker Desktop first.
+   Windows, install Docker Desktop first. When it is installed but not
+   running, the setup says so and offers to start it, then waits up to two
+   minutes for it to answer.
 5. **Box image.** Builds the workspace image (a few minutes the first time).
 6. **Service.** Installs the background service, enables it at login or
    boot, and starts it. For an ordinary account on Linux it first turns on
@@ -235,10 +237,13 @@ Choose 1 or 2 [1]:
   the new one in the first free `runner-N` folder, with a service of its
   own.
 - **2** moves the existing service to the new token. The workspaces in that
-  directory belong to the old runner, so the setup first asks you to release
-  them (`yard runner service stop`, then `yard runner adopt-data-dir
-  --yes`), and then to run it again with `--replace`. Only do this when the
-  old runner is gone for good.
+  directory belong to the old runner: the setup says whether it is running
+  on this machine and offers to stop it and release the directory, then
+  carries on with the new token. Only do this when the old runner is gone for
+  good. Said no to, it prints the commands to do it yourself (`yard runner
+  service stop`, `yard runner adopt-data-dir --yes`, then `yard runner up
+  --token <token> --replace`), joined with `;` on Windows so they run in
+  PowerShell 5.
 
 Without a terminal to ask on, nothing is changed and both commands are
 printed. To choose up front, give the new runner its own directory:
@@ -461,9 +466,13 @@ machine. `yard update --check`
 only says whether there is one.
 
 Organization admins can also choose **Update** next to an online runner on
-the Runners page. If a terminal command or an agent turn is running on it,
-Yard asks you to try again once it is idle. Runners
-too old for that button need one `yard update` on the machine first.
+the Runners page. If something is running on it (an agent turn, a terminal,
+work the agent left in the background), Yard first lists what will stop: the
+project or chat, what runs, and for how long. **Stop and update** updates it
+anyway. The agent turns it stopped carry on by themselves once the runner is
+back, whatever the workspace's **Carry on interrupted work when the runner is back** setting says;
+terminals and background work are not started again. Runners too old for that
+button need one `yard update` on the machine first.
 
 To have a runner install new builds by itself, between jobs, set
 `RUNNER_AUTO_UPDATE=1` in its environment before installing the service.
@@ -691,7 +700,9 @@ yard runner hosting doctor
 ```
 
 `yard runner hosting doctor` checks DNS, the `_yard-verify` TXT record,
-Docker, the proxy image, ports 443 and 80, and the tunnel to yrd.sh.
+Docker (and says why it does not answer), what the running runner itself
+last saw, the proxy image, ports 443 and 80 (naming a container that already
+holds one), and the tunnel to yrd.sh.
 `yard runner hosting status` shows what the runner last reported.
 
 **Ports.** With a domain of your own the proxy listens on `0.0.0.0:443`
@@ -700,6 +711,32 @@ free subdomain on yrd.sh in **Tunnel** mode, the runner connects out and
 needs no open port. A runner's own address and hosting cannot both use port
 443: move one (`yard runner direct set --listen …` or
 `yard runner hosting set --listen …`).
+
+**A runner in a container, or behind Coolify.** A runner started from
+`docker-compose.runner.yml` hosts apps too: it joins the proxy's network and
+each project's network by itself. On a server where another proxy already
+holds ports 80 and 443 (Coolify's `coolify-proxy`, Caddy, nginx), the runner
+says so by name ("port 443 is taken by coolify-proxy") and the proxy needs
+another address. Set it in the runner's environment and restart the runner:
+
+```yaml
+# docker-compose.runner.yml, or the service's environment in Coolify
+environment:
+  RUNNER_HOSTING_LISTEN: 127.0.0.1:8443
+```
+
+Then either turn on **Free subdomain on yrd.sh** in **Tunnel** mode (no open
+port and no certificate on the server), or keep a domain of your own with TLS
+mode **off** and let the other proxy serve https for `<domain>` and
+`*.<domain>` and pass requests on to that address.
+
+**When hosting does not start.** The runner's Hosting section and a refused
+start name the cause: **Docker is not available**, with the reason (not on
+PATH, no permission on the socket, the daemon not running, a timeout), or
+**Hosting could not start**, with the proxy's error. The runner tries again
+by itself, after 30 seconds and then up to every 5 minutes, and checks Docker
+again whenever an app is started, so you do not have to restart it once the
+cause is gone.
 
 **A separate machine for apps.** Hosting puts a proxy that faces the internet
 on the runner's machine. To keep it away from your workspaces' files, register

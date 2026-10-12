@@ -97,8 +97,9 @@ export async function placeOfDoc(db: Db, userId: string, workspaceId: string, do
 	return sheetPlace(db, userId, workspaceId, ref.sheet);
 }
 
-/** Every tab of the workspace this person may open, the first one included, except the one whose document is `exceptDocId`. */
-export async function otherTabs(db: Db, userId: string, workspaceId: string, exceptDocId: string): Promise<SheetPlace[]> {
+/** Every tab of the workspace this person may open, the first one included, except the one whose document is `exceptDocId`. With `board`: only that board's tabs (none for null, a tab whose board is not known). */
+export async function otherTabs(db: Db, userId: string, workspaceId: string, exceptDocId: string, board?: BoardPlace | null): Promise<SheetPlace[]> {
+	if (board !== undefined) return (board?.tabs ?? []).filter((tab) => tab.docId !== exceptDocId);
 	const access = await workspaceAccess(db, userId, workspaceId);
 	if (!access) return [];
 	const tabs: SheetPlace[] = [
@@ -108,15 +109,44 @@ export async function otherTabs(db: Db, userId: string, workspaceId: string, exc
 	return tabs.filter((tab) => tab.docId !== exceptDocId);
 }
 
+/** A board as the chat and new projects use it: its name, and the tabs of it a person may open, in order. */
+export interface BoardPlace {
+	id: string;
+	name: string;
+	/** The first board, whose first tab is the workspace canvas itself. */
+	first: boolean;
+	tabs: SheetPlace[];
+}
+
 /**
- * What is pinned on every tab of the workspace this person may open, except the one named by `exceptDocId` (the tab
- * the message was sent from, whose pins its own document gives). Pins are workspace-wide: they go into the chat's
- * context and into a new project whatever board is open. A tab the person may not open, or whose document cannot be
- * read right now, contributes nothing.
+ * The board a tab is on (`sheetId` null: the first tab, on the first board), with the tabs of it this person may open.
+ * Null when they may not open the tab. Boards are kept apart: the chat and new projects read pins from this board's
+ * tabs only.
  */
-export async function pinnedElsewhere(db: Db, rooms: DocRooms, runnerId: string, userId: string, workspaceId: string, exceptDocId: string): Promise<PinnedElsewhere[]> {
+export async function boardOfTab(db: Db, userId: string, workspaceId: string, sheetId: string | null): Promise<BoardPlace | null> {
+	const access = await workspaceAccess(db, userId, workspaceId);
+	if (!access) return null;
+	const boards = await ensureBoards(db, workspaceId);
+	const sheets = await visibleSheets(db, userId, { workspaceId, role: access.role });
+	const boardId = sheetId ? sheets.find(({ sheet }) => sheet.id === sheetId)?.sheet.boardId : boards.find((b) => b.first)?.id;
+	const board = boardId ? boards.find((b) => b.id === boardId) : undefined;
+	if (!board) return null;
+	const tabs: SheetPlace[] = [
+		...(board.first ? [{ sheetId: null, docId: docIds.workspace(workspaceId), name: FIRST_SHEET_NAME, prefix: "" }] : []),
+		...sheets.filter(({ sheet }) => sheet.boardId === board.id).map(({ sheet }) => ({ sheetId: sheet.id, docId: docIds.sheet(workspaceId, sheet.id), name: sheet.name, prefix: sheetPrefix(sheet.id) })),
+	];
+	return { id: board.id, name: board.name, first: board.first, tabs };
+}
+
+/**
+ * What is pinned on the other tabs this person may open, except the one named by `exceptDocId` (the tab the message
+ * was sent from, whose pins its own document gives). With `board`, only that board's tabs: boards are kept apart, so
+ * what is pinned on another board stays out of the chat's context and out of a new project. A tab the person may not
+ * open, or whose document cannot be read right now, contributes nothing.
+ */
+export async function pinnedElsewhere(db: Db, rooms: DocRooms, runnerId: string, userId: string, workspaceId: string, exceptDocId: string, board?: BoardPlace | null): Promise<PinnedElsewhere[]> {
 	const out: PinnedElsewhere[] = [];
-	for (const tab of await otherTabs(db, userId, workspaceId, exceptDocId)) {
+	for (const tab of await otherTabs(db, userId, workspaceId, exceptDocId, board)) {
 		const pins = await rooms
 			.read(tab.docId, runnerId, (doc) => {
 				const text = (b: Block) => (hasNoteText(b) ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))) : null);

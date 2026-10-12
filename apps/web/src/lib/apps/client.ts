@@ -3,9 +3,10 @@
  * client, so the views do not depend on the client's call shape.
  */
 import type { PutAppEnvBody } from "@yard/shared/contract";
-import { AppSpec, type AppSpecInput } from "@yard/shared/protocol";
+import { type AppSecretProposal, AppSpec, type AppSpecInput } from "@yard/shared/protocol";
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
+import type { SealedSecretInput } from "@yard/shared/vault";
 import { sealForWorkspace, withSealed } from "#lib/vault.ts";
 
 export type AppAction = "start" | "stop" | "restart" | "reset";
@@ -21,6 +22,12 @@ function withSealedEntries<T>(ws: string, entries: EnvEntryInput[], send: (entri
 	const seal = (fresh: boolean) =>
 		Promise.all(entries.map(async (e) => (e.secret && e.value !== null ? { ...e, value: null, sealed: await sealForWorkspace(ws, e.value, { fresh }) } : e)));
 	return entries.some((e) => e.secret && e.value !== null) ? withSealed(seal, send) : send(entries);
+}
+
+/** One variable's body, a secret's new value sealed in the browser to the org vault (decision 22). */
+function withSealedVar<T>(ws: string, value: string | null, secret: boolean, send: (body: { value: string | null; secret: boolean; sealed?: SealedSecretInput }) => Promise<T>): Promise<T> {
+	if (!secret || value === null) return send({ value, secret });
+	return withSealed((fresh) => sealForWorkspace(ws, value, { fresh }), (sealed) => send({ value: null, secret, sealed }));
 }
 
 export const appsApi = {
@@ -46,6 +53,9 @@ export const appsApi = {
 	putProjectConfig: (id: string, repo: string, name: string, spec: AppSpecInput) => unwrap(api.PUT("/v1/containers/{id}/apps/config/{repo}/{name}", { ...app(id, repo, name), body: full(spec) })),
 	deleteProjectConfig: (id: string, repo: string, name: string) => unwrap(api.DELETE("/v1/containers/{id}/apps/config/{repo}/{name}", app(id, repo, name))),
 	promote: (id: string, repo: string, name: string) => unwrap(api.POST("/v1/containers/{id}/apps/config/{repo}/{name}/promote", app(id, repo, name))),
+	appEnv: (id: string, repo: string, name: string) => unwrap(api.GET("/v1/containers/{id}/apps/{repo}/{name}/env", app(id, repo, name))),
+	setAppEnv: (id: string, ws: string, repo: string, name: string, variable: string, value: string | null, secret: boolean) => withSealedVar(ws, value, secret, (body) => unwrap(api.PUT("/v1/containers/{id}/apps/{repo}/{name}/env/{var}", { params: { path: { id, repo, name, var: variable } }, body }))),
+	removeAppEnv: (id: string, repo: string, name: string, variable: string) => unwrap(api.DELETE("/v1/containers/{id}/apps/{repo}/{name}/env/{var}", { params: { path: { id, repo, name, var: variable } } })),
 	projectEnv: (id: string) => unwrap(api.GET("/v1/containers/{id}/apps/env", { params: { path: { id } } })),
 	putProjectEnv: (id: string, ws: string, entries: EnvEntryInput[]) => withSealedEntries(ws, entries, (sealed) => unwrap(api.PUT("/v1/containers/{id}/apps/env", { params: { path: { id } }, body: { entries: sealed } }))),
 
@@ -54,6 +64,9 @@ export const appsApi = {
 	putWorkspaceConfig: (ws: string, repo: string, name: string, spec: AppSpecInput) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/{repo}/{name}", { params: { path: { ws, repo, name } }, body: full(spec) })),
 	deleteWorkspaceConfig: (ws: string, repo: string, name: string) => unwrap(api.DELETE("/v1/workspaces/{ws}/apps/{repo}/{name}", { params: { path: { ws, repo, name } } })),
 	saveAsDefault: (ws: string, repo: string) => unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/save-as-default", { params: { path: { ws, repo } } })),
+	workspaceAppEnv: (ws: string, repo: string, name: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/{repo}/{name}/env", { params: { path: { ws, repo, name } } })),
+	setWorkspaceAppEnv: (ws: string, repo: string, name: string, variable: string, value: string | null, secret: boolean) => withSealedVar(ws, value, secret, (body) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/{repo}/{name}/env/{var}", { params: { path: { ws, repo, name, var: variable } }, body }))),
+	removeWorkspaceAppEnv: (ws: string, repo: string, name: string, variable: string) => unwrap(api.DELETE("/v1/workspaces/{ws}/apps/{repo}/{name}/env/{var}", { params: { path: { ws, repo, name, var: variable } } })),
 	workspaceEnv: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/env", { params: { path: { ws } } })),
 	putWorkspaceEnv: (ws: string, entries: EnvEntryInput[]) => withSealedEntries(ws, entries, (sealed) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/env", { params: { path: { ws } }, body: { entries: sealed } }))),
 	settings: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/settings", { params: { path: { ws } } })),
@@ -73,7 +86,7 @@ export const appsApi = {
 	workspaceLogs: (ws: string, repo: string, name: string, since = 0) => unwrap(api.GET("/v1/workspaces/{ws}/apps/{repo}/{name}/logs", { params: { path: { ws, repo, name }, query: { since } } })),
 
 	// ── Apps the agent proposed in a chat ─────────────────────────────
-	confirmProposal: (chatId: string, messageId: string, index: number, body: { layer: "workspace" | "project"; projectId?: string; name: string; spec: AppSpecInput }) =>
+	confirmProposal: (chatId: string, messageId: string, index: number, body: { layer: "workspace" | "project"; projectId?: string; name: string; spec: AppSpecInput; secrets?: AppSecretProposal[] }) =>
 		unwrap(api.POST("/v1/chats/{id}/messages/{messageId}/apps/{index}", { params: { path: { id: chatId, messageId, index } }, body: { ...body, ...full(body.spec) } })),
 	skipProposal: (chatId: string, messageId: string, index: number) => unwrap(api.POST("/v1/chats/{id}/messages/{messageId}/apps/{index}/skip", { params: { path: { id: chatId, messageId, index } } })),
 

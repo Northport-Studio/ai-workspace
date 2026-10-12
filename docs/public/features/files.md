@@ -5,7 +5,7 @@ description: Upload files, preview them on the board, browse and edit a workspac
 section: How-to
 group: Plan on the board
 order: 3
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -106,6 +106,12 @@ when its last block is removed.
 Text files open in a code editor with syntax highlighting. Edit, then press
 **Save** or `⌘/Ctrl+S`. The path bar says whether the file is saved or has
 unsaved changes. Leaving with unsaved changes asks first.
+
+A Markdown file (`.md`, `.markdown`) opens rendered. **Preview** and
+**Source** in the path bar switch between the page and the editor; Yard
+remembers which you chose for each file until you close the tab. A link to
+a line of the file opens it in **Source** on that line, and a file with
+unsaved edits stays in **Source**, where you made them.
 
 If someone else, or an agent, changed the same file meanwhile, Yard merges
 the two. When the changes clash, the file keeps its current version and the

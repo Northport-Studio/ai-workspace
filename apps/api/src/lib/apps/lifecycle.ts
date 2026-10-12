@@ -11,8 +11,8 @@
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { compareVersions, RequestError } from "@yard/shared";
-import type { AppInstance, HostingRunnerChoice, ProjectApps, ProjectPreview, ResolvedApp, WorkspaceApps, WorkspaceAppsDomain } from "@yard/shared/contract";
-import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, maskSealed, sealedToken, validEdgeLabel } from "@yard/shared/protocol";
+import type { AppEnvVar, AppInstance, HostingRunnerChoice, ProjectApps, ProjectPreview, ResolvedApp, WorkspaceApps, WorkspaceAppsDomain } from "@yard/shared/contract";
+import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, type HostingState, maskSealed, sealedToken, validEdgeLabel } from "@yard/shared/protocol";
 import { newId } from "@yard/shared";
 import { sealedAad } from "@yard/shared/vault";
 import { customerSecretForRunner, deleteCustomerSecret, requireOpener, type RunnerSecret, type SealedForRunner } from "../vault.ts";
@@ -22,7 +22,8 @@ import { container, containerRepo, hostedDbCredential, hostedInstance, org, publ
 import type { AppDeps } from "../../deps.ts";
 import { keys } from "../storage.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
-import { envRows, layerRows, type MergedApp, mergeLayers, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
+import { envSecretName, storedOrgSecretNames, storedSecretRows } from "./env.ts";
+import { type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
 
 type ContainerRow = typeof container.$inferSelect;
 type WorkspaceRow = typeof workspace.$inferSelect;
@@ -105,6 +106,20 @@ function dbParams(creds: AppDbCredentials | null): { db: DbCredentials | null; s
 	if (!creds) return { db: null, sealedDb: null };
 	if (creds.secret.plain !== undefined) return { db: JSON.parse(creds.secret.plain) as DbCredentials, sealedDb: null };
 	return { db: null, sealedDb: creds.secret.sealed };
+}
+
+/**
+ * Why a runner with hosting on cannot run apps right now, from what it reported last (`hosting.state`), or null. Docker
+ * missing and a proxy that did not start are two different things to fix, so each is said with the runner's own
+ * reason instead of both as "no Docker".
+ */
+export function hostingProblem(name: string, state: Pick<HostingState, "docker" | "dockerReason" | "proxy" | "lastError"> | null, capabilityDocker: boolean): string | null {
+	if (!(state?.docker ?? capabilityDocker)) {
+		const why = state?.dockerReason ? `: ${state.dockerReason.replace(/[.\s]+$/, "")}` : "";
+		return `The runner ${name} cannot run apps: Docker is not available on it${why} (yard runner hosting doctor).`;
+	}
+	if (state?.proxy === "down" && state.lastError) return `Hosting on the runner ${name} could not start: ${state.lastError.replace(/[.\s]+$/, "")}. The runner retries by itself (yard runner hosting doctor).`;
+	return null;
 }
 
 /** Where an instance belongs: a project (`containerId`) of a workspace, or the workspace itself. */
@@ -210,7 +225,9 @@ export class Apps {
 		}
 		const rows = (await db.select().from(runner).where(and(eq(runner.orgId, ws.orgId), eq(runner.scope, "org"), eq(runner.hostingEnabled, true))).orderBy(runner.createdAt)).filter((r) => this.mayHost(r, ws));
 		const usable = (r: RunnerRow) => hosting.canHost(r) && (hosting.state(r.id)?.docker ?? r.hostingCapabilities?.docker ?? false);
-		return rows.find(usable) ?? rows[0] ?? null;
+		// One whose proxy is up first: Docker alone does not serve an app.
+		const serving = (r: RunnerRow) => usable(r) && hosting.state(r.id)?.proxy === "up";
+		return rows.find(serving) ?? rows.find(usable) ?? rows[0] ?? null;
 	}
 
 	/** Runners a workspace may run its apps on: the org's with hosting, and the person's own personal ones. */
@@ -390,15 +407,15 @@ export class Apps {
 		if (!h.hostingEnabled) return `Hosting is off on the runner ${h.name}. Turn it on in the runner's settings, or choose another runner for apps.`;
 		if (!links.isOnline(h.id)) return `The runner ${h.name} is offline.`;
 		if (!hosting.supported(h)) return `The runner ${h.name} is too old to run apps: update it (yard update).`;
-		const state = hosting.state(h.id);
-		if (!(state?.docker ?? h.hostingCapabilities?.docker ?? false)) return `The runner ${h.name} cannot run apps: Docker is not available on it (yard runner hosting doctor).`;
+		const problem = hostingProblem(h.name, hosting.state(h.id), h.hostingCapabilities?.docker ?? false);
+		if (problem) return problem;
 		if (this.packerOutdated(ctx)) return `This workspace's runner (${ctx.packerVersion}) is too old to run an app from the workspace's own copy of a repository. Update it to ${WORKSPACE_APPS_RUNNER_VERSION} or later (yard update). Project previews still start.`;
 		return null;
 	}
 
 	async view(owner: AppsOwner): Promise<ProjectApps> {
 		const ctx = await this.context(owner);
-		return this.render(ctx, await this.missingPaths(ctx));
+		return this.render(ctx, await this.missingPaths(ctx), await this.envIssues(ctx));
 	}
 
 	/** The workspace's Apps page: its own apps, and the apps of its open projects that are not stopped. */
@@ -423,7 +440,7 @@ export class Apps {
 		return found?.n ?? 0;
 	}
 
-	private render(ctx: ProjectContext, missing: Map<string, string[]>): ProjectApps {
+	private render(ctx: ProjectContext, missing: Map<string, string[]>, envIssues: Map<string, number>): ProjectApps {
 		const apps: ResolvedApp[] = ctx.merged.map((a) => {
 			const link = ctx.repos.find((r) => r.repo.id === a.repoId)?.link;
 			const instance = ctx.instances.find((i) => i.repoId === a.repoId && i.appName === a.name);
@@ -437,6 +454,7 @@ export class Apps {
 				missing: missing.get(`${a.repoId}\u0000${a.name}`) ?? [],
 				// The workspace's own copy is always there; a project may have dropped its checkout.
 				noWorktree: ctx.row ? !link || !!link.stats?.removed : false,
+				envIssues: envIssues.get(`${a.repoId}\u0000${a.name}`) ?? 0,
 				instance: instance ? this.instanceDto(instance) : null,
 			};
 		});
@@ -580,6 +598,55 @@ export class Apps {
 		return { env: Object.fromEntries(Object.entries(rendered.env).map(([k, v]) => [k, secret.has(k) ? "•••" : maskSealed(v)])), secretNames: rendered.secretNames, missing: rendered.missing };
 	}
 
+	/**
+	 * One app's env as its Environment section and `yard app env` show it: every variable with its source and status,
+	 * secret values left out.
+	 */
+	async envView(owner: AppsOwner, target: AppTarget): Promise<{ repo: string; app: string; vars: AppEnvVar[]; issues: number }> {
+		const ctx = await this.context(owner);
+		const [app] = this.pick(ctx, target);
+		const { vars } = await this.render1(ctx, app!, await this.credentialMap(ctx, null));
+		const order = { "needs-value": 0, "broken-link": 1, ok: 2 } as const;
+		return {
+			repo: target.repo,
+			app: target.name,
+			vars: vars
+				.map((v) => ({
+					name: v.name,
+					value: v.secret ? null : maskSealed(v.value),
+					// The template of a value that wraps a secret names it without holding it; a secret row has none.
+					raw: v.source.kind === "row" && v.secret ? null : v.raw,
+					secret: v.secret,
+					source: { kind: v.source.kind, app: "app" in v.source ? v.source.app : null, layer: v.source.kind === "row" ? v.source.layer : null, scope: v.source.kind === "row" ? v.source.scope : null },
+					status: v.status,
+					detail: v.detail,
+				}))
+				.sort((a, b) => order[a.status] - order[b.status]),
+			issues: vars.filter((v) => v.status !== "ok").length,
+		};
+	}
+
+	/**
+	 * How many variables of each app are not `ok`, for the list. Nothing is unsealed for it: which secrets have a
+	 * value is read from the store's names, and a database's URL counts as there.
+	 */
+	private async envIssues(ctx: ProjectContext): Promise<Map<string, number>> {
+		const { db } = this.deps;
+		const out = new Map<string, number>();
+		if (ctx.merged.length === 0) return out;
+		const workspaceRows = await envRows(db, { workspaceId: ctx.ws.id, containerId: null });
+		const projectRows = ctx.row ? await envRows(db, { workspaceId: ctx.ws.id, containerId: ctx.row.id }) : [];
+		const stored = await storedSecretRows(db, ctx.ws.orgId, [...workspaceRows, ...projectRows]);
+		const named = [...new Set(ctx.merged.flatMap((a) => Object.values(a.spec.env).flatMap((v) => [...v.matchAll(/\{\{\s*secret:([A-Za-z0-9_.-]+)\s*\}\}/g)].map((m) => m[1]!))))];
+		const orgSecrets = new Set([...(await storedOrgSecretNames(db, ctx.ws.orgId, named.map((n) => `app:${n}`)))].map((n) => n.slice(4)));
+		const layers = { workspace: workspaceRows, project: projectRows, secretValues: new Map([...stored].map((id) => [id, "set"])) };
+		for (const app of ctx.merged) {
+			const { vars } = renderEnv({ spec: app.spec, repoId: app.repoId, app: app.name, hosts: this.hostsOf(ctx, app), siblings: this.siblings(ctx, app.repoId, new Map(), {}), layers, orgSecret: (name) => (orgSecrets.has(name) ? "set" : null) });
+			out.set(`${app.repoId}\u0000${app.name}`, vars.filter((v) => v.status !== "ok").length);
+		}
+		return out;
+	}
+
 	private async credentialMap(ctx: ProjectContext, maker: RunnerRow | null): Promise<Map<string, AppDbCredentials | null>> {
 		const map = new Map<string, AppDbCredentials | null>();
 		for (const a of ctx.merged) if (a.spec.kind === "database") map.set(`${a.repoId}\u0000${a.name}`, await this.credentials(ctx, a, maker));
@@ -603,7 +670,7 @@ export class Apps {
 		const secretValues = new Map<string, string>();
 		for (const r of [...workspaceRows, ...projectRows]) {
 			if (!r.secret) continue;
-			const secret = await customerSecretForRunner(this.deps, "org", ctx.ws.orgId, `app-env:${r.id}`);
+			const secret = await customerSecretForRunner(this.deps, "org", ctx.ws.orgId, envSecretName(r.id));
 			if (secret) secretValues.set(r.id, valueOf(`env:${r.id}`, secret));
 		}
 		const orgSecrets = new Map<string, string | null>();
@@ -700,6 +767,8 @@ export class Apps {
 					env: rendered.env,
 					sealed: rendered.sealed,
 					secretNames: rendered.secretNames,
+					// Said in the app's log, not refused: an app may well run without an optional key.
+					notices: [missingLine(rendered.vars)].filter((line): line is string => !!line),
 					source,
 					volumes: this.volumesOf(ctx, app),
 					...dbParams(own),

@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl gnupg git git-lfs openssh-client \
       bash less nano jq ripgrep unzip zip xz-utils procps psmisc \
       python3 python3-pip python3-venv build-essential pkg-config \
-      postgresql postgresql-client \
+      postgresql postgresql-client redis-server \
       chromium xvfb xauth x11-utils imagemagick mesa-utils \
       fonts-liberation fonts-noto-core fonts-noto-color-emoji \
     && rm -rf /var/lib/apt/lists/*

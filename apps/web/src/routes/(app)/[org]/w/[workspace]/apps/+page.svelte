@@ -114,6 +114,8 @@
 									urls={apps.urls(app)}
 									source={app.source}
 									missing={app.missing}
+									envIssues={app.envIssues}
+									onenv={() => apps.edit(app, "env")}
 									blocked={!!apps.blocked}
 									readOnly={!apps.canEdit}
 									busy={apps.busy.get(`${app.repo}/${app.name}`) ?? null}
@@ -211,7 +213,7 @@
 					<section class="flex flex-col" data-apps-env>
 						<div class="flex min-h-9 flex-wrap items-center gap-x-2 pb-2">
 							<h2 class="m-0 flex-1 text-body font-bold">Environment</h2>
-							<span class="text-small text-fg-muted">Values every app and preview starts with</span>
+							<span class="text-small text-fg-muted">Values for all apps, a repository or one app. An app's settings list everything it gets</span>
 						</div>
 						<div class="rounded-panel border border-line bg-surface px-4 py-3">
 							{#if !apps.env.loaded && apps.env.error}
@@ -219,7 +221,7 @@
 							{:else if !apps.env.loaded}
 								<div class="flex justify-center py-3"><Spinner size={12} /></div>
 							{:else}
-								<EnvEditor entries={apps.env.entries} repos={apps.repos.map((repo) => repo.slug)} apps={appRefs} readOnly={!apps.canEdit} dirty={apps.env.dirty} saving={apps.env.saving} error={apps.env.error} onchange={(entries) => apps.env.change(entries)} onsave={() => void apps.env.save()} />
+								<EnvEditor entries={apps.env.entries} repos={apps.repos.map((repo) => repo.slug)} apps={appRefs} readOnly={!apps.canEdit} dirty={apps.env.dirty} saving={apps.env.saving} error={apps.env.error} onchange={(entries) => apps.env.change(entries)} onsave={() => void apps.env.save()} onopenapp={(repo, name) => apps.openEnv(repo, name)} />
 							{/if}
 						</div>
 					</section>

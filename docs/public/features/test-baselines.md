@@ -5,7 +5,7 @@ description: What already fails on the base branch, so agents fix only the failu
 section: How-to
 group: Run a project
 order: 19
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/api/src/lib/test-baselines.ts
   - apps/api/src/v1/tests.ts
@@ -45,7 +45,7 @@ setup that runs first.
 
 Set it from a terminal or an agent with
 `yard tests config set <repo> <file.json>`, or through the API
-(`PUT /v1/workspaces/{ws}/repos/{id}/tests/config`). Three output formats are
+(`PUT /v1/workspaces/{ws}/repos/{id}/tests/config`). Four output formats are
 read:
 
 | Format | What is read |
@@ -53,6 +53,7 @@ read:
 | `bun-test` | `bun test` output: each `(fail)` line under its file, and a file that fails to load as `<file> (load error)`. `bun --filter` output is read package by package. |
 | `playwright` | The JSON reporter (`--reporter=json`), or the `list` reporter's lines. A test that passed on a retry counts as passing. |
 | `tsc` | `tsc --noEmit` output, plain or `--pretty`. An error is matched by its code and message, not its line, so a shifted line is the same error. |
+| `junit` | A JUnit XML report on stdout, as `vitest run --reporter=junit` writes it: each test case with a failure or an error, by its file and title. A file that fails to load reads as `<file> (load error)`. |
 
 A repository without a test config has no baseline, and `yard tests` says
 how to add one.

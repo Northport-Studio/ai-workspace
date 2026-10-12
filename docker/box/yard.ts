@@ -7,7 +7,7 @@
  *   yard whoami
  *   yard repo list
  *   yard project list
- *   yard project create --title "<title>" --instructions <file>|- [--repo <repo>]… [--base <branch>] [--attach <path>]…
+ *   yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…
  *   yard project message <project> (--file <path> | -) [--no-wake]
  *   yard project note <project> --title "<title>" (--file <path> | -)
  *   yard worktree list [--project <name>]
@@ -21,7 +21,8 @@
  *   yard tests config show|set | baseline <repo> | compare <repo>
  *   yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>
  *   yard pg start | stop | reset | url
- *   yard feedback "<title>" --details "<text>" [--area environment]
+ *   yard redis start | stop | reset | url
+ *   yard feedback ["<title>"] --details "<text>" [--area environment]
  *   yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>
  *   yard cron list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…
  *   yard env list | set <environment> <NAME> [<value>|-] [--secret] [--create [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…]
@@ -45,7 +46,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard whoami                                    who this shell or agent acts as, and where
   yard repo list                                 repositories mounted in the workspace
   yard project list                              open projects
-  yard project create --title "<title>" --instructions <file>|- [--repo <repo>]… [--base <branch>] [--attach <path>]…
+  yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…
                                                  a follow-up project, set up but not started: its spec draft is the
                                                  instructions (a file, or - for stdin); each repository gets a new
                                                  ctr/… branch from <base> (default: its default branch, fetched first).
@@ -72,6 +73,8 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard app db rows <repo>/<app> <table> [--limit 50] [--offset 0]
   yard app db query <repo>/<app> "<select …>"    read only; writes are refused
   yard app config show [<repo>]                  the resolved config, with the layer each app comes from (in the workspace box: the workspace's apps)
+  yard app env <repo>/<app>                      every variable the app runs with: its value (secrets masked), where it comes
+                                                 from, and what needs a value or links to an app that is not there
   yard app config set <repo> <file.json>         write a project-layer app ({ "name", "spec" } or { "apps": [...] }); people promote it
   yard app ticket <url>                          a short-lived header for curl / yard-shot to open a team app or a preview
 
@@ -90,6 +93,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
 
   yard tests config show <repo>                  how Yard runs a repository's tests (commands, formats, setup)
   yard tests config set <repo> <file.json>       set them for the workspace: { "setup", "commands": [{ "name", "run", "format", "timeoutMin" }] }
+                                                 format: bun-test | playwright | tsc | junit (vitest run --reporter=junit)
   yard tests baseline <repo>                     take the base branch's baseline now: what already fails there
   yard tests compare <repo> [--cached] [--for "<criterion>"]
                                                  run this checkout's tests and sort failures into new / also on main / fixed;
@@ -107,8 +111,12 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard pg url                                    the DATABASE_URL of the running server
   yard pg reset                                  empty the database (drop and create it again)
   yard pg stop                                   stop the server; it stops with the box too
+  yard redis start                               a Redis server of this box's own (127.0.0.1 only); prints its REDIS_URL
+  yard redis url                                 the REDIS_URL of the running server
+  yard redis reset                               empty it (FLUSHALL)
+  yard redis stop                                stop the server (its data is kept); it stops with the box too
 
-  yard feedback "<title>" --details "<text>" [--area environment]
+  yard feedback ["<title>"] --details "<text>" [--area environment]
                                                  tell the people who build Yard what this environment lacks (when the
                                                  organization lets agents do so); the runner's details go with it
 
@@ -423,6 +431,92 @@ if (args[0] === "pg") {
 	}
 	fail("usage: yard pg start | stop | reset | url");
 }
+/**
+ * `yard redis`: a Redis server for this box alone, run as the box's user, with its data under `~/.cache/yard/redis/<box>`.
+ * It listens on 127.0.0.1 only, on a free port, with no Unix socket and protected mode on, and ends with the box.
+ * Needs no runner: everything happens here. `$YARD_REDIS_BIN` / `$YARD_REDIS_CLI` name other binaries than the box's.
+ */
+if (args[0] === "redis") {
+	const sub = args[1] ?? "url";
+	const box = (process.env.YARD_CONTAINER || "workspace").replace(/[^A-Za-z0-9_-]/g, "-");
+	const dir = join(process.env.YARD_REDIS_DIR || join(homedir(), ".cache", "yard", "redis"), box);
+	const portFile = join(dir, "port");
+	const pidFile = join(dir, "redis.pid");
+	const server = process.env.YARD_REDIS_BIN || "redis-server";
+	const cli = process.env.YARD_REDIS_CLI || "redis-cli";
+	const port = () => (existsSync(portFile) ? Number(readFileSync(portFile, "utf8").trim()) : null);
+	const url = () => `redis://127.0.0.1:${port()}/0`;
+	const run = (argv: string[]) => {
+		try {
+			const r = Bun.spawnSync(argv, { stdout: "pipe", stderr: "pipe" });
+			return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
+		} catch (err) {
+			return { ok: false, out: String(err instanceof Error ? err.message : err) };
+		}
+	};
+	const ask = (...command: string[]) => run([cli, "-h", "127.0.0.1", "-p", String(port()), ...command]);
+	/** Running, by its pid file; a pid left from before the box restarted (another process now, or none) is removed. */
+	const running = () => {
+		if (!existsSync(pidFile)) return false;
+		const pid = Number(readFileSync(pidFile, "utf8").trim());
+		let comm = "";
+		try {
+			comm = readFileSync(`/proc/${pid}/comm`, "utf8").trim();
+		} catch {}
+		if (comm.startsWith("redis-server")) return true;
+		rmSync(pidFile, { force: true });
+		return false;
+	};
+	const freePort = () => {
+		const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+		const p = listener.port;
+		listener.stop(true);
+		return p;
+	};
+	const say = (text: string) => {
+		if (json) console.log(JSON.stringify({ ok: true, data: { url: port() && running() ? url() : null } }));
+		else console.log(text);
+		process.exit(0);
+	};
+	const start = async () => {
+		if (running()) return false;
+		if (!run([server, "--version"]).ok) fail("Redis is not installed in this box image (no redis-server). Ask for it with yard feedback --area environment.");
+		mkdirSync(dir, { recursive: true, mode: 0o700 });
+		writeFileSync(portFile, String(freePort()));
+		const started = run([server, "--bind", "127.0.0.1", "--port", String(port()), "--protected-mode", "yes", "--dir", dir, "--dbfilename", "dump.rdb", "--save", "60 1", "--appendonly", "no", "--daemonize", "yes", "--pidfile", pidFile, "--logfile", join(dir, "server.log")]);
+		if (!started.ok) fail(`the server did not start:\n${started.out}\n(log: ${join(dir, "server.log")})`);
+		for (let i = 0; i < 100; i++) {
+			if (ask("ping").out === "PONG") return true;
+			await Bun.sleep(100);
+		}
+		fail(`the server did not answer (log: ${join(dir, "server.log")})`);
+	};
+	if (sub === "start") {
+		const fresh = await start();
+		say(`${fresh ? "Redis is running" : "Redis was already running"} (data in ${dir}).\nREDIS_URL=${url()}`);
+	}
+	if (sub === "url") {
+		if (!running()) fail("Redis is not running in this box: yard redis start");
+		if (json) say("");
+		console.log(url());
+		process.exit(0);
+	}
+	if (sub === "reset") {
+		await start();
+		const flushed = ask("flushall");
+		if (!flushed.ok) fail(`could not empty it:\n${flushed.out}`);
+		say(`Redis is empty again.\nREDIS_URL=${url()}`);
+	}
+	if (sub === "stop") {
+		if (!running()) say("Redis is not running.");
+		const stopped = ask("shutdown", "save");
+		// The connection closes as the server goes: that is the answer, not a failure.
+		for (let i = 0; i < 50 && running(); i++) await Bun.sleep(100);
+		if (running()) fail(`could not stop the server:\n${stopped.out}`);
+		say("Redis stopped. Its data is kept; yard redis start starts it again.");
+	}
+	fail("usage: yard redis start | stop | reset | url");
+}
 if (!session || !runDir) {
 	if (positional.length === 0 || positional[0] === "help") {
 		console.log(USAGE);
@@ -509,27 +603,39 @@ if (group === "repo" || group === "repos") {
 
 if (group === "project" || group === "projects") {
 	if (command === "create") {
-		const usage = 'usage: yard project create --title "<title>" --instructions <file>|- [--repo <repo>]… [--base <branch>] [--attach <path>]…';
+		const usage = 'usage: yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…';
 		const title = flag("--title");
 		const from = flag("--instructions");
-		if (!title || !from) fail(usage);
+		if (!title) fail(usage);
+		// Without instructions the project is empty: set up, not started, with no spec draft.
 		let instructions = "";
-		try {
-			instructions = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
-		} catch (err) {
-			fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+		if (from) {
+			try {
+				instructions = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+			} catch (err) {
+				fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+			}
+			if (!instructions.trim()) fail(`the instructions are empty: leave --instructions out for an empty project. ${usage}`);
 		}
-		if (!instructions.trim()) fail(`the instructions are empty. ${usage}`);
-		const repos = flags("--repo");
+		// `--repo <repo>@<branch>`: work on that existing branch of the repository as it is.
+		const onBranch: Record<string, string> = {};
+		const repos = flags("--repo").map((value) => {
+			const at = value.indexOf("@");
+			if (at < 0) return value;
+			const [repo, branch] = [value.slice(0, at), value.slice(at + 1)];
+			if (!repo || !branch) fail(`--repo ${value}: give <repo>@<branch>. ${usage}`);
+			onBranch[repo] = branch;
+			return repo;
+		});
 		const attachments = flags("--attach");
 		const base = flag("--base");
 		if (!json) console.error(`Creating ${title}…`);
 		done(
-			await ask({ op: "projects.create", title, instructions, ...(repos.length ? { repos } : {}), ...(base ? { base } : {}), ...(attachments.length ? { attachments } : {}), ...(project ? { followUpOf: project } : {}) }, 120_000),
+			await ask({ op: "projects.create", title, instructions, ...(repos.length ? { repos } : {}), ...(Object.keys(onBranch).length ? { onBranch } : {}), ...(base ? { base } : {}), ...(attachments.length ? { attachments } : {}), ...(project ? { followUpOf: project } : {}) }, 120_000),
 			(d) => {
 				console.log(`Created ${d.project}: ${d.title}`);
 				console.log(d.url);
-				for (const w of d.worktrees) console.log(`  ${w.repo}  ${w.mode}  ${w.branch} from ${w.base}`);
+				for (const w of d.worktrees) console.log(`  ${w.repo}  ${w.mode}  ${onBranch[w.repo] ? `on ${w.branch}` : `${w.branch} from ${w.base}`}`);
 				console.log("It is not started: its agent writes the spec once someone opens it and sends a message or edits spec.md.");
 			},
 		);
@@ -665,6 +771,15 @@ if (group === "app" || group === "apps") {
 			done(await ask({ op: "apps.db.query", ...scoped, app: appRef(ref, "yard app db query <repo>/<app> <sql>"), sql: extra }, 30_000), printRows);
 		}
 		fail("usage: yard app db tables | rows | query");
+	}
+	if (command === "env") {
+		done(await ask({ op: "apps.env", ...scoped, app: appRef(target, "yard app env <repo>/<app>") }), (d) => {
+			const from = (s) => (s.kind === "row" ? `${s.layer} env (${s.scope === "all" ? "all apps" : s.scope === "repo" ? "this repository" : "this app"})` : s.kind === "link" ? `link to ${s.app}` : s.kind === "database" ? `database ${s.app}` : s.kind === "spec" ? "the app's config" : "injected");
+			const shown = (v) => (v.status === "needs-value" && v.value === null ? "(no value)" : v.secret ? (v.value === null && v.status === "ok" && v.source.kind === "database" ? "(secret, set at its first start)" : "(secret)") : `${v.value}${v.raw ? `  <- ${v.raw}` : ""}`);
+			console.log(`# ${d.repo}/${d.app}: ${d.vars.length} variables${d.issues ? `, ${d.issues} to fix` : ""}`);
+			table([["NAME", "VALUE", "FROM", "STATUS"], ...d.vars.map((v) => [v.name, shown(v), from(v.source), v.status === "ok" ? "ok" : `${v.status}: ${v.detail ?? ""}`])]);
+			if (d.issues) console.log("\nA person sets missing values on the app (its settings, Environment). A broken link names an app that does not exist in this repository: fix the name in the app's env.");
+		});
 	}
 	if (command === "config") {
 		const [, , sub, repo, file] = positional;
@@ -872,7 +987,7 @@ if (group === "tests" || group === "test") {
 			});
 		}
 		if (sub === "set") {
-			if (!repo || !file) fail("usage: yard tests config set <repo> <file.json>");
+			if (!repo || !file) fail("usage: yard tests config set <repo> <file.json>   (format: bun-test | playwright | tsc | junit)");
 			let config;
 			try {
 				config = JSON.parse(readFileSync(file, "utf8"));
@@ -1173,9 +1288,10 @@ if (group === "incident" || group === "incidents") {
 }
 
 if (group === "feedback") {
-	const title = positional[1];
+	// The title is optional; the details stand in for it. One of the two is needed.
+	const title = positional[1] ?? "";
 	const area = flag("--area");
-	if (!title) fail('usage: yard feedback "<title>" --details "<text>" [--area environment]');
+	if (!title.trim() && !flag("--details")?.trim()) fail('usage: yard feedback ["<title>"] --details "<text>" [--area environment]');
 	if (area !== undefined && area !== "environment") fail("--area can only be environment");
 	done(await ask({ op: "feedback", title, details: flag("--details") ?? "", ...(area ? { area } : {}) }), () => console.log("Sent to the people who build Yard, with this runner's details. Say so in one line in your reply."));
 }

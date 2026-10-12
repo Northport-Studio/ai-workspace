@@ -86,3 +86,21 @@ describe("a project's own limits", () => {
 		expect((await lines()).map((l) => l.text).at(-1)).toBe("This project's box has 16 GB memory, 8 CPUs and 128 MB /dev/shm. Type checks and browser tests in large repositories may run out of memory or time out.");
 	});
 });
+
+describe("verification depth", () => {
+	test("standard by default for the workspace, set by its owner; a project's own wins until it is cleared", async () => {
+		const ws = (await (await alex.get(`/v1/workspaces/${wsId}`)).json()) as { verificationDepth: string };
+		expect(ws.verificationDepth).toBe("standard");
+		expect((await alex.patch(`/v1/workspaces/${wsId}`, { verificationDepth: "everything" })).status).toBe(400);
+		expect((await (await alex.patch(`/v1/workspaces/${wsId}`, { verificationDepth: "quick" })).json()) as { verificationDepth: string }).toMatchObject({ verificationDepth: "quick" });
+
+		// A project editor sets the project's own; null gives it the workspace's again.
+		const own = await hannah.patch(`/v1/containers/${projectId}`, { verificationDepth: "thorough" });
+		expect(own.status).toBe(200);
+		expect(((await own.json()) as { verificationDepth: string | null }).verificationDepth).toBe("thorough");
+		const [row] = await t.deps.db.select({ depth: container.verificationDepth }).from(container).where(eq(container.id, projectId));
+		expect(row!.depth).toBe("thorough");
+		const cleared = await hannah.patch(`/v1/containers/${projectId}`, { verificationDepth: null });
+		expect(((await cleared.json()) as { verificationDepth: string | null }).verificationDepth).toBeNull();
+	});
+});

@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to board
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-10
+updated: 2026-10-12
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -32,6 +32,7 @@ covers:
   - apps/api/src/lib/workspace-logo.ts
   - packages/shared/ui/canvas/RepoPicker.svelte
   - packages/shared/ui/canvas/BranchPicker.svelte
+  - apps/web/src/lib/canvas/repo-refs.ts
   - packages/shared/ui/container/GitCard.svelte
   - packages/shared/ui/container/GitActionBar.svelte
   - packages/shared/ui/container/ConflictCard.svelte
@@ -128,7 +129,8 @@ read-only.
 
 ## Pull requests and branches
 
-The repository block's `⋯` menu has **Pull requests** and **Branches**. Each
+The repository block has a **Branches** button next to **Explore & extract
+files**, and its `⋯` menu has **Pull requests** and **Branches**. Each
 opens a window you can move and resize, listing the repository's open pull
 requests (author, target branch, whether it has conflicts, how its checks
 went) or its branches.
@@ -139,17 +141,33 @@ Every row has **New project from this**. Pick what the project is for:
 opens with the repository block as context and instructions for that intent,
 which you can change.
 
+The last choice, **Only create the branch** (on a pull request **Only check it
+out**), asks for no task: **Create branch** makes the project with its
+worktree on a branch of its own, named after the branch or pull request, and
+no agent starts. Give it a task later in the project's chat or spec.md.
+
 - A project from a **pull request** works on the pull request's own branch,
   so what it pushes updates the pull request. A branch can be checked out in
   one place only: when another project already works on it, or the workspace
   reads the repository at it, creating the project is refused and says where
   it is. Pull requests from forks are listed but cannot start a project,
   since their branch is not in the repository.
-- A project from a **branch** gets a branch of its own that starts where
-  that branch is.
+- A project from a **branch** works on that branch as it is: its commits are
+  in the worktree, and what the project pushes updates it. In the dialog you
+  can switch to a branch of its own that starts there instead. The branch the
+  workspace reads always gets a new branch.
 
 The lists need GitHub access to the repository: your own connection, or the
 organization's GitHub App.
+
+## The branch a project starts from
+
+In the **Write spec** dialog every repository that gets a new worktree has a
+branch button: a new branch from the workspace's branch (the default), a new
+branch from another one, or an existing branch as it is (see
+[Projects and specs](projects-and-specs.md)). With no instructions written,
+**Create empty project** makes the project with its branches and starts no
+agent; when exactly one other branch is picked, the project is named after it.
 
 ## Read-only repositories
 

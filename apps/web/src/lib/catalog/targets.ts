@@ -11,7 +11,7 @@ import { DEMO_MONITORS_MOCKS } from "./monitors-demo.ts";
 import { DEMO_VAULT } from "./vault-demo.ts";
 import { DEMO_INSIGHTS_MOCKS, DEMO_INSIGHTS_NO_STAT_MOCKS } from "./insights-demo.ts";
 import { DEMO_FEEDBACK_MOCKS, demoAdminFeedbackMocks } from "./feedback-demo.ts";
-import { DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
+import { DEMO_APP_ENV, DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
 export interface CaptureTarget {
 	id: string;
@@ -176,6 +176,28 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "org-workspaces", path: "/:org", waitFor: "[data-page='workspaces'] h1", needsStack: true, as: "alex" },
 	{ id: "org-runners", path: "/:org/runners", waitFor: "[data-runner-list]", needsStack: true, as: "alex" },
 	{
+		id: "org-runners-update-busy",
+		path: "/:org/runners",
+		waitFor: "[data-runner='northport-gpu-01'] button:has-text('Update')",
+		needsStack: true,
+		as: "alex",
+		mocks: [
+			{ path: "^/v1/runner/releases$", method: "GET", body: { latest: { version: "99.0.0", builtAt: "2026-10-12T00:00:00.000Z", files: [] }, installScript: { sh: "", ps1: "" }, composeFile: "" } },
+			{
+				path: "^/v1/orgs/[^/]+/runners/[^/]+/busy$",
+				method: "GET",
+				body: {
+					work: [
+						{ kind: "turn", workspace: { id: "ws_demo", name: "Asset library", slug: "asset-library" }, project: { id: "ctr_demo", slug: "bulk-select", title: "Bulk select in the asset library" }, chatId: "cht_demo", since: "2026-10-12T00:00:00.000Z" },
+						{ kind: "cli", workspace: { id: "ws_demo", name: "Asset library", slug: "asset-library" }, project: null, chatId: null, since: "2026-10-12T00:00:00.000Z" },
+					],
+					hidden: 1,
+				},
+			},
+		],
+		steps: [{ click: "[data-runner='northport-gpu-01'] button:has-text('Update')" }, { waitFor: "[data-runner-busy-list]" }],
+	},
+	{
 		id: "org-runners-register",
 		path: "/:org/runners",
 		waitFor: "[data-runner-list]",
@@ -267,6 +289,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "org-settings-members", path: "/:org/settings/members", waitFor: "[data-page='settings-members'] ul li", needsStack: true, as: "alex" },
 	{ id: "account", path: "/account", waitFor: "[data-page='account'] input[name='name']", needsStack: true, as: "alex" },
 	{ id: "account-security", path: "/account/security", waitFor: "[data-page='account'] [data-totp]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-page='account'] [data-passkey-list]" }] },
+	{ id: "account-appearance-dyslexic", path: "/account/appearance", waitFor: "[data-appearance='font'] input[value='dyslexic']", needsStack: true, as: "alex", steps: [{ store: ["yard:font", "dyslexic"] }, { waitFor: "html[data-font='dyslexic'] [data-appearance='font']" }] },
 	{ id: "account-email", path: "/account/email", waitFor: "[data-account-section='email'] [data-email-category='security'] [role='switch']", needsStack: true, as: "alex" },
 	{ id: "account-api-keys", path: "/account/api-keys", waitFor: "[data-api-keys='personal']", needsStack: true, as: "alex" },
 	{ id: "account-api-key-new", path: "/account/api-keys", waitFor: "[data-api-keys='personal']", needsStack: true, as: "alex", steps: [{ click: "[data-api-keys] button:has-text('Create key') >> nth=0" }, { fill: ["input[name='api-key-name']", "Nightly report {viewport}"] }, { click: "button[type='submit']:has-text('Create key')" }, { waitFor: "[data-api-key-secret]" }] },
@@ -590,6 +613,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		// "Settings" at the foot of the sidebar; on a phone "Workspace settings" in the "Menu" panel.
 		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "[data-top-nav-menu]" }, { click: "[data-sidebar='left'] [data-sidebar-foot='settings']:visible, [data-menu-settings]:visible" }],
 	},
+	// General, scrolled to "How far agents verify their work".
+	{ id: "workspace-settings-verification", path: "/:org/w/:workspace?settings=general", waitFor: "[data-dialog='workspace-settings'] [data-verification-depth]", needsStack: true, as: "alex", steps: [{ hover: "[data-verification-depth] button" }] },
 	// The other tabs, each by its address (`?settings=<tab>`). The test stack's runner works in direct mode: Resources shows the disk and says why the rest is missing.
 	{ id: "workspace-settings-runner", path: "/:org/w/:workspace?settings=runner", waitFor: "[data-dialog='workspace-settings'] [data-runner-spec]", needsStack: true, as: "alex" },
 	{ id: "workspace-settings-resources", path: "/:org/w/:workspace?settings=resources", waitFor: "[data-dialog='workspace-settings'] [data-storage] [data-legend]", needsStack: true, as: "alex" },
@@ -1410,6 +1435,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "apps-page", path: "/:org/w/:workspace/apps", waitFor: "[data-view='apps'] [data-apps-proxied]", needsStack: true, as: "alex", mocks: APPS_PAGE_MOCKS(DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_SETTINGS, 3), steps: [SIDEBAR_OPEN, { waitFor: "[data-view='apps'] [data-app-row='atlas/db']" }] },
 	{ id: "apps-page-empty", path: "/:org/w/:workspace/apps", waitFor: "[data-view='apps'] [data-apps-empty]", needsStack: true, as: "alex", mocks: APPS_PAGE_MOCKS(DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, 0), steps: [{ waitFor: "[data-view='apps'] [data-domain-option='apps.example.com']" }] },
 	{ id: "apps-page-add", path: "/:org/w/:workspace/apps", waitFor: "[data-dialog='app-config'] [data-app-form]", needsStack: true, as: "alex", mocks: APPS_PAGE_MOCKS(DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_SETTINGS, 3), steps: [{ waitFor: "[data-view='apps'] [data-app-row='atlas/db']" }, { click: "[data-add-app] button" }] },
+	// An app's settings opened from its "2 need a value": the Environment section, what needs attention first.
+	{ id: "apps-page-env", path: "/:org/w/:workspace/apps", waitFor: "[data-dialog='app-config'] [data-app-config-env] [data-app-env-var='STRIPE_SECRET_KEY']", needsStack: true, as: "alex", mocks: APPS_PAGE_MOCKS(DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_SETTINGS, 3), steps: [{ waitFor: "[data-view='apps'] [data-app-row='atlas/api']" }, { click: "[data-app-row='atlas/api'] button[data-app-env-issues]" }] },
 	// The guide on Home, as a new workspace has it: a workspace is made from the organization's page and opens on Home, which
 	// is "Getting started, one of each" until it is hidden (the seeded workspace has it hidden: `workspace-home` is Home after that).
 	// Each shot makes a workspace of its own, so these are kept last.
@@ -1481,6 +1508,7 @@ function APPS_PAGE_MOCKS(view: unknown, settings: unknown, running: number): Moc
 		{ path: "^/v1/workspaces/[^/]+/apps/settings$", body: settings },
 		{ path: "^/v1/workspaces/[^/]+/apps/running$", body: { running } },
 		{ path: "^/v1/workspaces/[^/]+/apps/env$", body: DEMO_WORKSPACE_ENV },
+		{ path: "^/v1/workspaces/[^/]+/apps/[^/]+/[^/]+/env$", body: DEMO_APP_ENV },
 	];
 }
 
@@ -1505,6 +1533,7 @@ function PREVIEW_MOCKS(ports: unknown[]): Mocks {
 function APPS_MOCKS(apps: unknown): Mocks {
 	return [
 		{ path: "^/v1/containers/[^/]+/apps$", body: apps },
+		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/env$", body: DEMO_APP_ENV },
 		{ path: "^/v1/containers/[^/]+/apps/env$", body: DEMO_ENV },
 		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/logs$", body: DEMO_LOGS },
 		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/db/tables$", body: DEMO_TABLES },

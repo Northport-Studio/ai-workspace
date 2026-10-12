@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { newId, notFound, RequestError } from "@yard/shared";
-import type { AgentAccount, AgentChoice, AgentLoginEvent, AgentLoginState, AgentProvider } from "@yard/shared/contract";
-import { modelFor } from "@yard/shared/contract";
+import type { AgentAccount, AgentChoice, AgentLoginEvent, AgentLoginState, AgentModelInfo, AgentProvider } from "@yard/shared/contract";
+import { AGENT_CATALOG, modelFor } from "@yard/shared/contract";
 import { and, desc, eq, inArray, notExists, or } from "drizzle-orm";
 import { agentAccount, agentAccountWorkspace, org, orgMember, orgVault as orgVaultTable, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -66,10 +66,17 @@ export interface ResolvedAgent {
 	 * holds only envelopes (`turnSecrets` picks the one for the turn's org) and, for a sign-in, the digest of what they hold.
 	 */
 	sealed?: { kind: "credentials" | "apiKey"; digest: string | null };
+	/** The runner reads the models the CLI offers the account after the turn: none are known, or they are old. */
+	discoverModels?: boolean;
+	/** The model asked for, which the account does not offer: the turn runs on the CLI's default instead, and the chat says so. */
+	droppedModel?: string;
 }
 
 /** The digest of the sign-in a turn holds: of its bundle, or (sealed) the one stored with the envelopes. */
 const digestOf = (agent: ResolvedAgent): string | null => (agent.credentials ? bundleDigest(agent.credentials) : agent.sealed?.kind === "credentials" ? agent.sealed.digest : null);
+
+/** How long the models a CLI said it offers an account are trusted before a turn asks again. */
+const MODELS_STALE_MS = 24 * 3600_000;
 
 interface LoginSession {
 	accountId: string;
@@ -275,11 +282,22 @@ export class Agents {
 		}
 		// Only a pinned account gets here signed out.
 		if (account.status !== "active") throw new RequestError(412, "agent_not_connected", `The ${account.label} account pinned to this workspace needs signing in again (Account → Agents).`);
+		// A model the account's CLI does not offer (a ChatGPT plan has fewer than an API key) would fail with a 400: the
+		// CLI's own default runs instead. Only the CLIs that say what they offer (Codex) are checked.
+		let model = modelFor(account.provider, pick(choice.model, fallback.model));
+		let droppedModel: string | undefined;
+		// Until the CLI said, Codex is held to the models its CLI lists by default (an old default such as gpt-5-codex fails).
+		const offered = account.models?.length ? account.models : account.provider === "codex" ? (AGENT_CATALOG.find((a) => a.provider === "codex")?.models ?? null) : null;
+		if (model && offered?.length && !offered.some((m) => m.id === model)) {
+			droppedModel = model;
+			model = modelFor(account.provider, null);
+		}
+		const discoverModels = account.provider === "codex" && (!account.modelsAt || Date.now() - account.modelsAt.getTime() > MODELS_STALE_MS);
 		const copies = await this.deps.sealed.copies("user", userId, secretName(account.id));
 		if (copies.length) {
 			if (!account.isActive && !pinned.has(account.id)) await this.setActive(userId, account.id).catch(() => {});
 			const kind = account.auth === "api_key" ? ("apiKey" as const) : ("credentials" as const);
-			return { provider: account.provider, model: modelFor(account.provider, pick(choice.model, fallback.model)), effort: pick(choice.effort, fallback.effort), accountId: account.id, credentials: undefined, sealed: { kind, digest: copies[0]!.digest } };
+			return { provider: account.provider, model: modelFor(account.provider, pick(choice.model, fallback.model)), effort: pick(choice.effort, fallback.effort), accountId: account.id, credentials: undefined, sealed: { kind, digest: copies[0]!.digest }, ...(discoverModels ? { discoverModels } : {}), ...(droppedModel ? { droppedModel } : {}) };
 		}
 		const stored = await secrets.read("user", userId, secretName(account.id));
 		if (stored.state === "missing") {
@@ -296,7 +314,27 @@ export class Agents {
 		// The one in use was not signed in: this one takes its place, so Account → Agents says what turns use.
 		if (!account.isActive && !pinned.has(account.id)) await this.setActive(userId, account.id).catch(() => {});
 		const which = credentials.startsWith(KEY_PREFIX) ? { credentials: undefined, apiKey: credentials.slice(KEY_PREFIX.length) } : { credentials };
-		return { provider: account.provider, model: modelFor(account.provider, pick(choice.model, fallback.model)), effort: pick(choice.effort, fallback.effort), accountId: account.id, ...which };
+		return { provider: account.provider, model, effort: pick(choice.effort, fallback.effort), accountId: account.id, ...which, ...(discoverModels ? { discoverModels } : {}), ...(droppedModel ? { droppedModel } : {}) };
+	}
+
+	/** What the CLI said it offers the account (at sign-in, or after a turn that asked). */
+	async saveModels(accountId: string, models: AgentModelInfo[]): Promise<void> {
+		if (!models.length) return;
+		await this.deps.db.update(agentAccount).set({ models: models.slice(0, 100), modelsAt: new Date() }).where(eq(agentAccount.id, accountId));
+	}
+
+	/**
+	 * The agents a person can connect, with their models: for Codex, the models its CLI offers the account they use
+	 * (signed in, in use first), when it said; otherwise the list known to work for most accounts.
+	 */
+	async catalogFor(userId: string, includeFake: boolean): Promise<typeof AGENT_CATALOG> {
+		const rows = await this.deps.db.select().from(agentAccount).where(and(eq(agentAccount.userId, userId), eq(agentAccount.provider, "codex")));
+		const told = rows.filter((r) => r.status === "active" && r.models?.length).sort((a, b) => Number(b.isActive) - Number(a.isActive))[0];
+		return AGENT_CATALOG.filter((a) => a.provider !== "fake" || includeFake).map((entry) => {
+			if (entry.provider !== "codex" || !told?.models?.length) return entry;
+			const efforts = [...new Set(told.models.flatMap((m) => m.efforts ?? []))];
+			return { ...entry, models: told.models.map((m) => ({ id: m.id, name: m.name })), efforts: efforts.length ? efforts : entry.efforts };
+		});
 	}
 
 	/** Which agent a turn uses when the sender does not say: the container's choice, else the workspace's, else the organization's. */
@@ -519,20 +557,31 @@ export class Agents {
 			);
 	}
 
-	/** The runner a sign-in runs on (`preferred`, else personal before org before official), and every online one it could run on instead. */
-	private async loginRunner(userId: string, preferred?: string): Promise<{ runner: { id: string; name: string }; runners: { id: string; name: string }[] }> {
+	/**
+	 * The runner a sign-in runs on, and every online one it could run on instead: `runnerId` when given, else the
+	 * runner of the workspace it was started from (when this person may open it and it is online), else personal
+	 * before org before official.
+	 */
+	private async loginRunner(userId: string, by: { runnerId?: string; workspaceId?: string }): Promise<{ runner: { id: string; name: string }; runners: { id: string; name: string }[] }> {
 		const { links } = this.deps;
 		const rows = await this.runnersOf(userId);
 		const online = rows.filter((r) => links.isOnline(r.id)).sort((a, b) => RUNNER_RANK[a.scope] - RUNNER_RANK[b.scope]);
 		const runners = online.map(({ id, name }) => ({ id, name }));
-		if (preferred) {
-			if (!rows.some((r) => r.id === preferred)) throw new RequestError(404, "runner_not_found");
-			const chosen = runners.find((r) => r.id === preferred);
+		if (by.runnerId) {
+			if (!rows.some((r) => r.id === by.runnerId)) throw new RequestError(404, "runner_not_found");
+			const chosen = runners.find((r) => r.id === by.runnerId);
 			if (!chosen) throw new RequestError(409, "runner_offline", "That runner is offline.");
 			return { runner: chosen, runners };
 		}
 		if (!runners[0]) throw new RequestError(409, "no_runner_online", "Signing in needs a runner, and none of yours is online.");
-		return { runner: runners[0], runners };
+		const home = by.workspaceId ? await this.workspaceRunner(userId, by.workspaceId) : null;
+		return { runner: runners.find((r) => r.id === home) ?? runners[0], runners };
+	}
+
+	/** The runner a workspace runs on, when this person may open the workspace. A hint only: a stranger's id gives null. */
+	private async workspaceRunner(userId: string, workspaceId: string): Promise<string | null> {
+		const scope = await workspaceAccess(this.deps.db, userId, workspaceId);
+		return scope?.workspace.runnerId ?? null;
 	}
 
 	loginState(accountId: string): AgentLoginState {
@@ -561,10 +610,11 @@ export class Agents {
 		return session.state.phase === "authorized" || session.state.phase === "error" || session.state.phase === "expired";
 	}
 
-	async startLogin(userId: string, accountId: string, preferredRunner?: string): Promise<AgentLoginState> {
+	/** Starts a sign-in on `by.runnerId`, or on the runner `loginRunner` prefers (the workspace's, when `by.workspaceId` is given). */
+	async startLogin(userId: string, accountId: string, by: { runnerId?: string; workspaceId?: string } = {}): Promise<AgentLoginState> {
 		const account = await this.owned(userId, accountId);
 		if (account.auth === "api_key") throw new RequestError(409, "api_key_account", "This account is an API key: there is nothing to sign in. Remove it and add the key again to replace it.");
-		const { runner: on, runners } = await this.loginRunner(userId, preferredRunner);
+		const { runner: on, runners } = await this.loginRunner(userId, by);
 		this.cancelLogin(account.id);
 
 		const session: LoginSession = {
@@ -657,6 +707,7 @@ export class Agents {
 			case "authorized": {
 				const { db } = this.deps;
 				await this.saveCredentials(session.userId, session.accountId, event.bundle, event.sealed);
+				if (event.models?.length) await this.saveModels(session.accountId, event.models);
 				const [row] = await db.update(agentAccount).set({ status: "active" }).where(eq(agentAccount.id, session.accountId)).returning();
 				// A pinned account runs only in its workspaces: it never becomes the one in use.
 				if (row && !(await this.pinned(row.id))) {

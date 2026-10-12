@@ -90,6 +90,13 @@
 		resizable?: boolean;
 		onpointerdown?: (event: PointerEvent) => void;
 		ondblclick?: (event: MouseEvent) => void;
+		/**
+		 * Opens the block, as a double-click does. A button in the bottom-right corner shows it on hover and focus (always on
+		 * a touch screen). Left out for a block with nothing to open.
+		 */
+		onexpand?: () => void;
+		/** What the expand button says, for its tooltip and for assistive tech. */
+		expandLabel?: string;
 		onresizestart?: (handle: ResizeGrip, event: PointerEvent) => void;
 		/** A grip or an edge was double-clicked: back to the size the content asks for. */
 		onresizereset?: (handle: ResizeGrip) => void;
@@ -134,6 +141,8 @@
 		resizable = false,
 		onpointerdown,
 		ondblclick,
+		onexpand,
+		expandLabel = "Expand",
 		onresizestart,
 		onresizereset,
 		toolbar,
@@ -257,6 +266,30 @@
 		{/if}
 	{:else}
 		{@render children()}
+	{/if}
+
+	{#if onexpand && !far}
+		<!--
+			Inside the bottom-right corner, clear of its grip (and above the "Show all" foot of a cut block): the top-right one is
+			where a block is grabbed to move it. Hidden until the frame is hovered or holds the focus; always there for a finger.
+		-->
+		<button
+			type="button"
+			data-nodrag="1"
+			data-block-expand
+			title={expandLabel}
+			aria-label={expandLabel}
+			class={cx(
+				"absolute right-[6px] z-[9] inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-control border border-line bg-surface p-0 text-fg-muted opacity-0 shadow-overlay transition-opacity duration-100 hover:bg-surface-hover hover:text-fg focus-visible:opacity-100 group-hover/frame:opacity-100 group-focus-within/frame:opacity-100 pointer-coarse:opacity-100",
+				cut ? "bottom-[52px]" : "bottom-[6px]",
+			)}
+			onclick={(event) => {
+				event.stopPropagation();
+				onexpand();
+			}}
+		>
+			<Icon name="expand" size={14} />
+		</button>
 	{/if}
 
 	{#if owner}

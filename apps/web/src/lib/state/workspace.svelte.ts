@@ -113,6 +113,8 @@ export interface SpecRequest {
 	specBlock?: { id: string; title: string };
 	/** "Start work" on a selection of the board: the dialog asks for one line of instructions; the rest is filled in and folded away. */
 	brief?: boolean;
+	/** "Only create the branch" on a repo block's branch or pull request: set up without instructions, no agent starts. */
+	idle?: boolean;
 	/** "Write spec" or "Start work" on feedback entries (one, or several selected together): each then lists the project that was made. */
 	feedbackEntryIds?: string[];
 }
@@ -173,8 +175,8 @@ export class WorkspaceSession {
 	/** The canvas selection, for the chat's context chips. */
 	selection = $state.raw<Block[]>([]);
 	/**
-	 * The pinned blocks of every tab of every board (fed from `pinnedIndex`): always part of the agent's context and of
-	 * new projects (the API adds them), so the chat's context line and "Write spec" name them.
+	 * The pinned blocks of the open board's tabs (fed from `pinnedIndex`): always part of the agent's context and of
+	 * new projects made on that board (the API adds them), so the chat's context line and "Write spec" name them.
 	 */
 	pinned = $state.raw<{ id: string; label: string; repoId?: string }[]>([]);
 	/** Blocks on the workspace canvas, as the runner last counted them. */
@@ -326,13 +328,14 @@ export class WorkspaceSession {
 	 * repository checked out at that pull request's branch (or from that branch), and the intent's instructions.
 	 */
 	projectFrom(block: Block, source: ProjectSource, intent: ProjectIntent): void {
-		const { instructions, flow } = projectRequest(source, intent);
+		const { instructions, flow, idle } = projectRequest(source, intent);
 		this.specRequest = {
 			blocks: [{ id: block.id, label: this.titleOf(block) || source.repo, repoId: source.repoId }],
 			from: null,
 			flow,
 			instructions,
 			source,
+			...(idle ? { idle } : {}),
 		};
 	}
 	/** A container block (or its sidebar row) was opened. `tab` is "files" or "git"; the canvas and spec otherwise. */
@@ -699,7 +702,7 @@ export class WorkspaceSession {
 				},
 				payload,
 			);
-		} else if (name === "container.status" || name === "container.tests" || name === "container.plan" || name === "container.progress" || name === "git.changed" || name === "chat.message" || name === "app.config") {
+		} else if (name === "container.status" || name === "container.tests" || name === "container.plan" || name === "container.progress" || name === "container.report" || name === "git.changed" || name === "chat.message" || name === "app.config") {
 			this.containerState?.handle(name, payload);
 		}
 	}
@@ -985,6 +988,30 @@ export class WorkspaceSession {
 			tabs.select(tabs.mineId);
 			this.chats.controller(tabs.mineId, tabs.containerId).draft = draft;
 		});
+	}
+
+	/**
+	 * "Ask in chat" from the request bar: this person's own chat opens with the blocks as its context. Typed text is sent
+	 * at once (with the files); without any, the composer takes the focus. Resolves to whether the chat took it.
+	 */
+	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = []): Promise<boolean> {
+		this.layout.setRightOpen(true);
+		if (this.layout.chat === "minimised") this.layout.setChat("open");
+		const tabs = this.chatTabs;
+		if (!tabs.loaded) await tabs.load();
+		if (!tabs.mineId) return false;
+		tabs.select(tabs.mineId);
+		const chat = this.chats.controller(tabs.mineId, tabs.containerId);
+		// Blocks of the tab on screen go by id; one from another tab names its tab.
+		chat.setContext(refs.map((ref) => ({ id: ref.id, label: ref.title.slice(0, 22) || "Untitled", ...(ref.sheetId !== this.sheetId ? { sheetId: ref.sheetId } : {}) })));
+		if (!text) {
+			if (attachments.length) chat.attachments = attachments.map((file, i) => ({ id: `ask-${i}-${file.path}`, name: file.name, path: file.path }));
+			requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']")?.focus());
+			return true;
+		}
+		chat.draft = text;
+		chat.attachments = attachments.map((file, i) => ({ id: `ask-${i}-${file.path}`, name: file.name, path: file.path }));
+		return chat.submit();
 	}
 
 	/**

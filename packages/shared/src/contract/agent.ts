@@ -2,15 +2,40 @@ import { z } from "zod";
 import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../progress.ts";
 import { AgentLimitWindow, AgentProvider, AgentTodo, BackgroundProcess, SubagentFields, ToolKind } from "./agent-events.ts";
 import { TestRun } from "./test-runs.ts";
-import { AppName, AppSpec } from "../protocol/hosting.ts";
+import { AppName, AppSecretProposal, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
 import { EnvVarName, FlowStep } from "./monitors.ts";
 import { SealedSecretCopy } from "./vault.ts";
+import { VerificationDepth } from "./workspace.ts";
 
-/** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
+/** `VerificationDepth` where it may be null: a named schema would lose its null in the generated client. */
+const ProjectVerificationDepth = z.enum(VerificationDepth.options).nullable();
+
+/**
+ * The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked
+ * one; empty (Codex): none is passed, and the CLI runs the default of the account's plan. Codex's models here are the
+ * ones its CLI lists by default (`codex debug models`); the API replaces them with what the CLI offers the person's
+ * account once it said (`agent_account.models`).
+ */
 export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
 	{ provider: "claude", name: "Claude Code", login: "code", models: [{ id: "fable", name: "Fable" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], defaultModel: "opus", efforts: ["low", "medium", "high"] },
-	{ provider: "codex", name: "Codex", login: "device", models: [{ id: "gpt-5-codex", name: "GPT-5 Codex" }, { id: "gpt-5", name: "GPT-5" }], defaultModel: "gpt-5-codex", efforts: ["low", "medium", "high"] },
+	{
+		provider: "codex",
+		name: "Codex",
+		login: "device",
+		models: [
+			{ id: "gpt-6.1-sol", name: "GPT-6.1-Sol" },
+			{ id: "gpt-6-astra", name: "GPT-6-Astra" },
+			{ id: "gpt-6-sol", name: "GPT-6-Sol" },
+			{ id: "gpt-6-luna", name: "GPT-6-Luna" },
+			{ id: "gpt-5.6-sol", name: "GPT-5.6-Sol" },
+			{ id: "gpt-5.6-terra", name: "GPT-5.6-Terra" },
+			{ id: "gpt-5.6-luna", name: "GPT-5.6-Luna" },
+			{ id: "gpt-5.5", name: "GPT-5.5" },
+		],
+		defaultModel: "",
+		efforts: ["low", "medium", "high", "xhigh"],
+	},
 	{ provider: "cursor", name: "Cursor", login: "code", models: [{ id: "auto", name: "Auto" }], defaultModel: "auto", efforts: [] },
 	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "scripted", name: "Scripted" }], defaultModel: "scripted", efforts: [] },
 ];
@@ -69,7 +94,14 @@ export const AgentLoginState = z
 	.meta({ id: "AgentLoginState" });
 export type AgentLoginState = z.infer<typeof AgentLoginState>;
 
-export const StartAgentLoginBody = z.object({ runnerId: z.string().optional() }).meta({ id: "StartAgentLoginBody" });
+export const StartAgentLoginBody = z
+	.object({
+		/** Run it on this runner, or fail when it is offline. */
+		runnerId: z.string().optional(),
+		/** The workspace the sign-in was started from: its runner is preferred when online. Ignored without access. */
+		workspaceId: z.string().optional(),
+	})
+	.meta({ id: "StartAgentLoginBody" });
 export const AgentLoginCodeBody = z.object({ code: z.string().trim().min(1).max(500) }).meta({ id: "AgentLoginCodeBody" });
 
 export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional() });
@@ -154,6 +186,12 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		name: AppName,
 		/** The app as the agent proposes it; the person edits it on the card before saving. */
 		spec: AppSpec,
+		/**
+		 * Secrets the app needs, by name only: one with `generate` is made when the card is saved (an encryption key, a
+		 * session secret), one without is left for the person to type. Plain values and links to sibling apps
+		 * (`{{app.api.url}}/api/v1`) go in `spec.env`.
+		 */
+		secrets: z.array(AppSecretProposal).max(40).optional(),
 		/** One line on what the agent saw, e.g. "apps/web/package.json has vite dev". */
 		why: z.string().max(500).optional(),
 		/** Slug of the project the setup was started from: the card then also offers to save to that project. */
@@ -239,7 +277,8 @@ export type FeedbackContext = z.infer<typeof FeedbackContext>;
 export const FeedbackBody = z
 	.object({
 		kind: z.enum(["feature", "bug", "other"]),
-		title: z.string().trim().min(1).max(140),
+		/** Optional: the details stand in for it. A title and details both empty is refused (`feedback_empty`). */
+		title: z.string().trim().max(140).default(""),
 		body: z.string().trim().max(5000).default(""),
 		workspaceId: z.string().optional(),
 		chatId: z.string().optional(),
@@ -468,9 +507,10 @@ export const ChatQueueItem = z
 	/**
 	 * `held`: waiting for the agent account's AI usage to come back. `steerable`: a chat message that may be pushed into
 	 * a running turn (not held, not a "carry on" after an interruption, not a spec draft or implementation); whether the
-	 * turn takes one now is `ChatLive.canSteer`.
+	 * turn takes one now is `ChatLive.canSteer`. `editable`: its words can be changed while it waits (not one Yard queued
+	 * itself to carry on a turn).
 	 */
-	.object({ id: z.string(), chatId: z.string(), author: z.object({ id: z.string(), name: z.string() }), text: z.string(), held: z.boolean(), steerable: z.boolean(), createdAt: z.string() })
+	.object({ id: z.string(), chatId: z.string(), author: z.object({ id: z.string(), name: z.string() }), text: z.string(), held: z.boolean(), steerable: z.boolean(), editable: z.boolean(), createdAt: z.string() })
 	.meta({ id: "ChatQueueItem" });
 export type ChatQueueItem = z.infer<typeof ChatQueueItem>;
 
@@ -611,6 +651,9 @@ export const SendChatBody = z
 		...AgentChoice.shape,
 	})
 	.meta({ id: "SendChatBody" });
+
+/** `PATCH /v1/chats/{id}/queue/{item}`: new words for a message that waits in the queue. It keeps its place. */
+export const EditQueuedBody = z.object({ text: z.string().trim().min(1).max(20_000) }).meta({ id: "EditQueuedBody" });
 
 /** What `chat.delta` carries. */
 export type ChatDelta =
@@ -791,6 +834,16 @@ export const ContainerArchive = z
 	.meta({ id: "ContainerArchive" });
 export type ContainerArchive = z.infer<typeof ContainerArchive>;
 
+/** A project's report: what the agent wrote in `.yard/report.md` when the work was done, as Markdown. Kept after the project is closed. */
+export const ContainerReport = z
+	.object({
+		/** Markdown. Pictures and files are named by their path in the project's directory (`uploads/card.png`). */
+		text: z.string(),
+		updatedAt: z.string(),
+	})
+	.meta({ id: "ContainerReport" });
+export type ContainerReport = z.infer<typeof ContainerReport>;
+
 /** A file attached to a project after it was made: listed under Context on the project page ("Attached by Alex, 1 hour ago"). */
 export const ContainerAttachment = z
 	.object({
@@ -842,6 +895,8 @@ export const Container = z
 		testRuns: z.array(TestRun),
 		/** The agent's progress file, kept across turns. Null when the project has none. */
 		progress: ProjectProgress.nullable(),
+		/** When the agent's report (`.yard/report.md`) was last written; null without one. Its text: `GET /v1/containers/{id}/report`. */
+		reportAt: z.string().nullable(),
 		/**
 		 * Spec acceptance criteria: ticked / total, the unticked ones (the first 20), and when someone accepted the
 		 * project as it is with criteria still open ("Accept as is"; cleared when the criteria change). `ticks`: the
@@ -875,6 +930,8 @@ export const Container = z
 		repos: z.array(ContainerRepo),
 		/** The project's own limits for its box; each null field is the workspace's. */
 		limits: ContainerLimits,
+		/** How far its agent goes to verify its work, when the project has its own; null: the workspace's. */
+		verificationDepth: ProjectVerificationDepth,
 		/** Its place in the workspace's merge queue, while it is in it (failed included); null otherwise. */
 		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable(), paused: z.boolean() }).nullable(),
 		additions: z.number().int(),
@@ -921,7 +978,20 @@ export const CreateContainerBody = z
 						.optional(),
 					/** An open pull request of the repository: the worktree checks out its head branch, so pushes update it. */
 					pull: z.number().int().positive().optional(),
-				}),
+					/**
+					 * Work directly on this existing branch of `origin` (one someone pushed): the worktree tracks it, so its
+					 * commits are there and pushes update it. Its pull request goes to `base` (else the workspace's branch).
+					 * Not with `pull`.
+					 */
+					branch: z
+						.string()
+						.trim()
+						.min(1)
+						.max(200)
+						.regex(/^(?!-)[A-Za-z0-9._/-]+$/, "Not a branch name.")
+						.optional(),
+				})
+				.refine((r) => !(r.branch && r.pull), { message: "Give a branch or a pull request to work on, not both." }),
 			)
 			.max(20)
 			.default([]),
@@ -943,8 +1013,8 @@ export const CreateContainerBody = z
 
 /** Rename a project, or (owners) give its box limits of its own; its box restarts with them. */
 export const UpdateContainerBody = z
-	.object({ title: z.string().trim().min(1).max(80).optional(), limits: ContainerLimits.optional() })
-	.refine((body) => body.title !== undefined || body.limits !== undefined, "Nothing to change.")
+	.object({ title: z.string().trim().min(1).max(80).optional(), limits: ContainerLimits.optional(), /** The project's own verification depth; null: the workspace's again. */ verificationDepth: ProjectVerificationDepth.optional() })
+	.refine((body) => body.title !== undefined || body.limits !== undefined || body.verificationDepth !== undefined, "Nothing to change.")
 	.meta({ id: "UpdateContainerBody" });
 /** Repositories to check out in a project that exists: new ones, or read-only ones made writable (`worktree`). */
 export const AttachContainerReposBody = z

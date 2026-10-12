@@ -113,7 +113,10 @@ the hub subscribes only people `sheetAccess` lets in
 else needs a row for the sheet's board, and gets the lower of their
 workspace role and their board role), `DocRooms.recheck` drops or downgrades whoever has it open when that
 changes, and `GET /v1/workspaces/{ws}/sheets` lists only what the caller may
-see. A block shown on another sheet is a `mirror` block there: its own place
+see. Boards are kept apart for the agent: a workspace chat message is told the
+board and tab it was sent from (`boardSection` in `lib/chat/prompt.ts`), and
+the pins it reads, like those a new project takes, come from that board's tabs
+only (`boardOfTab` and `pinnedElsewhere` in `lib/sheets.ts`). A block shown on another sheet is a `mirror` block there: its own place
 and size, its content read live from `source` (the source block in its own
 document). Restriction stops at the API and the UI: the agent and anyone with
 a terminal in the workspace box can read `~/sheets/<id>/` on disk. The API keeps an in-memory replica

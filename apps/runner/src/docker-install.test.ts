@@ -110,7 +110,24 @@ describe("what to run about it", () => {
 		for (const platform of ["darwin", "win32"] as const) {
 			const plan = failed(dockerPlan(linux({ platform, flag: "install" })));
 			expect(plan.lines.slice(0, 2)).toEqual(["Install Docker Desktop (macOS, Windows) and make sure it is running:", "https://docs.docker.com/get-docker/"]);
-			expect(failed(dockerPlan(linux({ platform, problem: "daemon-down" }))).headline).toBe("Docker Desktop is not running");
+			// Not installed: nothing to start.
+			expect(failed(dockerPlan(linux({ platform, problem: "cli-missing" }))).headline).toBe("Docker is not available");
+		}
+	});
+
+	test("Docker Desktop installed but stopped: named as such, offered to be started and waited for; without a terminal it says what to do", () => {
+		// What its CLI prints on Windows while Docker Desktop is not running (the message Docker Desktop users report; no
+		// Windows machine here to capture it on), and the older engine pipe.
+		const pipe = 'error during connect: Get "http://%2F%2F.%2Fpipe%2FdockerDesktopLinuxEngine/v1.47/version": open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.';
+		expect(dockerProblem({ code: 1, stdout: "", stderr: pipe })).toBe("daemon-down");
+		expect(dockerProblem({ code: 1, stdout: "", stderr: "error during connect: open //./pipe/docker_engine: The system cannot find the file specified." })).toBe("daemon-down");
+		const windows = dockerPlan(linux({ platform: "win32", problem: "daemon-down" }));
+		expect(windows).toMatchObject({ action: "ask", question: expect.stringContaining("Docker Desktop is installed but not running"), waitMs: 120_000 });
+		expect(windows.action === "ask" && windows.commands[0]!.join(" ")).toContain("Docker Desktop.exe");
+		expect(dockerPlan(linux({ platform: "darwin", problem: "daemon-down" }))).toMatchObject({ action: "ask", commands: [["open", "-a", "Docker"]] });
+		for (const platform of ["darwin", "win32"] as const) {
+			expect(failed(dockerPlan(linux({ platform, problem: "daemon-down", tty: false }))).headline).toBe("Docker Desktop is installed but not running");
+			expect(failed(dockerPlan(linux({ platform, problem: "daemon-down", flag: "never" }))).next).toContain("start Docker Desktop");
 		}
 	});
 });

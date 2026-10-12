@@ -310,6 +310,15 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("alex's canvas copy follows the pane", () => byId(alex, ids.brief).innerText(), (t) => t.includes("ALEX-WAS-HERE"));
 			await alex.keyboard.press("Escape");
 			await until("alex closed the pane", () => pane(alex).count(), (n) => n === 0);
+			// The expand button in the block's corner, shown on hover, opens it as the double-click did.
+			const expand = byId(alex, ids.brief).locator("[data-block-expand]");
+			expect(await expand.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
+			await byId(alex, ids.brief).hover();
+			await until("the expand button shows on hover", () => expand.evaluate((el) => getComputedStyle(el).opacity), (o) => o === "1");
+			await expand.click();
+			await pane(alex).waitFor({ timeout: 5000 });
+			await alex.keyboard.press("Escape");
+			await until("alex closed the pane again", () => pane(alex).count(), (n) => n === 0);
 
 			await byId(hannah, ids.brief).locator("h2").dblclick();
 			await pane(hannah).waitFor({ timeout: 5000 });
@@ -1091,7 +1100,8 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.keyboard.up("Control");
 			const zoomed = await until("zoomed in", () => viewOf(alex), (v) => v.zoom !== 1);
 			expect(zoomed.zoom).toBeGreaterThan(1);
-			expect(zoomed.zoom).toBeLessThanOrEqual(2);
+			// One wheel event zooms by at most 15%, however large its delta.
+			expect(zoomed.zoom).toBeLessThanOrEqual(1.151);
 			const under = (v: { x: number; y: number; zoom: number }) => ({ x: (pivot.x - v.x) / v.zoom, y: (pivot.y - v.y) / v.zoom });
 			expect(Math.abs(under(panned).x - under(zoomed).x)).toBeLessThan(0.5);
 			expect(Math.abs(under(panned).y - under(zoomed).y)).toBeLessThan(0.5);

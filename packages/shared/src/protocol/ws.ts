@@ -34,6 +34,8 @@ export const ServerEventName = z.enum([
 	"container.status",
 	"container.plan",
 	"container.progress",
+	/** A project's report was written, changed or removed: `{ workspaceId, containerId, reportAt }`. */
+	"container.report",
 	"chat.delta",
 	"chat.message",
 	"chat.status",

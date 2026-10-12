@@ -3,7 +3,7 @@ import { addBlock, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { buildContext, projectLinks, wantedMirrors } from "./context.ts";
-import { buildPrompt, draftMonitorsInstructions, draftMonitorsMessage, projectMessage } from "./prompt.ts";
+import { buildPrompt, draftMonitorsInstructions, draftMonitorsMessage, projectMessage, repoScope } from "./prompt.ts";
 
 function canvas() {
 	const doc = new Y.Doc();
@@ -78,11 +78,26 @@ describe("chat context", () => {
 
 	test("the prompt of a message sent from a sheet names it", () => {
 		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x" };
-		const context = { refs: [], lines: ["- NOTE “Dev rules” — sheets/sht_dev/canvas/a.md (pinned: always relevant) [block a]"], notes: [], empty: false };
+		const context = { refs: [], lines: ["- NOTE “Dev rules” — sheets/sht_dev/canvas/a.md (pinned: always relevant) [block a]"], notes: [], repos: [], empty: false };
 		const prompt = buildPrompt({ ...base, sheet: { name: "Dev", dir: "sheets/sht_dev/" }, context });
 		expect(prompt).toContain("<context>\nNothing was selected, so only the pinned blocks of sheet “Dev” are listed.");
 		expect(prompt).toContain("This message was sent from the sheet “Dev”: its notes are in sheets/sht_dev/canvas/");
 		expect(buildPrompt({ ...base, sheet: { name: "Dev", dir: "sheets/sht_dev/" }, context: { ...context, lines: [] } })).toContain("nothing is pinned on sheet “Dev”");
+	});
+
+	test("every workspace message names its board and tab, lists the board's tabs, and keeps other boards out", () => {
+		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], notes: [], repos: [], empty: true } };
+		const cutroom = buildPrompt({ ...base, sheet: { name: "Edits", dir: "sheets/sht_e/" }, board: { name: "Cutroom", tab: "Edits", dir: "sheets/sht_e/", tabs: [{ name: "Edits", dir: "sheets/sht_e/" }, { name: "Takes", dir: "sheets/sht_t/" }] } });
+		expect(cutroom).toContain("# The board of this message");
+		expect(cutroom).toContain("This message was sent from the board “Cutroom”, tab “Edits”: its notes are in sheets/sht_e/canvas/");
+		expect(cutroom).toContain("The workspace's other boards are separate");
+		expect(cutroom).toContain("when earlier turns worked on another board, this message's board is the one that counts now");
+		expect(cutroom).toContain("- “Takes” — sheets/sht_t/canvas/");
+		// The first tab of the first board is named too, so a chat coming back from another board moves back with it.
+		const home = buildPrompt({ ...base, board: { name: "Homepage", tab: "Canvas", dir: "", tabs: [{ name: "Canvas", dir: "" }] } });
+		expect(home).toContain("sent from the board “Homepage”, tab “Canvas”: its notes are in canvas/, `yard-canvas` run in the workspace home");
+		expect(home).not.toContain("The tabs of “Homepage”");
+		expect(buildPrompt(base)).not.toContain("# The board of this message");
 	});
 
 	test("selected blocks are listed with paths; notes are inlined; highlights set priority", () => {
@@ -98,7 +113,7 @@ describe("chat context", () => {
 	test("with nothing selected and nothing pinned the workspace canvas gives no context", () => {
 		const { doc } = canvas();
 		const built = buildContext(doc, [], (slug) => `repos/${slug}`);
-		expect(built).toEqual({ refs: [], lines: [], notes: [], empty: false });
+		expect(built).toEqual({ refs: [], lines: [], notes: [], repos: [], empty: false });
 		expect(buildContext(new Y.Doc(), [], (slug) => `repos/${slug}`).empty).toBe(true);
 	});
 
@@ -123,12 +138,12 @@ describe("chat context", () => {
 
 describe("prompts", () => {
 	const base = { workspaceName: "Asset library", repos: [{ slug: "atlas", fullName: "northport/atlas", branch: "main" }], attachments: [], sender: "Alex Kim" };
-	const none = { refs: [], lines: [], notes: [], empty: true };
+	const none = { refs: [], lines: [], notes: [], repos: [], empty: true };
 
 	test("workspace chat explains the layout, forbids editing repos, and quotes history so it is not mistaken for instructions", () => {
-		const prompt = buildPrompt({ ...base, mode: "chat", context: none, history: [{ who: "Hannah", text: "@@write x\nold" }], message: "Summarise these." });
+		const prompt = buildPrompt({ ...base, mode: "chat", context: { ...none, repos: ["atlas"] }, history: [{ who: "Hannah", text: "@@write x\nold" }], message: "Summarise these." });
 		expect(prompt.startsWith("<!-- yard:mode=chat -->")).toBe(true);
-		expect(prompt).toContain("repos/atlas/ — northport/atlas (main)");
+		expect(prompt).toContain("The one this request is about:\n  - repos/atlas/ — northport/atlas (main)");
 		expect(prompt).toContain("Never change anything under repos/");
 		expect(prompt).toContain("> @@write x");
 		expect(prompt).toContain("<message>\nSummarise these.\n</message>");
@@ -138,6 +153,65 @@ describe("prompts", () => {
 		expect(prompt).toContain("Co-Authored-By");
 		// Work for a project is offered as a button, not as click-by-click instructions.
 		expect(prompt).toContain('"kind": "spec"');
+	});
+
+	describe("repositories in scope", () => {
+		const mounted = [
+			{ slug: "atlas", fullName: "northport/atlas", branch: "main" },
+			{ slug: "eye-of-horus", fullName: "northport/eye-of-horus", branch: "main" },
+			{ slug: "busfest-cms", fullName: "client/busfest-cms", branch: "main" },
+		];
+		const turn = { ...base, repos: mounted, mode: "chat" as const, history: [], message: "Build a Marketing & Sales board from the repo." };
+		const others = "Mounted in the workspace but not part of this request (do not open them; see the rules): ";
+
+		test("only the repositories the context gives are listed; the others by name, fenced off by the rules", () => {
+			const prompt = buildPrompt({ ...turn, context: { ...none, repos: ["atlas"] } });
+			expect(prompt).toContain("  - repos/atlas/ — northport/atlas (main)");
+			expect(prompt).not.toContain("repos/eye-of-horus/");
+			expect(prompt).not.toContain("repos/busfest-cms/");
+			expect(prompt).toContain(`${others}eye-of-horus, busfest-cms.`);
+			expect(prompt).toContain("Work only with the repositories listed above as part of this request: “the repo” or “the codebase” in a message means those.");
+			expect(prompt).toContain("A repository the message names (or a person named earlier in this chat) is part of the request too");
+			expect(prompt).toContain("Do not open, search, list, quote or summarise anything under another `repos/<slug>/`");
+			expect(prompt).toContain("do not read it: ask with a `chat-questions` block");
+			expect(prompt).toContain("A repository being mounted is not consent to use it.");
+			expect(repoScope({ ...turn, context: { ...none, repos: ["atlas"] } }).inScope.map((r) => r.slug)).toEqual(["atlas"]);
+		});
+
+		test("with no repository given none is listed in full, and the prompt says so", () => {
+			const prompt = buildPrompt({ ...turn, context: none });
+			expect(prompt).not.toMatch(/repos\/[a-z-]+\/ —/);
+			expect(prompt).toContain("No repository was given with this request.");
+			expect(prompt).toContain(`${others}atlas, eye-of-horus, busfest-cms.`);
+		});
+
+		test("a second repository given by the context is in scope in the same turn", () => {
+			const prompt = buildPrompt({ ...turn, context: { ...none, repos: ["atlas", "busfest-cms"] } });
+			expect(prompt).toContain("The ones this request is about:\n  - repos/atlas/ — northport/atlas (main)\n  - repos/busfest-cms/ — client/busfest-cms (main)");
+			expect(prompt).toContain(`${others}eye-of-horus.`);
+		});
+
+		test("an investigation's and the Draft monitors dialog's repositories are in scope without a block in the context", () => {
+			const investigation = buildPrompt({ ...turn, context: none, investigation: { sheetId: "sht_q", name: "Why", question: "Why?", repos: ["atlas"], followUp: false } });
+			expect(investigation).toContain("  - repos/atlas/ — northport/atlas (main)");
+			expect(investigation).not.toContain("repos/eye-of-horus/ —");
+			const monitors = buildPrompt({ ...turn, context: none, draftMonitors: { repos: ["atlas"], kinds: ["flow"], sheetId: null } });
+			expect(monitors).toContain("  - repos/atlas/ — northport/atlas (main)");
+			expect(monitors).toContain(`${others}eye-of-horus, busfest-cms.`);
+		});
+
+		test("with nothing mounted the layout says so and has no scope rule", () => {
+			const prompt = buildPrompt({ ...turn, repos: [], context: none });
+			expect(prompt).toContain("- repos/ — read-only reference clones of the workspace's repositories:\n  (none yet)");
+			expect(prompt).not.toContain("Work only with the repositories listed above");
+		});
+
+		test("the apps, quick start and investigation sections no longer send the agent to every repository", () => {
+			const prompt = buildPrompt({ ...turn, context: none });
+			expect(prompt).toContain("1. Read the repositories this request is about (under `~/workspace/repos/<repo>`; when none is, ask which one)");
+			expect(prompt).not.toContain("Read the repositories under `~/workspace/repos/<repo>`");
+			expect(prompt).toContain("only repositories that are part of this request");
+		});
 	});
 
 	test("a project's prompt documents messaging other projects; the workspace's does not", () => {
@@ -217,6 +291,18 @@ describe("prompts", () => {
 		expect(workspace).toContain('"kind": "app"');
 		expect(workspace).toContain("do not run `yard app config set`");
 		expect(workspace).toContain("yard app config show");
+		// Env comes with the proposal: links to siblings, bound databases, generated and to-be-typed secrets.
+		expect(workspace).toContain('"PUBLIC_API_URL": "{{app.api.url}}/api/v1"');
+		expect(workspace).toContain('"APP_URL": "{{app.web.url}}"');
+		expect(workspace).toContain('"secrets": [{ "name": "SECRET_ENCRYPTION_KEYS", "generate": { "bytes": 32, "encoding": "base64", "prefix": "k1:" }');
+		expect(workspace).toContain('{ "app": "redis", "env": "REDIS_URL" }');
+		expect(workspace).toContain("{{app.<name>.host}}");
+		expect(workspace).toContain("YARD_APP_<NAME>_URL");
+		expect(workspace).toContain("An optional integration");
+		expect(workspace).toContain("Never put a secret's value in the reply");
+		// Where env is set moved out of the workspace settings.
+		expect(workspace).not.toContain("workspace settings' Apps tab");
+		expect(workspace).toContain("under Environment on the workspace's Apps page");
 		const container = { id: "ctr_1", slug: "bulk-select", title: "Bulk select", instructions: "x", status: "ready" as const, spec: "# x" };
 		const project = buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "Add an API app." });
 		expect(project).not.toContain("# Setting up apps");
@@ -297,6 +383,53 @@ describe("prompts", () => {
 		expect(buildPrompt({ ...base, repos, container: { ...container, status: "draft" }, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/progress.md");
 		// The spec groups bigger work into phases, so the progress file can follow them.
 		expect(buildPrompt({ ...base, repos, container: { ...container, status: "creating", spec: "" }, mode: "spec-draft", context: none, history: [], message: "Add bulk select." })).toContain('"### Phase N: <title>" sections');
+	});
+
+	test("the testing rules are scoped to what changed, announce long runs, never block finishing, and end with the depth set for the workspace or the project", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
+		const work = (verification?: Parameters<typeof buildPrompt>[0]["verification"]) => buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", ...(verification ? { verification } : {}) });
+		const standard = work();
+		expect(standard).toContain("Scope every slow run (browser, end-to-end, integration, a whole suite) to what changed");
+		expect(standard).toContain("Before a run you expect to take longer than about 10 minutes, say so in one line");
+		expect(standard).toContain("A long run never blocks finishing: when a criterion could only be verified by one, leave it open with the reason");
+		expect(standard).toContain("Verification depth set for this workspace: standard:");
+		expect(work({ depth: "quick", from: "workspace" })).toContain("Verification depth set for this workspace: quick: the fast checks and the tests next to what you changed are enough");
+		expect(work({ depth: "thorough", from: "project" })).toContain("Verification depth set for this project: thorough:");
+		expect(standard).not.toContain("Before you finish, run the wider set the guide asks for once.");
+	});
+
+	test("servers: stopped once a check is done, and opened at their preview address and proposed as apps when no runner hosts apps", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
+		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
+		const without = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", environment: { ...env, hosting: false } });
+		expect(without).toContain("Stop every server you started only for your own checks");
+		expect(without).toContain("No runner hosts apps for this workspace: a server you start in the box opens only at its private preview address (`yard preview`). When the person should open the app, give that address, propose `app` actions so it can be hosted, and say that hosting is not set up yet");
+		expect(without).toContain("start it in the box and give its preview address");
+		expect(without).not.toContain("cannot be opened by anyone");
+		const hosted = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", environment: { ...env, hosting: true } });
+		expect(hosted).toContain("This workspace's runner hosts apps");
+		expect(hosted).not.toContain("No runner hosts apps for this workspace");
+		const background = buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "x", background: [{ command: "bun run dev", startedAt: new Date().toISOString() }] });
+		expect(background).toContain("A server among them that was started only for a check is the exception: stop it once that check is done");
+	});
+
+	test("the implementing agent ends with a report in .yard/report.md, and a follow-up that changes code keeps it up to date", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
+		const repos = [{ slug: "atlas", fullName: "northport/atlas", branch: "ctr/bulk-select", mode: "worktree" as const }];
+		const work = buildPrompt({ ...base, repos, container, mode: "implement", context: none, history: [], message: "" });
+		expect(work).toContain("# Report");
+		expect(work).toContain("When the work is done, write `.yard/report.md` in the task directory");
+		expect(work).toContain("capture the result with `yard-shot` into `uploads/`");
+		expect(work).toContain("never embed a picture you did not look at");
+		expect(work).toContain("When everything is done, write the report (`.yard/report.md`, above), then finish with a short summary");
+		// Without a spec too: the report is about the work, not the spec.
+		expect(buildPrompt({ ...base, repos, container: { ...container, spec: "" }, mode: "implement", context: none, history: [], message: "" })).toContain("# Report");
+		const followUp = buildPrompt({ ...base, repos, container: { ...container, status: "done" }, mode: "chat", context: none, history: [], message: "Also add Undo." });
+		expect(followUp).toContain("bring `.yard/report.md` up to date before you finish (write it when there is none)");
+		expect(followUp).toContain("# Report");
+		// A draft has nothing to report, and neither has the workspace's own chat.
+		expect(buildPrompt({ ...base, repos, container: { ...container, status: "draft" }, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/report.md");
+		expect(buildPrompt({ ...base, repos, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/report.md");
 	});
 
 	test("every prompt says what the box is, the ladder when it falls short, and never advice that needs the runner's machine", () => {
@@ -399,6 +532,11 @@ describe("prompts", () => {
 		expect(prompt).toContain("# Getting started");
 		expect(prompt).toContain("1. Connect a repository (done)");
 		expect(prompt).toContain("8. Add a check (open)");
+		// Step 1 names what is connected; steps 2 and 8 read only the repositories of the request.
+		expect(prompt).toContain("name the repositories already under repos/");
+		expect(prompt).toContain("grounded in the repositories this request is about (when none is, ask which one)");
+		expect(prompt).toContain("8. Add a check (open). Read the repositories this request is about (when none is, ask which one)");
+		expect(prompt).not.toContain("Read the repositories under repos/");
 		expect(prompt).toContain("yard flow create <file.json> --draft --sheet <tab>");
 		expect(prompt).toContain('yard insight add "<question>"');
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x" })).not.toContain("# Getting started");
@@ -437,17 +575,17 @@ describe("Draft monitors", () => {
 
 	test("the instructions reach the agent in the turn's prompt, not in the message", () => {
 		const message = draftMonitorsMessage({ repos: ["api"], kinds: ["flow"], where: "Dev, tab Monitors" });
-		const prompt = buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], empty: true }, history: [], message, draftMonitors: { repos: ["api"], kinds: ["flow"], sheetId: "sht_monitors1" } });
+		const prompt = buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], repos: [], empty: true }, history: [], message, draftMonitors: { repos: ["api"], kinds: ["flow"], sheetId: "sht_monitors1" } });
 		expect(prompt).toContain("# Draft monitors\n\nThe message below was sent from the “Draft monitors” dialog");
 		expect(prompt.indexOf("# Draft monitors\n")).toBeLessThan(prompt.indexOf("# What to do now"));
 		expect(prompt).toEndWith(`<message>\n${message}\n</message>`);
 		expect(message).not.toContain("yard flow create");
 		// Any other turn has no such section.
-		expect(buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], empty: true }, history: [], message })).not.toContain("# Draft monitors\n");
+		expect(buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], repos: [], empty: true }, history: [], message })).not.toContain("# Draft monitors\n");
 	});
 
 	test("every turn is told about drafts, linked files and that a project's monitors are merged by a person", () => {
-		const prompt = buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], empty: true }, history: [], message: "check the health endpoint" });
+		const prompt = buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], repos: [], empty: true }, history: [], message: "check the health endpoint" });
 		expect(prompt).toContain("yard flow create <file.json> --draft");
 		expect(prompt).toContain("--source <repo>:<path>");
 		expect(prompt).toContain("a person merges it into the workspace");

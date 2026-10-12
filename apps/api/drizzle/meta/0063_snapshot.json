@@ -1,5 +1,5 @@
 {
-  "id": "8deaad5d-350f-411a-b721-aa91198a8a75",
+  "id": "2888439d-d298-4d08-ba00-b1799b542b4b",
   "prevId": "f59fc2d4-72d5-4f3d-87ac-7d754973b857",
   "version": "7",
   "dialect": "postgresql",
@@ -1202,18 +1202,6 @@
         "device_pinned_at": {
           "name": "device_pinned_at",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "encryption_public_key": {
-          "name": "encryption_public_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "encryption_key_signature": {
-          "name": "encryption_key_signature",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -4203,6 +4191,18 @@
         "progress": {
           "name": "progress",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "report": {
+          "name": "report",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "report_at": {
+          "name": "report_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -12503,237 +12503,6 @@
           "nullsNotDistinct": false,
           "columns": [
             "slug"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.org_vault": {
-      "name": "org_vault",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "org_id": {
-          "name": "org_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "public_key": {
-          "name": "public_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fingerprint": {
-          "name": "fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by_runner": {
-          "name": "created_by_runner",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "org_vault_org_id_org_id_fk": {
-          "name": "org_vault_org_id_org_id_fk",
-          "tableFrom": "org_vault",
-          "tableTo": "org",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "org_vault_created_by_runner_runner_id_fk": {
-          "name": "org_vault_created_by_runner_runner_id_fk",
-          "tableFrom": "org_vault",
-          "tableTo": "runner",
-          "columnsFrom": [
-            "created_by_runner"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "org_vault_org": {
-          "name": "org_vault_org",
-          "nullsNotDistinct": false,
-          "columns": [
-            "org_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.vault_grant": {
-      "name": "vault_grant",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "vault_id": {
-          "name": "vault_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "runner_id": {
-          "name": "runner_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "encryption_public_key": {
-          "name": "encryption_public_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "wrapped_private_key": {
-          "name": "wrapped_private_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "granted_by_runner": {
-          "name": "granted_by_runner",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "approved_by_user": {
-          "name": "approved_by_user",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "wrapped_at": {
-          "name": "wrapped_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "vault_grant_runner_idx": {
-          "name": "vault_grant_runner_idx",
-          "columns": [
-            {
-              "expression": "runner_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "vault_grant_vault_id_org_vault_id_fk": {
-          "name": "vault_grant_vault_id_org_vault_id_fk",
-          "tableFrom": "vault_grant",
-          "tableTo": "org_vault",
-          "columnsFrom": [
-            "vault_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "vault_grant_runner_id_runner_id_fk": {
-          "name": "vault_grant_runner_id_runner_id_fk",
-          "tableFrom": "vault_grant",
-          "tableTo": "runner",
-          "columnsFrom": [
-            "runner_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "vault_grant_granted_by_runner_runner_id_fk": {
-          "name": "vault_grant_granted_by_runner_runner_id_fk",
-          "tableFrom": "vault_grant",
-          "tableTo": "runner",
-          "columnsFrom": [
-            "granted_by_runner"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "vault_grant_approved_by_user_user_id_fk": {
-          "name": "vault_grant_approved_by_user_user_id_fk",
-          "tableFrom": "vault_grant",
-          "tableTo": "user",
-          "columnsFrom": [
-            "approved_by_user"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "vault_grant_vault_runner": {
-          "name": "vault_grant_vault_runner",
-          "nullsNotDistinct": false,
-          "columns": [
-            "vault_id",
-            "runner_id"
           ]
         }
       },
