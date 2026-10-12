@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { belowMinimum, RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
-	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerDeviceChange, RunnerRow, Segmented, TextField } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerDeviceChange, RunnerRow, RunnerVaultApproval, Segmented, TextField } from "@yard/shared/ui";
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
@@ -8,18 +8,33 @@
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { type CreatedRunner, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { VaultState } from "#lib/state/vault.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { type Platform, type RegisterStep, registerSteps, STUCK_COMMANDS, stillNotOnline, waitPhase, waitText } from "#lib/runners/register-steps.ts";
 
 	const org = getOrgState();
 	const runners = new RunnersState(() => org.org?.id);
+	/** The org vault: which runners hold it, and (for admins) which wait for approval. */
+	const vault = new VaultState(() => org.org?.id);
 
 	$effect(() => {
 		if (!org.org?.id) return;
 		void runners.loadReleases();
 		return runners.watch();
 	});
+
+	// Read again whenever a runner comes or goes online: a runner that connects may make the vault or receive its key.
+	const onlineKey = $derived(runners.runners.map((r) => `${r.id}:${r.online}`).join(","));
+	$effect(() => {
+		void onlineKey;
+		if (org.org?.id) void vault.load();
+	});
+
+	async function approveVault(runner: Runner) {
+		if (await vault.approve(runner.id)) toasts.show(`${runner.name} can open this organization's secrets`);
+		else toasts.show(vault.error ?? "Could not approve vault access", "error");
+	}
 
 	// "seen 2m ago" moves on by itself.
 	let now = $state(Date.now());
@@ -211,6 +226,7 @@
 					hosting={hostingBadge(runner)}
 					hostingOnly={!runner.hosting.acceptsWorkspaces}
 					edge={runner.hosting.edge}
+					vault={vault.statusOf(runner.id) ?? undefined}
 				>
 					{#snippet trailing()}
 						{#if manages(runner)}
@@ -222,6 +238,10 @@
 						{/if}
 					{/snippet}
 				</RunnerRow>
+				{#if org.isAdmin && vault.candidate(runner.id)}
+					{@const candidate = vault.candidate(runner.id)!}
+					<RunnerVaultApproval runner={runner.name} hostname={candidate.hostname} fingerprint={candidate.fingerprint} online={candidate.online} busy={vault.busy === runner.id} onapprove={() => approveVault(runner)} />
+				{/if}
 				{#if manages(runner) && runner.device?.change}
 					{@const change = runner.device.change}
 					<RunnerDeviceChange

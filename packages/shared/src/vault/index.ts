@@ -19,7 +19,7 @@ export const VAULT_INFO = "yard-vault-v1";
 export const SEALED_PREFIX = "yv1";
 export const WRAPPED_PREFIX = "yk1";
 /** Largest plaintext we seal (agent credential bundles are the big ones). */
-export const MAX_PLAINTEXT_BYTES = 1024 * 1024;
+export const MAX_PLAINTEXT_BYTES = 8 * 1024 * 1024;
 /** Largest envelope string: the plaintext in base64url plus the header and tag. */
 export const MAX_ENVELOPE_LENGTH = Math.ceil((MAX_PLAINTEXT_BYTES + 16) / 3) * 4 + 256;
 

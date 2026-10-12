@@ -124,6 +124,8 @@ const NEVER: Rule[] = [
 	{ writes: true, path: "/v1/orgs/*/storage" },
 	{ writes: true, path: "/v1/me/integrations" },
 	{ writes: true, path: "/v1/orgs/*/integrations" },
+	// Who may open the org's secrets: setting up the vault, granting and revoking runners (decision 22).
+	{ writes: true, path: "/v1/orgs/*/vault" },
 	{ writes: true, path: "/v1/admin/storage" },
 	{ writes: true, path: "/v1/admin/users" },
 	{ writes: true, path: "/v1/admin/settings" },

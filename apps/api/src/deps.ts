@@ -14,6 +14,7 @@ import { GithubApp } from "./lib/github/app.ts";
 import { GithubUsers } from "./lib/github/user-auth.ts";
 import { LinkRegistry } from "./lib/link-registry.ts";
 import { RunnerDevices } from "./lib/runner-devices.ts";
+import { Vaults } from "./lib/vault.ts";
 import { DirectTickets } from "./lib/direct-tickets.ts";
 import { StorageMigrations } from "./lib/storage-migration.ts";
 import { Hosting } from "./lib/hosting.ts";
@@ -57,6 +58,8 @@ export interface AppDeps {
 	links: LinkRegistry;
 	/** Which machine each runner is pinned to, and connections held for an admin's decision. */
 	devices: RunnerDevices;
+	/** Org vaults: public keys, per-runner wrapped keys, and which runners hold them (decision 22). */
+	vaults: Vaults;
 	/** Tickets for browsers that reach a runner on its own domain. */
 	direct: DirectTickets;
 	/** Workspaces moving from one storage bucket to another. */
@@ -142,6 +145,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		rooms: new DocRooms(links),
 		workspaces: null as never,
 		devices: null as never,
+		vaults: null as never,
 		direct: null as never,
 		storageMoves: null as never,
 		hosting: null as never,
@@ -198,6 +202,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	}
 	deps.mailer.record = async (entry) => void (await db.insert(emailEvent).values(entry));
 	deps.devices = new RunnerDevices(deps);
+	deps.vaults = new Vaults(deps);
 	deps.direct = new DirectTickets(deps);
 	deps.storageMoves = new StorageMigrations(deps);
 	deps.direct.install();

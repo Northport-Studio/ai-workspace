@@ -68,6 +68,8 @@ export const RunnerCapabilities = z.object({
 	dataDirProblem: z.string().max(1000).nullable().optional(),
 	/** Hosting (protocol 3): whether Docker is there for apps, and how many app instances this machine offers. */
 	hosting: z.object({ docker: z.boolean(), maxApps: z.number().int().min(0) }).optional(),
+	/** The org vault (decision 22): this runner has an encryption key, opens sealed secrets and answers the `vault.*` methods. */
+	vault: z.boolean().optional(),
 });
 export type RunnerCapabilities = z.infer<typeof RunnerCapabilities>;
 
@@ -80,6 +82,12 @@ export const LinkHello = z.object({
 	instance: z.string().max(64).optional(),
 	/** Protocol 2: the machine, proven by the `challenge` / `proof` exchange that follows. */
 	device: LinkDevice.optional(),
+	/**
+	 * The runner's X25519 encryption key (`<dataDir>/vault.key`), which org vault keys are wrapped for. `signature` is the
+	 * device key's base64 Ed25519 signature over `encryptionKeyMessage(publicKey)`: the API keeps the key only when it
+	 * verifies against the pinned device key.
+	 */
+	encryptionKey: z.object({ publicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/), signature: z.string().min(40).max(200) }).optional(),
 });
 
 /** API → runner after a protocol-2 hello: sign this nonce with the device key. */

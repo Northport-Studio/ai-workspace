@@ -1,0 +1,58 @@
+import { createRoute, z } from "@hono/zod-openapi";
+import { isOrgAdmin } from "@yard/shared";
+import { OrgVault, SetUpVaultBody } from "@yard/shared/contract";
+import type { App } from "../app.ts";
+import type { AppDeps } from "../deps.ts";
+import { audit } from "../lib/admin.ts";
+import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
+
+const tags = ["vault"];
+const OrgParam = z.object({ org: z.string() });
+const GrantParam = OrgParam.extend({ runner: z.string() });
+
+const get = createRoute({ method: "get", path: "/orgs/{org}/vault", tags, summary: "The org vault: the public key secrets are sealed to, its fingerprint, the runners that hold it and those waiting for approval", request: { params: OrgParam }, responses: { 200: jsonRes(OrgVault), ...errorResponses } });
+const setUp = createRoute({ method: "post", path: "/orgs/{org}/vault", tags, summary: "Set up the org vault on one of its online runners (org admins)", request: { params: OrgParam, body: jsonBody(SetUpVaultBody) }, responses: { 200: jsonRes(OrgVault), ...errorResponses } });
+const approve = createRoute({ method: "post", path: "/orgs/{org}/vault/grants/{runner}", tags, summary: "Give a runner access to the org vault (org admins); a runner that holds it wraps the key for it", request: { params: GrantParam }, responses: { 200: jsonRes(OrgVault), ...errorResponses } });
+const revoke = createRoute({ method: "delete", path: "/orgs/{org}/vault/grants/{runner}", tags, summary: "Take a runner's vault access away (org admins); rotate the vault afterwards, as it may still know the key", request: { params: GrantParam }, responses: { 200: jsonRes(OrgVault), ...errorResponses } });
+
+export function registerVaultRoutes(v1: App, deps: AppDeps): void {
+	const view = async (orgId: string, canManage: boolean) => {
+		const s = await deps.vaults.status(orgId);
+		return {
+			vault: s.vault ? { id: s.vault.id, publicKey: s.vault.publicKey, fingerprint: s.vault.fingerprint, createdAt: s.vault.createdAt.toISOString() } : null,
+			holders: s.holders.map((h) => ({ ...h, createdAt: h.createdAt.toISOString() })),
+			// Members seal with the key; only admins decide about runners, so only they see who waits.
+			pending: canManage ? s.pending : [],
+			canManage,
+		};
+	};
+
+	v1.openapi(get, async (c) => {
+		const scope = await requireOrgMember(c, c.req.valid("param").org);
+		return c.json(await view(scope.org.id, isOrgAdmin(scope.role)), 200);
+	});
+
+	v1.openapi(setUp, async (c) => {
+		const scope = await requireOrgAdmin(c, c.req.valid("param").org);
+		const vault = await deps.vaults.setUp(scope.org.id, c.req.valid("json").runnerId);
+		await audit(deps, c, { actorId: scope.auth.user.id, action: "vault.setup", targetKind: "vault", targetId: vault.id, payload: { orgId: scope.org.id } });
+		return c.json(await view(scope.org.id, true), 200);
+	});
+
+	v1.openapi(approve, async (c) => {
+		const { org, runner } = c.req.valid("param");
+		const scope = await requireOrgAdmin(c, org);
+		await deps.vaults.approve(scope.org.id, runner, scope.auth.user.id);
+		await audit(deps, c, { actorId: scope.auth.user.id, action: "vault.grant", targetKind: "runner", targetId: runner, payload: { orgId: scope.org.id } });
+		return c.json(await view(scope.org.id, true), 200);
+	});
+
+	v1.openapi(revoke, async (c) => {
+		const { org, runner } = c.req.valid("param");
+		const scope = await requireOrgAdmin(c, org);
+		// Idempotent: a runner without a grant is simply left without one.
+		if (await deps.vaults.revoke(scope.org.id, runner)) await audit(deps, c, { actorId: scope.auth.user.id, action: "vault.revoke", targetKind: "runner", targetId: runner, payload: { orgId: scope.org.id } });
+		return c.json(await view(scope.org.id, true), 200);
+	});
+}

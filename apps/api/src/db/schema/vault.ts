@@ -1,0 +1,51 @@
+import { index, pgTable, text, unique } from "drizzle-orm/pg-core";
+import { createdAt, id, ts } from "./_columns.ts";
+import { user } from "./auth.ts";
+import { org } from "./org.ts";
+import { runner } from "./runner.ts";
+
+/**
+ * An org's vault (decision 22): the public half of its X25519 keypair. Browsers, the CLI and runners seal customer
+ * secrets to it; the private half exists only on runners, wrapped per runner in `vault_grant`.
+ */
+export const orgVault = pgTable(
+	"org_vault",
+	{
+		id: id("vlt"),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		publicKey: text("public_key").notNull(),
+		/** What people compare on the Runners page and in org settings (`fingerprint()` of the public key). */
+		fingerprint: text("fingerprint").notNull(),
+		createdByRunner: text("created_by_runner").references(() => runner.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+	},
+	(t) => [unique("org_vault_org").on(t.orgId)],
+);
+
+/**
+ * A runner's access to a vault: the vault private key wrapped for that runner's encryption key, which the API cannot
+ * open. `wrappedPrivateKey` is null while an approved grant waits for a holder runner to come online and wrap it.
+ */
+export const vaultGrant = pgTable(
+	"vault_grant",
+	{
+		id: id("vgr"),
+		vaultId: text("vault_id")
+			.notNull()
+			.references(() => orgVault.id, { onDelete: "cascade" }),
+		runnerId: text("runner_id")
+			.notNull()
+			.references(() => runner.id, { onDelete: "cascade" }),
+		/** The runner encryption key it was wrapped for: a runner that changes key needs a new grant. */
+		encryptionPublicKey: text("encryption_public_key").notNull(),
+		wrappedPrivateKey: text("wrapped_private_key"),
+		grantedByRunner: text("granted_by_runner").references(() => runner.id, { onDelete: "set null" }),
+		/** The admin who approved it; null for the runner that made the vault and for official runners. */
+		approvedByUser: text("approved_by_user").references(() => user.id, { onDelete: "set null" }),
+		wrappedAt: ts("wrapped_at"),
+		createdAt: createdAt(),
+	},
+	(t) => [unique("vault_grant_vault_runner").on(t.vaultId, t.runnerId), index("vault_grant_runner_idx").on(t.runnerId)],
+);

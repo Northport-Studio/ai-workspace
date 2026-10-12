@@ -34,6 +34,8 @@ import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
 import { gitToolingEnv } from "./git/tooling-env.ts";
 import { loadDevice } from "./device.ts";
+import { RunnerVault } from "./vault/index.ts";
+import { signedEncryptionKey } from "./vault/keys.ts";
 import { RUNNER_VERSION } from "./version.ts";
 import { startDirectServer } from "./direct/server.ts";
 import { Hosting, type HostingOptions } from "./hosting/index.ts";
@@ -123,6 +125,8 @@ export interface RunnerOptions {
 /** Everything a runner is, assembled once. Later features register more RPC handlers on `registry`. */
 export class Runner {
 	readonly registry = new RpcRegistry();
+	/** The org vaults this runner holds, in memory only (decision 22). */
+	readonly vault: RunnerVault;
 	/** Host commands (docker, nvidia-smi); replaced in tests. */
 	private readonly exec: HostExec;
 	readonly driver: BoxDriver;
@@ -359,6 +363,8 @@ export class Runner {
 			...options.hosting,
 		});
 		this.hosting.register(this.registry);
+		this.vault = new RunnerVault(config.dataDir, () => this.link?.runnerId ?? null);
+		this.vault.register(this.registry);
 		this.registerHandlers();
 
 		// A workspace still mapped here whose files are gone is said out loud once, instead of as a stream of refused writes.
@@ -1531,7 +1537,7 @@ export class Runner {
 		const found = await detectCapabilities(this.config);
 		this.boxes.gpuAvailable = found.gpu.length > 0;
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
-		return { ...found, hosting: await this.hosting.capabilities() };
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true };
 	}
 
 	/** Connects to the API and serves until stopped. */
@@ -1546,6 +1552,7 @@ export class Runner {
 			// Without Docker there is no container to measure: send nothing rather than an empty reading.
 			...(this.driver.name === "docker" ? { boxStats: () => this.boxLoad.latest } : {}),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
+			encryptionKey: async (device) => (device.signMessage ? signedEncryptionKey(await this.vault.encryptionKey(), device.signMessage) : null),
 			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
 			verifyOwner: (runnerId): string | null => verifyOwner(this.config.dataDir, runnerId, token),
 			onConnected: (runnerId) => {

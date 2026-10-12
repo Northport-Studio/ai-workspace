@@ -15,6 +15,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 	{ id: "models", label: "Models" },
 	{ id: "integrations", label: "Integrations" },
 	{ id: "storage", label: "Storage & git" },
+	{ id: "vault", label: "Vault" },
 	{ id: "usage", label: "Usage", admin: true },
 	{ id: "api-keys", label: "API keys", admin: true },
 ];

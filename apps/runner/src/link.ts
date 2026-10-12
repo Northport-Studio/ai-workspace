@@ -57,6 +57,8 @@ export interface LinkOptions {
 	onDisconnected?: () => void;
 	/** This machine's device key and id (device pinning). Without it the runner connects unpinned. */
 	device?: () => Promise<DeviceIdentity>;
+	/** This runner's vault encryption key, signed by the device key, for the hello (decision 22). */
+	encryptionKey?: (device: DeviceIdentity) => Promise<{ publicKey: string; signature: string } | null>;
 	/** The API holds this runner until an admin approves its new machine. */
 	onPending?: () => void;
 	/**
@@ -226,6 +228,14 @@ export class Link implements ApiChannel {
 					log.warn("device_unavailable", { error: err instanceof Error ? err.message : String(err), note: "connecting unpinned" });
 				}
 			}
+			let encryptionKey: { publicKey: string; signature: string } | null = null;
+			if (this.device && this.options.encryptionKey) {
+				try {
+					encryptionKey = await this.options.encryptionKey(this.device);
+				} catch (err) {
+					log.warn("vault_key_unavailable", { error: err instanceof Error ? err.message : String(err), note: "connecting without vault access" });
+				}
+			}
 			this.send({
 				type: "hello",
 				protocol: LINK_PROTOCOL_VERSION,
@@ -233,6 +243,7 @@ export class Link implements ApiChannel {
 				capabilities: await this.options.capabilities(),
 				instance: this.options.instance ?? INSTANCE,
 				...(this.device ? { device: this.device.info } : {}),
+				...(encryptionKey ? { encryptionKey } : {}),
 			});
 			let lastTick = Date.now();
 			let lastPing = Date.now();

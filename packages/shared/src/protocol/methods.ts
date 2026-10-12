@@ -12,6 +12,7 @@ import { TEST_FORMATS } from "../tests/types.ts";
 import { BackgroundProcess } from "../contract/agent-events.ts";
 import { TestRun } from "../contract/test-runs.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
+import { vaultMethods } from "./vault.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -207,6 +208,8 @@ export type TestsRunResult = z.infer<typeof TestsRunResult>;
 export const runnerMethods = {
 	/** Hosting (protocol 3): the app methods, its settings and the edge's labels. */
 	...hostingMethods,
+	/** The org vault (decision 22): only runners that report `capabilities.vault` know these. */
+	...vaultMethods,
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),

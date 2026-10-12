@@ -32,11 +32,15 @@
 		hostingOnly?: boolean;
 		/** It is the public edge. */
 		edge?: boolean;
+		/** The org vault (decision 22): it holds it, its approved grant waits for a key, or it waits for an admin. */
+		vault?: "holder" | "waiting" | "pending";
 		/** Menu or actions at the end of the row. */
 		trailing?: Snippet;
 	}
 
-	let { name, kind, owner, spec, workspaces, online, lastSeen, notice, problem, warning, hosting, hostingOnly = false, edge = false, trailing }: Props = $props();
+	let { name, kind, owner, spec, workspaces, online, lastSeen, notice, problem, warning, hosting, hostingOnly = false, edge = false, vault, trailing }: Props = $props();
+
+	const VAULT: Record<"holder" | "waiting" | "pending", string> = { holder: "Vault", waiting: "Vault · waiting for a key", pending: "No vault access" };
 
 	const KINDS: Record<RunnerKind, string[]> = { official: ["Official"], "official-pro": ["Official", "Pro"], org: ["Organization"], personal: ["Personal"] };
 </script>
@@ -49,6 +53,7 @@
 			{#if owner}<Tag>{owner}</Tag>{/if}
 			{#if edge}<Tag>Public edge</Tag>{:else if hosting !== undefined}<span data-runner-hosting={hosting}><Tag>{hosting ? `Hosting · ${hosting}` : "Hosting"}</Tag></span>{/if}
 			{#if hostingOnly && !edge}<Tag>Hosting only</Tag>{/if}
+			{#if vault}<span data-runner-vault={vault}><Tag>{VAULT[vault]}</Tag></span>{/if}
 		</div>
 		<span class="text-small text-fg-muted">{spec}</span>
 		{#if notice}<span class="text-small text-warn-text" data-runner-notice>{notice}</span>{/if}

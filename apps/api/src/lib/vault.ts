@@ -1,0 +1,342 @@
+/**
+ * Org vaults on the API side (decision 22). The API keeps each org's vault public key and, per runner, the vault
+ * private key wrapped for that runner's encryption key. It has no key that opens either: everything that needs the
+ * private key is asked of a runner that holds the vault (`vault.create`, `vault.grant`, …).
+ *
+ * Who holds a vault: the runner that made it, org runners an admin approved, personal runners (of members, hosting
+ * the org's workspaces) an admin approved, and official runners hosting the org's workspaces, which need no
+ * approval (they are Yard's; see the spec's Out of scope). Revoking deletes the grant and tells the runner to forget.
+ */
+import { newId, RequestError } from "@yard/shared";
+import type { LinkHello } from "@yard/shared/protocol";
+import { fingerprint, verifyEncryptionKey } from "@yard/shared/vault";
+import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import type { z } from "zod";
+import { hostedInstance, orgVault, runner, vaultGrant, workspace } from "../db/schema/index.ts";
+import type { AppDeps } from "../deps.ts";
+
+type RunnerRow = typeof runner.$inferSelect;
+export type VaultRow = typeof orgVault.$inferSelect;
+type GrantRow = typeof vaultGrant.$inferSelect;
+
+/** No runner of the org that holds the vault is online: the call cannot be made now. */
+export const vaultUnavailable = (what = "This needs one of the organization's runners with vault access to be online.") => new RequestError(409, "vault_unavailable", what);
+/** The runner that would run this has no access to the org's vault. */
+export const vaultMissing = (runnerName?: string) =>
+	new RequestError(409, "vault_missing", `${runnerName ? `Runner ${runnerName}` : "This runner"} has no vault access. An org admin approves it on the Runners page.`);
+/** The org has no vault yet: secrets cannot be stored until one of its runners makes it. */
+export const noVault = () => new RequestError(409, "vault_not_set_up", "Connect a runner to store secrets: this organization has no vault yet.");
+
+export interface VaultHolder {
+	runnerId: string;
+	name: string;
+	scope: RunnerRow["scope"];
+	online: boolean;
+	/** False while an approved grant waits for a holder runner to wrap the key. */
+	ready: boolean;
+	approvedBy: string | null;
+	fingerprint: string | null;
+	createdAt: Date;
+}
+
+export interface VaultCandidate {
+	runnerId: string;
+	name: string;
+	scope: RunnerRow["scope"];
+	online: boolean;
+	hostname: string | null;
+	/** Of the runner's encryption key; null when the runner is too old to have one. */
+	fingerprint: string | null;
+}
+
+export class Vaults {
+	/** One reconcile per org at a time in this process. */
+	private readonly locks = new Map<string, Promise<unknown>>();
+
+	constructor(private readonly deps: AppDeps) {}
+
+	/** Called by the runner link once a runner is welcomed (on the API process that holds its link). */
+	connected(runnerId: string): void {
+		void this.runnerOnline(runnerId).catch((err) => console.error(JSON.stringify({ tag: "vault_reconcile_failed", runnerId, error: String(err) })));
+	}
+
+	private serial<T>(key: string, run: () => Promise<T>): Promise<T> {
+		const before = this.locks.get(key) ?? Promise.resolve();
+		const next = before.catch(() => {}).then(run);
+		this.locks.set(key, next);
+		void next.finally(() => {
+			if (this.locks.get(key) === next) this.locks.delete(key);
+		}).catch(() => {});
+		return next;
+	}
+
+	/**
+	 * The hello's encryption key: kept only when the pinned device key signed it. A runner that comes back with another
+	 * key (a new machine, a reset data directory) loses its grants: they were wrapped for the old key.
+	 */
+	async acceptKey(row: RunnerRow, hello: z.infer<typeof LinkHello>): Promise<boolean> {
+		const offered = hello.encryptionKey;
+		if (!offered || !row.devicePublicKey || hello.device?.publicKey !== row.devicePublicKey) return false;
+		if (!(await verifyEncryptionKey(row.devicePublicKey, offered.publicKey, offered.signature))) {
+			console.warn(JSON.stringify({ tag: "vault_key_unverified", runnerId: row.id }));
+			return false;
+		}
+		if (row.encryptionPublicKey === offered.publicKey && row.encryptionKeySignature === offered.signature) return true;
+		const { db } = this.deps;
+		await db.update(runner).set({ encryptionPublicKey: offered.publicKey, encryptionKeySignature: offered.signature }).where(eq(runner.id, row.id));
+		if (row.encryptionPublicKey && row.encryptionPublicKey !== offered.publicKey) {
+			await db.delete(vaultGrant).where(eq(vaultGrant.runnerId, row.id));
+			console.info(JSON.stringify({ tag: "vault_key_changed", runnerId: row.id, note: "grants for the old key were removed; an admin approves this runner again" }));
+		}
+		return true;
+	}
+
+	async forOrg(orgId: string): Promise<VaultRow | null> {
+		const [row] = await this.deps.db.select().from(orgVault).where(eq(orgVault.orgId, orgId));
+		return row ?? null;
+	}
+
+	/** The org's vault public key, or `vault_not_set_up`. */
+	async requireVault(orgId: string): Promise<VaultRow> {
+		const vault = await this.forOrg(orgId);
+		if (!vault) throw noVault();
+		return vault;
+	}
+
+	/** Orgs a runner works for: its own org, or the orgs of the workspaces and apps it hosts. */
+	async runnerOrgs(row: RunnerRow): Promise<string[]> {
+		if (row.scope === "org") return row.orgId ? [row.orgId] : [];
+		const { db } = this.deps;
+		const fromWorkspaces = await db
+			.selectDistinct({ orgId: workspace.orgId })
+			.from(workspace)
+			.where(or(eq(workspace.runnerId, row.id), eq(workspace.appsRunnerId, row.id)));
+		const fromApps = await db
+			.selectDistinct({ orgId: workspace.orgId })
+			.from(hostedInstance)
+			.innerJoin(workspace, eq(workspace.id, hostedInstance.workspaceId))
+			.where(eq(hostedInstance.runnerId, row.id));
+		return [...new Set([...fromWorkspaces, ...fromApps].map((r) => r.orgId))];
+	}
+
+	/** Runners that work for an org and may hold its vault: its own runners, and those hosting its workspaces or apps. */
+	async candidates(orgId: string): Promise<RunnerRow[]> {
+		const { db } = this.deps;
+		const own = await db.select().from(runner).where(and(eq(runner.scope, "org"), eq(runner.orgId, orgId)));
+		const hosting = await db
+			.selectDistinct({ id: runner.id })
+			.from(workspace)
+			.innerJoin(runner, or(eq(runner.id, workspace.runnerId), eq(runner.id, workspace.appsRunnerId)))
+			.where(eq(workspace.orgId, orgId));
+		const ids = hosting.map((h) => h.id).filter((id) => !own.some((o) => o.id === id));
+		const others = ids.length ? await db.select().from(runner).where(inArray(runner.id, ids)) : [];
+		return [...own, ...others];
+	}
+
+	private capable(row: RunnerRow): boolean {
+		return !!row.encryptionPublicKey && !!row.encryptionKeySignature && !!row.devicePublicKey && (this.deps.links.capabilities(row.id)?.vault ?? row.capabilities?.vault ?? false);
+	}
+
+	private async grants(vaultId: string): Promise<GrantRow[]> {
+		return this.deps.db.select().from(vaultGrant).where(eq(vaultGrant.vaultId, vaultId));
+	}
+
+	/** A runner came online: make its org's vault if there is none, finish grants it can wrap, and hand it its own. */
+	async runnerOnline(runnerId: string): Promise<void> {
+		const [row] = await this.deps.db.select().from(runner).where(eq(runner.id, runnerId));
+		if (!row || !this.capable(row)) return;
+		const orgs = new Set(await this.runnerOrgs(row));
+		const held = await this.deps.db.select({ orgId: orgVault.orgId }).from(vaultGrant).innerJoin(orgVault, eq(orgVault.id, vaultGrant.vaultId)).where(eq(vaultGrant.runnerId, runnerId));
+		for (const h of held) orgs.add(h.orgId);
+		for (const orgId of orgs) await this.reconcile(orgId, { creator: row.scope === "personal" ? null : row.id });
+		await this.loadRunner(runnerId);
+	}
+
+	/**
+	 * Brings an org's vault up to date: makes it on `creator` when there is none, approves official runners that host
+	 * its workspaces, and wraps every approved grant that waits for a key, on any holder that is online.
+	 */
+	reconcile(orgId: string, options: { creator?: string | null } = {}): Promise<VaultRow | null> {
+		return this.serial(`org:${orgId}`, async () => {
+			let vault = await this.forOrg(orgId);
+			if (!vault && options.creator) vault = await this.create(orgId, options.creator);
+			if (!vault) return null;
+			const candidates = await this.candidates(orgId);
+			let grants = await this.grants(vault.id);
+			for (const c of candidates) {
+				if (c.scope !== "official" || !this.capable(c) || grants.some((g) => g.runnerId === c.id)) continue;
+				await this.deps.db.insert(vaultGrant).values({ vaultId: vault.id, runnerId: c.id, encryptionPublicKey: c.encryptionPublicKey! }).onConflictDoNothing();
+			}
+			grants = await this.grants(vault.id);
+			const waiting = grants.filter((g) => !g.wrappedPrivateKey);
+			if (!waiting.length) return vault;
+			const holder = this.firstOnlineHolder(grants);
+			if (!holder) return vault;
+			for (const g of waiting) await this.wrap(vault, g, holder);
+			return vault;
+		});
+	}
+
+	private firstOnlineHolder(grants: GrantRow[]): string | null {
+		return grants.find((g) => g.wrappedPrivateKey && this.deps.links.isOnline(g.runnerId))?.runnerId ?? null;
+	}
+
+	private async wrap(vault: VaultRow, grant: GrantRow, holderId: string): Promise<void> {
+		const { db, links } = this.deps;
+		const [target] = await db.select().from(runner).where(eq(runner.id, grant.runnerId));
+		if (!target?.encryptionPublicKey || !target.encryptionKeySignature || !target.devicePublicKey || target.encryptionPublicKey !== grant.encryptionPublicKey) {
+			// The runner's key changed since the approval: the approval was for another key.
+			await db.delete(vaultGrant).where(eq(vaultGrant.id, grant.id));
+			return;
+		}
+		try {
+			const { wrapped } = await links.call(holderId, "vault.grant", {
+				vaultId: vault.id,
+				target: { runnerId: target.id, encryptionPublicKey: target.encryptionPublicKey, devicePublicKey: target.devicePublicKey, signature: target.encryptionKeySignature },
+			});
+			await db.update(vaultGrant).set({ wrappedPrivateKey: wrapped, grantedByRunner: holderId, wrappedAt: new Date() }).where(eq(vaultGrant.id, grant.id));
+			console.info(JSON.stringify({ tag: "vault_granted", vaultId: vault.id, runnerId: target.id, by: holderId }));
+			if (links.isOnline(target.id)) await this.loadRunner(target.id);
+		} catch (err) {
+			console.warn(JSON.stringify({ tag: "vault_grant_failed", vaultId: vault.id, runnerId: target.id, holder: holderId, error: String(err) }));
+		}
+	}
+
+	private async create(orgId: string, runnerId: string): Promise<VaultRow | null> {
+		const { db, links } = this.deps;
+		const [row] = await db.select().from(runner).where(eq(runner.id, runnerId));
+		if (!row || !this.capable(row) || !links.isOnline(runnerId)) return null;
+		const vaultId = newId("vlt");
+		const made = await links.call(runnerId, "vault.create", { vaultId, orgId });
+		const [vault] = await db
+			.insert(orgVault)
+			.values({ id: vaultId, orgId, publicKey: made.publicKey, fingerprint: await fingerprint(made.publicKey), createdByRunner: runnerId })
+			.onConflictDoNothing()
+			.returning();
+		// Another API process made one first: that one stands, and this runner is told what it holds.
+		if (!vault) return this.forOrg(orgId);
+		await db.insert(vaultGrant).values({ vaultId, runnerId, encryptionPublicKey: row.encryptionPublicKey!, wrappedPrivateKey: made.wrapped, wrappedAt: new Date() });
+		console.info(JSON.stringify({ tag: "vault_created", orgId, vaultId, runnerId }));
+		return vault;
+	}
+
+	/** Sends a runner every vault key wrapped for its current encryption key (`vault.load` replaces what it held). */
+	async loadRunner(runnerId: string): Promise<void> {
+		const { db, links } = this.deps;
+		if (!links.isOnline(runnerId)) return;
+		const [row] = await db.select().from(runner).where(eq(runner.id, runnerId));
+		if (!row || !this.capable(row)) return;
+		const rows = await db
+			.select({ id: orgVault.id, orgId: orgVault.orgId, publicKey: orgVault.publicKey, wrapped: vaultGrant.wrappedPrivateKey })
+			.from(vaultGrant)
+			.innerJoin(orgVault, eq(orgVault.id, vaultGrant.vaultId))
+			.where(and(eq(vaultGrant.runnerId, runnerId), eq(vaultGrant.encryptionPublicKey, row.encryptionPublicKey!), isNotNull(vaultGrant.wrappedPrivateKey)));
+		const result = await links.call(runnerId, "vault.load", { vaults: rows.map((r) => ({ ...r, wrapped: r.wrapped! })) });
+		if (result.failed.length) console.warn(JSON.stringify({ tag: "vault_load_failed", runnerId, failed: result.failed }));
+	}
+
+	/** An admin makes the vault now (an org with only personal runners, or after every holder was lost). */
+	async setUp(orgId: string, preferred?: string): Promise<VaultRow> {
+		const existing = await this.forOrg(orgId);
+		if (existing) return existing;
+		const online = (await this.candidates(orgId)).filter((c) => this.capable(c) && this.deps.links.isOnline(c.id));
+		const pick = online.find((c) => c.id === preferred) ?? online.find((c) => c.scope === "org") ?? online[0];
+		if (!pick) throw vaultUnavailable("Connect one of the organization's runners (up to date, and online) to set up its vault.");
+		const vault = await this.reconcile(orgId, { creator: pick.id });
+		if (!vault) throw vaultUnavailable();
+		return vault;
+	}
+
+	/** An admin approves a runner: the grant is wrapped now if a holder is online, else as soon as one is. */
+	async approve(orgId: string, runnerId: string, userId: string): Promise<GrantRow> {
+		const vault = await this.requireVault(orgId);
+		const candidate = (await this.candidates(orgId)).find((c) => c.id === runnerId);
+		if (!candidate) throw new RequestError(404, "not_found");
+		if (!this.capable(candidate)) throw new RequestError(409, "runner_outdated", "This runner has no encryption key yet: update it and let it connect once.");
+		await this.deps.db
+			.insert(vaultGrant)
+			.values({ vaultId: vault.id, runnerId, encryptionPublicKey: candidate.encryptionPublicKey!, approvedByUser: userId })
+			.onConflictDoNothing();
+		await this.reconcile(orgId);
+		const [grant] = await this.deps.db.select().from(vaultGrant).where(and(eq(vaultGrant.vaultId, vault.id), eq(vaultGrant.runnerId, runnerId)));
+		return grant!;
+	}
+
+	/** Takes a runner's access away and tells it to forget the key. It may still know it: rotate the vault after. */
+	async revoke(orgId: string, runnerId: string): Promise<boolean> {
+		const vault = await this.forOrg(orgId);
+		if (!vault) return false;
+		const removed = await this.deps.db.delete(vaultGrant).where(and(eq(vaultGrant.vaultId, vault.id), eq(vaultGrant.runnerId, runnerId))).returning({ id: vaultGrant.id });
+		await this.loadRunner(runnerId).catch(() => {});
+		return removed.length > 0;
+	}
+
+	/** Every grant of a runner (its machine was refused, or it is being removed). */
+	async revokeRunner(runnerId: string): Promise<void> {
+		await this.deps.db.delete(vaultGrant).where(eq(vaultGrant.runnerId, runnerId));
+		await this.loadRunner(runnerId).catch(() => {});
+	}
+
+	/** Whether a runner holds the org's vault now (a wrapped grant for its current key). */
+	async holds(orgId: string, runnerId: string): Promise<boolean> {
+		const [row] = await this.deps.db
+			.select({ id: vaultGrant.id })
+			.from(vaultGrant)
+			.innerJoin(orgVault, eq(orgVault.id, vaultGrant.vaultId))
+			.innerJoin(runner, eq(runner.id, vaultGrant.runnerId))
+			.where(and(eq(orgVault.orgId, orgId), eq(vaultGrant.runnerId, runnerId), isNotNull(vaultGrant.wrappedPrivateKey), eq(vaultGrant.encryptionPublicKey, runner.encryptionPublicKey)));
+		return !!row;
+	}
+
+	/**
+	 * Before a runner is handed sealed secrets of an org: it must hold the vault. An official runner hosting the org's
+	 * workspaces is granted on the spot (when a holder is online to wrap the key); any other gets `vault_missing`.
+	 */
+	async ensureAccess(orgId: string, runnerId: string): Promise<void> {
+		if (await this.holds(orgId, runnerId)) return;
+		const [row] = await this.deps.db.select().from(runner).where(eq(runner.id, runnerId));
+		if (row?.scope === "official") {
+			await this.reconcile(orgId);
+			if (await this.holds(orgId, runnerId)) return;
+		}
+		throw vaultMissing(row?.name);
+	}
+
+	/** An online runner holding the org's vault, for work that may run on any of them (presigning, alerts, migration). */
+	async onlineHolder(orgId: string, prefer?: string | null): Promise<string> {
+		const vault = await this.forOrg(orgId);
+		if (!vault) throw noVault();
+		const grants = (await this.grants(vault.id)).filter((g) => g.wrappedPrivateKey && this.deps.links.isOnline(g.runnerId));
+		const pick = grants.find((g) => g.runnerId === prefer) ?? grants.find((g) => this.deps.links.isLocal(g.runnerId)) ?? grants[0];
+		if (!pick) throw vaultUnavailable();
+		return pick.runnerId;
+	}
+
+	/** What org settings and the Runners page show: the vault, who holds it, and who waits for an admin. */
+	async status(orgId: string): Promise<{ vault: VaultRow | null; holders: VaultHolder[]; pending: VaultCandidate[] }> {
+		const vault = await this.forOrg(orgId);
+		const candidates = await this.candidates(orgId);
+		const keyPrint = async (row: RunnerRow | undefined) => (row?.encryptionPublicKey ? fingerprint(row.encryptionPublicKey) : null);
+		if (!vault) return { vault: null, holders: [], pending: [] };
+		const grants = await this.grants(vault.id);
+		const runnerRows = grants.length ? await this.deps.db.select().from(runner).where(inArray(runner.id, grants.map((g) => g.runnerId))) : [];
+		const holders: VaultHolder[] = [];
+		for (const g of grants) {
+			const r = runnerRows.find((x) => x.id === g.runnerId);
+			if (!r) continue;
+			holders.push({ runnerId: r.id, name: r.name, scope: r.scope, online: this.deps.links.isOnline(r.id), ready: !!g.wrappedPrivateKey, approvedBy: g.approvedByUser, fingerprint: await keyPrint(r), createdAt: g.createdAt });
+		}
+		const pending: VaultCandidate[] = [];
+		for (const c of candidates) {
+			// A runner that never connected with an encryption key (new, or too old) has nothing to approve yet.
+			if (grants.some((g) => g.runnerId === c.id) || !this.capable(c)) continue;
+			pending.push({ runnerId: c.id, name: c.name, scope: c.scope, online: this.deps.links.isOnline(c.id), hostname: c.deviceHostname, fingerprint: await keyPrint(c) });
+		}
+		return { vault, holders, pending };
+	}
+
+	/** Grants still waiting for a key (for tests and the status line). */
+	async waiting(vaultId: string): Promise<number> {
+		return (await this.deps.db.select({ id: vaultGrant.id }).from(vaultGrant).where(and(eq(vaultGrant.vaultId, vaultId), isNull(vaultGrant.wrappedPrivateKey)))).length;
+	}
+}

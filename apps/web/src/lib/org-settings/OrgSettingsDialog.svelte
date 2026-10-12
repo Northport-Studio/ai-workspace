@@ -16,6 +16,7 @@
 	import RepositoriesSection from "./RepositoriesSection.svelte";
 	import StorageSection from "./StorageSection.svelte";
 	import UsageSection from "./UsageSection.svelte";
+	import VaultSection from "./VaultSection.svelte";
 
 	interface Props {
 		/** The section on screen: an id of `SETTINGS_SECTIONS`. */
@@ -50,6 +51,8 @@
 			<IntegrationsSection />
 		{:else if section === "storage"}
 			<StorageSection />
+		{:else if section === "vault"}
+			<VaultSection />
 		{:else if section === "usage"}
 			<UsageSection />
 		{:else if section === "api-keys"}

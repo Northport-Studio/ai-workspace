@@ -1,0 +1,145 @@
+/**
+ * The org vaults this runner holds (decision 22). Vault private keys arrive wrapped for this runner's encryption key
+ * (`vault.load`), are unwrapped into this process's memory and stay there: never written to disk unwrapped, never
+ * handed to a box, never logged. Everything that needs a customer secret opens it here, just before the call that
+ * uses it.
+ */
+import { envelopeVaultId, fingerprint, generateKeyPair, open, seal, unwrapKey, type VaultPrivate, VaultError, verifyEncryptionKey, wrapKey } from "@yard/shared/vault";
+import { log } from "../log.ts";
+import { RpcError, type RpcRegistry } from "../rpc.ts";
+import { type EncryptionKey, loadOrCreateEncryptionKey } from "./keys.ts";
+
+interface Held {
+	orgId: string;
+	publicKey: string;
+	key: VaultPrivate;
+}
+
+/** The runner has no access to the vault a secret was sealed for: an org admin approves it on the Runners page. */
+export const vaultMissing = (vaultId: string | null) =>
+	new RpcError("vault_missing", `This runner has no vault access${vaultId ? ` (${vaultId})` : ""}. An org admin approves it on the Runners page.`);
+
+export class RunnerVault {
+	private key: Promise<EncryptionKey> | null = null;
+	private readonly held = new Map<string, Held>();
+
+	constructor(
+		private readonly dataDir: string,
+		private readonly runnerId: () => string | null,
+	) {}
+
+	/** This runner's encryption key, made on first use. */
+	encryptionKey(): Promise<EncryptionKey> {
+		this.key ??= loadOrCreateEncryptionKey(this.dataDir);
+		return this.key;
+	}
+
+	/** The vault ids held now (for tests and status). */
+	get vaultIds(): string[] {
+		return [...this.held.keys()];
+	}
+
+	holds(vaultId: string): boolean {
+		return this.held.has(vaultId);
+	}
+
+	/** The vault of an org, when this runner holds it. */
+	forOrg(orgId: string): { id: string; publicKey: string } | null {
+		for (const [id, v] of this.held) if (v.orgId === orgId) return { id, publicKey: v.publicKey };
+		return null;
+	}
+
+	/** Opens a sealed secret with the vault it names. Throws `vault_missing` when that vault is not held here. */
+	async open(envelope: string, aad: string): Promise<string> {
+		const vaultId = envelopeVaultId(envelope);
+		const held = vaultId ? this.held.get(vaultId) : undefined;
+		if (!held) throw vaultMissing(vaultId);
+		try {
+			return await open(held.key, envelope, aad);
+		} catch (err) {
+			// Never the value or the envelope: only which row did not open.
+			log.warn("vault_open_failed", { vaultId, aad, error: err instanceof VaultError ? err.code : "error" });
+			throw new RpcError("vault_open_failed", "A sealed secret did not open: it was sealed for another row or vault, or changed.");
+		}
+	}
+
+	/** Opens a value that may be sealed or (from an API older than the vault) plain. */
+	async openMaybe(value: { sealed?: string | null; plain?: string | null }, aad: string): Promise<string | null> {
+		if (value.sealed) return this.open(value.sealed, aad);
+		return value.plain ?? null;
+	}
+
+	/** Seals for the org's vault (a secret made on this runner: a box CLI write, a sign-in bundle, a generated password). */
+	async seal(orgId: string, plaintext: string, aad: string): Promise<string> {
+		const vault = this.forOrg(orgId);
+		if (!vault) throw vaultMissing(null);
+		return seal(vault, plaintext, aad);
+	}
+
+	/** Seals for a vault by id (the API names it). */
+	async sealFor(vaultId: string, plaintext: string, aad: string): Promise<string> {
+		const held = this.held.get(vaultId);
+		if (!held) throw vaultMissing(vaultId);
+		return seal({ id: vaultId, publicKey: held.publicKey }, plaintext, aad);
+	}
+
+	/** The private key of a held vault (rotation re-seals with it). */
+	privateKey(vaultId: string): VaultPrivate {
+		const held = this.held.get(vaultId);
+		if (!held) throw vaultMissing(vaultId);
+		return held.key;
+	}
+
+	private ownId(): string {
+		const id = this.runnerId();
+		if (!id) throw new RpcError("link_closed", "not connected");
+		return id;
+	}
+
+	register(registry: RpcRegistry): void {
+		registry.method("vault.load", async ({ vaults }) => {
+			const own = await this.encryptionKey();
+			const runnerId = this.ownId();
+			const loaded: string[] = [];
+			const failed: { id: string; error: string }[] = [];
+			const next = new Map<string, Held>();
+			for (const v of vaults) {
+				try {
+					next.set(v.id, { orgId: v.orgId, publicKey: v.publicKey, key: await unwrapKey({ id: runnerId, privateKey: own.privateKey }, v.id, v.wrapped) });
+					loaded.push(v.id);
+				} catch (err) {
+					failed.push({ id: v.id, error: err instanceof VaultError ? err.code : "error" });
+				}
+			}
+			this.held.clear();
+			for (const [id, v] of next) this.held.set(id, v);
+			if (failed.length) log.warn("vault_load_failed", { failed });
+			// The fingerprints are what org settings show: an admin can compare them with this line.
+			log.info("vault_loaded", { vaults: await Promise.all([...next].map(async ([id, v]) => ({ id, orgId: v.orgId, fingerprint: await fingerprint(v.publicKey) }))) });
+			return { loaded, failed };
+		});
+
+		registry.method("vault.create", async ({ vaultId, orgId }) => {
+			const own = await this.encryptionKey();
+			const runnerId = this.ownId();
+			const pair = await generateKeyPair();
+			const key = { id: vaultId, privateKey: pair.privateKey };
+			const wrapped = await wrapKey({ id: runnerId, publicKey: own.publicKey }, key);
+			this.held.set(vaultId, { orgId, publicKey: pair.publicKey, key });
+			log.info("vault_created", { vaultId, orgId });
+			return { publicKey: pair.publicKey, wrapped };
+		});
+
+		registry.method("vault.grant", async ({ vaultId, target }) => {
+			const held = this.held.get(vaultId);
+			if (!held) throw vaultMissing(vaultId);
+			// The target's encryption key must be vouched for by its own device key, not only by the API's word.
+			if (!(await verifyEncryptionKey(target.devicePublicKey, target.encryptionPublicKey, target.signature))) {
+				throw new RpcError("vault_target_unverified", "The runner's encryption key is not signed by its device key.");
+			}
+			const wrapped = await wrapKey({ id: target.runnerId, publicKey: target.encryptionPublicKey }, held.key);
+			log.info("vault_granted", { vaultId, to: target.runnerId });
+			return { wrapped };
+		});
+	}
+}
