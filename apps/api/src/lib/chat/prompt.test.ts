@@ -217,6 +217,18 @@ describe("prompts", () => {
 		expect(workspace).toContain('"kind": "app"');
 		expect(workspace).toContain("do not run `yard app config set`");
 		expect(workspace).toContain("yard app config show");
+		// Env comes with the proposal: links to siblings, bound databases, generated and to-be-typed secrets.
+		expect(workspace).toContain('"PUBLIC_API_URL": "{{app.api.url}}/api/v1"');
+		expect(workspace).toContain('"APP_URL": "{{app.web.url}}"');
+		expect(workspace).toContain('"secrets": [{ "name": "SECRET_ENCRYPTION_KEYS", "generate": { "bytes": 32, "encoding": "base64", "prefix": "k1:" }');
+		expect(workspace).toContain('{ "app": "redis", "env": "REDIS_URL" }');
+		expect(workspace).toContain("{{app.<name>.host}}");
+		expect(workspace).toContain("YARD_APP_<NAME>_URL");
+		expect(workspace).toContain("An optional integration");
+		expect(workspace).toContain("Never put a secret's value in the reply");
+		// Where env is set moved out of the workspace settings.
+		expect(workspace).not.toContain("workspace settings' Apps tab");
+		expect(workspace).toContain("under Environment on the workspace's Apps page");
 		const container = { id: "ctr_1", slug: "bulk-select", title: "Bulk select", instructions: "x", status: "ready" as const, spec: "# x" };
 		const project = buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "Add an API app." });
 		expect(project).not.toContain("# Setting up apps");

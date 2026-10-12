@@ -2,7 +2,7 @@ import { z } from "zod";
 import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../progress.ts";
 import { AgentLimitWindow, AgentProvider, AgentTodo, BackgroundProcess, SubagentFields, ToolKind } from "./agent-events.ts";
 import { TestRun } from "./test-runs.ts";
-import { AppName, AppSpec } from "../protocol/hosting.ts";
+import { AppName, AppSecretProposal, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
 import { EnvVarName, FlowStep } from "./monitors.ts";
 import { VerificationDepth } from "./workspace.ts";
@@ -176,6 +176,12 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		name: AppName,
 		/** The app as the agent proposes it; the person edits it on the card before saving. */
 		spec: AppSpec,
+		/**
+		 * Secrets the app needs, by name only: one with `generate` is made when the card is saved (an encryption key, a
+		 * session secret), one without is left for the person to type. Plain values and links to sibling apps
+		 * (`{{app.api.url}}/api/v1`) go in `spec.env`.
+		 */
+		secrets: z.array(AppSecretProposal).max(40).optional(),
 		/** One line on what the agent saw, e.g. "apps/web/package.json has vite dev". */
 		why: z.string().max(500).optional(),
 		/** Slug of the project the setup was started from: the card then also offers to save to that project. */

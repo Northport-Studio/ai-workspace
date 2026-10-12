@@ -5,6 +5,7 @@ import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { type ConfigOwner, configsChanged, configToDto, saveConfig } from "../lib/apps/configs.ts";
+import { saveProposedSecrets } from "../lib/apps/env.ts";
 import { projectRepoBySlug, workspaceRepoBySlug } from "../lib/apps/scope.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
@@ -16,7 +17,7 @@ const confirm = createRoute({
 	method: "post",
 	path: "/chats/{id}/messages/{messageId}/apps/{index}",
 	tags,
-	summary: "Save an app the agent proposed in a chat (the card at `index` of the message), as the person edited it, to the workspace or to a project; saving it again replaces the config. 404 `action_not_found` when there is no app proposal there.",
+	summary: "Save an app the agent proposed in a chat (the card at `index` of the message), as the person edited it, to the workspace or to a project; saving it again replaces the config. Its secrets become env values of that app in the same layer: a generated one is made and sealed here (never returned), another is left without a value, and a name that already applies to the app is not touched. 404 `action_not_found` when there is no app proposal there.",
 	request: { params: Params, body: jsonBody(ConfirmAppProposalBody) },
 	responses: { 200: jsonRes(AppConfig), ...errorResponses },
 });
@@ -31,7 +32,7 @@ const skip = createRoute({
 
 /** App setups the agent proposes as chat cards (`app` chat actions): nothing is saved until a person confirms one. */
 export function registerAppProposalRoutes(v1: App, deps: AppDeps): void {
-	const { db, chats, containers, apps } = deps;
+	const { db, chats, containers, apps, secrets } = deps;
 
 	/** The chat is reached through its workspace, taken from its row: no access, no chat (404). */
 	const open = async (c: Context<AppEnv>, chatId: string) => {
@@ -63,6 +64,8 @@ export function registerAppProposalRoutes(v1: App, deps: AppDeps): void {
 			owner = { scope: "workspace", orgId: scope.org.id, workspaceId: row.workspaceId };
 		}
 		const saved = await saveConfig(db, owner, repoId, body.name, body.spec, scope.auth.user.id);
+		// The card sends the secrets as the person left them; an older client sends none and gets the proposal's.
+		await saveProposedSecrets({ db, secrets }, { orgId: scope.org.id, workspaceId: row.workspaceId, containerId: owner.scope === "container" ? owner.containerId : null }, { repoId, name: body.name }, body.secrets ?? action.secrets ?? [], scope.auth.user.id);
 		configsChanged(apps, owner);
 		await chats.appRecorded(row, messageId, {
 			saved: { index, layer: body.layer, containerId: owner.scope === "container" ? owner.containerId : null, name: body.name, savedBy: scope.auth.user.id, at: new Date().toISOString() },

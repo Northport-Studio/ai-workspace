@@ -4,7 +4,9 @@
  * restart that does not build again), forward-auth for `team` hosts, the edge
  * signature in proxy mode, one route per host and only under the verified
  * domain, the networks an app is on, turning hosting off, log redaction and
- * the backlog file, and the data browser's refusals.
+ * the backlog file, and the data browser's refusals. Also what keeps a start
+ * honest: Docker probed again, a failed proxy named as such and retried, a
+ * taken port named by its container, and a runner that is itself a container.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { edgeSignature, HOSTED_AUTH_PATH, HOSTED_COOKIE, type HostedAppRequest, HostedAppRequest as HostedAppRequestSchema, type HostingSettings } from "@yard/shared/protocol";
@@ -15,9 +17,9 @@ import type { HostingLocal } from "../config.ts";
 import { type ApiChannel, RpcError, RpcRegistry } from "../rpc.ts";
 import { appAlias } from "./apps.ts";
 import { DbBrowser, checkReadQuery, parseCsv, parseMysqlXml, redisRows } from "./db.ts";
-import type { Docker } from "./docker.ts";
+import { type Docker, dockerAvailable, parsePublishedPorts, portHolder } from "./docker.ts";
 import { FakeDocker } from "../testing/fake-docker.ts";
-import { Hosting } from "./index.ts";
+import { Hosting, type HostingOptions } from "./index.ts";
 import { AppLogs, RING_LINES } from "./logs.ts";
 import { migrateOldHostingConfig } from "./migrate.ts";
 import { missingPaths, readTar, storeSource } from "./preflight.ts";
@@ -70,9 +72,9 @@ const rpc = (registry: RpcRegistry) => async (method: string, params: unknown): 
 const local = (over: Partial<HostingLocal> = {}): HostingLocal => ({ listen: "127.0.0.1:0", cert: null, key: null, acmeEmail: null, dnsTokenFile: null, webUrl: null, tunnelPort: 7481, ...over });
 const settings = (over: Partial<HostingSettings> = {}): HostingSettings => ({ enabled: true, domain: "preview.test", domains: [], tls: "off", maxApps: null, webUrl: "https://yard.test", public: null, edge: null, ...over });
 
-function hostingWith(docker: Docker, api: FakeApi, dir = mkdtempSync(join(tmpdir(), "yard-hosting-"))) {
+function hostingWith(docker: Docker, api: FakeApi, dir = mkdtempSync(join(tmpdir(), "yard-hosting-")), over: Partial<HostingOptions> = {}) {
 	const registry = new RpcRegistry();
-	const hosting = new Hosting({ dataDir: dir, local: local(), api: () => api, runnerId: () => "rnr_test", device: () => null, keys: () => [], docker, internalPort: 0, probe: { http: async () => true, tcp: async () => true }, pollMs: 10 });
+	const hosting = new Hosting({ dataDir: dir, local: local(), api: () => api, runnerId: () => "rnr_test", device: () => null, keys: () => [], docker, internalPort: 0, probe: { http: async () => true, tcp: async () => true }, pollMs: 10, ...over });
 	hosting.register(registry);
 	return { hosting, registry, call: rpc(registry), dir };
 }
@@ -406,10 +408,190 @@ describe("hosting without Docker", () => {
 			const state = await call("hosting.configure", settings());
 			expect(state.result).toMatchObject({ enabled: true, docker: false });
 			expect(state.result.lastError).toContain("Docker");
-			expect((await call("app.start", request())).error?.code).toBe("no_docker");
+			const refused = await call("app.start", request());
+			expect(refused.error?.code).toBe("no_docker");
+			// The refusal and the state say why, not only that.
+			expect(refused.error?.message).toContain("the Docker daemon is not running or not reachable");
+			expect(state.result.dockerReason).toContain("Cannot connect to the Docker daemon");
 			expect((await call("app.db.tables", { instanceId: "x", engine: "postgres", db: null })).error?.code).toBe("no_docker");
 		} finally {
 			hosting.stop();
+		}
+	});
+
+	test("the probe says why: not on PATH, the socket's permissions, a timeout", async () => {
+		const answering = (r: { code: number; stdout?: string; stderr?: string }) => {
+			const d = new FakeDocker();
+			d.handler = () => ({ stdout: "", stderr: "", ...r });
+			return dockerAvailable(d);
+		};
+		expect(await answering({ code: 127, stderr: 'Executable not found in $PATH: "docker"' })).toEqual({ ok: false, reason: "docker is not on PATH" });
+		expect((await answering({ code: 124 })).reason).toContain("timed out");
+		expect((await answering({ code: 1, stdout: '{"Client":{"Version":"27.0"},"Server":null}', stderr: "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock" })).reason).toStartWith("no permission to use the Docker socket");
+		expect(await answering({ code: 0, stdout: '{"Client":{"Version":"27.0"},"Server":{"Version":"27.0"}}' })).toEqual({ ok: true, reason: null });
+	});
+});
+
+describe("a start that finds no apps", () => {
+	test("Docker that did not answer at first and answers later: the start succeeds with no new configure", async () => {
+		const api = fakeApi();
+		const docker = new FakeDocker();
+		let down = true;
+		docker.handler = (args) => (args[0] === "version" && down ? { code: 1, stdout: "", stderr: "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" } : null);
+		const { hosting, call } = hostingWith(docker, api);
+		try {
+			expect(await hosting.capabilities()).toEqual({ docker: false, maxApps: 0 });
+			expect((await call("hosting.configure", settings())).result).toMatchObject({ docker: false, proxy: "off" });
+			expect((await call("app.start", request())).error?.code).toBe("no_docker");
+			// The daemon comes up. Nothing configures the runner again.
+			down = false;
+			const configures = docker.count((c) => c[0] === "run" && c.includes("yard-proxy"));
+			expect(configures).toBe(0);
+			const res = await call("app.start", request());
+			expect(res.ok).toBe(true);
+			expect(hosting.state).toMatchObject({ docker: true, dockerReason: null, proxy: "up", lastError: null });
+			await until(() => api.events.some((e) => e.name === "app.status" && e.payload.state === "running"), 5000, "running");
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("a configure that found no Docker is tried again by itself", async () => {
+		const api = fakeApi();
+		const docker = new FakeDocker();
+		let down = true;
+		docker.handler = (args) => (args[0] === "version" && down ? { code: 1, stdout: "", stderr: "Cannot connect to the Docker daemon" } : null);
+		const { hosting, call } = hostingWith(docker, api, undefined, { retryMs: 20 });
+		try {
+			await call("hosting.configure", settings());
+			down = false;
+			await until(() => hosting.state.proxy === "up", 5000, "the retry");
+			expect(hosting.state.docker).toBe(true);
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("a proxy that did not start: the start is refused with proxy_down and the proxy's error, and a retry recovers", async () => {
+		const api = fakeApi();
+		const docker = new FakeDocker();
+		let taken = true;
+		docker.handler = (args) => (args[0] === "run" && args.includes("yard-proxy") && taken ? { code: 125, stdout: "", stderr: "docker: Error response from daemon: driver failed programming external connectivity: Bind for 0.0.0.0:443 failed: port is already allocated." } : null);
+		const { hosting, call } = hostingWith(docker, api, undefined, { retryMs: 40 });
+		try {
+			const state = await call("hosting.configure", settings());
+			expect(state.result).toMatchObject({ docker: true, proxy: "down" });
+			expect(state.result.lastError).toContain("port is already allocated");
+			const refused = await call("app.start", request());
+			expect(refused.error?.code).toBe("proxy_down");
+			expect(refused.error?.message).toContain("port is already allocated");
+			expect(refused.error?.message).not.toContain("Docker is not available");
+			taken = false;
+			await until(() => hosting.state.proxy === "up", 5000, "the retry");
+			expect((await call("app.start", request())).ok).toBe(true);
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("a port another container publishes: the error names that container and how to move the listen address", async () => {
+		const api = fakeApi();
+		const docker = new FakeDocker();
+		// `docker ps --format '{{.Names}}\t{{.Ports}}'` on a Coolify host, as the CLI documents it.
+		const ps = ["coolify-proxy\t0.0.0.0:80->80/tcp, :::80->80/tcp, 0.0.0.0:443->443/tcp, :::443->443/tcp, 0.0.0.0:8080->8080/tcp, 443/udp", "coolify\t8000/tcp, 8443/tcp, 9000/tcp, 0.0.0.0:8000->8080/tcp", "yard-proxy\t0.0.0.0:443->8000/tcp"].join("\n");
+		docker.handler = (args) => (args[0] === "ps" ? { code: 0, stdout: ps, stderr: "" } : null);
+		expect(parsePublishedPorts(ps)[1]).toEqual({ name: "coolify", ports: [{ host: "0.0.0.0", port: 8000 }] });
+		expect(parsePublishedPorts("a\t[::]:8000-8002->8000-8002/tcp")[0]!.ports.map((p) => p.port)).toEqual([8000, 8001, 8002]);
+		// The proxy's own container is not "another"; a port only exposed (8443/tcp) is not published.
+		expect(await portHolder(docker, "0.0.0.0", 443, "yard-proxy")).toBe("coolify-proxy");
+		expect(await portHolder(docker, "127.0.0.1", 8443, "yard-proxy")).toBeNull();
+		const { hosting, call } = hostingWith(docker, api, undefined, { local: local({ listen: "0.0.0.0:443" }) });
+		try {
+			const state = await call("hosting.configure", settings());
+			expect(state.result.proxy).toBe("down");
+			expect(state.result.lastError).toContain("port 443 is taken by coolify-proxy");
+			expect(state.result.lastError).toContain("RUNNER_HOSTING_LISTEN");
+			expect(docker.count((c) => c[0] === "run" && c.includes("yard-proxy"))).toBe(0);
+			const refused = await call("app.start", request());
+			expect(refused.error?.code).toBe("proxy_down");
+			expect(refused.error?.message).toContain("coolify-proxy");
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("a start during a running configure waits for it", async () => {
+		const api = fakeApi();
+		const docker = new FakeDocker();
+		const run = docker.run.bind(docker);
+		docker.run = async (args, options = {}) => {
+			if (args[0] === "run" && args.includes("yard-proxy")) await Bun.sleep(300);
+			return run(args, options);
+		};
+		const { hosting, call } = hostingWith(docker, api);
+		try {
+			const configuring = call("hosting.configure", settings());
+			await until(() => hosting.state.proxy === "starting", 2000, "the configure to be under way");
+			// What the API has to say about this start (missing env values) is at the top of its log.
+			const notice = "missing: STRIPE_SECRET_KEY (needs a value), DOCS_URL ({{app.docs.url}}: no app named docs)";
+			const res = await call("app.start", request({ notices: [notice] }));
+			expect(res.ok).toBe(true);
+			expect(hosting.state.proxy).toBe("up");
+			await configuring;
+			const lines = (await call("app.logs", { instanceId: "hin_web1" })).result.lines as { stream: string; text: string }[];
+			expect(lines[0]).toMatchObject({ stream: "system", text: notice });
+		} finally {
+			hosting.stop();
+		}
+	});
+});
+
+describe("a runner that is itself a container", () => {
+	const id = "0f3c".repeat(16);
+	const inContainer = () => {
+		const docker = new FakeDocker();
+		docker.handler = (args) => (args[0] === "container" && args[1] === "inspect" && args.includes("{{.Name}}") ? (args.at(-1) === id ? { code: 0, stdout: "/yard-runner-1\n", stderr: "" } : { code: 1, stdout: "", stderr: "Error: No such container" }) : null);
+		return docker;
+	};
+
+	test("joins the proxy's network, listens on all its addresses, is reached by name, and joins a project's network to probe its apps", async () => {
+		const api = fakeApi();
+		const docker = inContainer();
+		const { hosting, call, dir } = hostingWith(docker, api, undefined, { container: () => ({ id }) });
+		try {
+			expect((await call("hosting.configure", settings({ public: { edgeDomain: "yrd.test", mode: "tunnel", edgeKey: null } }))).result).toMatchObject({ proxy: "up", lastError: null });
+			expect(hosting.internalHost).toBe("0.0.0.0");
+			expect(docker.calls.some((c) => c.join(" ") === `network connect yard-proxy ${id}`)).toBe(true);
+			// The gateway address is the host's, not this container's: nobody asks for it.
+			expect(docker.calls.some((c) => c.join(" ") === "network inspect yard-proxy")).toBe(false);
+			const own = JSON.parse(readFileSync(join(dir, "proxy", "dynamic", "hosting.yml"), "utf8"));
+			expect(own.http.services["yard-hosting"].loadBalancer.servers[0].url).toBe(`http://yard-runner-1:${hosting.internalPort}`);
+			expect(own.http.middlewares["yard-team-auth"].forwardAuth.address).toStartWith(`http://yard-runner-1:${hosting.internalPort}/`);
+
+			expect((await call("app.start", request())).ok).toBe(true);
+			await until(() => api.events.some((e) => e.name === "app.status" && e.payload.state === "running"), 5000, "running");
+			const connects = docker.calls.filter((c) => c[0] === "network" && c[1] === "connect").map((c) => c.slice(2).join(" "));
+			expect(connects).toEqual([`yard-proxy ${id}`, "yard-net-ctr-1 yard-proxy", `yard-net-ctr-1 ${id}`]);
+			// Before a project's network is removed, the runner leaves it too.
+			expect((await call("app.network.remove", { network: "yard-net-ctr-1" })).ok).toBe(true);
+			expect(docker.calls.some((c) => c.join(" ") === `network disconnect -f yard-net-ctr-1 ${id}`)).toBe(true);
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("that cannot find its own id says so", async () => {
+		const api = fakeApi();
+		for (const found of [{ id: null }, { id: "ffff".repeat(16) }]) {
+			const { hosting, call } = hostingWith(inContainer(), api, undefined, { container: () => found });
+			try {
+				const state = await call("hosting.configure", settings());
+				expect(state.result.proxy).toBe("down");
+				expect(state.result.lastError).toContain("the runner runs in a container but cannot find its own id");
+				expect((await call("app.start", request())).error?.code).toBe("proxy_down");
+			} finally {
+				hosting.stop();
+			}
 		}
 	});
 });

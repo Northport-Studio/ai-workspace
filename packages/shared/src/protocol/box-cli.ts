@@ -100,6 +100,8 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("apps.db.rows"), project: Slug.optional(), app: AppRef, table: z.string().min(1).max(200), limit: z.number().int().min(1).max(500).optional(), offset: z.number().int().min(0).optional() }),
 	z.object({ op: z.literal("apps.db.query"), project: Slug.optional(), app: AppRef, sql: z.string().min(1).max(20_000) }),
 	z.object({ op: z.literal("apps.config.show"), project: Slug.optional(), repo: RepoSlug.optional() }),
+	/** Every variable one app runs with, its source and status; secret values are left out (`yard app env`). In the workspace box with no project named: the workspace's own app. */
+	z.object({ op: z.literal("apps.env"), project: Slug.optional(), app: AppRef }),
 	/** Writes a project-layer app; people promote it to the workspace. */
 	z.object({ op: z.literal("apps.config.set"), project: Slug.optional(), repo: RepoSlug, name: AppName, spec: AppSpec }),
 	/**

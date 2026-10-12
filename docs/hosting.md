@@ -52,10 +52,89 @@ URLs).
 **What turning it on does.** With Docker on the machine, the runner pulls
 `traefik:v3.4`, starts the `yard-proxy` container on `listen` (default
 `0.0.0.0:443`, plus `:80` for http-01), writes its configuration and serves
-its own pages on the `yard-proxy` network's gateway address only. Without
-Docker it reports "Docker is not available" and runs no apps. Turning it off
-stops the app containers and removes the proxy; volumes stay until the apps
-are reset.
+its own pages on the `yard-proxy` network's gateway address only. Turning it
+off stops the app containers and removes the proxy; volumes stay until the
+apps are reset.
+
+**When it cannot start.** Two different things keep apps off, and each is
+said as what it is (`needApps` in `index.ts`, `hostingProblem` in
+`apps/api/src/lib/apps/lifecycle.ts`):
+
+- **No Docker** (`no_docker`): `docker version` did not reach a daemon. The
+  reason travels with it (`HostingState.dockerReason`, from runner 0.26.0):
+  "docker is not on PATH", "no permission to use the Docker socket: …",
+  "the Docker daemon is not running or not reachable: …" or "docker version
+  timed out after 20 s".
+- **The proxy did not start** (`proxy_down`): Docker answers, and a later
+  step failed. `lastError` says which: a port another container publishes
+  ("port 443 is taken by coolify-proxy: set RUNNER_HOSTING_LISTEN to …",
+  found with `docker ps` before the proxy is started), no gateway on the
+  `yard-proxy` network, an image that did not pull, a runner container that
+  cannot find its own id. The API refuses a start with "Hosting on the
+  runner X could not start: <lastError>" before it reaches the runner.
+
+Neither needs a restart to clear. A configure that ended either way is
+tried again by itself, after 30 s and then twice as long each time up to
+5 min, until the next `hosting.configure` or until hosting is turned off. A
+start that finds no apps probes Docker again on the spot and, when it now
+answers, sets hosting up before going on; a start that arrives while a
+configure is still running waits for it (up to 30 s). The hello's probe
+(`capabilities`) does the same when Docker went from missing to answering.
+
+### Runner in a container
+
+The runner may itself be a container next to the host's Docker
+([docker-compose.runner.yml](../docker-compose.runner.yml), `/.dockerenv`
+present). The gateway address of `yard-proxy` is then the host's, not the
+runner's, and the host's bridges are not reachable from it, so hosting does
+three things differently:
+
+- it connects its own container to `yard-proxy` (`docker network connect
+  yard-proxy <own id>`; the id comes from `/proc/self/mountinfo`, else
+  `HOSTNAME`), binds its own pages on `0.0.0.0` and tells Traefik to reach
+  them at `http://<own container name>:<port>`. The edge server, on an edge
+  runner, is reached the same way;
+- when an app starts it connects its container to the app's
+  `yard-net-<project>` too, so the health check reaches the app at its
+  address there, and leaves that network before it is removed;
+- it reaches the proxy by name (`yard-proxy:8001` for the tunnel entrypoint,
+  `yard-proxy:8000` to read the origin certificate) instead of the host's
+  `127.0.0.1`.
+
+When it cannot find its own container, `lastError` says "the runner runs in
+a container but cannot find its own id: …". The proxy's files are mounted
+from the data directory, so that directory must be at the same path inside
+and outside the container, as for boxes ([runner.md](runner.md)).
+
+### Runner behind Coolify
+
+Coolify's own Traefik (`coolify-proxy`) holds ports 80 and 443 of the
+machine, so `yard-proxy` cannot have them: hosting reports "port 443 is
+taken by coolify-proxy" and `yard runner hosting doctor` says the same. Give
+the proxy a free address with `RUNNER_HOSTING_LISTEN` in the runner's
+environment (it is commented in `docker-compose.runner.yml`), then choose
+how visitors get there:
+
+- **The public edge (the simple way).** Set `RUNNER_HOSTING_LISTEN` to
+  `127.0.0.1:8443` and turn on **Free subdomain** in the runner's Hosting
+  settings, in tunnel mode. Apps get names on the edge and come in through
+  the runner's outbound tunnel: no inbound port, no DNS and no certificate
+  on this machine.
+- **A domain of your own, with Coolify's Traefik in front.** Set
+  `RUNNER_HOSTING_LISTEN` to an address `coolify-proxy` can reach (for
+  example `0.0.0.0:8443`, closed to the internet by the firewall), TLS mode
+  **off** in the runner's Hosting settings, and add a dynamic configuration
+  to Coolify's proxy that sends `<domain>` and `*.<domain>` on its https
+  entrypoint to `http://host.docker.internal:8443` with the Host header
+  passed on. Coolify's Traefik then holds the wildcard certificate (a DNS
+  challenge). The domain is verified in Yard by its TXT record as usual.
+- **A free port, without another proxy.** `0.0.0.0:8443` with TLS `manual`
+  or `dns01` serves https on that port, but app URLs are written without a
+  port, so this only works with a port forward from 443 in front.
+
+Not tried on a real Coolify host from this repository's build environment
+(it has no Docker); the fake Docker in `hosting.test.ts` covers the taken
+port, the container networking and the retries.
 
 **Which runner runs a workspace's apps** (`hostingRunnerFor` in
 `apps/api/src/lib/apps/lifecycle.ts`):
@@ -64,7 +143,8 @@ are reset.
    (`PUT /v1/workspaces/{ws}/apps/settings` `{ runnerId }`), if it may host
    for that workspace;
 2. else the workspace's own runner, if hosting is on there;
-3. else an org runner with hosting on (online with Docker first).
+3. else an org runner with hosting on (one whose proxy is up first, then
+   one that is online with Docker).
 
 Official runners and the edge are **never** chosen. Personal runners serve
 only workspaces on them or workspaces their owner created. With none, a
@@ -390,10 +470,55 @@ app containers on the hosting runner, never in a box or on the API.
 defaults, workspace env, project env (`app_env`; a row may be for every
 repository, one repository, or one app). No value is personal, so whoever
 starts an app gets the same env. Secret values are sealed in `secret`
-(`app-env:<row id>`), never returned by the API (`{ secret: true, set: true }`)
+(`app-env:<row id>`), never returned by the API (`{ secret: true, set: true }`;
+`set: false` for a secret row that has no sealed value yet, which an app
+proposal makes for a key only a person has)
 and redacted from logs by the runner. `{{secret:NAME}}` resolves to a secret
 env value called `NAME` in the workspace or project layer, else to the org
-secret `app:NAME`; `{{app.<name>.url}}` to a sibling app's URL.
+secret `app:NAME`; `{{app.<name>.url}}` to a sibling app's URL
+(`{{app.<name>.host}}` to its name on the project's network). Links reach
+apps of the same repository.
+
+**Env seen from the app.** `renderEnv` (`apps/api/src/lib/apps/resolve.ts`)
+also returns, for every variable, where its value comes from and whether
+something is missing, so nothing else re-derives it:
+
+| Source | What it is |
+| --- | --- |
+| `injected` | `PORT`, `HOST`, `PUBLIC_URL*`, `YARD_APP_*` |
+| `database` | a bound database's URL (secret; made at the database's first start) |
+| `link` | the app's own default that points at a sibling app |
+| `spec` | another default of the app's config |
+| `row` | an `app_env` value, with its layer (workspace, project) and scope (all apps, the repository, this app) |
+
+Status is `ok`, `needs-value` (a secret row nobody typed a value for, or a
+`{{secret:NAME}}` with no value) or `broken-link` (a placeholder or a
+database binding that names an app that is not there, or `{{app.x.url}}` of
+an app with no URL). It is used in four places:
+
+- `GET /v1/workspaces/{ws}/apps/{repo}/{name}/env` and
+  `GET /v1/containers/{id}/apps/{repo}/{name}/env` answer the list
+  (`AppResolvedEnv`), what needs attention first, a secret's value left out
+  and a link's template in `raw`. The app's settings dialog shows it as
+  **Environment**, grouped by source.
+- `PUT …/apps/{repo}/{name}/env/{var}` `{ value, secret }` sets one variable
+  as a row of that app's own in that layer (the workspace's, or the
+  project's, which wins), and `DELETE` takes it away again, so the app gets
+  what it inherits. Editing an inherited value or one of the app's defaults
+  in the dialog does this; nothing is merged into the app's config.
+- Each app in a list carries `envIssues` (`ResolvedApp`), shown on its row as
+  "2 need a value"; counting unseals nothing (which secret rows hold a value
+  is read from the store's names).
+- A start is **not** refused for it. The API sends the line with the start
+  (`HostedAppRequest.notices`, runner 0.26.0) and the runner writes it at the
+  top of the app's log: `missing: STRIPE_SECRET_KEY (needs a value),
+  PUBLIC_API_URL ({{app.api.url}}: no app named api)`.
+
+`yard app env <repo>/<app>` in a box prints the same list (`apps.env`). The
+flat **Environment** list (the workspace's Apps page, a project's Env panel)
+stays for values of all apps and of a repository; it is grouped by what a
+value applies to, each app's group opens that app's own Environment, and a
+secret without a value reads **Needs a value**.
 
 ## Previews
 
@@ -493,6 +618,35 @@ opens a dialog where a person edits and confirms each app and picks **This
 project** or **Whole workspace**; apps kept in a project show an "Only in this
 project · Promote to workspace" badge until promoted. Drafting several repositories at once with
 prompt templates is open work in the [roadmap](roadmap.md).
+
+A proposal comes with its env (`APPS_ACTION` in
+`apps/api/src/lib/chat/prompt.ts` tells the agent how to sort every variable
+the app reads):
+
+- **Links and plain values** are in `spec.env`: a sibling app's URL as
+  `{{app.<name>.url}}` plus the path the code expects (a web app's
+  `PUBLIC_API_URL` is `{{app.api.url}}/api/v1`, an API's `APP_URL` is
+  `{{app.web.url}}`), `{{app.<name>.host}}` for traffic inside the project,
+  and plain values that differ from the code's default. Databases and Redis
+  are bound with `databases`, never written as a connection string.
+- **Secrets** are in the action's `secrets` (`AppSecretProposal`), by name
+  only. One with `generate: { bytes, encoding, prefix? }` is made when the
+  card is confirmed (`saveProposedSecrets` in `apps/api/src/lib/apps/env.ts`):
+  random bytes (16 to 64), `base64`, `hex` or `base64url`, after the prefix,
+  sealed under `app-env:<row id>` and returned to nobody. One without
+  `generate` becomes a secret row with no sealed value, shown as **Needs a
+  value** until a person types it. Both are `app_env` rows of that one app
+  in the layer the card saves to. A name that already has a row applying to
+  the app (in that layer, or for a project in the workspace's too) is left
+  alone, so confirming again never replaces a key.
+- **Optional integrations** (keys the code runs without) are left out and
+  named in the reply.
+
+The card lists the env values (a link reads "→ api URL"; one that names no
+proposed app is marked) and the secrets ("Generated on save" or "You set this
+after saving"); a generated one can be switched to **I'll paste my own**,
+which saves it without a value. A malformed secret entry is dropped from the
+proposal, not the app with it (`parseChatActions`).
 
 ## Data model and names
 

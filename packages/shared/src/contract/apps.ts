@@ -3,9 +3,9 @@
  * tab shows, env values and the data browser.
  */
 import { z } from "zod";
-import { AppLogLine, AppName, AppSpec, DbRows, DbTable, HostedInstanceState } from "../protocol/hosting.ts";
+import { AppLogLine, AppName, AppSecretProposal, AppSpec, DbRows, DbTable, HostedInstanceState } from "../protocol/hosting.ts";
 
-export { AppName, AppSpec, DbRows, DbTable };
+export { AppName, AppSecretProposal, AppSpec, DbRows, DbTable };
 
 /** Where an app's config comes from. A lower layer replaces an app of a higher one as a whole. */
 export const AppConfigLayer = z.enum(["org", "workspace", "project"]).meta({ id: "AppConfigLayer" });
@@ -62,6 +62,8 @@ export const ResolvedApp = z
 		missing: z.array(z.string()),
 		/** The project has no writable checkout of the repository. */
 		noWorktree: z.boolean(),
+		/** How many of its env variables need a value or link to an app that is not there (`…/env` lists them). */
+		envIssues: z.number().int().min(0),
 		instance: AppInstance.nullable(),
 	})
 	.meta({ id: "ResolvedApp" });
@@ -118,6 +120,43 @@ export const AppEnvEntry = z
 export type AppEnvEntry = z.infer<typeof AppEnvEntry>;
 
 export const AppEnvList = z.object({ entries: z.array(AppEnvEntry) }).meta({ id: "AppEnvList" });
+
+/**
+ * One variable an app gets, with where its value comes from. A secret's value is never here (`value: null`).
+ * `raw` is the value as written when placeholders in it were filled in (`{{app.api.url}}/api/v1`).
+ */
+export const AppEnvVar = z
+	.object({
+		name: z.string(),
+		value: z.string().nullable(),
+		raw: z.string().nullable(),
+		secret: z.boolean(),
+		source: z.object({
+			/** `injected` by hosting, a bound `database`, the app's own default (`spec`; `link` when it points at a sibling app), or a `row` of a layer's env. */
+			kind: z.enum(["injected", "database", "link", "spec", "row"]),
+			/** `database` and `link`: the app it points at. */
+			app: z.string().nullable(),
+			/** `row`: the layer it is in, and whether it is for every app, a repository or this app. */
+			layer: z.enum(["workspace", "project"]).nullable(),
+			scope: z.enum(["all", "repo", "app"]).nullable(),
+		}),
+		status: z.enum(["ok", "needs-value", "broken-link"]),
+		/** Why it is not `ok`. */
+		detail: z.string().nullable(),
+	})
+	.meta({ id: "AppEnvVar" });
+export type AppEnvVar = z.infer<typeof AppEnvVar>;
+
+/** Everything one app runs with, and how many of them are not `ok`. */
+export const AppResolvedEnv = z.object({ repo: z.string(), app: z.string(), vars: z.array(AppEnvVar), issues: z.number().int().min(0) }).meta({ id: "AppResolvedEnv" });
+export type AppResolvedEnv = z.infer<typeof AppResolvedEnv>;
+
+/**
+ * Sets one variable for one app in a layer (a row of that app's own, which wins over what it inherits). A secret
+ * sent with `value: null` keeps the stored value.
+ */
+export const PutAppEnvVarBody = z.object({ value: z.string().max(8000).nullable(), secret: z.boolean().default(false) }).meta({ id: "PutAppEnvVarBody" });
+export type PutAppEnvVarBody = z.infer<typeof PutAppEnvVarBody>;
 
 /**
  * Replaces a layer's env. A secret sent with `value: null` keeps its stored
@@ -220,8 +259,12 @@ export const HostedTicket = z
 /**
  * Saves an app the agent proposed in a chat, as the person edited it on its card, to the layer they chose.
  * `projectId`: the project, for the project layer. The repository is the one the proposal names.
+ *
+ * `secrets`: the proposal's secrets as the person left them on the card (one switched to "I'll paste my own" comes
+ * without `generate`). Left out: the proposal's own. Each becomes an env value of that app in the same layer, unless
+ * a value of that name already applies to the app; a generated value never leaves the API.
  */
 export const ConfirmAppProposalBody = z
-	.object({ layer: z.enum(["workspace", "project"]), projectId: z.string().max(64).optional(), name: AppName, spec: AppSpec })
+	.object({ layer: z.enum(["workspace", "project"]), projectId: z.string().max(64).optional(), name: AppName, spec: AppSpec, secrets: z.array(AppSecretProposal).max(40).optional() })
 	.meta({ id: "ConfirmAppProposalBody" });
 export type ConfirmAppProposalBody = z.infer<typeof ConfirmAppProposalBody>;

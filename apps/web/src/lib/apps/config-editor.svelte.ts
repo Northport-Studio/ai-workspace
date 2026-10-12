@@ -4,6 +4,7 @@
  */
 import { AppName, AppSpec, type AppSpecInput } from "@yard/shared/protocol";
 import { errorText } from "#lib/state/nav.ts";
+import type { AppEnvState } from "./app-env.svelte.ts";
 
 export type ConfigLayer = "org" | "workspace" | "project";
 
@@ -19,6 +20,10 @@ export interface ConfigEditorOptions {
 	/** Shown under the title, e.g. "Saved for the whole workspace." */
 	note?: string;
 	save: (repo: string, name: string, spec: AppSpecInput) => Promise<unknown>;
+	/** An existing app's env, shown under the form (not for a new app or an org default). */
+	env?: AppEnvState | null;
+	/** Open on the Environment section. */
+	focus?: "env";
 }
 
 /** What a new app starts from. */
@@ -73,6 +78,8 @@ export class ConfigEditor {
 	readonly isNew: boolean;
 	readonly repos: string[];
 	readonly note: string | undefined;
+	readonly env: AppEnvState | null;
+	readonly focus: "env" | null;
 	repo = $state("");
 	name = $state("");
 	text = $state("");
@@ -84,6 +91,9 @@ export class ConfigEditor {
 		this.isNew = !options.name;
 		this.repos = options.repos ?? [options.repo];
 		this.note = options.note;
+		this.env = options.env ?? null;
+		this.focus = options.focus ?? null;
+		void this.env?.load();
 		this.repo = options.repo || this.repos[0] || "";
 		this.name = options.name;
 		this.text = JSON.stringify(compact(options.spec ?? STARTER_SPEC), null, 2);

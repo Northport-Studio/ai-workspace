@@ -3,7 +3,7 @@
 	 * Edits one app's config: a form for the fields most apps set, over the JSON it writes into. Either can be edited;
 	 * the editor checks the JSON against AppSpec before it is sent.
 	 */
-	import { Banner, Button, Modal, Select, Tag, TextField } from "@yard/shared/ui";
+	import { AppEnvList, Banner, Button, Modal, Select, Spinner, Tag, TextField } from "@yard/shared/ui";
 	import type { ConfigEditor } from "./config-editor.svelte.ts";
 
 	interface Props {
@@ -25,9 +25,16 @@
 		{ value: "redis", label: "Redis" },
 	];
 	const fields = $derived(editor.fields);
+	const env = $derived(editor.env);
+
+	// Opened from an app's "N need a value": straight to the Environment section.
+	let envSection = $state<HTMLElement>();
+	$effect(() => {
+		if (editor.focus === "env" && envSection && env?.loaded) envSection.scrollIntoView({ block: "start" });
+	});
 </script>
 
-<Modal width={620} sheet label={editor.isNew ? "New app" : `Edit ${editor.name}`} onclose={() => !editor.saving && onclose()}>
+<Modal width={680} sheet label={editor.isNew ? "New app" : `Edit ${editor.name}`} onclose={() => !editor.saving && onclose()}>
 	<div class="flex min-h-0 flex-1 flex-col" data-dialog="app-config" data-layer={editor.layer}>
 		<div class="flex flex-col gap-[4px] px-[20px] pt-[18px] pb-[10px]">
 			<div class="flex flex-wrap items-center gap-[8px]">
@@ -67,7 +74,8 @@
 			{:else}
 				<p class="m-0 text-small text-fg-muted" data-app-form-waiting>The form comes back once the JSON below is valid again.</p>
 			{/if}
-			<label class="flex min-h-0 flex-1 flex-col gap-[6px]">
+			<!-- With the Environment below, the JSON keeps its height and the dialog scrolls; alone, it fills the dialog. -->
+			<label class={env ? "flex flex-none flex-col gap-[6px]" : "flex min-h-0 flex-1 flex-col gap-[6px]"}>
 				<span class="text-small text-fg-muted">Everything, as JSON</span>
 				<textarea
 					class="min-h-[180px] flex-1 resize-y rounded-panel border border-line-strong bg-bg px-[12px] py-[10px] font-mono text-small text-fg outline-none focus:border-accent"
@@ -84,6 +92,35 @@
 				The form writes into this. Commands run on the runner that hosts the apps. <code class="font-mono">{"{{secret:NAME}}"}</code> and <code class="font-mono">{"{{app.<name>.url}}"}</code> are filled in at start.
 			</p>
 			{#if editor.error}<Banner tone="red">{editor.error}</Banner>{/if}
+			{#if env}
+				<section bind:this={envSection} class="flex flex-none flex-col gap-[8px] border-t border-line pt-[12px]" data-app-config-env>
+					<div class="flex flex-wrap items-baseline gap-x-[8px]">
+						<h3 class="m-0 text-body font-semibold">Environment</h3>
+						<span class="text-small text-fg-muted">{env.issues ? `${env.issues} ${env.issues === 1 ? "needs" : "need"} attention` : "Everything this app runs with, and where each value comes from"}</span>
+					</div>
+					{#if !env.loaded && env.error}
+						<Banner tone="red">{env.error}</Banner>
+					{:else if !env.loaded}
+						<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Reading the env…</div>
+					{:else}
+						<AppEnvList
+							vars={env.vars}
+							layer={env.layer}
+							siblings={env.siblings}
+							draft={env.draft}
+							saving={env.saving}
+							error={env.error}
+							onedit={(name) => env.edit(name)}
+							ondraft={(patch) => env.patch(patch)}
+							onlink={(app) => env.link(app)}
+							onsave={() => void env.save()}
+							oncancel={() => env.cancel()}
+							onremove={(name) => void env.remove(name)}
+						/>
+						<p class="m-0 text-small text-fg-muted">Values are saved as you set them, apart from the form above. Values for all apps are under Environment on the Apps page.</p>
+					{/if}
+				</section>
+			{/if}
 		</div>
 		<div class="flex flex-none justify-end gap-[8px] border-t border-line px-[20px] py-[12px]">
 			<Button variant="ghost" size="sm" disabled={editor.saving} onclick={onclose}>Cancel</Button>

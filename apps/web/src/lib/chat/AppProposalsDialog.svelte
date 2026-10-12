@@ -84,6 +84,7 @@
 						state={row.state}
 						error={apps.error(message, row.at)}
 						siblings={apps.siblings(message, row.action)}
+						secrets={row.draft.secrets}
 						layer={project ? row.draft.layer : "workspace"}
 						projectName={project?.title ?? null}
 						savedText={apps.savedText(message, row.at)}
@@ -91,6 +92,7 @@
 						readOnly={!canAct}
 						onname={(name) => apps.setName(message, row.at, row.action, name)}
 						onchange={(spec) => apps.setSpec(message, row.at, row.action, spec)}
+						onsecrets={(secrets) => apps.setSecrets(message, row.at, row.action, secrets)}
 						onlayer={(layer) => apps.setLayer(message, row.at, row.action, layer)}
 						onjson={(open) => apps.toggleJson(message, row.at, row.action, open)}
 						onjsontext={(text) => apps.setJson(message, row.at, row.action, text)}
