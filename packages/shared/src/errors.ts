@@ -6,8 +6,8 @@ export class RequestError extends Error {
 		public readonly status: number,
 		public readonly code: string,
 		message?: string,
-		/** More fields for the body, next to `error` and `code` (`402 plan_required` names the plan: `{ plan }`). */
-		public readonly extra?: Record<string, string>,
+		/** More fields for the body, next to `error` and `code` (`402 plan_required` names the plan: `{ plan }`; `409 runner_busy` lists the `work`). */
+		public readonly extra?: Record<string, unknown>,
 	) {
 		super(message ?? code);
 		this.name = "RequestError";

@@ -9,6 +9,9 @@ import type { AppDeps } from "../deps.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { type Need, requireWorkspace, type WorkspaceScope } from "./workspace-scope.ts";
 
+/** Feedback with neither a title nor details: nothing to keep. */
+export const feedbackEmpty = () => new RequestError(400, "feedback_empty", "Write a title or some details.");
+
 /**
  * A workspace's feedback (docs/public/features/feedback-inbox.md): the entries, the hosted form, and the connection
  * that brings Yard's own in-app feedback into one workspace.
@@ -103,6 +106,7 @@ export async function listEntries(deps: Deps, workspaceId: string, archived: boo
 }
 
 export async function addEntry(deps: Deps, ws: { id: string; orgId: string }, source: FeedbackSource, body: CreateFeedbackEntryBody): Promise<EntryRow> {
+	if (!body.title.trim() && !body.body.trim()) throw feedbackEmpty();
 	const [row] = await deps.db
 		.insert(feedbackEntry)
 		.values({ orgId: ws.orgId, workspaceId: ws.id, source, kind: body.kind, title: body.title, body: body.body, authorName: body.name || null, authorEmail: body.email || null, page: body.page || null })

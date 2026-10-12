@@ -5,7 +5,7 @@ description: Send an idea, a problem or anything else to the people who run Yard
 section: How-to
 group: Work together
 order: 17
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/web/src/lib/feedback/**
   - packages/shared/ui/app/FeedbackDialog.svelte
@@ -27,16 +27,18 @@ On a phone it is the **Send feedback** row in the top bar's **Menu**.
 ## Send feedback
 
 1. Pick the kind: **Idea**, **Problem** or **Other**.
-2. Give it a **Title**. This is the only field you must fill in.
+2. Give it a **Title (optional)**: without one, the start of the details
+   names it in lists.
 3. Add **Details**. For a problem, say what you did, what you expected and
-   what happened instead.
+   what happened instead. A title or details is needed to send.
 4. Choose **Send**.
 
 The dialog shows "Sent from" and the page you are on, so you know what goes
 along. A short "Feedback sent. Thanks." confirms it.
 
-If you close the dialog before sending, your draft is kept: open it again
-and carry on where you left off.
+If you close the dialog before sending, your draft is kept, kind included:
+open it again and carry on where you left off. Once sent, the dialog opens
+on **Idea** again.
 
 ## What is sent with it
 

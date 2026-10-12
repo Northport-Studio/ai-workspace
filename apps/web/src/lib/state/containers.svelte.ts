@@ -377,6 +377,11 @@ export class ContainersState {
 		return this.#act("rename", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { title } })));
 	}
 
+	/** The project's own verification depth for its agent; null: the workspace's again. */
+	setVerificationDepth(id: string, verificationDepth: "quick" | "standard" | "thorough" | null): Promise<boolean> {
+		return this.#act("depth", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { verificationDepth } })));
+	}
+
 	/** Gives a project's box limits of its own (owners); each null field is the workspace's. Its box restarts with them. */
 	setLimits(id: string, limits: { cpus: number | null; memoryMb: number | null; shmMb: number | null }): Promise<boolean> {
 		return this.#act("limits", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { limits } })));

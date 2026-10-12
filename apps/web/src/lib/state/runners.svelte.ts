@@ -1,4 +1,4 @@
-import { api, unwrap } from "#lib/api.ts";
+import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { updateKind } from "@yard/shared";
 import type { components } from "@yard/shared/client";
@@ -10,6 +10,21 @@ export type CreatedRunner = components["schemas"]["CreatedRunner"];
 export type RotatedRunnerToken = components["schemas"]["RotatedRunnerToken"];
 export type RunnerReleases = components["schemas"]["RunnerReleases"];
 export type RunnerUpdateStarted = components["schemas"]["RunnerUpdateStarted"];
+export type RunnerBusy = components["schemas"]["RunnerBusy"];
+
+const BUSY_WHAT: Record<RunnerBusy["work"][number]["kind"], string> = { turn: "Agent turn", cli: "Terminal", background: "Background work", screenshot: "Screenshot", export: "File export" };
+
+/** What a runner update stops, as the confirmation lists it: the project (or the workspace), what runs, and for how long. */
+export function busyRows(busy: RunnerBusy, now = Date.now()): { title: string; what: string; since: string }[] {
+	return busy.work.map((item) => {
+		const minutes = Math.max(0, Math.round((now - Date.parse(item.since)) / 60_000));
+		return {
+			title: item.project ? item.project.title : item.workspace ? `${item.workspace.name}${item.kind === "turn" ? ", workspace chat" : ""}` : "A workspace",
+			what: BUSY_WHAT[item.kind],
+			since: minutes < 1 ? "just started" : minutes < 60 ? `for ${minutes} min` : `for ${Math.floor(minutes / 60)} h ${minutes % 60} min`,
+		};
+	});
+}
 
 /** What a runner runs at once when nothing else is set (`RUNNER_AGENT_CONCURRENCY` on the machine changes it). */
 export const DEFAULT_AGENT_CONCURRENCY = 4;
@@ -191,16 +206,52 @@ export class RunnersState {
 		}
 	}
 
-	/** Asks an online runner to install the newest build; it drops off for a moment and comes back on it. */
-	async update(id: string): Promise<RunnerUpdateStarted | null> {
+	/** A runner whose update waits for a yes: what it would stop. */
+	confirmUpdate = $state.raw<{ id: string; busy: RunnerBusy } | null>(null);
+
+	/** What runs on the runner now, as the caller may see it; null when it cannot be read. */
+	async busy(id: string): Promise<RunnerBusy | null> {
+		const org = this.orgId();
+		if (!org) return null;
+		try {
+			return await unwrap(api.GET("/v1/orgs/{org}/runners/{id}/busy", { params: { path: { org, id } } }));
+		} catch {
+			return null;
+		}
+	}
+
+	/**
+	 * Update, from its button: with something running on the runner, the confirmation opens first, listing it
+	 * (`confirmUpdate`, answering "confirm"); otherwise it updates.
+	 */
+	async requestUpdate(id: string): Promise<RunnerUpdateStarted | "confirm" | null> {
+		const busy = await this.busy(id);
+		if (busy && (busy.work.length > 0 || busy.hidden > 0)) {
+			this.confirmUpdate = { id, busy };
+			return "confirm";
+		}
+		return this.update(id);
+	}
+
+	/**
+	 * Asks an online runner to install the newest build; it drops off for a moment and comes back on it. `force`: "Stop
+	 * and update", once the person saw what stops; the interrupted agent turns carry on by themselves afterwards. A runner
+	 * that turned busy meanwhile opens the confirmation instead (answering "confirm").
+	 */
+	async update(id: string, force = false): Promise<RunnerUpdateStarted | "confirm" | null> {
 		const org = this.orgId();
 		if (!org) return null;
 		this.error = null;
 		try {
-			const started = await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/update", { params: { path: { org, id } } }));
+			const started = await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/update", { params: { path: { org, id } }, body: { force } }));
 			this.updating = { ...this.updating, [id]: { to: started.to, since: Date.now() } };
+			this.confirmUpdate = null;
 			return started;
 		} catch (err) {
+			if (!force && err instanceof ApiRequestError && err.code === "runner_busy") {
+				this.confirmUpdate = { id, busy: (await this.busy(id)) ?? { work: [], hidden: 0 } };
+				return "confirm";
+			}
 			this.error = errorText(err);
 			return null;
 		}

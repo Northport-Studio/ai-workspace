@@ -1,7 +1,8 @@
 import { join, posix } from "node:path";
-import type { AgentLoginEvent, AgentProvider } from "@yard/shared/contract";
-import type { BoxDriver, BoxSpec } from "../../box/driver.ts";
+import type { AgentLoginEvent, AgentModelInfo, AgentProvider } from "@yard/shared/contract";
+import { runInBox, type BoxDriver, type BoxSpec } from "../../box/driver.ts";
 import { log } from "../../log.ts";
+import { ADAPTERS } from "../adapters/index.ts";
 import { TurnCredentials } from "../creds.ts";
 import { startClaudeLogin } from "./claude.ts";
 import { startCodexLogin } from "./codex.ts";
@@ -79,6 +80,19 @@ export class LoginManager {
 		sink?.end();
 	}
 
+	/** The models the CLI offers the account just signed in, asked in the sandbox with its credentials; none when it cannot say. */
+	private async modelsOf(provider: AgentProvider, spec: BoxSpec, credsBoxDir: string): Promise<AgentModelInfo[]> {
+		const query = ADAPTERS[provider]?.models;
+		if (!query || provider !== "codex") return [];
+		try {
+			const found = await runInBox(this.deps.driver, spec, query.argv, { env: { CODEX_HOME: credsBoxDir, NO_COLOR: "1" }, timeoutMs: 30_000, maxBytes: 4 * 1024 * 1024 });
+			return found.code === 0 ? query.parse(found.stdout) : [];
+		} catch (err) {
+			log.warn("login_models_failed", { provider, error: String(err) });
+			return [];
+		}
+	}
+
 	async start(loginId: string, provider: AgentProvider, sink: LoginSink): Promise<void> {
 		if (provider === "fake" && !this.deps.enableFake) {
 			sink.emit({ type: "error", message: "The fake agent is not enabled on this runner." });
@@ -109,7 +123,9 @@ export class LoginManager {
 						if (!result.ok) return this.send(attempt, { type: "error", message: result.message });
 						const collected = await creds.collect();
 						if (!collected) return this.send(attempt, { type: "error", message: "Signed in, but the credentials could not be read back." });
-						this.send(attempt, { type: "authorized", bundle: collected.bundle });
+						// What the CLI offers this account (Codex): the model picker then lists those, not a fixed guess.
+						const models = await this.modelsOf(provider, spec, creds.boxDir);
+						this.send(attempt, { type: "authorized", bundle: collected.bundle, ...(models.length ? { models } : {}) });
 					} catch (err) {
 						log.error("login_finish_failed", { loginId, error: String(err) });
 						this.send(attempt, { type: "error", message: "The sign-in could not be completed." });

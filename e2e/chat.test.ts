@@ -156,6 +156,25 @@ describe("the workspace chat", () => {
 			await until("the queue is empty on the server", chatState, (s) => s.queue.length === 0);
 			expect((await chatState()).status).toBe("running");
 
+			// Edit puts a queued message's words in the box; Send saves them in its place, and what was being typed comes back.
+			await send(alex, "queued before the edit", "enter");
+			await until("it is queued on the server", chatState, (s) => s.queue.length === 1);
+			const queuedId = (await chatState()).queue[0]!.id;
+			await alex.fill(`${SIDEBAR} textarea`, "half typed");
+			await strip.locator("[aria-label='Edit queued message']").click();
+			await alex.locator(`${SIDEBAR} [data-composer-editing]`).waitFor(T);
+			expect(await alex.inputValue(`${SIDEBAR} textarea`)).toBe("queued before the edit");
+			await alex.fill(`${SIDEBAR} textarea`, "queued after the edit");
+			await alex.press(`${SIDEBAR} textarea`, "Enter");
+			await until("the edit is saved in place", chatState, (s) => s.queue.length === 1 && s.queue[0]!.id === queuedId && s.queue[0]!.text === "queued after the edit");
+			await alex.locator(`${SIDEBAR} [data-composer-editing]`).waitFor({ state: "detached", ...T });
+			expect(await alex.inputValue(`${SIDEBAR} textarea`)).toBe("half typed");
+			await until("the strip shows the new words", () => strip.innerText(), (t) => t.includes("queued after the edit"));
+			await alex.fill(`${SIDEBAR} textarea`, "");
+			await strip.locator("[aria-label='Remove queued message']").click();
+			await strip.waitFor({ state: "detached", ...T });
+			await until("the queue is empty on the server again", chatState, (s) => s.queue.length === 0);
+
 			// The Queue button queues too, and Clear all takes every queued message back.
 			await alex.fill(`${SIDEBAR} textarea`, "queued by the button");
 			await queueButton.waitFor(T);
@@ -840,8 +859,6 @@ describe("the workspace chat", () => {
 			const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
 			const links = (reply: ReturnType<Page["locator"]>) => reply.locator("a[data-file-link]");
 			const openFile = (page: Page, scope: string) => page.locator(`[data-file-workbench='${scope}'] [role='treeitem'][aria-selected='true']`);
-			// The editor draws spaces as non-breaking ones.
-			const editorText = async (page: Page) => (await page.locator("[data-file-workbench] [data-code-editor][data-ready='true'] .view-lines").innerText()).replace(/\u00a0/g, " ");
 
 			// The workspace chat: files of the workspace home.
 			await alex.goto(base, { waitUntil: "domcontentloaded" });
@@ -863,7 +880,8 @@ describe("the workspace chat", () => {
 			await links(reply).first().click();
 			await alex.waitForURL(/\/files\?path=notes%2Frelease\.md$/, T);
 			await until("the file is open", () => openFile(alex, "workspace").innerText().catch(() => ""), (name) => name.includes("release.md"), 20_000);
-			await until("its contents are shown", () => editorText(alex).catch(() => ""), (text) => text.includes("Release notes"), 20_000);
+			// A Markdown file opens rendered; the link with a line opens it in Source, on that line.
+			await until("its contents are shown", () => alex.locator("[data-file-workbench] [data-workbench-md-preview]").innerText().catch(() => ""), (text) => text.includes("Release notes"), 20_000);
 			// The chat is still there (it belongs to the workspace): the link with a line puts the caret on that line.
 			await links(reply).nth(1).click();
 			await alex.waitForURL(/\/files\?path=notes%2Frelease\.md&line=5$/, T);
@@ -887,12 +905,13 @@ describe("the workspace chat", () => {
 			await links(made).first().click();
 			await alex.waitForURL(/\?tab=files&path=test\.md$/, T);
 			await until("the container's file is open", () => openFile(alex, "container").innerText().catch(() => ""), (name) => name.includes("test.md"), 20_000);
-			await until("its contents are shown", () => editorText(alex).catch(() => ""), (text) => text.includes("Made by the agent."), 20_000);
+			const rendered = () => alex.locator("[data-file-workbench] [data-workbench-md-preview]").innerText().catch(() => "");
+			await until("its contents are shown", rendered, (text) => text.includes("Made by the agent."), 20_000);
 			// From the Files tab the other link switches to the worktree and opens the file there.
 			await links(made).nth(1).click();
 			await alex.waitForURL(/\?tab=files&root=atlas&path=yard-notes\.md$/, T);
 			await until("the worktree's file is open", () => openFile(alex, "worktree").innerText().catch(() => ""), (name) => name.includes("yard-notes.md"), 20_000);
-			await until("its contents are shown", () => editorText(alex).catch(() => ""), (text) => text.includes("A note in the worktree."), 20_000);
+			await until("its contents are shown", rendered, (text) => text.includes("A note in the worktree."), 20_000);
 
 			await alex.goto(base, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector(`${SIDEBAR} textarea`, T);

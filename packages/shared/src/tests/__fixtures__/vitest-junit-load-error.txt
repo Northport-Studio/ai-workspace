@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="3" failures="2" errors="0" time="0.006567265">
+    <testsuite name="src/broken.test.ts" timestamp="2026-10-12T01:14:24.464Z" hostname="box" tests="1" failures="1" errors="0" skipped="0" time="0">
+        <testcase classname="src/broken.test.ts" name="src/broken.test.ts" time="0">
+            <failure message="Cannot find module &apos;./missing.ts&apos; imported from &apos;/work/repo/src/broken.test.ts&apos;" type="Error">
+Error: Cannot find module &apos;./missing.ts&apos; imported from &apos;/work/repo/src/broken.test.ts&apos;
+ ❯ src/broken.test.ts:1:1
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: &apos;ERR_MODULE_NOT_FOUND&apos; }
+Caused by: Error: Failed to load url ./missing.ts (resolved id: ./missing.ts) in /work/repo/src/broken.test.ts. Does the file exist?
+ ❯ loadAndTransform node_modules/vite/dist/node/chunks/config.js:22907:33
+            </failure>
+        </testcase>
+    </testsuite>
+    <testsuite name="src/ok.test.ts" timestamp="2026-10-12T01:14:24.470Z" hostname="box" tests="2" failures="1" errors="0" skipped="0" time="0.006567265">
+        <testcase classname="src/ok.test.ts" name="plain &amp; simple &lt;ok&gt;" time="0.001720833">
+        </testcase>
+        <testcase classname="src/ok.test.ts" name="throws" time="0.003535126">
+            <failure message="boom &lt;here&gt;" type="Error">
+Error: boom &lt;here&gt;
+ ❯ src/ok.test.ts:3:30
+            </failure>
+        </testcase>
+    </testsuite>
+</testsuites>

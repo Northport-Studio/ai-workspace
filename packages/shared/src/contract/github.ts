@@ -120,7 +120,11 @@ export const WorkspaceRepo = z
 	})
 	.meta({ id: "WorkspaceRepo" });
 export const SetRepoReadOnlyBody = z.object({ readOnly: z.boolean() }).meta({ id: "SetRepoReadOnlyBody" });
-export const RepoBranches = z.object({ branches: z.array(z.string()), current: z.string() }).meta({ id: "RepoBranches" });
+/** A branch of a repository's remote with its last commit, for picking one to start a project from or work on. */
+export const RepoBranch = z.object({ name: z.string(), commit: z.string(), date: z.string(), subject: z.string() }).meta({ id: "RepoBranch" });
+export type RepoBranch = z.infer<typeof RepoBranch>;
+/** `details`: each branch with its last commit, newest first; empty from a runner too old to say. */
+export const RepoBranches = z.object({ branches: z.array(z.string()), current: z.string(), details: z.array(RepoBranch).default([]) }).meta({ id: "RepoBranches" });
 /** An open pull request of a mounted repository, as the repo block's list shows it. */
 export const RepoPull = z
 	.object({

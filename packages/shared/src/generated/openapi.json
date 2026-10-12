@@ -2415,6 +2415,108 @@
 					"restart"
 				]
 			},
+			"UpdateRunnerNowBody": {
+				"type": "object",
+				"properties": {
+					"force": {
+						"type": "boolean",
+						"default": false
+					}
+				}
+			},
+			"RunnerBusy": {
+				"type": "object",
+				"properties": {
+					"work": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RunnerBusyItem"
+						}
+					},
+					"hidden": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"work",
+					"hidden"
+				]
+			},
+			"RunnerBusyItem": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"turn",
+							"cli",
+							"background",
+							"screenshot",
+							"export"
+						]
+					},
+					"workspace": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"slug": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"slug"
+						]
+					},
+					"project": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"slug": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"slug",
+							"title"
+						]
+					},
+					"chatId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"since": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"workspace",
+					"project",
+					"chatId",
+					"since"
+				]
+			},
 			"RunnerHosting": {
 				"type": "object",
 				"properties": {
@@ -3846,6 +3948,9 @@
 					"autoResume": {
 						"type": "boolean"
 					},
+					"verificationDepth": {
+						"$ref": "#/components/schemas/VerificationDepth"
+					},
 					"mergeQueueWaitForChecks": {
 						"type": "boolean"
 					},
@@ -3945,6 +4050,7 @@
 					"autoPush",
 					"autoOpenPr",
 					"autoResume",
+					"verificationDepth",
 					"mergeQueueWaitForChecks",
 					"limits",
 					"historyRemote",
@@ -4041,6 +4147,14 @@
 					"gpu",
 					"sandboxedDocker",
 					"personal"
+				]
+			},
+			"VerificationDepth": {
+				"type": "string",
+				"enum": [
+					"quick",
+					"standard",
+					"thorough"
 				]
 			},
 			"WorkspaceLimits": {
@@ -4248,6 +4362,9 @@
 					},
 					"autoResume": {
 						"type": "boolean"
+					},
+					"verificationDepth": {
+						"$ref": "#/components/schemas/VerificationDepth"
 					},
 					"mergeQueueWaitForChecks": {
 						"type": "boolean"
@@ -5961,6 +6078,18 @@
 					"limits": {
 						"$ref": "#/components/schemas/ContainerLimits"
 					},
+					"verificationDepth": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"quick",
+							"standard",
+							"thorough",
+							null
+						]
+					},
 					"mergeQueue": {
 						"type": [
 							"object",
@@ -6059,6 +6188,7 @@
 					"agent",
 					"repos",
 					"limits",
+					"verificationDepth",
 					"mergeQueue",
 					"additions",
 					"deletions",
@@ -7346,11 +7476,41 @@
 					},
 					"current": {
 						"type": "string"
+					},
+					"details": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RepoBranch"
+						},
+						"default": []
 					}
 				},
 				"required": [
 					"branches",
 					"current"
+				]
+			},
+			"RepoBranch": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"commit": {
+						"type": "string"
+					},
+					"date": {
+						"type": "string"
+					},
+					"subject": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"name",
+					"commit",
+					"date",
+					"subject"
 				]
 			},
 			"RepoPulls": {
@@ -10572,6 +10732,9 @@
 					"steerable": {
 						"type": "boolean"
 					},
+					"editable": {
+						"type": "boolean"
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -10583,6 +10746,7 @@
 					"text",
 					"held",
 					"steerable",
+					"editable",
 					"createdAt"
 				]
 			},
@@ -11054,6 +11218,19 @@
 					"text"
 				]
 			},
+			"EditQueuedBody": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 20000
+					}
+				},
+				"required": [
+					"text"
+				]
+			},
 			"ChatUsage": {
 				"type": "object",
 				"properties": {
@@ -11255,6 +11432,12 @@
 								"pull": {
 									"type": "integer",
 									"exclusiveMinimum": 0
+								},
+								"branch": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 200,
+									"pattern": "^(?!-)[A-Za-z0-9._/-]+$"
 								}
 							},
 							"required": [
@@ -11569,6 +11752,18 @@
 					},
 					"limits": {
 						"$ref": "#/components/schemas/ContainerLimits"
+					},
+					"verificationDepth": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"quick",
+							"standard",
+							"thorough",
+							null
+						]
 					}
 				}
 			},
@@ -14119,7 +14314,8 @@
 				"enum": [
 					"bun-test",
 					"playwright",
-					"tsc"
+					"tsc",
+					"junit"
 				]
 			},
 			"TestConfigBody": {
@@ -19657,8 +19853,8 @@
 					},
 					"title": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 140
+						"maxLength": 140,
+						"default": ""
 					},
 					"body": {
 						"type": "string",
@@ -19685,8 +19881,7 @@
 					}
 				},
 				"required": [
-					"kind",
-					"title"
+					"kind"
 				]
 			},
 			"FeedbackContext": {
@@ -20141,8 +20336,8 @@
 					},
 					"title": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 140
+						"maxLength": 140,
+						"default": ""
 					},
 					"body": {
 						"type": "string",
@@ -20162,10 +20357,7 @@
 						"type": "string",
 						"maxLength": 300
 					}
-				},
-				"required": [
-					"title"
-				]
+				}
 			},
 			"PatchFeedbackEntryBody": {
 				"type": "object",
@@ -20368,8 +20560,8 @@
 					},
 					"title": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 140
+						"maxLength": 140,
+						"default": ""
 					},
 					"body": {
 						"type": "string",
@@ -20389,10 +20581,7 @@
 						"type": "string",
 						"maxLength": 300
 					}
-				},
-				"required": [
-					"title"
-				]
+				}
 			},
 			"FeedbackConnection": {
 				"type": "object",
@@ -28903,7 +29092,7 @@
 				"tags": [
 					"runners"
 				],
-				"summary": "Have an online organization runner install the newest build and restart (org admins)",
+				"summary": "Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back.",
 				"parameters": [
 					{
 						"schema": {
@@ -28922,6 +29111,16 @@
 						"in": "path"
 					}
 				],
+				"requestBody": {
+					"required": false,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateRunnerNowBody"
+							}
+						}
+					}
+				},
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -28996,12 +29195,110 @@
 				}
 			}
 		},
+		"/v1/orgs/{org}/runners/{id}/busy": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "What runs on an organization runner now and an update would stop: agent turns, terminals, background work (org admins). Work in workspaces the caller cannot see is only counted.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerBusy"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/admin/runners/{id}/update": {
 			"post": {
 				"tags": [
 					"runners"
 				],
-				"summary": "Have any online runner install the newest build and restart (instance admins)",
+				"summary": "Have any online runner install the newest build and restart (instance admins). `force` as for an organization runner.",
 				"parameters": [
 					{
 						"schema": {
@@ -29012,6 +29309,16 @@
 						"in": "path"
 					}
 				],
+				"requestBody": {
+					"required": false,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateRunnerNowBody"
+							}
+						}
+					}
+				},
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -39740,7 +40047,7 @@
 				"tags": [
 					"repositories"
 				],
-				"summary": "Branches of a mounted repository",
+				"summary": "Branches of a mounted repository, fetched from its remote first, each with its last commit (`details`, newest first)",
 				"parameters": [
 					{
 						"schema": {
@@ -43110,7 +43417,7 @@
 				"tags": [
 					"agent accounts"
 				],
-				"summary": "Agents that can be connected, with their models",
+				"summary": "Agents that can be connected, with their models: for Codex, the ones its CLI offers the caller's account, once it said. An empty defaultModel: the CLI's own default for the account.",
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -45317,6 +45624,112 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Change the words of a message that has not started; it keeps its place in the queue. Its author or the chat's owner. 409 `queue_item_taken` once the turn took it (or it is on its way into the running turn), 409 `cannot_edit` for an item Yard queued itself.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "item",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/EditQueuedBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ChatQueueItem"
 								}
 							}
 						}

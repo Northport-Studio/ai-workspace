@@ -32,6 +32,8 @@
 		{ value: "bug", label: "Problem" },
 		{ value: "other", label: "Other" },
 	];
+	/** The title is optional: the details stand in for it. One of the two is needed. */
+	const ready = $derived(!!title.trim() || !!body.trim());
 	const PLACEHOLDER: Record<FeedbackKind, string> = { feature: "What would make Yard better for you?", bug: "What went wrong?", other: "What is on your mind?" };
 </script>
 
@@ -42,14 +44,14 @@
 		data-dialog="feedback"
 		onsubmit={(event) => {
 			event.preventDefault();
-			if (title.trim() && !sending) onsubmit();
+			if (ready && !sending) onsubmit();
 		}}
 	>
 		<DialogHeader title="Send feedback" description="It goes to the people who run Yard. They can see who sent it and from which page." />
 		<DialogBody>
 			<div class="flex flex-col gap-[12px]">
 				<Segmented items={KINDS} value={kind} onchange={(v) => onchange({ kind: v as FeedbackKind })} label="Kind" />
-				<TextField label="Title" name="feedback-title" placeholder={PLACEHOLDER[kind]} autofocus value={title} oninput={(v) => onchange({ title: v })} />
+				<TextField label="Title (optional)" name="feedback-title" placeholder={PLACEHOLDER[kind]} autofocus value={title} oninput={(v) => onchange({ title: v })} />
 				<TextArea label="Details" placeholder={kind === "bug" ? "What you did, what you expected, what happened instead." : "Anything that helps us understand it."} rows={5} value={body} oninput={(v) => onchange({ body: v })} />
 				{#if page}<span class="text-small text-fg-muted" data-feedback-page>Sent from <span class="font-mono">{page}</span></span>{/if}
 				{#if error}<p class="m-0 text-small text-danger-text" role="alert">{error}</p>{/if}
@@ -57,7 +59,7 @@
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="ghost" size="lg" disabled={sending} onclick={onclose}>Cancel</Button>
-			<Button variant="primary" type="submit" size="lg" loading={sending} disabled={!title.trim()}>Send</Button>
+			<Button variant="primary" type="submit" size="lg" loading={sending} disabled={!ready}>Send</Button>
 		</DialogFooter>
 	</form>
 </Modal>

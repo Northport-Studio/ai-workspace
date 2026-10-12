@@ -1837,6 +1837,36 @@ export class CanvasState {
 		else this.host.toast(this.host.chatLog?.(block.containerId)?.deleted === false ? "That project is closed. Reopen it from the sidebar to open its chat." : "That project was deleted. Its chat log is all that is left.");
 	}
 
+	/**
+	 * What the expand button on a block says, or null for a block a double-click does not open (a frame, whose
+	 * double-click names it; a stat, a setup card or a mirror, which show all they have).
+	 */
+	expandLabelOf(block: Block): string | null {
+		switch (block.type) {
+			case "note":
+			case "prototype":
+			case "image":
+			case "file":
+				return "Expand";
+			case "spec":
+				return "Open spec";
+			case "link":
+				return block.view === "web" ? "Expand" : "Open link";
+			case "repo":
+			case "code":
+				return "Open in explorer";
+			case "chatlog":
+				return "Open chat";
+			case "flow":
+			case "cron":
+			case "insight":
+			case "environment":
+				return "Open";
+			default:
+				return null;
+		}
+	}
+
 	/** What a double-click on a block does. */
 	activate(blockId: string): void {
 		const block = this.byId.get(blockId);

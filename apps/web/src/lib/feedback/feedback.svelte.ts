@@ -31,6 +31,8 @@ class FeedbackState {
 	show(where: FeedbackWhere = {}): void {
 		this.where = where;
 		this.error = null;
+		// An empty draft starts over as an idea; one with something typed in it keeps the kind it was given.
+		if (!this.title.trim() && !this.body.trim()) this.kind = "feature";
 		this.open = true;
 	}
 
@@ -41,7 +43,8 @@ class FeedbackState {
 	}
 
 	async send(): Promise<void> {
-		if (this.sending || !this.title.trim()) return;
+		// The title is optional; the details stand in for it. Both empty is nothing to send.
+		if (this.sending || (!this.title.trim() && !this.body.trim())) return;
 		this.sending = true;
 		this.error = null;
 		try {
@@ -61,6 +64,7 @@ class FeedbackState {
 				}),
 			);
 			this.open = false;
+			this.kind = "feature";
 			this.title = "";
 			this.body = "";
 			toasts.show("Feedback sent. Thanks.");

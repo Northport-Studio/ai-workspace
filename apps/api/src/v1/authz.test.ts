@@ -207,6 +207,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/runners/{id}/rotate-token": { policy: "org.admin" },
 	// The runner is offline: an admin gets past the gate and is told so (409).
 	"POST /v1/orgs/{org}/runners/{id}/update": { policy: "org.admin" },
+	"GET /v1/orgs/{org}/runners/{id}/busy": { policy: "org.admin" },
 	"PATCH /v1/orgs/{org}/runners/{id}": { policy: "org.admin", body: { agentConcurrency: 6, load: { cpuThreshold: 80, memoryThreshold: 85 } } },
 	"GET /v1/orgs/{org}/runners/{id}/queue": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/runners/{id}/retry-failed": { policy: "org.admin", body: {} },
@@ -313,6 +314,7 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/chats/{id}": { policy: "ws.edit" },
 	"POST /v1/chats/{id}/clear": { policy: "ws.edit" },
 	"DELETE /v1/chats/{id}/queue/{item}": { policy: "ws.edit" },
+	"PATCH /v1/chats/{id}/queue/{item}": { policy: "ws.edit", body: { text: "hello again" } },
 	"POST /v1/chats/{id}/queue/{item}/steer": { policy: "ws.edit" },
 	"DELETE /v1/chats/{id}/queue": { policy: "ws.edit" },
 	"POST /v1/chats/{id}/cancel": { policy: "ws.edit" },

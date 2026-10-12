@@ -71,7 +71,7 @@ in the Write spec dialog:
 | Agent | Models | Effort |
 | --- | --- | --- |
 | Claude Code | Fable, **Opus**, Sonnet, Haiku | low, medium, high |
-| Codex | **GPT-5 Codex**, GPT-5 | low, medium, high |
+| Codex | **Default**, then the models its CLI offers your account | what the CLI offers (low to xhigh) |
 | Cursor | **Auto** | none |
 
 When a person has not picked one, the workspace's default applies
@@ -79,6 +79,13 @@ When a person has not picked one, the workspace's default applies
 organization's (under **Settings**, **Models**, set by admins). When none of
 those names a model, the agent's default model (in bold) is used. The
 model button always names the model a message runs with.
+
+Codex lists the models its CLI offers the account you signed in with: a
+ChatGPT plan offers fewer than an API key. Yard asks the CLI when you sign in,
+and again after a turn once a day. **Default** passes no model, so Codex runs
+the default of your plan; the reply then names the model it ran. A model your
+account is not offered (one picked before, or a workspace default) gives way
+to the default, and the chat says so.
 
 ## Agents run only in containers
 

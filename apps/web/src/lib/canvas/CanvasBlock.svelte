@@ -56,6 +56,9 @@
 	 */
 	const z = $derived(zIndexOf(block.type) + (selected ? 1 : 0) + (actions.length && !frame ? ACTION_BAR_LIFT : 0));
 
+	/** The expand button opens the block as a double-click does; not in a picker's copy of the board, nor for a block with nothing to open. */
+	const expandLabel = $derived(preview ? null : canvas.expandLabelOf(block));
+
 	function dblclick(event: MouseEvent) {
 		if (event.target instanceof Element && event.target.closest("[data-nodrag], button, input, a[href], [contenteditable='true']")) return;
 		if (!preview) canvas.activate(block.id);
@@ -93,6 +96,8 @@
 	dropTarget={canvas.specs.drag?.over === block.id}
 	resizable={!preview && canvas.canResize(block)}
 	ondblclick={dblclick}
+	onexpand={expandLabel ? () => canvas.activate(block.id) : undefined}
+	expandLabel={expandLabel ?? undefined}
 	onresizestart={(handle, event) => startResize(canvas, block.id, handle, event)}
 	onresizereset={() => canvas.resetSize(block.id)}
 	toolbar={actions.length && !frame ? toolbar : undefined}

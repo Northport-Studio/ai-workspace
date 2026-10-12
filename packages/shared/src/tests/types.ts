@@ -5,7 +5,8 @@
  * fails".
  */
 
-export const TEST_FORMATS = ["bun-test", "playwright", "tsc"] as const;
+/** `junit`: a JUnit XML report on stdout, as `vitest run --reporter=junit` writes it. */
+export const TEST_FORMATS = ["bun-test", "playwright", "tsc", "junit"] as const;
 export type TestFormat = (typeof TEST_FORMATS)[number];
 
 export interface Failure {

@@ -14,6 +14,8 @@
 		locked?: boolean;
 		/** A reference repository, read-only in the workspace: the mode is always read-only and cannot be switched. */
 		readOnly?: boolean;
+		/** Which branch a worktree works on, said on a button under its name (`New branch from main`); with `onbranch`. */
+		branch?: string;
 	}
 </script>
 
@@ -28,9 +30,11 @@
 		emptyText?: string;
 		ontoggle: (id: string) => void;
 		onmode: (id: string, mode: WorktreeMode) => void;
+		/** The branch button of a worktree row was pressed: the parent opens the choice of branch from it. */
+		onbranch?: (id: string, anchor: HTMLElement) => void;
 	}
 
-	let { repos, label = "Repositories", emptyText = "No repositories on this workspace yet.", ontoggle, onmode }: Props = $props();
+	let { repos, label = "Repositories", emptyText = "No repositories on this workspace yet.", ontoggle, onmode, onbranch }: Props = $props();
 
 	const MODES: { value: WorktreeMode; label: string }[] = [
 		{ value: "worktree", label: "New worktree" },
@@ -81,6 +85,20 @@
 				{/if}
 			{/if}
 		</div>
+		{#if onbranch && repo.branch && (repo.checked || repo.locked) && !repo.disabled && !repo.readOnly && repo.mode === "worktree"}
+			<div class="-mt-1 flex pb-1 pl-[34px]">
+				<button
+					type="button"
+					aria-haspopup="dialog"
+					title="Which branch the project works on in {repo.name}"
+					data-repo-branch={repo.id}
+					class="flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-control border border-line bg-transparent px-2 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
+					onclick={(event) => onbranch(repo.id, event.currentTarget)}
+				>
+					<Icon name="branch" size={14} class="flex-none" /><span class="min-w-0 truncate">{repo.branch}</span><Icon name="chevron-down" size={14} class="flex-none" />
+				</button>
+			</div>
+		{/if}
 	{:else}
 		<span class="text-small text-fg-muted">{emptyText}</span>
 	{/each}

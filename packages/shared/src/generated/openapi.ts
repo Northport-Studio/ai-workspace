@@ -7248,7 +7248,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Have an online organization runner install the newest build and restart (org admins) */
+        /** Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back. */
         post: {
             parameters: {
                 query?: never;
@@ -7259,7 +7259,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateRunnerNowBody"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -7332,6 +7336,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{org}/runners/{id}/busy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What runs on an organization runner now and an update would stop: agent turns, terminals, background work (org admins). Work in workspaces the caller cannot see is only counted. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunnerBusy"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/runners/{id}/update": {
         parameters: {
             query?: never;
@@ -7341,7 +7438,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Have any online runner install the newest build and restart (instance admins) */
+        /** Have any online runner install the newest build and restart (instance admins). `force` as for an organization runner. */
         post: {
             parameters: {
                 query?: never;
@@ -7351,7 +7448,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateRunnerNowBody"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -17505,7 +17606,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Branches of a mounted repository */
+        /** Branches of a mounted repository, fetched from its remote first, each with its last commit (`details`, newest first) */
         get: {
             parameters: {
                 query?: never;
@@ -20188,7 +20289,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Agents that can be connected, with their models */
+        /** Agents that can be connected, with their models: for Codex, the ones its CLI offers the caller's account, once it said. An empty defaultModel: the CLI's own default for the account. */
         get: {
             parameters: {
                 query?: never;
@@ -22239,7 +22340,88 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change the words of a message that has not started; it keeps its place in the queue. Its author or the chat's owner. 409 `queue_item_taken` once the turn took it (or it is on its way into the running turn), 409 `cannot_edit` for an item Yard queued itself. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    item: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EditQueuedBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatQueueItem"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/v1/chats/{id}/queue/{item}/steer": {
@@ -48146,6 +48328,30 @@ export interface components {
             /** @enum {string} */
             restart: "service" | "container" | "self";
         };
+        UpdateRunnerNowBody: {
+            /** @default false */
+            force: boolean;
+        };
+        RunnerBusy: {
+            work: components["schemas"]["RunnerBusyItem"][];
+            hidden: number;
+        };
+        RunnerBusyItem: {
+            /** @enum {string} */
+            kind: "turn" | "cli" | "background" | "screenshot" | "export";
+            workspace: {
+                id: string;
+                name: string;
+                slug: string;
+            } | null;
+            project: {
+                id: string;
+                slug: string;
+                title: string;
+            } | null;
+            chatId: string | null;
+            since: string;
+        };
         RunnerHosting: {
             enabled: boolean;
             supported: boolean | null;
@@ -48466,6 +48672,7 @@ export interface components {
             autoPush: boolean;
             autoOpenPr: boolean;
             autoResume: boolean;
+            verificationDepth: components["schemas"]["VerificationDepth"];
             mergeQueueWaitForChecks: boolean;
             limits: components["schemas"]["WorkspaceLimits"];
             historyRemote: string | null;
@@ -48501,6 +48708,8 @@ export interface components {
                 othersCanEdit: boolean;
             } | null;
         } | null;
+        /** @enum {string} */
+        VerificationDepth: "quick" | "standard" | "thorough";
         WorkspaceLimits: {
             cpus: number | null;
             memoryMb: number | null;
@@ -48548,6 +48757,7 @@ export interface components {
             autoPush?: boolean;
             autoOpenPr?: boolean;
             autoResume?: boolean;
+            verificationDepth?: components["schemas"]["VerificationDepth"];
             mergeQueueWaitForChecks?: boolean;
             limits?: components["schemas"]["WorkspaceLimits"];
             historyRemote?: string | null;
@@ -48931,6 +49141,8 @@ export interface components {
             };
             repos: components["schemas"]["ContainerRepo"][];
             limits: components["schemas"]["ContainerLimits"];
+            /** @enum {string|null} */
+            verificationDepth: "quick" | "standard" | "thorough" | null;
             mergeQueue: {
                 state: components["schemas"]["MergeQueueState"];
                 position: number;
@@ -49227,6 +49439,14 @@ export interface components {
         RepoBranches: {
             branches: string[];
             current: string;
+            /** @default [] */
+            details: components["schemas"]["RepoBranch"][];
+        };
+        RepoBranch: {
+            name: string;
+            commit: string;
+            date: string;
+            subject: string;
         };
         RepoPulls: {
             pulls: components["schemas"]["RepoPull"][];
@@ -49979,6 +50199,7 @@ export interface components {
             text: string;
             held: boolean;
             steerable: boolean;
+            editable: boolean;
             createdAt: string;
         };
         ChatLive: {
@@ -50072,6 +50293,9 @@ export interface components {
             model?: string;
             effort?: string;
         };
+        EditQueuedBody: {
+            text: string;
+        };
         ChatUsage: {
             chatId: string;
             totals: {
@@ -50124,6 +50348,7 @@ export interface components {
                 mode: "worktree" | "readonly";
                 base?: string;
                 pull?: number;
+                branch?: string;
             }[];
             /** @default [] */
             attachments: string[];
@@ -50191,6 +50416,8 @@ export interface components {
         UpdateContainerBody: {
             title?: string;
             limits?: components["schemas"]["ContainerLimits"];
+            /** @enum {string|null} */
+            verificationDepth?: "quick" | "standard" | "thorough" | null;
         };
         AttachContainerReposBody: {
             repos: {
@@ -50827,7 +51054,7 @@ export interface components {
             timeoutMin: number;
         };
         /** @enum {string} */
-        TestFormat: "bun-test" | "playwright" | "tsc";
+        TestFormat: "bun-test" | "playwright" | "tsc" | "junit";
         TestConfigBody: {
             /** @default null */
             setup: string | null;
@@ -52057,6 +52284,7 @@ export interface components {
         FeedbackBody: {
             /** @enum {string} */
             kind: "feature" | "bug" | "other";
+            /** @default  */
             title: string;
             /** @default  */
             body: string;
@@ -52160,6 +52388,7 @@ export interface components {
         FeedbackStatus: "new" | "seen" | "done";
         CreateFeedbackEntryBody: {
             kind?: components["schemas"]["FeedbackKind"];
+            /** @default  */
             title: string;
             /** @default  */
             body: string;
@@ -52217,6 +52446,7 @@ export interface components {
         };
         SubmitFeedbackBody: {
             kind?: components["schemas"]["FeedbackKind"];
+            /** @default  */
             title: string;
             /** @default  */
             body: string;
