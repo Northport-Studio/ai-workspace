@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import type { RunnerConfig } from "../config.ts";
+import { inContainer } from "../data-dir-mount.ts";
 import { readSnapshot } from "../hosting/index.ts";
 import { dockerAvailable, dockerCli, imageExists, inspectContainer, portHolder, portTakenMessage } from "../hosting/docker.ts";
 import { hostingDir } from "../hosting/migrate.ts";
@@ -174,6 +175,11 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 				if (holder) {
 					say(`✗ ${portTakenMessage(portOf(listen), holder)}`);
 					ok = false;
+					continue;
+				}
+				// From inside a container a bind says nothing about the host's ports: only containers were checked.
+				if (inContainer()) {
+					say(`${mark(true, !proxy?.running)} port ${portOf(listen)} ${proxy?.running ? "is the proxy's" : "is not published by another container (a process on the host itself is not seen from this container)"}`);
 					continue;
 				}
 				const taken = await portTaken(hostOf(listen), portOf(listen));
