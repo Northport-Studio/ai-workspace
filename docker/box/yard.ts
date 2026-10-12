@@ -147,6 +147,9 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  value the variable is only named, for a person to fill in; a secret
                                                  of a draft is always only named: never write a secret's value
   yard insight list                              the connected databases and the stats on the boards (not in a project)
+  yard insight tables [--source <name>] [--refresh]
+                                                 a connected database's tables and columns (names and types, never a
+                                                 value); read from the database when they never were, or with --refresh
   yard insight add "<question>" [--source <name>] [--viz stat|table|line|bar] [--sheet <sht_…>]
                                                  put a stat on the board: its own agent writes the query, and a
                                                  person approves it before it runs
@@ -1226,12 +1229,26 @@ if (group === "insight" || group === "insights") {
 			table([["ID", "STAT", "STATE", "TAB", "BLOCK"], ...d.stats.map((c) => [c.id, c.title, c.proposal ? "waits for approval" : c.status === "approved" ? (c.error ? "failed" : "approved") : "being written", c.sheetId ?? "first", c.blockId ?? ""])]);
 		});
 	}
+	if (command === "tables") {
+		const source = flag("--source");
+		const result = await followJob({ op: "insights.tables", ...(source ? { source } : {}), ...(own.includes("--refresh") ? { refresh: true } : {}) }, "Reading the tables");
+		done(result, (d) => {
+			console.log(`${d.source.name} (${d.source.display}) · ${d.read ? "read just now" : `read ${ago(d.introspectedAt)}; --refresh reads them again`}`);
+			if (!d.tables.length) console.log("No tables an agent may see.");
+			for (const t of d.tables) {
+				console.log(`\n${t.schema}.${t.name}`);
+				for (const c of t.columns) console.log(`  ${c.name} ${c.type}${c.nullable ? "" : " not null"}${c.access === "people" ? "  (only people see its values)" : ""}`);
+			}
+			if (d.hidden) console.log(`\n${d.hidden} table${d.hidden === 1 ? " is" : "s are"} turned off for agents.`);
+		});
+	}
 	if (command === "add") {
 		const question = positional[2];
 		if (!question) fail('usage: yard insight add "<question>" [--source <name>] [--viz stat|table|line|bar] [--sheet <sht_…>]');
 		const source = flag("--source");
 		const sheet = flag("--sheet");
-		done(await ask({ op: "insights.add", question, ...(source ? { source } : {}), ...(viz ? { viz } : {}), ...(sheet ? { sheet } : {}) }), (d) => console.log(`Added the stat “${d.card.title}” on ${d.source} (block ${d.blockId}). ${d.note}`));
+		const result = await followJob({ op: "insights.add", question, ...(source ? { source } : {}), ...(viz ? { viz } : {}), ...(sheet ? { sheet } : {}) }, "Reading the database's tables");
+		done(result, (d) => console.log(`${d.tablesRead !== undefined ? `Read ${d.tablesRead} tables of ${d.source}. ` : ""}Added the stat “${d.card.title}” on ${d.source} (block ${d.blockId}). ${d.note}`));
 	}
 	if (command === "ask") {
 		const given = flag("--sql");
@@ -1242,7 +1259,7 @@ if (group === "insight" || group === "insights") {
 		const mapping = { ...(flag("--x") ? { x: flag("--x") } : {}), ...(flag("--y") ? { y: flag("--y").split(",").map((c) => c.trim()).filter(Boolean) } : {}), ...(flag("--value") ? { value: flag("--value") } : {}) };
 		done(await ask({ op: "insights.propose", sql: sqlText, title, ...(viz ? { viz } : {}), mapping }), (d) => console.log(`${d.card.proposal?.title ?? title} (${d.card.proposal?.viz ?? viz ?? ""}) · ${d.card.id}\n${d.note}`));
 	}
-	fail('usage: yard insight list | add "<question>" [--source <name>] | ask --sql "<query>" --title "<title>" [--viz …]');
+	fail('usage: yard insight list | tables [--source <name>] [--refresh] | add "<question>" [--source <name>] | ask --sql "<query>" --title "<title>" [--viz …]');
 }
 
 if (group === "incident" || group === "incidents") {

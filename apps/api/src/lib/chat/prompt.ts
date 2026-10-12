@@ -889,7 +889,7 @@ Ask for something (each is asked with the request field on Home or on a board: t
 
 Keep it running
 8. Add a check (${mark(steps.monitor)}). Read the repositories this request is about (when none is, ask which one) for what is worth checking (health endpoints, the main API calls, scheduled jobs), then write each as a draft: \`yard flow create <file.json> --draft --sheet <tab>\` and \`yard cron create … --draft --sheet <tab>\`. A draft does not run until a person turns it on, and says what it still needs (an address, a secret); the step is done once one runs.
-9. See numbers from your database (${mark(steps.numbers)}). A person connects the database on Insights (its address is a secret you never see). Then \`yard insight add "<question>"\` makes a stat: its own agent writes the query and a person approves it before it runs. \`yard insight list\` shows the databases and stats.
+9. See numbers from your database (${mark(steps.numbers)}). A person connects the database on Insights (its address is a secret you never see). Then \`yard insight add "<question>"\` makes a stat: its own agent writes the query and a person approves it before it runs. \`yard insight list\` shows the databases and stats, and \`yard insight tables\` a database's tables and columns (it reads them first when they never were).
 10. Add an app (${mark(steps.app)}). Propose it as an app action; a person saves it, and it runs on the workspace's runner under the runner's domain (the Apps page).
 
 Run \`yard-canvas --help\`, \`yard flow --help\` or \`yard insight --help\` before a command you have not used. Do one step when asked for one, not all ten.`;

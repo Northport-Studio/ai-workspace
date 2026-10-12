@@ -166,7 +166,10 @@ out of it before an agent reads it and keeps the names of tables and columns.
 
 Ask the workspace agent in the chat ("add a stat for failed payments per
 week") and it adds the stat with `yard insight add`; the query still waits
-for your approval. Projects do not make stats.
+for your approval. Projects do not make stats. The agent can see a
+database's tables and columns with `yard insight tables` (never their
+values) to plan several stats at once, and a database whose tables were
+never read is read when the agent first needs them.
 
 ## Quick start {#quick-start}
 
