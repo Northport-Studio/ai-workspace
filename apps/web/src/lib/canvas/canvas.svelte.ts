@@ -77,7 +77,7 @@ import { nextUndo, type TimelineCommit } from "./timeline.ts";
 import { loadViewport, saveViewport } from "./viewport-memory.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { baselineHint } from "#lib/code/baseline-line.ts";
-import { menuOrder, repoMenuActions } from "./repo-menu.ts";
+import { menuOrder, repoMenuActions } from "./repo-block-menu.ts";
 import { testBaselines } from "#lib/code/test-baselines.svelte.ts";
 
 /** "Take into workspace" on a project's own canvas: the blocks go into the workspace once this is confirmed. */

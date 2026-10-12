@@ -10,6 +10,10 @@ covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
   - apps/web/src/lib/canvas/repo-branch.svelte.ts
+  - apps/web/src/lib/canvas/repo-branch-tags.ts
+  - apps/web/src/lib/canvas/repo-block-menu.ts
+  - apps/web/src/lib/workspace/request.svelte.ts
+  - packages/shared/ui/app/RequestField.svelte
   - apps/web/src/lib/canvas/repo-refs.svelte.ts
   - apps/api/src/lib/github/pulls.ts
   - apps/web/src/lib/canvas/blocks/Repo.svelte
@@ -96,12 +100,21 @@ workspace's copy a few seconds later; **Undo** brings the block back, and the
 copy with it. The copy stays for as long as a project still works in the
 repository.
 
-The repository block shows its name, the branch the workspace reads with the
-commit it is at and when it was last fetched, its open pull requests (once
-you have selected it), and the projects working in a worktree of it, each
-with its branch, its changes and its pull request; click one to open that
-project. Below that are its top-level files, while the block has room for
-them. It always says what is true now, without reloading the page:
+The repository block says three things at a glance:
+
+- **The branch the board reads**, with the commit it is at and when it was
+  last fetched. When that is not the repository's default branch on GitHub, a
+  line under it says so: "Not the default. Projects merge into `main`."
+- **The projects working in a worktree of it**, under "N projects" and
+  "merge into `main`": each with its pull request number and its changes.
+  Click one to open that project.
+- **Four buttons**: **New project** (the Write spec dialog with the
+  repository as context), **Pull requests** and **Branches** (each with its
+  count once known, see below) and **Explore files**.
+
+A block made taller also lists its top-level files. Everything else is in
+its `⋯` menu (see below). It always says what is true now, without
+reloading the page:
 
 - **Cloning…** or **Fetching…** while the runner copies or updates it.
 - **The runner is offline.**, with since when, while the workspace's runner
@@ -119,19 +132,37 @@ updates it straight away; otherwise it is fetched every couple of minutes
 while the block is on screen. The block's files, its code excerpts and the
 explorer change with it.
 
+## The block's menu
+
+The `⋯` button in the block's header, or a right-click on the block, opens
+its menu:
+
+- **This board**: **Branch it reads** (with the branch), **Mark as
+  read-only** or **Allow edits**, and **Refresh test baseline** (with how old
+  the baseline is, and how many tests fail on it).
+- **On GitHub**: **Projects merge into** (with the default branch; shown,
+  not set) and **Open on GitHub**.
+- Then **Ask the agent**, **Comment**, **Pin**, **Link to project** and
+  **Show on sheet**, and last **Remove from board…**, which asks first.
+
 ## Choosing the branch
 
-The branch on the repository block is a dropdown. Pick another branch and the
-workspace reads that one from now on: the block's files, its code excerpts
-and the explorer all follow, and new projects start from it and open their
-pull requests against it. It cannot be changed while the board is
-read-only.
+**Branch it reads** in the block's menu lists the repository's branches,
+newest first with the default branch on top, each with its last commit and
+tags: `default`, `PR #n` for a branch with an open pull request, and `in a
+project` for a branch a project works on. Pick another branch and the board
+reads that one from now on: the block's files, its code excerpts and the
+explorer all follow, and new projects start from it. It cannot be changed
+while the board is read-only.
+
+Whatever branch the board reads, projects open their pull requests into the
+repository's default branch on GitHub. "Branch it reads" is where projects
+start; "Projects merge into" is where their work goes.
 
 ## Pull requests and branches
 
-The repository block has a **Branches** button next to **Explore & extract
-files**, and its `⋯` menu has **Pull requests** and **Branches**. Each
-opens a window you can move and resize, listing the repository's open pull
+The repository block's **Pull requests** and **Branches** buttons each
+open a window you can move and resize, listing the repository's open pull
 requests (author, target branch, whether it has conflicts, how its checks
 went) or its branches.
 
@@ -169,11 +200,20 @@ branch from another one, or an existing branch as it is (see
 **Create empty project** makes the project with its branches and starts no
 agent; when exactly one other branch is picked, the project is named after it.
 
+The request bar on a board offers the same choice without the dialog. With
+**Work now** or **Write a spec** chosen, each repository chip shows where the
+project starts, `new from main` by default. Click it to pick **A new branch
+from main** or **An existing branch, as it is**, from a searchable list with
+each branch's last commit. The line under the bar names the start and the
+merge branch, for example "An agent works on `feat/onboarding-flow` as it is,
+then opens a pull request into `main`." An existing branch still to be
+picked holds the request until it is.
+
 ## Read-only repositories
 
 A repository that is only there for reference (a design system, another
 team's service, a spec repository) can be marked read-only in a workspace:
-**Mark as read-only** in its block's **…** menu. A lock and "read-only"
+**Mark as read-only** in its block's `⋯` menu. A lock and "read-only"
 show on the block. From then on:
 
 - New projects only read it. The **Write spec** dialog shows it as
@@ -190,10 +230,10 @@ show on the block. From then on:
 
 ## Test baseline
 
-A repository with a test config shows its **test baseline** on its block:
-the commit it was taken at, how old it is and how many tests and type errors
-fail there. **Refresh test baseline** in the block's **…** menu takes a new
-one. Agents use it to tell their own failures from the ones already on the
+A repository with a test config has a **test baseline**: the commit it was
+taken at and how many tests and type errors fail there. **Refresh test
+baseline** in the block's `⋯` menu shows how old it is and how many fail, and
+takes a new one. Agents use it to tell their own failures from the ones already on the
 branch: see [Test baselines](test-baselines.md).
 
 ## Workspace logo

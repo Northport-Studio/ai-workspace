@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import type { BlockAction } from "@yard/shared/ui";
 import { branchTags, matchBranches, orderBranches } from "./repo-branch-tags.ts";
-import { menuOrder, repoMenuActions, type RepoMenuInput } from "./repo-menu.ts";
+import { menuOrder, repoMenuActions, type RepoMenuInput } from "./repo-block-menu.ts";
 
 const ask: BlockAction = { id: "ask", label: "Ask the agent", icon: "chat" };
 const more: BlockAction[] = [
