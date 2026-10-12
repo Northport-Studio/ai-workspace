@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to board
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-10
+updated: 2026-10-12
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -32,6 +32,8 @@ covers:
   - apps/api/src/lib/workspace-logo.ts
   - packages/shared/ui/canvas/RepoPicker.svelte
   - packages/shared/ui/canvas/BranchPicker.svelte
+  - apps/web/src/lib/canvas/repo-refs.ts
+  - apps/web/src/lib/container/base-branches.svelte.ts
   - packages/shared/ui/container/GitCard.svelte
   - packages/shared/ui/container/GitActionBar.svelte
   - packages/shared/ui/container/ConflictCard.svelte
@@ -128,7 +130,8 @@ read-only.
 
 ## Pull requests and branches
 
-The repository block's `⋯` menu has **Pull requests** and **Branches**. Each
+The repository block has a **Branches** button next to **Explore & extract
+files**, and its `⋯` menu has **Pull requests** and **Branches**. Each
 opens a window you can move and resize, listing the repository's open pull
 requests (author, target branch, whether it has conflicts, how its checks
 went) or its branches.
@@ -138,6 +141,11 @@ Every row has **New project from this**. Pick what the project is for:
 (a branch offers **Work on it** and **Review**). The Write spec dialog
 opens with the repository block as context and instructions for that intent,
 which you can change.
+
+The last choice, **Only create the branch** (on a pull request **Only check it
+out**), asks for no task: **Create branch** makes the project with its
+worktree on a branch of its own, named after the branch or pull request, and
+no agent starts. Give it a task later in the project's chat or spec.md.
 
 - A project from a **pull request** works on the pull request's own branch,
   so what it pushes updates the pull request. A branch can be checked out in
@@ -150,6 +158,15 @@ which you can change.
 
 The lists need GitHub access to the repository: your own connection, or the
 organization's GitHub App.
+
+## The branch a project starts from
+
+In the **Write spec** dialog every repository that gets a new worktree shows
+the branch it starts from, the workspace's branch by default. Click it to pick
+another branch of that repository, one per repository: the project's own
+branch then starts there. A branch other than the workspace's is outlined.
+With no instructions written, **Only create the branch** makes the project
+with its branches and starts no agent.
 
 ## Read-only repositories
 

@@ -113,6 +113,8 @@ export interface SpecRequest {
 	specBlock?: { id: string; title: string };
 	/** "Start work" on a selection of the board: the dialog asks for one line of instructions; the rest is filled in and folded away. */
 	brief?: boolean;
+	/** "Only create the branch" on a repo block's branch or pull request: set up without instructions, no agent starts. */
+	idle?: boolean;
 	/** "Write spec" or "Start work" on feedback entries (one, or several selected together): each then lists the project that was made. */
 	feedbackEntryIds?: string[];
 }
@@ -326,13 +328,14 @@ export class WorkspaceSession {
 	 * repository checked out at that pull request's branch (or from that branch), and the intent's instructions.
 	 */
 	projectFrom(block: Block, source: ProjectSource, intent: ProjectIntent): void {
-		const { instructions, flow } = projectRequest(source, intent);
+		const { instructions, flow, idle } = projectRequest(source, intent);
 		this.specRequest = {
 			blocks: [{ id: block.id, label: this.titleOf(block) || source.repo, repoId: source.repoId }],
 			from: null,
 			flow,
 			instructions,
 			source,
+			...(idle ? { idle } : {}),
 		};
 	}
 	/** A container block (or its sidebar row) was opened. `tab` is "files" or "git"; the canvas and spec otherwise. */
@@ -375,6 +378,8 @@ export class WorkspaceSession {
 	};
 	/** Repositories the Repo setup block offers: the organization's connected repositories. */
 	loadRepos: () => Promise<RepoOption[]> = () => this.#repos().loadRepos();
+	/** The branches of a mounted repository and the one the workspace reads: the Create project dialog starts a worktree from one. */
+	loadBranches: (id: string) => Promise<{ branches: string[]; current: string }> = (id) => this.#repos().loadBranches(id);
 	/** Puts a repository in reach of a board: the workspace gets its copy. Waits for the clone unless told not to. */
 	addRepo: (id: string, options?: MountOptions) => Promise<MountedRepo> = (id, options) => this.#repos().addRepo(id, options);
 	/** Gives the workspace's copy of a repository back once no board shows it (`lib/canvas/board-repos.ts`). */
