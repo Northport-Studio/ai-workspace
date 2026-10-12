@@ -16,6 +16,17 @@
 		expanded?: boolean;
 		/** After the "…" button, at the end of the bar (a frame's Make a spec). */
 		trailing?: boolean;
+		/** In the block's menu: listed under this heading (`This board`, `On GitHub`), before the entries without one. */
+		section?: string;
+		/** In the block's menu: muted text on the right of the entry (`main`, `2h old`); `warn` in the warning tone. */
+		hint?: string;
+		hintTone?: "plain" | "warn";
+		/** The hint is a name in code (a branch): set in the mono face. */
+		hintMono?: boolean;
+		/** In the block's menu: shown but not chosen (information only, or not allowed right now). */
+		disabled?: boolean;
+		/** In the block's menu: choosing it swaps the menu for a panel of its own (a chevron after it). */
+		submenu?: boolean;
 	}
 </script>
 

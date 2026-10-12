@@ -689,22 +689,49 @@
 	<div class="w-[230px] self-start"><FileAttachmentBlock name="northport-asset-library-research-interviews-round-2.docx" size="412 KB" type="DOCX" /></div>
 </Demo>
 
-<Demo name="RepoBlock" note="at its default size with head, open pull requests and its project worktrees (one with a pull request) above the files, the branch as a dropdown and the Branches button; no highlights and no projects say nothing; a reference repository marked read-only in the workspace; cloning (still moves by its button); error with when it happened; the list open; checking a branch out; dropdown disabled (read-only, runner offline); a long branch name; branch as plain text (a project's canvas); fetching again; the runner offline" surface="canvas">
-	<div class="h-[320px] w-[360px] self-start">
+<Demo name="RepoBlock" note="at its default size: the branch it reads with head and fetched, its projects (merge into the default branch, one row each with the PR number and +/−), the four quick actions with their counts and the ⋯ menu; a board reading another branch says the projects still merge into main; tall with its files; menu open; counts not known yet; no projects; a reference repository marked read-only; cloning (still moves by its buttons); error with when it happened; checking a branch out; a long branch name; a project's canvas (no menu, no New project); fetching again; the runner offline" surface="canvas">
+	{@const atlasProjects = [
+		{ id: "p1", title: "Rework the docked chat panel", branch: "ctr/docked-chat", additions: 212, deletions: 87, pr: { number: 181, state: "open" as const } },
+		{ id: "p2", title: "Merge queue API rate limit", branch: "ctr/merge-queue", additions: 64, deletions: 12, pr: null },
+		{ id: "p3", title: "Onboarding flow", branch: "feat/onboarding-flow", additions: 418, deletions: 203, pr: { number: 176, state: "open" as const, draft: true } },
+	]}
+	<div class="w-[360px] self-start">
+		<RepoBlock
+			name="Northport-Studio/ai-workspace"
+			branch="main"
+			defaultBranch="main"
+			head="f0c8ba4"
+			synced="fetched 2m ago"
+			pulls={2}
+			onpulls={() => (lastAction = "list the pull requests")}
+			branchCount={14}
+			onbranches={() => (lastAction = "list the branches")}
+			onnewproject={() => (lastAction = "new project on ai-workspace")}
+			onmenu={() => (lastAction = "open the repository menu")}
+			projects={atlasProjects}
+			onproject={(id) => (lastAction = `open project ${id}`)}
+			onexplore={() => (lastAction = "explore ai-workspace")}
+		/>
+	</div>
+	<div class="w-[360px] self-start">
+		<RepoBlock name="Northport-Studio/ai-workspace" branch="release/2.4" defaultBranch="main" head="9e21c07" synced="fetched 2m ago" pulls={2} onpulls={() => {}} branchCount={14} onbranches={() => {}} onnewproject={() => {}} onmenu={() => {}} projects={atlasProjects} onproject={() => {}} onexplore={() => {}} />
+	</div>
+	<div class="h-[360px] w-[360px] self-start">
 		<RepoBlock
 			name="northport/atlas"
 			branch="main"
-			highlights={2}
+			defaultBranch="main"
 			head="a1b2c3d"
 			synced="fetched 2m ago"
 			pulls={3}
-			onpulls={() => (lastAction = "list the pull requests")}
-			projects={[
-				{ id: "p1", title: "Bulk select in the asset grid", branch: "ctr/bulk-select", additions: 214, deletions: 37, pr: { number: 412, state: "open" } },
-				{ id: "p2", title: "Fix the login loop", branch: "ctr/login-loop", additions: 12, deletions: 4, pr: null },
-			]}
-			onproject={(id) => (lastAction = `open project ${id}`)}
-			onbranch={() => (lastAction = "open the branch list")}
+			onpulls={() => {}}
+			branchCount={6}
+			onbranches={() => {}}
+			onnewproject={() => {}}
+			onmenu={() => {}}
+			menuOpen
+			projects={atlasProjects.slice(0, 1)}
+			onproject={() => {}}
 			rows={[
 				{ path: "apps", name: "apps", dir: true, highlighted: true },
 				{ path: "docs", name: "docs", dir: true },
@@ -713,28 +740,36 @@
 				{ path: ".gitignore", name: ".gitignore", dir: false },
 				{ path: "README.md", name: "README.md", dir: false, highlighted: true },
 				{ path: "package.json", name: "package.json", dir: false },
-				{ path: "tsconfig.json", name: "tsconfig.json", dir: false },
 			]}
-			onexplore={() => (lastAction = "explore atlas")}
-			onbranches={() => (lastAction = "list the branches")}
+			onexplore={() => {}}
 		/>
 	</div>
-	<div class="w-[280px] self-start"><RepoBlock name="northport/brand-reference" branch="main" highlights={0} locked onexplore={() => {}} /></div>
-	<div class="h-[200px] w-[240px] self-start"><RepoBlock name="northport/docs" branch="main" highlights={0} syncing rows={[]} rowsNote="The files show once the clone is done." onexplore={() => {}} /></div>
-	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} onbranch={() => {}} branchOpen onexplore={() => (lastAction = "explore atlas")} /></div>
-	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} onbranch={() => {}} switching="release/2.5" onexplore={() => {}} /></div>
-	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="develop" highlights={2} onbranch={() => {}} branchDisabled onexplore={() => {}} /></div>
-	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="feat/asset-folders-with-nested-permissions-and-audit-trail" highlights={0} onbranch={() => {}} onexplore={() => {}} /></div>
-	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} onexplore={() => (lastAction = "explore atlas")} /></div>
-	<div class="w-[280px] self-start"><RepoBlock name="northport/design-system" branch="main" highlights={0} syncing onexplore={() => {}} /></div>
-	<div class="w-[280px] self-start">
-		<RepoBlock name="northport/mobile-app" branch="main" highlights={0} error="Clone failed: the GitHub app has no access to this repository" errorDetail="12m ago, checked just now" onexplore={() => {}} />
+	<div class="w-[300px] self-start"><RepoBlock name="northport/atlas" branch="main" defaultBranch="main" head="a1b2c3d" onpulls={() => {}} onbranches={() => {}} onnewproject={() => {}} onmenu={() => {}} onexplore={() => {}} /></div>
+	<div class="w-[300px] self-start"><RepoBlock name="northport/brand-reference" branch="main" defaultBranch="main" locked onnewproject={() => {}} onmenu={() => {}} onexplore={() => {}} /></div>
+	<div class="h-[200px] w-[260px] self-start"><RepoBlock name="northport/docs" branch="main" syncing rows={[]} rowsNote="The files show once the clone is done." onnewproject={() => {}} onmenu={() => {}} onexplore={() => {}} /></div>
+	<div class="w-[300px] self-start">
+		<RepoBlock name="northport/mobile-app" branch="main" error="Clone failed: the GitHub app has no access to this repository" errorDetail="12m ago, checked just now" onmenu={() => {}} onexplore={() => {}} />
 	</div>
-	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} syncing syncLabel="fetching…" onexplore={() => {}} /></div>
-	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} error="The runner is offline." errorDetail="since 2m ago" onexplore={() => {}} /></div>
+	<div class="w-[300px] self-start"><RepoBlock name="northport/atlas" branch="main" defaultBranch="main" switching="release/2.5" onnewproject={() => {}} onmenu={() => {}} onexplore={() => {}} /></div>
+	<div class="w-[300px] self-start"><RepoBlock name="northport/atlas" branch="feat/asset-folders-with-nested-permissions-and-audit-trail" defaultBranch="main" head="77ab01e" onnewproject={() => {}} onmenu={() => {}} onexplore={() => {}} /></div>
+	<div class="w-[300px] self-start"><RepoBlock name="northport/atlas" branch="ctr/bulk-select" head="5d1e2aa" note="worktree in this project" onexplore={() => {}} /></div>
+	<div class="w-[300px] self-start"><RepoBlock name="northport/atlas" branch="main" syncing syncLabel="fetching…" onmenu={() => {}} onexplore={() => {}} /></div>
+	<div class="w-[300px] self-start"><RepoBlock name="northport/atlas" branch="main" error="The runner is offline." errorDetail="since 2m ago" onmenu={() => {}} onexplore={() => {}} /></div>
 </Demo>
 
-<Demo name="BranchPicker" note="the repo block's branch list: long (searchable; try “feat”, arrow keys, Enter on a single match), short, checking one out, loading, could not be read, no match" surface="canvas">
+<Demo name="BranchPicker" note="a repository's branch list: as the repo block's “Branch this board reads” (a check on the current one, each branch's last commit, tags for the default branch, an open pull request and a project's worktree); long (searchable; try “feat”, arrow keys, Enter on a single match), short, checking one out, loading, could not be read, no match" surface="canvas">
+	<div class="w-[340px] self-start overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay">
+		<BranchPicker
+			branches={["main", "release/2.4", "feat/onboarding-flow", "fix/signin-overlap", "ctr/docked-chat"]}
+			current="main"
+			searchable
+			marker="check"
+			hint={null}
+			details={{ main: "2m ago · tidier repo block (#173)", "release/2.4": "yesterday · bump runner image", "feat/onboarding-flow": "3h ago · appearance step", "fix/signin-overlap": "2 days ago · one runner message at a time", "ctr/docked-chat": "20m ago · resize handle" }}
+			tags={{ main: ["default"], "feat/onboarding-flow": ["PR #176"], "ctr/docked-chat": ["in a project"] }}
+			onpick={(branch) => (lastAction = `read ${branch}`)}
+		/>
+	</div>
 	<div class="w-[248px] self-start overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay">
 		<BranchPicker
 			branches={branchMatches}
@@ -1402,13 +1437,13 @@
 					<ImageBlock name="hannah-sketch.png" />
 				</BlockFrame>
 				<BlockFrame {...frame("r1")} toolbar={single === "r1" ? toolbarRepo : undefined}>
-					<RepoBlock name="northport/atlas" branch="main" highlights={2} onexplore={() => (miniNote = "Explore northport/atlas")} />
+					<RepoBlock name="northport/atlas" branch="main" defaultBranch="main" onexplore={() => (miniNote = "Explore northport/atlas")} />
 				</BlockFrame>
 				<BlockFrame {...frame("f1")} toolbar={single === "f1" ? toolbarBlock : undefined}>
 					<FileBlock path="apps/web/src/users/BulkActionBar.tsx" repo="northport/atlas" lines={bulkBar.slice(0, 4)} />
 				</BlockFrame>
 				<BlockFrame {...frame("r2")} toolbar={single === "r2" ? toolbarRepo : undefined}>
-					<RepoBlock name="northport/design-system" branch="main" highlights={0} onexplore={() => (miniNote = "Explore northport/design-system")} />
+					<RepoBlock name="northport/design-system" branch="main" defaultBranch="main" onexplore={() => (miniNote = "Explore northport/design-system")} />
 				</BlockFrame>
 				<BlockFrame {...frame("l1")} badge={projectLinks.includes("l1") ? "In 1 project" : undefined} badgeLabel={'Linked into "Billing banner copy"'} onbadge={() => (miniNote = "Badge: unlink from Billing banner copy")} toolbar={single === "l1" ? toolbarBlock : undefined}>
 					<LinkBlock title="Support thread #4471" url="support.northport.dev/t/4471" />

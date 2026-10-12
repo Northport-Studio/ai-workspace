@@ -251,7 +251,7 @@ describe("the repository explorer", () => {
 		"a row's menu offers the code block and the file; as a file it is copied out of the reference clone onto the canvas",
 		journey("files-explorer-menu", pages, async () => {
 			const before = await topCount(page);
-			await page.locator(TOP, { hasText: "Explore & extract files" }).getByRole("button", { name: /Explore & extract files/ }).click();
+			await page.locator(TOP, { hasText: "Explore files" }).locator("[data-repo-action='explore']").click();
 			const readme = page.locator("[data-explorer-tree] [data-path='README.md']");
 			await readme.waitFor(T);
 			await readme.locator("button", { hasText: "README.md" }).click({ button: "right" });

@@ -178,9 +178,10 @@ export interface CanvasHost {
 	connectRepos?(): Promise<void>;
 	/**
 	 * The branches of a mounted repository and the one that is checked out (`GET /v1/workspaces/{ws}/repos/{id}/branches`),
-	 * read when the repo block's branch dropdown opens. Absent: the branch is plain text.
+	 * read when the repo block is ready (its Branches count) and when "Branch it reads" opens; `details` gives each
+	 * branch's last commit, newest first. Absent: the branch cannot be changed from the block.
 	 */
-	loadBranches?(repoId: string): Promise<{ branches: string[]; current: string }>;
+	loadBranches?(repoId: string): Promise<{ branches: string[]; current: string; details?: { name: string; date: string; subject: string }[] }>;
 	/**
 	 * Has the runner check another branch out in the workspace's copy of a repository (`PUT …/repos/{id}/branch`);
 	 * resolves once it is checked out, to the branch that is. New projects start from it. Rejects with a readable message.

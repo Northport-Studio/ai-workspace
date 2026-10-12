@@ -76,6 +76,8 @@ import type { NoteDropHook } from "./note-dnd.ts";
 import { nextUndo, type TimelineCommit } from "./timeline.ts";
 import { loadViewport, saveViewport } from "./viewport-memory.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
+import { baselineHint } from "#lib/code/baseline-line.ts";
+import { menuOrder, repoMenuActions } from "./repo-menu.ts";
 import { testBaselines } from "#lib/code/test-baselines.svelte.ts";
 
 /** "Take into workspace" on a project's own canvas: the blocks go into the workspace once this is confirmed. */
@@ -1530,6 +1532,8 @@ export class CanvasState {
 	blockMenu = $state.raw<{ blockId: string; anchor: HTMLElement | null } | null>(null);
 	/** Where the last right-click on a block was (px in the board): its menu, and a menu one of its entries opens, hang from there. */
 	blockMenuPoint = $state.raw<Point | null>(null);
+	/** A repo block's "Branch it reads" panel, opened from its menu: it hangs where the menu did (`point`: a right-click). */
+	repoBranchPanel = $state.raw<{ blockId: string; anchor: HTMLElement | null; point: boolean } | null>(null);
 	/** A repo block's "Pull requests" or "Branches" window: one at a time, for one block. */
 	repoWindow = $state.raw<{ blockId: string; kind: "pulls" | "branches" } | null>(null);
 
@@ -1580,23 +1584,19 @@ export class CanvasState {
 				];
 			case "setup":
 				return [];
-			case "repo": {
-				// A reference repository is read-only in the workspace: marked (and unmarked) from its block.
-				const flag: BlockAction[] = edit && this.host.setRepoReadOnly ? [this.repoReadOnly(block) ? { id: "allow-edits", label: "Allow edits", overflow: true } : { id: "read-only", label: "Mark as read-only", overflow: true }] : [];
-				// Runs the repository's tests at the branch's head; the block shows how that went.
-				const baseline: BlockAction[] = edit && !this.host.snapshot ? [{ id: "refresh-baseline", label: "Refresh test baseline", overflow: true }] : [];
-				return [
-					{ id: "explore", label: "Explore files", icon: "folder" },
+			case "repo":
+				return repoMenuActions({
+					branch: block.branch,
+					defaultBranch: sourcesOf(this.host.workspaceId).repo(block.repoId)?.repo.defaultBranch ?? null,
+					canSwitch: !!this.host.loadBranches && !!this.host.setBranch,
+					readOnly: this.readOnly,
+					snapshot: !!this.host.snapshot,
+					canFlag: !!this.host.setRepoReadOnly,
+					repoReadOnly: this.repoReadOnly(block),
+					baseline: baselineHint(testBaselines.get(this.host.workspaceId, block.repoId), Date.now()),
 					ask,
-					// New projects start from a pull request or a branch: where the page can list them (the workspace canvas).
-					...(this.host.projectFrom && this.host.loadPulls ? [{ id: "pulls", label: "Pull requests", overflow: true } satisfies BlockAction] : []),
-					...(this.host.projectFrom && this.host.loadBranches ? [{ id: "branches", label: "Branches", overflow: true } satisfies BlockAction] : []),
-					...flag,
-					...baseline,
-					...more,
-					...del,
-				];
-			}
+					more,
+				});
 			case "context":
 				// A frame: its name and count head the bar (`CanvasBlock`), then Fit to contents, Ungroup, "…" and Make a spec.
 				return [
@@ -1647,12 +1647,12 @@ export class CanvasState {
 		}
 	}
 
-	/** A block's menu, from its "…" or a right-click: the quick actions, then the others, the destructive one last. */
+	/**
+	 * A block's menu, from its "…" or a right-click: the entries under a heading first (a repo block's This board and
+	 * On GitHub), then the quick actions, then the others, the destructive one last.
+	 */
 	menuActionsFor(block: Block): BlockAction[] {
-		const actions = this.actionsFor(block);
-		const danger = actions.filter((action) => action.tone === "danger");
-		const rest = actions.filter((action) => action.tone !== "danger");
-		return [...rest.filter((action) => !action.overflow), ...rest.filter((action) => action.overflow), ...danger];
+		return menuOrder(this.actionsFor(block));
 	}
 
 	/**
@@ -1667,6 +1667,19 @@ export class CanvasState {
 		this.blockMenuPoint = point;
 		this.blockMenu = { blockId, anchor: null };
 		return true;
+	}
+
+	/** The `⋯` button of a block (a repo block's header): the block is selected and its menu hangs from the button; pressed again, it closes. */
+	openBlockMenu(blockId: string, anchor: HTMLElement): void {
+		if (this.blockMenu?.blockId === blockId && this.blockMenu.anchor === anchor) {
+			this.blockMenu = null;
+			return;
+		}
+		if (!this.byId.has(blockId)) return;
+		if (this.selection.size !== 1 || !this.selection.has(blockId)) this.select([blockId]);
+		this.canvasMenu = null;
+		this.blockMenuPoint = null;
+		this.blockMenu = { blockId, anchor };
 	}
 
 	/** Whether a repo block's repository is marked read-only in the workspace. */
@@ -1723,6 +1736,7 @@ export class CanvasState {
 		if (!block) return;
 		// A stat's own entries; its "Show as" and "Refresh" menus hang where the block's menu was.
 		const from = anchor ?? this.blockMenu?.anchor;
+		const menuButton = this.blockMenu?.anchor ?? null;
 		if (action !== "more" && action !== "link" && action !== "show-on-sheet") this.blockMenu = null;
 		if (block.type === "stat" && this.stats.runAction(block, action, from)) return;
 		switch (action) {
@@ -1757,6 +1771,16 @@ export class CanvasState {
 			case "pulls":
 			case "branches":
 				if (block.type === "repo") this.repoWindow = { blockId, kind: action };
+				return;
+			case "branch-reads":
+				if (block.type === "repo") this.repoBranchPanel = { blockId, anchor: from ?? null, point: !menuButton };
+				return;
+			case "open-github":
+				if (block.type === "repo") window.open(`https://github.com/${sourcesOf(this.host.workspaceId).repo(block.repoId)?.repo.fullName ?? block.title}`, "_blank", "noopener");
+				return;
+			case "new-project":
+				// The create-project dialog, with the repo block as its context.
+				if (block.type === "repo" && !this.readOnly) this.host.createSpec([block]);
 				return;
 			case "show-on-sheet": {
 				const at = anchor ?? this.blockMenu?.anchor;

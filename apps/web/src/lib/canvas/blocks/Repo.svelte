@@ -6,7 +6,7 @@
 	import { repoTrees } from "#lib/code/repo-tree.svelte.ts";
 	import { repoUpdates } from "#lib/code/repo-updates.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
-	import { baselineLine, testBaselines } from "#lib/code/test-baselines.svelte.ts";
+	import { testBaselines } from "#lib/code/test-baselines.svelte.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
 	import { RepoBranchState } from "../repo-branch.svelte.ts";
 	import { openPullCounts } from "../repo-pulls.svelte.ts";
@@ -57,10 +57,8 @@
 	// A ready copy is fetched now and then while the block is on screen, so pushes made elsewhere show up.
 	$effect(() => (canvas.host.snapshot || canvas.readOnly || !ready ? undefined : repoUpdates.use(canvas.host.workspaceId, block.repoId)));
 
-	// What fails on the workspace's branch, when the repository has a test config.
+	// What fails on the workspace's branch, when the repository has a test config: the block menu's "Refresh test baseline" says how old it is.
 	$effect(() => (canvas.host.snapshot || !ready ? undefined : testBaselines.use(canvas.host.workspaceId, block.repoId, block.slug)));
-	const baseline = $derived(baselineLine(testBaselines.get(canvas.host.workspaceId, block.repoId), clock.now));
-	$effect(() => (baseline ? clock.use() : undefined));
 
 	/** On a project's canvas: how that project has the repository checked out, if at all. */
 	const projectNote = $derived.by(() => {
@@ -76,12 +74,31 @@
 	// ── Branch ──────────────────────────────────────────────────────────
 	// svelte-ignore state_referenced_locally
 	const branches = new RepoBranchState(canvas, () => block);
-	/** The branch button, which the list hangs from. */
-	let branchAnchor = $state<HTMLElement | null>(null);
 
-	// The list belongs to someone who can switch: it goes when the canvas turns read-only under it.
+	// "Branch it reads" in the block menu: the menu gives way to the panel, hanging where it was.
+	const panelAsked = $derived(canvas.repoBranchPanel?.blockId === block.id ? canvas.repoBranchPanel : null);
 	$effect(() => {
-		if (canvas.readOnly && branches.open) branches.close();
+		const asked = panelAsked;
+		if (!asked) return;
+		untrack(() => {
+			branches.show(asked.anchor);
+			if (!branches.open) canvas.repoBranchPanel = null;
+		});
+	});
+	function closePanel() {
+		branches.close();
+		if (canvas.repoBranchPanel?.blockId === block.id) canvas.repoBranchPanel = null;
+	}
+	/** Back to the block menu, from where the panel was opened. */
+	function backToMenu() {
+		const asked = canvas.repoBranchPanel;
+		closePanel();
+		if (asked?.blockId === block.id) canvas.blockMenu = { blockId: block.id, anchor: asked.point ? null : asked.anchor };
+	}
+
+	// The panel belongs to someone who can switch: it goes when the canvas turns read-only under it.
+	$effect(() => {
+		if (canvas.readOnly && branches.open) untrack(closePanel);
 	});
 
 	// Someone else switched the branch (the block says so): what this tab has read of the repository is the old branch's.
@@ -137,61 +154,87 @@
 		if (project) canvas.host.openContainer(project.id, project.slug);
 	}
 
-	/** The open pull requests, counted once someone here selects the block (see `openPullCounts`). */
-	const selected = $derived(canvas.selection.size === 1 && canvas.selection.has(block.id));
+	/** The open pull requests, counted once the block is on screen and the copy is ready (see `openPullCounts`): the button shows how many. */
 	$effect(() => {
 		const load = canvas.host.loadPulls?.bind(canvas.host);
-		if (!selected || canvas.host.snapshot || !ready || !load) return;
+		if (canvas.host.snapshot || !ready || !load) return;
 		void openPullCounts.read(canvas.host.workspaceId, block.repoId, load);
 	});
 	const pulls = $derived(openPullCounts.get(canvas.host.workspaceId, block.repoId));
 
+	/** The branches, read once the copy is ready, so the Branches button can say how many there are. */
+	$effect(() => {
+		if (canvas.host.snapshot || !ready || !branches.available) return;
+		untrack(() => branches.count === null && !branches.loading && void branches.load());
+	});
+
+	/** The repository's default branch on GitHub: where every project's pull request goes, whatever the board reads. */
+	const defaultBranch = $derived(mounted?.repo.defaultBranch ?? null);
+	const menuOpen = $derived(canvas.blockMenu?.blockId === block.id && !!canvas.blockMenu.anchor);
+	/** Projects are made on a board someone can change, from a workspace canvas or a project's. */
+	const canStart = $derived(!canvas.readOnly && !canvas.host.snapshot);
 </script>
 
 <RepoBlock
 	name={block.title}
 	branch={block.branch}
-	highlights={block.highlights.length}
+	{defaultBranch}
 	{head}
 	{synced}
 	{pulls}
 	onpulls={canvas.host.projectFrom && canvas.host.loadPulls ? () => canvas.runAction(block.id, "pulls") : undefined}
+	branchCount={branches.count}
+	onbranches={canvas.host.projectFrom && canvas.host.loadBranches && !canvas.host.snapshot && !canvas.readOnly && ready ? () => canvas.runAction(block.id, "branches") : undefined}
+	onnewproject={canStart ? () => canvas.runAction(block.id, "new-project") : undefined}
+	onexplore={() => canvas.openRepo(block.id)}
+	onmenu={(anchor) => canvas.openBlockMenu(block.id, anchor)}
+	{menuOpen}
 	{projects}
 	onproject={openProject}
 	syncing={status.busy !== null}
 	syncLabel={status.busy ?? undefined}
 	error={status.error}
 	errorDetail={status.detail}
-	onbranch={branches.available && !canvas.host.snapshot
-		? (anchor) => {
-				branchAnchor = anchor;
-				branches.toggle();
-			}
-		: undefined}
-	branchDisabled={branches.disabled}
-	branchOpen={branches.open}
 	switching={branches.switching}
 	{rows}
 	{rowsNote}
 	note={projectNote}
 	locked={!!mounted?.readOnly}
-	{baseline}
-	onexplore={() => canvas.openRepo(block.id)}
-	onbranches={canvas.host.projectFrom && canvas.host.loadBranches && !canvas.host.snapshot && !canvas.readOnly && ready ? () => canvas.runAction(block.id, "branches") : undefined}
 />
 
 {#if branches.open}
-	<Popover anchor={branchAnchor} placement="bottom-start" width={248} padding={0} gap={6} label="Branch of {block.title}" onclose={() => branches.close()}>
-		<BranchPicker
-			branches={branches.branches}
-			current={branches.current}
-			loading={branches.loading}
-			searchable={branches.searchable}
-			query={branches.query}
-			error={branches.error}
-			onquery={(value) => (branches.query = value)}
-			onpick={(branch) => void branches.pick(branch)}
-		/>
+	<Popover anchor={branches.anchor} placement={canvas.repoBranchPanel?.point ? "bottom-start" : "bottom-end"} width={340} padding={0} gap={6} label="Branch this board reads" onclose={closePanel}>
+		<div class="flex flex-col" data-repo-branch-panel>
+			<div class="flex items-start gap-1 border-b border-line px-2 py-2">
+				<IconButton label="Back to the menu" variant="bare" size={28} onclick={backToMenu}><Icon name="chevron-left" size={16} /></IconButton>
+				<div class="flex min-w-0 flex-col pt-0.5">
+					<span class="text-body font-semibold text-fg">Branch this board reads</span>
+					<span class="text-small text-fg-muted">Files, excerpts and the explorer follow it</span>
+				</div>
+			</div>
+			<BranchPicker
+				branches={branches.branches}
+				current={branches.current}
+				loading={branches.loading}
+				searchable
+				query={branches.query}
+				error={branches.error}
+				details={branches.details}
+				tags={branches.tags}
+				marker="check"
+				hint={null}
+				onquery={(value) => (branches.query = value)}
+				onpick={(branch) => {
+					void branches.pick(branch);
+					closePanel();
+				}}
+			/>
+			{#if defaultBranch}
+				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-repo-merge-note>
+					<Icon name="merge" size={14} class="mt-0.5 flex-none" /><span>Whatever the board reads, projects open their pull requests into <span class="font-mono text-fg">{defaultBranch}</span>, the default branch on GitHub.</span>
+				</p>
+			{/if}
+		</div>
 	</Popover>
 {/if}
 

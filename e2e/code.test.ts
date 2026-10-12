@@ -44,7 +44,7 @@ const codeBlocks = () => page.locator(`${TOP}[data-kind="code"]`);
 /** What the runner has on disk, by glob under its data directory. */
 const runnerFiles = (pattern: string) => Promise.all([...new Glob(pattern).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })].map((f) => Bun.file(f).text().catch(() => "")));
 async function openExplorer() {
-	await page.locator(TOP, { hasText: "Explore & extract files" }).getByRole("button", { name: /Explore & extract files/ }).click();
+	await page.locator(TOP, { hasText: "Explore files" }).locator("[data-repo-action='explore']").click();
 	await explorerReady();
 }
 /** The explorer's editor has drawn the open file. */

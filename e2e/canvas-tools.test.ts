@@ -204,7 +204,7 @@ describe("canvas tools", () => {
 			};
 			const windows = [
 				{ name: "the expanded note", open: () => canvasDoc(alex, brief).locator("h2").dblclick() },
-				{ name: "the repository explorer", open: () => alex.locator(TOP, { hasText: "Explore & extract files" }).getByRole("button", { name: /Explore & extract files/ }).click() },
+				{ name: "the repository explorer", open: () => alex.locator(TOP, { hasText: "Explore files" }).locator("[data-repo-action='explore']").click() },
 			];
 			for (const { name, open } of windows) {
 				await open();

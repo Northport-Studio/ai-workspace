@@ -128,7 +128,7 @@ describe("the workspace canvas, shared by two people", () => {
 			ids.questions = await idOf(alex, "Open questions");
 			ids.thread = await idOf(alex, "support.northport.dev");
 			ids.rules = await idOf(alex, "UI rules");
-			ids.repo = await idOf(alex, "Explore & extract files");
+			ids.repo = await idOf(alex, "Explore files");
 			ids.code = (await alex.locator(`${TOP}[data-kind="code"]`).first().getAttribute("data-bid"))!;
 			expect(new Set(Object.values(ids)).size).toBe(6);
 			expect(ids.brief).toBe(e2e.seeded.blocks!.brief);
@@ -141,11 +141,12 @@ describe("the workspace canvas, shared by two people", () => {
 				expect(inContext.some((t) => t.includes("Tokens only")) && inContext.some((t) => t.includes("Undo"))).toBe(true);
 
 				const repo = await byId(page, ids.repo).innerText();
-				for (const part of ["Repository", "northport/atlas", "main", "2 highlights", "Explore & extract files"]) expect(repo).toContain(part);
+				for (const part of ["Repository", "northport/atlas", "main", "New project", "Explore files"]) expect(repo).toContain(part);
 				// Cloned and ready: its branch line says what new projects get of it (a worktree; "Mark as read-only" in its menu changes that), its head and its projects.
 				expect(await byId(page, ids.repo).locator("[data-repo-mode='worktree']").count()).toBe(1);
 				expect(await byId(page, ids.repo).locator("[data-repo-head]").count()).toBe(1);
-				expect(await byId(page, ids.repo).locator("[data-repo-projects]").count()).toBe(1);
+				expect(await byId(page, ids.repo).locator("[data-repo-action='explore']").count()).toBe(1);
+				expect(await byId(page, ids.repo).locator("[data-repo-menu]").count()).toBe(1);
 				const code = await byId(page, ids.code).innerText();
 				for (const part of ["File", "Read-only", "apps/web/src/users/BulkActionBar.tsx", ":1–14", "From northport/atlas"]) expect(code).toContain(part);
 				// The seeded project is on the Projects page (the sidebar has its row "Projects") and nothing on the canvas: no frame, no tiles, no "drop to link".

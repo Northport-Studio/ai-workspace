@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { TestBaselineView, TestRun } from "@yard/shared/contract";
-import { baselineLine } from "./baseline-line.ts";
+import { baselineHint, baselineLine } from "./baseline-line.ts";
 
 const at = Date.parse("2026-10-11T12:00:00Z");
 const baseline = (status: "running" | "ready" | "failed"): NonNullable<TestBaselineView["baseline"]> => ({ id: "tbl_1", repo: "atlas", branch: "main", sha: "a1b2c3d4e5f6", status, failures: [], perCommand: [], error: null, startedAt: "2026-10-11T10:00:00Z", finishedAt: status === "running" ? null : "2026-10-11T10:00:00Z", stale: false });
@@ -21,5 +21,15 @@ describe("the repository block's baseline line", () => {
 		expect(baselineLine({ baseline: baseline("running"), configured: true, progress: [] }, at)?.text).toBe("Taking test baseline at a1b2c3d…");
 		expect(baselineLine({ baseline: baseline("ready"), configured: true, progress: [] }, at)?.text).toBe("Baseline a1b2c3d, 2h old, 0 failing");
 		expect(baselineLine({ baseline: null, configured: false, progress: [] }, at)).toBeNull();
+	});
+});
+
+describe("the repo block menu's baseline hint", () => {
+	test("its age, and how many fail in the warn tone", () => {
+		expect(baselineHint({ baseline: baseline("ready"), configured: true, progress: [] }, at)).toEqual({ text: "2h old", tone: "plain" });
+		const failing = { ...baseline("ready"), failures: [{}, {}, {}] } as unknown as NonNullable<TestBaselineView["baseline"]>;
+		expect(baselineHint({ baseline: failing, configured: true, progress: [] }, at)).toEqual({ text: "2h old · 3 failing", tone: "warn" });
+		expect(baselineHint({ baseline: baseline("running"), configured: true, progress: [] }, at)?.text).toBe("running");
+		expect(baselineHint({ baseline: null, configured: false, progress: [] }, at)).toBeNull();
 	});
 });
