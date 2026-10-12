@@ -19,6 +19,8 @@ interface BranchList {
 	names: string[];
 	/** The last commit under each name: `2 days ago · Fix the export`. */
 	details: Record<string, string>;
+	/** The open pull requests' branches, for their `PR #n` tags; none without access on GitHub. */
+	pulls: { number: number; branch: string; fork: boolean }[];
 }
 
 export class BranchChoices {
@@ -74,6 +76,13 @@ export class BranchChoices {
 		this.open = null;
 	}
 
+	/** Every repository back to a new branch, nothing open. */
+	reset(): void {
+		this.choices = {};
+		this.open = null;
+		this.query = "";
+	}
+
 	show(repoId: string, anchor: HTMLElement): void {
 		this.open = this.open?.repoId === repoId ? null : { repoId, anchor };
 		this.query = "";
@@ -81,7 +90,7 @@ export class BranchChoices {
 	}
 
 	list(repoId: string): BranchList {
-		return this.#lists.get(repoId) ?? { loading: false, error: null, names: [], details: {} };
+		return this.#lists.get(repoId) ?? { loading: false, error: null, names: [], details: {}, pulls: [] };
 	}
 
 	/** The listed branches that match the search. */
@@ -94,15 +103,25 @@ export class BranchChoices {
 	async load(repoId: string): Promise<void> {
 		const known = this.#lists.get(repoId);
 		if (known && (known.loading || !known.error)) return;
-		this.#lists.set(repoId, { loading: true, error: null, names: known?.names ?? [], details: known?.details ?? {} });
+		const pulls = known?.pulls ?? [];
+		this.#lists.set(repoId, { loading: true, error: null, names: known?.names ?? [], details: known?.details ?? {}, pulls });
+		const path = { ws: this.workspaceId(), id: repoId };
+		// The open pull requests only tag branches: without access on GitHub the list is the same, untagged.
+		const pullsRead = unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/pulls", { params: { path } })).then(
+			(found) => found.pulls.map((pull) => ({ number: pull.number, branch: pull.branch, fork: pull.fork })),
+			() => pulls,
+		);
 		try {
-			const found = await unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/branches", { params: { path: { ws: this.workspaceId(), id: repoId } } }));
+			const found = await unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/branches", { params: { path } }));
 			// An older runner gives names only.
 			const details = found.details ?? [];
 			const names = details.length ? details.map((b) => b.name) : found.branches;
-			this.#lists.set(repoId, { loading: false, error: null, names, details: Object.fromEntries(details.map((b) => [b.name, `${relativeTime(b.date)} · ${b.subject}`])) });
+			this.#lists.set(repoId, { loading: false, error: null, names, details: Object.fromEntries(details.map((b) => [b.name, `${relativeTime(b.date)} · ${b.subject}`])), pulls });
 		} catch (err) {
-			this.#lists.set(repoId, { loading: false, error: errorText(err), names: known?.names ?? [], details: known?.details ?? {} });
+			this.#lists.set(repoId, { loading: false, error: errorText(err), names: known?.names ?? [], details: known?.details ?? {}, pulls });
 		}
+		const read = await pullsRead;
+		const now = this.#lists.get(repoId);
+		if (now) this.#lists.set(repoId, { ...now, pulls: read });
 	}
 }

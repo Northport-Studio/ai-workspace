@@ -51,6 +51,7 @@
 		{ id: "rules", kind: "Group", title: "UI rules", pinned: true },
 	]);
 	let requestNote = $state("nothing yet");
+	let barBranch = $state<string | null>(null);
 
 	// PlaceBar
 	let phonePlace = $state("home");
@@ -192,7 +193,7 @@
 	</div>
 </Demo>
 
-<Demo name="RequestField" note="the one field a request is made with: the context as chips (a pin on pinned ones), the text, what comes back, and one primary button whose word follows the choice. cards is Home's layout; bar is the board's, with the chosen kind's sentence under it and a file attached for this request only; last: {requestNote}" surface="deep" column>
+<Demo name="RequestField" note="the one field a request is made with: the context as chips (a pin on pinned ones), the text, what comes back, and one primary button whose word follows the choice. cards is Home's layout; bar is the board's, with the chosen kind's sentence under it and a file attached for this request only; a repository chip with where the project starts (press its branch to switch to an existing branch), and an existing branch still to pick, which holds the button; last: {requestNote}" surface="deep" column>
 	<div class="flex w-full max-w-[880px] flex-col gap-6">
 		<RequestField
 			layout="cards"
@@ -232,6 +233,40 @@
 				onremoveattachment={() => {}}
 				dictation={{ listening: false, supported: true, ontoggle: () => {} }}
 				onclose={() => (requestNote = "closed")}
+			/>
+		</div>
+		<!-- A repository chip carries where the project starts; the line names the start and the merge branches. -->
+		<div class="w-full max-w-[760px]">
+			<RequestField
+				layout="bar"
+				value="Finish the onboarding flow: add the default selection step."
+				placeholder="Say what should happen with the selection."
+				chips={[
+					{ id: "repo", kind: "Repository", title: "ai-workspace", branch: { label: barBranch ?? "new from main", open: false } },
+					{ id: "n2", kind: "Note", title: "Onboarding flow" },
+				]}
+				kind="work"
+				branchLine={barBranch ? { kind: "existing", branch: barBranch, into: "main" } : { kind: "new", branch: "main", into: "main" }}
+				oninput={() => {}}
+				onkind={() => {}}
+				onsubmit={() => (requestNote = `sent on ${barBranch ?? "a new branch"}`)}
+				onremovechip={() => {}}
+				onbranch={() => (barBranch = barBranch ? null : "feat/onboarding-flow")}
+			/>
+		</div>
+		<div class="w-full max-w-[760px]">
+			<RequestField
+				layout="bar"
+				value="Finish the onboarding flow."
+				placeholder="Say what should happen with the selection."
+				chips={[{ id: "repo", kind: "Repository", title: "ai-workspace", branch: { label: "pick a branch", open: true } }]}
+				kind="spec"
+				branchLine={{ kind: "new", branch: "main", into: "main", missing: "ai-workspace" }}
+				oninput={() => {}}
+				onkind={() => {}}
+				onsubmit={() => {}}
+				onremovechip={() => {}}
+				onbranch={() => {}}
 			/>
 		</div>
 	</div>

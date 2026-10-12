@@ -5,9 +5,10 @@
  */
 import { goto } from "$app/navigation";
 import { isContextual, type Block } from "@yard/shared/canvas";
-import type { ComposerAttachment, PickerAgent, RequestChip, RequestKind } from "@yard/shared/ui";
+import type { ComposerAttachment, PickerAgent, RequestBranchLine, RequestChip, RequestKind } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
+import { BranchChoices } from "#lib/container/branch-choice.svelte.ts";
 import { BLOCK_KIND } from "#lib/container/project-page.ts";
 import { AgentAccountsState, pickerModels } from "#lib/state/agent-accounts.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
@@ -15,6 +16,7 @@ import { errorText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { tabHref } from "./places.ts";
+import { projectRepos } from "./request-repos.ts";
 
 /** A block of some tab, as a request's context names it. */
 export interface ContextRef {
@@ -106,10 +108,63 @@ export class RequestDraft {
 	busy = $state(false);
 	error = $state<string | null>(null);
 	readonly agent: AgentChoiceState;
+	/** Where a new project starts in each repository it gets a worktree of: a new branch (the default) or an existing one. */
+	readonly branchChoices: BranchChoices;
 	#seq = 0;
 
 	constructor(private readonly host: RequestHost) {
 		this.agent = new AgentChoiceState(host.session);
+		this.branchChoices = new BranchChoices(() => host.session.workspace!.id);
+	}
+
+	/** Work now and Write a spec make a project, which gets worktrees: only then is there a branch to choose. */
+	get #makesProject(): boolean {
+		return this.kind === "work" || this.kind === "spec";
+	}
+
+	/** A mounted repository a project would get a worktree of (not one marked read-only); null otherwise. */
+	#worktreeRepo(repoId: string | undefined) {
+		if (!repoId) return null;
+		const mounted = sourcesOf(this.#session.workspace!.id).repos.find((entry) => entry.repo.id === repoId);
+		return mounted && !mounted.readOnly ? mounted : null;
+	}
+
+	/** What a repository chip says of where the project starts: `new from main`, or the existing branch. */
+	branchLabel(repoId: string): string {
+		const choice = this.branchChoices.of(repoId);
+		if (choice.kind === "new") return `new from ${this.#worktreeRepo(repoId)?.branch ?? "main"}`;
+		return choice.branch || "pick a branch";
+	}
+
+	/** The repository chips that carry a branch: repo blocks of a worktree repository, while the kind makes a project. */
+	get #branchChips(): { id: string; repoId: string; name: string; branch: string; into: string }[] {
+		if (!this.#makesProject) return [];
+		return this.chips.flatMap((chip) => {
+			const ref = this.context.find((entry) => entry.id === chip.id);
+			const mounted = ref?.type === "repo" ? this.#worktreeRepo(ref.repoId) : null;
+			return mounted ? [{ id: chip.id, repoId: mounted.repo.id, name: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName, branch: mounted.branch, into: mounted.repo.defaultBranch }] : [];
+		});
+	}
+
+	/** The repositories in the context whose existing branch is still to be picked, by name. */
+	get missingBranch(): string[] {
+		const unfinished = new Set(this.branchChoices.unfinished);
+		return this.#branchChips.filter((chip) => unfinished.has(chip.repoId)).map((chip) => chip.name);
+	}
+
+	/** What the line under the bar says of the first repository's branches: where the project starts and where its pull request goes. */
+	get branchLine(): RequestBranchLine | null {
+		const first = this.#branchChips[0];
+		if (!first) return null;
+		const choice = this.branchChoices.of(first.repoId);
+		const missing = this.missingBranch[0] ?? null;
+		return choice.kind === "existing" && choice.branch ? { kind: "existing", branch: choice.branch, into: first.into, missing } : { kind: "new", branch: first.branch, into: first.into, missing };
+	}
+
+	/** A repository chip's branch button: the popover choosing where the project starts, hanging from it. */
+	showBranch(chipId: string, anchor: HTMLElement): void {
+		const chip = this.#branchChips.find((entry) => entry.id === chipId);
+		if (chip) this.branchChoices.show(chip.repoId, anchor);
 	}
 
 	get #session(): WorkspaceSession {
@@ -142,7 +197,9 @@ export class RequestDraft {
 
 	get chips(): RequestChip[] {
 		const pinIds = new Set(this.pins.map((pin) => pin.id));
-		const chip = (ref: ContextRef, pinned: boolean): RequestChip => ({ id: ref.id, kind: BLOCK_KIND[ref.type] ?? "Block", title: ref.title, pinned });
+		const open = this.branchChoices.open?.repoId;
+		const branch = (ref: ContextRef) => (this.#makesProject && ref.type === "repo" && this.#worktreeRepo(ref.repoId) ? { branch: { label: this.branchLabel(ref.repoId!), open: open === ref.repoId } } : {});
+		const chip = (ref: ContextRef, pinned: boolean): RequestChip => ({ id: ref.id, kind: BLOCK_KIND[ref.type] ?? "Block", title: ref.title, pinned, ...branch(ref) });
 		const picked = this.picked.filter((ref) => !pinIds.has(ref.id) || !this.host.showPinned).map((ref) => chip(ref, pinIds.has(ref.id)));
 		return this.host.showPinned ? [...this.activePins.map((pin) => chip(pin, true)), ...picked] : picked;
 	}
@@ -212,6 +269,7 @@ export class RequestDraft {
 		this.excludedPins = new Set();
 		this.attachments = [];
 		this.error = null;
+		this.branchChoices.reset();
 	}
 
 	/** The repositories the context names, each in the mode the workspace has it in (read-only, or a worktree); the API adds the pinned ones itself. */
@@ -221,11 +279,17 @@ export class RequestDraft {
 		return [...ids].map((repoId) => ({ repoId, mode: mounted.find((entry) => entry.repo.id === repoId)?.readOnly ? "readonly" : "worktree" }));
 	}
 
+	/** The repositories of a new project: each worktree with where it starts (`base`) or the existing branch it works on (`branch`). */
+	get projectRepos(): { repoId: string; mode: "worktree" | "readonly"; base?: string; branch?: string }[] {
+		return projectRepos(this.#repos, (repoId) => this.branchChoices.body(repoId));
+	}
+
 	/** Sends the request and goes to what it made. Answers whether it was sent. */
 	async submit(): Promise<boolean> {
 		const session = this.#session;
 		const text = this.text.trim();
 		if ((!text && this.kind !== "chat") || this.busy || this.blocked) return false;
+		if (this.#makesProject && this.missingBranch.length) return false;
 		if (this.kind === "chat") {
 			// The board chat, with the picked blocks as its context: the text goes as a message, or the composer takes the focus.
 			const refs = this.picked;
@@ -241,7 +305,7 @@ export class RequestDraft {
 			const excludedPins = [...this.excludedPins];
 			const attachments = this.attachments.flatMap((item) => item.path ?? []);
 			if (this.kind === "work" || this.kind === "spec") {
-				const body: CreateContainerInput = { instructions: text, start: true, flow: this.kind === "work" ? "direct" : "spec", blockIds: [], ...(session.view === "canvas" && session.sheetId ? { sheetId: session.sheetId } : {}), blocks, excludedPins, repos: this.#repos, attachments, ...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">) };
+				const body: CreateContainerInput = { instructions: text, start: true, flow: this.kind === "work" ? "direct" : "spec", blockIds: [], ...(session.view === "canvas" && session.sheetId ? { sheetId: session.sheetId } : {}), blocks, excludedPins, repos: this.projectRepos, attachments, ...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">) };
 				const container: ContainerDto | null = await session.containerState!.create(body);
 				if (!container) throw new Error(session.containerState!.error ?? "The project could not be created.");
 				this.reset();

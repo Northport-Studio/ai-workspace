@@ -76,3 +76,19 @@ describe("branch list", () => {
 		expect(tags).toEqual({ main: ["default"], "feat/onboarding-flow": ["PR #176"], "ctr/docked-chat": ["in a project"] });
 	});
 });
+
+describe("a request's repositories", () => {
+	test("a worktree carries its branch choice; a read-only repository none", async () => {
+		const { projectRepos } = await import("../workspace/request-repos.ts");
+		const choices: Record<string, { base?: string; branch?: string }> = { r1: { branch: "feat/onboarding-flow" }, r2: { branch: "ignored" } };
+		const repos = projectRepos(
+			[
+				{ repoId: "r1", mode: "worktree" as const },
+				{ repoId: "r2", mode: "readonly" as const },
+				{ repoId: "r3", mode: "worktree" as const },
+			],
+			(id) => choices[id] ?? {},
+		);
+		expect(repos).toEqual([{ repoId: "r1", mode: "worktree", branch: "feat/onboarding-flow" }, { repoId: "r2", mode: "readonly" }, { repoId: "r3", mode: "worktree" }]);
+	});
+});
