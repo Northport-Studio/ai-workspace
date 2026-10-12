@@ -158,6 +158,14 @@ Built in `apps/api/src/lib/chat/prompt.ts`:
 
 - where the agent is (the layout of `~` or of `~/<container>`), which
   repositories are there and which of them it may change;
+- in a workspace turn, only the repositories in scope in full under
+  `repos/` (`repoScope()`: those `BuiltContext.repos` gives, from the
+  repository blocks and code excerpts in the context, plus an
+  investigation's and the "Draft monitors" dialog's), the other mounted ones
+  by name only, and the `REPO_SCOPE` rule: work only with the ones in scope
+  (and one the message names), never open or quote another, and ask with a
+  `chat-questions` block before reading one. It is an instruction, not a
+  file-system boundary;
 - rules: never touch `~/repos`, no attribution trailers, do not push or
   open pull requests, never print secrets;
 - how to take screenshots of its own work (`yard-shot`);

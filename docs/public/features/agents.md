@@ -218,6 +218,30 @@ that is not started yet only gets the message.
 Because each message carries its own context, a conversation can continue
 with another person's account, another agent, or on another runner.
 
+### Which repositories the agent reads
+
+On a board, the workspace agent works only with the repositories that are
+part of your request:
+
+- the repository blocks you selected or pinned (pins count on every tab), or
+  that sit in a selected or pinned group;
+- the repositories of code excerpts in the context;
+- a repository your message names;
+- for an investigation, the repository blocks on its tab, and for **Draft
+  monitors**, the repositories you chose in the dialog.
+
+"The repo" in your message means those. The other repositories of the
+workspace are named to the agent but it is told not to open, search or quote
+them, and to put nothing from them on a board. When your request needs one,
+the agent asks first with a question card that names it. Once you agree, it
+can use that repository for the rest of the chat. With your
+[context setting](chat.md#context) set to the whole workspace, the
+repository blocks of every board count.
+
+This is an instruction to the agent, not a lock: the workspace's copies are
+all in the same box. A project's agent only sees the repositories of its
+project.
+
 ## Work left running in the background
 
 An agent can start a long command and end its turn without waiting for it:
