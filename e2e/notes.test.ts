@@ -601,7 +601,7 @@ describe("a note is a list of blocks", () => {
 	);
 
 	test(
-		"the ring is on the block being written in, not around the note; a note that grows past the default height is cut on the canvas and offers the rest",
+		"clicked into, a note draws no ring; reached from the keyboard, the ring is on the block being written in, not around the note; a note that grows past the default height is cut on the canvas and offers the rest",
 		journey("notes-ring-and-cap", both, async () => {
 			await openPane();
 			await doc(alex).locator("p, li, h2").last().click();
@@ -610,7 +610,11 @@ describe("a note is a list of blocks", () => {
 					const ringed = (node: Element) => getComputedStyle(node).outlineStyle !== "none" && parseFloat(getComputedStyle(node).outlineWidth) >= 2;
 					return { doc: ringed(el), blocks: el.querySelectorAll(".block-editing").length, block: Array.from(el.querySelectorAll(".block-editing")).every(ringed), offset: getComputedStyle(el.querySelector(".block-editing") ?? el).outlineOffset };
 				});
-			// One block has the ring, with room between it and the text; the document has none of its own.
+			// Clicked into: no ring at all, the caret shows where the writing goes.
+			expect(await until("no ring", rings, (r) => r.blocks === 0 && !r.doc)).toMatchObject({ doc: false, blocks: 0 });
+			// Left and reached again from the keyboard: one block has the ring, with room between it and the text; the document has none of its own.
+			await alex.keyboard.press("Shift+Tab");
+			await alex.keyboard.press("Tab");
 			expect(await until("the block's ring", rings, (r) => r.blocks === 1)).toEqual({ doc: false, blocks: 1, block: true, offset: "4px" });
 
 			// Written long while it is on the canvas: both people see it cut at the default height, with the rest on offer.

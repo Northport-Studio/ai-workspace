@@ -57,38 +57,58 @@
 	});
 
 	/**
-	 * The block the caret is in, while the editor has the focus: it carries the focus ring, in place of a ring
-	 * around the whole document. In a list that is the item, anywhere else the block at the top of the document.
+	 * Whether the last thing the person did was on the keyboard (Tab into the note, Enter on Edit) rather than with the
+	 * pointer. A text field always matches `:focus-visible`, so this stands in for it.
 	 */
-	const editingBlock = new PluginKey<boolean>("editingBlock");
+	let keyboardLast = false;
+	if (typeof document !== "undefined") {
+		document.addEventListener("pointerdown", () => (keyboardLast = false), true);
+		document.addEventListener(
+			"keydown",
+			(event) => {
+				if (!event.metaKey && !event.ctrlKey && !event.altKey) keyboardLast = true;
+			},
+			true,
+		);
+	}
+
+	/**
+	 * The block the caret is in, while the editor has the focus from the keyboard: it carries the focus ring, in place
+	 * of a ring around the whole document. In a list that is the item, anywhere else the block at the top of the
+	 * document. Clicked into, the editor draws no ring at all (`data-pointer-focus`): the caret shows where the writing goes.
+	 */
+	type EditingFocus = { focused: boolean; keyboard: boolean };
+	const editingBlock = new PluginKey<EditingFocus>("editingBlock");
 	const LIST_ITEMS = new Set(["listItem", "taskItem"]);
 	const EditingBlock = Extension.create({
 		name: "editingBlock",
 		addProseMirrorPlugins() {
 			return [
-				new Plugin<boolean>({
+				new Plugin<EditingFocus>({
 					key: editingBlock,
 					state: {
-						init: () => false,
-						apply: (tr, value) => {
-							const next = tr.getMeta(editingBlock) as boolean | undefined;
-							return next === undefined ? value : next;
-						},
+						init: () => ({ focused: false, keyboard: false }),
+						apply: (tr, value) => (tr.getMeta(editingBlock) as EditingFocus | undefined) ?? value,
 					},
 					props: {
 						handleDOMEvents: {
 							focus: (view) => {
-								view.dispatch(view.state.tr.setMeta(editingBlock, true).setMeta("addToHistory", false));
+								view.dispatch(view.state.tr.setMeta(editingBlock, { focused: true, keyboard: keyboardLast }).setMeta("addToHistory", false));
 								return false;
 							},
 							blur: (view) => {
-								view.dispatch(view.state.tr.setMeta(editingBlock, false).setMeta("addToHistory", false));
+								view.dispatch(view.state.tr.setMeta(editingBlock, { focused: false, keyboard: false }).setMeta("addToHistory", false));
 								return false;
 							},
 						},
+						attributes: (state): Record<string, string> => {
+							const focus = editingBlock.getState(state);
+							return focus?.focused && !focus.keyboard ? { "data-pointer-focus": "" } : {};
+						},
 						decorations(state) {
 							// A node selected as a whole (an attachment, a divider) draws its own ring.
-							if (!editingBlock.getState(state) || state.selection instanceof NodeSelection) return null;
+							const focus = editingBlock.getState(state);
+							if (!focus?.focused || !focus.keyboard || state.selection instanceof NodeSelection) return null;
 							const from = state.selection.$from;
 							if (from.depth < 1) return null;
 							let depth = 1;
