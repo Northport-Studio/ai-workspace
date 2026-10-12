@@ -12,7 +12,10 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { compareVersions, RequestError } from "@yard/shared";
 import type { AppInstance, HostingRunnerChoice, ProjectApps, ProjectPreview, ResolvedApp, WorkspaceApps, WorkspaceAppsDomain } from "@yard/shared/contract";
-import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, validEdgeLabel } from "@yard/shared/protocol";
+import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, maskSealed, sealedToken, validEdgeLabel } from "@yard/shared/protocol";
+import { newId } from "@yard/shared";
+import { sealedAad } from "@yard/shared/vault";
+import { customerSecretForRunner, deleteCustomerSecret, requireOpener, type RunnerSecret, type SealedForRunner } from "../vault.ts";
 import { and, count, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { container, containerRepo, hostedDbCredential, hostedInstance, org, publicHost, repo, runner, workspace, workspaceRepo } from "../../db/schema/index.ts";
@@ -76,6 +79,32 @@ interface ProjectContext {
 	orgSlug: string;
 	/** For the workspace's own apps: the version of the workspace's runner, which packs the source. */
 	packerVersion: string | null;
+}
+
+/** A database's credentials as the API knows them: the user and database name, and the secret (sealed, or legacy plain JSON). */
+interface AppDbCredentials {
+	/** Its key in a request's `sealed` (`db:<credId>`). */
+	key: string;
+	user: string;
+	database: string;
+	secret: RunnerSecret;
+}
+
+const forRunnerRow = (row: { id: string; scope: "user" | "org"; ownerId: string; envelope: string }): SealedForRunner => ({ sealed: row.envelope, aad: sealedAad(row.scope, row.ownerId, row.id) });
+
+/** A database's credentials in a sibling's env: plain, or with the password as a token the runner fills in. */
+function dbForEnv(creds: AppDbCredentials | null, sealedOut: Record<string, SealedForRunner>): DbCredentials | null {
+	if (!creds) return null;
+	if (creds.secret.plain !== undefined) return JSON.parse(creds.secret.plain) as DbCredentials;
+	sealedOut[creds.key] = creds.secret.sealed;
+	return { user: creds.user, password: sealedToken(creds.key, "password"), database: creds.database };
+}
+
+/** A database's own credentials in a runner call: `db` from before the vault, else `sealedDb`. */
+function dbParams(creds: AppDbCredentials | null): { db: DbCredentials | null; sealedDb: SealedForRunner | null } {
+	if (!creds) return { db: null, sealedDb: null };
+	if (creds.secret.plain !== undefined) return { db: JSON.parse(creds.secret.plain) as DbCredentials, sealedDb: null };
+	return { db: null, sealedDb: creds.secret.sealed };
 }
 
 /** Where an instance belongs: a project (`containerId`) of a workspace, or the workspace itself. */
@@ -453,20 +482,41 @@ export class Apps {
 
 	// ---- lifecycle ----
 
-	/** A database app's credentials: made once per project and app, kept sealed. */
-	private async credentials(ctx: ProjectContext, app: MergedApp, create: boolean): Promise<DbCredentials | null> {
-		const { db, secrets } = this.deps;
+	/**
+	 * A database app's credentials: made once per project and app. With a vault, the password is made on `maker` (the
+	 * hosting runner) and comes back sealed (decision 22): the API stores credentials it never saw. A database from
+	 * before the vault keeps its master-key credentials until the migration moves them.
+	 */
+	private async credentials(ctx: ProjectContext, app: MergedApp, maker: RunnerRow | null): Promise<AppDbCredentials | null> {
+		const { db, secrets, sealed, vaults, links, env } = this.deps;
 		if (app.spec.kind !== "database" || app.spec.engine === "redis") return null;
+		const user = "app";
+		const database = app.name.replace(/-/g, "_").slice(0, 63) || "app";
 		const [found] = await db.select().from(hostedDbCredential).where(and(this.owned(hostedDbCredential, ctx), eq(hostedDbCredential.repoId, app.repoId), eq(hostedDbCredential.appName, app.name)));
 		if (found) {
-			const raw = await secrets.get("org", ctx.ws.orgId, `app-db:${found.id}`);
-			if (raw) return JSON.parse(raw) as DbCredentials;
+			const secret = await customerSecretForRunner(this.deps, "org", ctx.ws.orgId, `app-db:${found.id}`);
+			if (secret?.plain !== undefined) {
+				const value = JSON.parse(secret.plain) as DbCredentials;
+				return { key: `db:${found.id}`, user: value.user, database: value.database, secret };
+			}
+			if (secret) return { key: `db:${found.id}`, user, database, secret };
 		}
-		if (!create) return null;
-		const value: DbCredentials = { user: "app", password: randomBytes(18).toString("base64url"), database: app.name.replace(/-/g, "_").slice(0, 63) || "app" };
+		if (!maker) return null;
 		const [row] = found ? [found] : await db.insert(hostedDbCredential).values({ orgId: ctx.ws.orgId, containerId: ctx.row?.id ?? null, workspaceId: ctx.row ? null : ctx.ws.id, repoId: app.repoId, appName: app.name }).returning();
-		await secrets.put("org", ctx.ws.orgId, `app-db:${row!.id}`, JSON.stringify(value));
-		return value;
+		const name = `app-db:${row!.id}`;
+		const vault = await vaults.forOrg(ctx.ws.orgId);
+		const capable = links.capabilities(maker.id)?.vault ?? maker.capabilities?.vault ?? false;
+		if (vault && capable) {
+			await requireOpener(this.deps, ctx.ws.orgId, maker.id);
+			const id = newId("sec");
+			const made = await links.call(maker.id, "vault.generateDbCredentials", { vaultId: vault.id, orgId: ctx.ws.orgId, id, user, database });
+			const stored = await sealed.put("org", ctx.ws.orgId, name, vault.id, { id, sealed: made.sealed });
+			return { key: `db:${row!.id}`, user, database, secret: { sealed: forRunnerRow(stored) } };
+		}
+		if (env.CUSTOMER_SECRETS_SEALED) throw new RequestError(409, vault ? "runner_outdated" : "vault_not_set_up", vault ? `${maker.name} is too old to make database credentials: update it.` : "Connect a runner to this organization first: database credentials are kept in its vault.");
+		const value: DbCredentials = { user, password: randomBytes(18).toString("base64url"), database };
+		await secrets.put("org", ctx.ws.orgId, name, JSON.stringify(value));
+		return { key: `db:${row!.id}`, user, database, secret: { plain: JSON.stringify(value) } };
 	}
 
 	private volumesOf(ctx: ProjectContext, app: MergedApp): { volume: string; path: string }[] {
@@ -504,7 +554,7 @@ export class Apps {
 		return { url: get!, sha: packed.sha };
 	}
 
-	private siblings(ctx: ProjectContext, repoId: string, creds: Map<string, DbCredentials | null>): SiblingInfo[] {
+	private siblings(ctx: ProjectContext, repoId: string, creds: Map<string, AppDbCredentials | null>, sealedOut: Record<string, SealedForRunner>): SiblingInfo[] {
 		return ctx.merged
 			.filter((a) => a.repoId === repoId)
 			.map((a) => ({
@@ -514,46 +564,65 @@ export class Apps {
 				kind: a.spec.kind,
 				engine: a.spec.engine,
 				port: a.spec.ports[0]?.port ?? null,
-				db: creds.get(`${repoId}\u0000${a.name}`) ?? null,
+				db: dbForEnv(creds.get(`${repoId}\u0000${a.name}`) ?? null, sealedOut),
 			}));
 	}
 
-	/** The env each app of a project runs with, as `start` sends it (the agent's `yard app config show` and tests use it too). */
+	/**
+	 * The env each app of a project runs with, as `start` sends it (the agent's `yard app config show` and tests use it
+	 * too). Secret values are `•••`: the API holds them sealed, and only the runner that starts the app opens them.
+	 */
 	async envFor(row: AppsOwner, target: AppTarget): Promise<{ env: Record<string, string>; secretNames: string[]; missing: string[] }> {
 		const ctx = await this.context(row);
 		const [app] = this.pick(ctx, target);
-		return this.render1(ctx, app!, await this.credentialMap(ctx, false));
+		const rendered = await this.render1(ctx, app!, await this.credentialMap(ctx, null));
+		const secret = new Set(rendered.secretNames);
+		return { env: Object.fromEntries(Object.entries(rendered.env).map(([k, v]) => [k, secret.has(k) ? "•••" : maskSealed(v)])), secretNames: rendered.secretNames, missing: rendered.missing };
 	}
 
-	private async credentialMap(ctx: ProjectContext, create: boolean): Promise<Map<string, DbCredentials | null>> {
-		const map = new Map<string, DbCredentials | null>();
-		for (const a of ctx.merged) if (a.spec.kind === "database") map.set(`${a.repoId}\u0000${a.name}`, await this.credentials(ctx, a, create));
+	private async credentialMap(ctx: ProjectContext, maker: RunnerRow | null): Promise<Map<string, AppDbCredentials | null>> {
+		const map = new Map<string, AppDbCredentials | null>();
+		for (const a of ctx.merged) if (a.spec.kind === "database") map.set(`${a.repoId}\u0000${a.name}`, await this.credentials(ctx, a, maker));
 		return map;
 	}
 
-	private async render1(ctx: ProjectContext, app: MergedApp, creds: Map<string, DbCredentials | null>) {
-		const { db, secrets } = this.deps;
+	/**
+	 * Renders one app's env. A secret sealed to the org vault becomes a `sealedToken` and its envelope goes in `sealed`,
+	 * for the runner to fill in; one from before the vault (not migrated yet) is still its value.
+	 */
+	private async render1(ctx: ProjectContext, app: MergedApp, creds: Map<string, AppDbCredentials | null>) {
+		const { db } = this.deps;
+		const sealed: Record<string, SealedForRunner> = {};
+		const valueOf = (key: string, secret: RunnerSecret): string => {
+			if (secret.plain !== undefined) return secret.plain;
+			sealed[key] = secret.sealed;
+			return sealedToken(key);
+		};
 		const workspaceRows = await envRows(db, { workspaceId: ctx.ws.id, containerId: null });
 		const projectRows = ctx.row ? await envRows(db, { workspaceId: ctx.ws.id, containerId: ctx.row.id }) : [];
 		const secretValues = new Map<string, string>();
 		for (const r of [...workspaceRows, ...projectRows]) {
 			if (!r.secret) continue;
-			const value = await secrets.get("org", ctx.ws.orgId, `app-env:${r.id}`);
-			if (value !== null) secretValues.set(r.id, value);
+			const secret = await customerSecretForRunner(this.deps, "org", ctx.ws.orgId, `app-env:${r.id}`);
+			if (secret) secretValues.set(r.id, valueOf(`env:${r.id}`, secret));
 		}
 		const orgSecrets = new Map<string, string | null>();
 		for (const value of Object.values(app.spec.env)) {
-			for (const m of value.matchAll(/\{\{\s*secret:([A-Za-z0-9_.-]+)\s*\}\}/g)) orgSecrets.set(m[1]!, await secrets.get("org", ctx.ws.orgId, `app:${m[1]}`));
+			for (const m of value.matchAll(/\{\{\s*secret:([A-Za-z0-9_.-]+)\s*\}\}/g)) {
+				const secret = await customerSecretForRunner(this.deps, "org", ctx.ws.orgId, `app:${m[1]}`);
+				orgSecrets.set(m[1]!, secret ? valueOf(`app:${m[1]}`, secret) : null);
+			}
 		}
-		return renderEnv({
+		const rendered = renderEnv({
 			spec: app.spec,
 			repoId: app.repoId,
 			app: app.name,
 			hosts: this.hostsOf(ctx, app),
-			siblings: this.siblings(ctx, app.repoId, creds),
+			siblings: this.siblings(ctx, app.repoId, creds, sealed),
 			layers: { workspace: workspaceRows, project: projectRows, secretValues },
 			orgSecret: (name) => orgSecrets.get(name) ?? null,
 		});
+		return { ...rendered, sealed };
 	}
 
 	/**
@@ -586,7 +655,7 @@ export class Apps {
 		}
 		const notHere = wanted.filter((a) => (missing.get(key(a)) ?? []).length > 0);
 		if (target && notHere.some((a) => a.name === target.name)) throw new RequestError(409, "not_on_branch", `${target.repo}/${target.name} is not on this branch: ${missing.get(key(notHere.find((a) => a.name === target.name)!))!.join(", ")} missing. ${ctx.row ? "Merge the branch that adds it first." : "Merge the branch that adds it into the base branch first."}`);
-		const creds = await this.credentialMap(ctx, true);
+		const creds = await this.credentialMap(ctx, h);
 		const sources = new Map<string, { url: string; sha: string }>();
 		const ordered = startOrder(wanted.filter((a) => !notHere.includes(a)));
 		// Every name on the edge first, so the env (`PUBLIC_URL`, `{{app.<name>.url}}`) is complete for each app.
@@ -621,16 +690,19 @@ export class Apps {
 					sources.set(repoSlug, source);
 				}
 				const rendered = await this.render1(ctx, app, creds);
+				const own = creds.get(key(app)) ?? null;
+				if (Object.keys(rendered.sealed).length || own?.secret.sealed) await requireOpener(this.deps, ctx.ws.orgId, h.id);
 				const request: HostedAppRequest = {
 					instanceId: inst!.id,
 					app: { ...app.spec, containerId: ctx.key, repo: repoSlug, name: app.name },
 					network: hostedNames.network(ctx.key),
 					hosts: hosts.map((x) => ({ port: x.port, host: x.host, visibility: x.visibility, edge: x.kind === "edge" })),
 					env: rendered.env,
+					sealed: rendered.sealed,
 					secretNames: rendered.secretNames,
 					source,
 					volumes: this.volumesOf(ctx, app),
-					db: creds.get(key(app)) ?? null,
+					...dbParams(own),
 				};
 				const status = options.restart ? await links.call(h.id, "app.restart", request, { timeoutMs: START_TIMEOUT_MS }) : await links.call(h.id, "app.start", request, { timeoutMs: START_TIMEOUT_MS });
 				const [next] = await db.update(hostedInstance).set({ state: status.state, error: status.error, sourceSha: status.sourceSha ?? source?.sha ?? null }).where(eq(hostedInstance.id, inst!.id)).returning();
@@ -676,7 +748,7 @@ export class Apps {
 	 * runner is offline.
 	 */
 	async reset(owner: AppsOwner, target: AppTarget | null, options: { keepData: boolean; force?: boolean }): Promise<ProjectApps | null> {
-		const { db, links, secrets } = this.deps;
+		const { db, links } = this.deps;
 		const ctx = await this.context(owner);
 		const instances = await this.instancesFor(ctx, target);
 		const appsToReset = target ? this.pick(ctx, target) : ctx.merged;
@@ -697,7 +769,7 @@ export class Apps {
 			const creds = await db.select().from(hostedDbCredential).where(this.owned(hostedDbCredential, ctx));
 			for (const c of creds) {
 				if (target && !names.some((n) => n.repoId === c.repoId && n.name === c.appName)) continue;
-				await secrets.delete("org", ctx.ws.orgId, `app-db:${c.id}`);
+				await deleteCustomerSecret(this.deps, "org", ctx.ws.orgId, `app-db:${c.id}`);
 				await db.delete(hostedDbCredential).where(eq(hostedDbCredential.id, c.id));
 			}
 			// Names on the edge go with the data: a reset app gets a new one when it starts again.
@@ -730,7 +802,9 @@ export class Apps {
 		const { ctx, app, inst } = await this.instanceOf(row, target);
 		if (app.spec.kind !== "database" || !app.spec.engine) throw new RequestError(400, "not_a_database", `${target.repo}/${target.name} is not a database app.`);
 		if (inst.state !== "running") throw new RequestError(409, "app_not_running", `${target.repo}/${target.name} is not running: start it first.`);
-		return { runnerId: inst.runnerId, base: { instanceId: inst.id, engine: app.spec.engine, db: await this.credentials(ctx, app, false) } };
+		const creds = await this.credentials(ctx, app, null);
+		if (creds?.secret.sealed) await requireOpener(this.deps, ctx.ws.orgId, inst.runnerId);
+		return { runnerId: inst.runnerId, base: { instanceId: inst.id, engine: app.spec.engine, ...dbParams(creds) } };
 	}
 
 	async dbTables(row: ContainerRow, target: AppTarget) {

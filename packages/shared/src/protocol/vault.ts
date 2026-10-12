@@ -49,6 +49,14 @@ export const vaultMethods = {
 	 * API stores it, so a value a step leaked unmasked never lands in its database.
 	 */
 	"vault.redact": defineMethod(z.object({ values: z.array(SealedValue).max(1000), evidence: z.unknown() }), z.object({ evidence: z.unknown() })),
+	/**
+	 * Makes a hosted database's credentials here (a random password) and returns them sealed to the org vault for the
+	 * row `id` (AAD `secret:org:<orgId>:sealed:<id>`), so the API stores what it never saw.
+	 */
+	"vault.generateDbCredentials": defineMethod(
+		z.object({ vaultId: VaultId, orgId: z.string(), id: z.string().regex(/^sec_[0-9a-z]{26}$/), user: z.string().max(63), database: z.string().max(63) }),
+		z.object({ sealed: z.string().regex(/^yv1\./).max(MAX_ENVELOPE_LENGTH) }),
+	),
 	/** Wraps a vault this runner holds for another runner, after checking the target's device signature over its key. */
 	"vault.grant": defineMethod(z.object({ vaultId: VaultId, target: VaultTarget }), z.object({ wrapped: WrappedVaultKey })),
 } as const;

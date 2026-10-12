@@ -12150,6 +12150,9 @@
 								"secret": {
 									"type": "boolean",
 									"default": false
+								},
+								"sealed": {
+									"$ref": "#/components/schemas/SealedSecret"
 								}
 							},
 							"required": [
@@ -12163,6 +12166,28 @@
 				"required": [
 					"entries"
 				]
+			},
+			"SealedSecret": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"pattern": "^sec_[0-9a-z]{26}$"
+					},
+					"sealed": {
+						"$ref": "#/components/schemas/SealedEnvelope"
+					}
+				},
+				"required": [
+					"id",
+					"sealed"
+				]
+			},
+			"SealedEnvelope": {
+				"type": "string",
+				"maxLength": 11185088,
+				"pattern": "^yv1\\.[a-z]{2,5}_[0-9a-z]{10,40}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,}$",
+				"description": "A secret sealed to the org vault public key. The API stores and forwards it but cannot open it."
 			},
 			"AppConfigList": {
 				"type": "object",
@@ -14298,28 +14323,6 @@
 				"required": [
 					"value"
 				]
-			},
-			"SealedSecret": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string",
-						"pattern": "^sec_[0-9a-z]{26}$"
-					},
-					"sealed": {
-						"$ref": "#/components/schemas/SealedEnvelope"
-					}
-				},
-				"required": [
-					"id",
-					"sealed"
-				]
-			},
-			"SealedEnvelope": {
-				"type": "string",
-				"maxLength": 11185088,
-				"pattern": "^yv1\\.[a-z]{2,5}_[0-9a-z]{10,40}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,}$",
-				"description": "A secret sealed to the org vault public key. The API stores and forwards it but cannot open it."
 			},
 			"FlowList": {
 				"type": "object",

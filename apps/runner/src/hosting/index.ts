@@ -26,6 +26,10 @@ import {
 	type HostingState,
 	type HostedInstanceStatus,
 	hostedNames,
+	type DbCredentials,
+	fillSealed,
+	type HostedAppRequest,
+	type SealedValue,
 } from "@yard/shared/protocol";
 import { timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -83,6 +87,8 @@ export interface HostingOptions {
 	device: () => DeviceIdentity | null;
 	/** The API's ticket keys (`welcome.directKeys`), for tunnel tickets on the edge. */
 	keys: () => { kid: string; publicKey: string }[];
+	/** Opens a secret sealed to an org vault this runner holds (decision 22); app env and database credentials come sealed. */
+	open?: (value: SealedValue) => Promise<string>;
 	/** Tests: a stand-in Docker, proxy, health probe and source fetcher, and ports. */
 	docker?: Docker;
 	proxy?: (dir: string, docker: Docker) => HostingProxy;
@@ -420,12 +426,29 @@ export class Hosting {
 		return this.apps;
 	}
 
-	private dbTarget(p: { instanceId: string; engine: "postgres" | "mysql" | "redis"; db: { user: string; password: string; database: string } | null }) {
+	private async openSealed(value: SealedValue): Promise<string> {
+		if (!this.o.open) throw new RpcError("vault_missing", "This runner has no vault access.");
+		return this.o.open(value);
+	}
+
+	/** An app request with its sealed secrets opened, here, just before the app starts: env tokens filled, credentials in `db`. */
+	private async unseal(req: HostedAppRequest): Promise<HostedAppRequest> {
+		const keys = Object.keys(req.sealed ?? {});
+		if (!keys.length && !req.sealedDb) return req;
+		const opened = new Map<string, string>();
+		for (const k of keys) opened.set(k, await this.openSealed(req.sealed[k]!));
+		const env = Object.fromEntries(Object.entries(req.env).map(([name, value]) => [name, fillSealed(value, opened)]));
+		const db = req.sealedDb ? (JSON.parse(await this.openSealed(req.sealedDb)) as DbCredentials) : req.db;
+		return { ...req, env, db, sealed: {}, sealedDb: null };
+	}
+
+	private async dbTarget(p: { instanceId: string; engine: "postgres" | "mysql" | "redis"; db: DbCredentials | null; sealedDb?: SealedValue | null }) {
 		const a = this.needApps();
 		const known = a.kindOf(p.instanceId);
 		if (known.kind && (known.kind !== "database" || (known.engine && known.engine !== p.engine))) throw new RpcError("not_a_database", "this app is not that database");
 		if (!/^[A-Za-z0-9_-]{1,64}$/.test(p.instanceId)) throw new RpcError("invalid_params", "an instance id");
-		return { container: hostedNames.container(p.instanceId), engine: p.engine, db: p.db };
+		const db = p.sealedDb ? (JSON.parse(await this.openSealed(p.sealedDb)) as DbCredentials) : p.db;
+		return { container: hostedNames.container(p.instanceId), engine: p.engine, db };
 	}
 
 	/** Registers `hosting.configure`, `edge.labels` and the app methods on the runner's registry. */
@@ -437,8 +460,8 @@ export class Hosting {
 			return { ok: true as const };
 		});
 		const handlers: { [M in "app.start" | "app.restart" | "app.stop" | "app.reset" | "app.network.remove" | "app.status" | "app.logs" | "app.preflight" | "app.db.tables" | "app.db.rows" | "app.db.query"]: MethodHandler<M> } = {
-			"app.start": (p) => this.needApps().start(p),
-			"app.restart": (p) => this.needApps().start(p),
+			"app.start": async (p) => this.needApps().start(await this.unseal(p)),
+			"app.restart": async (p) => this.needApps().start(await this.unseal(p)),
 			"app.stop": async (p) => {
 				await this.needApps().stop(p.instanceId);
 				return { ok: true as const };
@@ -461,15 +484,15 @@ export class Hosting {
 				return preflight(this.o.dataDir, p.source, p.apps, this.o.fetcher);
 			},
 			"app.db.tables": async (p) => {
-				const target = this.dbTarget(p);
+				const target = await this.dbTarget(p);
 				return { tables: await this.db!.tables(target) };
 			},
 			"app.db.rows": async (p) => {
-				const target = this.dbTarget(p);
+				const target = await this.dbTarget(p);
 				return this.db!.rows(target, p.table, p.offset, p.limit);
 			},
 			"app.db.query": async (p) => {
-				const target = this.dbTarget(p);
+				const target = await this.dbTarget(p);
 				return this.db!.query(target, p.sql, p.limit);
 			},
 		};

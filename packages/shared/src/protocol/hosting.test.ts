@@ -3,7 +3,7 @@
  * certificate covers them, and never one a visitor could mistake for Yard's own or a brand's sign-in page.
  */
 import { describe, expect, test } from "bun:test";
-import { edgeSignature, validEdgeLabel } from "./hosting.ts";
+import { edgeSignature, fillSealed, isSealedToken, maskSealed, sealedToken, validEdgeLabel } from "./hosting.ts";
 
 describe("edge labels", () => {
 	test("one DNS label of 1 to 63 lower-case letters, digits and single dashes", () => {
@@ -25,5 +25,22 @@ describe("the edge's signature", () => {
 		expect(a).toBe(await edgeSignature(key, 1700000000, "web-x.yrd.sh", "GET", "/a?b=1"));
 		expect(a.startsWith("1700000000.")).toBe(true);
 		for (const other of [edgeSignature(key, 1700000001, "web-x.yrd.sh", "GET", "/a?b=1"), edgeSignature(key, 1700000000, "web-y.yrd.sh", "GET", "/a?b=1"), edgeSignature(key, 1700000000, "web-x.yrd.sh", "POST", "/a?b=1"), edgeSignature(key, 1700000000, "web-x.yrd.sh", "GET", "/a?b=2")]) expect(await other).not.toBe(a);
+	});
+});
+
+describe("sealed tokens in app env", () => {
+	test("a token is filled with its opened value; #password is the URL-encoded password of sealed credentials", () => {
+		const opened = new Map([
+			["env:aen_1", "sk-live"],
+			["db:hdc_1", JSON.stringify({ user: "app", password: "p@ss/word", database: "app" })],
+		]);
+		expect(fillSealed(`Bearer ${sealedToken("env:aen_1")}`, opened)).toBe("Bearer sk-live");
+		expect(fillSealed(`postgres://app:${sealedToken("db:hdc_1", "password")}@db:5432/app`, opened)).toBe("postgres://app:p%40ss%2Fword@db:5432/app");
+		expect(isSealedToken(sealedToken("db:hdc_1", "password"))).toBe(true);
+		expect(() => fillSealed(sealedToken("env:missing"), opened)).toThrow();
+	});
+
+	test("masked, a token shows as •••", () => {
+		expect(maskSealed(`a ${sealedToken("env:aen_1")} b`)).toBe("a ••• b");
 	});
 });

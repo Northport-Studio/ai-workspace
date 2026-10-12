@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { AppLogLine, AppName, AppSpec, DbRows, DbTable, HostedInstanceState } from "../protocol/hosting.ts";
+import { SealedSecret } from "./vault.ts";
 
 export { AppName, AppSpec, DbRows, DbTable };
 
@@ -121,7 +122,8 @@ export const AppEnvList = z.object({ entries: z.array(AppEnvEntry) }).meta({ id:
 
 /**
  * Replaces a layer's env. A secret sent with `value: null` keeps its stored
- * value, so a form can send back what it was shown.
+ * value, so a form can send back what it was shown. A secret's new value comes
+ * `sealed` to the org vault (decision 22), with `value: null`.
  */
 export const PutAppEnvBody = z
 	.object({
@@ -133,6 +135,7 @@ export const PutAppEnvBody = z
 					name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/, "letters, digits and _"),
 					value: z.string().max(8000).nullable(),
 					secret: z.boolean().default(false),
+					sealed: SealedSecret.optional(),
 				}),
 			)
 			.max(500),

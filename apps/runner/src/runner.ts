@@ -362,6 +362,7 @@ export class Runner {
 			runnerId: () => this.link?.runnerId ?? null,
 			device: () => this.link?.deviceIdentity ?? null,
 			keys: () => this.link?.directKeys ?? [],
+			open: (v) => this.vault.open(v.sealed, v.aad),
 			...options.hosting,
 		});
 		this.hosting.register(this.registry);

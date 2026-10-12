@@ -49938,8 +49938,15 @@ export interface components {
                 value: string | null;
                 /** @default false */
                 secret: boolean;
+                sealed?: components["schemas"]["SealedSecret"];
             }[];
         };
+        SealedSecret: {
+            id: string;
+            sealed: components["schemas"]["SealedEnvelope"];
+        };
+        /** @description A secret sealed to the org vault public key. The API stores and forwards it but cannot open it. */
+        SealedEnvelope: string;
         AppConfigList: {
             configs: components["schemas"]["AppConfig"][];
         };
@@ -50475,12 +50482,6 @@ export interface components {
             secret: boolean;
             sealed?: components["schemas"]["SealedSecret"];
         };
-        SealedSecret: {
-            id: string;
-            sealed: components["schemas"]["SealedEnvelope"];
-        };
-        /** @description A secret sealed to the org vault public key. The API stores and forwards it but cannot open it. */
-        SealedEnvelope: string;
         FlowList: {
             flows: components["schemas"]["FlowListItem"][];
         };

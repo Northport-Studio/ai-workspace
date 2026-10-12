@@ -85,7 +85,7 @@ export class AppsView {
 
 	constructor(private readonly options: AppsViewOptions) {
 		const { containerId, workspaceId } = options;
-		this.projectEnv = new EnvLayer({ load: () => appsApi.projectEnv(containerId), save: (entries) => appsApi.putProjectEnv(containerId, entries) });
+		this.projectEnv = new EnvLayer({ load: () => appsApi.projectEnv(containerId), save: (entries) => appsApi.putProjectEnv(containerId, workspaceId, entries) });
 		this.workspaceEnv = new EnvLayer({ load: () => appsApi.workspaceEnv(workspaceId), save: (entries) => appsApi.putWorkspaceEnv(workspaceId, entries) });
 	}
 

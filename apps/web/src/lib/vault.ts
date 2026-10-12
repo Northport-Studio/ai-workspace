@@ -69,7 +69,7 @@ export async function sealForOrg(org: string, plaintext: string, options: { fres
  * Runs `send` with a value sealed by `seal`; when the API answers that it was sealed for another vault (rotated since
  * the key was read), seals again with the current key and sends once more.
  */
-export async function withSealed<T>(seal: (fresh: boolean) => Promise<SealedSecretInput>, send: (sealed: SealedSecretInput) => Promise<T>): Promise<T> {
+export async function withSealed<T, S = SealedSecretInput>(seal: (fresh: boolean) => Promise<S>, send: (sealed: S) => Promise<T>): Promise<T> {
 	try {
 		return await send(await seal(false));
 	} catch (err) {

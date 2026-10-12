@@ -4,7 +4,7 @@
  * handed to a box, never logged. Everything that needs a customer secret opens it here, just before the call that
  * uses it.
  */
-import { envelopeVaultId, fingerprint, generateKeyPair, open, seal, unwrapKey, type VaultPrivate, VaultError, verifyEncryptionKey, wrapKey } from "@yard/shared/vault";
+import { envelopeVaultId, fingerprint, generateKeyPair, open, seal, sealedAad, unwrapKey, type VaultPrivate, VaultError, verifyEncryptionKey, wrapKey } from "@yard/shared/vault";
 import { redactEvidence } from "@yard/shared/status";
 import { log } from "../log.ts";
 import { RpcError, type RpcRegistry } from "../rpc.ts";
@@ -142,6 +142,13 @@ export class RunnerVault {
 			const known: string[] = [];
 			for (const v of values) known.push(await this.open(v.sealed, v.aad));
 			return { evidence: redactEvidence(evidence, known) };
+		});
+
+		registry.method("vault.generateDbCredentials", async ({ vaultId, orgId, id, user, database }) => {
+			const held = this.held.get(vaultId);
+			if (!held || held.orgId !== orgId) throw vaultMissing(vaultId);
+			const password = Buffer.from(crypto.getRandomValues(new Uint8Array(18))).toString("base64url");
+			return { sealed: await seal({ id: vaultId, publicKey: held.publicKey }, JSON.stringify({ user, password, database }), sealedAad("org", orgId, id)) };
 		});
 
 		registry.method("vault.grant", async ({ vaultId, target }) => {
