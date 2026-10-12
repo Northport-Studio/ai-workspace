@@ -685,7 +685,7 @@
 	</div>
 </Demo>
 
-<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; the usage ring (first one) before the send buttons, when the caller passes usage; Queue, Steer (⌘/Ctrl+Enter) and Stop while working, shortened to icons when the box is narrow; Steer on a queued message pushes it into the running turn; Clear all with two or more queued; disabled">
+<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; the usage ring (first one) before the send buttons, when the caller passes usage; Queue, Steer (⌘/Ctrl+Enter) and Stop while working, shortened to icons when the box is narrow; Steer on a queued message pushes it into the running turn, Edit puts its words in the box (Editing queued message · Cancel, and Send becomes Save; second one); Clear all with two or more queued; disabled">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-panel bg-surface p-[12px]">
 		<Composer
 			value={draft}
@@ -703,6 +703,7 @@
 			onremovequeued={(id) => (queued = queued.filter((q) => q.id !== id))}
 			onclearqueued={() => (queued = [])}
 			onsteerqueued={(id) => steer(id)}
+			oneditqueued={(id) => (draft = queued.find((q) => q.id === id)?.text ?? draft)}
 			onsteer={() => steer()}
 			commands={demoCommands}
 			files={demoFiles}
@@ -735,16 +736,19 @@
 	</div>
 	<div class="w-[340px] self-start rounded-panel bg-surface p-[12px]">
 		<Composer
-			value="Then run the e2e suite"
+			value="Add a test for selecting across pages and tabs"
 			placeholder="Ask about the workspace or the open project…"
 			working
 			modelLabel="Claude Opus, high"
 			attachments={[]}
 			queued={[
 				{ id: "s1", text: "Also keep Undo working after a bulk delete", steering: true },
-				{ id: "s2", text: "Add a test for selecting across pages" },
+				{ id: "s2", text: "Add a test for selecting across pages", editing: true },
 				{ id: "s3", text: "Hannah: Check the empty state too", removable: false, steerable: false },
 			]}
+			editing
+			oneditqueued={() => {}}
+			oncanceledit={() => {}}
 			oninput={() => {}}
 			onsend={() => {}}
 			onstop={() => {}}

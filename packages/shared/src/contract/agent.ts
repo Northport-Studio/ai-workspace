@@ -464,9 +464,10 @@ export const ChatQueueItem = z
 	/**
 	 * `held`: waiting for the agent account's AI usage to come back. `steerable`: a chat message that may be pushed into
 	 * a running turn (not held, not a "carry on" after an interruption, not a spec draft or implementation); whether the
-	 * turn takes one now is `ChatLive.canSteer`.
+	 * turn takes one now is `ChatLive.canSteer`. `editable`: its words can be changed while it waits (not one Yard queued
+	 * itself to carry on a turn).
 	 */
-	.object({ id: z.string(), chatId: z.string(), author: z.object({ id: z.string(), name: z.string() }), text: z.string(), held: z.boolean(), steerable: z.boolean(), createdAt: z.string() })
+	.object({ id: z.string(), chatId: z.string(), author: z.object({ id: z.string(), name: z.string() }), text: z.string(), held: z.boolean(), steerable: z.boolean(), editable: z.boolean(), createdAt: z.string() })
 	.meta({ id: "ChatQueueItem" });
 export type ChatQueueItem = z.infer<typeof ChatQueueItem>;
 
@@ -607,6 +608,9 @@ export const SendChatBody = z
 		...AgentChoice.shape,
 	})
 	.meta({ id: "SendChatBody" });
+
+/** `PATCH /v1/chats/{id}/queue/{item}`: new words for a message that waits in the queue. It keeps its place. */
+export const EditQueuedBody = z.object({ text: z.string().trim().min(1).max(20_000) }).meta({ id: "EditQueuedBody" });
 
 /** What `chat.delta` carries. */
 export type ChatDelta =

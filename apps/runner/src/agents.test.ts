@@ -229,6 +229,35 @@ describe("the workspace chat", () => {
 		expect(after.messages.some((m) => m.text.includes("from hannah") || m.text === "@@say first")).toBe(false);
 	}, 90_000);
 
+	test("a waiting message is edited in place: it keeps its place, the turn gets the new words, and once taken it can no longer be edited", async () => {
+		const editQueued = (who: Person, item: string, text: string) => who.request(`/v1/chats/${chatId}/queue/${item}`, { method: "PATCH", json: { text } });
+		await say(alex, chatId, "@@say busy\n@@sleep 20000\n@@say never");
+		await until(async () => !!(await chatOf(alex, chatId)).live?.text.includes("busy"), 10_000, "streaming");
+		const first = (await (await say(alex, chatId, "@@say as first written")).json()) as { id: string };
+		const second = (await (await say(alex, chatId, "@@say second in line")).json()) as { id: string };
+		// Someone else's message is not theirs to edit, nor anyone's outside the organization.
+		expect((await editQueued(hannah, first.id, "@@say hannah's words")).status).toBe(404);
+		expect((await editQueued(mallory, first.id, "@@say mallory's words")).status).toBe(404);
+		const edited = await editQueued(alex, first.id, "@@say as edited");
+		expect(edited.status).toBe(200);
+		expect(((await edited.json()) as { text: string }).text).toBe("@@say as edited");
+		// It kept its place.
+		expect((await chatOf(alex, chatId)).queue.map((q) => [q.id, q.text])).toEqual([
+			[first.id, "@@say as edited"],
+			[second.id, "@@say second in line"],
+		]);
+
+		await alex.json(`/v1/chats/${chatId}/cancel`, { method: "POST" });
+		await until(async () => (await chatOf(alex, chatId)).queue.length === 0, 30_000, "the queue drained");
+		const after = await settled(alex, chatId);
+		const replies = after.messages.filter((m) => m.role === "agent").slice(-2).map((m) => m.text);
+		expect(replies).toEqual(["as edited", "second in line"]);
+		expect(after.messages.some((m) => m.text.includes("as first written"))).toBe(false);
+		// Taken by its turn: too late to edit.
+		const late = await editQueued(alex, first.id, "@@say too late");
+		expect([late.status, ((await late.json()) as { code: string }).code]).toEqual([409, "queue_item_taken"]);
+	}, 90_000);
+
 	test("Clear all takes back the waiting messages; a member cannot clear someone else's", async () => {
 		await say(alex, chatId, "@@say busy\n@@sleep 20000\n@@say never");
 		await until(async () => !!(await chatOf(alex, chatId)).live?.text.includes("busy"), 10_000, "streaming");

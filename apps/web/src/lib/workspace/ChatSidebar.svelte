@@ -379,6 +379,9 @@
 			// The same people push one into the running turn, when the turn takes it and it is a plain chat message.
 			steerable: !!chat?.live?.canSteer && item.steerable && !item.pending && (item.author.id === me || session.isOwner),
 			steering: item.steering,
+			// Its author edits it while it waits, or an owner; not what Yard queued itself.
+			editable: item.editable && !item.pending && (item.author.id === me || session.isOwner),
+			editing: chat?.editing?.id === item.id,
 		})),
 	);
 
@@ -567,6 +570,9 @@
 			onremovequeued={blocked ? undefined : (id) => chat.unqueue(id)}
 			onclearqueued={blocked ? undefined : () => chat.clearQueue(session.isOwner)}
 			onsteerqueued={blocked ? undefined : (id) => void chat.steer(id)}
+			oneditqueued={blocked ? undefined : (id) => chat.editQueued(id)}
+			editing={!!chat.editing}
+			oncanceledit={() => chat.cancelEdit()}
 			onsteer={blocked || !chat.mine || !chat.live?.canSteer ? undefined : () => void chat.steerDraft(agent.choice)}
 			{commands}
 			maxHeight={composerMax}

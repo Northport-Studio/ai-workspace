@@ -15,6 +15,10 @@
 		steerable?: boolean;
 		/** On its way into the running turn. */
 		steering?: boolean;
+		/** Whether this person may change its words. Defaults to `removable` when `oneditqueued` is set. */
+		editable?: boolean;
+		/** Its words are in the box being edited. */
+		editing?: boolean;
 	}
 </script>
 
@@ -54,6 +58,11 @@
 		onclearqueued?: () => void;
 		/** Pushes a queued message into the running turn: the agent reads it at its next step. */
 		onsteerqueued?: (id: string) => void;
+		/** "Edit" on a queued message: its words go into the box, and Send saves them in its place (`editing`). */
+		oneditqueued?: (id: string) => void;
+		/** A queued message is being edited in the box: Send saves it, and a line above the box offers Cancel. */
+		editing?: boolean;
+		oncanceledit?: () => void;
 		/** Sends the draft straight into the running turn instead of queueing it. Left out, only Queue is offered. */
 		onsteer?: () => void;
 		/** Offered when the text starts with `/`. */
@@ -95,6 +104,9 @@
 		onremovequeued,
 		onclearqueued,
 		onsteerqueued,
+		oneditqueued,
+		editing = false,
+		oncanceledit,
 		onsteer,
 		commands = [],
 		files = [],
@@ -178,10 +190,16 @@
 				return;
 			}
 		}
+		if (event.key === "Escape" && editing && oncanceledit) {
+			event.preventDefault();
+			event.stopPropagation();
+			oncanceledit();
+			return;
+		}
 		if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
 		event.preventDefault();
 		if (!canSend) return;
-		if (working && onsteer && (event.metaKey || event.ctrlKey)) onsteer();
+		if (working && onsteer && !editing && (event.metaKey || event.ctrlKey)) onsteer();
 		else onsend();
 	}
 
@@ -241,11 +259,24 @@
 				{/if}
 			</div>
 			{#each queued as message (message.id)}
-				<div class="flex min-h-8 items-center gap-1.5 rounded-control bg-surface-hover py-0.5 pl-2 pr-1 text-small text-fg-muted" data-queued-message>
+				<div class={cx("flex min-h-8 items-center gap-1.5 rounded-control py-0.5 pl-2 pr-1 text-small text-fg-muted", message.editing ? "bg-accent-subtle" : "bg-surface-hover")} data-queued-message data-queued-editing={message.editing ? "" : undefined}>
 					<span class="min-w-0 flex-1 truncate" title={message.text}>{message.text}</span>
+					{#if message.editing}
+						<span class="flex-none text-small text-fg-muted">Editing</span>
+					{:else if oneditqueued && (message.editable ?? message.removable !== false) && !message.steering}
+						<button
+							type="button"
+							aria-label="Edit queued message"
+							title="Change its words; it keeps its place in the queue"
+							onclick={() => oneditqueued(message.id)}
+							class="flex min-h-6 flex-none items-center gap-1 rounded-control border-none bg-transparent px-1.5 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-active hover:text-fg"
+						>
+							<Icon name="pencil" size={14} /><span class="max-sm:hidden">Edit</span>
+						</button>
+					{/if}
 					{#if message.steering}
 						<span class="flex-none text-small text-fg-muted">Steering…</span>
-					{:else if onsteerqueued && message.steerable !== false}
+					{:else if onsteerqueued && message.steerable !== false && !message.editing}
 						<button
 							type="button"
 							aria-label="Send now without stopping"
@@ -264,6 +295,12 @@
 		</div>
 	{/if}
 
+	{#if editing}
+		<div class="flex items-center gap-1.5 text-small text-fg-muted" data-composer-editing>
+			<Icon name="pencil" size={14} class="flex-none" /><span class="min-w-0 truncate">Editing queued message</span><span aria-hidden="true">·</span>
+			{#if oncanceledit}<button type="button" onclick={oncanceledit} class="min-h-6 flex-none rounded-control border-none bg-transparent px-1 text-small font-medium text-fg-muted underline-offset-2 hover:text-fg hover:underline">Cancel</button>{/if}
+		</div>
+	{/if}
 	<div
 		role="group"
 		aria-label="Message composer"
@@ -364,7 +401,24 @@
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
 			<div class="flex-1"></div>
 			{#if usage}<UsageMeter totals={usage.totals} windows={usage.windows} observedAt={usage.observedAt} now={usage.now} open={usage.open} ontoggle={usage.ontoggle} placement="top-end" />{/if}
-			{#if working}
+			{#if working && editing}
+				<button
+					type="button"
+					disabled={!canSend}
+					onclick={onsend}
+					title="Save the queued message; it keeps its place"
+					class="h-8 flex-none rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 enabled:hover:bg-surface-hover disabled:opacity-60"
+				>
+					Save
+				</button>
+				<button
+					type="button"
+					onclick={onstop}
+					class="flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-danger-text transition-colors duration-150 hover:bg-danger-bg @max-xs:px-2"
+				>
+					<Icon name="stop" size={16} class="@max-xs:hidden" />Stop
+				</button>
+			{:else if working}
 				{#if canSend && onsteer}
 					<button
 						type="button"
@@ -401,7 +455,7 @@
 					onclick={onsend}
 					class="h-8 flex-none rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 enabled:hover:bg-surface-hover disabled:opacity-60"
 				>
-					{sendLabel}
+					{editing ? "Save" : sendLabel}
 				</button>
 			{/if}
 		</div>

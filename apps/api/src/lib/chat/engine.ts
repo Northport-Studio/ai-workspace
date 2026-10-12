@@ -861,7 +861,7 @@ export class ChatEngine {
 	async queue(chatId: string): Promise<ChatQueueItem[]> {
 		const rows = await this.deps.db.select().from(chatQueue).where(eq(chatQueue.chatId, chatId)).orderBy(asc(chatQueue.createdAt), asc(chatQueue.id));
 		const names = await this.names(rows.map((r) => r.userId));
-		return rows.map((r) => ({ id: r.id, chatId: r.chatId, author: { id: r.userId, name: names.get(r.userId) ?? "Someone" }, text: r.resumesTurnId ? (r.text ? "Pick up the background work's result" : "Carry on after the interruption") : r.text || (r.mode === "implement" ? "Work on the spec" : r.mode === "spec-draft" ? "Write the spec" : ""), held: !!r.heldBy, steerable: steerableItem(r), createdAt: r.createdAt.toISOString() }));
+		return rows.map((r) => ({ id: r.id, chatId: r.chatId, author: { id: r.userId, name: names.get(r.userId) ?? "Someone" }, text: r.resumesTurnId ? (r.text ? "Pick up the background work's result" : "Carry on after the interruption") : r.text || (r.mode === "implement" ? "Work on the spec" : r.mode === "spec-draft" ? "Write the spec" : ""), held: !!r.heldBy, steerable: steerableItem(r), editable: !r.resumesTurnId, createdAt: r.createdAt.toISOString() }));
 	}
 
 	async state(row: ChatRow): Promise<Chat> {
@@ -983,7 +983,7 @@ export class ChatEngine {
 		// Its block shows Working from now, also while the turn still waits for the runner.
 		if (row.blockId) for (const hook of this.blockChatChanged) hook(row);
 		void this.drain(row.id);
-		return { id: item!.id, chatId: row.id, author: { id: sender.id, name: sender.name }, text: item!.text, held: false, steerable: steerableItem(item!), createdAt: item!.createdAt.toISOString() };
+		return { id: item!.id, chatId: row.id, author: { id: sender.id, name: sender.name }, text: item!.text, held: false, steerable: steerableItem(item!), editable: true, createdAt: item!.createdAt.toISOString() };
 	}
 
 	/** Takes a waiting message back. People remove their own; `anyone` lets an owner clear others'. */
@@ -994,6 +994,25 @@ export class ChatEngine {
 			.returning({ id: chatQueue.id });
 		if (!removed) throw new RequestError(404, "queue_item_not_found");
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
+	}
+
+	/**
+	 * New words for a message that waits: it keeps its place in the queue. People edit their own; `anyone` lets an
+	 * owner edit others'. Once a turn took it (the row is gone) or it is being pushed into the running turn, it is too late.
+	 */
+	async editQueued(row: ChatRow, itemId: string, userId: string, anyone: boolean, text: string): Promise<ChatQueueItem> {
+		const { db } = this.deps;
+		const taken = () => new RequestError(409, "queue_item_taken", "That message has already gone to the agent, so it can no longer be edited.");
+		const [item] = await db.select().from(chatQueue).where(and(eq(chatQueue.id, itemId), eq(chatQueue.chatId, row.id)));
+		if (!item) throw taken();
+		if (!anyone && item.userId !== userId) throw new RequestError(404, "queue_item_not_found");
+		if (item.resumesTurnId) throw new RequestError(409, "cannot_edit", "Yard queued this itself. It can be taken back, not edited.");
+		if (this.live.get(row.id)?.steers.has(item.id)) throw taken();
+		const [updated] = await db.update(chatQueue).set({ text }).where(and(eq(chatQueue.id, item.id), eq(chatQueue.chatId, row.id))).returning({ id: chatQueue.id });
+		if (!updated) throw taken();
+		const queue = await this.queue(row.id);
+		this.publish(row, "chat.queue", { chatId: row.id, queue });
+		return queue.find((entry) => entry.id === item.id)!;
 	}
 
 	/** Takes back every waiting message: the person's own, or all of them with `anyone`. Returns how many went. */
