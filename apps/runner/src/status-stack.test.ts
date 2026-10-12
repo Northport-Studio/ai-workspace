@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { AgentAccount, AgentLoginState } from "@yard/shared/contract";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { sealSecret } from "@yard/shared/vault";
 import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 
@@ -34,7 +35,10 @@ beforeAll(async () => {
 
 	// A secret of the workspace's monitors, which someone pasted into an update by mistake.
 	const env = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/monitors/environments`, { json: { name: "production" } });
-	await alex.json(`/v1/monitors/environments/${env.id}/vars/API_KEY`, { method: "PUT", json: { value: SECRET, secret: true } });
+	// Sealed in the browser to the org vault (decision 22): only a runner can open it, and it masks the evidence.
+	await until(async () => (await alex.json<{ vault: unknown }>(`/v1/workspaces/${wsId}/vault`)).vault !== null, 8000, "the org vault");
+	const vault = await alex.json<{ orgId: string; vault: { id: string; publicKey: string } }>(`/v1/workspaces/${wsId}/vault`);
+	await alex.json(`/v1/monitors/environments/${env.id}/vars/API_KEY`, { method: "PUT", json: { value: null, secret: true, sealed: await sealSecret(vault.vault, "org", vault.orgId, SECRET) } });
 	const page = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/status-pages`, { json: { title: "Shop status" } });
 	const incident = await alex.json<{ id: string }>(`/v1/status-pages/${page.id}/incidents`, { json: { title: "Checkout failing", body: `Payments time out. We rotated ${SECRET} to be safe.` } });
 	incidentId = incident.id;

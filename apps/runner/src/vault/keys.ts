@@ -20,9 +20,9 @@ export async function loadOrCreateEncryptionKey(dataDir: string): Promise<Encryp
 	const file = vaultKeyPath(dataDir);
 	if (existsSync(file)) {
 		const saved = JSON.parse(readFileSync(file, "utf8")) as { privateKey: string };
-		// Not extractable once loaded: nothing in this process needs it in another form.
-		const privateKey = await importPrivateKey(saved.privateKey, false);
-		return { privateKey, publicKey: await publicKeyOf(await importPrivateKey(saved.privateKey, true)) };
+		// Extractable, as a key just made is: opening an envelope derives this key's public half from it (`openBytes`).
+		const privateKey = await importPrivateKey(saved.privateKey, true);
+		return { privateKey, publicKey: await publicKeyOf(privateKey) };
 	}
 	const pair = await generateKeyPair();
 	writeFileAtomic(file, `${JSON.stringify({ publicKey: pair.publicKey, privateKey: await exportPrivateKey(pair.privateKey), createdAt: new Date().toISOString() })}\n`, 0o600);

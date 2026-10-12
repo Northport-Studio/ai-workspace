@@ -8,7 +8,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { open, secretAad, seal, sealSecret } from "@yard/shared/vault";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
-import type { TestRunner } from "./testing/harness.ts";
+import { createTestRunner, type TestRunner } from "./testing/harness.ts";
 
 let stack: TestStack;
 let alex: Person;
@@ -103,6 +103,19 @@ describe("runner encryption keys and org vaults", () => {
 		const again = second.test.runner.connect(stack.url, second.test.runner.link!.token, { backoffMinMs: 40 });
 		await again.waitUntilConnected(10_000);
 		await until(() => second.test.runner.vault.holds(v.id), 8000, "reloaded after reconnect");
+	});
+});
+
+describe("a runner process that restarts", () => {
+	test("on the same data directory it opens its vault again", async () => {
+		const v = (await vaultOf()).vault!;
+		await until(() => second.test.runner.vault.holds(v.id), 8000, "granted");
+		const token = second.test.runner.link!.token;
+		await second.test.stop();
+		const again = createTestRunner({ RUNNER_DATA_DIR: second.test.dataDir });
+		await again.runner.connect(stack.url, token, { backoffMinMs: 40 }).waitUntilConnected(10_000);
+		second = { ...second, test: again };
+		await until(() => again.runner.vault.holds(v.id), 8000, "the restarted runner loads the vault");
 	});
 });
 
