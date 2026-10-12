@@ -642,14 +642,16 @@ export class Workspaces {
 		links.handle("storage.sign", async (runnerId, params) => {
 			const place = await this.where(params.workspaceId);
 			if (!place || place.runnerId !== runnerId) throw new RequestError(403, "forbidden", "This runner does not host that workspace.");
-			const urls: { path: string; url: string }[] = [];
-			for (const item of params.items) {
-				if (item.path.includes("..") || item.path.startsWith("/")) throw new RequestError(400, "invalid_path");
-				const url = await storage.sign({ orgId: place.orgId, workspaceId: params.workspaceId }, item.op === "put" ? "PUT" : "GET", keys.workspace(place.orgId, params.workspaceId, item.path), RUNNER_URL_SECONDS);
-				if (!url) return { urls: [], configured: false };
-				urls.push({ path: item.path, url });
-			}
-			return { urls, configured: true };
+			for (const item of params.items) if (item.path.includes("..") || item.path.startsWith("/")) throw new RequestError(400, "invalid_path");
+			if (!params.items.length) return { urls: [], configured: !!(await storage.resolve({ orgId: place.orgId, workspaceId: params.workspaceId })) };
+			// All at once: a bucket whose key is sealed is signed on a runner holding the vault, in one round trip.
+			const signed = await storage.signMany(
+				{ orgId: place.orgId, workspaceId: params.workspaceId },
+				params.items.map((item) => ({ method: item.op === "put" ? ("PUT" as const) : ("GET" as const), key: keys.workspace(place.orgId, params.workspaceId, item.path) })),
+				RUNNER_URL_SECONDS,
+			);
+			if (!signed) return { urls: [], configured: false };
+			return { urls: params.items.map((item, i) => ({ path: item.path, url: signed[i]! })), configured: true };
 		});
 
 		links.on("doc.update", async (runnerId, p) => {

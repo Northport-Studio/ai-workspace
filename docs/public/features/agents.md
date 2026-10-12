@@ -59,7 +59,8 @@ fails, **Start again** lets you pick another runner.
 If your connection drops for a moment, the sign-in waits for you. If it
 takes too long, choose **Start again**.
 
-An API key is stored encrypted and never shown again. A key account is
+An API key, like a sign-in, is sealed to your organization's vault: only its runners can open it, Yard's servers cannot.
+The runner opens it only for the turn. It is never shown again. A key account is
 marked "API key" and has **Replace key** instead of **Sign in again**.
 
 You can connect more than one account of the same agent; **Use this**

@@ -38,5 +38,8 @@ export function normalizeEvidence(events: EvidenceInput[], options: { cap?: numb
 	let kept = [...unique.values()];
 	if (kept.length > cap) kept = [...kept].sort((a, b) => PRIORITY(a) - PRIORITY(b) || byTime(b, a)).slice(0, cap);
 	const items = kept.sort(byTime).map((e, i) => ({ id: `ev${i + 1}`, ...e }));
-	return { items, contentHash: createHash("sha256").update(JSON.stringify(items)).digest("hex") };
+	return { items, contentHash: evidenceHash(items) };
 }
+
+/** What makes two collections of the same facts recognisable. */
+export const evidenceHash = (items: EvidenceItem[]): string => createHash("sha256").update(JSON.stringify(items)).digest("hex");

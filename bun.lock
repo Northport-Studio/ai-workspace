@@ -38,6 +38,7 @@
         "yard-runner": "./src/cli.ts",
       },
       "dependencies": {
+        "@yard/monitors": "workspace:*",
         "@yard/shared": "workspace:*",
         "yjs": "^13.6.33",
         "zod": "^4.6.5",

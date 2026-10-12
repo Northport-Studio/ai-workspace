@@ -23,7 +23,7 @@ open. For the runner's own trust model see [runner.md](runner.md#trust-model).
 | Runner ↔ box | One POSIX uid per workspace, home mode `0700`; boxes run as that uid with all capabilities dropped, `no-new-privileges`, a process limit and no Docker socket. Paths from the API are resolved component by component so symlinks cannot leave the workspace. |
 | Runner ↔ workspace files | The runner itself (usually root) reads and writes canvas files in homes the workspace user controls. It does so only through `apps/runner/src/fs/safe.ts`: jailed paths, writes to a fresh `O_EXCL | O_NOFOLLOW` file renamed into place, reads of regular files only. Block ids and file paths in canvas documents are validated by the schema before they become file names. |
 | Browser ↔ a preview of a box port | The API answers `<port>-<project>-<id>.<PREVIEW_URL domain>` itself and relays to the box over the runner's link ([previews.md](previews.md)). A five-minute HMAC ticket for one host becomes a host-only `__yard_preview` cookie; every request checks it and the person's workspace access (cached 30 s). Yard's cookies never reach the box's server and it cannot set them. Nothing opens a port on the runner. |
-| API ↔ bucket | The API holds the keys and builds every object key. Browsers and runners only ever get short-lived signed URLs for one object. |
+| API ↔ bucket | An organization's bucket key is sealed to its vault: a runner holding it signs, the API builds every object key. Browsers only ever get short-lived signed URLs for one object. Yard's own account bucket keys stay in the API's environment. |
 
 Accounts waiting for early access (`signup.requiresApproval`, see
 [deploy.md](deploy.md#early-access)) are refused by `requireAuth` with
@@ -38,9 +38,48 @@ viewer, a member and an admin. A new route without an entry fails the test.
 
 ## Secrets
 
-- Sealed with AES-256-GCM under a master key (`MASTER_KEY`, the file at
-  `MASTER_KEY_PATH`, or generated on first start in development), bound to their owner and name as additional
-  data, so a row copied to another owner does not decrypt.
+Customer credentials are sealed so that **only the organization's runners can
+open them** (decision 22). If the API, its database, a backup, its logs or its
+`MASTER_KEY` leak, an attacker gets accounts, org names, titles and similar
+metadata, and no database passwords, agent sign-ins, bucket keys, webhooks,
+integration keys or app and monitor secrets.
+
+- **The org vault.** Each organization has one X25519 keypair. The API keeps
+  only the public half (`org_vault`). The private half lives in the memory of
+  the org's runners, and at rest only wrapped for each runner's own X25519 key
+  (`vault_grant`, `<dataDir>/vault.key`). The API stores a runner's encryption
+  key only when the runner's pinned Ed25519 device key signed it. A runner
+  other than the first gets the vault only after an org admin approves it on
+  the Runners page, which shows its fingerprint; a holder runner wraps the key
+  for it. Official runners get it when a workspace of the org is placed on one.
+- **Sealed at the source.** The browser, the box `yard` command and runners
+  seal a value (`packages/shared/src/vault`: ephemeral X25519, HKDF-SHA256,
+  AES-256-GCM, all WebCrypto) before it reaches the API, bound to its row as
+  additional data (`secret:<scope>:<owner>:<name>`). The API stores the
+  `yv1.…` envelope (`sealed_secret`, `SealedStore`), which has no `open`.
+- **Opened only on a runner, only for the call.** Agent turns, monitor runs,
+  insight queries, app starts, bucket presigning, alert webhooks and Mistral
+  transcription get the envelope and the runner opens it. A runner without
+  the vault answers `vault_missing`; with no holder online, a call answers
+  `vault_unavailable`. Incident evidence is masked from results the runner
+  already masked (`vault.redact`), never by the API opening a secret.
+- **Revoking and rotating.** Deleting a runner, refusing its new machine or
+  "Revoke vault access" deletes its grant. A revoked machine still knows the
+  key it had, so "Rotate vault" has a holder make a new keypair and seal every
+  envelope again; the API swaps the rows in one transaction.
+- **Still under the master key** (AES-256-GCM, `MASTER_KEY`, the file at
+  `MASTER_KEY_PATH`, or generated on first start in development, bound to
+  owner and name): Yard's own secrets (two-step material, the ticket and
+  CLI-login keys) and personal GitHub tokens, which the API uses for its own
+  GitHub calls. Secrets saved before the vault are moved into it by
+  `apps/api/src/lib/vault-migrate.ts` as soon as a holder is online; with
+  `CUSTOMER_SECRETS_SEALED=1` the master-key store refuses every other name.
+- **What it does not cover.** Code running as the API could hand browsers a
+  false vault key or approve a runner of its own; comparing fingerprints shows
+  it, nothing prevents it. Runners operated by Yard that hold an org's vault
+  can open its secrets. Chats, comments, check output and insight results are
+  content and stay readable to the API. If every holder runner loses its data
+  directory, sealed secrets are gone and are entered again.
 - Never returned by the API after they are saved (bucket secret keys and
   tokens are write-only).
 - GitHub tokens reach a runner for one git command, through that command's
@@ -63,9 +102,9 @@ viewer, a member and an admin. A new route without an entry fails the test.
   use anywhere else. Inside the workspace it is as visible as a running
   turn's credentials (see "One uid per workspace" below). A terminal's
   session acts as the person who opened that shared shell.
-- Integration keys (Mistral, …) never leave the API: it calls the service
-  itself. A person's key serves only them; an organization's serves only
-  its members, and only when the request names that organization.
+- Integration keys (Mistral, …) are called from a runner holding the vault,
+  never from the API. A person's key serves only them; an organization's
+  serves only its members, and only when the request names that organization.
 - Agent output is scrubbed of token-shaped strings before it is stored.
 - Sessions, invite tokens, runner tokens and verification codes are stored
   as hashes. Passwords are Argon2id.

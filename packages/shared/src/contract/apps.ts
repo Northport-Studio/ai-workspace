@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { AppLogLine, AppName, AppSecretProposal, AppSpec, DbRows, DbTable, HostedInstanceState } from "../protocol/hosting.ts";
+import { SealedSecret } from "./vault.ts";
 
 export { AppName, AppSecretProposal, AppSpec, DbRows, DbTable };
 
@@ -155,12 +156,14 @@ export type AppResolvedEnv = z.infer<typeof AppResolvedEnv>;
  * Sets one variable for one app in a layer (a row of that app's own, which wins over what it inherits). A secret
  * sent with `value: null` keeps the stored value.
  */
-export const PutAppEnvVarBody = z.object({ value: z.string().max(8000).nullable(), secret: z.boolean().default(false) }).meta({ id: "PutAppEnvVarBody" });
+/** One variable of one app. A secret's new value comes `sealed` to the org vault (decision 22), with `value: null`. */
+export const PutAppEnvVarBody = z.object({ value: z.string().max(8000).nullable(), secret: z.boolean().default(false), sealed: SealedSecret.optional() }).meta({ id: "PutAppEnvVarBody" });
 export type PutAppEnvVarBody = z.infer<typeof PutAppEnvVarBody>;
 
 /**
  * Replaces a layer's env. A secret sent with `value: null` keeps its stored
- * value, so a form can send back what it was shown.
+ * value, so a form can send back what it was shown. A secret's new value comes
+ * `sealed` to the org vault (decision 22), with `value: null`.
  */
 export const PutAppEnvBody = z
 	.object({
@@ -172,6 +175,7 @@ export const PutAppEnvBody = z
 					name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/, "letters, digits and _"),
 					value: z.string().max(8000).nullable(),
 					secret: z.boolean().default(false),
+					sealed: SealedSecret.optional(),
 				}),
 			)
 			.max(500),

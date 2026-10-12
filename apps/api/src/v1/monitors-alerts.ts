@@ -8,6 +8,7 @@ import type { AppDeps } from "../deps.ts";
 import { alertSecretName, detectChannelKind } from "../lib/monitors/alerts.ts";
 import { requireMonitorRow } from "../lib/monitors/scope.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { deleteCustomerSecret, putCustomerSecret, secretNotSealed } from "../lib/vault.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
 
 const tags = ["monitors"];
@@ -27,7 +28,7 @@ const putSettings = createRoute({ method: "put", path: "/workspaces/{ws}/monitor
 const dto = (row: typeof monitorAlertChannel.$inferSelect): AlertChannel => ({ id: row.id, workspaceId: row.workspaceId, kind: row.kind, name: row.name, target: row.target, enabled: row.enabled, createdAt: row.createdAt.toISOString() });
 
 export function registerMonitorAlertRoutes(v1: App, deps: AppDeps): void {
-	const { db, secrets } = deps;
+	const { db } = deps;
 
 	v1.openapi(listChannels, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
@@ -42,12 +43,18 @@ export function registerMonitorAlertRoutes(v1: App, deps: AppDeps): void {
 		if (!kind) throw new RequestError(400, "invalid_channel", "Give an email address or a webhook URL.");
 		if (kind === "email" && !body.address) throw new RequestError(400, "invalid_channel", "Give the email address alerts go to.");
 		if (kind !== "email") {
-			if (!body.url) throw new RequestError(400, "invalid_channel", "Give the webhook URL.");
-			if (!/^https:\/\//i.test(body.url)) throw new RequestError(400, "invalid_channel", "Webhooks are sent over https only.");
+			// The URL is the credential (a Slack or Discord webhook): it comes sealed, with only its host in plain (decision 22).
+			if (body.sealedUrl) {
+				if (!body.host || !/^[a-z0-9.-]+(:\d+)?$/i.test(body.host)) throw new RequestError(400, "invalid_channel", "A sealed webhook needs its host.");
+			} else {
+				if (!body.url) throw new RequestError(400, "invalid_channel", "Give the webhook URL.");
+				if (!/^https:\/\//i.test(body.url)) throw new RequestError(400, "invalid_channel", "Webhooks are sent over https only.");
+			}
 		}
-		const target = kind === "email" ? body.address!.toLowerCase() : new URL(body.url!).host;
+		const target = kind === "email" ? body.address!.toLowerCase() : body.sealedUrl ? body.host!.toLowerCase() : new URL(body.url!).host;
+		if (kind !== "email" && !body.sealedUrl && deps.env.CUSTOMER_SECRETS_SEALED) throw secretNotSealed();
 		const [row] = await db.insert(monitorAlertChannel).values({ orgId: scope.org.id, workspaceId: scope.workspace.id, kind, name: body.name, target }).returning();
-		if (kind !== "email") await secrets.put("org", scope.org.id, alertSecretName(row!.id), body.url!);
+		if (kind !== "email") await putCustomerSecret(deps, "org", scope.org.id, alertSecretName(row!.id), scope.org.id, { sealed: body.sealedUrl, value: body.url });
 		deps.broker.publish(`ws:${scope.workspace.id}`, "monitor.changed", { workspaceId: scope.workspace.id, kind: "alert-channel", id: row!.id });
 		return c.json(dto(row!), 200);
 	});
@@ -62,7 +69,7 @@ export function registerMonitorAlertRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(deleteChannel, async (c) => {
 		const { row } = await requireMonitorRow(c, monitorAlertChannel, c.req.valid("param").id, "edit", "channel_not_found");
 		await db.delete(monitorAlertChannel).where(eq(monitorAlertChannel.id, row.id));
-		if (row.kind !== "email") await secrets.delete("org", row.orgId, alertSecretName(row.id));
+		if (row.kind !== "email") await deleteCustomerSecret(deps, "org", row.orgId, alertSecretName(row.id));
 		return c.json({ ok: true as const }, 200);
 	});
 

@@ -1,10 +1,11 @@
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "./nav.ts";
+import { sealForOrg, withSealed } from "#lib/vault.ts";
 
 export type StorageBucket = components["schemas"]["StorageBucket"];
 export type WorkspaceStorage = components["schemas"]["WorkspaceStorage"];
-export type BucketDraft = components["schemas"]["CreateStorageBucketBody"];
+export type BucketDraft = components["schemas"]["CreateStorageBucketBody"] & { secretAccessKey: string };
 
 export const PROVIDER_LABEL: Record<StorageBucket["provider"], string> = { r2: "Cloudflare R2", s3: "Amazon S3", gcs: "Google Cloud Storage", s3c: "S3-compatible" };
 
@@ -56,7 +57,14 @@ export class BucketsState {
 		const body = { ...this.draft, endpoint: this.draft.endpoint || undefined, region: this.draft.region || undefined };
 		return this.#run("add", async () => {
 			if (owner.kind === "instance") await unwrap(api.POST("/v1/admin/storage/buckets", { body }));
-			else await unwrap(api.POST("/v1/orgs/{org}/storage/buckets", { params: { path: { org: owner.orgId } }, body }));
+			else {
+				// An org bucket's key leaves this browser sealed to the org vault (decision 22): only its runners sign with it.
+				const { secretAccessKey, ...rest } = body;
+				await withSealed(
+					(fresh) => sealForOrg(owner.orgId, secretAccessKey, { fresh }),
+					(sealedSecretAccessKey) => unwrap(api.POST("/v1/orgs/{org}/storage/buckets", { params: { path: { org: owner.orgId } }, body: { ...rest, sealedSecretAccessKey } })),
+				);
+			}
 			this.adding = false;
 			await this.load();
 		});

@@ -5,7 +5,7 @@ description: Health checks for any address, flows that check your APIs step by s
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - packages/monitors/src/*.ts
   - packages/shared/src/contract/monitors.ts
@@ -124,8 +124,8 @@ they do not count for a check's status, its history or its alerts. Choose
 the first entry of the list to see the checks in their own environment
 again.
 
-A **secret** variable is sealed as soon as it is saved. Yard never shows its
-value again, not in the app, not to agents and not in run results: the runner
+A **secret** variable is sealed in your browser, or by the runner for the
+`yard` command, to your organization's vault: only its runners can open it, Yard's servers cannot. Yard never shows its value again, not in the app, not to agents and not in run results: the runner
 gets it for one run only, passes it to the check on its standard input (never a
 file), and masks it in everything the run returns.
 

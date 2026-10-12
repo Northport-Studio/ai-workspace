@@ -86,7 +86,7 @@ describe("chat context", () => {
 	});
 
 	test("every workspace message names its board and tab, lists the board's tabs, and keeps other boards out", () => {
-		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], notes: [], empty: true } };
+		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], notes: [], repos: [], empty: true } };
 		const cutroom = buildPrompt({ ...base, sheet: { name: "Edits", dir: "sheets/sht_e/" }, board: { name: "Cutroom", tab: "Edits", dir: "sheets/sht_e/", tabs: [{ name: "Edits", dir: "sheets/sht_e/" }, { name: "Takes", dir: "sheets/sht_t/" }] } });
 		expect(cutroom).toContain("# The board of this message");
 		expect(cutroom).toContain("This message was sent from the board “Cutroom”, tab “Edits”: its notes are in sheets/sht_e/canvas/");

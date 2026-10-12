@@ -1,6 +1,6 @@
 import { newId, RequestError } from "@yard/shared";
 import { addBlock, docIds, emptySpot, getBlock, readBlocks, updateBlock } from "@yard/shared/canvas";
-import { type AgentChoice, type InsightAccess, InsightQuery, type InsightBoard, type InsightCard, type InsightMapping, type InsightProposal, type InsightResult, type InsightResultColumn, type InsightSource, type InsightTable, type InsightViz } from "@yard/shared/contract";
+import { type AgentChoice, type InsightAccess, InsightQuery, insightDisplay, type InsightTarget, parseInsightDisplay, type InsightBoard, type InsightCard, type InsightMapping, type InsightProposal, type InsightResult, type InsightResultColumn, type InsightSource, type InsightTable, type InsightViz } from "@yard/shared/contract";
 import { detectPersonal, InsightSqlError, namesTable, outputsFrom, tablesNamed, validateSelectSql } from "@yard/monitors";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { canvasBoard, canvasSheet, insightBoard, insightCard, insightSnapshot, insightSource, workspace } from "../../db/schema/index.ts";
@@ -10,6 +10,7 @@ import type { PromptStat } from "../chat/prompt.ts";
 import { askOnce, firstJsonObject, OneShotError } from "../one-shot.ts";
 import { ensureBoards } from "../sheets.ts";
 import { callMonitor, monitorRunner } from "./runner-call.ts";
+import { customerSecretForRunner, deleteCustomerSecret, putCustomerSecret, requireOpener, type SealedForRunner, type SecretInput, secretNotSealed } from "../vault.ts";
 
 /**
  * Insights (docs/monitors.md → Insights), ported from Internalize's insights
@@ -303,16 +304,33 @@ export class Insights {
 		return rows.map((r) => this.sourceDto(r, counts.get(r.id) ?? 0));
 	}
 
-	async createSource(ws: { id: string; orgId: string }, body: { name: string; url: string; sslMode: SourceRow["sslMode"]; allowSelfSigned: boolean }, userId: string): Promise<SourceRow> {
-		const display = displayOf(body.url);
-		const [row] = await this.deps.db.insert(insightSource).values({ id: newId("isrc"), orgId: ws.orgId, workspaceId: ws.id, name: body.name, display, sslMode: body.sslMode, allowSelfSigned: body.allowSelfSigned, createdBy: userId }).returning();
-		await this.deps.secrets.put("org", ws.orgId, sourceSecretName(row!.id), body.url);
+	/**
+	 * Where a new or changed connection URL points, and how it is stored: sealed in the browser with its `target`
+	 * (decision 22), or, from a client older than the vault, as a URL the API seals under the master key.
+	 */
+	private connectionInput(body: { url?: string; sealedUrl?: SecretInput["sealed"]; target?: InsightTarget }): { display: string; secret: SecretInput } | null {
+		if (body.sealedUrl) {
+			if (!body.target) throw new RequestError(400, "invalid_source", "A sealed URL comes with the host, port and database it points at.");
+			return { display: insightDisplay(body.target), secret: { sealed: body.sealedUrl } };
+		}
+		if (!body.url) return null;
+		if (this.deps.env.CUSTOMER_SECRETS_SEALED) throw secretNotSealed();
+		return { display: displayOf(body.url), secret: { value: body.url } };
+	}
+
+	async createSource(ws: { id: string; orgId: string }, body: { name: string; url?: string; sealedUrl?: SecretInput["sealed"]; target?: InsightTarget; sslMode: SourceRow["sslMode"]; allowSelfSigned: boolean }, userId: string): Promise<SourceRow> {
+		const connection = this.connectionInput(body);
+		if (!connection) throw new RequestError(400, "invalid_source", "Give the database's connection URL.");
+		if (connection.secret.sealed) await this.deps.vaults.requireVault(ws.orgId);
+		const [row] = await this.deps.db.insert(insightSource).values({ id: newId("isrc"), orgId: ws.orgId, workspaceId: ws.id, name: body.name, display: connection.display, sslMode: body.sslMode, allowSelfSigned: body.allowSelfSigned, createdBy: userId }).returning();
+		await putCustomerSecret(this.deps, "org", ws.orgId, sourceSecretName(row!.id), ws.orgId, connection.secret);
 		this.changed(row!.workspaceId, "insight-source", row!.id);
 		return row!;
 	}
 
-	async updateSource(row: SourceRow, body: { name?: string; url?: string; sslMode?: SourceRow["sslMode"]; allowSelfSigned?: boolean; tables?: { schema: string; name: string; visible?: boolean; columns?: { name: string; access?: InsightAccess; visible?: boolean }[] }[] }): Promise<SourceRow> {
-		if (body.url) await this.deps.secrets.put("org", row.orgId, sourceSecretName(row.id), body.url);
+	async updateSource(row: SourceRow, body: { name?: string; url?: string; sealedUrl?: SecretInput["sealed"]; target?: InsightTarget; sslMode?: SourceRow["sslMode"]; allowSelfSigned?: boolean; tables?: { schema: string; name: string; visible?: boolean; columns?: { name: string; access?: InsightAccess; visible?: boolean }[] }[] }): Promise<SourceRow> {
+		const connection = this.connectionInput(body);
+		if (connection) await putCustomerSecret(this.deps, "org", row.orgId, sourceSecretName(row.id), row.orgId, connection.secret);
 		// Field access is taken from what was sent, for tables and columns the source really has. `access` decides; a
 		// column sent with only its `visible` changed (the flag from before field access) is `people` for false.
 		const stored = normalizeTables(row.tableStructure);
@@ -331,7 +349,7 @@ export class Insights {
 			: stored;
 		const [updated] = await this.deps.db
 			.update(insightSource)
-			.set({ name: body.name ?? row.name, display: body.url ? displayOf(body.url) : row.display, sslMode: body.sslMode ?? row.sslMode, allowSelfSigned: body.allowSelfSigned ?? row.allowSelfSigned, tableStructure: tables })
+			.set({ name: body.name ?? row.name, display: connection ? connection.display : row.display, sslMode: body.sslMode ?? row.sslMode, allowSelfSigned: body.allowSelfSigned ?? row.allowSelfSigned, tableStructure: tables })
 			.where(eq(insightSource.id, row.id))
 			.returning();
 		this.changed(row.workspaceId, "insight-source", row.id);
@@ -340,14 +358,20 @@ export class Insights {
 
 	async removeSource(row: SourceRow): Promise<void> {
 		await this.deps.db.delete(insightSource).where(eq(insightSource.id, row.id));
-		await this.deps.secrets.delete("org", row.orgId, sourceSecretName(row.id));
+		await deleteCustomerSecret(this.deps, "org", row.orgId, sourceSecretName(row.id));
 		this.changed(row.workspaceId, "insight-source", row.id);
 	}
 
-	private async connection(row: SourceRow): Promise<string> {
-		const url = await this.deps.secrets.get("org", row.orgId, sourceSecretName(row.id));
-		if (!url) throw new RequestError(409, "source_unreadable", "This source's connection string cannot be read: enter it again.");
-		return url;
+	/**
+	 * How the connection URL goes to the runner: sealed, with the target it must point at (only a runner holding the
+	 * org vault opens it), or, stored before the vault and not migrated yet, as the URL.
+	 */
+	private async connection(row: SourceRow, runnerId: string): Promise<{ url: string } | { sealedUrl: SealedForRunner; display?: InsightTarget }> {
+		const found = await customerSecretForRunner(this.deps, "org", row.orgId, sourceSecretName(row.id));
+		if (!found) throw new RequestError(409, "source_unreadable", "This source's connection string cannot be read: enter it again.");
+		if (found.plain !== undefined) return { url: found.plain };
+		await requireOpener(this.deps, row.orgId, runnerId);
+		return { sealedUrl: found.sealed, display: parseInsightDisplay(row.display) ?? undefined };
 	}
 
 	/**
@@ -356,7 +380,7 @@ export class Insights {
 	 */
 	async introspect(row: SourceRow): Promise<SourceRow> {
 		const target = await monitorRunner(this.deps, row.workspaceId);
-		const out = await callMonitor(this.deps, target.runnerId, "insight.query", { workspaceId: row.workspaceId, mode: "introspect", url: await this.connection(row), sslMode: row.sslMode, allowSelfSigned: row.allowSelfSigned, allowPrivate: target.allowPrivate, maxRows: MAX_ROWS, timeoutMs: QUERY_TIMEOUT_MS }, QUERY_TIMEOUT_MS + 20_000).catch(rethrowQuery);
+		const out = await callMonitor(this.deps, target.runnerId, "insight.query", { workspaceId: row.workspaceId, mode: "introspect", ...(await this.connection(row, target.runnerId)), sslMode: row.sslMode, allowSelfSigned: row.allowSelfSigned, allowPrivate: target.allowPrivate, maxRows: MAX_ROWS, timeoutMs: QUERY_TIMEOUT_MS }, QUERY_TIMEOUT_MS + 20_000).catch(rethrowQuery);
 		const before = new Map(normalizeTables(row.tableStructure).map((t) => [`${t.schema}.${t.name}`, t]));
 		const tables = (out.tables ?? []).map((t) => {
 			const old = before.get(`${t.schema}.${t.name}`);
@@ -375,7 +399,7 @@ export class Insights {
 	async query(source: SourceRow, text: string): Promise<InsightResult> {
 		checkSql(text);
 		const target = await monitorRunner(this.deps, source.workspaceId);
-		const out = await callMonitor(this.deps, target.runnerId, "insight.query", { workspaceId: source.workspaceId, mode: "query", url: await this.connection(source), sslMode: source.sslMode, allowSelfSigned: source.allowSelfSigned, allowPrivate: target.allowPrivate, sql: text, maxRows: MAX_ROWS, timeoutMs: QUERY_TIMEOUT_MS }, QUERY_TIMEOUT_MS + 20_000).catch(rethrowQuery);
+		const out = await callMonitor(this.deps, target.runnerId, "insight.query", { workspaceId: source.workspaceId, mode: "query", ...(await this.connection(source, target.runnerId)), sslMode: source.sslMode, allowSelfSigned: source.allowSelfSigned, allowPrivate: target.allowPrivate, sql: text, maxRows: MAX_ROWS, timeoutMs: QUERY_TIMEOUT_MS }, QUERY_TIMEOUT_MS + 20_000).catch(rethrowQuery);
 		if (!out.result) throw new RequestError(502, "insight_failed", "The runner returned no rows.");
 		return out.result;
 	}

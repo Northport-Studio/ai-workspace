@@ -2,6 +2,7 @@ import { z } from "zod";
 import { HostingState, HostingTls } from "../protocol/hosting.ts";
 import { RunnerCapabilities } from "../protocol/link.ts";
 import { RUNNER_NAME_PATTERN } from "../slug.ts";
+import { SealedSecret } from "./vault.ts";
 
 export const RunnerKind = z.enum(["official", "official-pro", "org", "personal"]);
 export type RunnerKind = z.infer<typeof RunnerKind>;
@@ -242,8 +243,10 @@ export const UpdateOrgStorageBody = z
 		region: z.string().trim().max(60).optional(),
 		bucket: z.string().trim().min(3).max(63).optional(),
 		accessKeyId: z.string().trim().max(200).optional(),
-		/** Omit to keep the stored secret. */
+		/** Omit to keep the stored secret. From a client older than the vault. */
 		secretAccessKey: z.string().max(400).optional(),
+		/** The secret key sealed in the browser to the org vault (decision 22). */
+		sealedSecretAccessKey: SealedSecret.optional(),
 	})
 	.meta({ id: "UpdateOrgStorageBody" });
 

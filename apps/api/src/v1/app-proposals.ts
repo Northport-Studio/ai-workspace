@@ -32,7 +32,7 @@ const skip = createRoute({
 
 /** App setups the agent proposes as chat cards (`app` chat actions): nothing is saved until a person confirms one. */
 export function registerAppProposalRoutes(v1: App, deps: AppDeps): void {
-	const { db, chats, containers, apps, secrets } = deps;
+	const { db, chats, containers, apps } = deps;
 
 	/** The chat is reached through its workspace, taken from its row: no access, no chat (404). */
 	const open = async (c: Context<AppEnv>, chatId: string) => {
@@ -65,7 +65,7 @@ export function registerAppProposalRoutes(v1: App, deps: AppDeps): void {
 		}
 		const saved = await saveConfig(db, owner, repoId, body.name, body.spec, scope.auth.user.id);
 		// The card sends the secrets as the person left them; an older client sends none and gets the proposal's.
-		await saveProposedSecrets({ db, secrets }, { orgId: scope.org.id, workspaceId: row.workspaceId, containerId: owner.scope === "container" ? owner.containerId : null }, { repoId, name: body.name }, body.secrets ?? action.secrets ?? [], scope.auth.user.id);
+		await saveProposedSecrets(deps, { orgId: scope.org.id, workspaceId: row.workspaceId, containerId: owner.scope === "container" ? owner.containerId : null }, { repoId, name: body.name }, body.secrets ?? action.secrets ?? [], scope.auth.user.id);
 		configsChanged(apps, owner);
 		await chats.appRecorded(row, messageId, {
 			saved: { index, layer: body.layer, containerId: owner.scope === "container" ? owner.containerId : null, name: body.name, savedBy: scope.auth.user.id, at: new Date().toISOString() },

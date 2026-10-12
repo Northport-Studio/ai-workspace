@@ -86,7 +86,7 @@ export class AppsView {
 
 	constructor(private readonly options: AppsViewOptions) {
 		const { containerId, workspaceId } = options;
-		this.projectEnv = new EnvLayer({ load: () => appsApi.projectEnv(containerId), save: (entries) => appsApi.putProjectEnv(containerId, entries) });
+		this.projectEnv = new EnvLayer({ load: () => appsApi.projectEnv(containerId), save: (entries) => appsApi.putProjectEnv(containerId, workspaceId, entries) });
 		this.workspaceEnv = new EnvLayer({ load: () => appsApi.workspaceEnv(workspaceId), save: (entries) => appsApi.putWorkspaceEnv(workspaceId, entries) });
 	}
 
@@ -328,10 +328,10 @@ export class AppsView {
 	/** `focus`: open on the Environment section (from a row's "N need a value"). */
 	edit(app: ResolvedApp, focus?: "env"): void {
 		const layer: ConfigLayer = app.source === "project" ? "project" : "workspace";
-		const { containerId } = this.options;
+		const { containerId, workspaceId } = this.options;
 		// In a project, a value set on the app is the project's own: it wins over the workspace's there and nowhere else.
 		const env = new AppEnvState(
-			{ load: () => appsApi.appEnv(containerId, app.repo, app.name), set: (name, value, secret) => appsApi.setAppEnv(containerId, app.repo, app.name, name, value, secret), remove: (name) => appsApi.removeAppEnv(containerId, app.repo, app.name, name) },
+			{ load: () => appsApi.appEnv(containerId, app.repo, app.name), set: (name, value, secret) => appsApi.setAppEnv(containerId, workspaceId, app.repo, app.name, name, value, secret), remove: (name) => appsApi.removeAppEnv(containerId, app.repo, app.name, name) },
 			"project",
 			this.apps.filter((other) => other.repo === app.repo && other.name !== app.name && other.spec.kind !== "database").map((other) => other.name),
 			() => void this.load(),

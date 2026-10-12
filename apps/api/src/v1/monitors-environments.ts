@@ -87,7 +87,7 @@ export function registerMonitorEnvironmentRoutes(v1: App, deps: AppDeps): void {
 		const { id, name } = c.req.valid("param");
 		const { row, scope } = await requireMonitorRow(c, monitorEnvironment, id, "edit", "environment_not_found");
 		const body = c.req.valid("json");
-		await putVariable(deps, row, { name, value: body.value, secret: body.secret, userId: scope.auth.user.id });
+		await putVariable(deps, row, { name, value: body.secret && body.sealed ? null : body.value, secret: body.secret, sealed: body.secret ? body.sealed : undefined, userId: scope.auth.user.id });
 		changed(row.workspaceId, row.id);
 		return c.json(await answer(row.id), 200);
 	});

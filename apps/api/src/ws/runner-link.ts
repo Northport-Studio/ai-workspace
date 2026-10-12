@@ -53,16 +53,23 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 	/** The runner is who it says (and on a machine it may use): attach it and say welcome. */
 	const greet = async (ws: ServerWebSocket<WsData>, data: LinkData, message: z.infer<typeof LinkHello>) => {
 		if (data.helloTimer) clearTimeout(data.helloTimer);
+		// The vault encryption key, kept only when the device key just proven (and pinned) signed it.
+		const [pinned] = await deps.db.select().from(runner).where(eq(runner.id, data.runnerId));
+		if (pinned && message.encryptionKey) await deps.vaults.acceptKey(pinned, message).catch((err) => console.error(JSON.stringify({ tag: "vault_key_failed", runnerId: data.runnerId, error: String(err) })));
+		// Everything the welcome says is read first, so it follows the attach with no wait in between.
+		const [listed] = await deps.db.select({ name: runner.name, scope: runner.scope, org: org.name }).from(runner).leftJoin(org, eq(org.id, runner.orgId)).where(eq(runner.id, data.runnerId));
+		const directKeys = await deps.direct.publicKeys();
 		const attached = deps.links.attach(data.runnerId, data.socket!, { capabilities: message.capabilities, version: message.version, instance: message.instance, protocol: message.protocol });
 		if (!attached.ok) {
 			// Not greeted: closing it must not detach the connection that holds the link.
 			return ws.close(LinkCloseCode.duplicate, `another runner with this token is connected (${attached.heldBy})`.slice(0, 120));
 		}
 		data.greeted = true;
-		await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
-		const [listed] = await deps.db.select({ name: runner.name, scope: runner.scope, org: org.name }).from(runner).leftJoin(org, eq(org.id, runner.orgId)).where(eq(runner.id, data.runnerId));
-		data.socket!.send({ type: "welcome", runnerId: data.runnerId, serverTime: new Date().toISOString(), directKeys: await deps.direct.publicKeys(), webOrigins: deps.env.WEB_ORIGINS, ...listed });
+		data.socket!.send({ type: "welcome", runnerId: data.runnerId, serverTime: new Date().toISOString(), directKeys, webOrigins: deps.env.WEB_ORIGINS, ...listed });
 		startPings(ws, data);
+		await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
+		// After the welcome: make the org's vault if it has none, and hand the runner the vault keys it holds.
+		deps.vaults.connected(data.runnerId);
 	};
 
 	return {

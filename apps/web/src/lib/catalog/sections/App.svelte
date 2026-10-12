@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -1271,6 +1271,8 @@
 	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU, 16 GB, included in plan" workspaces={1} online />
 	<RunnerRow name="yard-gpu" kind="official-pro" spec="16 vCPU, 64 GB, A10G GPU, metered" workspaces={1} online />
 	<RunnerRow name="old-nuc" kind="org" spec="Linux, 2 CPU, 2 GB, v0.22.0" workspaces={1} online warning="This runner has 2 GB of memory; agents need at least 4 GB." />
+	<RunnerRow name="northport-01" kind="org" spec="Linux, 16 CPU, 64 GB, v0.26.0" workspaces={3} online vault="holder" />
+	<RunnerRow name="northport-02" kind="org" spec="Linux, 8 CPU, 32 GB, v0.26.0" workspaces={0} online vault="pending" />
 	<RunnerRow name="northport-mac-02" kind="org" spec="macOS, 10 CPU, 32 GB, v0.1.0" workspaces={3} online notice="Update available: 0.2.0 (you have 0.1.0)">
 		{#snippet trailing()}<Button variant="primary" size="sm">Update</Button><Button variant="ghost" size="sm">Settings</Button>{/snippet}
 	</RunnerRow>
@@ -1313,6 +1315,13 @@
 	<div class="flex max-w-[620px] flex-col gap-[12px]">
 		<RunnerDeviceChange runner="northport-gpu-01" pinned={{ hostname: "gpu-box", os: "linux" }} incoming={{ hostname: "unknown-laptop", os: "darwin", ip: "203.0.113.7", since: "4m ago" }} waiting onapprove={() => {}} onreject={() => {}} />
 		<RunnerDeviceChange runner="northport-mac-02" pinned={null} incoming={{ hostname: "mac-mini-2", os: "darwin", ip: null, since: "2d ago" }} waiting={false} busy="approve" onapprove={() => {}} onreject={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="RunnerVaultApproval" note="an org runner without vault access: online, and offline while approving" column>
+	<div class="flex max-w-[620px] flex-col gap-[12px]">
+		<RunnerVaultApproval runner="northport-02" hostname="build-box" fingerprint="k3f9-2mdx-q8vt-0hra-p5nc" online onapprove={() => {}} />
+		<RunnerVaultApproval runner="sam-laptop" hostname="sams-mbp" fingerprint="7wq1-a0zd-mm4e-t2kc-9fbx" online={false} busy onapprove={() => {}} />
 	</div>
 </Demo>
 

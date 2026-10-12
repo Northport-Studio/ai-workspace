@@ -7,12 +7,14 @@ export const ID_PREFIXES = [
 	"brd", "msrc",
 	"catt",
 	"fbf", "fbe",
+	"vlt", "vgr",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 
 const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
 
-function base32(bytes: Uint8Array): string {
+/** Crockford-style lowercase base32 (no padding), the alphabet of every id. */
+export function base32(bytes: Uint8Array): string {
 	let bits = 0;
 	let value = 0;
 	let out = "";

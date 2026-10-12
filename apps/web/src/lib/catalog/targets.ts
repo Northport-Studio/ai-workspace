@@ -8,6 +8,7 @@ import { DEMO_BILLING_OVER_SEATS, DEMO_BILLING_TEAM5 } from "./billing-demo.ts";
 import { DEMO_ADMIN_RUNNERS, DEMO_EDGE_HOSTING, DEMO_PUBLIC_HOSTING, DEMO_RUNNER_HOSTING } from "./hosting-demo.ts";
 import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts";
 import { DEMO_MONITORS_MOCKS } from "./monitors-demo.ts";
+import { DEMO_VAULT } from "./vault-demo.ts";
 import { DEMO_INSIGHTS_MOCKS, DEMO_INSIGHTS_NO_STAT_MOCKS } from "./insights-demo.ts";
 import { DEMO_FEEDBACK_MOCKS, demoAdminFeedbackMocks } from "./feedback-demo.ts";
 import { DEMO_APP_ENV, DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
@@ -1494,7 +1495,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-feedback-selected-spec", path: "/:org/w/:workspace/feedback", waitFor: "[data-dialog='create-spec'][data-flow='spec'] [data-spec-edit-context]", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-entry-id='fbe_demo1'] [role='checkbox']" }, { click: "[data-feedback-entry-id='fbe_demo2'] [role='checkbox']" }, { click: "[data-feedback-selection-bar='2'] button:has-text('Write spec')" }] },
 	{ id: "workspace-feedback-form", path: "/:org/w/:workspace/feedback", waitFor: "[data-feedback-dialog='form']", needsStack: true, as: "alex", steps: [{ click: "[data-feedback-edit-form] button" }] },
 	// The footer's runner button: the organisation's runners, and where they are managed. A phone has "Runners" in the footer's "…".
-	{ id: "workspace-footer-runners", only: "desktop", path: "/:org/w/:workspace", waitFor: "[role='menu'][aria-label='Runners'] [data-runner-row='yard-server-01']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-footer-runner] button" }] },
+	{ id: "workspace-footer-runners", only: "desktop", path: "/:org/w/:workspace", waitFor: "[role='menu'][aria-label='Runners'] [data-runner-row='yard-server-01']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-footer-runner] button" }] },	// The org vault (decision 22): its fingerprint, the runner that holds it and one waiting for an admin (demo answer).
+	{ id: "org-settings-vault", path: "/:org/settings/vault", waitFor: "[data-page='settings-vault'] [data-vault-pending]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/vault$", method: "GET", body: DEMO_VAULT }] },
+	// The same org vault without a key yet: what an admin sees before any runner made it.
+	{ id: "org-settings-vault-none", path: "/:org/settings/vault", waitFor: "[data-page='settings-vault'] button:has-text('Set up vault')", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/vault$", method: "GET", body: { vault: null, holders: [], pending: [], canManage: true } }] },
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */

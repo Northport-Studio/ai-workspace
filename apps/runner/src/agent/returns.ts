@@ -1,3 +1,4 @@
+import type { SealedBundle } from "@yard/shared/protocol";
 import { log } from "../log.ts";
 import { type ApiChannel, RpcError } from "../rpc.ts";
 
@@ -26,11 +27,19 @@ interface Waiting {
 export class CredentialReturns {
 	private readonly waiting = new Map<string, Waiting>();
 
-	constructor(private readonly api: () => ApiChannel) {}
+	/**
+	 * `seal`: the account's sign-in sealed for its vaults (decision 22), or null when it goes as it is (an account
+	 * from before the vault). The bundle waits here unsealed, in memory only.
+	 */
+	constructor(
+		private readonly api: () => ApiChannel,
+		private readonly seal: (accountId: string, bundle: string) => Promise<SealedBundle | null> = async () => null,
+	) {}
 
 	async deliver(accountId: string, from: string, bundle: string, turnId?: string): Promise<ReturnResult> {
 		try {
-			const { saved } = await this.api().call("agent.credentials", { accountId, turnId, from, bundle });
+			const sealed = await this.seal(accountId, bundle);
+			const { saved } = await this.api().call("agent.credentials", sealed ? { accountId, turnId, from, sealed } : { accountId, turnId, from, bundle });
 			return saved ? "saved" : "stale";
 		} catch (err) {
 			const code = err instanceof RpcError ? err.code : "";

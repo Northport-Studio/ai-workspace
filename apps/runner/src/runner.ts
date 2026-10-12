@@ -2,7 +2,7 @@ import { isValidContainerSlug } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
-import type { ConflictActor, ConflictRecord, GitAuthor, LoadPolicy, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
+import type { AgentTurnParams, ConflictActor, ConflictRecord, GitAuthor, LoadPolicy, RootRef, SealTarget, WorkspaceAccount } from "@yard/shared/protocol";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
@@ -35,6 +35,9 @@ import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
 import { gitToolingEnv } from "./git/tooling-env.ts";
 import { loadDevice } from "./device.ts";
+import { RunnerVault, vaultMissing } from "./vault/index.ts";
+import { sealSecret } from "@yard/shared/vault";
+import { signedEncryptionKey } from "./vault/keys.ts";
 import { RUNNER_VERSION } from "./version.ts";
 import { startDirectServer } from "./direct/server.ts";
 import { Hosting, type HostingOptions } from "./hosting/index.ts";
@@ -48,10 +51,10 @@ import { dataDirProblem } from "./data-dir-mount.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
-import { queryInsight, runMonitor } from "./monitors.ts";
+import { checkInsightDisplay, queryInsight, runMonitor } from "./monitors.ts";
 import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
-import { BoxCliRelay } from "./box/cli-relay.ts";
+import { type BoxCliCall, BoxCliRelay } from "./box/cli-relay.ts";
 import { TestRunTracker } from "./tests/progress.ts";
 import { type ApiChannel, RpcError, RpcRegistry, type StreamContext } from "./rpc.ts";
 import { type StateFile, stateFile } from "./state.ts";
@@ -124,6 +127,8 @@ export interface RunnerOptions {
 /** Everything a runner is, assembled once. Later features register more RPC handlers on `registry`. */
 export class Runner {
 	readonly registry = new RpcRegistry();
+	/** The org vaults this runner holds, in memory only (decision 22). */
+	readonly vault: RunnerVault;
 	/** Host commands (docker, nvidia-smi); replaced in tests. */
 	private readonly exec: HostExec;
 	readonly driver: BoxDriver;
@@ -138,7 +143,8 @@ export class Runner {
 	readonly gitOps: GitOps;
 	readonly ptys = new PtyRegistry();
 	/** The `yard` command in boxes, answered through the link (`box.call`). */
-	readonly boxCli = new BoxCliRelay((params) => this.api.call("box.call", params));
+	/** The `yard` command in boxes; a secret it writes is sealed here before it leaves the machine (decision 22). */
+	readonly boxCli = new BoxCliRelay(async (params) => this.api.call("box.call", await this.sealBoxCall(params)));
 	/** The test runs of each box (`yard run`), followed while they go and reported as `tests.progress`. */
 	readonly testRuns = new TestRunTracker((report) => this.api.emit("tests.progress", report));
 	/** What a turn or terminal holds while it runs in a box: the `yard` command is answered, and test runs are followed. */
@@ -168,7 +174,15 @@ export class Runner {
 	readonly ports: BoxPortProxy;
 	readonly logins: LoginManager;
 	/** Refreshed agent credentials on their way back to the API (they wait here while the link is down). */
-	readonly credentialReturns = new CredentialReturns(() => this.api);
+	readonly credentialReturns = new CredentialReturns(
+		() => this.api,
+		async (accountId, bundle) => {
+			const targets = this.sealTargets.get(accountId);
+			return targets?.length ? this.vault.sealBundle(targets, bundle) : null;
+		},
+	);
+	/** The vaults each agent account's refreshed sign-in is sealed for (the latest turn's `sealTo`), by account id. */
+	private readonly sealTargets = new Map<string, SealTarget[]>();
 	link: Link | null = null;
 	/** The direct endpoint, when this runner has its own address. */
 	direct: ReturnType<typeof startDirectServer> | null = null;
@@ -364,9 +378,12 @@ export class Runner {
 			runnerId: () => this.link?.runnerId ?? null,
 			device: () => this.link?.deviceIdentity ?? null,
 			keys: () => this.link?.directKeys ?? [],
+			open: (v) => this.vault.open(v.sealed, v.aad),
 			...options.hosting,
 		});
 		this.hosting.register(this.registry);
+		this.vault = new RunnerVault(config.dataDir, () => this.link?.runnerId ?? null);
+		this.vault.register(this.registry);
 		this.registerHandlers();
 
 		// A workspace still mapped here whose files are gone is said out loud once, instead of as a stream of refused writes.
@@ -382,6 +399,19 @@ export class Runner {
 			const archived = count(dirs.archive);
 			if (homes || archived) log.error("data_dir_looks_reset", { dataDir: config.dataDir, homes, archived, note: "state/posix.json lists no workspaces but workspace homes exist; do not re-provision them. See docs/runner.md → Recovering a workspace" });
 		}
+	}
+
+	/**
+	 * A box CLI request that carries a customer secret's value (`yard env set … --secret`) leaves with the value sealed
+	 * to the workspace org's vault instead: the API stores what it cannot open.
+	 */
+	private async sealBoxCall(params: BoxCliCall): Promise<BoxCliCall> {
+		const request = params.request;
+		if (request.op !== "monitors.env.set" || !request.secret || typeof request.value !== "string") return params;
+		const orgId = this.account(params.workspaceId).orgId;
+		const vault = this.vault.forOrg(orgId);
+		if (!vault) throw vaultMissing(null);
+		return { ...params, request: { ...request, value: null, sealed: await sealSecret(vault, "org", orgId, request.value) } };
 	}
 
 	/** The account for a provisioned workspace, or a typed error the API can show. */
@@ -1133,12 +1163,17 @@ export class Runner {
 		});
 		r.method("monitor.run", async (p) => {
 			const account = this.account(p.workspaceId);
+			// Sealed secrets are opened here, in this process, just before the run that needs them (decision 22).
+			const env = { ...p.env, ...(await this.vault.openAll(p.sealedEnv)) };
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			return runMonitor(this.driver, spec, p, (step) => this.api.emit("monitor.step", { workspaceId: p.workspaceId, runId: p.runId, step }));
+			return runMonitor(this.driver, spec, { ...p, env, sealedEnv: undefined }, (step) => this.api.emit("monitor.step", { workspaceId: p.workspaceId, runId: p.runId, step }));
 		});
 		r.method("insight.query", async (p) => {
 			const account = this.account(p.workspaceId);
-			return queryInsight(this.driver, await this.boxes.ensure(this.boxes.spec(account, null)), p);
+			const url = p.sealedUrl ? await this.vault.open(p.sealedUrl.sealed, p.sealedUrl.aad) : p.url;
+			if (!url) throw new RpcError("invalid_params", "insight.query needs a connection URL");
+			if (p.sealedUrl && p.display) checkInsightDisplay(url, p.display);
+			return queryInsight(this.driver, await this.boxes.ensure(this.boxes.spec(account, null)), { ...p, url });
 		});
 		r.method("container.close", async (p) => {
 			await closeContainer(this.containerDeps(), this.account(p.workspaceId), p);
@@ -1362,7 +1397,19 @@ export class Runner {
 				turn.missed.splice(delta === -1 ? 0 : delta, 1);
 			};
 			follow(turn);
-			const { cancel, startNow, stopTask, sendMessage } = this.turns.run(prepare, p, (event) => {
+			// A sealed sign-in or key is opened here, in this process, for this turn only (decision 22). Its refreshed
+			// tokens go back sealed (`credentialReturns`), never in plain on the turn's stream.
+			const sealedTurn = !!(p.sealedCredentials || p.sealedApiKey);
+			if (p.accountId && p.sealTo?.length) this.sealTargets.set(p.accountId, p.sealTo);
+			const opened: AgentTurnParams = {
+				...p,
+				credentials: p.sealedCredentials ? await this.vault.open(p.sealedCredentials.sealed, p.sealedCredentials.aad) : p.credentials,
+				apiKey: p.sealedApiKey ? await this.vault.open(p.sealedApiKey.sealed, p.sealedApiKey.aad) : p.apiKey,
+				sealedCredentials: undefined,
+				sealedApiKey: undefined,
+			};
+			const { cancel, startNow, stopTask, sendMessage } = this.turns.run(prepare, opened, (event) => {
+				if (sealedTurn && event.type === "credentials") return;
 				send(event);
 				if (event.type !== "done") return;
 				// What the turn left running is followed from now on, until it ends.
@@ -1399,7 +1446,18 @@ export class Runner {
 		});
 
 		r.stream("agent.login", async (p, stream) => {
-			const sink = { emit: (event: AgentLoginEvent) => stream.write(event), end: () => stream.end(0) };
+			// A new sign-in leaves this runner sealed for the vaults the API named (decision 22), never in plain.
+			const sealTo = p.sealTo ?? [];
+			let writing: Promise<unknown> = Promise.resolve();
+			const sink = {
+				emit: (event: AgentLoginEvent) => {
+					writing = writing.then(async () => {
+						if (event.type === "authorized" && sealTo.length) return stream.write({ type: "authorized", bundle: "", sealed: await this.vault.sealBundle(sealTo, event.bundle) } satisfies AgentLoginEvent);
+						return stream.write(event);
+					}).catch((err) => stream.write({ type: "error", message: `The sign-in could not be sealed: ${err instanceof Error ? err.message : String(err)}` } satisfies AgentLoginEvent));
+				},
+				end: () => void writing.then(() => stream.end(0)),
+			};
 			if (p.resume) {
 				// The API is back after a dropped link: the attempt it started is still waiting here, unless this runner restarted.
 				if (!this.logins.attach(p.loginId, sink)) {
@@ -1580,7 +1638,7 @@ export class Runner {
 		const found = await detectCapabilities(this.config);
 		this.boxes.gpuAvailable = found.gpu.length > 0;
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
-		return { ...found, hosting: await this.hosting.capabilities() };
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true };
 	}
 
 	/** Connects to the API and serves until stopped. */
@@ -1595,6 +1653,7 @@ export class Runner {
 			// Without Docker there is no container to measure: send nothing rather than an empty reading.
 			...(this.driver.name === "docker" ? { boxStats: () => this.boxLoad.latest } : {}),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
+			encryptionKey: async (device) => (device.signMessage ? signedEncryptionKey(await this.vault.encryptionKey(), device.signMessage) : null),
 			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
 			verifyOwner: (runnerId): string | null => verifyOwner(this.config.dataDir, runnerId, token),
 			onConnected: (runnerId) => {

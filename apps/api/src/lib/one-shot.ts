@@ -45,7 +45,7 @@ export async function askOnce(
 		const stream = await deps.links.openStream(
 			input.runnerId,
 			"agent.turn",
-			{ workspaceId: input.workspaceId, turnId, provider: agent.provider, model: model ?? undefined, prompt: input.prompt, credentials: agent.credentials, apiKey: agent.apiKey, accountId: agent.credentials ? (agent.accountId ?? undefined) : undefined, tools: false },
+			{ workspaceId: input.workspaceId, turnId, provider: agent.provider, model: model ?? undefined, prompt: input.prompt, ...(await deps.agents.turnSecretsIn(agent, input.userId, input.workspaceId, input.runnerId)), tools: false },
 			{ timeoutMs: 30_000 },
 		);
 		const outcome = await new Promise<{ text: string | null; error: string | null }>((resolve) => {

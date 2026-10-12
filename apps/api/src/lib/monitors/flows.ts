@@ -12,6 +12,7 @@ import { type DraftPlace, environmentFor, type KnownEnvironments, knownEnvironme
 import { missingForFlow, missingSentence } from "./pending.ts";
 import type { MonitorSources } from "./sources.ts";
 import { callMonitor, monitorRunner, runnerFault } from "./runner-call.ts";
+import { requireOpener, type SealedForRunner } from "../vault.ts";
 
 export type FlowRow = typeof flow.$inferSelect;
 export type FlowRunRow = typeof flowRun.$inferSelect;
@@ -72,6 +73,9 @@ function capStep(step: StepResult): StepResult {
 	if (!step.responseBody || step.responseBody.length <= BODY_CAP) return step;
 	return { ...step, responseBody: `${step.responseBody.slice(0, BODY_CAP)}\n... [truncated]` };
 }
+
+/** `sealedEnv` only when there is something sealed: a runner older than the vault never sees the field. */
+const sealedEnvParam = (sealed: Record<string, SealedForRunner>) => (Object.keys(sealed).length ? { sealedEnv: sealed } : {});
 
 export class Flows {
 	/** Runs in flight here, by run id: `monitor.step` events for them become live events on the workspace channel. */
@@ -338,13 +342,14 @@ export class Flows {
 		try {
 			const target = await monitorRunner(this.deps, row.workspaceId);
 			runnerId = target.runnerId;
-			const { values, secretNames } = await resolveEnvironment(this.deps, row.orgId, environment);
+			const { values, sealed, secretNames } = await resolveEnvironment(this.deps, row.orgId, environment);
+			if (Object.keys(sealed).length) await requireOpener(this.deps, row.orgId, target.runnerId);
 			this.live.set(run.id, { workspaceId: row.workspaceId, flowId: row.id });
 			result = await callMonitor(
 				this.deps,
 				target.runnerId,
 				"monitor.run",
-				{ workspaceId: row.workspaceId, runId: run.id, steps: row.steps, env: values, secretNames, allowPrivate: target.allowPrivate, probeUrl: `${this.deps.env.PUBLIC_API_URL}/v1/health`, timeoutMs: runTimeoutMs(row.steps) },
+				{ workspaceId: row.workspaceId, runId: run.id, steps: row.steps, env: values, ...sealedEnvParam(sealed), secretNames, allowPrivate: target.allowPrivate, probeUrl: `${this.deps.env.PUBLIC_API_URL}/v1/health`, timeoutMs: runTimeoutMs(row.steps) },
 				runTimeoutMs(row.steps) + 15_000,
 			);
 		} catch (err) {
@@ -470,7 +475,8 @@ export class Flows {
 	async testStep(row: FlowRow, input: { step: FlowStep; index?: number; withPrevious: boolean; environmentId?: string | null }): Promise<StepResult> {
 		const target = await monitorRunner(this.deps, row.workspaceId);
 		const environment = await environmentFor(this.deps, row.workspaceId, input.environmentId === undefined ? row.environmentId : input.environmentId);
-		const { values, secretNames } = await resolveEnvironment(this.deps, row.orgId, environment);
+		const { values, sealed, secretNames } = await resolveEnvironment(this.deps, row.orgId, environment);
+		if (Object.keys(sealed).length) await requireOpener(this.deps, row.orgId, target.runnerId);
 		const index = Math.min(input.index ?? row.steps.length, row.steps.length);
 		const steps = [...row.steps.slice(0, index), FlowStepSchema.parse(input.step)];
 		const timeoutMs = runTimeoutMs(steps);
@@ -478,7 +484,7 @@ export class Flows {
 			this.deps,
 			target.runnerId,
 			"monitor.run",
-			{ workspaceId: row.workspaceId, runId: newId("frn"), steps, only: index, withPrevious: input.withPrevious, env: values, secretNames, allowPrivate: target.allowPrivate, probeUrl: `${this.deps.env.PUBLIC_API_URL}/v1/health`, timeoutMs },
+			{ workspaceId: row.workspaceId, runId: newId("frn"), steps, only: index, withPrevious: input.withPrevious, env: values, ...sealedEnvParam(sealed), secretNames, allowPrivate: target.allowPrivate, probeUrl: `${this.deps.env.PUBLIC_API_URL}/v1/health`, timeoutMs },
 			timeoutMs + 15_000,
 		);
 		const step = result.steps[0];

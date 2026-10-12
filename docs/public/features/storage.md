@@ -5,7 +5,7 @@ description: Where workspace files are kept in your R2, S3 or GCS buckets, which
 section: How-to
 group: Connect and configure
 order: 15
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/web/src/lib/org-settings/StorageSection.svelte
   - apps/web/src/lib/settings/BucketsPanel.svelte
@@ -43,8 +43,10 @@ secret access key. Choose **Save**, then **Test connection**: Yard writes a
 test object, reads it back and deletes it, and says which step failed if one
 does.
 
-The secret key is stored encrypted and never shown again; leave the field
-empty to keep the stored one. Use a key that can only read and write that
+The secret key is sealed in your browser to your organization's vault: only its runners can open it, Yard's servers cannot. A runner of the organization signs
+every upload and download link, so one of them must be online for files to
+move. The key is never shown again; leave the field empty to keep the stored
+one. Use a key that can only read and write that
 one bucket.
 
 The bucket also carries a project's source when you start its

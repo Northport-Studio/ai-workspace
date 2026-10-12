@@ -6,7 +6,7 @@
  */
 import { RequestError } from "@yard/shared";
 import type { AppConfigLayer } from "@yard/shared/contract";
-import { AppSpec, DB_ENGINES, type DbCredentials } from "@yard/shared/protocol";
+import { AppSpec, DB_ENGINES, type DbCredentials, isSealedToken } from "@yard/shared/protocol";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { appConfig, appEnv } from "../../db/schema/index.ts";
@@ -219,7 +219,8 @@ export function databaseUrl(sibling: Pick<SiblingInfo, "alias" | "engine" | "por
 	const db = sibling.db;
 	if (sibling.engine === "redis") return `redis://${sibling.alias}:${port}`;
 	if (!db) return null;
-	const auth = `${encodeURIComponent(db.user)}:${encodeURIComponent(db.password)}`;
+	// A sealed password is a token the runner fills in, URL-encoded (`sealedToken(key, "password")`).
+	const auth = `${encodeURIComponent(db.user)}:${isSealedToken(db.password) ? db.password : encodeURIComponent(db.password)}`;
 	return `${sibling.engine === "postgres" ? "postgres" : "mysql"}://${auth}@${sibling.alias}:${port}/${db.database}`;
 }
 

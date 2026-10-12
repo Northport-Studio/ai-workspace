@@ -626,6 +626,8 @@ the POSIX account and the container id.
 
 ```
 <dataDir>/config.json           enrolment (API URL and token) and the chosen mode, mode 0600
+<dataDir>/device.key            the runner's Ed25519 device key (signing), mode 0600
+<dataDir>/vault.key             the runner's X25519 encryption key, which org vault keys are wrapped for, mode 0600
 <dataDir>/box/                  the box image's build context, written by `setup`
 <dataDir>/box-tools/            the runner's own box tools, written when a box from an older image needs them
 <dataDir>/tools/                direct mode only: the helper scripts boxes get from their image
@@ -1112,6 +1114,15 @@ What runs where:
 - **Secrets:** GitHub tokens are passed to a single git command through its
   environment and are not written to disk. Agent credentials are placed in a
   box's run directory for the duration of a turn and removed afterwards.
+- **The org vault** (decision 22): the API hands a runner its grants on
+  connect, keys wrapped for `<dataDir>/vault.key`. The runner unwraps them
+  into process memory only, never to disk, a box or a log, and opens a sealed
+  secret only for the call that carries it (a turn, a monitor run, an app
+  start, an insight query, a presign, a webhook, a transcription). It logs
+  each vault's fingerprint when it loads it (`vault_loaded`), to compare with
+  the one org settings show. Anyone with root on the machine can read the
+  memory of the runner, so a holder runner is as trusted as the secrets it
+  opens; revoke it and rotate the vault when a machine is retired.
 - **Paths:** every path the API sends is resolved component by component
   with symlinks checked, so a symlink committed to a repository cannot be
   used to read or write outside the workspace.

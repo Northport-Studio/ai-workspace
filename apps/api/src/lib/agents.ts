@@ -3,10 +3,12 @@ import { newId, notFound, RequestError } from "@yard/shared";
 import type { AgentAccount, AgentChoice, AgentLoginEvent, AgentLoginState, AgentModelInfo, AgentProvider } from "@yard/shared/contract";
 import { AGENT_CATALOG, modelFor } from "@yard/shared/contract";
 import { and, desc, eq, inArray, notExists, or } from "drizzle-orm";
-import { agentAccount, agentAccountWorkspace, org, orgMember, runner, workspace } from "../db/schema/index.ts";
+import { agentAccount, agentAccountWorkspace, org, orgMember, orgVault as orgVaultTable, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { ApiKeyAuth } from "./api-keys.ts";
 import type { RunnerStreamHandle } from "./link-registry.ts";
+import type { AgentTurnParams, SealedBundle, SealedCopy } from "@yard/shared/protocol";
+import { forRunner, requireOpener as requireOpenerFor, type SealedRow } from "./vault.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 
 export type AgentAccountRow = typeof agentAccount.$inferSelect;
@@ -59,11 +61,19 @@ export interface ResolvedAgent {
 	credentials: string | undefined;
 	/** Set instead of `credentials` when the account is an API key. */
 	apiKey?: string;
+	/**
+	 * Set instead of both when the account's sign-in or key is sealed to its owner's org vaults (decision 22): the API
+	 * holds only envelopes (`turnSecrets` picks the one for the turn's org) and, for a sign-in, the digest of what they hold.
+	 */
+	sealed?: { kind: "credentials" | "apiKey"; digest: string | null };
 	/** The runner reads the models the CLI offers the account after the turn: none are known, or they are old. */
 	discoverModels?: boolean;
 	/** The model asked for, which the account does not offer: the turn runs on the CLI's default instead, and the chat says so. */
 	droppedModel?: string;
 }
+
+/** The digest of the sign-in a turn holds: of its bundle, or (sealed) the one stored with the envelopes. */
+const digestOf = (agent: ResolvedAgent): string | null => (agent.credentials ? bundleDigest(agent.credentials) : agent.sealed?.kind === "credentials" ? agent.sealed.digest : null);
 
 /** How long the models a CLI said it offers an account are trusted before a turn asks again. */
 const MODELS_STALE_MS = 24 * 3600_000;
@@ -114,7 +124,7 @@ export class Agents {
 	/** Hooks into the runner link: refreshed credentials coming back, and runners coming back to a sign-in. */
 	install(): void {
 		const { links } = this.deps;
-		links.handle("agent.credentials", async (runnerId, p) => ({ saved: await this.returnCredentials(p.accountId, p.from, p.bundle, { runnerId, turnId: p.turnId }) }));
+		links.handle("agent.credentials", async (runnerId, p) => ({ saved: await this.returnCredentials(p.accountId, p.from, p.sealed ?? p.bundle!, { runnerId, turnId: p.turnId }) }));
 		links.onStatus((runnerId, online) => {
 			if (!online) return;
 			for (const session of this.logins.values()) if (session.runnerId === runnerId && session.reconnect) void this.reattach(session);
@@ -167,20 +177,28 @@ export class Agents {
 		return row;
 	}
 
-	async create(userId: string, provider: AgentProvider, label?: string, apiKey?: string): Promise<AgentAccountRow> {
-		if (provider === "fake" && (apiKey || !this.deps.env.YARD_ENABLE_FAKE_AGENT)) throw new RequestError(400, "invalid_provider", "That agent is not available.");
+	/**
+	 * Adds an account. An API key comes `sealedKey`, sealed in the browser for each of the person's org vaults
+	 * (decision 22); `apiKey` in plain only from a client older than the vault.
+	 */
+	async create(userId: string, provider: AgentProvider, label?: string, apiKey?: string, sealedKey?: SealedCopy[]): Promise<AgentAccountRow> {
+		if (sealedKey?.length) apiKey = undefined;
+		else if (apiKey && this.deps.env.CUSTOMER_SECRETS_SEALED) throw new RequestError(400, "secret_not_sealed", "Keys are sealed before they are sent: reload the page and add it again.");
+		const isKey = !!apiKey || !!sealedKey?.length;
+		if (provider === "fake" && (isKey || !this.deps.env.YARD_ENABLE_FAKE_AGENT)) throw new RequestError(400, "invalid_provider", "That agent is not available.");
 		const existing = await this.list(userId);
 		if (existing.length >= 12) throw new RequestError(409, "too_many_accounts", "Remove an agent account before adding another.");
 		const n = existing.filter((a) => a.provider === provider).length;
 		const names: Record<AgentProvider, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", fake: "Scripted agent" };
 		const [row] = await this.deps.db
 			.insert(agentAccount)
-			.values({ userId, provider, label: label || (apiKey ? `${names[provider]} API key` : n ? `${names[provider]} ${n + 1}` : names[provider]), ...(apiKey ? { auth: "api_key" as const, status: "active" as const } : {}) })
+			.values({ userId, provider, label: label || (isKey ? `${names[provider]} API key` : n ? `${names[provider]} ${n + 1}` : names[provider]), ...(isKey ? { auth: "api_key" as const, status: "active" as const } : {}) })
 			.returning();
-		if (!apiKey) return row!;
+		if (!isKey) return row!;
 		// A key is ready at once: there is no sign-in. It becomes the one in use when the provider has none yet
 		// (pinned accounts are never the one in use, so they do not count).
-		await this.deps.secrets.put("user", userId, secretName(row!.id), KEY_PREFIX + apiKey);
+		if (sealedKey?.length) await this.storeSealed(userId, row!.id, sealedKey, null);
+		else await this.deps.secrets.put("user", userId, secretName(row!.id), KEY_PREFIX + apiKey);
 		const inUse = existing.some((a) => a.provider === provider && a.isActive);
 		if (inUse) return row!;
 		const [active] = await this.deps.db.update(agentAccount).set({ isActive: true }).where(eq(agentAccount.id, row!.id)).returning();
@@ -200,6 +218,7 @@ export class Agents {
 		const row = await this.owned(userId, accountId);
 		this.cancelLogin(row.id);
 		await this.deps.secrets.delete("user", userId, secretName(row.id));
+		await this.deps.sealed.delete("user", userId, secretName(row.id));
 		await this.deps.db.delete(agentAccount).where(eq(agentAccount.id, row.id));
 		// Another signed-in account of the same provider takes over.
 		if (row.isActive) await this.promoteNext(userId, row.provider);
@@ -263,6 +282,23 @@ export class Agents {
 		}
 		// Only a pinned account gets here signed out.
 		if (account.status !== "active") throw new RequestError(412, "agent_not_connected", `The ${account.label} account pinned to this workspace needs signing in again (Account → Agents).`);
+		// A model the account's CLI does not offer (a ChatGPT plan has fewer than an API key) would fail with a 400: the
+		// CLI's own default runs instead. Only the CLIs that say what they offer (Codex) are checked.
+		let model = modelFor(account.provider, pick(choice.model, fallback.model));
+		let droppedModel: string | undefined;
+		// Until the CLI said, Codex is held to the models its CLI lists by default (an old default such as gpt-5-codex fails).
+		const offered = account.models?.length ? account.models : account.provider === "codex" ? (AGENT_CATALOG.find((a) => a.provider === "codex")?.models ?? null) : null;
+		if (model && offered?.length && !offered.some((m) => m.id === model)) {
+			droppedModel = model;
+			model = modelFor(account.provider, null);
+		}
+		const discoverModels = account.provider === "codex" && (!account.modelsAt || Date.now() - account.modelsAt.getTime() > MODELS_STALE_MS);
+		const copies = await this.deps.sealed.copies("user", userId, secretName(account.id));
+		if (copies.length) {
+			if (!account.isActive && !pinned.has(account.id)) await this.setActive(userId, account.id).catch(() => {});
+			const kind = account.auth === "api_key" ? ("apiKey" as const) : ("credentials" as const);
+			return { provider: account.provider, model: modelFor(account.provider, pick(choice.model, fallback.model)), effort: pick(choice.effort, fallback.effort), accountId: account.id, credentials: undefined, sealed: { kind, digest: copies[0]!.digest }, ...(discoverModels ? { discoverModels } : {}), ...(droppedModel ? { droppedModel } : {}) };
+		}
 		const stored = await secrets.read("user", userId, secretName(account.id));
 		if (stored.state === "missing") {
 			// Shown as "needs signing in" in Account → Agents, rather than as an account that looks fine and never works.
@@ -278,17 +314,6 @@ export class Agents {
 		// The one in use was not signed in: this one takes its place, so Account → Agents says what turns use.
 		if (!account.isActive && !pinned.has(account.id)) await this.setActive(userId, account.id).catch(() => {});
 		const which = credentials.startsWith(KEY_PREFIX) ? { credentials: undefined, apiKey: credentials.slice(KEY_PREFIX.length) } : { credentials };
-		// A model the account's CLI does not offer (a ChatGPT plan has fewer than an API key) would fail with a 400: the
-		// CLI's own default runs instead. Only the CLIs that say what they offer (Codex) are checked.
-		let model = modelFor(account.provider, pick(choice.model, fallback.model));
-		let droppedModel: string | undefined;
-		// Until the CLI said, Codex is held to the models its CLI lists by default (an old default such as gpt-5-codex fails).
-		const offered = account.models?.length ? account.models : account.provider === "codex" ? (AGENT_CATALOG.find((a) => a.provider === "codex")?.models ?? null) : null;
-		if (model && offered?.length && !offered.some((m) => m.id === model)) {
-			droppedModel = model;
-			model = modelFor(account.provider, null);
-		}
-		const discoverModels = account.provider === "codex" && (!account.modelsAt || Date.now() - account.modelsAt.getTime() > MODELS_STALE_MS);
 		return { provider: account.provider, model, effort: pick(choice.effort, fallback.effort), accountId: account.id, ...which, ...(discoverModels ? { discoverModels } : {}), ...(droppedModel ? { droppedModel } : {}) };
 	}
 
@@ -336,9 +361,77 @@ export class Agents {
 		return next;
 	}
 
-	/** Stores what a sign-in handed back: a new sign-in replaces whatever was there. */
-	async saveCredentials(userId: string, accountId: string, bundle: string): Promise<void> {
-		await this.serial(accountId, () => this.deps.secrets.put("user", userId, secretName(accountId), bundle));
+	/** Stores what a sign-in handed back: a new sign-in replaces whatever was there. Sealed (decision 22), or plain from a runner older than the vault. */
+	async saveCredentials(userId: string, accountId: string, bundle: string, sealed?: SealedBundle): Promise<void> {
+		if (sealed) return this.serial(accountId, () => this.storeSealed(userId, accountId, sealed.copies, sealed.digest));
+		if (this.deps.env.CUSTOMER_SECRETS_SEALED) throw new RequestError(409, "secret_not_sealed", "This runner is too old to seal the sign-in: update it, or sign in on another runner.");
+		await this.serial(accountId, async () => {
+			await this.deps.secrets.put("user", userId, secretName(accountId), bundle);
+			await this.deps.sealed.delete("user", userId, secretName(accountId));
+		});
+	}
+
+	/** Stores sealed copies of an account's sign-in or key (one per vault of the person's orgs); the master-key copy goes. */
+	private async storeSealed(userId: string, accountId: string, copies: SealedCopy[], digest: string | null): Promise<void> {
+		const allowed = new Set((await this.deps.vaults.userTargets(userId)).map((t) => t.vaultId));
+		await this.deps.sealed.putCopies("user", userId, secretName(accountId), copies, allowed, digest);
+		await this.deps.secrets.delete("user", userId, secretName(accountId));
+	}
+
+	/** The digest of what an account holds now: of its sealed copies, or of its master-key value. Null when it holds nothing. */
+	private async storedDigest(userId: string, accountId: string): Promise<{ digest: string | null; plain?: string } | null> {
+		const [copy] = await this.deps.sealed.copies("user", userId, secretName(accountId));
+		if (copy) return { digest: copy.digest };
+		const stored = await this.deps.secrets.read("user", userId, secretName(accountId));
+		if (stored.state === "unreadable") return { digest: null };
+		return stored.state === "ok" ? { digest: bundleDigest(stored.value), plain: stored.value } : null;
+	}
+
+	/** `turnSecrets` for a turn in a workspace. */
+	async turnSecretsIn(agent: ResolvedAgent, userId: string, workspaceId: string, runnerId: string) {
+		if (!agent.sealed) return this.turnSecrets(agent, userId, "", runnerId);
+		const [ws] = await this.deps.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, workspaceId));
+		if (!ws) throw notFound("workspace_not_found");
+		return this.turnSecrets(agent, userId, ws.orgId, runnerId);
+	}
+
+	/**
+	 * The secret fields of a turn's params for `agent` on `runnerId`, in `orgId`: the envelope sealed for that org's vault
+	 * (sealed again from another vault of the person's when it has no copy yet), with the vaults refreshed tokens go
+	 * to; or, for an account from before the vault, its value.
+	 */
+	async turnSecrets(agent: ResolvedAgent, userId: string, orgId: string, runnerId: string): Promise<Pick<AgentTurnParams, "credentials" | "apiKey" | "sealedCredentials" | "sealedApiKey" | "sealTo" | "accountId">> {
+		if (!agent.sealed) return { credentials: agent.credentials, apiKey: agent.apiKey, accountId: agent.credentials ? (agent.accountId ?? undefined) : undefined };
+		const { vaults, sealed, links } = this.deps;
+		const accountId = agent.accountId!;
+		const name = secretName(accountId);
+		const vault = await vaults.requireVault(orgId);
+		await requireOpenerFor(this.deps, orgId, runnerId);
+		let copy: SealedRow | null = await sealed.get("user", userId, name, vault.id);
+		if (!copy) {
+			// The person joined this org (or it got its vault) after the sign-in: a runner holding one of their other
+			// vaults seals a copy for this one. It is the same person's secret, sealed for a vault of an org they are in.
+			const others = await sealed.copies("user", userId, name);
+			const target = (await vaults.userTargets(userId)).find((t) => t.vaultId === vault.id);
+			if (!target) throw new RequestError(409, "vault_not_set_up", "This organization has no vault yet.");
+			let made: { id: string; sealed: string } | null = null;
+			for (const other of others) {
+				const [v] = await this.deps.db.select({ orgId: orgVaultTable.orgId }).from(orgVaultTable).where(eq(orgVaultTable.id, other.vaultId));
+				const holder = v ? await vaults.onlineHolder(v.orgId).catch(() => null) : null;
+				if (!holder) continue;
+				const id = newId("sec");
+				const res = await links.call(holder, "vault.reseal", { from: forRunner(other), to: target, id }).catch(() => null);
+				if (res) {
+					made = { id, sealed: res.sealed };
+					break;
+				}
+			}
+			if (!made) throw new RequestError(412, "vault_unavailable", "This agent account was signed in for another organization, and none of its runners is online to share it with this one. Start one of them, or sign in again here.");
+			copy = await sealed.put("user", userId, name, vault.id, made, { digest: others[0]?.digest ?? null });
+		}
+		const value = forRunner(copy);
+		if (agent.sealed.kind === "apiKey") return { sealedApiKey: value };
+		return { sealedCredentials: value, accountId, sealTo: await vaults.userTargets(userId) };
 	}
 
 	/**
@@ -348,22 +441,28 @@ export class Agents {
 	 * account out. True when stored (or already there). `runnerId`: the call came from a runner, which must be one
 	 * the account's owner may run agents on.
 	 */
-	async returnCredentials(accountId: string, from: string, bundle: string, by: { runnerId?: string; userId?: string; turnId?: string } = {}): Promise<boolean> {
+	async returnCredentials(accountId: string, from: string, bundle: string | SealedBundle, by: { runnerId?: string; userId?: string; turnId?: string } = {}): Promise<boolean> {
 		const { db, secrets } = this.deps;
 		const [row] = await db.select().from(agentAccount).where(eq(agentAccount.id, accountId));
 		if (!row || (by.userId && row.userId !== by.userId) || row.auth === "api_key") throw new RequestError(404, "agent_account_not_found");
 		if (by.runnerId && !(await this.runnersOf(row.userId)).some((r) => r.id === by.runnerId)) throw new RequestError(404, "agent_account_not_found");
+		const newDigest = typeof bundle === "string" ? bundleDigest(bundle) : bundle.digest;
 		const saved = await this.serial(accountId, async () => {
-			const stored = await secrets.read("user", row.userId, secretName(accountId));
-			if (stored.state !== "ok") return false;
-			if (stored.value === bundle) return true;
-			if (bundleDigest(stored.value) !== from) return false;
-			await secrets.put("user", row.userId, secretName(accountId), bundle);
+			const stored = await this.storedDigest(row.userId, accountId);
+			if (!stored?.digest) return false;
+			if (stored.digest === newDigest) return true;
+			if (stored.digest !== from) return false;
+			if (typeof bundle !== "string") await this.storeSealed(row.userId, accountId, bundle.copies, bundle.digest);
+			else if (this.deps.env.CUSTOMER_SECRETS_SEALED) return false;
+			else {
+				await secrets.put("user", row.userId, secretName(accountId), bundle);
+				await this.deps.sealed.delete("user", row.userId, secretName(accountId));
+			}
 			return true;
 		});
 		if (!saved) console.warn(JSON.stringify({ tag: "agent_credentials_stale", accountId, note: "a turn returned tokens refreshed from an older bundle; the newer ones were kept" }));
 		const use = by.turnId ? this.turns.get(by.turnId) : undefined;
-		if (saved && use?.accountId === accountId) use.digest = bundleDigest(bundle);
+		if (saved && use?.accountId === accountId) use.digest = newDigest;
 		// Refreshed and stored: turns waiting to start with this account can go now.
 		if (saved) for (const t of this.turns.values()) if (t.accountId === accountId) t.settle();
 		return saved;
@@ -373,6 +472,7 @@ export class Agents {
 	async takeTurnCredentials(turnId: string, agent: ResolvedAgent, userId: string, bundle: string): Promise<void> {
 		if (!agent.accountId || !agent.credentials) return;
 		const from = this.turns.get(turnId)?.digest ?? bundleDigest(agent.credentials);
+		// A sealed turn's tokens never come back on its stream (the runner drops them); only an older runner's do.
 		await this.returnCredentials(agent.accountId, from, bundle, { userId, turnId });
 	}
 
@@ -383,13 +483,14 @@ export class Agents {
 	 */
 	async beginTurn(turnId: string, userId: string, agent: ResolvedAgent): Promise<ResolvedAgent> {
 		const accountId = agent.accountId;
-		if (!accountId || !agent.credentials) return agent;
+		if (!accountId || !digestOf(agent)) return agent;
 		const others = [...this.turns.values()].filter((t) => t.accountId === accountId);
 		let current = agent;
 		if (others.length) {
 			await Promise.all(others.map((t) => t.settled));
-			const stored = await this.deps.secrets.read("user", userId, secretName(accountId));
-			if (stored.state === "ok" && !stored.value.startsWith(KEY_PREFIX)) current = { ...agent, credentials: stored.value };
+			const stored = await this.storedDigest(userId, accountId);
+			if (agent.sealed && stored?.digest) current = { ...agent, sealed: { ...agent.sealed, digest: stored.digest } };
+			else if (stored?.plain && !stored.plain.startsWith(KEY_PREFIX)) current = { ...agent, credentials: stored.plain };
 		}
 		let settle = () => {};
 		const settled = new Promise<void>((resolve) => {
@@ -400,7 +501,7 @@ export class Agents {
 				resolve();
 			};
 		});
-		this.turns.set(turnId, { accountId, digest: bundleDigest(current.credentials!), settled, settle: () => settle() });
+		this.turns.set(turnId, { accountId, digest: digestOf(current)!, settled, settle: () => settle() });
 		return current;
 	}
 
@@ -416,11 +517,12 @@ export class Agents {
 	 */
 	async rejected(turnId: string, agent: ResolvedAgent, userId: string): Promise<void> {
 		if (!agent.accountId) return;
-		if (agent.credentials) {
-			const held = this.turns.get(turnId)?.digest ?? bundleDigest(agent.credentials);
-			const stored = await this.deps.secrets.read("user", userId, secretName(agent.accountId));
-			if (stored.state === "unreadable") return;
-			if (stored.state === "ok" && bundleDigest(stored.value) !== held) {
+		const handed = digestOf(agent);
+		if (handed) {
+			const held = this.turns.get(turnId)?.digest ?? handed;
+			const stored = await this.storedDigest(userId, agent.accountId);
+			if (stored && !stored.digest) return;
+			if (stored?.digest && stored.digest !== held) {
 				console.warn(JSON.stringify({ tag: "agent_auth_race", accountId: agent.accountId, note: "refused with tokens another turn had already refreshed; not marked signed out" }));
 				return;
 			}
@@ -539,7 +641,10 @@ export class Agents {
 
 	/** Opens the stream of a sign-in on its runner: the first one, or (`resume`) a new one after the link dropped. */
 	private async attach(session: LoginSession, resume: boolean): Promise<void> {
-		const stream = await this.deps.links.openStream(session.runnerId, "agent.login", { loginId: session.loginId, provider: session.provider, ...(resume ? { resume: true } : {}) });
+		// The sign-in is sealed on the runner for each vault of the person's orgs (decision 22); a runner older than the
+		// vault hands it back in plain, as before.
+		const sealTo = this.deps.links.capabilities(session.runnerId)?.vault ? await this.deps.vaults.userTargets(session.userId) : [];
+		const stream = await this.deps.links.openStream(session.runnerId, "agent.login", { loginId: session.loginId, provider: session.provider, ...(resume ? { resume: true } : {}), ...(sealTo.length ? { sealTo } : {}) });
 		if (this.logins.get(session.accountId) !== session || this.final(session)) {
 			stream.write({ type: "cancel" });
 			stream.close();
@@ -601,7 +706,7 @@ export class Agents {
 				return this.end(session, { phase: "error", error: event.message.slice(0, 300) });
 			case "authorized": {
 				const { db } = this.deps;
-				await this.saveCredentials(session.userId, session.accountId, event.bundle);
+				await this.saveCredentials(session.userId, session.accountId, event.bundle, event.sealed);
 				if (event.models?.length) await this.saveModels(session.accountId, event.models);
 				const [row] = await db.update(agentAccount).set({ status: "active" }).where(eq(agentAccount.id, session.accountId)).returning();
 				// A pinned account runs only in its workspaces: it never becomes the one in use.

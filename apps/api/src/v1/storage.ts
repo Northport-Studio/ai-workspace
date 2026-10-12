@@ -4,6 +4,7 @@ import { OrgStorage, StorageTestResult, UpdateOrgStorageBody } from "@yard/share
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { putCustomerSecret } from "../lib/vault.ts";
 import { requireOrgAdmin } from "../lib/scope.ts";
 
 const tags = ["storage"];
@@ -27,9 +28,9 @@ export function registerStorageRoutes(v1: App, deps: AppDeps): void {
 			if (body.kind === "r2" && !body.endpoint) throw new RequestError(400, "invalid_request", "R2 needs its account endpoint, e.g. https://<account>.r2.cloudflarestorage.com");
 			if (body.endpoint && !/^https:\/\//.test(body.endpoint) && deps.env.NODE_ENV === "production") throw new RequestError(400, "invalid_request", "The endpoint must use https.");
 			const current = await deps.storage.describe(scope.org.id);
-			if (!body.secretAccessKey && !current.hasSecret) throw new RequestError(400, "invalid_request", "A secret access key is required.");
+			if (!body.secretAccessKey && !body.sealedSecretAccessKey && !current.hasSecret) throw new RequestError(400, "invalid_request", "A secret access key is required.");
 		}
-		await deps.storage.update(scope.org.id, body);
+		await deps.storage.update(scope.org.id, body, (secret) => putCustomerSecret(deps, "org", scope.org.id, "storage", scope.org.id, secret));
 		return c.json(await deps.storage.describe(scope.org.id), 200);
 	});
 

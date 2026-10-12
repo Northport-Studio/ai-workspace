@@ -13,6 +13,7 @@ import { BackgroundProcess } from "../contract/agent-events.ts";
 import { TestRun } from "../contract/test-runs.ts";
 import { BoxPort } from "../contract/previews.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
+import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -208,6 +209,8 @@ export type TestsRunResult = z.infer<typeof TestsRunResult>;
 export const runnerMethods = {
 	/** Hosting (protocol 3): the app methods, its settings and the edge's labels. */
 	...hostingMethods,
+	/** The org vault (decision 22): only runners that report `capabilities.vault` know these. */
+	...vaultMethods,
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),
@@ -454,7 +457,12 @@ export const runnerMethods = {
 			only: z.number().int().min(0).max(50).optional(),
 			withPrevious: z.boolean().optional(),
 			env: z.record(z.string(), z.string()),
-			/** Names in `env` whose values are secret. */
+			/**
+			 * Secret values sealed to the org vault (decision 22): the runner opens them and adds them to `env`. Only sent
+			 * to runners that report `capabilities.vault`.
+			 */
+			sealedEnv: z.record(z.string(), SealedValue).optional(),
+			/** Names in `env` (or `sealedEnv`) whose values are secret. */
 			secretNames: z.array(z.string()).max(500),
 			allowPrivate: z.boolean(),
 			/** A URL the box can reach when the network works (the API's health URL): failures are blamed on the runner when it cannot. */
@@ -472,7 +480,15 @@ export const runnerMethods = {
 		z.object({
 			workspaceId: z.string(),
 			mode: z.enum(["introspect", "query"]),
-			url: z.string().max(2000),
+			/** A runner older than the vault gets the URL itself; one with `capabilities.vault` gets `sealedUrl`. */
+			url: z.string().max(2000).optional(),
+			/** The connection URL sealed to the org vault (decision 22); the runner opens it. */
+			sealedUrl: SealedValue.optional(),
+			/**
+			 * What the URL was said to point at when it was stored (`host`, `port`, `database`, shown in the app): the runner
+			 * refuses a sealed URL that points elsewhere, so the label people see cannot lie about where queries go.
+			 */
+			display: z.object({ host: z.string().max(500), port: z.number().int().nullable(), database: z.string().max(500) }).optional(),
 			sslMode: InsightSslMode,
 			allowSelfSigned: z.boolean(),
 			allowPrivate: z.boolean(),
@@ -687,6 +703,12 @@ export const AgentTurnParams = z.object({
 	credentials: z.string().optional(),
 	/** Instead of `credentials`: the acting person's API key for this provider, handed to the CLI through its environment for this turn only. */
 	apiKey: z.string().optional(),
+	/** `credentials` sealed to the org vault (decision 22): the runner opens them just before the turn. */
+	sealedCredentials: SealedValue.optional(),
+	/** `apiKey` sealed to the org vault. */
+	sealedApiKey: SealedValue.optional(),
+	/** With `sealedCredentials`: the vaults refreshed tokens are sealed for before they go back (`agent.credentials`). */
+	sealTo: z.array(SealTarget).max(50).optional(),
 	/** The agent account `credentials` belong to: tokens the CLI refreshes go back to it (`agent.credentials`), even if this stream is gone by then. */
 	accountId: z.string().optional(),
 	/** Who the agent's commits are attributed to. */
@@ -729,7 +751,13 @@ export const runnerStreams = {
 	 * dropped link for a while: `resume` attaches a new stream to the attempt `loginId` (what it said so far is
 	 * repeated), and fails with an `error` event when the runner no longer has it.
 	 */
-	"agent.login": z.object({ loginId: z.string(), provider: z.enum(["claude", "codex", "cursor", "fake"]), resume: z.boolean().optional() }),
+	"agent.login": z.object({
+		loginId: z.string(),
+		provider: z.enum(["claude", "codex", "cursor", "fake"]),
+		resume: z.boolean().optional(),
+		/** The vaults the sign-in is sealed for before it leaves the runner (decision 22): `authorized` then carries `sealed`, not `bundle`. */
+		sealTo: z.array(SealTarget).max(50).optional(),
+	}),
 	/**
 	 * One HTTP exchange or WebSocket with a port in a box, for a private preview (docs/previews.md). Chunks both ways
 	 * are edge-tunnel frames (`protocol/tunnel.ts`) of stream 1: the API sends `open` and the request body, the runner
@@ -803,7 +831,16 @@ export const apiMethods = {
 	 */
 	"box.call": defineMethod(z.object({ workspaceId: z.string(), container: z.string().nullable(), session: z.string().max(2048), request: BoxCliOp }), BoxCliResult),
 	"agent.credentials": defineMethod(
-		z.object({ accountId: z.string(), turnId: z.string().optional(), from: z.string().regex(/^[0-9a-f]{64}$/), bundle: z.string().min(1).max(8 * 1024 * 1024) }),
+		z
+			.object({
+				accountId: z.string(),
+				turnId: z.string().optional(),
+				from: z.string().regex(/^[0-9a-f]{64}$/),
+				bundle: z.string().min(1).max(8 * 1024 * 1024).optional(),
+				/** The refreshed bundle sealed for the turn's `sealTo` vaults, instead of `bundle` (decision 22). */
+				sealed: SealedBundle.optional(),
+			})
+			.refine((p) => !!p.bundle !== !!p.sealed, "bundle or sealed"),
 		z.object({ saved: z.boolean() }),
 	),
 } as const;

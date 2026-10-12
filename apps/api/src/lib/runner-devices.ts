@@ -128,6 +128,9 @@ export class RunnerDevices {
 	async reject(row: RunnerRow, change: DeviceChangeRow, by: string): Promise<void> {
 		await this.deps.db.update(runnerDeviceChange).set({ decision: "rejected", decidedAt: new Date(), decidedBy: by }).where(eq(runnerDeviceChange.id, change.id));
 		await this.#decided(row.id, change.id, false);
+		// Someone else has this runner's token: whatever it was granted is taken back (decision 22). An admin rotates the
+		// vault if the refused machine may have held it.
+		await this.deps.vaults.revokeRunner(row.id);
 	}
 
 	/** Forgets the pin: the next device-proven connection is pinned on trust, like the first. A held one is admitted now. */

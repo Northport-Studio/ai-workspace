@@ -33,6 +33,7 @@ import { registerOrgRoutes } from "./orgs.ts";
 import { registerRunnerReleaseRoutes } from "./runner-releases.ts";
 import { registerPublicHostingRoutes } from "./public-hosting.ts";
 import { registerRunnerRoutes } from "./runners.ts";
+import { registerVaultRoutes } from "./vault.ts";
 import { registerScreenRoutes } from "./screens.ts";
 import { registerSheetRoutes } from "./sheets.ts";
 import { registerInvestigationRoutes } from "./investigations.ts";
@@ -62,6 +63,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerInviteRoutes(v1, deps);
 	registerBillingRoutes(v1, deps);
 	registerRunnerRoutes(v1, deps);
+	registerVaultRoutes(v1, deps);
 	registerPublicHostingRoutes(v1, deps);
 	registerRunnerReleaseRoutes(v1, deps);
 	registerStorageRoutes(v1, deps);

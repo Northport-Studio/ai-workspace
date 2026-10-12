@@ -202,6 +202,15 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/admin/public-hosting/orgs/{org}/suspend": { policy: "instance.admin", body: { reason: "phishing" } },
 	"POST /v1/admin/public-hosting/orgs/{org}/unsuspend": { policy: "instance.admin" },
 	"GET /v1/orgs/{org}/runners": { policy: "org.member" },
+	// The org vault (decision 22): members read the public key to seal with; admins decide which runners hold it.
+	// No runner is connected: setting up and approving get past the gate and are told so (409).
+	"GET /v1/orgs/{org}/vault": { policy: "org.member" },
+	"GET /v1/workspaces/{ws}/vault": { policy: "ws.view" },
+	"GET /v1/me/vaults": { policy: "user" },
+	"POST /v1/orgs/{org}/vault": { policy: "org.admin", body: {} },
+	"POST /v1/orgs/{org}/vault/grants/{runner}": { policy: "org.admin" },
+	"DELETE /v1/orgs/{org}/vault/grants/{runner}": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/vault/rotate": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/runners": { policy: "org.admin", body: { name: "another-runner" } },
 	"DELETE /v1/orgs/{org}/runners/{id}": { policy: "org.admin", skipAllowed: true },
 	"POST /v1/orgs/{org}/runners/{id}/rotate-token": { policy: "org.admin" },
@@ -774,6 +783,7 @@ beforeAll(async () => {
 		"id@notifications": ntf!.id,
 		"id@passkeys": "pky_not_a_real_one",
 		"id@runners": runner.runner.id,
+		"runner@grants": runner.runner.id,
 		"id@me-runners": personal.runner.id,
 		"id@invites": invite.invite.id,
 		"id@installations": ghi!.id,

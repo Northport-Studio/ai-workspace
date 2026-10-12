@@ -247,7 +247,9 @@ describe("runner device pinning", () => {
 		const approved = await alex.json<Listed>(`/v1/orgs/${orgId}/runners/${runnerId}/device/approve`, { method: "POST" });
 		expect(approved.device).toMatchObject({ state: "pinned", hostname: "new-machine", change: null });
 		await until(() => links.isOnline(runnerId), 5000, "the approved machine to go live");
-		expect(moved.link.connected).toBe(true);
+		// The same connection, never a new one: its welcome follows the attach by a few milliseconds.
+		await until(() => moved.link.connected, 2000, "the held connection to be welcomed");
+		expect(moved.link.pendingApproval).toBe(false);
 		expect((await links.call(runnerId, "runner.info", {})).cpus).toBeGreaterThan(0);
 		await moved.r.stop();
 	});

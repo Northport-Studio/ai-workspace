@@ -89,8 +89,13 @@ passkeys again (authenticator apps and recovery codes are not affected).
 
 ## The master key
 
-`MASTER_KEY_PATH` points at 32 random bytes (raw or base64). It seals every
-stored secret: GitHub tokens, agent credentials, bucket keys. On a host with
+`MASTER_KEY_PATH` points at 32 random bytes (raw or base64). It seals Yard's
+own stored secrets (two-step material, the ticket and CLI-login keys) and
+personal GitHub tokens. Customer secrets (agent credentials, bucket keys,
+app and monitor secrets) are sealed to each organization's vault instead,
+which only its runners open ([security.md](security.md#secrets)); secrets
+saved before the vault stay under the master key until a runner holding it
+is online, and `CUSTOMER_SECRETS_SEALED=1` then refuses any new one. On a host with
 no disk that survives a deploy (most container platforms), set `MASTER_KEY`
 instead: the same 32 bytes, base64 (`head -c 32 /dev/urandom | base64`), as
 a secret environment variable. It wins over the file.
@@ -116,6 +121,7 @@ a secret environment variable. It wins over the file.
 | `DATABASE_URL` | yes | `postgres://…`; percent-encode special characters in the password, or omit it and set `PGPASSWORD` |
 | `MASTER_KEY_PATH` | yes, unless `MASTER_KEY` | see above |
 | `MASTER_KEY` | no | the key itself, base64; for hosts without a persistent disk |
+| `CUSTOMER_SECRETS_SEALED` | no | `1` once every organization's secrets moved into its vault (the last `vault_migrate` log line says `left: 0`): the master-key store then refuses customer secrets and keeps only Yard's own and GitHub tokens |
 | `FEEDBACK_WEBHOOK_URL` | no | where "Suggest this to the Yard team" messages are also sent, as a JSON POST (`text`/`content` fields suit Slack and Discord incoming webhooks); instance admins read them at `GET /v1/admin/feedback` either way |
 | `PUBLIC_API_URL`, `PUBLIC_WEB_URL` | yes | the two public origins |
 | `WEB_ORIGINS` | yes | origins allowed to call the API (comma-separated); normally the web URL |

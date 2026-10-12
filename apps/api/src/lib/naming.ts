@@ -150,7 +150,7 @@ export async function suggestName(
 		const stream = await deps.links.openStream(
 			input.runnerId,
 			"agent.turn",
-			{ workspaceId: input.workspaceId, container: input.container, turnId, provider: agent.provider, model, prompt: input.prompt, credentials: agent.credentials, apiKey: agent.apiKey, accountId: agent.credentials ? (agent.accountId ?? undefined) : undefined, tools: false },
+			{ workspaceId: input.workspaceId, container: input.container, turnId, provider: agent.provider, model, prompt: input.prompt, ...(await deps.agents.turnSecretsIn(agent, input.userId, input.workspaceId, input.runnerId)), tools: false },
 			{ timeoutMs: 30_000 },
 		);
 		const text = await new Promise<string | null>((resolve) => {

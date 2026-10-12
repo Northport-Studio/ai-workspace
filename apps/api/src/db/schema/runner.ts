@@ -32,6 +32,12 @@ export const runner = pgTable(
 		deviceHostname: text("device_hostname"),
 		deviceOs: text("device_os"),
 		devicePinnedAt: ts("device_pinned_at"),
+		/**
+		 * The org vault (decision 22): the runner's X25519 encryption key (raw, base64url) and its device key's signature
+		 * over it. Stored only when the signature verifies against the pinned device key; vault keys are wrapped for it.
+		 */
+		encryptionPublicKey: text("encryption_public_key"),
+		encryptionKeySignature: text("encryption_key_signature"),
 		/** Direct runner domains: the https origin browsers may reach this runner at, and whether it answered as this runner. */
 		directUrl: text("direct_url"),
 		directStatus: text("direct_status", { enum: ["unverified", "ok", "unreachable"] }),

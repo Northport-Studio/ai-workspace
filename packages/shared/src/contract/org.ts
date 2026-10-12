@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { OrgRole, WorkspaceRole } from "../roles.ts";
 import { Email } from "./auth.ts";
+import { SealedSecret } from "./vault.ts";
 
 export const OrgSlug = z
 	.string()
@@ -153,14 +154,24 @@ export const CreateStorageBucketBody = z
 		region: z.string().trim().max(60).optional(),
 		bucket: z.string().trim().min(3).max(63),
 		accessKeyId: z.string().trim().min(1).max(200),
-		secretAccessKey: z.string().min(1).max(500),
+		/** In plain only for an instance bucket (Yard's own) or from a client older than the vault. */
+		secretAccessKey: z.string().min(1).max(500).optional(),
+		/** An org bucket's secret key, sealed in the browser to the org vault (decision 22). */
+		sealedSecretAccessKey: SealedSecret.optional(),
 		isDefault: z.boolean().default(false),
 		acceptsNew: z.boolean().default(true),
 	})
 	.meta({ id: "CreateStorageBucketBody" });
 
 export const UpdateStorageBucketBody = z
-	.object({ name: z.string().trim().min(1).max(60), isDefault: z.boolean(), acceptsNew: z.boolean(), accessKeyId: z.string().trim().min(1).max(200), secretAccessKey: z.string().min(1).max(500) })
+	.object({
+		name: z.string().trim().min(1).max(60),
+		isDefault: z.boolean(),
+		acceptsNew: z.boolean(),
+		accessKeyId: z.string().trim().min(1).max(200),
+		secretAccessKey: z.string().min(1).max(500),
+		sealedSecretAccessKey: SealedSecret,
+	})
 	.partial()
 	.meta({ id: "UpdateStorageBucketBody" });
 

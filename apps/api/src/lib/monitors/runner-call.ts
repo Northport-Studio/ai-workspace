@@ -59,6 +59,8 @@ export function runnerFault(err: unknown): string | null {
 	if (!(err instanceof RequestError)) return "runner_error";
 	if (err.code === "runner_offline" || err.code === "runner_elsewhere") return "runner_offline";
 	if (err.code === "runner_outdated") return "runner_outdated";
+	// The runner cannot open the environment's secrets (decision 22): an admin approves it; the target is not at fault.
+	if (err.code === "vault_missing" || err.code === "vault_not_set_up" || err.code === "vault_open_failed") return err.code;
 	if (err.code === "timeout" || err.code === "monitor_timeout") return "runner_timeout";
 	if (err instanceof RunnerCallError) return err.code === "monitor_failed" ? "runner_error" : err.code;
 	return null;

@@ -6,6 +6,8 @@ import type { PutAppEnvBody } from "@yard/shared/contract";
 import { type AppSecretProposal, AppSpec, type AppSpecInput } from "@yard/shared/protocol";
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
+import type { SealedSecretInput } from "@yard/shared/vault";
+import { sealForWorkspace, withSealed } from "#lib/vault.ts";
 
 export type AppAction = "start" | "stop" | "restart" | "reset";
 export type EnvEntryInput = PutAppEnvBody["entries"][number];
@@ -14,6 +16,19 @@ const app = (id: string, repo: string, name: string) => ({ params: { path: { id,
 const action = (keepData?: boolean) => (keepData === undefined ? {} : { keepData });
 /** The full spec, defaults filled in, as the API's schema states it. */
 const full = (spec: AppSpecInput) => ({ spec: AppSpec.parse(spec) });
+
+/** Sends env entries with every new secret value sealed in the browser to the org vault (decision 22). */
+function withSealedEntries<T>(ws: string, entries: EnvEntryInput[], send: (entries: EnvEntryInput[]) => Promise<T>): Promise<T> {
+	const seal = (fresh: boolean) =>
+		Promise.all(entries.map(async (e) => (e.secret && e.value !== null ? { ...e, value: null, sealed: await sealForWorkspace(ws, e.value, { fresh }) } : e)));
+	return entries.some((e) => e.secret && e.value !== null) ? withSealed(seal, send) : send(entries);
+}
+
+/** One variable's body, a secret's new value sealed in the browser to the org vault (decision 22). */
+function withSealedVar<T>(ws: string, value: string | null, secret: boolean, send: (body: { value: string | null; secret: boolean; sealed?: SealedSecretInput }) => Promise<T>): Promise<T> {
+	if (!secret || value === null) return send({ value, secret });
+	return withSealed((fresh) => sealForWorkspace(ws, value, { fresh }), (sealed) => send({ value: null, secret, sealed }));
+}
 
 export const appsApi = {
 	// ── A project's apps ───────────────────────────────────────────────
@@ -39,10 +54,10 @@ export const appsApi = {
 	deleteProjectConfig: (id: string, repo: string, name: string) => unwrap(api.DELETE("/v1/containers/{id}/apps/config/{repo}/{name}", app(id, repo, name))),
 	promote: (id: string, repo: string, name: string) => unwrap(api.POST("/v1/containers/{id}/apps/config/{repo}/{name}/promote", app(id, repo, name))),
 	appEnv: (id: string, repo: string, name: string) => unwrap(api.GET("/v1/containers/{id}/apps/{repo}/{name}/env", app(id, repo, name))),
-	setAppEnv: (id: string, repo: string, name: string, variable: string, value: string | null, secret: boolean) => unwrap(api.PUT("/v1/containers/{id}/apps/{repo}/{name}/env/{var}", { params: { path: { id, repo, name, var: variable } }, body: { value, secret } })),
+	setAppEnv: (id: string, ws: string, repo: string, name: string, variable: string, value: string | null, secret: boolean) => withSealedVar(ws, value, secret, (body) => unwrap(api.PUT("/v1/containers/{id}/apps/{repo}/{name}/env/{var}", { params: { path: { id, repo, name, var: variable } }, body }))),
 	removeAppEnv: (id: string, repo: string, name: string, variable: string) => unwrap(api.DELETE("/v1/containers/{id}/apps/{repo}/{name}/env/{var}", { params: { path: { id, repo, name, var: variable } } })),
 	projectEnv: (id: string) => unwrap(api.GET("/v1/containers/{id}/apps/env", { params: { path: { id } } })),
-	putProjectEnv: (id: string, entries: EnvEntryInput[]) => unwrap(api.PUT("/v1/containers/{id}/apps/env", { params: { path: { id } }, body: { entries } })),
+	putProjectEnv: (id: string, ws: string, entries: EnvEntryInput[]) => withSealedEntries(ws, entries, (sealed) => unwrap(api.PUT("/v1/containers/{id}/apps/env", { params: { path: { id } }, body: { entries: sealed } }))),
 
 	// ── A workspace's layer ────────────────────────────────────────────
 	workspaceConfigs: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps", { params: { path: { ws } } })),
@@ -50,10 +65,10 @@ export const appsApi = {
 	deleteWorkspaceConfig: (ws: string, repo: string, name: string) => unwrap(api.DELETE("/v1/workspaces/{ws}/apps/{repo}/{name}", { params: { path: { ws, repo, name } } })),
 	saveAsDefault: (ws: string, repo: string) => unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/save-as-default", { params: { path: { ws, repo } } })),
 	workspaceAppEnv: (ws: string, repo: string, name: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/{repo}/{name}/env", { params: { path: { ws, repo, name } } })),
-	setWorkspaceAppEnv: (ws: string, repo: string, name: string, variable: string, value: string | null, secret: boolean) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/{repo}/{name}/env/{var}", { params: { path: { ws, repo, name, var: variable } }, body: { value, secret } })),
+	setWorkspaceAppEnv: (ws: string, repo: string, name: string, variable: string, value: string | null, secret: boolean) => withSealedVar(ws, value, secret, (body) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/{repo}/{name}/env/{var}", { params: { path: { ws, repo, name, var: variable } }, body }))),
 	removeWorkspaceAppEnv: (ws: string, repo: string, name: string, variable: string) => unwrap(api.DELETE("/v1/workspaces/{ws}/apps/{repo}/{name}/env/{var}", { params: { path: { ws, repo, name, var: variable } } })),
 	workspaceEnv: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/env", { params: { path: { ws } } })),
-	putWorkspaceEnv: (ws: string, entries: EnvEntryInput[]) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/env", { params: { path: { ws } }, body: { entries } })),
+	putWorkspaceEnv: (ws: string, entries: EnvEntryInput[]) => withSealedEntries(ws, entries, (sealed) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/env", { params: { path: { ws } }, body: { entries: sealed } }))),
 	settings: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/settings", { params: { path: { ws } } })),
 	/** Only the fields given change: the runner the apps run on, the domain their addresses are under, who can open new previews. */
 	putSettings: (ws: string, patch: { runnerId?: string | null; domain?: string | null; previewVisibility?: "team" | "public" }) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/settings", { params: { path: { ws } }, body: patch })),

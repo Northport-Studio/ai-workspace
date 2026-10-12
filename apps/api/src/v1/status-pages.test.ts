@@ -5,6 +5,7 @@
  * applying it.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { redactStepResult } from "@yard/monitors";
 import { DEFAULT_ALERT_SETTINGS, FlowStep, type StepResult } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import { cronMonitor, flow, flowRun, flowStepResult, incidentDraft, incidentEvidence, incidentPostmortem, maintenanceWindow, monitorEnvironment, monitorEnvVar, workspace, workspaceMember } from "../db/schema/index.ts";
@@ -33,7 +34,8 @@ const FLOW_NAME = "Billing API probe (internal)";
 const json = async <T = any>(res: Response): Promise<T> => (await res.json()) as T;
 
 function stepResult(status: StepResult["status"]): StepResult {
-	return { index: 0, stepId: "s1", name: STEP_NAME, method: "GET", url: PRIVATE_URL, status, statusCode: status === "passed" ? 200 : 503, responseTimeMs: 120, responseBody: `{"key":"${SECRET_VALUE}"}`, responseHeaders: { server: "billing" }, responseContentType: "application/json", assertionResults: [{ type: "status_code", expected: 200, actual: 503, passed: status === "passed" }], logOutput: [`using ${ENV_VALUE}`], error: status === "passed" ? null : `upstream said ${SECRET_VALUE}` };
+	// As a runner records it: the workspace's secret values masked in the engine (`secretNames`), before the API sees it.
+	return redactStepResult({ index: 0, stepId: "s1", name: STEP_NAME, method: "GET", url: PRIVATE_URL, status, statusCode: status === "passed" ? 200 : 503, responseTimeMs: 120, responseBody: `{"key":"${SECRET_VALUE}"}`, responseHeaders: { server: "billing" }, responseContentType: "application/json", assertionResults: [{ type: "status_code", expected: 200, actual: 503, passed: status === "passed" }], logOutput: [`using ${ENV_VALUE}`], error: status === "passed" ? null : `upstream said ${SECRET_VALUE}` }, [SECRET_VALUE]);
 }
 
 beforeAll(async () => {
@@ -271,17 +273,19 @@ describe("AI drafts", () => {
 		expect(res.status).toBe(409);
 		expect((await viewer.post(`/v1/incidents/${inc.id}/drafts`, { kind: "postmortem" })).status).toBe(403);
 
-		// Evidence is collected with the workspace's secrets masked.
+		// Evidence is collected with the workspace's secrets masked: the runner masked them in step results, and a sealed
+		// one is masked again by a runner (`vault.redact`, apps/runner/src/vault.test.ts). The API opens none (decision 22),
+		// not even this one, stored before the vault.
 		const [row] = await t.deps.db.select().from(flow).where(eq(flow.id, flowId));
 		expect(row).toBeTruthy();
 		const incidentRow = (await t.deps.status.incident(inc.id))!;
 		const page = (await t.deps.status.page(pageId))!;
 		const secrets = await t.deps.status.drafts.workspaceSecrets(page.orgId, wsId);
-		expect(secrets).toEqual([SECRET_VALUE]);
+		expect(secrets).toEqual([]);
 		const collected = await t.deps.status.drafts.collect({ ...incidentRow, startedAt: new Date(Date.now() - 3 * 86_400_000) });
 		expect(collected.some((e) => e.sourceType === "step_result")).toBe(true);
 		const { normalizeEvidence } = await import("../lib/status/evidence.ts");
-		const { items, contentHash } = normalizeEvidence(collected, { secrets });
+		const { items, contentHash } = normalizeEvidence(collected);
 		const stored = JSON.stringify(items);
 		expect(stored).not.toContain(SECRET_VALUE);
 		expect(stored).not.toContain("responseBody");

@@ -26,7 +26,8 @@ import { envSecretName } from "../monitors/environments.ts";
 import { askOnce, firstJsonObject } from "../one-shot.ts";
 import { requireLive } from "../workspace-scope.ts";
 import { draftPrompt, validateDraft } from "./draft.ts";
-import { type EvidenceInput, normalizeEvidence } from "./evidence.ts";
+import { evidenceHash, type EvidenceInput, normalizeEvidence } from "./evidence.ts";
+import { forRunner, requireOpener, type SealedForRunner } from "../vault.ts";
 import type { IncidentRow, PageRow, Status } from "./service.ts";
 import { contributingMonitorKeys } from "./timeline.ts";
 
@@ -89,19 +90,38 @@ export class IncidentDrafts {
 		return row ?? null;
 	}
 
-	/** Every secret value of the workspace's monitor environments, unsealed only to mask it. */
-	async workspaceSecrets(orgId: string, workspaceId: string): Promise<string[]> {
+	/**
+	 * The workspace's sealed monitor secrets, for a runner to mask (`vault.redact`): envelopes the API cannot open
+	 * (decision 22). Nothing here opens a secret: one stored before the vault was masked by the runner in the step
+	 * results already (`secretNames`), and is sealed by the migration.
+	 */
+	async workspaceSecrets(orgId: string, workspaceId: string): Promise<SealedForRunner[]> {
 		const vars = await this.deps.db
 			.select({ id: monitorEnvVar.id })
 			.from(monitorEnvVar)
 			.innerJoin(monitorEnvironment, eq(monitorEnvironment.id, monitorEnvVar.environmentId))
 			.where(and(eq(monitorEnvironment.workspaceId, workspaceId), eq(monitorEnvVar.secret, true)));
-		const out: string[] = [];
+		const out: SealedForRunner[] = [];
 		for (const v of vars) {
-			const value = await this.deps.secrets.get("org", orgId, envSecretName(v.id));
-			if (value) out.push(value);
+			const row = await this.deps.sealed.get("org", orgId, envSecretName(v.id));
+			if (row) out.push(forRunner(row));
 		}
 		return out;
+	}
+
+	/**
+	 * Evidence with every known secret masked. Results came masked from the runner already; on top, the patterns mask
+	 * what looks like a credential, and a runner holding the org vault masks the sealed values wherever they still
+	 * appear (`vault.redact`), so nothing a step leaked lands in the database. The API never sees those values.
+	 */
+	async redacted(events: EvidenceInput[], ctx: { orgId: string; workspaceId: string; runnerId: string }): Promise<{ items: EvidenceItem[]; contentHash: string }> {
+		const sealed = await this.workspaceSecrets(ctx.orgId, ctx.workspaceId);
+		const normalized = normalizeEvidence(events);
+		if (!sealed.length) return normalized;
+		await requireOpener(this.deps, ctx.orgId, ctx.runnerId);
+		const { evidence } = await this.deps.links.call(ctx.runnerId, "vault.redact", { values: sealed, evidence: normalized.items });
+		const items = evidence as EvidenceItem[];
+		return { items, contentHash: evidenceHash(items) };
 	}
 
 	/** Runs, failed steps (status, code, error, assertions; never response bodies), pings, executions, alerts and updates. */
@@ -182,8 +202,7 @@ export class IncidentDrafts {
 		if (!ws) throw new RequestError(404, "incident_not_found");
 		const runnerId = requireLive({ workspace: ws }, (id) => this.deps.links.isOnline(id));
 		await limiter.hit(`incident-draft:${userId}`, DRAFT_LIMIT);
-		const secrets = await this.workspaceSecrets(page.orgId, row.workspaceId);
-		const { items, contentHash } = normalizeEvidence(await this.collect(row), { secrets });
+		const { items, contentHash } = await this.redacted(await this.collect(row), { orgId: page.orgId, workspaceId: row.workspaceId, runnerId });
 		const [ev] = await db.insert(incidentEvidence).values({ id: newId("iev"), incidentId: row.id, contentHash, items }).returning();
 		const [draft] = await db.insert(incidentDraft).values({ id: newId("idrf"), incidentId: row.id, evidenceId: ev!.id, kind, status: "pending", requestedBy: userId }).returning();
 		const job = this.write(draft!, row, items, { runnerId, workspaceId: row.workspaceId, userId }).finally(() => this.running.delete(job));

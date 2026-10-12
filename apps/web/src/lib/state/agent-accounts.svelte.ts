@@ -1,5 +1,6 @@
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
+import { sealForMe } from "#lib/vault.ts";
 import type { components } from "@yard/shared/client";
 import { auth } from "./auth.svelte.ts";
 import { errorText } from "./nav.ts";
@@ -224,8 +225,10 @@ export class AgentAccountsState {
 		const { provider, replace } = adding;
 		let account: AgentAccount;
 		try {
-			// The new key first: a key the API refuses must not cost the one that works.
-			account = await unwrap(api.POST("/v1/agent-accounts", { body: { provider, apiKey: key, ...(replace ? { label: replace.label } : {}) } }));
+			// The new key first: a key the API refuses must not cost the one that works. It leaves this browser sealed
+			// for the vaults of the person's organizations (decision 22): only their runners can open it.
+			const sealedApiKey = await sealForMe(key);
+			account = await unwrap(api.POST("/v1/agent-accounts", { body: { provider, sealedApiKey, ...(replace ? { label: replace.label } : {}) } }));
 			this.accounts = [...this.accounts, account];
 		} catch (err) {
 			this.keyError = errorText(err);

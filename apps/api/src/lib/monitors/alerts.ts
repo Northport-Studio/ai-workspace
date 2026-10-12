@@ -7,6 +7,10 @@ import type { AlertState } from "../../db/schema/monitors.ts";
 import type { AppDeps } from "../../deps.ts";
 import { renderEmail } from "../email-layout.ts";
 import { notify } from "../notify.ts";
+import { customerSecretForRunner } from "../vault.ts";
+
+/** How long an alert for a sealed webhook waits for a runner of its org to come online. */
+const RETRY_FOR_MS = 60 * 60_000;
 import { personalPolicy } from "../workspace-scope.ts";
 
 /**
@@ -60,17 +64,8 @@ const TONE: Record<MonitorAlertEvent, "bad" | "good" | "warn"> = {
 	runner_online: "good",
 };
 
-/** Slack and Discord get their own payload; anything else gets Yard's JSON. */
-export function detectChannelKind(url: string): AlertChannelKind {
-	try {
-		const host = new URL(url).hostname.toLowerCase();
-		if (host === "hooks.slack.com" || host.endsWith(".slack.com")) return "slack";
-		if (host === "discord.com" || host.endsWith(".discord.com") || host === "discordapp.com" || host.endsWith(".discordapp.com")) return "discord";
-	} catch {
-		// not a URL: the route refuses it
-	}
-	return "webhook";
-}
+/** Slack and Discord get their own payload (`detectChannelKind`, shared so a browser that seals the URL can tell). */
+export { detectChannelKind } from "@yard/shared/contract";
 
 export function webhookPayload(kind: AlertChannelKind, input: AlertInput, link: string): unknown {
 	const icon = TONE[input.event] === "good" ? "✅" : TONE[input.event] === "warn" ? "⚠️" : "🔴";
@@ -113,7 +108,29 @@ export class MonitorAlerts {
 	/** Tests replace it to see webhooks without a network. */
 	fetcher: typeof fetch | undefined = undefined;
 
-	constructor(private readonly deps: AppDeps) {}
+	/** Alerts for sealed webhooks that found no runner to post them, retried when one of the org's runners comes online. */
+	private waiting: { channelId: string; input: AlertInput; until: number }[] = [];
+
+	constructor(private readonly deps: AppDeps) {
+		deps.links.onStatus((_runnerId, online) => {
+			if (online && this.waiting.length) void this.retry();
+		});
+	}
+
+	/** Sends what waits for a runner; what still finds none waits again (for an hour at most). */
+	async retry(): Promise<void> {
+		const now = Date.now();
+		const due = this.waiting.filter((w) => w.until > now);
+		this.waiting = [];
+		for (const w of due) {
+			const [channel] = await this.deps.db.select().from(monitorAlertChannel).where(eq(monitorAlertChannel.id, w.channelId));
+			if (!channel?.enabled) continue;
+			await this.deliver(channel, w.input).catch(() => {});
+			// `deliver` queued it again with a fresh deadline if it still waits: keep the first one.
+			const again = this.waiting.find((x) => x.channelId === w.channelId && x.input === w.input);
+			if (again) again.until = w.until;
+		}
+	}
 
 	/** Auto-incidents (status pages) hook in here. */
 	onAlert(listener: AlertListener): void {
@@ -138,7 +155,7 @@ export class MonitorAlerts {
 	}
 
 	/** One channel; returns what happened (the test button shows it). */
-	async deliver(channel: typeof monitorAlertChannel.$inferSelect, input: AlertInput): Promise<{ ok: boolean; error: string | null }> {
+	async deliver(channel: typeof monitorAlertChannel.$inferSelect, input: AlertInput): Promise<{ ok: boolean; error: string | null; code?: string }> {
 		const link = `${this.deps.env.PUBLIC_WEB_URL}${input.href}`;
 		if (channel.kind === "email") {
 			if (!channel.target) return { ok: false, error: "no address" };
@@ -157,9 +174,23 @@ export class MonitorAlerts {
 			});
 			return { ok: true, error: null };
 		}
-		const url = await this.deps.secrets.get("org", channel.orgId, alertSecretName(channel.id));
-		if (!url) return { ok: false, error: "the webhook URL is unreadable" };
-		const res = await postWebhook(url, webhookPayload(channel.kind, input, link), this.fetcher);
+		const secret = await customerSecretForRunner(this.deps, "org", channel.orgId, alertSecretName(channel.id));
+		if (!secret) return { ok: false, error: "the webhook URL is unreadable" };
+		const payload = webhookPayload(channel.kind, input, link);
+		let res: { ok: boolean; status: number | null; error: string | null };
+		if (secret.plain !== undefined) res = await postWebhook(secret.plain, payload, this.fetcher);
+		else {
+			// Sealed (decision 22): a runner holding the org's vault opens the URL and posts. With none online, the alert
+			// waits and goes when one comes back.
+			const holder = await this.deps.vaults.onlineHolder(channel.orgId).catch(() => null);
+			if (!holder) {
+				this.waiting.push({ channelId: channel.id, input, until: Date.now() + RETRY_FOR_MS });
+				const message = "No runner with vault access is online: the alert is sent when one is.";
+				console.warn(JSON.stringify({ tag: "monitor_webhook_waiting", channelId: channel.id, code: "vault_unavailable" }));
+				return { ok: false, error: message, code: "vault_unavailable" };
+			}
+			res = await this.deps.links.call(holder, "alert.post", { url: secret.sealed, host: channel.target ?? "", payload, timeoutMs: 10_000 }, { timeoutMs: 20_000 }).catch((err) => ({ ok: false, status: null, error: err instanceof Error ? err.message : String(err) }));
+		}
 		if (!res.ok) console.warn(JSON.stringify({ tag: "monitor_webhook_failed", channelId: channel.id, status: res.status, error: res.error }));
 		return res;
 	}

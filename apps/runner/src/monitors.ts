@@ -130,12 +130,32 @@ export async function runMonitor(
 	}
 }
 
-export async function queryInsight(driver: BoxDriver, spec: BoxSpec, p: RunnerMethodParams<"insight.query">): Promise<RunnerMethodResult<"insight.query">> {
+/**
+ * A sealed insight URL must point where its label says (`display`, what people see in the app): otherwise whoever
+ * stored it could show one database and query another. Throws `insight_display_mismatch`.
+ */
+export function checkInsightDisplay(url: string, display: { host: string; port: number | null; database: string }): void {
+	let parsed: URL;
+	try {
+		parsed = new URL(url);
+	} catch {
+		throw new RpcError("insight_display_mismatch", "The stored connection URL is not a URL.");
+	}
+	const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+	const port = parsed.port ? Number(parsed.port) : null;
+	const database = decodeURIComponent(parsed.pathname.replace(/^\//, ""));
+	if (host !== display.host.replace(/^\[|\]$/g, "").toLowerCase() || port !== display.port || database !== display.database) {
+		throw new RpcError("insight_display_mismatch", "The stored connection URL does not point at the database this source shows. Enter the URL again.");
+	}
+}
+
+export async function queryInsight(driver: BoxDriver, spec: BoxSpec, p: RunnerMethodParams<"insight.query"> & { url: string }): Promise<RunnerMethodResult<"insight.query">> {
 	const release = hold([p.url, ...passwordOf(p.url)]);
 	try {
 		let out: RunnerMethodResult<"insight.query"> | null = null;
 		let error: string | null = null;
-		await runCheck(driver, spec, "sql", p, p.timeoutMs + 15_000, (line) => {
+		const job = { mode: p.mode, url: p.url, sslMode: p.sslMode, allowSelfSigned: p.allowSelfSigned, allowPrivate: p.allowPrivate, sql: p.sql, maxRows: p.maxRows, timeoutMs: p.timeoutMs };
+		await runCheck(driver, spec, "sql", job, p.timeoutMs + 15_000, (line) => {
 			if (line.type === "result") out = { result: line.result as never };
 			else if (line.type === "tables") out = { tables: line.tables as never };
 			else if (line.type === "error") error = line.message;

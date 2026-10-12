@@ -1679,6 +1679,9 @@
 									"docker",
 									"maxApps"
 								]
+							},
+							"vault": {
+								"type": "boolean"
 							}
 						},
 						"required": [
@@ -2907,6 +2910,218 @@
 					"edge"
 				]
 			},
+			"MyVaults": {
+				"type": "object",
+				"properties": {
+					"userId": {
+						"type": "string"
+					},
+					"vaults": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"orgId": {
+									"type": "string"
+								},
+								"publicKey": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"id",
+								"orgId",
+								"publicKey"
+							]
+						}
+					}
+				},
+				"required": [
+					"userId",
+					"vaults"
+				]
+			},
+			"OrgVault": {
+				"type": "object",
+				"properties": {
+					"orgId": {
+						"type": "string"
+					},
+					"vault": {
+						"$ref": "#/components/schemas/VaultKey"
+					},
+					"holders": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/VaultHolder"
+						}
+					},
+					"pending": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/VaultCandidate"
+						}
+					},
+					"canManage": {
+						"type": "boolean"
+					},
+					"legacySecrets": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"orgId",
+					"vault",
+					"holders",
+					"pending",
+					"canManage",
+					"legacySecrets"
+				]
+			},
+			"VaultKey": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"publicKey": {
+						"type": "string"
+					},
+					"fingerprint": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"publicKey",
+					"fingerprint",
+					"createdAt"
+				]
+			},
+			"VaultHolder": {
+				"type": "object",
+				"properties": {
+					"runnerId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"scope": {
+						"type": "string",
+						"enum": [
+							"official",
+							"org",
+							"personal"
+						]
+					},
+					"online": {
+						"type": "boolean"
+					},
+					"ready": {
+						"type": "boolean"
+					},
+					"fingerprint": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"approvedBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"runnerId",
+					"name",
+					"scope",
+					"online",
+					"ready",
+					"fingerprint",
+					"approvedBy",
+					"createdAt"
+				]
+			},
+			"VaultCandidate": {
+				"type": "object",
+				"properties": {
+					"runnerId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"scope": {
+						"type": "string",
+						"enum": [
+							"official",
+							"org",
+							"personal"
+						]
+					},
+					"online": {
+						"type": "boolean"
+					},
+					"hostname": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"fingerprint": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"runnerId",
+					"name",
+					"scope",
+					"online",
+					"hostname",
+					"fingerprint"
+				]
+			},
+			"WorkspaceVault": {
+				"type": "object",
+				"properties": {
+					"orgId": {
+						"type": "string"
+					},
+					"vault": {
+						"$ref": "#/components/schemas/VaultKey"
+					}
+				},
+				"required": [
+					"orgId",
+					"vault"
+				]
+			},
+			"SetUpVaultBody": {
+				"type": "object",
+				"properties": {
+					"runnerId": {
+						"type": "string"
+					}
+				}
+			},
 			"PublicHostingOverview": {
 				"type": "object",
 				"properties": {
@@ -3456,11 +3671,36 @@
 					"secretAccessKey": {
 						"type": "string",
 						"maxLength": 400
+					},
+					"sealedSecretAccessKey": {
+						"$ref": "#/components/schemas/SealedSecret"
 					}
 				},
 				"required": [
 					"kind"
 				]
+			},
+			"SealedSecret": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"pattern": "^sec_[0-9a-z]{26}$"
+					},
+					"sealed": {
+						"$ref": "#/components/schemas/SealedEnvelope"
+					}
+				},
+				"required": [
+					"id",
+					"sealed"
+				]
+			},
+			"SealedEnvelope": {
+				"type": "string",
+				"maxLength": 11185088,
+				"pattern": "^yv1\\.[a-z]{2,5}_[0-9a-z]{10,40}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,}$",
+				"description": "A secret sealed to the org vault public key. The API stores and forwards it but cannot open it."
 			},
 			"StorageTestResult": {
 				"type": "object",
@@ -3547,10 +3787,39 @@
 						"type": "string",
 						"minLength": 8,
 						"maxLength": 400
+					},
+					"sealed": {
+						"$ref": "#/components/schemas/SealedSecret"
+					},
+					"sealedCopies": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/SealedSecretCopy"
+						},
+						"minItems": 1,
+						"maxItems": 50
+					}
+				}
+			},
+			"SealedSecretCopy": {
+				"type": "object",
+				"properties": {
+					"vaultId": {
+						"type": "string",
+						"pattern": "^vlt_[0-9a-z]{10,40}$"
+					},
+					"id": {
+						"type": "string",
+						"pattern": "^sec_[0-9a-z]{26}$"
+					},
+					"sealed": {
+						"$ref": "#/components/schemas/SealedEnvelope"
 					}
 				},
 				"required": [
-					"apiKey"
+					"vaultId",
+					"id",
+					"sealed"
 				]
 			},
 			"SttStatus": {
@@ -3738,6 +4007,9 @@
 						"minLength": 1,
 						"maxLength": 500
 					},
+					"sealedSecretAccessKey": {
+						"$ref": "#/components/schemas/SealedSecret"
+					},
 					"isDefault": {
 						"type": "boolean",
 						"default": false
@@ -3751,8 +4023,7 @@
 					"name",
 					"provider",
 					"bucket",
-					"accessKeyId",
-					"secretAccessKey"
+					"accessKeyId"
 				]
 			},
 			"UpdateStorageBucketBody": {
@@ -3778,6 +4049,9 @@
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 500
+					},
+					"sealedSecretAccessKey": {
+						"$ref": "#/components/schemas/SealedSecret"
 					}
 				}
 			},
@@ -8792,6 +9066,14 @@
 						"minLength": 16,
 						"maxLength": 400,
 						"pattern": "^\\S+$"
+					},
+					"sealedApiKey": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/SealedSecretCopy"
+						},
+						"minItems": 1,
+						"maxItems": 50
 					}
 				},
 				"required": [
@@ -12347,6 +12629,9 @@
 					"secret": {
 						"type": "boolean",
 						"default": false
+					},
+					"sealed": {
+						"$ref": "#/components/schemas/SealedSecret"
 					}
 				},
 				"required": [
@@ -12444,6 +12729,9 @@
 								"secret": {
 									"type": "boolean",
 									"default": false
+								},
+								"sealed": {
+									"$ref": "#/components/schemas/SealedSecret"
 								}
 							},
 							"required": [
@@ -14690,6 +14978,9 @@
 					"secret": {
 						"type": "boolean",
 						"default": false
+					},
+					"sealed": {
+						"$ref": "#/components/schemas/SealedSecret"
 					}
 				},
 				"required": [
@@ -15714,6 +16005,14 @@
 						"type": "string",
 						"maxLength": 2000,
 						"format": "uri"
+					},
+					"sealedUrl": {
+						"$ref": "#/components/schemas/SealedSecret"
+					},
+					"host": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 300
 					},
 					"address": {
 						"type": "string",
@@ -18448,6 +18747,12 @@
 						"maxLength": 2000,
 						"pattern": "^postgres(ql)?:\\/\\//i"
 					},
+					"sealedUrl": {
+						"$ref": "#/components/schemas/SealedSecret"
+					},
+					"target": {
+						"$ref": "#/components/schemas/InsightTarget"
+					},
 					"sslMode": {
 						"$ref": "#/components/schemas/InsightSslMode"
 					},
@@ -18457,8 +18762,34 @@
 					}
 				},
 				"required": [
-					"name",
-					"url"
+					"name"
+				]
+			},
+			"InsightTarget": {
+				"type": "object",
+				"properties": {
+					"host": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500
+					},
+					"port": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 1,
+						"maximum": 65535
+					},
+					"database": {
+						"type": "string",
+						"maxLength": 500
+					}
+				},
+				"required": [
+					"host",
+					"port",
+					"database"
 				]
 			},
 			"PatchInsightSourceBody": {
@@ -18473,6 +18804,12 @@
 						"type": "string",
 						"maxLength": 2000,
 						"pattern": "^postgres(ql)?:\\/\\//i"
+					},
+					"sealedUrl": {
+						"$ref": "#/components/schemas/SealedSecret"
+					},
+					"target": {
+						"$ref": "#/components/schemas/InsightTarget"
 					},
 					"sslMode": {
 						"$ref": "#/components/schemas/InsightSslMode"
@@ -21194,6 +21531,9 @@
 									"docker",
 									"maxApps"
 								]
+							},
+							"vault": {
+								"type": "boolean"
 							}
 						},
 						"required": [
@@ -31183,6 +31523,648 @@
 									"required": [
 										"runners"
 									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/vaults": {
+			"get": {
+				"tags": [
+					"vault"
+				],
+				"summary": "The vaults of the caller's organizations: a secret of their own (an agent API key) is sealed for each",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MyVaults"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/vault": {
+			"get": {
+				"tags": [
+					"vault"
+				],
+				"summary": "The org vault: the public key secrets are sealed to, its fingerprint, the runners that hold it and those waiting for approval",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrgVault"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"vault"
+				],
+				"summary": "Set up the org vault on one of its online runners (org admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SetUpVaultBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrgVault"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/vault": {
+			"get": {
+				"tags": [
+					"vault"
+				],
+				"summary": "The public key this workspace's secrets are sealed to (its organization's vault)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorkspaceVault"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/vault/grants/{runner}": {
+			"post": {
+				"tags": [
+					"vault"
+				],
+				"summary": "Give a runner access to the org vault (org admins); a runner that holds it wraps the key for it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "runner",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrgVault"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"vault"
+				],
+				"summary": "Take a runner's vault access away (org admins); rotate the vault afterwards, as it may still know the key",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "runner",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrgVault"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/vault/rotate": {
+			"post": {
+				"tags": [
+					"vault"
+				],
+				"summary": "Rotate the org vault (org admins): a runner holding it makes a new key and seals every secret again; a runner that once held the old key opens nothing sealed after",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrgVault"
 								}
 							}
 						}

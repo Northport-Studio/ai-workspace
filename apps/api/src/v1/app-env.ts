@@ -8,6 +8,7 @@ import type { AppDeps } from "../deps.ts";
 import { envSecretName, storedSecretRows } from "../lib/apps/env.ts";
 import { type AppEnvRow, envRows } from "../lib/apps/resolve.ts";
 import { projectRepoBySlug, requireProject, workspaceRepoBySlug } from "../lib/apps/scope.ts";
+import { deleteCustomerSecret, putCustomerSecret } from "../lib/vault.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
 
@@ -33,7 +34,7 @@ const ctrVarDelete = createRoute({ method: "delete", path: "/containers/{id}/app
  * everyone who starts an app gets the same env.
  */
 export function registerAppEnvRoutes(v1: App, deps: AppDeps): void {
-	const { db, secrets, apps } = deps;
+	const { db, apps } = deps;
 
 	const list = async (orgId: string, workspaceId: string, containerId: string | null) => {
 		const rows = await envRows(db, { workspaceId, containerId });
@@ -63,18 +64,19 @@ export function registerAppEnvRoutes(v1: App, deps: AppDeps): void {
 			seen.add(key);
 			const old = byKey.get(key);
 			// A secret sent back without a value keeps what is stored.
-			if (entry.secret && entry.value === null && !(old?.secret)) throw new RequestError(400, "invalid_env", `Give ${entry.name} a value.`);
+			if (entry.secret && entry.value === null && !entry.sealed && !old?.secret) throw new RequestError(400, "invalid_env", `Give ${entry.name} a value.`);
 			const values = { value: entry.secret ? null : (entry.value ?? ""), secret: entry.secret, updatedBy: userId, updatedAt: new Date() };
 			const [row] = old
 				? await db.update(appEnv).set(values).where(eq(appEnv.id, old.id)).returning()
 				: await db.insert(appEnv).values({ scope: owner.containerId ? "container" : "workspace", orgId: owner.orgId, workspaceId: owner.workspaceId, containerId: owner.containerId, repoId: repoId ?? null, appName: entry.app, name: entry.name, ...values }).returning();
-			if (entry.secret && entry.value !== null) await secrets.put("org", owner.orgId, envSecretName(row!.id), entry.value);
-			if (!entry.secret && old?.secret) await secrets.delete("org", owner.orgId, envSecretName(old.id));
+			// A new secret value comes sealed to the org vault (decision 22); plain only from a client older than the vault.
+			if (entry.secret) await putCustomerSecret(deps, "org", owner.orgId, envSecretName(row!.id), owner.orgId, { sealed: entry.sealed, value: entry.value });
+			if (!entry.secret && old?.secret) await deleteCustomerSecret(deps, "org", owner.orgId, envSecretName(old.id));
 		}
 		for (const [key, old] of byKey) {
 			if (seen.has(key)) continue;
 			await db.delete(appEnv).where(eq(appEnv.id, old.id));
-			if (old.secret) await secrets.delete("org", owner.orgId, envSecretName(old.id));
+			if (old.secret) await deleteCustomerSecret(deps, "org", owner.orgId, envSecretName(old.id));
 		}
 		apps.configChanged(owner.workspaceId, owner.containerId);
 	};
@@ -90,13 +92,13 @@ export function registerAppEnvRoutes(v1: App, deps: AppDeps): void {
 
 	const setVar = async (owner: { orgId: string; workspaceId: string; containerId: string | null }, repoId: string, app: string, name: string, body: z.infer<typeof PutAppEnvVarBody>, userId: string) => {
 		const old = await ownRow(owner, repoId, app, name);
-		if (body.value === null && !(body.secret && old?.secret)) throw new RequestError(400, "invalid_env", `Give ${name} a value.`);
+		if (body.value === null && !body.sealed && !(body.secret && old?.secret)) throw new RequestError(400, "invalid_env", `Give ${name} a value.`);
 		const values = { value: body.secret ? null : (body.value ?? ""), secret: body.secret, updatedBy: userId, updatedAt: new Date() };
 		const [row] = old
 			? await db.update(appEnv).set(values).where(eq(appEnv.id, old.id)).returning()
 			: await db.insert(appEnv).values({ scope: owner.containerId ? "container" : "workspace", orgId: owner.orgId, workspaceId: owner.workspaceId, containerId: owner.containerId, repoId, appName: app, name, ...values }).returning();
-		if (body.secret && body.value !== null) await secrets.put("org", owner.orgId, envSecretName(row!.id), body.value);
-		if (!body.secret && old?.secret) await secrets.delete("org", owner.orgId, envSecretName(old.id));
+		if (body.secret) await putCustomerSecret(deps, "org", owner.orgId, envSecretName(row!.id), owner.orgId, { sealed: body.sealed, value: body.value });
+		if (!body.secret && old?.secret) await deleteCustomerSecret(deps, "org", owner.orgId, envSecretName(old.id));
 		apps.configChanged(owner.workspaceId, owner.containerId);
 	};
 
@@ -104,7 +106,7 @@ export function registerAppEnvRoutes(v1: App, deps: AppDeps): void {
 		const old = await ownRow(owner, repoId, app, name);
 		if (!old) throw new RequestError(404, "env_not_found", `${app} has no value of its own for ${name} here.`);
 		await db.delete(appEnv).where(eq(appEnv.id, old.id));
-		if (old.secret) await secrets.delete("org", owner.orgId, envSecretName(old.id));
+		if (old.secret) await deleteCustomerSecret(deps, "org", owner.orgId, envSecretName(old.id));
 		apps.configChanged(owner.workspaceId, owner.containerId);
 	};
 

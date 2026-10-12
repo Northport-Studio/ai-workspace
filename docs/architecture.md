@@ -291,7 +291,8 @@ period.
 | Paths | symlink-aware jail on every wire path |
 | Browser → a preview of a box port | the API checks a host-only cookie (from a five-minute ticket) and the person's access on every request; Yard's cookies never cross; nothing listens on the runner ([previews.md](previews.md)) |
 | Internet → hosted apps | a runner's Traefik routes only hosts under its verified domain or its edge names; `team` apps behind forward-auth with a host-only cookie; app containers only on their project's network; the edge forwards only, rate-limits, and strips Yard's session cookie |
-| Secrets | sealed at rest (AES-256-GCM), passed per call, redacted from logs |
+| Customer secrets | sealed in the browser or on a runner to the org vault (X25519 + AES-256-GCM, decision 22); the API stores envelopes it cannot open, runners open them per call; redacted from logs |
+| Yard's own secrets, GitHub tokens | sealed at rest under the master key (AES-256-GCM), passed per call, redacted from logs |
 | Stat values → models | `forAgent` (`apps/api/src/lib/monitors/insights.ts`): values of "Only people" columns are left out of every prompt and box operation; proven in `v1/field-access.test.ts` |
 
 More in [security.md](security.md).

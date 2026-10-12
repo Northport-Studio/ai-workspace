@@ -78,9 +78,15 @@ describe("API keys", () => {
 			["PUT", `/v1/orgs/${orgId}/storage`, { kind: "managed" }],
 			["POST", `/v1/orgs/${orgId}/storage/buckets`, { name: "x", provider: "r2", bucket: "xxx", accessKeyId: "a", secretAccessKey: "b" }],
 			["DELETE", `/v1/orgs/${orgId}`],
+			// Who holds the org vault (decision 22).
+			["POST", `/v1/orgs/${orgId}/vault`, {}],
+			["POST", `/v1/orgs/${orgId}/vault/grants/rnr_whatever`, {}],
+			["DELETE", `/v1/orgs/${orgId}/vault/grants/rnr_whatever`],
+			["POST", `/v1/orgs/${orgId}/vault/rotate`, {}],
 		] as const) expect(await refused(method, path, json)).toEqual([path, 403, "key_not_allowed"]);
-		// Reading them is fine.
+		// Reading them is fine (the CLI seals with the vault's public key).
 		expect((await withKey(secret, `/v1/orgs/${orgId}/members`)).status).toBe(200);
+		expect((await withKey(secret, `/v1/orgs/${orgId}/vault`)).status).toBe(200);
 	});
 
 	test("a key does not reach another organization's workspace (404, as for a stranger)", async () => {

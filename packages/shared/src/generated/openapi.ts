@@ -9254,6 +9254,622 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/vaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The vaults of the caller's organizations: a secret of their own (an agent API key) is sealed for each */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyVaults"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org}/vault": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The org vault: the public key secrets are sealed to, its fingerprint, the runners that hold it and those waiting for approval */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrgVault"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Set up the org vault on one of its online runners (org admins) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetUpVaultBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrgVault"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/vault": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The public key this workspace's secrets are sealed to (its organization's vault) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceVault"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org}/vault/grants/{runner}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give a runner access to the org vault (org admins); a runner that holds it wraps the key for it */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                    runner: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrgVault"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        /** Take a runner's vault access away (org admins); rotate the vault afterwards, as it may still know the key */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                    runner: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrgVault"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org}/vault/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rotate the org vault (org admins): a runner holding it makes a new key and seals every secret again; a runner that once held the old key opens nothing sealed after */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrgVault"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/public-hosting": {
         parameters: {
             query?: never;
@@ -48172,6 +48788,7 @@ export interface components {
                     docker: boolean;
                     maxApps: number;
                 };
+                vault?: boolean;
             } | null;
             version: string | null;
             lastSeenAt: string | null;
@@ -48434,6 +49051,55 @@ export interface components {
         RunnerEdgeBody: {
             edge: boolean;
         };
+        MyVaults: {
+            userId: string;
+            vaults: {
+                id: string;
+                orgId: string;
+                publicKey: string;
+            }[];
+        };
+        OrgVault: {
+            orgId: string;
+            vault: components["schemas"]["VaultKey"];
+            holders: components["schemas"]["VaultHolder"][];
+            pending: components["schemas"]["VaultCandidate"][];
+            canManage: boolean;
+            legacySecrets: number;
+        };
+        VaultKey: {
+            id: string;
+            publicKey: string;
+            fingerprint: string;
+            createdAt: string;
+        } | null;
+        VaultHolder: {
+            runnerId: string;
+            name: string;
+            /** @enum {string} */
+            scope: "official" | "org" | "personal";
+            online: boolean;
+            ready: boolean;
+            fingerprint: string | null;
+            approvedBy: string | null;
+            createdAt: string;
+        };
+        VaultCandidate: {
+            runnerId: string;
+            name: string;
+            /** @enum {string} */
+            scope: "official" | "org" | "personal";
+            online: boolean;
+            hostname: string | null;
+            fingerprint: string | null;
+        };
+        WorkspaceVault: {
+            orgId: string;
+            vault: components["schemas"]["VaultKey"];
+        };
+        SetUpVaultBody: {
+            runnerId?: string;
+        };
         PublicHostingOverview: {
             edge: {
                 id: string;
@@ -48561,7 +49227,14 @@ export interface components {
             bucket?: string;
             accessKeyId?: string;
             secretAccessKey?: string;
+            sealedSecretAccessKey?: components["schemas"]["SealedSecret"];
         };
+        SealedSecret: {
+            id: string;
+            sealed: components["schemas"]["SealedEnvelope"];
+        };
+        /** @description A secret sealed to the org vault public key. The API stores and forwards it but cannot open it. */
+        SealedEnvelope: string;
         StorageTestResult: {
             ok: boolean;
             step: string | null;
@@ -48580,7 +49253,14 @@ export interface components {
         /** @enum {string} */
         IntegrationProvider: "mistral";
         ConnectIntegrationBody: {
-            apiKey: string;
+            apiKey?: string;
+            sealed?: components["schemas"]["SealedSecret"];
+            sealedCopies?: components["schemas"]["SealedSecretCopy"][];
+        };
+        SealedSecretCopy: {
+            vaultId: string;
+            id: string;
+            sealed: components["schemas"]["SealedEnvelope"];
         };
         SttStatus: {
             available: boolean;
@@ -48622,7 +49302,8 @@ export interface components {
             region?: string;
             bucket: string;
             accessKeyId: string;
-            secretAccessKey: string;
+            secretAccessKey?: string;
+            sealedSecretAccessKey?: components["schemas"]["SealedSecret"];
             /** @default false */
             isDefault: boolean;
             /** @default true */
@@ -48634,6 +49315,7 @@ export interface components {
             acceptsNew?: boolean;
             accessKeyId?: string;
             secretAccessKey?: string;
+            sealedSecretAccessKey?: components["schemas"]["SealedSecret"];
         };
         WorkspaceStorage: {
             bucket: components["schemas"]["StorageBucket"] & (Record<string, never> | null);
@@ -49738,6 +50420,7 @@ export interface components {
             provider: "claude" | "codex" | "cursor" | "fake";
             label?: string;
             apiKey?: string;
+            sealedApiKey?: components["schemas"]["SealedSecretCopy"][];
         };
         AgentLoginState: {
             accountId: string;
@@ -50556,6 +51239,7 @@ export interface components {
             value: string | null;
             /** @default false */
             secret: boolean;
+            sealed?: components["schemas"]["SealedSecret"];
         };
         AppEnvList: {
             entries: components["schemas"]["AppEnvEntry"][];
@@ -50578,6 +51262,7 @@ export interface components {
                 value: string | null;
                 /** @default false */
                 secret: boolean;
+                sealed?: components["schemas"]["SealedSecret"];
             }[];
         };
         AppConfigList: {
@@ -51136,6 +51821,7 @@ export interface components {
             value: string | null;
             /** @default false */
             secret: boolean;
+            sealed?: components["schemas"]["SealedSecret"];
         };
         FlowList: {
             flows: components["schemas"]["FlowListItem"][];
@@ -51367,6 +52053,8 @@ export interface components {
             kind?: components["schemas"]["AlertChannelKind"];
             /** Format: uri */
             url?: string;
+            sealedUrl?: components["schemas"]["SealedSecret"];
+            host?: string;
             /** Format: email */
             address?: string;
         };
@@ -51970,14 +52658,23 @@ export interface components {
         InsightDetected: "personal" | null;
         CreateInsightSourceBody: {
             name: string;
-            url: string;
+            url?: string;
+            sealedUrl?: components["schemas"]["SealedSecret"];
+            target?: components["schemas"]["InsightTarget"];
             sslMode?: components["schemas"]["InsightSslMode"];
             /** @default false */
             allowSelfSigned: boolean;
         };
+        InsightTarget: {
+            host: string;
+            port: number | null;
+            database: string;
+        };
         PatchInsightSourceBody: {
             name?: string;
             url?: string;
+            sealedUrl?: components["schemas"]["SealedSecret"];
+            target?: components["schemas"]["InsightTarget"];
             sslMode?: components["schemas"]["InsightSslMode"];
             allowSelfSigned?: boolean;
             tables?: {
@@ -52617,6 +53314,7 @@ export interface components {
                     docker: boolean;
                     maxApps: number;
                 };
+                vault?: boolean;
             } | null;
             version: string | null;
             lastSeenAt: string | null;

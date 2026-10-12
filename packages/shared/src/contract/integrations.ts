@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SealedSecret, SealedSecretCopy } from "./vault.ts";
 
 /**
  * Outside services a person or an organization connects with a key of their
@@ -49,7 +50,16 @@ export type Integration = z.infer<typeof Integration>;
 
 export const IntegrationList = z.object({ integrations: z.array(Integration) }).meta({ id: "IntegrationList" });
 
-export const ConnectIntegrationBody = z.object({ apiKey: z.string().trim().min(8).max(400) }).meta({ id: "ConnectIntegrationBody" });
+export const ConnectIntegrationBody = z
+	.object({
+		/** From a client older than the vault. */
+		apiKey: z.string().trim().min(8).max(400).optional(),
+		/** An organization's key, sealed in the browser to its vault (decision 22). */
+		sealed: SealedSecret.optional(),
+		/** A person's own key, sealed for each vault of their organizations (`GET /v1/me/vaults`). */
+		sealedCopies: z.array(SealedSecretCopy).min(1).max(50).optional(),
+	})
+	.meta({ id: "ConnectIntegrationBody" });
 
 export const SttStatus = z
 	.object({

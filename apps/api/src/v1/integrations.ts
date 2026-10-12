@@ -43,7 +43,7 @@ export function registerIntegrationRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(connectMine, async (c) => {
 		const auth = requireAuth(c);
 		await limiter.hit(`integration:${auth.user.id}`, LIMITS.integrationConnect);
-		return c.json(await integrations.connect("user", auth.user.id, c.req.valid("param").provider, c.req.valid("json").apiKey), 200);
+		return c.json(await integrations.connect("user", auth.user.id, c.req.valid("param").provider, c.req.valid("json")), 200);
 	});
 
 	v1.openapi(removeMine, async (c) => {
@@ -61,7 +61,7 @@ export function registerIntegrationRoutes(v1: App, deps: AppDeps): void {
 		const { org, provider } = c.req.valid("param");
 		const scope = await requireOrgAdmin(c, org);
 		await limiter.hit(`integration:${scope.auth.user.id}`, LIMITS.integrationConnect);
-		return c.json(await integrations.connect("org", scope.org.id, provider, c.req.valid("json").apiKey), 200);
+		return c.json(await integrations.connect("org", scope.org.id, provider, c.req.valid("json")), 200);
 	});
 
 	v1.openapi(removeOrg, async (c) => {
@@ -73,8 +73,8 @@ export function registerIntegrationRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(sttStatus, async (c) => {
 		const auth = requireAuth(c);
-		const found = await integrations.resolve("mistral", auth.user.id, await orgOf(c, c.req.valid("query").org));
-		return c.json({ available: !!found, source: found?.source ?? null }, 200);
+		const source = await integrations.available("mistral", auth.user.id, await orgOf(c, c.req.valid("query").org));
+		return c.json({ available: !!source, source }, 200);
 	});
 
 	v1.openapi(transcribe, async (c) => {
@@ -85,6 +85,6 @@ export function registerIntegrationRoutes(v1: App, deps: AppDeps): void {
 		await limiter.hit(`stt:${auth.user.id}`, LIMITS.transcribe);
 		const audio = Buffer.from(body.audio, "base64");
 		if (audio.length === 0) throw new RequestError(400, "invalid_request", "The recording is empty.");
-		return c.json({ text: await integrations.transcribe(found.key, audio, body.mimeType) }, 200);
+		return c.json({ text: await integrations.transcribe(found, audio, body.mimeType) }, 200);
 	});
 }
