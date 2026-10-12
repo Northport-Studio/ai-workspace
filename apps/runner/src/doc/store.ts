@@ -152,6 +152,7 @@ export class DocStore {
 	/** Writes a file of this canvas for the workspace user. A path that would leave the canvas directory is refused, not written. */
 	private put(entry: CanvasDoc, relPath: string, content: string | Uint8Array): boolean {
 		try {
+			this.ensureDir(entry, dirname(relPath));
 			this.deps.chown(safeWrite(entry.dir, relPath, content), entry.account);
 			return true;
 		} catch (err) {
@@ -159,6 +160,20 @@ export class DocStore {
 			// The whole canvas directory is gone (not a refused symlink): stop writing into it on every edit and autosave.
 			if ((err as { code?: string }).code === "not_found" && !existsSync(entry.dir)) this.evict(entry);
 			return false;
+		}
+	}
+
+	/**
+	 * Makes the directories down to `relDir` that are missing, each given to the workspace user. Left to `safeWrite`,
+	 * they would be made by the runner (usually root), and the agent could not add a file beside the one written: the
+	 * first note of a new sheet made its `canvas/` unwritable for the agent.
+	 */
+	private ensureDir(entry: CanvasDoc, relDir: string): void {
+		let rel = "";
+		for (const part of relDir.split("/")) {
+			if (!part || part === ".") continue;
+			rel = rel ? `${rel}/${part}` : part;
+			if (!existsSync(join(entry.dir, rel))) this.deps.chown(safeMkdir(entry.dir, rel), entry.account);
 		}
 	}
 
@@ -188,7 +203,8 @@ export class DocStore {
 		const ref = this.ref(input);
 		const { account, dir } = this.deps.dirFor(ref);
 		const entry = new CanvasDoc(ref, account, dir);
-		for (const d of [".yard", META_DIR, dirname(STATE_FILE)]) this.deps.chown(safeMkdir(dir, d), account);
+		// `canvas/` too: the agent writes new notes there, and a sheet's could have been made by the runner before.
+		for (const d of ["canvas", ".yard", META_DIR, dirname(STATE_FILE)]) this.deps.chown(safeMkdir(dir, d), account);
 
 		const saved = safeRead(dir, STATE_FILE, 256 * 1024 * 1024);
 		if (saved) {
