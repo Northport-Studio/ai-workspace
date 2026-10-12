@@ -6,7 +6,9 @@
  *
  * With Docker on the machine, Traefik (proxy.ts) listens on `listen` and
  * routes app hosts to their containers; the runner serves its own pages on the
- * `yard-proxy` network's gateway address only: `yard.<domain>`, the built-in
+ * `yard-proxy` network's gateway address only (a runner that is itself a
+ * container joins that network and is reached by its container name
+ * instead): `yard.<domain>`, the built-in
  * `hello.<domain>`, the "no app here" catch-all, the forward-auth check for
  * `team` hosts, the edge-signature check for proxy mode, and
  * `/.well-known/yard-runner` (a proxy-mode origin proving it is this runner).
@@ -14,6 +16,13 @@
  * Free names on the public edge come in through the tunnel (tunnel.ts) or, in
  * proxy mode, from the edge with its signature. The edge runner itself runs
  * the edge server (edge.ts) and no apps.
+ *
+ * A configure that ends without Docker or with the proxy down is tried again
+ * by itself (30 s, doubling up to 5 min), and a start that finds no apps
+ * probes Docker again and waits for a configure that is still running, so a
+ * daemon that came up late or a freed port needs no restart. What a start is
+ * refused with names the cause: `no_docker` with the probe's reason, or
+ * `proxy_down` with the proxy's error.
  *
  * Turning hosting off stops the app containers and removes the proxy; the
  * volumes stay until the apps are reset.
@@ -32,6 +41,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { connect as tlsConnect } from "node:tls";
 import { join } from "node:path";
 import type { HostingLocal } from "../config.ts";
+import { inContainer, readOwnContainerId } from "../data-dir-mount.ts";
 import type { DeviceIdentity } from "../device.ts";
 import { log } from "../log.ts";
 import { type ApiChannel, type MethodHandler, RpcError, type RpcRegistry } from "../rpc.ts";
@@ -40,11 +50,11 @@ import { RUNNER_VERSION } from "../version.ts";
 import { Apps, type Probe } from "./apps.ts";
 import { ForwardAuth } from "./auth.ts";
 import { DbBrowser } from "./db.ts";
-import { type Docker, dockerAvailable, dockerCli, networkGateway } from "./docker.ts";
+import { connectNetwork, containerName, type Docker, dockerAvailable, dockerCli, networkGateway, portHolder, portTakenMessage } from "./docker.ts";
 import { EdgeServer } from "./edge.ts";
 import { AppLogs } from "./logs.ts";
 import { preflight } from "./preflight.ts";
-import { domainOf, type HostingProxy, ownDomains, Proxy, PROXY_NETWORK, type ProxySettings } from "./proxy.ts";
+import { domainOf, type HostingProxy, ownDomains, Proxy, PROXY_CONTAINER, PROXY_NETWORK, type ProxySettings } from "./proxy.ts";
 import { TunnelClient } from "./tunnel.ts";
 
 export const DEFAULT_MAX_APPS = 20;
@@ -71,6 +81,11 @@ const DEFAULT_INTERNAL_PORT = 7480;
 const DEFAULT_EDGE_PORT = 7482;
 /** `hosting.configure` answers within this long; slower work (pulling Traefik) goes on and is reported by `hosting.state`. */
 const CONFIGURE_ANSWER_MS = 20_000;
+/** A configure that ended without Docker or with the proxy down is tried again after this long, doubling up to the maximum. */
+const RETRY_MIN_MS = 30_000;
+const RETRY_MAX_MS = 300_000;
+/** How long a start waits for a configure that is still running before it is refused. */
+const START_WAIT_MS = 30_000;
 /** How far apart the edge's clock and this one may be for a signature to count. */
 const EDGE_SKEW_S = 300;
 
@@ -83,6 +98,14 @@ export interface HostingOptions {
 	device: () => DeviceIdentity | null;
 	/** The API's ticket keys (`welcome.directKeys`), for tunnel tickets on the edge. */
 	keys: () => { kid: string; publicKey: string }[];
+	/**
+	 * Whether this process is itself a Docker container, and its id there (null: not found). Left out: read from
+	 * `/.dockerenv` and `/proc/self/mountinfo`. Tests set it.
+	 */
+	container?: () => { id: string | null } | null;
+	/** Tests: the first retry delay after a failed configure, and how long a start waits for a running one. */
+	retryMs?: number;
+	startWaitMs?: number;
 	/** Tests: a stand-in Docker, proxy, health probe and source fetcher, and ports. */
 	docker?: Docker;
 	proxy?: (dir: string, docker: Docker) => HostingProxy;
@@ -115,6 +138,12 @@ export class Hosting {
 	private tunnel: TunnelClient | null = null;
 	private readonly logs: AppLogs;
 	private chain: Promise<unknown> = Promise.resolve();
+	/** Configures (and retries) queued or running on `chain`. */
+	private pending = 0;
+	private retry: ReturnType<typeof setTimeout> | null = null;
+	private retryDelay: number;
+	/** This runner's own container, when it is one: joined to the proxy's and the projects' networks. */
+	private self: { id: string; name: string } | null = null;
 	private current: HostingState;
 	/** The forward-auth paths: unguessable, so a visitor cannot reach them through the catch-all. */
 	private readonly authPath = `/__yard_forward_auth/${crypto.randomUUID()}`;
@@ -123,7 +152,8 @@ export class Hosting {
 	constructor(private readonly o: HostingOptions) {
 		this.docker = o.docker ?? dockerCli();
 		this.logs = new AppLogs(join(o.dataDir, "logs"), (instanceId, lines) => this.emit("app.log", { instanceId, lines }));
-		this.current = { enabled: false, docker: false, proxy: "off", ports: [], certificate: "none", originCertificate: null, fingerprint: null, tunnel: "off", tunnels: null, maxApps: 0, lastError: null };
+		this.retryDelay = o.retryMs ?? RETRY_MIN_MS;
+		this.current = { enabled: false, docker: false, dockerReason: null, proxy: "off", ports: [], certificate: "none", originCertificate: null, fingerprint: null, tunnel: "off", tunnels: null, maxApps: 0, lastError: null };
 	}
 
 	/** The state as it would go out now. */
@@ -134,6 +164,11 @@ export class Hosting {
 	/** Where the runner's own pages listen (tests reach them directly), or null. */
 	get internalPort(): number | null {
 		return this.server?.port ?? null;
+	}
+
+	/** The address the runner's own pages are bound to, or null. */
+	get internalHost(): string | null {
+		return this.server ? this.serverHost : null;
 	}
 
 	/** The paths Traefik's middlewares call, for tests. */
@@ -175,7 +210,10 @@ export class Hosting {
 
 	/** What this machine offers for hosting, for the hello (`capabilities.hosting`). */
 	async capabilities(): Promise<{ docker: boolean; maxApps: number }> {
-		this.hasDocker = await dockerAvailable(this.docker);
+		const was = this.hasDocker;
+		this.hasDocker = (await dockerAvailable(this.docker)).ok;
+		// Docker came back since the last configure found none: set hosting up now instead of at the next retry.
+		if (was === false && this.hasDocker && this.settings?.enabled && this.pending === 0) void this.reapply();
 		return { docker: this.hasDocker, maxApps: this.hasDocker ? (this.settings?.maxApps ?? DEFAULT_MAX_APPS) : 0 };
 	}
 
@@ -183,10 +221,72 @@ export class Hosting {
 
 	/** `hosting.configure`: applied in order; answers once done, or after a while with the state so far (and reports the rest). */
 	async configure(settings: HostingSettings): Promise<HostingState> {
-		const run = this.chain.catch(() => {}).then(() => this.apply(settings));
-		this.chain = run;
+		this.clearRetry();
+		const run = this.enqueue(() => this.apply(settings));
 		await Promise.race([run.catch(() => {}), Bun.sleep(CONFIGURE_ANSWER_MS)]);
 		return this.state;
+	}
+
+	/** Runs after whatever is configuring now; `pending` says a start should wait for it. */
+	private enqueue(work: () => Promise<void>): Promise<void> {
+		this.pending++;
+		const run = this.chain
+			.catch(() => {})
+			.then(work)
+			.finally(() => {
+				this.pending--;
+			});
+		this.chain = run;
+		return run;
+	}
+
+	/** Applies the current settings again (a retry, or Docker answering after all). */
+	private reapply(): Promise<void> {
+		const s = this.settings;
+		if (!s?.enabled) return Promise.resolve();
+		// A configure that ran in between has its own outcome.
+		return this.enqueue(async () => {
+			if (this.settings === s) await this.apply(s);
+		});
+	}
+
+	private clearRetry(): void {
+		if (this.retry) clearTimeout(this.retry);
+		this.retry = null;
+		this.retryDelay = this.o.retryMs ?? RETRY_MIN_MS;
+	}
+
+	/** After a configure that left apps unable to run: the same settings again, later each time. */
+	private scheduleRetry(s: HostingSettings): void {
+		if (this.retry) clearTimeout(this.retry);
+		const delay = this.retryDelay;
+		this.retryDelay = Math.min(delay * 2, Math.max(RETRY_MAX_MS, delay));
+		this.retry = setTimeout(() => {
+			this.retry = null;
+			if (this.settings === s) void this.reapply();
+		}, delay);
+		this.retry.unref?.();
+	}
+
+	/** This runner's own container (null on a runner that runs on the host). Throws when it is one and cannot say which. */
+	private async ownContainer(): Promise<{ id: string; name: string } | null> {
+		// A stand-in Docker (tests) knows no container of this process unless the test names one.
+		const found = this.o.container ? this.o.container() : !this.o.docker && inContainer() ? { id: readOwnContainerId() } : null;
+		if (!found) return null;
+		if (!found.id) throw new Error("the runner runs in a container but cannot find its own id: /proc/self/mountinfo names no container and HOSTNAME is not set");
+		const name = await containerName(this.docker, found.id);
+		if (!name) throw new Error(`the runner runs in a container but cannot find its own id: Docker knows no container ${found.id.slice(0, 12)} (is the mounted socket this machine's Docker?)`);
+		return { id: found.id, name };
+	}
+
+	/** Another container already publishes a port the proxy wants: said by name, before `docker run` fails on it. */
+	private async checkPorts(s: HostingSettings): Promise<void> {
+		const ports = [this.listenPort(), ...(s.tls === "http01" ? [80] : [])];
+		for (const port of ports) {
+			if (!port) continue;
+			const holder = await portHolder(this.docker, this.listenHost(), port, PROXY_CONTAINER);
+			if (holder) throw new Error(portTakenMessage(port, holder));
+		}
 	}
 
 	private async apply(s: HostingSettings): Promise<void> {
@@ -195,29 +295,45 @@ export class Hosting {
 		try {
 			if (!s.enabled) {
 				if (before?.enabled || this.proxy || this.edge) await this.disable();
-				this.update({ enabled: false, proxy: "off", ports: [], certificate: "none", originCertificate: null, fingerprint: null, tunnel: "off", lastError: null, maxApps: 0 });
+				this.update({ enabled: false, dockerReason: null, proxy: "off", ports: [], certificate: "none", originCertificate: null, fingerprint: null, tunnel: "off", lastError: null, maxApps: 0 });
 				return;
 			}
-			const docker = await dockerAvailable(this.docker);
+			const probe = await dockerAvailable(this.docker);
+			const docker = probe.ok;
 			this.hasDocker = docker;
-			this.update({ enabled: true, docker, maxApps: docker && !s.edge ? (s.maxApps ?? DEFAULT_MAX_APPS) : 0, lastError: null });
+			this.update({ enabled: true, docker, dockerReason: probe.reason, maxApps: docker && !s.edge ? (s.maxApps ?? DEFAULT_MAX_APPS) : 0, lastError: null });
 			if (!docker) {
 				// Without Docker no app runs; an edge still forwards, serving `listen` itself (development, tests).
 				await this.stopProxyParts();
 				if (s.edge) this.startEdge(s, this.listenHost(), this.listenPort(), false);
 				else this.stopEdge();
 				this.stopTunnel();
-				this.update({ proxy: "off", ports: s.edge && this.edge ? [`${this.listenHost()}:${this.edge.port}`] : [], certificate: s.edge && this.o.local.cert ? "manual" : "none", lastError: s.edge ? null : "Docker is not available on this machine: apps cannot run (yard runner hosting doctor)." });
+				this.update({ proxy: "off", ports: s.edge && this.edge ? [`${this.listenHost()}:${this.edge.port}`] : [], certificate: s.edge && this.o.local.cert ? "manual" : "none", lastError: s.edge ? null : `Docker is not available on this machine (${probe.reason}): apps cannot run (yard runner hosting doctor).` });
+				// The daemon may only be late (a reboot, a busy host).
+				if (!s.edge) this.scheduleRetry(s);
 				return;
 			}
 			this.update({ proxy: "starting" });
 			mkdirSync(this.o.dataDir, { recursive: true, mode: 0o700 });
 			const proxy = (this.proxy ??= this.o.proxy ? this.o.proxy(join(this.o.dataDir, "proxy"), this.docker) : new Proxy(this.docker, join(this.o.dataDir, "proxy")));
 			await proxy.ensureNetwork();
-			const gateway = await networkGateway(this.docker, PROXY_NETWORK);
-			if (!gateway) throw new Error(`the ${PROXY_NETWORK} network has no gateway address`);
-			this.startServer(gateway);
-			if (s.edge) this.startEdge(s, gateway, this.o.edgePort ?? DEFAULT_EDGE_PORT, true);
+			// Where the runner's own pages bind, and the name the proxy reaches them by. A runner on the host has the
+			// network's gateway address. A runner in a container does not (that address is the host's): it joins the
+			// network, listens on all of its own addresses and is reached by its container name.
+			let bind: string;
+			let reach: string;
+			this.self = await this.ownContainer();
+			if (this.self) {
+				await connectNetwork(this.docker, PROXY_NETWORK, this.self.id);
+				bind = "0.0.0.0";
+				reach = this.self.name;
+			} else {
+				const gateway = await networkGateway(this.docker, PROXY_NETWORK);
+				if (!gateway) throw new Error(`the ${PROXY_NETWORK} network has no gateway address`);
+				bind = reach = gateway;
+			}
+			this.startServer(bind);
+			if (s.edge) this.startEdge(s, bind, this.o.edgePort ?? DEFAULT_EDGE_PORT, true);
 			else this.stopEdge();
 			const isEdge = !!s.edge;
 			const settings: ProxySettings = {
@@ -230,9 +346,10 @@ export class Hosting {
 				acmeEmail: this.o.local.acmeEmail,
 				dnsTokenFile: this.o.local.dnsTokenFile,
 				edge: !isEdge && s.public ? { domain: s.public.edgeDomain, mode: s.public.mode } : null,
-				edgeServer: isEdge && this.edge ? { domain: s.edge!.domain, url: `http://${gateway}:${this.edge.port}` } : null,
+				edgeServer: isEdge && this.edge ? { domain: s.edge!.domain, url: `http://${reach}:${this.edge.port}` } : null,
 				tunnelPort: this.o.local.tunnelPort,
-				daemonUrl: `http://${gateway}:${this.server!.port}`,
+				daemonUrl: `http://${reach}:${this.server!.port}`,
+				onNetwork: !!this.self,
 				authPath: this.authPath,
 				edgeAuthPath: this.edgeAuthPath,
 			};
@@ -247,11 +364,31 @@ export class Hosting {
 					return own && (own === "localhost" || own.endsWith(".localhost")) ? "http" : "https";
 				},
 			});
+			await this.checkPorts(s);
 			await proxy.start(settings);
 			if (!isEdge) {
-				this.apps ??= new Apps({ docker: this.docker, dir: this.o.dataDir, logs: this.logs, proxy, emitStatus: (st: HostedInstanceStatus) => this.emit("app.status", st), probe: this.o.probe, fetcher: this.o.fetcher, pollMs: this.o.pollMs });
+				// Also after a retry: the first configure may have failed before there were apps to reconcile.
+				const first = !this.apps;
+				this.apps ??= new Apps({
+					docker: this.docker,
+					dir: this.o.dataDir,
+					logs: this.logs,
+					proxy,
+					emitStatus: (st: HostedInstanceStatus) => this.emit("app.status", st),
+					probe: this.o.probe,
+					fetcher: this.o.fetcher,
+					pollMs: this.o.pollMs,
+					runnerNetwork: {
+						join: async (network) => {
+							if (this.self) await connectNetwork(this.docker, network, this.self.id);
+						},
+						leave: async (network) => {
+							if (this.self) await this.docker.run(["network", "disconnect", "-f", network, this.self.id]);
+						},
+					},
+				});
 				this.db ??= new DbBrowser(this.docker);
-				if (!before?.enabled) await this.apps.reconcile();
+				if (first || !before?.enabled) await this.apps.reconcile();
 			}
 			const ports = [this.o.local.listen, ...(s.tls === "http01" ? [`${this.listenHost()}:80`] : []), ...(settings.edge?.mode === "tunnel" ? [`127.0.0.1:${this.o.local.tunnelPort}`] : [])];
 			this.update({ proxy: (await proxy.running()) ? "up" : "down", ports, certificate: s.tls === "manual" ? "manual" : s.tls === "off" ? (settings.edge?.mode === "proxy" ? "self-signed" : "none") : "acme" });
@@ -260,11 +397,14 @@ export class Hosting {
 			// Read in the background: Traefik may take a moment to answer, and the result goes out as `hosting.state`.
 			if (settings.edge?.mode === "proxy") void this.readOriginCertificate(proxy, settings.edge.domain, s);
 			else this.update({ originCertificate: null, fingerprint: null });
+			this.clearRetry();
 			log.info("hosting_configured", { domain: s.domain, tls: s.tls, edge: isEdge ? s.edge!.domain : null, public: settings.edge, listen: this.o.local.listen });
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			log.error("hosting_configure_failed", { error: message });
 			this.update({ proxy: "down", lastError: message.slice(0, 1000) });
+			// A port that frees or an image that pulls after all: tried again without a restart.
+			if (this.settings === s) this.scheduleRetry(s);
 		}
 	}
 
@@ -354,6 +494,7 @@ export class Hosting {
 
 	/** Hosting off: app containers stop, the proxy goes; volumes, images and route files stay. */
 	private async disable(): Promise<void> {
+		this.clearRetry();
 		this.stopTunnel();
 		this.stopEdge();
 		if (this.apps) {
@@ -365,6 +506,7 @@ export class Hosting {
 
 	/** The runner stops (not hosting turned off): servers and the tunnel go, containers keep running. */
 	stop(): void {
+		this.clearRetry();
 		this.stopTunnel();
 		this.stopEdge();
 		this.apps?.close();
@@ -413,15 +555,34 @@ export class Hosting {
 
 	// ---- the app methods ----
 
-	private needApps(): Apps {
+	/**
+	 * The apps of this runner, or the refusal that names why there are none: hosting off, no Docker (with the probe's
+	 * reason), or a proxy that did not start (with its error). Docker is probed again here and a running configure is
+	 * waited for, so one slow probe at start-up does not keep apps off.
+	 */
+	private async needApps(): Promise<Apps> {
 		if (this.settings?.edge) throw new RpcError("edge_runs_no_apps", "this runner is the public edge: it forwards traffic and runs no apps");
 		if (!this.settings?.enabled) throw new RpcError("hosting_off", "hosting is off on this runner: turn it on in the runner's settings");
-		if (!this.hasDocker || !this.apps) throw new RpcError("no_docker", "this runner cannot run apps: Docker is not available on its machine (yard runner hosting doctor)");
-		return this.apps;
+		if (this.hasDocker && this.apps) return this.apps;
+		const wait = this.o.startWaitMs ?? START_WAIT_MS;
+		if (this.pending > 0) await Promise.race([this.chain.catch(() => {}), Bun.sleep(wait)]);
+		if (this.hasDocker && this.apps) return this.apps;
+		const probe = await dockerAvailable(this.docker);
+		if (!probe.ok) {
+			this.hasDocker = false;
+			throw new RpcError("no_docker", `this runner cannot run apps: Docker is not available on its machine: ${probe.reason} (yard runner hosting doctor)`);
+		}
+		if (!this.hasDocker) {
+			// The last configure saw no Docker and it answers now: what that configure could not do is done here.
+			await Promise.race([this.reapply().catch(() => {}), Bun.sleep(wait)]);
+			if (this.hasDocker && this.apps) return this.apps;
+		}
+		if (this.pending > 0) throw new RpcError("proxy_down", "hosting is still starting on this runner: try again in a moment (yard runner hosting doctor)");
+		throw new RpcError("proxy_down", `hosting could not start its proxy on this runner: ${this.current.lastError ?? "the proxy did not come up"} (yard runner hosting doctor)`);
 	}
 
-	private dbTarget(p: { instanceId: string; engine: "postgres" | "mysql" | "redis"; db: { user: string; password: string; database: string } | null }) {
-		const a = this.needApps();
+	private async dbTarget(p: { instanceId: string; engine: "postgres" | "mysql" | "redis"; db: { user: string; password: string; database: string } | null }) {
+		const a = await this.needApps();
 		const known = a.kindOf(p.instanceId);
 		if (known.kind && (known.kind !== "database" || (known.engine && known.engine !== p.engine))) throw new RpcError("not_a_database", "this app is not that database");
 		if (!/^[A-Za-z0-9_-]{1,64}$/.test(p.instanceId)) throw new RpcError("invalid_params", "an instance id");
@@ -437,39 +598,39 @@ export class Hosting {
 			return { ok: true as const };
 		});
 		const handlers: { [M in "app.start" | "app.restart" | "app.stop" | "app.reset" | "app.network.remove" | "app.status" | "app.logs" | "app.preflight" | "app.db.tables" | "app.db.rows" | "app.db.query"]: MethodHandler<M> } = {
-			"app.start": (p) => this.needApps().start(p),
-			"app.restart": (p) => this.needApps().start(p),
+			"app.start": async (p) => (await this.needApps()).start(p),
+			"app.restart": async (p) => (await this.needApps()).start(p),
 			"app.stop": async (p) => {
-				await this.needApps().stop(p.instanceId);
+				await (await this.needApps()).stop(p.instanceId);
 				return { ok: true as const };
 			},
 			"app.reset": async (p) => {
-				await this.needApps().reset(p.instanceId, p.volumes, p.keepData);
+				await (await this.needApps()).reset(p.instanceId, p.volumes, p.keepData);
 				return { ok: true as const };
 			},
 			"app.network.remove": async (p) => {
-				await this.needApps().removeNetwork(p.network);
+				await (await this.needApps()).removeNetwork(p.network);
 				return { ok: true as const };
 			},
-			"app.status": async (p) => ({ instances: await this.needApps().status(p.instanceIds) }),
+			"app.status": async (p) => ({ instances: await (await this.needApps()).status(p.instanceIds) }),
 			"app.logs": async (p) => {
-				this.needApps();
+				await this.needApps();
 				return { lines: this.logs.lines(p.instanceId, p.since, p.tail) };
 			},
 			"app.preflight": async (p) => {
-				this.needApps();
+				await this.needApps();
 				return preflight(this.o.dataDir, p.source, p.apps, this.o.fetcher);
 			},
 			"app.db.tables": async (p) => {
-				const target = this.dbTarget(p);
+				const target = await this.dbTarget(p);
 				return { tables: await this.db!.tables(target) };
 			},
 			"app.db.rows": async (p) => {
-				const target = this.dbTarget(p);
+				const target = await this.dbTarget(p);
 				return this.db!.rows(target, p.table, p.offset, p.limit);
 			},
 			"app.db.query": async (p) => {
-				const target = this.dbTarget(p);
+				const target = await this.dbTarget(p);
 				return this.db!.query(target, p.sql, p.limit);
 			},
 		};

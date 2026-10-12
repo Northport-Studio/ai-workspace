@@ -1224,12 +1224,27 @@ one shows no hosting until it is updated.
 
 **Needs Docker.** Apps run in containers, behind Traefik (`traefik:v3.4`,
 container `yard-proxy`), which the runner pulls and starts itself. Without
-Docker, hosting reports "Docker is not available" and runs nothing.
+Docker, hosting reports "Docker is not available" with the reason (not on
+PATH, no permission on the socket, the daemon not running, a timeout) and
+runs nothing. With Docker and a proxy that did not start, it reports that
+instead, with the proxy's error (a taken port names the container that holds
+it). Either way the runner tries again by itself (after 30 s, then up to
+every 5 min) and probes Docker again when an app is started, so a daemon
+that comes up late or a port that frees needs no restart.
+
+**Runner in a container, and behind Coolify.** A runner started from
+`docker-compose.runner.yml` joins the `yard-proxy` network and each
+project's network itself, because the host's bridge addresses are not its
+own. On a machine where another proxy holds 80 and 443 (Coolify's
+`coolify-proxy`), set `RUNNER_HOSTING_LISTEN` to a free address and use the
+edge or that proxy in front:
+[hosting.md](hosting.md#runner-behind-coolify).
 
 **What turning it on does:** the runner starts `yard-proxy` on `listen`
 (and `:80` for http-01), writes its routes, serves its own pages on the
-`yard-proxy` network's gateway only, and reports `hosting.state` (proxy,
-ports, certificate, Docker, tunnel, last error). Its domain serves apps only
+`yard-proxy` network's gateway only (on all addresses of its own container
+when it is one), and reports `hosting.state` (proxy, ports, certificate,
+Docker and why it does not answer, tunnel, last error). Its domain serves apps only
 after **Verify** found `_yard-verify.<domain> TXT "yard-verify=<token>"`.
 From runner 0.24.0 a runner can have several domains ("More domains" in its
 Hosting settings), each verified the same way; the first is its default, and
@@ -1258,13 +1273,16 @@ edge key, and the state) for the CLI:
 
 ```sh
 yard runner hosting status    # what the runner last reported, and the local settings (JSON)
-yard runner hosting doctor    # DNS, the TXT record, Docker, the proxy image, ports, the clash, the tunnel
+yard runner hosting doctor    # DNS, the TXT record, Docker, the runner's own view, the proxy image, ports, the clash, the tunnel
 yard runner hosting set --listen 0.0.0.0:443 --acme-email ops@example.com
 ```
 
 The doctor checks that `<domain>` and a random `*.<domain>` resolve to the
-same place, that the `_yard-verify` TXT record is there, Docker, the proxy
-image, that 443 (and 80 for http-01) are free or the proxy's, the clash with
+same place, that the `_yard-verify` TXT record is there, Docker (with the
+reason when it does not answer), what the running runner itself last saw
+(its Docker and proxy state, with a warning when that differs from the
+doctor's own probe), the proxy image, that 443 (and 80 for http-01) are free
+or the proxy's (a container that publishes one is named), the clash with
 a direct address, that `dns01` has its token file, the edge tunnel's state
 (or, in proxy mode, the certificate the edge pins), and the last error.
 `yard runner doctor` includes `hosting: { listen, clash, doctor }`.

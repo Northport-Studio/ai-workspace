@@ -46,7 +46,7 @@ export interface Probe {
 	tcp(host: string, port: number): Promise<boolean>;
 }
 
-/** Probes from this machine straight to the container's address on its bridge network (Linux). */
+/** Probes from this machine straight to the container's address on its bridge network (Linux; a runner in a container joins that network first). */
 export const hostProbe: Probe = {
 	async http(url) {
 		try {
@@ -119,6 +119,11 @@ export interface AppsOptions {
 	fetcher?: typeof fetch;
 	/** Health check poll interval floor, for tests. */
 	pollMs?: number;
+	/**
+	 * A runner in a container is not on the host's bridges: it joins a project's network to probe its apps, and leaves
+	 * it before the network is removed. Absent on a runner that runs on the host.
+	 */
+	runnerNetwork?: { join(network: string): Promise<void>; leave(network: string): Promise<void> };
 }
 
 class Superseded extends Error {}
@@ -295,6 +300,7 @@ export class Apps {
 		this.set(id, "starting");
 		await ensureNetwork(this.o.docker, req.network);
 		if (this.o.proxy && req.hosts.length) await this.o.proxy.join(req.network);
+		await this.o.runnerNetwork?.join(req.network);
 		this.guard(id, gen);
 		await removeContainer(this.o.docker, container);
 		const { args: envFlags, env } = envArgs(this.containerEnv(req));
@@ -511,6 +517,7 @@ export class Apps {
 	async removeNetwork(network: string): Promise<void> {
 		if (!/^[a-z0-9_.-]{1,64}$/.test(network)) throw new RpcError("invalid_params", "a network name");
 		if (this.o.proxy) await this.o.proxy.leave(network);
+		await this.o.runnerNetwork?.leave(network);
 		const r = await this.o.docker.run(["network", "rm", network]);
 		if (r.code !== 0 && !/not found|No such network/i.test(r.stderr)) throw new RpcError("network_in_use", r.stderr.trim().slice(0, 500));
 	}

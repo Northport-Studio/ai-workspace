@@ -2633,6 +2633,13 @@
 					"docker": {
 						"type": "boolean"
 					},
+					"dockerReason": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 400
+					},
 					"proxy": {
 						"type": "string",
 						"enum": [

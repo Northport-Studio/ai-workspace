@@ -218,6 +218,8 @@ export const HostingState = z
 	.object({
 		enabled: z.boolean(),
 		docker: z.boolean(),
+		/** Why Docker does not answer (not on PATH, the socket's permissions, no daemon, a timeout); null when it does. Runners before 0.26 do not send it. */
+		dockerReason: z.string().max(400).nullish(),
 		/** The proxy container (`yard-proxy`). */
 		proxy: z.enum(["off", "starting", "up", "down"]),
 		/** Host ports the proxy is bound to. */

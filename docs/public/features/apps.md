@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your runne
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -107,7 +107,12 @@ machine by itself.
   traffic: your apps always run on your runner. An org admin can switch to readable names,
   `<app>-<repo>-<org>.yrd.sh`, in Organization settings → General.
 - **Max apps** caps how many apps the runner runs at once. The section also
-  shows the live state: proxy, ports, certificate, Docker, tunnel.
+  shows the live state: proxy, ports, certificate, Docker, tunnel. When
+  hosting cannot start, it and a refused start say why: Docker is not
+  available (with the reason), or the proxy could not start (with its error,
+  for example the container that already holds port 443). The runner tries
+  again by itself. A runner in a container or behind Coolify:
+  [Connect a runner](../install/runner.md#hosting).
 - **Use for workspaces** off makes a **hosting-only** runner: it gets no
   workspaces. Use it when you would rather not have an internet-facing
   proxy on the machine that holds your workspaces' files.

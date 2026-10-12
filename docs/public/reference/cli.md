@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -207,7 +207,7 @@ only the parts that stay on the machine. See [Apps](../features/apps.md).
 | Command | What it does |
 | --- | --- |
 | `yard runner hosting status` | What the runner last reported (domain, TLS, proxy, ports, tunnel) and the settings on this machine (JSON). |
-| `yard runner hosting doctor` | Check that `<domain>` and a random `*.<domain>` name resolve to the same place, the `_yard-verify.<domain>` TXT record, Docker, the proxy image, that ports 443 and 80 (for http-01) are free or the proxy's, a clash with a direct address, the Cloudflare token file for dns-01, the tunnel to the edge (or, in proxy mode, the certificate the edge pins), and the last error. Exits non-zero when something is wrong. |
+| `yard runner hosting doctor` | Check that `<domain>` and a random `*.<domain>` name resolve to the same place, the `_yard-verify.<domain>` TXT record, Docker (and why it does not answer: not on PATH, no permission on the socket, the daemon not running, a timeout), what the running runner itself last saw of Docker and its proxy (with a warning when that differs from this check), the proxy image, that ports 443 and 80 (for http-01) are free or the proxy's (another container that holds one, such as `coolify-proxy`, is named, with how to move the listen address), a clash with a direct address, the Cloudflare token file for dns-01, the tunnel to the edge (or, in proxy mode, the certificate the edge pins), and the last error. Exits non-zero when something is wrong. |
 | `yard runner hosting set …` | Save the settings that stay on this machine. Restart the runner (`yard runner service restart`) to apply them. |
 
 Flags of `hosting set`:

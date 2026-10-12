@@ -48,10 +48,89 @@ URLs).
 **What turning it on does.** With Docker on the machine, the runner pulls
 `traefik:v3.4`, starts the `yard-proxy` container on `listen` (default
 `0.0.0.0:443`, plus `:80` for http-01), writes its configuration and serves
-its own pages on the `yard-proxy` network's gateway address only. Without
-Docker it reports "Docker is not available" and runs no apps. Turning it off
-stops the app containers and removes the proxy; volumes stay until the apps
-are reset.
+its own pages on the `yard-proxy` network's gateway address only. Turning it
+off stops the app containers and removes the proxy; volumes stay until the
+apps are reset.
+
+**When it cannot start.** Two different things keep apps off, and each is
+said as what it is (`needApps` in `index.ts`, `hostingProblem` in
+`apps/api/src/lib/apps/lifecycle.ts`):
+
+- **No Docker** (`no_docker`): `docker version` did not reach a daemon. The
+  reason travels with it (`HostingState.dockerReason`, from runner 0.26.0):
+  "docker is not on PATH", "no permission to use the Docker socket: …",
+  "the Docker daemon is not running or not reachable: …" or "docker version
+  timed out after 20 s".
+- **The proxy did not start** (`proxy_down`): Docker answers, and a later
+  step failed. `lastError` says which: a port another container publishes
+  ("port 443 is taken by coolify-proxy: set RUNNER_HOSTING_LISTEN to …",
+  found with `docker ps` before the proxy is started), no gateway on the
+  `yard-proxy` network, an image that did not pull, a runner container that
+  cannot find its own id. The API refuses a start with "Hosting on the
+  runner X could not start: <lastError>" before it reaches the runner.
+
+Neither needs a restart to clear. A configure that ended either way is
+tried again by itself, after 30 s and then twice as long each time up to
+5 min, until the next `hosting.configure` or until hosting is turned off. A
+start that finds no apps probes Docker again on the spot and, when it now
+answers, sets hosting up before going on; a start that arrives while a
+configure is still running waits for it (up to 30 s). The hello's probe
+(`capabilities`) does the same when Docker went from missing to answering.
+
+### Runner in a container
+
+The runner may itself be a container next to the host's Docker
+([docker-compose.runner.yml](../docker-compose.runner.yml), `/.dockerenv`
+present). The gateway address of `yard-proxy` is then the host's, not the
+runner's, and the host's bridges are not reachable from it, so hosting does
+three things differently:
+
+- it connects its own container to `yard-proxy` (`docker network connect
+  yard-proxy <own id>`; the id comes from `/proc/self/mountinfo`, else
+  `HOSTNAME`), binds its own pages on `0.0.0.0` and tells Traefik to reach
+  them at `http://<own container name>:<port>`. The edge server, on an edge
+  runner, is reached the same way;
+- when an app starts it connects its container to the app's
+  `yard-net-<project>` too, so the health check reaches the app at its
+  address there, and leaves that network before it is removed;
+- it reaches the proxy by name (`yard-proxy:8001` for the tunnel entrypoint,
+  `yard-proxy:8000` to read the origin certificate) instead of the host's
+  `127.0.0.1`.
+
+When it cannot find its own container, `lastError` says "the runner runs in
+a container but cannot find its own id: …". The proxy's files are mounted
+from the data directory, so that directory must be at the same path inside
+and outside the container, as for boxes ([runner.md](runner.md)).
+
+### Runner behind Coolify
+
+Coolify's own Traefik (`coolify-proxy`) holds ports 80 and 443 of the
+machine, so `yard-proxy` cannot have them: hosting reports "port 443 is
+taken by coolify-proxy" and `yard runner hosting doctor` says the same. Give
+the proxy a free address with `RUNNER_HOSTING_LISTEN` in the runner's
+environment (it is commented in `docker-compose.runner.yml`), then choose
+how visitors get there:
+
+- **The public edge (the simple way).** Set `RUNNER_HOSTING_LISTEN` to
+  `127.0.0.1:8443` and turn on **Free subdomain** in the runner's Hosting
+  settings, in tunnel mode. Apps get names on the edge and come in through
+  the runner's outbound tunnel: no inbound port, no DNS and no certificate
+  on this machine.
+- **A domain of your own, with Coolify's Traefik in front.** Set
+  `RUNNER_HOSTING_LISTEN` to an address `coolify-proxy` can reach (for
+  example `0.0.0.0:8443`, closed to the internet by the firewall), TLS mode
+  **off** in the runner's Hosting settings, and add a dynamic configuration
+  to Coolify's proxy that sends `<domain>` and `*.<domain>` on its https
+  entrypoint to `http://host.docker.internal:8443` with the Host header
+  passed on. Coolify's Traefik then holds the wildcard certificate (a DNS
+  challenge). The domain is verified in Yard by its TXT record as usual.
+- **A free port, without another proxy.** `0.0.0.0:8443` with TLS `manual`
+  or `dns01` serves https on that port, but app URLs are written without a
+  port, so this only works with a port forward from 443 in front.
+
+Not tried on a real Coolify host from this repository's build environment
+(it has no Docker); the fake Docker in `hosting.test.ts` covers the taken
+port, the container networking and the retries.
 
 **Which runner runs a workspace's apps** (`hostingRunnerFor` in
 `apps/api/src/lib/apps/lifecycle.ts`):
@@ -60,7 +139,8 @@ are reset.
    (`PUT /v1/workspaces/{ws}/apps/settings` `{ runnerId }`), if it may host
    for that workspace;
 2. else the workspace's own runner, if hosting is on there;
-3. else an org runner with hosting on (online with Docker first).
+3. else an org runner with hosting on (one whose proxy is up first, then
+   one that is online with Docker).
 
 Official runners and the edge are **never** chosen. Personal runners serve
 only workspaces on them or workspaces their owner created. With none, a

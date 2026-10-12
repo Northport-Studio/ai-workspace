@@ -47363,6 +47363,7 @@ export interface components {
         HostingState: {
             enabled: boolean;
             docker: boolean;
+            dockerReason?: string | null;
             /** @enum {string} */
             proxy: "off" | "starting" | "up" | "down";
             ports: string[];

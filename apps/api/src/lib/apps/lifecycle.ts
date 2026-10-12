@@ -12,7 +12,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { compareVersions, RequestError } from "@yard/shared";
 import type { AppInstance, HostingRunnerChoice, ProjectApps, ProjectPreview, ResolvedApp, WorkspaceApps, WorkspaceAppsDomain } from "@yard/shared/contract";
-import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, validEdgeLabel } from "@yard/shared/protocol";
+import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, type HostingState, validEdgeLabel } from "@yard/shared/protocol";
 import { and, count, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { container, containerRepo, hostedDbCredential, hostedInstance, org, publicHost, repo, runner, workspace, workspaceRepo } from "../../db/schema/index.ts";
@@ -76,6 +76,21 @@ interface ProjectContext {
 	orgSlug: string;
 	/** For the workspace's own apps: the version of the workspace's runner, which packs the source. */
 	packerVersion: string | null;
+}
+
+
+/**
+ * Why a runner with hosting on cannot run apps right now, from what it reported last (`hosting.state`), or null. Docker
+ * missing and a proxy that did not start are two different things to fix, so each is said with the runner's own
+ * reason instead of both as "no Docker".
+ */
+export function hostingProblem(name: string, state: Pick<HostingState, "docker" | "dockerReason" | "proxy" | "lastError"> | null, capabilityDocker: boolean): string | null {
+	if (!(state?.docker ?? capabilityDocker)) {
+		const why = state?.dockerReason ? `: ${state.dockerReason.replace(/[.\s]+$/, "")}` : "";
+		return `The runner ${name} cannot run apps: Docker is not available on it${why} (yard runner hosting doctor).`;
+	}
+	if (state?.proxy === "down" && state.lastError) return `Hosting on the runner ${name} could not start: ${state.lastError.replace(/[.\s]+$/, "")}. The runner retries by itself (yard runner hosting doctor).`;
+	return null;
 }
 
 /** Where an instance belongs: a project (`containerId`) of a workspace, or the workspace itself. */
@@ -181,7 +196,9 @@ export class Apps {
 		}
 		const rows = (await db.select().from(runner).where(and(eq(runner.orgId, ws.orgId), eq(runner.scope, "org"), eq(runner.hostingEnabled, true))).orderBy(runner.createdAt)).filter((r) => this.mayHost(r, ws));
 		const usable = (r: RunnerRow) => hosting.canHost(r) && (hosting.state(r.id)?.docker ?? r.hostingCapabilities?.docker ?? false);
-		return rows.find(usable) ?? rows[0] ?? null;
+		// One whose proxy is up first: Docker alone does not serve an app.
+		const serving = (r: RunnerRow) => usable(r) && hosting.state(r.id)?.proxy === "up";
+		return rows.find(serving) ?? rows.find(usable) ?? rows[0] ?? null;
 	}
 
 	/** Runners a workspace may run its apps on: the org's with hosting, and the person's own personal ones. */
@@ -361,8 +378,8 @@ export class Apps {
 		if (!h.hostingEnabled) return `Hosting is off on the runner ${h.name}. Turn it on in the runner's settings, or choose another runner for apps.`;
 		if (!links.isOnline(h.id)) return `The runner ${h.name} is offline.`;
 		if (!hosting.supported(h)) return `The runner ${h.name} is too old to run apps: update it (yard update).`;
-		const state = hosting.state(h.id);
-		if (!(state?.docker ?? h.hostingCapabilities?.docker ?? false)) return `The runner ${h.name} cannot run apps: Docker is not available on it (yard runner hosting doctor).`;
+		const problem = hostingProblem(h.name, hosting.state(h.id), h.hostingCapabilities?.docker ?? false);
+		if (problem) return problem;
 		if (this.packerOutdated(ctx)) return `This workspace's runner (${ctx.packerVersion}) is too old to run an app from the workspace's own copy of a repository. Update it to ${WORKSPACE_APPS_RUNNER_VERSION} or later (yard update). Project previews still start.`;
 		return null;
 	}
