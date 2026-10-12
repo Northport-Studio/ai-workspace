@@ -200,7 +200,13 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * `yard insight add "<question>"` in the workspace's chat: a stat block on the tab the turn was sent from (or
 	 * `sheet`), whose own chat turns the question into a query for a person to approve.
 	 */
-	z.object({ op: z.literal("insights.add"), question: z.string().trim().min(3).max(1000), source: z.string().max(100).optional(), viz: z.enum(["stat", "table", "line", "bar"]).optional(), sheet: z.string().max(40).optional() }),
+	z.object({ op: z.literal("insights.add"), question: z.string().trim().min(3).max(1000), source: z.string().max(100).optional(), viz: z.enum(["stat", "table", "line", "bar"]).optional(), sheet: z.string().max(40).optional(), job: z.string().uuid().optional() }),
+	/**
+	 * `yard insight tables [--source <name>] [--refresh]`: a connected database's tables and columns (names, types and
+	 * who gets each column's values; never a value). Read from the database in the box when they never were, or with
+	 * `refresh`; reading needs edit access. A slow read answers `pending` with a `job` to ask again with.
+	 */
+	z.object({ op: z.literal("insights.tables"), source: z.string().max(100).optional(), refresh: z.boolean().optional(), job: z.string().uuid().optional() }),
 	z.object({ op: z.literal("tests.compare"), project: Slug.optional(), repo: RepoSlug, cached: z.boolean().optional(), criterion: z.string().min(1).max(1000).optional(), job: z.string().uuid().optional() }),
 ]);
 export type BoxCliOp = z.infer<typeof BoxCliOp>;

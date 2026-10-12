@@ -5,7 +5,7 @@ import { cronMonitor, flow, flowRun, insightBoard, insightSource, monitorEnviron
 import type { AppDeps } from "../../deps.ts";
 import { sheetPlace } from "../sheets.ts";
 import { createEnvironment, declareVariable, type DraftPlace, listEnvironments, putVariable } from "./environments.ts";
-import { forAgent } from "./insights.ts";
+import { forAgent, normalizeTables } from "./insights.ts";
 
 /**
  * `yard flow|cron|env|insight` in a box (docker/box/yard.ts): the same libraries as the routes, for the person the
@@ -56,6 +56,28 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 		const page = await deps.status.page(row.pageId);
 		if (!page) throw new RequestError(404, "incident_not_found");
 		return { row, page };
+	};
+	/** The connected database a command names (by id or name), or the only one. */
+	const sourceRow = async (ref: string | undefined) => {
+		const sources = await db.select().from(insightSource).where(eq(insightSource.workspaceId, caller.workspaceId));
+		if (!sources.length) throw new RequestError(409, "no_source", "No database is connected to this workspace. A person connects one first (Add, then Stat, then Connect a database): its address is a secret.");
+		const source = ref ? sources.find((s) => s.id === ref || s.name === ref) : sources.length === 1 ? sources[0] : undefined;
+		if (!source) throw new RequestError(ref ? 404 : 400, "source_not_found", `Name the database with --source: ${sources.map((s) => s.name).join(", ")}.`);
+		return source;
+	};
+	/**
+	 * A database's tables for an agent: names, types and who gets each column's values. No value is read here, and a
+	 * table a person turned off is only counted, as the stat's own agent never sees it either.
+	 */
+	const tablesOut = (row: typeof insightSource.$inferSelect, read: boolean) => {
+		const all = normalizeTables(row.tableStructure);
+		return {
+			source: { id: row.id, name: row.name, display: row.display },
+			introspectedAt: row.introspectedAt?.toISOString() ?? null,
+			read,
+			tables: all.filter((t) => t.visible).map((t) => ({ schema: t.schema, name: t.name, columns: t.columns.map((c) => ({ name: c.name, type: c.type, nullable: c.nullable, access: c.access })) })),
+			hidden: all.filter((t) => !t.visible).length,
+		};
 	};
 	// Stats belong to boards: a project does not create them, and `yard insight` is not offered in its box.
 	if (request.op.startsWith("insights.") && caller.container) throw new RequestError(403, "not_in_a_project", "yard insight is not available in a project: stats are added on a board, in the workspace's own chat.");
@@ -228,21 +250,34 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 			const card = await monitors.insights.propose(row, { sql: request.sql, title: request.title, viz: request.viz, mapping: request.mapping });
 			return { card: forAgent(card), note: "Written as a proposal. It has not run: a person approves it on the block first." };
 		}
+		case "insights.tables": {
+			if (request.job) return deps.testBaselines.job(request.job);
+			const source = await sourceRow(request.source);
+			if (!request.refresh && source.tableStructure.length) return tablesOut(source, false);
+			mustEdit("read a database's tables");
+			return deps.testBaselines.start(
+				monitors.insights.introspect(source).then((read) => tablesOut(read, true)),
+				ANSWER_WITHIN_MS,
+			);
+		}
 		case "insights.add": {
+			if (request.job) return deps.testBaselines.job(request.job);
 			mustEdit("add stats");
 			const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, caller.userId));
 			const [ws] = await db.select({ id: workspace.id, orgId: workspace.orgId, runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, caller.workspaceId));
 			if (!me || !ws) throw new RequestError(404, "not_found");
-			const sources = await db.select().from(insightSource).where(eq(insightSource.workspaceId, caller.workspaceId));
-			if (!sources.length) throw new RequestError(409, "no_source", "No database is connected to this workspace. A person connects one first (Add, then Stat, then Connect a database): its address is a secret.");
-			const source = request.source ? sources.find((s) => s.id === request.source || s.name === request.source) : sources.length === 1 ? sources[0] : undefined;
-			if (!source) throw new RequestError(request.source ? 404 : 400, "source_not_found", `Name the database with --source: ${sources.map((s) => s.name).join(", ")}.`);
+			const source = await sourceRow(request.source);
 			// On the tab the turn was sent from, unless one is named; a tab the person may not open is not found.
 			const turnSheet = caller.kind === "turn" && caller.ref ? deps.chats.sheetOfTurn(caller.ref) : null;
 			const place = await sheetPlace(db, caller.userId, caller.workspaceId, request.sheet ?? turnSheet ?? null);
 			if (!place) throw new RequestError(404, "sheet_not_found", `There is no tab ${request.sheet ?? ""} you can open in this workspace.`);
-			const made = await monitors.insights.addStat(ws, { sheetId: place.sheetId, sourceId: source.id, question: request.question, viz: request.viz }, me);
-			return { ...made, card: forAgent(made.card), source: source.name, note: "The stat is on the board. Its own agent writes the query now; a person approves it before it runs." };
+			// A database whose tables were never read is read first, so the stat's agent knows what it may query.
+			const work = (async () => {
+				const read = source.tableStructure.length ? null : await monitors.insights.introspect(source);
+				const made = await monitors.insights.addStat(ws, { sheetId: place.sheetId, sourceId: source.id, question: request.question, viz: request.viz }, me);
+				return { ...made, card: forAgent(made.card), source: source.name, ...(read ? { tablesRead: read.tableStructure.length } : {}), note: "The stat is on the board. Its own agent writes the query now; a person approves it before it runs." };
+			})();
+			return source.tableStructure.length ? work : deps.testBaselines.start(work, ANSWER_WITHIN_MS);
 		}
 		case "insights.ask": {
 			if (request.job) return deps.testBaselines.job(request.job);
