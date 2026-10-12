@@ -13675,6 +13675,99 @@
 					"url"
 				]
 			},
+			"PreviewPorts": {
+				"type": "object",
+				"properties": {
+					"enabled": {
+						"type": "boolean"
+					},
+					"running": {
+						"type": "boolean"
+					},
+					"ports": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PreviewPort"
+						}
+					}
+				},
+				"required": [
+					"enabled",
+					"running",
+					"ports"
+				]
+			},
+			"PreviewPort": {
+				"type": "object",
+				"properties": {
+					"port": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 65535
+					},
+					"address": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"pid": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"ancestors": {
+						"type": "array",
+						"items": {
+							"type": "integer"
+						},
+						"maxItems": 64
+					},
+					"command": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"url": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"port",
+					"address",
+					"pid",
+					"ancestors",
+					"command",
+					"url"
+				]
+			},
+			"PreviewOpen": {
+				"type": "object",
+				"properties": {
+					"url": {
+						"type": "string"
+					},
+					"redirect": {
+						"type": "string"
+					},
+					"expiresAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"url",
+					"redirect",
+					"expiresAt"
+				]
+			},
+			"PreviewOpenBody": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string",
+						"maxLength": 2000,
+						"pattern": "^\\/(?!\\/)"
+					}
+				}
+			},
 			"TestConfig": {
 				"type": "object",
 				"properties": {
@@ -54055,6 +54148,206 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/HostedTicket"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/previews": {
+			"get": {
+				"tags": [
+					"previews"
+				],
+				"summary": "The ports something in a project's box listens on, each with its private address",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PreviewPorts"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/previews/{port}/open": {
+			"post": {
+				"tags": [
+					"previews"
+				],
+				"summary": "A signed address that opens one port of a project's box for the caller (a tab, or a frame's src)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 65535
+						},
+						"required": true,
+						"name": "port",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PreviewOpenBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PreviewOpen"
 								}
 							}
 						}
