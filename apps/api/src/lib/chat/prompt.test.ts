@@ -312,13 +312,14 @@ describe("prompts", () => {
 		expect(standard).not.toContain("Before you finish, run the wider set the guide asks for once.");
 	});
 
-	test("servers: stopped once a check is done, and proposed as apps instead of started in the box when no runner hosts apps", () => {
+	test("servers: stopped once a check is done, and opened at their preview address and proposed as apps when no runner hosts apps", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
 		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
 		const without = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", environment: { ...env, hosting: false } });
-		expect(without).toContain("Stop every server you started for your own checks");
-		expect(without).toContain("No runner hosts apps for this workspace: a server you start in the box cannot be opened by anyone. When the person should open the app, propose `app` actions and say that hosting is not set up yet");
-		expect(without).toContain("do not start it in the box for them");
+		expect(without).toContain("Stop every server you started only for your own checks");
+		expect(without).toContain("No runner hosts apps for this workspace: a server you start in the box opens only at its private preview address (`yard preview`). When the person should open the app, give that address, propose `app` actions so it can be hosted, and say that hosting is not set up yet");
+		expect(without).toContain("start it in the box and give its preview address");
+		expect(without).not.toContain("cannot be opened by anyone");
 		const hosted = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", environment: { ...env, hosting: true } });
 		expect(hosted).toContain("This workspace's runner hosts apps");
 		expect(hosted).not.toContain("No runner hosts apps for this workspace");
