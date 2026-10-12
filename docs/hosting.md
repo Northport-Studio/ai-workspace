@@ -5,6 +5,10 @@ a socket server, a static site, a database. Hosting gives the team a URL for
 that worktree's current state, so a change can be looked at (or tapped
 through on a phone) without checking the branch out.
 
+A server that merely runs in a project's box (an agent's `vite dev`) needs
+none of this: it opens privately through the API as a port preview
+([previews.md](previews.md)), without hosting.
+
 Besides a project's preview, a workspace has **apps of its own**: the same
 configs, run from the workspace's own copy of each repository as it is on the
 base branch, under `<app>-<workspace>.<domain>`. They are on the workspace's
@@ -37,8 +41,8 @@ The runner part is `apps/runner/src/hosting/`:
 stopped by `hosting.configure`, which answers within about 20 seconds and
 reports the rest through `hosting.state`), `proxy.ts` (Traefik), `apps.ts`,
 `auth.ts` (forward-auth), `db.ts` (data browser), `logs.ts`, `preflight.ts`
-(sources), `tunnel.ts` and `tunnel-mux.ts` (the customer's end of an edge
-tunnel), `edge.ts` (the edge server) and `migrate.ts` (old `hoster.json`).
+(sources), `tunnel.ts` (the customer's end of an edge tunnel; its body helpers
+are `packages/shared/src/protocol/tunnel-mux.ts`), `edge.ts` (the edge server) and `migrate.ts` (old `hoster.json`).
 The API part is `apps/api/src/lib/hosting.ts`
 (settings, live state, edge labels, tunnel tickets, usage),
 `apps/api/src/lib/hosting-domains.ts` (domain

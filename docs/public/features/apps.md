@@ -302,5 +302,10 @@ secrets masked. To set up or change an app it proposes
 it the same way; it saves one directly with
 `yard app config set <repo> <file.json>` (project layer only) only when you
 ask it to. `yard-shot url <app url>` signs in to a team app by
-itself, and `yard app ticket <url>` prints a header for `curl`. The agent
-can only reach its own project's apps.
+itself, and `yard app ticket <url>` prints a header for `curl` (for a
+[port preview](ports.md) of the box too). The agent can only reach its own
+project's apps.
+
+A server the agent only starts in its box (`bun run dev`) needs no app: it
+opens as a [port preview](ports.md), from the chat or the project's Ports
+view.

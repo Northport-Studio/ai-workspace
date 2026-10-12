@@ -14,6 +14,7 @@
  *   yard worktree add <repo> [--readonly] [--project <name>]
  *   yard worktree fetch [<repo>] [--project <name>]
  *   yard app list | start | stop | restart | reset | logs | db | config | ticket
+ *   yard preview [<port>]
  *   yard criteria [tick <n> [--note "…"] | open <n> "<reason>"]
  *   yard spec status [done]
  *   yard check -- <command…>
@@ -74,7 +75,12 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard app env <repo>/<app>                      every variable the app runs with: its value (secrets masked), where it comes
                                                  from, and what needs a value or links to an app that is not there
   yard app config set <repo> <file.json>         write a project-layer app ({ "name", "spec" } or { "apps": [...] }); people promote it
-  yard app ticket <url>                          a short-lived header for curl / yard-shot to open a team app
+  yard app ticket <url>                          a short-lived header for curl / yard-shot to open a team app or a preview
+
+  yard preview                                   ports something in this project's box listens on, each with its
+                                                 private address: people who can see the project open it signed in
+                                                 to Yard (a dev server on 127.0.0.1 works too; hot reload included)
+  yard preview <port>                            the private address of one port, to give to people in the chat
 
   yard criteria                                  the spec's acceptance criteria, numbered, with what is ticked
   yard criteria tick <n> [--note "<how>"]        tick criterion n once it is verified; Yard keeps it with the worktrees' commits
@@ -741,6 +747,23 @@ function commits(): Record<string, string> {
 }
 
 const short = (shas: Record<string, string> | null | undefined) => Object.entries(shas ?? {}).map(([repo, sha]) => `${repo}@${sha.slice(0, 7)}`).join(" ");
+
+if (group === "preview" || group === "previews") {
+	const scoped = project ? { project } : {};
+	const port = command && command !== "list" ? Number.parseInt(command, 10) : null;
+	if (command && command !== "list" && !(port && port > 0 && port < 65536)) fail("usage: yard preview [<port>]");
+	done(await ask({ op: "previews.list", ...scoped }), (d) => {
+		if (!d.enabled) console.log("! Previews are not set up on this Yard (PREVIEW_URL on the API): the ports are listed, but they do not open.");
+		if (!d.running) return console.log("This project's box is not running.");
+		if (port) {
+			const found = d.ports.find((p) => p.port === port);
+			if (!found) fail(`Nothing listens on port ${port} in this box (yard preview lists what does).`);
+			return console.log(found.url || `port ${port} (no address: previews are not set up)`);
+		}
+		if (!d.ports.length) return console.log("Nothing listens in this box yet. Start a server (bun run dev, python3 -m http.server 4173) and ask again.");
+		table([["PORT", "ADDRESS", "PROCESS", "URL"], ...d.ports.map((p) => [String(p.port), p.address, p.command.length > 60 ? `${p.command.slice(0, 59)}…` : p.command || "-", p.url || "-"])]);
+	});
+}
 
 if (group === "criteria" || group === "criterion") {
 	const scoped = project ? { project } : {};

@@ -17,6 +17,7 @@ import { CgroupReader, combine, LoadMonitor } from "./load.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
 import { BackgroundWatcher, listTaggedProcesses, stopProcesses } from "./agent/background.ts";
+import { BoxPortProxy, listBoxPorts } from "./box/port-proxy.ts";
 import { TurnRunner } from "./agent/turn.ts";
 import { attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
@@ -163,6 +164,8 @@ export class Runner {
 	readonly headroom: MemoryHeadroom;
 	/** The processes finished turns left in their boxes, followed until they end (`agent.background`). */
 	readonly background: BackgroundWatcher;
+	/** Private previews: HTTP and WebSockets to ports inside boxes (docs/previews.md). */
+	readonly ports: BoxPortProxy;
 	readonly logins: LoginManager;
 	/** Refreshed agent credentials on their way back to the API (they wait here while the link is down). */
 	readonly credentialReturns = new CredentialReturns(() => this.api);
@@ -326,6 +329,7 @@ export class Runner {
 			},
 			pollMs: config.oomPollMs,
 		});
+		this.ports = new BoxPortProxy(this.driver);
 		this.background = new BackgroundWatcher(this.driver, (boxId) => this.boxes.hold(boxId), (report) => this.api.emit("agent.background", report), config.backgroundPollMs);
 		this.load.onChange((reading) => {
 			this.turns.loadChanged();
@@ -346,6 +350,7 @@ export class Runner {
 			// A box that starts has a new cgroup: its kill count starts again. One that stops gives back what it borrowed.
 			this.oom.forget(spec.id);
 			if (!running) void this.headroom.stopped(spec.id);
+			if (!running) this.ports.forget(spec.id);
 			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running, ...info });
 		};
 
@@ -1213,6 +1218,17 @@ export class Runner {
 		r.method("container.worktrees", async (p) => ({ worktrees: await scanWorktrees(this.containerDeps(), this.account(p.workspaceId), p.slug) }));
 		r.method("container.renameBranch", (p) => renameWorktreeBranch(this.containerDeps(), this.account(p.workspaceId), p));
 
+		// Private previews (docs/previews.md): never start a box for them; a stopped box has nothing listening.
+		r.method("preview.ports", async (p) => {
+			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
+			if (!(await this.driver.running(spec.id))) return { running: false, ports: [] };
+			try {
+				return { running: true, ports: await listBoxPorts(this.driver, spec) };
+			} catch (err) {
+				throw new RpcError("ports_failed", `The box's ports could not be read: ${err instanceof Error ? err.message : String(err)}`.slice(0, 300));
+			}
+		});
+
 		r.method("screen.capture", async (p) => {
 			const { account, root } = this.located({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container });
 			if (p.mode === "url" && !/^https?:\/\//i.test(p.url ?? "")) throw new RpcError("invalid_url", "A screenshot needs an http(s) URL.");
@@ -1410,6 +1426,26 @@ export class Runner {
 			importWorkspace(this.driver, spec, account.home, stream, release);
 		});
 
+		r.stream("preview.open", async (p, stream) => {
+			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
+			if (!(await this.driver.running(spec.id))) {
+				stream.write({ type: "response", stream: 1, status: 502, headers: [["content-type", "text/plain; charset=utf-8"], ["x-yard-preview", "stopped"]] });
+				stream.write({ type: "data", stream: 1, data: Buffer.from("This project's box is not running, so nothing listens in it.").toString("base64") });
+				stream.write({ type: "end", stream: 1 });
+				return stream.end();
+			}
+			// A preview in use keeps its box from the idle sweeper, as a terminal does.
+			const release = this.boxes.hold(spec.id);
+			stream.onEnd(release);
+			this.ports.serve(spec, p.port, {
+				...stream,
+				end: (code, error) => {
+					release();
+					stream.end(code, error);
+				},
+			});
+		});
+
 		r.stream("pty.open", async (p, stream) => {
 			const account = this.account(p.workspaceId);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
@@ -1593,6 +1629,7 @@ export class Runner {
 		this.boxCli.stop();
 		this.testRuns.stop();
 		this.background.stopAll();
+		this.ports.stopAll();
 		log.info("runner_stopped");
 	}
 }

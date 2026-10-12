@@ -846,6 +846,8 @@ export class Apps {
 			throw new RequestError(400, "invalid_url", "Not a URL.");
 		}
 		const host = url.hostname.toLowerCase();
+		// A private preview of a port in a box is signed in the same way, by its own module.
+		if (this.deps.previews.owns(host)) return this.deps.previews.mintTicket(userId, rawUrl, onlyContainer);
 		const found = await this.byHost(host);
 		const access = found && (!onlyContainer || found.ctr?.id === onlyContainer) ? await workspaceAccess(this.deps.db, userId, found.workspaceId) : null;
 		if (!found || !access) throw new RequestError(404, "not_found", "There is no app of yours at this address.");

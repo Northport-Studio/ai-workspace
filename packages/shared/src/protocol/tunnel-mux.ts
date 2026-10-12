@@ -4,7 +4,7 @@
  * of the receiver's window, `InBody` turns `data` frames back into a
  * `ReadableStream` and grants window as its reader takes them.
  */
-import { TUNNEL_FRAME_BYTES, TUNNEL_WINDOW_BYTES, TunnelFrame } from "@yard/shared/protocol";
+import { TUNNEL_FRAME_BYTES, TUNNEL_WINDOW_BYTES, TunnelFrame } from "./tunnel.ts";
 
 export type SendFrame = (frame: TunnelFrame) => void;
 

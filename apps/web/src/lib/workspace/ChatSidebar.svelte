@@ -11,6 +11,7 @@
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
+	import { projectPreviews } from "#lib/container/previews.svelte.ts";
 	import ConnectAgentCard from "#lib/chat/ConnectAgentCard.svelte";
 	import SubagentView from "#lib/chat/SubagentView.svelte";
 	import CompletedAgentsView from "#lib/chat/CompletedAgentsView.svelte";
@@ -247,6 +248,12 @@
 	// File names in the agent's messages open the file. Which names are files is read from the chat's
 	// directory: the container's (with its worktrees), or the workspace home.
 	const scopeContainer = $derived(scope ? (session.containerState?.byId(scope.containerId) ?? null) : null);
+	/** A project's ports, read while the agent has work running in its box: what listens gets an Open button. */
+	const previews = $derived(scope ? projectPreviews(scope.containerId) : null);
+	const backgroundRunning = $derived(!!chat?.background.some((p) => p.state === "running"));
+	$effect(() => {
+		if (previews && backgroundRunning) return previews.watch();
+	});
 	/** The context line of a project's chat with nothing selected (see `projectChatReads`). */
 	const projectText = $derived(projectChatReads(defaults.project, scopeContainer) === "pinned" ? "Pinned blocks and the spec. Select cards to add more." : `Whole project${pinnedText}. Select cards to focus.`);
 	// A container chat without its container (deleted, or not loaded yet) has no directory to look in.
@@ -525,7 +532,7 @@
 	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area>
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} images={imageActions}>
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {previews} images={imageActions}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}

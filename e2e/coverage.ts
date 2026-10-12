@@ -260,6 +260,11 @@ export const RULES: readonly Rule[] = [
 		run: ["apps", "apps-page", "settings"],
 	},
 	{
+		why: "private previews of ports in a project's box (docs/previews.md): the Ports view, the chat's Open buttons and their API; the path itself is covered by apps/runner/src/previews-stack.test.ts",
+		paths: ["apps/web/src/lib/container/previews.svelte.ts", "apps/web/src/lib/container/PortsPanel.svelte", "apps/api/src/v1/previews.ts", "apps/api/src/lib/previews.ts"],
+		run: ["project-page", "background"],
+	},
+	{
 		why: "setting up apps with the agent: the app cards in the chat, their confirm route, and the scripted agent's proposals",
 		paths: ["apps/web/src/lib/chat/app-proposals.svelte.ts", "apps/web/src/lib/chat/AppProposalsDialog.svelte", "apps/web/src/lib/apps/setup.ts", "packages/shared/ui/app/AppProposalCard.svelte", "apps/api/src/v1/app-proposals.ts", "docker/box/fake-agent.ts", "apps/web/src/lib/workspace/view-tabs.ts"],
 		run: ["apps", "chat"],

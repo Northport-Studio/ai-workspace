@@ -35,7 +35,7 @@ import type { Server, ServerWebSocket } from "bun";
 import { connect as tlsConnect } from "node:tls";
 import { log } from "../log.ts";
 import type { ApiChannel } from "../rpc.ts";
-import { BodyTooLarge, headerPairs, InBody, OutBody, parseFrame } from "./tunnel-mux.ts";
+import { BodyTooLarge, headerPairs, InBody, OutBody, parseFrame } from "@yard/shared/tunnel-mux";
 
 /** Yard's own session cookie: it never reaches a customer's app, nor is set from one. */
 const YARD_COOKIES = new Set(["yard_session"]);
