@@ -68,6 +68,16 @@ export interface RenderOptions {
 	githubPill?: (url: string, text: string | null) => GithubPillProps | null;
 	/** The chip for a `[[code:…]]` or `[[repo:…]]` reference at the start of `source`, or its label when there is no chip. */
 	referencePill?: (source: string) => { pill: GithubPillProps | null; text: string; length: number } | null;
+	/**
+	 * Pictures the turn made that the text does not show (paths it only names, files its commands wrote): drawn after
+	 * the text as one gallery, those that exist only. Needs `workspaceUrl` and `fileHref`.
+	 */
+	moreImages?: string[];
+}
+
+/** What the renderer passes its rules: the options, and the files the text already shows as pictures. */
+interface Env extends RenderOptions {
+	shown: Set<string>;
 }
 
 /** Marks a link that opens a file in the app. */
@@ -146,15 +156,19 @@ export function hideOpenQuestions(text: string): string {
 	return MARKERS.some((marker) => (newline < 0 ? marker.startsWith(info) : info === marker)) ? text.slice(0, at).trimEnd() : text;
 }
 
+/** An image's path as written, its `%20`s read. */
+function sourceOf(token: { attrGet(name: string): string | null }): string {
+	const written = token.attrGet("src") ?? "";
+	try {
+		return decodeURI(written);
+	} catch {
+		return written;
+	}
+}
+
 md.renderer.rules.image = (tokens, idx, _options, env) => {
 	const token = tokens[idx]!;
-	const written = token.attrGet("src") ?? "";
-	let src: string;
-	try {
-		src = decodeURI(written);
-	} catch {
-		src = written;
-	}
+	const src = sourceOf(token);
 	const url = (env as RenderOptions | undefined)?.workspaceUrl?.(src) ?? null;
 	const alt = token.content;
 	// SVG and HTML are code by kind, so they are never drawn; neither is anything that is not media.
@@ -165,9 +179,65 @@ md.renderer.rules.image = (tokens, idx, _options, env) => {
 	const img = `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" loading="lazy">`;
 	if (insideLink(tokens, idx)) return img;
 	// The picture opens its file: in the app when the caller knows it, otherwise the file itself in a new tab.
+	// The chat opens either in its lightbox instead, by the path as written (`data-chat-image`).
 	const file = fileHrefOf(env, src);
-	return file ? `<a href="${escapeHtml(file)}" ${FILE_LINK} class="chat-media">${img}</a>` : `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" data-workspace-file class="chat-media">${img}</a>`;
+	(env as Env | undefined)?.shown?.add(file ?? url);
+	return mediaLink(src, url, file, img);
 };
+
+const mediaLink = (path: string, url: string, file: string | null, img: string) =>
+	file
+		? `<a href="${escapeHtml(file)}" ${FILE_LINK} class="chat-media" data-chat-image="${escapeHtml(path)}">${img}</a>`
+		: `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" data-workspace-file class="chat-media" data-chat-image="${escapeHtml(path)}">${img}</a>`;
+
+/** The picture an image token shows from the workspace, or null for anything else (a video, a file that is not there to draw). */
+function pictureOf(token: { type: string; attrGet(name: string): string | null }, env: unknown): string | null {
+	if (token.type !== "image") return null;
+	const src = sourceOf(token);
+	return previewKind(src) === "image" && (env as RenderOptions | undefined)?.workspaceUrl?.(src) ? src : null;
+}
+
+/** A paragraph that holds nothing but pictures, and the breaks and spaces between them. */
+function picturesOnly(tokens: StateCore["tokens"], i: number, env: unknown): boolean {
+	const open = tokens[i];
+	const kids = tokens[i + 1]?.type === "inline" ? tokens[i + 1]!.children : null;
+	if (open?.type !== "paragraph_open" || open.hidden || !kids || tokens[i + 2]?.type !== "paragraph_close") return false;
+	return kids.some((token) => pictureOf(token, env)) && kids.every((token) => pictureOf(token, env) || token.type === "softbreak" || token.type === "hardbreak" || (token.type === "text" && !token.content.trim()));
+}
+
+/** Pictures in a row (on one line, or in paragraphs one after another) are one gallery of thumbnails; a lone one keeps its size. */
+function galleries(state: StateCore): void {
+	const tokens = state.tokens;
+	for (let i = 0; i < tokens.length; i++) {
+		if (!picturesOnly(tokens, i, state.env)) continue;
+		while (picturesOnly(tokens, i + 3, state.env)) {
+			tokens[i + 1]!.children!.push(...tokens[i + 4]!.children!);
+			tokens.splice(i + 2, 3);
+		}
+		if (tokens[i + 1]!.children!.filter((token) => token.type === "image").length < 2) continue;
+		tokens[i]!.tag = tokens[i + 2]!.tag = "div";
+		tokens[i]!.attrJoin("class", "chat-gallery");
+	}
+}
+
+const fileNameOf = (path: string) => path.split("/").pop() || path;
+
+/** The pictures of `paths` that exist and the text does not show already, as a gallery after it. */
+function moreImagesHtml(paths: string[], env: Env): string {
+	const seen = new Set(env.shown);
+	const links: string[] = [];
+	for (const path of paths) {
+		if (previewKind(path) !== "image") continue;
+		const file = env.fileHref?.(path) ?? null;
+		const url = file ? (env.workspaceUrl?.(path) ?? null) : null;
+		if (!file || !url || seen.has(file) || seen.has(url)) continue;
+		seen.add(file);
+		const name = fileNameOf(path);
+		links.push(mediaLink(path, url, file, `<img src="${escapeHtml(url)}" alt="${escapeHtml(name)}" title="${escapeHtml(name)}" loading="lazy">`));
+	}
+	if (!links.length) return "";
+	return `<p class="chat-gallery-label">${links.length === 1 ? "Image" : "Images"} from this turn</p>\n<div class="chat-gallery" data-chat-turn-images>${links.join("")}</div>\n`;
+}
 
 md.renderer.rules.gh_pill = (tokens, idx) => githubPillHtml(tokens[idx]!.meta as GithubPillProps);
 
@@ -222,6 +292,7 @@ md.inline.ruler.before("link", "yard_reference", references);
 const withImages = new MarkdownIt({ html: false, linkify: true, breaks: false });
 withImages.renderer.rules = md.renderer.rules;
 withImages.core.ruler.push("github_links", githubLinks);
+withImages.core.ruler.push("galleries", galleries);
 withImages.inline.ruler.before("link", "yard_reference", references);
 
 /** The reply without the fences the chat draws as a form or as cards. */
@@ -229,7 +300,10 @@ const prose = (text: string) => stripChatActions(stripChatQuestions(text));
 
 /** An agent reply as HTML. Synchronous: code that has not been highlighted yet is shown plain. */
 export function renderMarkdown(text: string, options: RenderOptions = {}): string {
-	return (options.workspaceUrl ? withImages : md).render(prose(text), options);
+	if (!options.workspaceUrl) return md.render(prose(text), options);
+	const env: Env = { ...options, shown: new Set() };
+	const html = withImages.render(prose(text), env);
+	return options.moreImages?.length ? html + moreImagesHtml(options.moreImages, env) : html;
 }
 
 /**

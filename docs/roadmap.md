@@ -222,6 +222,14 @@ The sidebar of places, Home with the request field, the context picker, investig
 - **A prototype in a project** shows Working only while comments wait for a round; the first round there has no
   placeholder block (the project's chat shows the work).
 
+### Pictures in chat replies, the rest
+
+- **Pictures in a project's worktree** are named but not drawn: a reply's pictures load only from the chat's own
+  directory (`srcOf` in `ChatSidebar.svelte`), so a screenshot saved inside a repository checkout gets no thumbnail.
+- **The lightbox in a subagent's thread and in a block's chat log.** `SubagentView` draws replies without the feed's
+  click handling, so its pictures still open as files.
+- **A comment pinned to a spot on the picture** (a click marks where), sent as coordinates with the comment.
+
 ### A workspace's feedback, the rest
 
 - **New entries while the page is open.** The inbox is read when the page opens and after each action; an entry
