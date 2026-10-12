@@ -206,6 +206,7 @@ const ROUTES: Record<string, Route> = {
 	// No runner is connected: setting up and approving get past the gate and are told so (409).
 	"GET /v1/orgs/{org}/vault": { policy: "org.member" },
 	"GET /v1/workspaces/{ws}/vault": { policy: "ws.view" },
+	"GET /v1/me/vaults": { policy: "user" },
 	"POST /v1/orgs/{org}/vault": { policy: "org.admin", body: {} },
 	"POST /v1/orgs/{org}/vault/grants/{runner}": { policy: "org.admin" },
 	"DELETE /v1/orgs/{org}/vault/grants/{runner}": { policy: "org.admin" },

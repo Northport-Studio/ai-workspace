@@ -6,6 +6,11 @@
  */
 import { envelopeVaultId, fingerprint, generateKeyPair, open, seal, sealedAad, unwrapKey, type VaultPrivate, VaultError, verifyEncryptionKey, wrapKey } from "@yard/shared/vault";
 import { redactEvidence } from "@yard/shared/status";
+import { presign } from "@yard/shared/s3";
+import { secureFetch } from "@yard/monitors";
+import { createHash } from "node:crypto";
+import { newId } from "@yard/shared";
+import type { SealedBundle, SealTarget } from "@yard/shared/protocol";
 import { log } from "../log.ts";
 import { RpcError, type RpcRegistry } from "../rpc.ts";
 import { type EncryptionKey, loadOrCreateEncryptionKey } from "./keys.ts";
@@ -91,6 +96,19 @@ export class RunnerVault {
 		return seal({ id: vaultId, publicKey: held.publicKey }, plaintext, aad);
 	}
 
+	/**
+	 * Seals a person's secret (an agent sign-in) for each vault the API named, with the plaintext's digest: the runner
+	 * needs only their public keys. Each copy gets its own id, bound into its AAD.
+	 */
+	async sealBundle(targets: SealTarget[], plaintext: string): Promise<SealedBundle> {
+		const copies = [];
+		for (const t of targets) {
+			const id = newId("sec");
+			copies.push({ vaultId: t.vaultId, id, sealed: await seal({ id: t.vaultId, publicKey: t.publicKey }, plaintext, sealedAad(t.scope, t.ownerId, id)) });
+		}
+		return { digest: createHash("sha256").update(plaintext).digest("hex"), copies };
+	}
+
 	/** The private key of a held vault (rotation re-seals with it). */
 	privateKey(vaultId: string): VaultPrivate {
 		const held = this.held.get(vaultId);
@@ -149,6 +167,38 @@ export class RunnerVault {
 			if (!held || held.orgId !== orgId) throw vaultMissing(vaultId);
 			const password = Buffer.from(crypto.getRandomValues(new Uint8Array(18))).toString("base64url");
 			return { sealed: await seal({ id: vaultId, publicKey: held.publicKey }, JSON.stringify({ user, password, database }), sealedAad("org", orgId, id)) };
+		});
+
+		registry.method("vault.reseal", async ({ from, to, id }) => {
+			// Only a person's own secret moves between their organizations' vaults, and only to the same person.
+			if (to.scope !== "user" || !from.aad.startsWith(`secret:user:${to.ownerId}:sealed:`)) throw new RpcError("invalid_params", "only a person's own secret is sealed again for another of their vaults");
+			const plaintext = await this.open(from.sealed, from.aad);
+			return { sealed: await seal({ id: to.vaultId, publicKey: to.publicKey }, plaintext, sealedAad("user", to.ownerId, id)) };
+		});
+
+		registry.method("storage.presign", async ({ bucket, secret, requests }) => {
+			const secretAccessKey = await this.open(secret.sealed, secret.aad);
+			return { urls: requests.map((r) => presign({ ...bucket, secretAccessKey }, r)) };
+		});
+
+		registry.method("alert.post", async ({ url: sealedUrl, host, payload, timeoutMs }) => {
+			const url = await this.open(sealedUrl.sealed, sealedUrl.aad);
+			let parsed: URL;
+			try {
+				parsed = new URL(url);
+			} catch {
+				return { ok: false, status: null, error: "the stored webhook is not a URL" };
+			}
+			// The channel's label must not lie about where alerts go, and they go over https only.
+			if (parsed.protocol !== "https:" || parsed.host.toLowerCase() !== host.toLowerCase()) return { ok: false, status: null, error: "the stored webhook does not point at the host this channel shows" };
+			try {
+				// Public addresses only: never the network this runner sits in.
+				const res = await secureFetch(url, { method: "POST", headers: { "content-type": "application/json", "user-agent": "Yard-Monitors/1.0" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(timeoutMs) }, { allowPrivate: false });
+				return { ok: res.ok, status: res.status, error: res.ok ? null : `HTTP ${res.status}` };
+			} catch (err) {
+				// Never the URL: a Slack or Discord webhook URL is the credential.
+				return { ok: false, status: null, error: (err instanceof Error ? err.message : String(err)).split(url).join("[webhook]").slice(0, 300) };
+			}
 		});
 
 		registry.method("vault.grant", async ({ vaultId, target }) => {

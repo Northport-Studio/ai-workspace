@@ -132,6 +132,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	const secrets = new SecretStore(db, new SecretBox(masterKey));
 	const cluster = new Cluster(env, db, masterKey);
 	const links = new LinkRegistry();
+	const sealed = new SealedStore(db);
 	const deps: AppDeps = {
 		env,
 		db,
@@ -139,8 +140,8 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		emailKey: unsubscribeKey(masterKey),
 		limiter: new RateLimiter(db),
 		secrets,
-		sealed: new SealedStore(db),
-		storage: new Storage(db, env, secrets),
+		sealed,
+		storage: new Storage(db, env, secrets, sealed),
 		integrations: new Integrations(env, secrets),
 		links,
 		broker: new Broker(),
@@ -206,6 +207,11 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.mailer.record = async (entry) => void (await db.insert(emailEvent).values(entry));
 	deps.devices = new RunnerDevices(deps);
 	deps.vaults = new Vaults(deps);
+	// An org bucket's sealed key is opened only on a runner holding the org's vault, which signs for the API (decision 22).
+	deps.storage.remoteSigner = async (orgId, bucket, secret, requests) => {
+		const holder = await deps.vaults.onlineHolder(orgId);
+		return (await links.call(holder, "storage.presign", { bucket, secret, requests })).urls;
+	};
 	deps.direct = new DirectTickets(deps);
 	deps.storageMoves = new StorageMigrations(deps);
 	deps.direct.install();

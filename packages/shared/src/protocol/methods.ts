@@ -12,7 +12,7 @@ import { TEST_FORMATS } from "../tests/types.ts";
 import { BackgroundProcess } from "../contract/agent-events.ts";
 import { TestRun } from "../contract/test-runs.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
-import { SealedValue, vaultMethods } from "./vault.ts";
+import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -683,6 +683,12 @@ export const AgentTurnParams = z.object({
 	credentials: z.string().optional(),
 	/** Instead of `credentials`: the acting person's API key for this provider, handed to the CLI through its environment for this turn only. */
 	apiKey: z.string().optional(),
+	/** `credentials` sealed to the org vault (decision 22): the runner opens them just before the turn. */
+	sealedCredentials: SealedValue.optional(),
+	/** `apiKey` sealed to the org vault. */
+	sealedApiKey: SealedValue.optional(),
+	/** With `sealedCredentials`: the vaults refreshed tokens are sealed for before they go back (`agent.credentials`). */
+	sealTo: z.array(SealTarget).max(50).optional(),
 	/** The agent account `credentials` belong to: tokens the CLI refreshes go back to it (`agent.credentials`), even if this stream is gone by then. */
 	accountId: z.string().optional(),
 	/** Who the agent's commits are attributed to. */
@@ -723,7 +729,13 @@ export const runnerStreams = {
 	 * dropped link for a while: `resume` attaches a new stream to the attempt `loginId` (what it said so far is
 	 * repeated), and fails with an `error` event when the runner no longer has it.
 	 */
-	"agent.login": z.object({ loginId: z.string(), provider: z.enum(["claude", "codex", "cursor", "fake"]), resume: z.boolean().optional() }),
+	"agent.login": z.object({
+		loginId: z.string(),
+		provider: z.enum(["claude", "codex", "cursor", "fake"]),
+		resume: z.boolean().optional(),
+		/** The vaults the sign-in is sealed for before it leaves the runner (decision 22): `authorized` then carries `sealed`, not `bundle`. */
+		sealTo: z.array(SealTarget).max(50).optional(),
+	}),
 	"pty.open": z.object({
 		workspaceId: z.string(),
 		container: z.string().optional(),
@@ -790,7 +802,16 @@ export const apiMethods = {
 	 */
 	"box.call": defineMethod(z.object({ workspaceId: z.string(), container: z.string().nullable(), session: z.string().max(2048), request: BoxCliOp }), BoxCliResult),
 	"agent.credentials": defineMethod(
-		z.object({ accountId: z.string(), turnId: z.string().optional(), from: z.string().regex(/^[0-9a-f]{64}$/), bundle: z.string().min(1).max(8 * 1024 * 1024) }),
+		z
+			.object({
+				accountId: z.string(),
+				turnId: z.string().optional(),
+				from: z.string().regex(/^[0-9a-f]{64}$/),
+				bundle: z.string().min(1).max(8 * 1024 * 1024).optional(),
+				/** The refreshed bundle sealed for the turn's `sealTo` vaults, instead of `bundle` (decision 22). */
+				sealed: SealedBundle.optional(),
+			})
+			.refine((p) => !!p.bundle !== !!p.sealed, "bundle or sealed"),
 		z.object({ saved: z.boolean() }),
 	),
 } as const;

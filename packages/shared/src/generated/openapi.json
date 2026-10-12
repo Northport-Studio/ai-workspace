@@ -2801,6 +2801,40 @@
 					"edge"
 				]
 			},
+			"MyVaults": {
+				"type": "object",
+				"properties": {
+					"userId": {
+						"type": "string"
+					},
+					"vaults": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"orgId": {
+									"type": "string"
+								},
+								"publicKey": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"id",
+								"orgId",
+								"publicKey"
+							]
+						}
+					}
+				},
+				"required": [
+					"userId",
+					"vaults"
+				]
+			},
 			"OrgVault": {
 				"type": "object",
 				"properties": {
@@ -3524,11 +3558,36 @@
 					"secretAccessKey": {
 						"type": "string",
 						"maxLength": 400
+					},
+					"sealedSecretAccessKey": {
+						"$ref": "#/components/schemas/SealedSecret"
 					}
 				},
 				"required": [
 					"kind"
 				]
+			},
+			"SealedSecret": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"pattern": "^sec_[0-9a-z]{26}$"
+					},
+					"sealed": {
+						"$ref": "#/components/schemas/SealedEnvelope"
+					}
+				},
+				"required": [
+					"id",
+					"sealed"
+				]
+			},
+			"SealedEnvelope": {
+				"type": "string",
+				"maxLength": 11185088,
+				"pattern": "^yv1\\.[a-z]{2,5}_[0-9a-z]{10,40}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,}$",
+				"description": "A secret sealed to the org vault public key. The API stores and forwards it but cannot open it."
 			},
 			"StorageTestResult": {
 				"type": "object",
@@ -3806,6 +3865,9 @@
 						"minLength": 1,
 						"maxLength": 500
 					},
+					"sealedSecretAccessKey": {
+						"$ref": "#/components/schemas/SealedSecret"
+					},
 					"isDefault": {
 						"type": "boolean",
 						"default": false
@@ -3819,8 +3881,7 @@
 					"name",
 					"provider",
 					"bucket",
-					"accessKeyId",
-					"secretAccessKey"
+					"accessKeyId"
 				]
 			},
 			"UpdateStorageBucketBody": {
@@ -3846,6 +3907,9 @@
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 500
+					},
+					"sealedSecretAccessKey": {
+						"$ref": "#/components/schemas/SealedSecret"
 					}
 				}
 			},
@@ -8795,10 +8859,39 @@
 						"minLength": 16,
 						"maxLength": 400,
 						"pattern": "^\\S+$"
+					},
+					"sealedApiKey": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/SealedSecretCopy"
+						},
+						"minItems": 1,
+						"maxItems": 50
 					}
 				},
 				"required": [
 					"provider"
+				]
+			},
+			"SealedSecretCopy": {
+				"type": "object",
+				"properties": {
+					"vaultId": {
+						"type": "string",
+						"pattern": "^vlt_[0-9a-z]{10,40}$"
+					},
+					"id": {
+						"type": "string",
+						"pattern": "^sec_[0-9a-z]{26}$"
+					},
+					"sealed": {
+						"$ref": "#/components/schemas/SealedEnvelope"
+					}
+				},
+				"required": [
+					"vaultId",
+					"id",
+					"sealed"
 				]
 			},
 			"AgentLoginState": {
@@ -12167,28 +12260,6 @@
 					"entries"
 				]
 			},
-			"SealedSecret": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string",
-						"pattern": "^sec_[0-9a-z]{26}$"
-					},
-					"sealed": {
-						"$ref": "#/components/schemas/SealedEnvelope"
-					}
-				},
-				"required": [
-					"id",
-					"sealed"
-				]
-			},
-			"SealedEnvelope": {
-				"type": "string",
-				"maxLength": 11185088,
-				"pattern": "^yv1\\.[a-z]{2,5}_[0-9a-z]{10,40}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,}$",
-				"description": "A secret sealed to the org vault public key. The API stores and forwards it but cannot open it."
-			},
 			"AppConfigList": {
 				"type": "object",
 				"properties": {
@@ -15342,6 +15413,14 @@
 						"type": "string",
 						"maxLength": 2000,
 						"format": "uri"
+					},
+					"sealedUrl": {
+						"$ref": "#/components/schemas/SealedSecret"
+					},
+					"host": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 300
 					},
 					"address": {
 						"type": "string",
@@ -30741,6 +30820,86 @@
 									"required": [
 										"runners"
 									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/vaults": {
+			"get": {
+				"tags": [
+					"vault"
+				],
+				"summary": "The vaults of the caller's organizations: a secret of their own (an agent API key) is sealed for each",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MyVaults"
 								}
 							}
 						}

@@ -9153,6 +9153,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/vaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The vaults of the caller's organizations: a secret of their own (an agent API key) is sealed for each */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyVaults"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orgs/{org}/vault": {
         parameters: {
             query?: never;
@@ -47837,6 +47927,14 @@ export interface components {
         RunnerEdgeBody: {
             edge: boolean;
         };
+        MyVaults: {
+            userId: string;
+            vaults: {
+                id: string;
+                orgId: string;
+                publicKey: string;
+            }[];
+        };
         OrgVault: {
             orgId: string;
             vault: components["schemas"]["VaultKey"];
@@ -48004,7 +48102,14 @@ export interface components {
             bucket?: string;
             accessKeyId?: string;
             secretAccessKey?: string;
+            sealedSecretAccessKey?: components["schemas"]["SealedSecret"];
         };
+        SealedSecret: {
+            id: string;
+            sealed: components["schemas"]["SealedEnvelope"];
+        };
+        /** @description A secret sealed to the org vault public key. The API stores and forwards it but cannot open it. */
+        SealedEnvelope: string;
         StorageTestResult: {
             ok: boolean;
             step: string | null;
@@ -48065,7 +48170,8 @@ export interface components {
             region?: string;
             bucket: string;
             accessKeyId: string;
-            secretAccessKey: string;
+            secretAccessKey?: string;
+            sealedSecretAccessKey?: components["schemas"]["SealedSecret"];
             /** @default false */
             isDefault: boolean;
             /** @default true */
@@ -48077,6 +48183,7 @@ export interface components {
             acceptsNew?: boolean;
             accessKeyId?: string;
             secretAccessKey?: string;
+            sealedSecretAccessKey?: components["schemas"]["SealedSecret"];
         };
         WorkspaceStorage: {
             bucket: components["schemas"]["StorageBucket"] & (Record<string, never> | null);
@@ -49166,6 +49273,12 @@ export interface components {
             provider: "claude" | "codex" | "cursor" | "fake";
             label?: string;
             apiKey?: string;
+            sealedApiKey?: components["schemas"]["SealedSecretCopy"][];
+        };
+        SealedSecretCopy: {
+            vaultId: string;
+            id: string;
+            sealed: components["schemas"]["SealedEnvelope"];
         };
         AgentLoginState: {
             accountId: string;
@@ -49941,12 +50054,6 @@ export interface components {
                 sealed?: components["schemas"]["SealedSecret"];
             }[];
         };
-        SealedSecret: {
-            id: string;
-            sealed: components["schemas"]["SealedEnvelope"];
-        };
-        /** @description A secret sealed to the org vault public key. The API stores and forwards it but cannot open it. */
-        SealedEnvelope: string;
         AppConfigList: {
             configs: components["schemas"]["AppConfig"][];
         };
@@ -50712,6 +50819,8 @@ export interface components {
             kind?: components["schemas"]["AlertChannelKind"];
             /** Format: uri */
             url?: string;
+            sealedUrl?: components["schemas"]["SealedSecret"];
+            host?: string;
             /** Format: email */
             address?: string;
         };

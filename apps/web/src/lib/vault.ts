@@ -3,7 +3,8 @@
  * database URL, a bucket key, a webhook, an API key) seals the value here with the org vault's public key, and sends
  * only the envelope: Yard's API stores it and cannot open it. Only the org's runners can.
  */
-import { type SealedSecretInput, sealSecret } from "@yard/shared/vault";
+import { newId } from "@yard/shared";
+import { type SealedSecretInput, seal, sealedAad, sealSecret } from "@yard/shared/vault";
 import { api, unwrap } from "#lib/api.ts";
 
 interface Known {
@@ -77,4 +78,19 @@ export async function withSealed<T, S = SealedSecretInput>(seal: (fresh: boolean
 		forgetVaults();
 		return send(await seal(true));
 	}
+}
+
+/**
+ * Seals a secret of the person's own (an agent API key) for every vault of their organizations, one copy each: a turn
+ * in any of them opens the copy for its own vault. Throws `NoVaultError` when none of their organizations has a vault.
+ */
+export async function sealForMe(plaintext: string): Promise<{ vaultId: string; id: string; sealed: string }[]> {
+	const mine = await unwrap(api.GET("/v1/me/vaults"));
+	if (!mine.vaults.length) throw new NoVaultError();
+	return Promise.all(
+		mine.vaults.map(async (v) => {
+			const id = newId("sec");
+			return { vaultId: v.id, id, sealed: await seal({ id: v.id, publicKey: v.publicKey }, plaintext, sealedAad("user", mine.userId, id)) };
+		}),
+	);
 }

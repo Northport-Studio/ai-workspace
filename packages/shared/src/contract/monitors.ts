@@ -790,12 +790,28 @@ export const AlertChannel = z
 export type AlertChannel = z.infer<typeof AlertChannel>;
 export const AlertChannelList = z.object({ channels: z.array(AlertChannel) }).meta({ id: "AlertChannelList" });
 
+/** Slack and Discord get their own payload; anything else gets Yard's JSON. */
+export function detectChannelKind(url: string): AlertChannelKind {
+	try {
+		const host = new URL(url).hostname.toLowerCase();
+		if (host === "hooks.slack.com" || host.endsWith(".slack.com")) return "slack";
+		if (host === "discord.com" || host.endsWith(".discord.com") || host === "discordapp.com" || host.endsWith(".discordapp.com")) return "discord";
+	} catch {
+		// not a URL: the route refuses it
+	}
+	return "webhook";
+}
+
 export const CreateAlertChannelBody = z
 	.object({
 		name: z.string().trim().min(1).max(100),
 		kind: AlertChannelKind.optional(),
-		/** For webhook, Slack and Discord; the kind is detected from the URL when not given. */
+		/** For webhook, Slack and Discord, from a client older than the vault; the kind is detected from the URL when not given. */
 		url: z.string().url().max(2000).optional(),
+		/** The webhook URL sealed in the browser to the org vault (decision 22), with `kind` and its `host` beside it. */
+		sealedUrl: SealedSecret.optional(),
+		/** The webhook's host (what the channel shows); a runner refuses a sealed URL that points elsewhere. */
+		host: z.string().trim().min(1).max(300).optional(),
 		/** For email: one address that gets every alert (people with access get them in-app and by email anyway). */
 		address: z.string().email().max(320).optional(),
 	})

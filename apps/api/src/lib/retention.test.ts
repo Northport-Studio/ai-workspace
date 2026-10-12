@@ -3,7 +3,6 @@ import { startFakeS3, type FakeS3 } from "@yard/shared/testing";
 import { eq } from "drizzle-orm";
 import { chat, chatMessage, container, org, storageBucket, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
-import { presign } from "./s3-presign.ts";
 import { keys } from "./storage.ts";
 
 let t: TestApp;
@@ -29,7 +28,7 @@ test("archived workspaces and deleted containers go, with their files, once past
 	await db.update(org).set({ retentionDays: 30 }).where(eq(org.id, created.id));
 	await db.update(org).set({ retentionDays: 0 }).where(eq(org.id, other.id));
 	const bucket = (await storage.bucketFor(created.id))!;
-	const put = (key: string) => fetch(presign(bucket, { method: "PUT", key, expiresIn: 60 }), { method: "PUT", body: "x" });
+	const put = async (key: string) => fetch(await storage.presign(bucket, { method: "PUT", key, expiresIn: 60 }), { method: "PUT", body: "x" });
 
 	const longAgo = new Date(Date.now() - 45 * DAY);
 	const recently = new Date(Date.now() - 5 * DAY);

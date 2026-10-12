@@ -2,7 +2,7 @@ import { isValidContainerSlug } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
-import type { ConflictActor, ConflictRecord, GitAuthor, LoadPolicy, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
+import type { AgentTurnParams, ConflictActor, ConflictRecord, GitAuthor, LoadPolicy, RootRef, SealTarget, WorkspaceAccount } from "@yard/shared/protocol";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
@@ -171,7 +171,15 @@ export class Runner {
 	readonly background: BackgroundWatcher;
 	readonly logins: LoginManager;
 	/** Refreshed agent credentials on their way back to the API (they wait here while the link is down). */
-	readonly credentialReturns = new CredentialReturns(() => this.api);
+	readonly credentialReturns = new CredentialReturns(
+		() => this.api,
+		async (accountId, bundle) => {
+			const targets = this.sealTargets.get(accountId);
+			return targets?.length ? this.vault.sealBundle(targets, bundle) : null;
+		},
+	);
+	/** The vaults each agent account's refreshed sign-in is sealed for (the latest turn's `sealTo`), by account id. */
+	private readonly sealTargets = new Map<string, SealTarget[]>();
 	link: Link | null = null;
 	/** The direct endpoint, when this runner has its own address. */
 	direct: ReturnType<typeof startDirectServer> | null = null;
@@ -1368,7 +1376,19 @@ export class Runner {
 				turn.missed.splice(delta === -1 ? 0 : delta, 1);
 			};
 			follow(turn);
-			const { cancel, startNow, stopTask, sendMessage } = this.turns.run(prepare, p, (event) => {
+			// A sealed sign-in or key is opened here, in this process, for this turn only (decision 22). Its refreshed
+			// tokens go back sealed (`credentialReturns`), never in plain on the turn's stream.
+			const sealedTurn = !!(p.sealedCredentials || p.sealedApiKey);
+			if (p.accountId && p.sealTo?.length) this.sealTargets.set(p.accountId, p.sealTo);
+			const opened: AgentTurnParams = {
+				...p,
+				credentials: p.sealedCredentials ? await this.vault.open(p.sealedCredentials.sealed, p.sealedCredentials.aad) : p.credentials,
+				apiKey: p.sealedApiKey ? await this.vault.open(p.sealedApiKey.sealed, p.sealedApiKey.aad) : p.apiKey,
+				sealedCredentials: undefined,
+				sealedApiKey: undefined,
+			};
+			const { cancel, startNow, stopTask, sendMessage } = this.turns.run(prepare, opened, (event) => {
+				if (sealedTurn && event.type === "credentials") return;
 				send(event);
 				if (event.type !== "done") return;
 				// What the turn left running is followed from now on, until it ends.
@@ -1397,7 +1417,18 @@ export class Runner {
 		});
 
 		r.stream("agent.login", async (p, stream) => {
-			const sink = { emit: (event: AgentLoginEvent) => stream.write(event), end: () => stream.end(0) };
+			// A new sign-in leaves this runner sealed for the vaults the API named (decision 22), never in plain.
+			const sealTo = p.sealTo ?? [];
+			let writing: Promise<unknown> = Promise.resolve();
+			const sink = {
+				emit: (event: AgentLoginEvent) => {
+					writing = writing.then(async () => {
+						if (event.type === "authorized" && sealTo.length) return stream.write({ type: "authorized", bundle: "", sealed: await this.vault.sealBundle(sealTo, event.bundle) } satisfies AgentLoginEvent);
+						return stream.write(event);
+					}).catch((err) => stream.write({ type: "error", message: `The sign-in could not be sealed: ${err instanceof Error ? err.message : String(err)}` } satisfies AgentLoginEvent));
+				},
+				end: () => void writing.then(() => stream.end(0)),
+			};
 			if (p.resume) {
 				// The API is back after a dropped link: the attempt it started is still waiting here, unless this runner restarted.
 				if (!this.logins.attach(p.loginId, sink)) {

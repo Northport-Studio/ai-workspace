@@ -5,6 +5,7 @@ import { TestRun } from "./test-runs.ts";
 import { AppName, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
 import { EnvVarName, FlowStep } from "./monitors.ts";
+import { SealedSecretCopy } from "./vault.ts";
 
 /** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
 export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
@@ -43,8 +44,10 @@ export const CreateAgentAccountBody = z
 	.object({
 		provider: AgentProvider,
 		label: z.string().trim().max(60).optional(),
-		/** An API key instead of a sign-in. Stored sealed; never returned. */
+		/** An API key instead of a sign-in, from a client older than the vault. Never returned. */
 		apiKey: z.string().trim().min(16).max(400).regex(/^\S+$/, "A key has no spaces").optional(),
+		/** The API key sealed in the browser for each vault of the caller's orgs (`GET /v1/me/vaults`, decision 22). */
+		sealedApiKey: z.array(SealedSecretCopy).min(1).max(50).optional(),
 	})
 	.meta({ id: "CreateAgentAccountBody" });
 

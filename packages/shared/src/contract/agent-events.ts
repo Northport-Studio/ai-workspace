@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SealedBundle } from "../protocol/vault.ts";
 
 export const AgentProvider = z.enum(["claude", "codex", "cursor", "fake"]);
 export type AgentProvider = z.infer<typeof AgentProvider>;
@@ -143,7 +144,8 @@ export const AgentLoginEvent = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("device"), url: z.string(), userCode: z.string() }),
 	z.object({ type: z.literal("verifying") }),
 	/** Signed in. `bundle` is the credential directory as a base64 tar.gz. */
-	z.object({ type: z.literal("authorized"), bundle: z.string() }),
+	/** `bundle` is empty when the runner sealed it to the vaults the API named (`sealed`, decision 22). */
+	z.object({ type: z.literal("authorized"), bundle: z.string(), sealed: SealedBundle.optional() }),
 	z.object({ type: z.literal("error"), message: z.string() }),
 ]);
 export type AgentLoginEvent = z.infer<typeof AgentLoginEvent>;

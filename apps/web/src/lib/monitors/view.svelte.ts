@@ -4,7 +4,8 @@
  * database" is here too: a board's stat form opens it (insight boards became stats on boards).
  */
 import type { AlertChannel, FlowStep, ImportFlowResult, Incident, IncidentImpact, IncidentStatus, InsightSource, MonitorAlert, MonitorSettings, StatusPage } from "@yard/shared/contract";
-import { insightTargetOf } from "@yard/shared/contract";
+import { detectChannelKind, insightTargetOf } from "@yard/shared/contract";
+import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { sealForWorkspace, withSealed } from "#lib/vault.ts";
 import { newStep } from "./flow-editor.svelte.ts";
@@ -308,8 +309,21 @@ export class MonitorsViewState {
 	async createChannel(): Promise<void> {
 		const url = this.url.trim();
 		const address = this.address.trim();
-		const body = url ? { name: this.name.trim() || "Webhook", url } : { name: this.name.trim() || address, address };
-		const channel = await this.#run(() => unwrap(api.POST("/v1/workspaces/{ws}/monitors/alert-channels", { params: { path: { ws: this.store.workspaceId } }, body })));
+		const post = (body: components["schemas"]["CreateAlertChannelBody"]) => unwrap(api.POST("/v1/workspaces/{ws}/monitors/alert-channels", { params: { path: { ws: this.store.workspaceId } }, body }));
+		const channel = await this.#run(async () => {
+			if (!url) return post({ name: this.name.trim() || address, address });
+			// A webhook URL is a credential (Slack, Discord): it leaves this browser sealed to the org vault, with only its
+			// host beside it to show (decision 22).
+			let parsed: URL;
+			try {
+				parsed = new URL(url);
+			} catch {
+				throw new Error("Give the webhook URL.");
+			}
+			if (parsed.protocol !== "https:") throw new Error("Webhooks are sent over https only.");
+			const name = this.name.trim() || "Webhook";
+			return withSealed((fresh) => sealForWorkspace(this.store.workspaceId, url, { fresh }), (sealedUrl) => post({ name, kind: detectChannelKind(url), host: parsed.host, sealedUrl }));
+		});
 		if (!channel) return;
 		this.store.channels = [...this.store.channels, channel as AlertChannel];
 		this.close();

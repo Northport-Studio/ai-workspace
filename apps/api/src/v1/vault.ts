@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { isOrgAdmin } from "@yard/shared";
-import { OrgVault, SetUpVaultBody, WorkspaceVault } from "@yard/shared/contract";
+import { MyVaults, OrgVault, SetUpVaultBody, WorkspaceVault } from "@yard/shared/contract";
+import { requireAuth } from "../middleware/auth.ts";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
@@ -19,7 +20,16 @@ const revoke = createRoute({ method: "delete", path: "/orgs/{org}/vault/grants/{
 
 const forWorkspace = createRoute({ method: "get", path: "/workspaces/{ws}/vault", tags, summary: "The public key this workspace's secrets are sealed to (its organization's vault)", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(WorkspaceVault), ...errorResponses } });
 
+const mine = createRoute({ method: "get", path: "/me/vaults", tags, summary: "The vaults of the caller's organizations: a secret of their own (an agent API key) is sealed for each", responses: { 200: jsonRes(MyVaults), ...errorResponses } });
+
 export function registerVaultRoutes(v1: App, deps: AppDeps): void {
+	v1.openapi(mine, async (c) => {
+		const auth = requireAuth(c);
+		const targets = await deps.vaults.userTargets(auth.user.id);
+		const orgs = targets.length ? await deps.vaults.orgsOf(targets.map((t) => t.vaultId)) : new Map<string, string>();
+		return c.json({ userId: auth.user.id, vaults: targets.map((t) => ({ id: t.vaultId, orgId: orgs.get(t.vaultId) ?? "", publicKey: t.publicKey })) }, 200);
+	});
+
 	const view = async (orgId: string, canManage: boolean) => {
 		const s = await deps.vaults.status(orgId);
 		return {

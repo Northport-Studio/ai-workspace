@@ -8,12 +8,12 @@
  * approval (they are Yard's; see the spec's Out of scope). Revoking deletes the grant and tells the runner to forget.
  */
 import { newId, RequestError } from "@yard/shared";
-import type { LinkHello } from "@yard/shared/protocol";
+import type { LinkHello, SealTarget } from "@yard/shared/protocol";
 import { envelopeVaultId, fingerprint, SEALED_ID, sealedAad, verifyEncryptionKey } from "@yard/shared/vault";
 import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db } from "../db/client.ts";
-import { hostedInstance, orgVault, runner, sealedSecret, vaultGrant, workspace } from "../db/schema/index.ts";
+import { hostedInstance, orgMember, orgVault, runner, sealedSecret, vaultGrant, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 
 type RunnerRow = typeof runner.$inferSelect;
@@ -278,6 +278,18 @@ export class Vaults {
 		await this.loadRunner(runnerId).catch(() => {});
 	}
 
+	/** The vaults of every org a person is in: a secret of their own (an agent sign-in) is sealed for each. */
+	async userTargets(userId: string): Promise<SealTarget[]> {
+		const rows = await this.deps.db.select({ id: orgVault.id, publicKey: orgVault.publicKey }).from(orgVault).innerJoin(orgMember, eq(orgMember.orgId, orgVault.orgId)).where(eq(orgMember.userId, userId));
+		return rows.map((r) => ({ vaultId: r.id, publicKey: r.publicKey, scope: "user" as const, ownerId: userId }));
+	}
+
+	/** The org of each vault, by vault id. */
+	async orgsOf(vaultIds: string[]): Promise<Map<string, string>> {
+		const rows = await this.deps.db.select({ id: orgVault.id, orgId: orgVault.orgId }).from(orgVault).where(inArray(orgVault.id, vaultIds));
+		return new Map(rows.map((r) => [r.id, r.orgId]));
+	}
+
 	/** Whether a runner holds the org's vault now (a wrapped grant for its current key). */
 	async holds(orgId: string, runnerId: string): Promise<boolean> {
 		const [row] = await this.deps.db
@@ -381,6 +393,23 @@ export class SealedStore {
 		});
 	}
 
+	/**
+	 * Replaces every copy of a person's secret with `copies` (one per vault, all of the same plaintext, whose digest is
+	 * `digest`): copies for vaults left out would hold an older value. Each copy must be for a vault in `allowed`.
+	 */
+	async putCopies(scope: SealedScope, ownerId: string, name: string, copies: { vaultId: string; id: string; sealed: string }[], allowed: Set<string>, digest: string | null): Promise<SealedRow[]> {
+		for (const c of copies) {
+			if (!SEALED_ID.test(c.id)) throw new RequestError(400, "invalid_sealed", "A sealed secret needs a sec_… id.");
+			if (!allowed.has(c.vaultId) || envelopeVaultId(c.sealed) !== c.vaultId) throw new RequestError(409, "vault_mismatch", "A copy was sealed for a vault it does not belong to. Try again.");
+		}
+		if (new Set(copies.map((c) => c.vaultId)).size !== copies.length) throw new RequestError(400, "invalid_sealed", "One copy per vault.");
+		return this.db.transaction(async (tx) => {
+			await tx.delete(sealedSecret).where(and(eq(sealedSecret.scope, scope), eq(sealedSecret.ownerId, ownerId), eq(sealedSecret.name, name)));
+			if (!copies.length) return [];
+			return tx.insert(sealedSecret).values(copies.map((c) => ({ id: c.id, scope, ownerId, name, vaultId: c.vaultId, envelope: c.sealed, digest }))).returning();
+		});
+	}
+
 	/** The stored envelope of `name` (for `vaultId`, or the only/newest one). */
 	async get(scope: SealedScope, ownerId: string, name: string, vaultId?: string): Promise<SealedRow | null> {
 		const rows = await this.db
@@ -403,6 +432,11 @@ export class SealedStore {
 	/** Deletes every copy of `name`. */
 	async delete(scope: SealedScope, ownerId: string, name: string): Promise<void> {
 		await this.db.delete(sealedSecret).where(and(eq(sealedSecret.scope, scope), eq(sealedSecret.ownerId, ownerId), eq(sealedSecret.name, name)));
+	}
+
+	/** Gives a secret another name. Its envelope is bound to its id, not its name, so it opens as before. */
+	async rename(scope: SealedScope, ownerId: string, from: string, to: string): Promise<void> {
+		await this.db.update(sealedSecret).set({ name: to, updatedAt: new Date() }).where(and(eq(sealedSecret.scope, scope), eq(sealedSecret.ownerId, ownerId), eq(sealedSecret.name, from)));
 	}
 
 	/** Every envelope sealed for a vault (rotation re-seals them all). */

@@ -19,6 +19,20 @@ export type SealedValue = z.infer<typeof SealedValue>;
 export const SealTarget = z.object({ vaultId: VaultId, publicKey: PublicKey, scope: z.enum(["user", "org"]), ownerId: z.string() });
 export type SealTarget = z.infer<typeof SealTarget>;
 
+const SecId = z.string().regex(/^sec_[0-9a-z]{26}$/);
+const Envelope = z.string().regex(/^yv1\./).max(MAX_ENVELOPE_LENGTH);
+
+/** One copy of a person's secret, sealed for one vault, bound to its own id (AAD `secret:user:<owner>:sealed:<id>`). */
+export const SealedCopy = z.object({ vaultId: VaultId, id: SecId, sealed: Envelope });
+export type SealedCopy = z.infer<typeof SealedCopy>;
+
+/**
+ * An agent sign-in sealed on a runner for every vault it has a copy in (`SealTarget`s the API names), with the
+ * SHA-256 (hex) of the plaintext: refreshed tokens are stored compare-and-swap on it, as the API cannot open them.
+ */
+export const SealedBundle = z.object({ digest: z.string().regex(/^[0-9a-f]{64}$/), copies: z.array(SealedCopy).min(1).max(50) });
+export type SealedBundle = z.infer<typeof SealedBundle>;
+
 /** A vault private key wrapped for one runner (`yk1.…`). */
 export const WrappedVaultKey = z.string().regex(/^yk1\.[a-z]{2,5}_[0-9a-z]{10,40}\.[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,400}$/);
 
@@ -56,6 +70,40 @@ export const vaultMethods = {
 	"vault.generateDbCredentials": defineMethod(
 		z.object({ vaultId: VaultId, orgId: z.string(), id: z.string().regex(/^sec_[0-9a-z]{26}$/), user: z.string().max(63), database: z.string().max(63) }),
 		z.object({ sealed: z.string().regex(/^yv1\./).max(MAX_ENVELOPE_LENGTH) }),
+	),
+	/**
+	 * Seals a copy of a person's secret (an agent sign-in) for another vault of theirs: a turn runs in an organization
+	 * whose vault has no copy yet. Only `user` secrets, opened with a vault this runner holds.
+	 */
+	"vault.reseal": defineMethod(z.object({ from: SealedValue, to: SealTarget, id: SecId }), z.object({ sealed: Envelope })),
+	/**
+	 * Signs S3 requests with an org bucket's secret key, which comes sealed (decision 22): the API gets URLs that live
+	 * minutes, never the key. Up to 500 at once (a runner's sync asks for many).
+	 */
+	"storage.presign": defineMethod(
+		z.object({
+			bucket: z.object({ endpoint: z.string().url().max(500), region: z.string().max(64), bucket: z.string().max(255), accessKeyId: z.string().max(256), virtualHost: z.boolean().optional() }),
+			secret: SealedValue,
+			requests: z
+				.array(z.object({ method: z.enum(["GET", "PUT", "DELETE", "HEAD"]), key: z.string().max(2048), expiresIn: z.number().int().min(1).max(7 * 24 * 3600), query: z.record(z.string(), z.string().max(2048)).optional() }))
+				.min(1)
+				.max(500),
+		}),
+		z.object({ urls: z.array(z.string()) }),
+	),
+	/**
+	 * Posts an alert to a channel's webhook, whose URL comes sealed: the runner opens it and posts `payload` as JSON.
+	 * Answers the status, never the URL.
+	 */
+	"alert.post": defineMethod(
+		z.object({
+			url: SealedValue,
+			/** The host the channel shows (what people see in the app): a sealed URL that points elsewhere is refused. */
+			host: z.string().max(300),
+			payload: z.unknown(),
+			timeoutMs: z.number().int().min(100).max(30_000).default(10_000),
+		}),
+		z.object({ ok: z.boolean(), status: z.number().int().nullable(), error: z.string().max(500).nullable() }),
 	),
 	/** Wraps a vault this runner holds for another runner, after checking the target's device signature over its key. */
 	"vault.grant": defineMethod(z.object({ vaultId: VaultId, target: VaultTarget }), z.object({ wrapped: WrappedVaultKey })),

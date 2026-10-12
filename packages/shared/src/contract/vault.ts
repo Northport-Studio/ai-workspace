@@ -73,3 +73,15 @@ export const SetUpVaultBody = z.object({ runnerId: z.string().optional() }).meta
 /** `GET /v1/workspaces/{ws}/vault`: the key secrets of this workspace are sealed to (its org's vault), null until there is one. */
 export const WorkspaceVault = z.object({ orgId: z.string(), vault: VaultKey.nullable() }).meta({ id: "WorkspaceVault" });
 export type WorkspaceVault = z.infer<typeof WorkspaceVault>;
+
+/** One copy of a person's own secret (an API key), sealed in the browser for one of their org vaults. */
+export const SealedSecretCopy = z
+	.object({ vaultId: z.string().regex(/^vlt_[0-9a-z]{10,40}$/), id: z.string().regex(/^sec_[0-9a-z]{26}$/), sealed: SealedEnvelope })
+	.meta({ id: "SealedSecretCopy" });
+export type SealedSecretCopy = z.infer<typeof SealedSecretCopy>;
+
+/** `GET /v1/me/vaults`: the vaults of the caller's orgs; a secret of their own is sealed for each (AAD owner: `userId`). */
+export const MyVaults = z
+	.object({ userId: z.string(), vaults: z.array(z.object({ id: z.string(), orgId: z.string(), publicKey: z.string() })) })
+	.meta({ id: "MyVaults" });
+export type MyVaults = z.infer<typeof MyVaults>;

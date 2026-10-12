@@ -11,6 +11,7 @@ import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { type BucketRow, bucketSecret } from "../lib/storage.ts";
 import { workspacesOn } from "../lib/storage-migration.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
+import { deleteCustomerSecret, hasCustomerSecret, putCustomerSecret } from "../lib/vault.ts";
 import { requireInstanceAdmin } from "../middleware/auth.ts";
 
 const tags = ["storage"];
@@ -54,7 +55,7 @@ export function registerBucketRoutes(v1: App, deps: AppDeps): void {
 			region: manage ? row.region : null,
 			bucket: manage ? row.bucket : null,
 			accessKeyId: manage ? row.accessKeyId : null,
-			hasSecret: manage ? !!(await secrets.get(where.scope, where.owner, where.name)) : false,
+			hasSecret: manage ? (where.scope === "org" ? await hasCustomerSecret(deps, "org", where.owner, where.name) : !!(await secrets.get(where.scope, where.owner, where.name))) : false,
 			workspaces: manage ? await workspacesOn(deps, row.id) : null,
 		};
 	};
@@ -68,15 +69,29 @@ export function registerBucketRoutes(v1: App, deps: AppDeps): void {
 	const clearDefault = (scope: "instance" | "org", orgId: string | null) =>
 		db.update(storageBucket).set({ isDefault: false }).where(scope === "org" ? and(eq(storageBucket.scope, "org"), eq(storageBucket.orgId, orgId!)) : eq(storageBucket.scope, "instance"));
 
+	/**
+	 * Stores a bucket's secret key: an org bucket's sealed to the org vault (decision 22; plain only from a client older
+	 * than the vault), an instance bucket's (Yard's own) under the master key.
+	 */
+	const putKey = async (row: BucketRow, body: { secretAccessKey?: string; sealedSecretAccessKey?: { id: string; sealed: string } }) => {
+		const where = bucketSecret(row);
+		if (where.scope === "org") {
+			if (!(await putCustomerSecret(deps, "org", where.owner, where.name, where.owner, { sealed: body.sealedSecretAccessKey, value: body.secretAccessKey }))) throw new RequestError(400, "invalid_request", "A secret access key is required.");
+			return;
+		}
+		if (!body.secretAccessKey) throw new RequestError(400, "invalid_request", "A secret access key is required.");
+		await secrets.put(where.scope, where.owner, where.name, body.secretAccessKey);
+	};
+
 	const create = async (scope: "instance" | "org", orgId: string | null, body: z.infer<typeof CreateStorageBucketBody>) => {
 		validate(body);
+		if (!body.secretAccessKey && !body.sealedSecretAccessKey) throw new RequestError(400, "invalid_request", "A secret access key is required.");
 		if (body.isDefault) await clearDefault(scope, orgId);
 		const [row] = await db
 			.insert(storageBucket)
 			.values({ scope, orgId, name: body.name, provider: body.provider, endpoint: body.endpoint || null, region: body.region || null, bucket: body.bucket, accessKeyId: body.accessKeyId, isDefault: body.isDefault, acceptsNew: body.acceptsNew, source: "added" })
 			.returning();
-		const where = bucketSecret(row!);
-		await secrets.put(where.scope, where.owner, where.name, body.secretAccessKey);
+		await putKey(row!, body);
 		return row!;
 	};
 
@@ -87,10 +102,7 @@ export function registerBucketRoutes(v1: App, deps: AppDeps): void {
 			.set({ ...(body.name ? { name: body.name } : {}), ...(body.isDefault !== undefined ? { isDefault: body.isDefault } : {}), ...(body.acceptsNew !== undefined ? { acceptsNew: body.acceptsNew } : {}), ...(body.accessKeyId ? { accessKeyId: body.accessKeyId } : {}) })
 			.where(eq(storageBucket.id, row.id))
 			.returning();
-		if (body.secretAccessKey) {
-			const where = bucketSecret(row);
-			await secrets.put(where.scope, where.owner, where.name, body.secretAccessKey);
-		}
+		if (body.secretAccessKey || body.sealedSecretAccessKey) await putKey(row, body);
 		return next!;
 	};
 
@@ -98,7 +110,8 @@ export function registerBucketRoutes(v1: App, deps: AppDeps): void {
 		if ((await workspacesOn(deps, row.id)) > 0) throw new RequestError(409, "bucket_in_use", "Workspaces still keep their files here. Move them to another bucket first.");
 		await db.delete(storageBucket).where(eq(storageBucket.id, row.id));
 		const where = bucketSecret(row);
-		await secrets.delete(where.scope, where.owner, where.name);
+		if (where.scope === "org") await deleteCustomerSecret(deps, "org", where.owner, where.name);
+		else await secrets.delete(where.scope, where.owner, where.name);
 	};
 
 	const hostBucket = async (id: string) => {

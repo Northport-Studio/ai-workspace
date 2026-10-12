@@ -2,7 +2,7 @@ import { RequestError } from "@yard/shared";
 import { and, eq, inArray } from "drizzle-orm";
 import { storageBucket, storageMigration, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import type { BucketConfig } from "./s3-presign.ts";
+import type { Bucket } from "./storage.ts";
 import { keys, MIGRATING_URL_SECONDS, RUNNER_URL_SECONDS } from "./storage.ts";
 
 export type MigrationRow = typeof storageMigration.$inferSelect;
@@ -97,23 +97,23 @@ export class StorageMigrations {
 		}
 	}
 
-	private async bucket(id: string): Promise<BucketConfig | null> {
+	private async bucket(id: string): Promise<Bucket | null> {
 		const [row] = await this.deps.db.select().from(storageBucket).where(eq(storageBucket.id, id));
 		return row ? this.deps.storage.configOf(row) : null;
 	}
 
-	private async copyAll(from: BucketConfig, to: BucketConfig, prefix: string, progress: (copied: number, total: number) => Promise<void>): Promise<void> {
+	private async copyAll(from: Bucket, to: Bucket, prefix: string, progress: (copied: number, total: number) => Promise<void>): Promise<void> {
 		const { storage } = this.deps;
 		const all = await storage.list("", prefix, from);
 		let copied = 0;
 		await progress(0, all.length);
 		for (const key of all) {
-			const got = await fetch(storage.signIn(from, "GET", key));
+			const got = await fetch(await storage.signIn(from, "GET", key));
 			if (!got.ok) throw new Error(`reading ${key} answered ${got.status}`);
 			// The content type comes along (the bucket serves it). The body is read whole: a presigned PUT needs its
 			// length up front, and S3 refuses a chunked upload.
 			const type = got.headers.get("content-type");
-			const put = await fetch(storage.signIn(to, "PUT", key), { method: "PUT", body: await got.arrayBuffer(), headers: type ? { "content-type": type } : {} });
+			const put = await fetch(await storage.signIn(to, "PUT", key), { method: "PUT", body: await got.arrayBuffer(), headers: type ? { "content-type": type } : {} });
 			if (!put.ok) throw new Error(`writing ${key} answered ${put.status}`);
 			copied++;
 			if (copied % 25 === 0 || copied === all.length) await progress(copied, all.length);

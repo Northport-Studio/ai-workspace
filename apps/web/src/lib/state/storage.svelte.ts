@@ -1,5 +1,6 @@
 import { api, unwrap } from "#lib/api.ts";
 import type { components } from "@yard/shared/client";
+import { sealForOrg, withSealed } from "#lib/vault.ts";
 import { errorText } from "./nav.ts";
 
 export type OrgStorage = components["schemas"]["OrgStorage"];
@@ -62,7 +63,7 @@ export class StorageState {
 		this.result = null;
 		const d = this.draft;
 		try {
-			const body =
+			const plain =
 				d.kind === "managed"
 					? { kind: d.kind }
 					: {
@@ -71,9 +72,11 @@ export class StorageState {
 							region: d.region.trim() || undefined,
 							bucket: d.bucket.trim() || undefined,
 							accessKeyId: d.accessKeyId.trim() || undefined,
-							secretAccessKey: d.secretAccessKey || undefined,
 						};
-			this.#adopt(await unwrap(api.PUT("/v1/orgs/{org}/storage", { params: { path: { org } }, body })));
+			const put = (body: typeof plain & { sealedSecretAccessKey?: { id: string; sealed: string } }) => unwrap(api.PUT("/v1/orgs/{org}/storage", { params: { path: { org } }, body }));
+			// A new secret key leaves this browser sealed to the org vault (decision 22).
+			const saved = d.kind !== "managed" && d.secretAccessKey ? await withSealed((fresh) => sealForOrg(org, d.secretAccessKey, { fresh }), (sealedSecretAccessKey) => put({ ...plain, sealedSecretAccessKey })) : await put(plain);
+			this.#adopt(saved);
 			return true;
 		} catch (err) {
 			this.error = errorText(err);

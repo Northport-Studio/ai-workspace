@@ -8,6 +8,8 @@ import { buildConflictPrompt } from "@yard/shared/chat";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
+import { newId } from "@yard/shared";
+import { seal, sealedAad } from "@yard/shared/vault";
 import { git, type TestRunner } from "./testing/harness.ts";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
 
@@ -116,20 +118,41 @@ describe("agent accounts", () => {
 		expect(phases).toEqual(expect.arrayContaining(["awaiting_code", "verifying", "authorized"]));
 		// The runner closes the stream right after handing over the credentials; that must not read as a failure.
 		expect(phases).not.toContain("error");
-		// Nothing readable is stored.
+		// Nothing readable is stored: the runner sealed the sign-in for the org vault (decision 22), and the API keeps
+		// only that envelope and its digest; the master-key store holds nothing for it.
 		const secrets = await stack.api.deps.db.query.secret.findMany();
 		expect(JSON.stringify(secrets)).not.toContain("fake-oauth-token");
-		expect(secrets.some((s) => s.name === `agent:${accountId}`)).toBe(true);
+		expect(secrets.some((s) => s.name === `agent:${accountId}`)).toBe(false);
+		const copies = await stack.api.deps.sealed.copies("user", alex.id, `agent:${accountId}`);
+		expect(copies).toHaveLength(1);
+		expect(copies[0]!.envelope).toMatch(/^yv1\./);
+		expect(copies[0]!.digest).toMatch(/^[0-9a-f]{64}$/);
+		expect(JSON.stringify(copies)).not.toContain("fake-oauth-token");
 	}, 90_000);
 
 	test("an API key is an account too: ready at once, sealed, and handed to the turn instead of a sign-in", async () => {
 		const key = "sk-ant-api03-not-a-real-key-0123456789";
-		const account = await alex.json<AgentAccount>("/v1/agent-accounts", { json: { provider: "claude", apiKey: key } });
+		// The browser seals the key for each vault of the person's orgs; the API never sees it.
+		const mine = await alex.json<{ userId: string; vaults: { id: string; publicKey: string }[] }>("/v1/me/vaults");
+		expect(mine.vaults).toHaveLength(1);
+		const sealedApiKey = await Promise.all(
+			mine.vaults.map(async (v) => {
+				const id = newId("sec");
+				return { vaultId: v.id, id, sealed: await seal({ id: v.id, publicKey: v.publicKey }, key, sealedAad("user", mine.userId, id)) };
+			}),
+		);
+		const account = await alex.json<AgentAccount>("/v1/agent-accounts", { json: { provider: "claude", sealedApiKey } });
 		expect(account).toMatchObject({ provider: "claude", auth: "api_key", status: "active", isActive: true, label: "Claude API key" });
 		expect(JSON.stringify(account)).not.toContain(key);
 		expect(JSON.stringify(await stack.api.deps.db.query.secret.findMany())).not.toContain(key);
 		const resolved = await stack.api.deps.agents.resolve(alex.id, { provider: "claude" });
-		expect(resolved).toMatchObject({ provider: "claude", apiKey: key, credentials: undefined });
+		expect(resolved).toMatchObject({ provider: "claude", sealed: { kind: "apiKey" } });
+		expect(resolved.apiKey).toBeUndefined();
+		expect(resolved.credentials).toBeUndefined();
+		// What a turn on the workspace's runner gets: the envelope for the org's vault, which only that runner opens.
+		const params = await stack.api.deps.agents.turnSecretsIn(resolved, alex.id, wsId, runner.runnerId);
+		expect(params.apiKey).toBeUndefined();
+		expect(await runner.test.runner.vault.open(params.sealedApiKey!.sealed, params.sealedApiKey!.aad)).toBe(key);
 		// There is nothing to sign in, and a key with a space in it is not a key.
 		expect((await alex.request(`/v1/agent-accounts/${account.id}/login`, { json: {} })).status).toBe(409);
 		expect((await alex.request("/v1/agent-accounts", { json: { provider: "codex", apiKey: "has a space in it, clearly" } })).status).toBe(400);
@@ -169,7 +192,9 @@ describe("the workspace chat", () => {
 		chatId = chat.id;
 		events.length = 0;
 
-		const before = (await stack.api.deps.db.query.secret.findMany()).find((s) => s.name.startsWith("agent:"))!.ciphertext;
+		// Sign-ins are sealed for the org vault (decision 22): the envelope changes when refreshed tokens come back.
+		const sealedSignIn = async () => (await stack.api.deps.db.query.sealedSecret.findMany()).find((s) => s.name.startsWith("agent:") && s.digest)!.envelope;
+		const before = await sealedSignIn();
 		const sent = await say(alex, chatId, "@@signedin\n@@say Summarising the note.\n@@write canvas/summary.md\n# Summary\n\nAll good.\n@@end\n@@say Done.", { contextBlockIds: [noteId] });
 		expect(sent.status).toBe(200);
 		const after = await settled(alex, chatId);
@@ -191,7 +216,7 @@ describe("the workspace chat", () => {
 
 		// The note the agent wrote is on the canvas, and the tokens the CLI refreshed were stored for next time.
 		await until(async () => (await workspaceDoc<boolean>((doc) => readBlocks(doc).some((b) => b.type === "note" && b.file === "canvas/summary.md"))), 8000, "the new note");
-		expect((await stack.api.deps.db.query.secret.findMany()).find((s) => s.name.startsWith("agent:"))!.ciphertext).not.toBe(before);
+		await until(async () => (await sealedSignIn()) !== before, 8000, "the refreshed sign-in, sealed");
 	}, 90_000);
 
 	test("the prompt tells the agent where it is and what was selected", async () => {
@@ -1457,9 +1482,20 @@ describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", 
 	let accountId: string;
 	const accounts = async () => (await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts;
 	const loginPhase = async (id: string) => (await alex.json<AgentLoginState>(`/v1/agent-accounts/${id}/login`)).phase;
+	// Sign-ins are sealed for the org vault (decision 22): what an account holds is read by opening its envelope on
+	// the runner, the only place that can.
 	const stored = async (id: string) => {
+		const [copy] = await stack.api.deps.sealed.copies("user", alex.id, `agent:${id}`);
+		if (copy) return runner.test.runner.vault.open(copy.envelope, sealedAad("user", alex.id, copy.id));
 		const found = await stack.api.deps.secrets.read("user", alex.id, `agent:${id}`);
 		return found.state === "ok" ? found.value : null;
+	};
+	/** A bundle as a runner hands it back: sealed for the person's vaults, with its digest. */
+	const sealedOf = async (bundle: string) => runner.test.runner.vault.sealBundle(await stack.api.deps.vaults.userTargets(alex.id), bundle);
+	/** Puts the account back to holding `bundle`. */
+	const restore = async (bundle: string) => {
+		const b = await sealedOf(bundle);
+		await stack.api.deps.sealed.putCopies("user", alex.id, `agent:${accountId}`, b.copies, new Set(b.copies.map((c) => c.vaultId)), b.digest);
 	};
 	const unpack = (bundle: string) => {
 		const tar = Bun.spawnSync(["tar", "-xzOf", "-", "./credentials.json"], { stdin: Buffer.from(bundle, "base64") });
@@ -1527,10 +1563,10 @@ describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", 
 		// Two turns started from the same bundle; the first one's refresh is stored.
 		const a = await agents.beginTurn("turn_a", alex.id, await agents.resolve(alex.id, { provider: "fake" }));
 		const refreshedByA = `${current}A`;
-		expect(await agents.returnCredentials(accountId, bundleDigest(current), refreshedByA, { userId: alex.id, turnId: "turn_a" })).toBe(true);
+		expect(await agents.returnCredentials(accountId, bundleDigest(current), await sealedOf(refreshedByA), { userId: alex.id, turnId: "turn_a" })).toBe(true);
 		// The second was handed the bundle before A's refresh was stored (it raced A); its stale copy comes back later.
-		const b = { ...a, credentials: current };
-		expect(await agents.returnCredentials(accountId, bundleDigest(current), `${current}B`, { userId: alex.id })).toBe(false);
+		const b = { ...a, sealed: { kind: "credentials" as const, digest: bundleDigest(current) } };
+		expect(await agents.returnCredentials(accountId, bundleDigest(current), await sealedOf(`${current}B`), { userId: alex.id })).toBe(false);
 		expect(await stored(accountId)).toBe(refreshedByA);
 		// Its CLI was refused with the spent refresh token: that is the race, not a signed-out account.
 		await agents.rejected("turn_b", b, alex.id);
@@ -1540,31 +1576,38 @@ describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", 
 		const malloryOrg = (await mallory.json<{ orgs: { id: string }[] }>("/v1/orgs")).orgs[0]!.id;
 		const theirs = await mallory.json<{ runner: { id: string } }>(`/v1/orgs/${malloryOrg}/runners`, { json: { name: "elsewhere" } });
 		await expect(agents.returnCredentials(accountId, bundleDigest(refreshedByA), "x", { runnerId: theirs.runner.id })).rejects.toThrow();
-		await stack.api.deps.secrets.put("user", alex.id, `agent:${accountId}`, current);
+		await restore(current);
 	});
 
 	test("a second turn of the same account waits for the first one's refresh and starts from it", async () => {
 		const { agents } = stack.api.deps;
 		const current = (await stored(accountId))!;
 		const first = await agents.beginTurn("turn_1", alex.id, await agents.resolve(alex.id, { provider: "fake" }));
-		expect(first.credentials).toBe(current);
+		expect(first.credentials).toBeUndefined();
+		expect(first.sealed).toEqual({ kind: "credentials", digest: bundleDigest(current) });
 		const second = agents.beginTurn("turn_2", alex.id, await agents.resolve(alex.id, { provider: "fake" }));
 		await Bun.sleep(100);
-		expect(await agents.returnCredentials(accountId, bundleDigest(current), `${current}1`, { userId: alex.id, turnId: "turn_1" })).toBe(true);
-		expect((await second).credentials).toBe(`${current}1`);
+		expect(await agents.returnCredentials(accountId, bundleDigest(current), await sealedOf(`${current}1`), { userId: alex.id, turnId: "turn_1" })).toBe(true);
+		expect((await second).sealed!.digest).toBe(bundleDigest(`${current}1`));
+		expect(await stored(accountId)).toBe(`${current}1`);
 		agents.endTurn("turn_1");
 		agents.endTurn("turn_2");
-		await stack.api.deps.secrets.put("user", alex.id, `agent:${accountId}`, current);
+		await restore(current);
 	});
 
-	test("a sign-in this server cannot read (its master key changed) is refused but not marked signed out", async () => {
+	test("a sign-in from before the vault this server cannot read (its master key changed) is refused but not marked signed out", async () => {
 		const secrets = stack.api.deps.secrets;
+		const current = (await stored(accountId))!;
+		await stack.api.deps.sealed.delete("user", alex.id, `agent:${accountId}`);
+		await secrets.put("user", alex.id, `agent:${accountId}`, current);
 		const read = secrets.read.bind(secrets);
 		secrets.read = async () => ({ state: "unreadable" as const });
 		try {
 			await expect(stack.api.deps.agents.resolve(alex.id, { provider: "fake" })).rejects.toThrow(/master key/);
 		} finally {
 			secrets.read = read;
+			await restore(current);
+			await secrets.delete("user", alex.id, `agent:${accountId}`);
 		}
 		expect((await accounts()).find((a) => a.id === accountId)!.status).toBe("active");
 		expect((await stack.api.deps.agents.resolve(alex.id, { provider: "fake" })).accountId).toBe(accountId);
@@ -1673,6 +1716,9 @@ describe("sheets", () => {
 describe("moving the workspace to another runner", () => {
 	test("its agents pause and carry on over there, the old copy is frozen meanwhile, and chats and projects come along", async () => {
 		const second = await stack.startRunner(alex, orgId, "debian-runner-hel-1");
+		// The sign-ins are sealed for the org vault: an admin lets the new runner hold it before the workspace moves there.
+		await alex.json(`/v1/orgs/${orgId}/vault/grants/${second.runnerId}`, { method: "POST", json: {} });
+		await until(() => second.test.runner.vault.vaultIds.length > 0, 8000, "the new runner to hold the vault");
 		const projects = await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`);
 		expect(projects.containers.length).toBeGreaterThan(0);
 		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
