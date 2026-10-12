@@ -12,12 +12,15 @@
 		description?: string;
 		/** Between the radio and the label. */
 		icon?: IconName;
+		/** A line shown in the choice itself, under the description (a font, set by `sampleClass`). */
+		sample?: string;
+		sampleClass?: string;
 		checked: boolean;
 		disabled?: boolean;
 		onselect: () => void;
 	}
 
-	let { name, value, label, description, icon, checked, disabled = false, onselect }: Props = $props();
+	let { name, value, label, description, icon, sample, sampleClass, checked, disabled = false, onselect }: Props = $props();
 </script>
 
 <!-- One choice of a few, each explained: a native radio in a full-width card. Put the cards of a group in a `fieldset` with a `legend`. -->
@@ -34,5 +37,6 @@
 	<span class="flex min-w-0 flex-col">
 		<span class="font-medium text-fg">{label}</span>
 		{#if description}<span class="text-small text-fg-muted">{description}</span>{/if}
+		{#if sample}<span class={cx("pt-1 text-body text-fg", sampleClass)} data-radio-sample>{sample}</span>{/if}
 	</span>
 </label>
