@@ -44,6 +44,7 @@ export const covers = [
 	"UserBadge",
 	"ViewTabs",
 	"FilePeek",
+	"ImageLightbox",
 	"GithubPill",
 	"GithubPeek",
 	"UsageMeter",

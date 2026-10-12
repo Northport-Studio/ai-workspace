@@ -20,7 +20,9 @@
 	import { githubLinksOf } from "#lib/github/links.svelte.ts";
 	import { usePeekLayer } from "#lib/github/peek-layer.ts";
 	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
-	import { homePath } from "#lib/code/roots.ts";
+	import { homePath, type CodeRoot } from "#lib/code/roots.ts";
+	import { withImageComment } from "#lib/chat/image-viewer.svelte.ts";
+	import { fileName } from "#lib/chat/feed.ts";
 	import { isWorkspacePath } from "@yard/shared/doc";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { contextDefaults, projectChatReads } from "#lib/state/default-context.ts";
@@ -315,6 +317,35 @@
 		};
 	});
 
+	/**
+	 * A picture of a reply, as the next message gives it to the agent: its path in the box (attached) and the path a
+	 * comment names, relative to the chat's directory (a worktree's under its repo).
+	 */
+	function pictureOf(path: string): { name: string; home: string; shown: string } {
+		const container = scopeContainer?.slug ?? null;
+		const own: CodeRoot = container ? { scope: "container", container } : { scope: "workspace" };
+		const target = files?.resolve(path) ?? null;
+		const name = fileName(path);
+		if (target) return { name, home: homePath(container && target.root ? { scope: "worktree", container, repo: target.root } : own, target.path), shown: target.root ? `${target.root}/${target.path}` : target.path };
+		const home = /^(?:\/home\/[^/]+|~)\/workspace\//.test(path) ? path.replace(/^\/home\/[^/]+/, "~") : homePath(own, path.replace(/^(\.\/)+/, ""));
+		return { name, home, shown: path };
+	}
+	// The lightbox puts a picture, or a comment on it, in the message being written.
+	const imageActions = $derived.by(() => {
+		const current = chat;
+		if (!current || blocked !== null) return undefined;
+		const reference = (path: string) => {
+			const picture = pictureOf(path);
+			current.addPaths([{ name: picture.name, path: picture.home }]);
+			return picture;
+		};
+		return {
+			reference: (path: string) => void reference(path),
+			comment: (path: string, text: string) => (current.draft = withImageComment(current.draft, reference(path).shown, text)),
+			referenced: (path: string) => current.attachments.some((entry) => entry.path === pictureOf(path).home),
+		};
+	});
+
 	/** On a small window the chat would cover the file that was just opened: it minimises. */
 	function fileOpened() {
 		if (viewport.narrow) onminimise();
@@ -494,7 +525,7 @@
 	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area>
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []}>
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} images={imageActions}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}
