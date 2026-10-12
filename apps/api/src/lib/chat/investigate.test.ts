@@ -8,7 +8,7 @@ import { continueInstructions, investigationName } from "./investigations.ts";
 import { buildPrompt, type PromptInput } from "./prompt.ts";
 
 const SHEET = "sht_0123456789abcdefghjkmnpqrs";
-const base: Omit<PromptInput, "mode" | "message"> = { workspaceName: "Asset library", repos: [{ slug: "atlas", fullName: "northport/atlas", branch: "main" }], sheet: { name: "Why are webhooks lost", dir: `sheets/${SHEET}/` }, context: { refs: [], lines: [], notes: [], empty: false }, attachments: [], history: [], sender: "Alex" };
+const base: Omit<PromptInput, "mode" | "message"> = { workspaceName: "Asset library", repos: [{ slug: "atlas", fullName: "northport/atlas", branch: "main" }], sheet: { name: "Why are webhooks lost", dir: `sheets/${SHEET}/` }, context: { refs: [], lines: [], notes: [], repos: [], empty: false }, attachments: [], history: [], sender: "Alex" };
 const investigation = { sheetId: SHEET, name: "Why are webhooks lost", question: "Why are webhooks lost after a deploy?", repos: ["atlas"], followUp: false };
 
 describe("what an investigation's agent is told", () => {

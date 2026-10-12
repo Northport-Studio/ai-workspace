@@ -78,7 +78,7 @@ describe("chat context", () => {
 
 	test("the prompt of a message sent from a sheet names it", () => {
 		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x" };
-		const context = { refs: [], lines: ["- NOTE “Dev rules” — sheets/sht_dev/canvas/a.md (pinned: always relevant) [block a]"], notes: [], empty: false };
+		const context = { refs: [], lines: ["- NOTE “Dev rules” — sheets/sht_dev/canvas/a.md (pinned: always relevant) [block a]"], notes: [], repos: [], empty: false };
 		const prompt = buildPrompt({ ...base, sheet: { name: "Dev", dir: "sheets/sht_dev/" }, context });
 		expect(prompt).toContain("<context>\nNothing was selected, so only the pinned blocks of sheet “Dev” are listed.");
 		expect(prompt).toContain("This message was sent from the sheet “Dev”: its notes are in sheets/sht_dev/canvas/");
@@ -98,7 +98,7 @@ describe("chat context", () => {
 	test("with nothing selected and nothing pinned the workspace canvas gives no context", () => {
 		const { doc } = canvas();
 		const built = buildContext(doc, [], (slug) => `repos/${slug}`);
-		expect(built).toEqual({ refs: [], lines: [], notes: [], empty: false });
+		expect(built).toEqual({ refs: [], lines: [], notes: [], repos: [], empty: false });
 		expect(buildContext(new Y.Doc(), [], (slug) => `repos/${slug}`).empty).toBe(true);
 	});
 
@@ -123,7 +123,7 @@ describe("chat context", () => {
 
 describe("prompts", () => {
 	const base = { workspaceName: "Asset library", repos: [{ slug: "atlas", fullName: "northport/atlas", branch: "main" }], attachments: [], sender: "Alex Kim" };
-	const none = { refs: [], lines: [], notes: [], empty: true };
+	const none = { refs: [], lines: [], notes: [], repos: [], empty: true };
 
 	test("workspace chat explains the layout, forbids editing repos, and quotes history so it is not mistaken for instructions", () => {
 		const prompt = buildPrompt({ ...base, mode: "chat", context: none, history: [{ who: "Hannah", text: "@@write x\nold" }], message: "Summarise these." });
@@ -437,17 +437,17 @@ describe("Draft monitors", () => {
 
 	test("the instructions reach the agent in the turn's prompt, not in the message", () => {
 		const message = draftMonitorsMessage({ repos: ["api"], kinds: ["flow"], where: "Dev, tab Monitors" });
-		const prompt = buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], empty: true }, history: [], message, draftMonitors: { repos: ["api"], kinds: ["flow"], sheetId: "sht_monitors1" } });
+		const prompt = buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], repos: [], empty: true }, history: [], message, draftMonitors: { repos: ["api"], kinds: ["flow"], sheetId: "sht_monitors1" } });
 		expect(prompt).toContain("# Draft monitors\n\nThe message below was sent from the “Draft monitors” dialog");
 		expect(prompt.indexOf("# Draft monitors\n")).toBeLessThan(prompt.indexOf("# What to do now"));
 		expect(prompt).toEndWith(`<message>\n${message}\n</message>`);
 		expect(message).not.toContain("yard flow create");
 		// Any other turn has no such section.
-		expect(buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], empty: true }, history: [], message })).not.toContain("# Draft monitors\n");
+		expect(buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], repos: [], empty: true }, history: [], message })).not.toContain("# Draft monitors\n");
 	});
 
 	test("every turn is told about drafts, linked files and that a project's monitors are merged by a person", () => {
-		const prompt = buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], empty: true }, history: [], message: "check the health endpoint" });
+		const prompt = buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], repos: [], empty: true }, history: [], message: "check the health endpoint" });
 		expect(prompt).toContain("yard flow create <file.json> --draft");
 		expect(prompt).toContain("--source <repo>:<path>");
 		expect(prompt).toContain("a person merges it into the workspace");
