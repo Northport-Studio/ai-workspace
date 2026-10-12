@@ -28,6 +28,12 @@ const EnvSchema = z.object({
 	/** The master key itself, base64 (32 bytes). For hosts with no persistent disk; wins over MASTER_KEY_PATH. */
 	MASTER_KEY: optional,
 	COOKIE_DOMAIN: optional,
+	/**
+	 * Where private previews of ports in project boxes are served (docs/previews.md), e.g. `https://preview.example.com`:
+	 * each port gets `<port>-<project>.preview.example.com`, so `*.preview.example.com` must reach this API (DNS and a
+	 * wildcard certificate). Unset: `http://preview.localhost:<port>` on a local instance, no previews elsewhere.
+	 */
+	PREVIEW_URL: optional,
 	/** Set when the API sits behind a reverse proxy that sets X-Forwarded-For. */
 	TRUST_PROXY: bool(false),
 	/**

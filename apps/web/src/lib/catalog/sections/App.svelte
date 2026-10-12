@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -12,6 +12,15 @@
 	// SidebarToggle
 	let leftOpen = $state(true);
 	let feedbackOpen = $state(false);
+	// ImageLightbox
+	const lightboxImages: LightboxImage[] = [
+		{ src: "/og.png", name: "today.png", location: "~/atlas-bulk/prototypes/bulk-select/round-1/shots", href: "#ImageLightbox" },
+		{ src: "/marketing/board-light.png", name: "bulk-bar.png", location: "~/atlas-bulk/prototypes/bulk-select/round-1/shots", href: "#ImageLightbox", referenced: true },
+		{ src: "/marketing/spec-light.png", name: "empty.png", location: "~/atlas-bulk/uploads" },
+	];
+	let lightboxAt = $state(-1);
+	let lightboxComment = $state("");
+	let lightboxNote = $state("");
 	let feedbackDraft = $state<{ kind: FeedbackKind; title: string; body: string }>({ kind: "bug", title: "The canvas jumps when I paste", body: "" });
 	let rightOpen = $state(true);
 	// SidebarPin
@@ -163,6 +172,7 @@
 	const markdown = `<p>I added bulk select to <a href="#ChatMessage" data-file-link><code>AssetGrid.tsx</code></a> and wired it to <code>BulkActionBar</code>. Two things to check:</p><ul><li><strong>Undo</strong> restores the previous selection.</li><li>Shift-click selects a range; see the <a href="#ChatMessage">spec</a>.</li></ul><pre><code>pnpm test --filter atlas\n✓ 42 passed</code></pre>`;
 	const table = `<p>Where each screen stands:</p><div class="md-table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Screen</th><th>Status</th><th>Owner</th><th>Last change</th><th>Notes</th><th>Branch</th></tr></thead><tbody><tr><td>Asset grid</td><td>Ready</td><td>Hannah Lee</td><td>2026-10-04</td><td>Bulk select and shift-click range</td><td><code>ctr/asset-grid-bulk-select</code></td></tr><tr><td>Billing banner</td><td>In review</td><td>Alex Kim</td><td>2026-10-05</td><td>Copy approved, waiting on the illustration</td><td><code>ctr/billing-banner</code></td></tr></tbody></table></div>`;
 	const media = `<p>The first mockups are on the canvas:</p><p><a href="#ChatMessage" data-file-link class="chat-media"><img src="/og.png" alt="Three weather moods" loading="lazy"></a></p><p>Each screen is also saved on its own in <a href="#ChatMessage" data-file-link><code>uploads/</code></a>.</p>`;
+	const gallery = `<p>Three screens of the bulk bar:</p><div class="chat-gallery"><a href="#ChatMessage" data-file-link class="chat-media" data-chat-image="today.png"><img src="/og.png" alt="Today" loading="lazy"></a><a href="#ChatMessage" data-file-link class="chat-media" data-chat-image="bulk-bar.png"><img src="/marketing/board-light.png" alt="Bulk bar" loading="lazy"></a><a href="#ChatMessage" data-file-link class="chat-media" data-chat-image="empty.png"><img src="/marketing/spec-light.png" alt="Empty" loading="lazy"></a></div><p class="chat-gallery-label">Image from this turn</p><div class="chat-gallery" data-chat-turn-images><a href="#ChatMessage" data-file-link class="chat-media" data-chat-image="phone.png"><img src="/marketing/git-light.png" alt="phone.png" loading="lazy"></a></div>`;
 	const peekLines = [
 		'<span class="hljs-keyword">export</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">BulkActionBar</span>(<span class="hljs-params">{ count, onclear }</span>) {',
 		'\t<span class="hljs-keyword">if</span> (count === <span class="hljs-number">0</span>) <span class="hljs-keyword">return</span> <span class="hljs-literal">null</span>;',
@@ -214,7 +224,7 @@
 	let subagentStopping = $state<string[]>(["a2"]);
 	const backgroundRows: BackgroundRow[] = [
 		{ id: "evc_1:4211", command: "bun run e2e --reporter=dot > .yard/e2e.log 2>&1", state: "running", startedAt: "2026-10-05T09:50:00Z" },
-		{ id: "evc_1:4302", command: "bunx vite dev --port 5173", state: "running", startedAt: "2026-10-05T10:01:20Z" },
+		{ id: "evc_1:4302", command: "bunx vite dev --port 5173", state: "running", startedAt: "2026-10-05T10:01:20Z", ports: [5173] },
 		{ id: "evc_1:4120", command: "bun test apps/api", state: "exited", startedAt: "2026-10-05T09:48:00Z", endedAt: "2026-10-05T09:51:10Z" },
 		{ id: "evc_1:4125", command: "docker compose up postgres", state: "stopped", startedAt: "2026-10-05T09:48:30Z", endedAt: "2026-10-05T09:58:00Z", stoppedBy: "Hannah Lee" },
 	];
@@ -320,6 +330,29 @@
 		{ id: "limit", question: "Is there a maximum number of assets a user can select at once?", type: "text" },
 	];
 	let answers = $state<Record<string, QuestionAnswer>>({ scope: "Grid and list", actions: ["Move", "Delete"] });
+	// Options with pictures: two screenshots, an SVG and a small HTML page, and one option without a picture.
+	const directionQuestions: Question[] = [
+		{
+			id: "direction",
+			question: "Which direction should the homepage take?",
+			type: "choice",
+			options: ["Board first", "Spec first", "Bold type", "Logo-led", "Keep today's"],
+			media: [
+				{ option: "Board first", kind: "image", path: "uploads/board.png" },
+				{ option: "Spec first", kind: "image", path: "uploads/spec.png" },
+				{ option: "Bold type", kind: "html", path: "prototypes/home/round-1/bold.html" },
+				{ option: "Logo-led", kind: "svg", path: "uploads/logo.svg" },
+			],
+		},
+	];
+	const directionPage = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>body{margin:0;font-family:system-ui,sans-serif;background:#111;color:#fff;display:grid;place-items:center;height:100vh}h1{font-size:120px;margin:0}p{font-size:28px;opacity:.7}</style></head><body><div><h1>Build together.</h1><p>One canvas, one spec, agents that ship.</p></div></body></html>`;
+	const directionPictures: Record<string, OptionPicture> = {
+		"uploads/board.png": { status: "image", src: "/marketing/board-light.png" },
+		"uploads/spec.png": { status: "image", src: "/marketing/spec-light.png" },
+		"prototypes/home/round-1/bold.html": { status: "page", html: directionPage },
+		"uploads/logo.svg": { status: "image", src: "/favicon.svg" },
+	};
+	let directionAnswers = $state<Record<string, QuestionAnswer>>({ direction: "Spec first" });
 	let note = $state("");
 	let submitting = $state(false);
 	let submitted = $state(false);
@@ -554,7 +587,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatMessage" note="user, other author (with their avatar, in their colour), assistant text, markdown (a file name that opens the file), an image from the workspace, a wide table that scrolls in its own box, streaming, log tones, a git line with a pull request link, a memory kill with the link to the limit">
+<Demo name="ChatMessage" note="user, other author (with their avatar, in their colour), assistant text, markdown (a file name that opens the file), an image from the workspace, a gallery of pictures in a row and of those the turn made, a wide table that scrolls in its own box, streaming, log tones, a git line with a pull request link, a memory kill with the link to the limit">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-panel bg-surface p-[14px]">
 		<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat." />
 		<ChatMessage role="user" text="Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo." />
@@ -562,6 +595,7 @@
 		<ChatMessage role="log" time="09:10" text="spec.md locked, 2 worktrees created" tone="accent" />
 		<ChatMessage role="assistant" html={markdown} />
 		<ChatMessage role="assistant" html={media} />
+		<ChatMessage role="assistant" html={gallery} />
 		<ChatMessage role="assistant" html={table} />
 		<ChatMessage role="log" time="09:12" text="Billing banner copy done" tone="green" />
 		<ChatMessage role="log" time="09:14" text="pnpm test failed in northport/atlas" tone="red" />
@@ -625,9 +659,9 @@
 	</div>
 </Demo>
 
-<Demo name="BackgroundWorkList" note="what the agent left running in the box, under its last reply: each command on one line, how long it has run (counting up), Stop on a running one (one is stopping); ended and stopped ones stay until the agent picks up the result; without onstop (read only) there are no Stop buttons">
+<Demo name="BackgroundWorkList" note="what the agent left running in the box, under its last reply: each command on one line, how long it has run (counting up), Open on one that listens on a port (a private preview), Stop on a running one (one is stopping); a port no row holds is listed under the rows with its own Open; ended and stopped ones stay until the agent picks up the result; without onstop (read only) there are no Stop buttons">
 	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-panel bg-surface p-[14px]">
-		<BackgroundWorkList processes={backgroundRows} now={subagentNow} title="In background (2)" note="The agent picks up the result once these end." stopping={backgroundStopping} onstop={(id) => (backgroundStopping = [...backgroundStopping, id])} />
+		<BackgroundWorkList processes={backgroundRows} now={subagentNow} title="In background (2)" note="The agent picks up the result once these end." stopping={backgroundStopping} onstop={(id) => (backgroundStopping = [...backgroundStopping, id])} onopen={() => {}} listening={[{ port: 4173, command: "python3 -m http.server 4173" }]} />
 		<BackgroundWorkList processes={backgroundRows.slice(2)} now={subagentNow} title="Background work (ended)" />
 	</div>
 	<!-- Test runs: a bar only with a total (exact, or "about" from the last run), failures that open to their names, a run gone quiet, output nobody can count, and each way a run ends. -->
@@ -810,7 +844,7 @@
 	</div>
 </Demo>
 
-<Demo name="QuestionsCard" note="choice, multi and text, then an optional note (⌘/Ctrl+Enter sends); busy; answered summary with the note">
+<Demo name="QuestionsCard" note="choice, multi and text, then an optional note (⌘/Ctrl+Enter sends); busy; answered summary with the note; options with pictures (PNG, an HTML page in a sandboxed frame, SVG) as a card grid, ⤢ enlarges">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<QuestionsCard
 			{questions}
@@ -832,6 +866,16 @@
 	</div>
 	<div class="w-[340px] self-start">
 		<QuestionsCard {questions} answers={{ scope: "Grid only", actions: ["Move", "Tag", "Delete"], limit: "500, then show “Select all 1,204”" }} note="Keep the toolbar where it is today." answered onanswer={() => {}} onsubmit={() => {}} />
+	</div>
+	<div class="w-[440px] self-start" data-catalog-question-pictures>
+		<QuestionsCard
+			questions={directionQuestions}
+			answers={directionAnswers}
+			answered={false}
+			onanswer={(id, value) => (directionAnswers = { ...directionAnswers, [id]: value })}
+			onsubmit={() => {}}
+			picture={(media) => directionPictures[media.path] ?? { status: "unavailable", reason: "No preview" }}
+		/>
 	</div>
 </Demo>
 
@@ -1308,6 +1352,24 @@
 
 {#if feedbackOpen}
 	<FeedbackDialog {...feedbackDraft} page="/northport/w/asset-library" onchange={(v) => (feedbackDraft = { ...feedbackDraft, ...v })} onsubmit={() => (feedbackOpen = false)} onclose={() => (feedbackOpen = false)} />
+{/if}
+
+<Demo name="ImageLightbox" note="the pictures of a chat reply, one at a time: ← and → step through them, Escape closes; Open in Files, reference the picture in the next message, or comment on it">
+	<Button variant="secondary" onclick={() => ((lightboxAt = 0), (lightboxNote = ""))}>Open lightbox</Button>
+</Demo>
+
+{#if lightboxAt >= 0}
+	<ImageLightbox
+		images={lightboxImages}
+		index={lightboxAt}
+		comment={lightboxComment}
+		note={lightboxNote}
+		onindex={(i) => (lightboxAt = i)}
+		onclose={() => (lightboxAt = -1)}
+		onreference={() => (lightboxNote = "Attached to your message.")}
+		oncommentinput={(value) => (lightboxComment = value)}
+		oncomment={() => ((lightboxComment = ""), (lightboxNote = "Comment added to your message."))}
+	/>
 {/if}
 
 <Demo name="FeatureCard" note="a how-it-works card" surface="deep" column>

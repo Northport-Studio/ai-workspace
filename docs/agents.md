@@ -193,6 +193,23 @@ When an agent cannot continue without a person, it ends its reply with:
 ```
 ````
 
+An option can be an object that carries a picture of itself, for choices
+between things to look at: `{ "value": "Bold", "image": "uploads/bold.png" }`
+(PNG, JPEG, GIF, WebP, SVG) or `{ "value": "Calm", "preview":
+"prototypes/home/round-1/calm.html" }` (HTML). The path is a workspace path
+in the chat's directory; anything else (a URL, an absolute path outside
+`~/workspace/`, `..`) is dropped and the option stays text. The parser
+(`packages/shared/src/chat/questions.ts`) keeps the values in `options`
+and the pictures in `media` (`{ option, kind, path }`), so an answer is
+still the value. The card draws pictures and SVGs as `<img>` from the
+file route; an SVG drawn as an image runs no script and fetches nothing.
+The API refuses to be framed and serves HTML as a download, so the web app
+reads an HTML preview itself (`apps/web/src/lib/chat/option-pictures.svelte.ts`,
+256 KB), inlines its relative stylesheets and images, strips scripts,
+handlers and links, adds a Content-Security-Policy that loads nothing, and
+shows it as the `srcdoc` of an iframe with an empty `sandbox` (no scripts,
+no origin).
+
 The chat renders this as a form. The chat (and the project) becomes
 "awaiting input", and the person who started the work is notified. The
 answer is an ordinary message.

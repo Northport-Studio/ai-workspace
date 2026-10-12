@@ -11,6 +11,7 @@
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
+	import { projectPreviews } from "#lib/container/previews.svelte.ts";
 	import ConnectAgentCard from "#lib/chat/ConnectAgentCard.svelte";
 	import SubagentView from "#lib/chat/SubagentView.svelte";
 	import CompletedAgentsView from "#lib/chat/CompletedAgentsView.svelte";
@@ -20,7 +21,9 @@
 	import { githubLinksOf } from "#lib/github/links.svelte.ts";
 	import { usePeekLayer } from "#lib/github/peek-layer.ts";
 	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
-	import { homePath } from "#lib/code/roots.ts";
+	import { homePath, type CodeRoot } from "#lib/code/roots.ts";
+	import { withImageComment } from "#lib/chat/image-viewer.svelte.ts";
+	import { fileName } from "#lib/chat/feed.ts";
 	import { isWorkspacePath } from "@yard/shared/doc";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { contextDefaults, projectChatReads } from "#lib/state/default-context.ts";
@@ -247,6 +250,12 @@
 	// File names in the agent's messages open the file. Which names are files is read from the chat's
 	// directory: the container's (with its worktrees), or the workspace home.
 	const scopeContainer = $derived(scope ? (session.containerState?.byId(scope.containerId) ?? null) : null);
+	/** A project's ports, read while the agent has work running in its box: what listens gets an Open button. */
+	const previews = $derived(scope ? projectPreviews(scope.containerId) : null);
+	const backgroundRunning = $derived(!!chat?.background.some((p) => p.state === "running"));
+	$effect(() => {
+		if (previews && backgroundRunning) return previews.watch();
+	});
 	/** The context line of a project's chat with nothing selected (see `projectChatReads`). */
 	const projectText = $derived(projectChatReads(defaults.project, scopeContainer) === "pinned" ? "Pinned blocks and the spec. Select cards to add more." : `Whole project${pinnedText}. Select cards to focus.`);
 	// A container chat without its container (deleted, or not loaded yet) has no directory to look in.
@@ -314,6 +323,35 @@
 			// Not in the lists (ignored by git, or written a moment ago): a plain relative path is still read from the directory.
 			const path = (local ?? text).replace(/^(\.\/)+/, "");
 			return isWorkspacePath(path) && !path.startsWith("/") && !path.startsWith("~") && !path.split("/").includes("..") ? session.fileUrl(path, container) : null;
+		};
+	});
+
+	/**
+	 * A picture of a reply, as the next message gives it to the agent: its path in the box (attached) and the path a
+	 * comment names, relative to the chat's directory (a worktree's under its repo).
+	 */
+	function pictureOf(path: string): { name: string; home: string; shown: string } {
+		const container = scopeContainer?.slug ?? null;
+		const own: CodeRoot = container ? { scope: "container", container } : { scope: "workspace" };
+		const target = files?.resolve(path) ?? null;
+		const name = fileName(path);
+		if (target) return { name, home: homePath(container && target.root ? { scope: "worktree", container, repo: target.root } : own, target.path), shown: target.root ? `${target.root}/${target.path}` : target.path };
+		const home = /^(?:\/home\/[^/]+|~)\/workspace\//.test(path) ? path.replace(/^\/home\/[^/]+/, "~") : homePath(own, path.replace(/^(\.\/)+/, ""));
+		return { name, home, shown: path };
+	}
+	// The lightbox puts a picture, or a comment on it, in the message being written.
+	const imageActions = $derived.by(() => {
+		const current = chat;
+		if (!current || blocked !== null) return undefined;
+		const reference = (path: string) => {
+			const picture = pictureOf(path);
+			current.addPaths([{ name: picture.name, path: picture.home }]);
+			return picture;
+		};
+		return {
+			reference: (path: string) => void reference(path),
+			comment: (path: string, text: string) => (current.draft = withImageComment(current.draft, reference(path).shown, text)),
+			referenced: (path: string) => current.attachments.some((entry) => entry.path === pictureOf(path).home),
 		};
 	});
 
@@ -496,7 +534,7 @@
 	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area>
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []}>
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {previews} images={imageActions}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}

@@ -229,6 +229,9 @@ instead of **Done**. The sidebar, the toolbar, the board card and the bar
 under the spec name the command and how long it has run; the chat lists
 each one under the agent's last reply, with a **Stop** button for each.
 
+- A process that listens on a port (a dev server) also gets an **Open**
+  button: the page opens in a new tab at a private address, signed in to
+  Yard ([Open a server running in a project](ports.md)).
 - When the last of them ends (or is stopped), the agent carries on **in the
   same chat** by itself: Yard tells it which commands finished and when,
   and which were stopped and by whom. It reads their output where it sent

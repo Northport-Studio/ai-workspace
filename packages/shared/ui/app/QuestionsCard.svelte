@@ -5,7 +5,19 @@
 		/** `choice` picks one option, `multi` any number, `text` is free text. */
 		type: "choice" | "multi" | "text";
 		options?: string[];
+		/** Pictures of options, by option value: a question with any is drawn as a grid of cards. */
+		media?: QuestionOptionMedia[];
 	}
+
+	export interface QuestionOptionMedia {
+		option: string;
+		/** `image` (raster) and `svg` are drawn as an image; `html` in a frame without scripts or an origin. */
+		kind: "image" | "svg" | "html";
+		path: string;
+	}
+
+	/** What an option's picture is ready as: an image address, a self-contained page for a sandboxed frame, or why there is none. */
+	export type OptionPicture = { status: "image"; src: string } | { status: "page"; html: string } | { status: "loading" } | { status: "unavailable"; reason: string };
 
 	export type QuestionAnswer = string | string[];
 </script>
@@ -14,7 +26,11 @@
 	import Button from "../Button.svelte";
 	import Checkbox from "../Checkbox.svelte";
 	import { cx } from "../cx.ts";
+	import DialogHeader from "../controls/DialogHeader.svelte";
 	import Icon from "../Icon.svelte";
+	import IconButton from "../IconButton.svelte";
+	import Modal from "../Modal.svelte";
+	import Spinner from "../Spinner.svelte";
 	import TextArea from "../TextArea.svelte";
 	import TextField from "../TextField.svelte";
 
@@ -29,10 +45,29 @@
 		onanswer: (id: string, value: QuestionAnswer) => void;
 		onnote?: (value: string) => void;
 		onsubmit: () => void;
+		/** What an option's picture is ready as. Without it, options are text rows even when they have pictures. */
+		picture?: (media: QuestionOptionMedia) => OptionPicture;
 	}
 
-	let { questions, answers, note = "", answered, busy = false, onanswer, onnote, onsubmit }: Props = $props();
+	let { questions, answers, note = "", answered, busy = false, onanswer, onnote, onsubmit, picture }: Props = $props();
 	const uid = $props.id();
+
+	/** A page preview is laid out at this size and scaled down into its card. */
+	const PAGE_WIDTH = 1280;
+	const PAGE_HEIGHT = 800;
+	/*
+	 * Previews are the agent's (or whatever it copied): no `allow-scripts`, no `allow-same-origin`, nothing else.
+	 * The page itself carries a Content-Security-Policy that loads nothing from the network.
+	 */
+	const SANDBOX = "";
+
+	/** The option whose picture is shown large. */
+	let enlarged = $state<{ question: Question; media: QuestionOptionMedia } | null>(null);
+	/** How wide each card's picture is, by `question id + option`: a page preview is scaled to it. */
+	let frameWidths = $state<Record<string, number>>({});
+
+	const mediaOf = (q: Question, option: string) => q.media?.find((m) => m.option === option);
+	const gallery = (q: Question) => !!picture && (q.type === "choice" || q.type === "multi") && (q.media?.length ?? 0) > 0;
 
 	function picked(id: string): string[] {
 		const value = answers[id];
@@ -53,7 +88,8 @@
 	function choiceKeydown(event: KeyboardEvent & { currentTarget: HTMLElement }, q: Question) {
 		const step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 0;
 		const options = q.options ?? [];
-		if (step === 0 || options.length === 0) return;
+		// Only from an option: the enlarge button on a card keeps its own keys.
+		if (step === 0 || options.length === 0 || (event.target as HTMLElement).getAttribute("role") !== "radio") return;
 		event.preventDefault();
 		const next = (Math.max(0, options.indexOf(text(q.id))) + step + options.length) % options.length;
 		onanswer(q.id, options[next]!);
@@ -94,7 +130,59 @@
 		{#each questions as q (q.id)}
 			<div class="flex flex-col gap-[6px]">
 				<span id="{uid}-{q.id}" class="text-body text-fg">{q.question}</span>
-				{#if q.type === "choice"}
+				{#if gallery(q)}
+					{@const multi = q.type === "multi"}
+					<div
+						role={multi ? "group" : "radiogroup"}
+						tabindex="-1"
+						aria-labelledby="{uid}-{q.id}"
+						class="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-2"
+						data-question-gallery
+						onkeydown={multi ? undefined : (e) => choiceKeydown(e, q)}
+					>
+						{#each q.options ?? [] as option, i (option)}
+							{@const on = multi ? picked(q.id).includes(option) : answers[q.id] === option}
+							{@const media = mediaOf(q, option)}
+							<div class={cx("relative flex flex-col overflow-hidden rounded-control border transition-colors duration-150", on ? "border-accent" : "border-line hover:border-line-strong")} data-question-option={option}>
+								<div class="relative aspect-[16/10] overflow-hidden border-b border-line bg-bg">
+									{#if media}
+										{@render pictureOf(media, option, `${q.id}\n${option}`)}
+									{:else}
+										<span class="grid h-full place-items-center text-fg-muted"><Icon name="image" size={20} /></span>
+									{/if}
+								</div>
+								<div class="flex min-h-8 items-center gap-2 px-2 py-1.5 text-body text-fg">
+									{#if multi}
+										<span class={cx("box-border grid h-[14px] w-[14px] flex-none place-items-center rounded-control border-[1.5px]", on ? "border-accent bg-accent text-accent-contrast" : "border-gray-9 bg-surface")}>
+											{#if on}<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>{/if}
+										</span>
+									{:else}
+										<span class={cx("grid h-[14px] w-[14px] flex-none place-items-center rounded-full border-[1.5px]", on ? "border-accent" : "border-line-strong")}>
+											{#if on}<span class="h-[6px] w-[6px] rounded-full bg-accent"></span>{/if}
+										</span>
+									{/if}
+									<span class="min-w-0 flex-1 break-words">{option}</span>
+								</div>
+								<!-- The whole card chooses; it lies over the picture, so a frame never takes the click. -->
+								<button
+									type="button"
+									role={multi ? "checkbox" : "radio"}
+									aria-checked={on}
+									aria-label={option}
+									tabindex={multi || on || (!text(q.id) && i === 0) ? 0 : -1}
+									disabled={busy}
+									onclick={() => (multi ? toggle(q.id, option) : onanswer(q.id, option))}
+									class="absolute inset-0 cursor-pointer rounded-control border-none bg-transparent p-0 hover:bg-surface-hover/30 disabled:cursor-default"
+								></button>
+								{#if media}
+									<span class="absolute right-1 top-1 rounded-control bg-surface/90" data-question-enlarge>
+										<IconButton label="Enlarge" size={28} onclick={() => (enlarged = { question: q, media })}><Icon name="expand" size={14} /></IconButton>
+									</span>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				{:else if q.type === "choice"}
 					<div role="radiogroup" tabindex="-1" aria-labelledby="{uid}-{q.id}" class="flex flex-col gap-[2px]" onkeydown={(e) => choiceKeydown(e, q)}>
 						{#each q.options ?? [] as option, i (option)}
 							{@const on = answers[q.id] === option}
@@ -136,4 +224,64 @@
 			<Button variant="secondary" size="lg" loading={busy} disabled={!anyAnswered} onclick={onsubmit}>Submit</Button>
 		</div>
 	</div>
+{/if}
+
+<!-- `card` names the card the picture is in; null draws it large, in the dialog. -->
+{#snippet pictureOf(media: QuestionOptionMedia, option: string, card: string | null)}
+	{@const large = card === null}
+	{@const shown = picture?.(media) ?? { status: "unavailable", reason: "" }}
+	{#if shown.status === "image"}
+		<img src={shown.src} alt={option} loading="lazy" draggable="false" class={cx("block w-full object-contain", large ? "max-h-[70vh]" : "h-full")} />
+	{:else if shown.status === "page"}
+		{#if large}
+			<iframe srcdoc={shown.html} title={option} sandbox={SANDBOX} referrerpolicy="no-referrer" class="block h-[70vh] w-full border-0 bg-white"></iframe>
+		{:else}
+			{@render scaledPage(shown.html, option, card!)}
+		{/if}
+	{:else if shown.status === "loading"}
+		<span class="grid h-full place-items-center"><Spinner size={16} /></span>
+	{:else}
+		<span class="grid h-full place-items-center p-2 text-center text-small text-fg-muted" title={media.path}>{shown.reason || "No preview"}</span>
+	{/if}
+{/snippet}
+
+{#snippet scaledPage(html: string, option: string, card: string)}
+	<div class="absolute inset-0" bind:clientWidth={frameWidths[card]}>
+		<iframe
+			srcdoc={html}
+			title={option}
+			sandbox={SANDBOX}
+			referrerpolicy="no-referrer"
+			loading="lazy"
+			tabindex="-1"
+			inert
+			class="pointer-events-none origin-top-left border-0 bg-white"
+			style="width:{PAGE_WIDTH}px;height:{PAGE_HEIGHT}px;transform:scale({(frameWidths[card] ?? 0) / PAGE_WIDTH})"
+		></iframe>
+	</div>
+{/snippet}
+
+{#if enlarged}
+	{@const { question: q, media } = enlarged}
+	{@const on = q.type === "multi" ? picked(q.id).includes(media.option) : answers[q.id] === media.option}
+	<Modal width={960} label={media.option} onclose={() => (enlarged = null)} data-question-preview={media.kind}>
+		<DialogHeader title={media.option} description={media.path} />
+		<div class="px-5 pb-1">
+			<div class="overflow-hidden rounded-control border border-line bg-bg">{@render pictureOf(media, media.option, null)}</div>
+		</div>
+		<div class="flex justify-end gap-2 px-5 pb-5 pt-3">
+			<Button variant="ghost" onclick={() => (enlarged = null)}>Close</Button>
+			{#if !answered}
+				<Button
+					variant="secondary"
+					disabled={busy}
+					onclick={() => {
+						if (q.type === "multi") toggle(q.id, media.option);
+						else onanswer(q.id, media.option);
+						enlarged = null;
+					}}>{q.type === "multi" ? (on ? "Remove from choice" : "Add to choice") : on ? "Chosen" : "Choose this"}</Button
+				>
+			{/if}
+		</div>
+	</Modal>
 {/if}

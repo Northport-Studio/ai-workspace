@@ -14,7 +14,9 @@ directly with a session cookie; there is no server-side proxy.
 
 **API** (`apps/api`) — connects things and stores rows: auth, orgs,
 workspaces, projects, chats, GitHub, signed upload URLs. It relays realtime
-frames between browsers and runners. It runs no files, no git, no containers.
+frames between browsers and runners, and the requests of private previews of
+ports in project boxes ([previews.md](previews.md)). It runs no files, no
+git, no containers.
 
 **Runner** (`apps/runner`) — a daemon you start on any machine with Docker.
 It dials out to the API, so it needs no inbound port. It owns:
@@ -81,6 +83,10 @@ last change, or on Save.
   from a customer runner to the public edge, opened with a one-minute ticket
   the API signed, carrying multiplexed HTTP and WebSocket streams for the
   runner's free names.
+- **Private previews** ([previews.md](previews.md)): a request for a
+  preview host (`PREVIEW_URL`) is relayed by the API to the project's runner
+  on a `preview.open` link stream, as edge-tunnel frames, and by the runner
+  into the box through a relay it runs there with `docker exec`.
 - **Browser hub** (`packages/shared/src/protocol/ws.ts`): one socket per tab
   on `GET /ws`. JSON frames for subscriptions, presence and events; binary
   frames for Yjs sync, tagged with the document id.
@@ -280,6 +286,7 @@ period.
 | Workspace → workspace | distinct POSIX uid per workspace, home mode 0700 |
 | Code → host | boxes: non-root uid, all capabilities dropped, no `docker.sock`, no privileged mode |
 | Paths | symlink-aware jail on every wire path |
+| Browser → a preview of a box port | the API checks a host-only cookie (from a five-minute ticket) and the person's access on every request; Yard's cookies never cross; nothing listens on the runner ([previews.md](previews.md)) |
 | Internet → hosted apps | a runner's Traefik routes only hosts under its verified domain or its edge names; `team` apps behind forward-auth with a host-only cookie; app containers only on their project's network; the edge forwards only, rate-limits, and strips Yard's session cookie |
 | Customer secrets | sealed in the browser or on a runner to the org vault (X25519 + AES-256-GCM, decision 22); the API stores envelopes it cannot open, runners open them per call; redacted from logs |
 | Yard's own secrets, GitHub tokens | sealed at rest under the master key (AES-256-GCM), passed per call, redacted from logs |

@@ -3,6 +3,7 @@ import type { Runner } from "@yard/shared/contract";
 import type { z } from "zod";
 import { type container, emailEvent, type orgInvite, type runner } from "./db/schema/index.ts";
 import { Apps } from "./lib/apps/lifecycle.ts";
+import { Previews } from "./lib/previews.ts";
 import type { Env } from "./env.ts";
 import { Agents } from "./lib/agents.ts";
 import { ChatEngine } from "./lib/chat/engine.ts";
@@ -97,6 +98,8 @@ export interface AppDeps {
 	repoUnmountGuards: ((workspaceId: string, repoId: string) => Promise<void>)[];
 	/** Apps of projects on runners with hosting. */
 	apps: Apps;
+	/** Private previews of ports in project boxes, served by the API itself (docs/previews.md). */
+	previews: Previews;
 	/** What fails on each repository's base branch, and projects' runs compared with it. */
 	testBaselines: TestBaselines;
 	/** Test runs in progress (and the last ones that ended), per project, as runners report them. */
@@ -173,6 +176,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		runnerDist: new RunnerDist(env.RUNNER_DIST_DIR),
 		repoUnmountGuards: [],
 		apps: null as never,
+		previews: null as never,
 		testBaselines: null as never,
 		testRuns: null as never,
 		monitors: null as never,
@@ -239,6 +243,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.hosting = new Hosting(deps);
 	deps.hosting.install();
 	deps.apps = new Apps(deps, masterKey);
+	deps.previews = new Previews(deps, masterKey);
 	deps.apps.install();
 	deps.testBaselines = new TestBaselines(deps);
 	deps.testBaselines.install();

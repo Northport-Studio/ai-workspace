@@ -11,6 +11,7 @@ import { FlowRunResult, FlowStep, InsightResult, InsightSslMode, StepResult } fr
 import { TEST_FORMATS } from "../tests/types.ts";
 import { BackgroundProcess } from "../contract/agent-events.ts";
 import { TestRun } from "../contract/test-runs.ts";
+import { BoxPort } from "../contract/previews.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
 import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts";
 
@@ -609,6 +610,11 @@ export const runnerMethods = {
 	 * box's virtual display. The PNG is written under `uploads/` of the
 	 * workspace or container.
 	 */
+	/**
+	 * The TCP ports something in a workspace's or project's box listens on (docs/previews.md), read inside the box.
+	 * Empty when the box is not running; it is never started for this.
+	 */
+	"preview.ports": defineMethod(BoxRef, z.object({ running: z.boolean(), ports: z.array(BoxPort) })),
 	"screen.capture": defineMethod(
 		z.object({
 			workspaceId: z.string(),
@@ -736,6 +742,13 @@ export const runnerStreams = {
 		/** The vaults the sign-in is sealed for before it leaves the runner (decision 22): `authorized` then carries `sealed`, not `bundle`. */
 		sealTo: z.array(SealTarget).max(50).optional(),
 	}),
+	/**
+	 * One HTTP exchange or WebSocket with a port in a box, for a private preview (docs/previews.md). Chunks both ways
+	 * are edge-tunnel frames (`protocol/tunnel.ts`) of stream 1: the API sends `open` and the request body, the runner
+	 * answers `response` and the body (or `ws.open` and messages), with `window` for flow control. The runner reaches
+	 * the port from inside the box, so a server bound to 127.0.0.1 there opens too.
+	 */
+	"preview.open": BoxRef.extend({ port: z.number().int().min(1).max(65535) }),
 	"pty.open": z.object({
 		workspaceId: z.string(),
 		container: z.string().optional(),

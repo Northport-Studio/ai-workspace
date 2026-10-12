@@ -212,7 +212,9 @@ const QUESTIONS = `If you cannot continue without information only a person can 
 [{ "id": "q1", "question": "…", "type": "choice", "options": ["…", "…"] }]
 \`\`\`
 
-"type" is "choice" (pick one), "multi" (pick several) or "text" (free text; no options). Ask only what you need, at most a few questions.`;
+"type" is "choice" (pick one), "multi" (pick several) or "text" (free text; no options). Ask only what you need, at most a few questions.
+
+When the choice is between things to look at (design directions, mockups, charts), give each option a picture so the person chooses by looking: an option can be \`{ "value": "Bold", "image": "uploads/bold.png" }\` (PNG, JPEG, GIF, WebP or SVG) or \`{ "value": "Calm", "preview": "prototypes/home/round-1/calm.html" }\` (a small HTML page, up to 256 KB). The path is a file in your working directory, written relative to it. The options are then shown as cards with the picture over the value, and the answer is the value. An HTML preview is shown without scripts and loads nothing from the network: only its relative stylesheets and images, put inline. For a page that needs scripts, render it to a PNG first and give that as \`image\`.`;
 
 const ACTIONS = `If you are asked for something you cannot do here — a capability Yard or this workspace does not have (for example generating video, or a service that is not connected) — say so in one or two sentences, do not pretend, and end your reply with a fenced block the chat turns into buttons:
 
@@ -407,6 +409,7 @@ const TOOLS = `# Seeing your work
 - \`yard-shot file <file.html> -o <file.png>\` and \`yard-shot dir <folder> [--path /page.html] -o <file.png>\` do the same for local files, served from their folder, so relative styles and scripts load. \`file://\` URLs are refused.
 - \`yard-shot screen -o <file.png>\` captures the virtual display. Start anything that opens a window with \`DISPLAY=$(yard-display)\`.
 - Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.
+- Show the pictures you made in your reply: embed each one as \`![<what it shows>](<path>)\`, the path relative to your working directory (\`![Bulk bar, phone](uploads/bulk-bar-phone.png)\`). Put the pictures of one set on lines one after another: the chat shows them as thumbnails that open in a lightbox people step through. A message can come back with a picture attached and \`On \`<path>\`: <comment>\` lines: each comment is about that picture.
 - Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.
 - A mockup of a product page is a prototype, not a loose picture: its pages go under \`prototypes/<slug>/\` and it becomes a block people review screen by screen (see "Prototypes" below).
 - \`yard project list\`, \`yard repo list\` and \`yard worktree list [--project <name>]\` show the projects, repositories and checkouts of this workspace.`;
@@ -521,6 +524,14 @@ This project's apps (a web front end, an API, a database) run on a runner with h
 - \`yard app db tables|rows|query <repo>/<app> …\` reads a database app's data. Queries are read only.
 - \`yard app config show\` prints the resolved config. To set up or change an app, propose it as an \`app\` chat action at the end of your reply (\`{ "kind": "app", "repo": "<repo>", "name": "web", "spec": { "kind": "service", … }, "why": "…" }\` in a \`json chat-actions\` block): the person checks it on a card and saves it to this project or the whole workspace. Use \`yard app config set <repo> <file.json>\` (project layer only) only when the person asks you to save it directly.
 - \`yard-shot url <app url>\` signs in to a team app by itself; for curl, \`yard app ticket <url>\` prints the header to send.
+
+# Servers you start in the box
+
+A server you start in this project's box (\`bun run dev\`, \`vite dev\`, \`python3 -m http.server 4173\`) opens for the people of this project at a private address behind Yard's sign-in, hot reload included, with no app set up: while it runs the chat shows an Open button next to it, and the project's Ports view lists every port.
+
+- \`yard preview\` lists the ports the box listens on with their addresses; \`yard preview <port>\` prints one. Give that address in your reply when you want someone to look.
+- Never open a public tunnel (cloudflared, ngrok, localtunnel) to show it: that exposes the runner.
+- \`yard-shot url <preview address>\` signs in by itself, as for a team app.
 
 # Merging the base branch and conflicts
 
