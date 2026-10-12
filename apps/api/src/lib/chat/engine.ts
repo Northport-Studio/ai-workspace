@@ -11,7 +11,7 @@ import type { ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
 import type { RunnerStreamHandle } from "../link-registry.ts";
 import { redact } from "../redact.ts";
-import { otherTabs, pinnedElsewhere, sheetPlace, resolveMirrors } from "../sheets.ts";
+import { boardOfTab, otherTabs, pinnedElsewhere, sheetPlace, resolveMirrors } from "../sheets.ts";
 import { runnerKind, visibleSheets, workspaceAccess } from "../workspace-scope.ts";
 import { containerLimitsOf, limitsOf } from "../workspaces.ts";
 import { describeMonitors, describeStats, existingMonitorLines, monitorLine, monitorRefs, type StatsRead, statsReadLine } from "../monitors/context.ts";
@@ -1234,8 +1234,10 @@ export class ChatEngine {
 			const all = unselected === "all";
 			// Mirrors stand for blocks of other sheets: those are read from their own sheets, if this person may open them.
 			const mirrors = ctr ? new Map() : await resolveMirrors(db, rooms, runnerId, sender.id, ws.id, await rooms.read(docId, runnerId, (doc) => wantedMirrors(doc, picked.own, false, all)));
-			// Pins are workspace-wide: what is pinned on the other tabs this person may open is context too, whatever board is open.
-			const elsewhere = ctr ? [] : await pinnedElsewhere(db, rooms, runnerId, sender.id, ws.id, docId);
+			// Boards are kept apart: the board of the tab the message was sent from, whose other tabs' pins are context too.
+			// An investigation keeps the pins its dialog showed, of every board.
+			const board = ctr || investigates ? null : await boardOfTab(db, sender.id, ws.id, place?.sheetId ?? null);
+			const elsewhere = ctr ? [] : await pinnedElsewhere(db, rooms, runnerId, sender.id, ws.id, docId, investigates ? undefined : board);
 			const { context, spec, ownBlock } = await rooms.read(docId, runnerId, (doc) => ({
 				context: buildContext(doc, picked.own, repoPath, !!ctr, { prefix: place?.prefix ?? "", mirrors, elsewhere, excludedPins: item.excludedPins, all }),
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
@@ -1317,6 +1319,7 @@ export class ChatEngine {
 				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec, autoPush: ws.autoPush, autoOpenPr: ws.autoPush && ws.autoOpenPr } : undefined,
 				repos,
 				sheet: place?.sheetId ? { name: place.name, dir: place.prefix } : undefined,
+				...(board && place ? { board: { name: board.name, tab: place.name, dir: place.prefix, tabs: board.tabs.map((tab) => ({ name: tab.name, dir: tab.prefix })) } } : {}),
 				block,
 				quickStart,
 				...(item.draftMonitors && !ctr && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: place?.sheetId ?? null, existing: await existingMonitorLines(this.deps, ws.id) } } : {}),

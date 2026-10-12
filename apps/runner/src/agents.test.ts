@@ -1600,6 +1600,13 @@ describe("sheets", () => {
 			addBlock(doc, { type: "mirror", x: 600, y: 0, source: { doc: docIds.workspace(wsId), block: noteId }, pinned: true, hidden: true });
 			return pin.id;
 		});
+		// Another board, "Cutroom", with a pin of its own: boards are kept apart, so Dev's chat and projects never see it.
+		const cutroom = await alex.json<{ board: { id: string }; sheet: { id: string; docId: string } }>(`/v1/workspaces/${wsId}/boards`, { json: { name: "Cutroom", tab: "Edits" } });
+		const cutroomPin = await rooms().edit(cutroom.sheet.docId, runner.runnerId, (doc) => {
+			const pin = addBlock(doc, { type: "note", x: 0, y: 0, title: "Cutroom rules", pinned: true });
+			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(pin.id)), "# Cutroom rules\n", "test");
+			return pin.id;
+		});
 		const prompts: string[] = [];
 		const links = stack.api.deps.links;
 		const open = links.openStream.bind(links);
@@ -1609,17 +1616,27 @@ describe("sheets", () => {
 		}) as typeof links.openStream;
 		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
 		try {
+			await say(alex, chatId, "@@say on cutroom", { sheetId: cutroom.sheet.id });
+			await settled(alex, chatId);
 			await say(alex, chatId, "@@say ok", { sheetId: dev.id });
 			await settled(alex, chatId);
 		} finally {
 			links.openStream = open;
 		}
+		// The same chat, moved to another board: each turn is told its own board, and reads only that board's pins.
+		const onCutroom = prompts.find((prompt) => prompt.includes("<message>\n@@say on cutroom\n</message>"))!;
+		expect(onCutroom).toContain(`This message was sent from the board “Cutroom”, tab “Edits”: its notes are in sheets/${cutroom.sheet.id}/canvas/`);
+		expect(onCutroom).toContain("Cutroom rules");
+		expect(onCutroom).not.toContain("Workspace house rules");
+		expect(onCutroom).not.toContain("Dev rules");
+		expect(prompts.at(-1)).toContain("This message was sent from the board “Board”, tab “Dev”");
+		expect(prompts.at(-1)).not.toContain("Cutroom rules");
 		const context = prompts.at(-1)!.match(/<context>\n([\s\S]*?)\n<\/context>/)![1]!;
 		expect(context).toStartWith("Nothing was selected, so only the pinned blocks of sheet “Dev” are listed.");
 		expect(context).toContain(`- NOTE “Dev rules” — sheets/${dev.id}/canvas/${devPin}.md (pinned: always relevant) [block ${devPin}]`);
 		expect(context).toContain(`- NOTE “Bulk select” — canvas/${noteId}.md (shown from sheet “Canvas”) (pinned: always relevant) [block ${noteId}]`);
 		expect(context.split("\n").filter((l) => l.includes("Bulk select"))).toHaveLength(1);
-		// What is pinned on another tab is context too, whatever tab the message comes from.
+		// What is pinned on another tab of the same board is context too, whatever tab of it the message comes from.
 		expect(context).toContain("Workspace house rules");
 		expect(prompts.at(-1)).toContain("Select many assets at once");
 
@@ -1633,8 +1650,9 @@ describe("sheets", () => {
 		expect(existsSync(join(projectDir, "canvas"))).toBe(true);
 		// A sheet that is not the caller's is refused like one that does not exist.
 		expect((await alex.request(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "x", sheetId: "sht_0000000000000000000000000z" } })).status).toBe(404);
-		// The first tab's pin comes along: a new project gets what is pinned on every tab.
+		// The first tab's pin comes along: a new project gets what is pinned on every tab of its board, and nothing of another board.
 		expect(made.links).toContain(firstPin);
+		expect(made.links).not.toContain(cutroomPin);
 		await settled(alex, (await container(made.id)).chatId!, 30_000);
 	}, 90_000);
 

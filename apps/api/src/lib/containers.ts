@@ -1,6 +1,6 @@
 import { containerBranch, criterionKey, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { listAttachments } from "./container-attachments.ts";
-import { pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheets.ts";
+import { boardOfTab, pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheets.ts";
 import { addBlock, Block, CanvasSettings, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerArchive, ContainerOutputs, ContainerReport, ContainerStatus, ContainerStatusEvent, FileConflict, MergeOutputsResult, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
@@ -419,10 +419,11 @@ export class Containers {
 		const resolved = await resolveMirrors(db, rooms, runnerId, creator.id, ws.id, mirrors);
 		for (const source of resolved.values()) for (const b of [source.block, ...source.members.map((m) => m.block)]) if (b.type === "repo" || b.type === "code") repoIds.add(b.repoId);
 		const sources = [...new Set(mirrors.filter((m) => resolved.has(m.id)).map((m) => m.source.doc))];
-		// Pins are workspace-wide: what is pinned on the other tabs the creator may open goes into the project too,
-		// linked from its own tab once the project is set up (`provision`). A block already linked through a mirror here is not linked twice.
+		// What is pinned on the other tabs of this board the creator may open goes into the project too, linked from its own
+		// tab once the project is set up (`provision`). Other boards are kept apart. A block already linked through a mirror here is not linked twice.
 		const mirrored = new Set([...resolved.values()].map((source) => source.block.id));
-		const pinned = (await pinnedElsewhere(db, rooms, runnerId, creator.id, ws.id, place.docId)).map((tab) => ({ sheet: tab.sheetId, pins: tab.pins.filter((pin) => !mirrored.has(pin.block.id) && pin.block.type !== "spec") })).filter((tab) => tab.pins.length > 0);
+		const board = await boardOfTab(db, creator.id, ws.id, place.sheetId);
+		const pinned = (await pinnedElsewhere(db, rooms, runnerId, creator.id, ws.id, place.docId, board)).map((tab) => ({ sheet: tab.sheetId, pins: tab.pins.filter((pin) => !mirrored.has(pin.block.id) && pin.block.type !== "spec") })).filter((tab) => tab.pins.length > 0);
 		for (const tab of pinned) {
 			for (const pin of tab.pins) {
 				for (const b of [pin.block, ...pin.members.map((m) => m.block)]) if (b.type === "repo" || b.type === "code") repoIds.add(b.repoId);
