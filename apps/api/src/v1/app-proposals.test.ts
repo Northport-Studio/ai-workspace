@@ -189,4 +189,21 @@ describe("app proposals", () => {
 		// The project's own app stays out: this is what every project of the workspace sees.
 		expect(shown.apps.map((a) => [a.repo, a.name, a.source])).toEqual([["shop", "storefront", "workspace"]]);
 	});
+
+	test("the box's yard app env lists what an app runs with, a secret's value left out", async () => {
+		expect((await alex.put(`/v1/workspaces/${wsId}/apps/shop/storefront/env/SESSION_SECRET`, { value: "s3ss10n-value", secret: true })).status).toBe(200);
+		const cli = new BoxCli(t.deps);
+		const session = t.deps.boxSessions.issue({ userId: alex.id, workspaceId: wsId, container: null, kind: "turn", ref: "turn-2", ttlMs: 60_000 });
+		// biome-ignore lint/suspicious/noExplicitAny: the private dispatcher, as `box.call` runs it
+		const run = (cli as any).run.bind(cli);
+		const shown = (await run(runnerId, { workspaceId: wsId, container: null, session, request: BoxCliOp.parse({ op: "apps.env", app: { repo: "shop", name: "storefront" } }) })) as { repo: string; app: string; issues: number; vars: { name: string; value: string | null; secret: boolean; source: { kind: string; layer: string | null; scope: string | null } }[] };
+		expect(shown).toMatchObject({ repo: "shop", app: "storefront", issues: 0 });
+		expect(shown.vars.find((v) => v.name === "PORT")).toMatchObject({ value: "3000", secret: false, source: { kind: "injected" } });
+		expect(shown.vars.find((v) => v.name === "SESSION_SECRET")).toMatchObject({ value: null, secret: true, source: { kind: "row", layer: "workspace", scope: "app" } });
+		expect(JSON.stringify(shown)).not.toContain("s3ss10n-value");
+		// A project's box asks for its own project's app, with the project's values over the workspace's.
+		const inProject = t.deps.boxSessions.issue({ userId: alex.id, workspaceId: wsId, container: "checkout", kind: "turn", ref: "turn-3", ttlMs: 60_000 });
+		const project = (await run(runnerId, { workspaceId: wsId, container: "checkout", session: inProject, request: BoxCliOp.parse({ op: "apps.env", app: { repo: "shop", name: "storefront" } }) })) as typeof shown;
+		expect(project.vars.map((v) => v.name)).toContain("SESSION_SECRET");
+	});
 });

@@ -263,6 +263,71 @@ describe("apps in projects", () => {
 		expect((hosting.last("app.restart") as HostedAppRequest).env).toEqual(byAlex);
 	});
 
+
+	test("an app's own env: a link resolves to the sibling's hosted URL, what is missing is counted and said at start, and a value set on the app wins next time", async () => {
+		const envUrl = `/v1/containers/${projectA.id}/apps/atlas/web/env`;
+		type Resolved = { vars: { name: string; value: string | null; raw: string | null; secret: boolean; source: { kind: string; app: string | null; layer: string | null; scope: string | null }; status: string; detail: string | null }[]; issues: number };
+		const one = (r: Resolved, name: string) => r.vars.find((v) => v.name === name);
+		const original = (await app(projectA, "web"))!.spec;
+		// A sibling API, and the web app pointing at it as internalize's does; a key nobody typed yet, as a confirmed proposal leaves it.
+		mkdirSync(join(runner.test.runner.account(wsId).home, projectA.slug, "atlas", "api"), { recursive: true });
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/api`, { method: "PUT", json: { spec: { kind: "service", workdir: "api", start: "bun server.ts", ports: [{ name: "api", port: 4000 }], env: { APP_URL: "{{app.web.url}}" } } } });
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: { ...web, databases: [{ app: "db", env: "DATABASE_URL" }], dependsOn: ["db"], env: { ...web.env, PUBLIC_API_URL: "{{app.api.url}}/api/v1", DOCS_URL: "{{app.docs.url}}" } } } });
+		const repoId = (await app(projectA, "web"))!.repoId;
+		const { appEnv: appEnvTable } = await import("../../api/src/db/schema/index.ts");
+		await stack.api.deps.db.insert(appEnvTable).values({ scope: "workspace", orgId, workspaceId: wsId, repoId, appName: "web", name: "STRIPE_SECRET_KEY", value: null, secret: true });
+
+		const apiUrl = `https://api-${projectA.slug}-atlas.${DOMAIN}`;
+		const before = await alex.json<Resolved>(envUrl);
+		expect(before.issues).toBe(2);
+		// What needs attention comes first.
+		expect(before.vars.slice(0, 2).map((v) => [v.name, v.status])).toEqual([["STRIPE_SECRET_KEY", "needs-value"], ["DOCS_URL", "broken-link"]]);
+		expect(one(before, "PUBLIC_API_URL")).toEqual({ name: "PUBLIC_API_URL", value: `${apiUrl}/api/v1`, raw: "{{app.api.url}}/api/v1", secret: false, source: { kind: "link", app: "api", layer: null, scope: null }, status: "ok", detail: null });
+		expect(one(before, "API_KEY")).toMatchObject({ value: null, secret: true, source: { kind: "row", layer: "workspace", scope: "all" }, status: "ok" });
+		expect(one(before, "DATABASE_URL")).toMatchObject({ value: null, secret: true, source: { kind: "database", app: "db" } });
+		expect(JSON.stringify(before)).not.toContain("sk-very-secret");
+		expect((await app(projectA, "web"))!.envIssues).toBe(2);
+		expect((await app(projectA, "api"))!.envIssues).toBe(0);
+
+		// Started like that: not refused, the build and the app get the API's hosted URL, and the log's first line says what is missing.
+		expect((await post(projectA, "atlas/web/restart")).status).toBe(200);
+		const first = hosting.last("app.restart") as HostedAppRequest;
+		expect(first.env.PUBLIC_API_URL).toBe(`${apiUrl}/api/v1`);
+		expect(first.env.STRIPE_SECRET_KEY).toBeUndefined();
+		expect(first.notices).toEqual(["missing: DOCS_URL ({{app.docs.url}}: no app named docs), STRIPE_SECRET_KEY (needs a value)"]);
+
+		// Set on the app, in the project: a row of that app's own. It wins over the workspace's at the next start.
+		const set = await alex.json<Resolved>(`${envUrl}/STRIPE_SECRET_KEY`, { method: "PUT", json: { value: "sk_test_from_the_dialog", secret: true } });
+		expect(one(set, "STRIPE_SECRET_KEY")).toMatchObject({ value: null, secret: true, source: { kind: "row", layer: "project", scope: "app" }, status: "ok" });
+		expect(JSON.stringify(set)).not.toContain("sk_test_from_the_dialog");
+		await alex.json<Resolved>(`${envUrl}/FOO`, { method: "PUT", json: { value: "from-the-dialog" } });
+		const fixed = await alex.json<Resolved>(`${envUrl}/DOCS_URL`, { method: "PUT", json: { value: "{{app.api.url}}/docs" } });
+		expect(fixed.issues).toBe(0);
+		expect(one(fixed, "DOCS_URL")).toMatchObject({ value: `${apiUrl}/docs`, raw: "{{app.api.url}}/docs", source: { kind: "row", layer: "project", scope: "app" } });
+		await post(projectA, "atlas/web/restart");
+		const second = hosting.last("app.restart") as HostedAppRequest;
+		expect(second.env).toMatchObject({ STRIPE_SECRET_KEY: "sk_test_from_the_dialog", FOO: "from-the-dialog", DOCS_URL: `${apiUrl}/docs` });
+		expect(second.secretNames).toContain("STRIPE_SECRET_KEY");
+		expect(second.notices).toEqual([]);
+		// Project B does not get project A's values; the workspace's key is still missing there.
+		expect((await alex.json<Resolved>(`/v1/containers/${projectB.id}/apps/atlas/web/env`)).issues).toBe(2);
+
+		// Removed again: the app is back to what it inherits; a second removal has nothing to remove; a viewer of another org sees nothing.
+		const back = await alex.json<Resolved>(`${envUrl}/FOO`, { method: "DELETE" });
+		expect(one(back, "FOO")).toMatchObject({ value: "workspace", source: { kind: "row", layer: "workspace", scope: "all" } });
+		const again = await alex.request(`${envUrl}/FOO`, { method: "DELETE" });
+		expect([again.status, ((await again.json()) as { code: string }).code]).toEqual([404, "env_not_found"]);
+		expect((await mallory.request(envUrl)).status).toBe(404);
+		expect((await mallory.request(`${envUrl}/FOO`, { method: "PUT", json: { value: "x" } })).status).toBe(404);
+		// A plain value needs one; a secret that is not stored cannot be "kept".
+		expect((await alex.request(`${envUrl}/NEW_SECRET`, { method: "PUT", json: { value: null, secret: true } })).status).toBe(400);
+
+		// As it was, for the tests below.
+		for (const name of ["STRIPE_SECRET_KEY", "DOCS_URL"]) await alex.json(`${envUrl}/${name}`, { method: "DELETE" });
+		await alex.json(`/v1/workspaces/${wsId}/apps/env`, { method: "PUT", json: { entries: [{ name: "FOO", value: "workspace" }, { name: "API_KEY", value: null, secret: true }] } });
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/api`, { method: "DELETE" });
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: original } });
+	});
 	test("logs and the data browser go through the hosting runner; writes are refused", async () => {
 		expect((await alex.json<{ lines: { text: string }[] }>(`/v1/containers/${projectA.id}/apps/atlas/web/logs`)).lines.map((l) => l.text)).toEqual(["installing", "listening on 3000"]);
 		const instanceId = (await app(projectA, "web"))!.instance!.id;

@@ -471,7 +471,50 @@ starts an app gets the same env. Secret values are sealed in `secret`
 proposal makes for a key only a person has)
 and redacted from logs by the runner. `{{secret:NAME}}` resolves to a secret
 env value called `NAME` in the workspace or project layer, else to the org
-secret `app:NAME`; `{{app.<name>.url}}` to a sibling app's URL.
+secret `app:NAME`; `{{app.<name>.url}}` to a sibling app's URL
+(`{{app.<name>.host}}` to its name on the project's network). Links reach
+apps of the same repository.
+
+**Env seen from the app.** `renderEnv` (`apps/api/src/lib/apps/resolve.ts`)
+also returns, for every variable, where its value comes from and whether
+something is missing, so nothing else re-derives it:
+
+| Source | What it is |
+| --- | --- |
+| `injected` | `PORT`, `HOST`, `PUBLIC_URL*`, `YARD_APP_*` |
+| `database` | a bound database's URL (secret; made at the database's first start) |
+| `link` | the app's own default that points at a sibling app |
+| `spec` | another default of the app's config |
+| `row` | an `app_env` value, with its layer (workspace, project) and scope (all apps, the repository, this app) |
+
+Status is `ok`, `needs-value` (a secret row nobody typed a value for, or a
+`{{secret:NAME}}` with no value) or `broken-link` (a placeholder or a
+database binding that names an app that is not there, or `{{app.x.url}}` of
+an app with no URL). It is used in four places:
+
+- `GET /v1/workspaces/{ws}/apps/{repo}/{name}/env` and
+  `GET /v1/containers/{id}/apps/{repo}/{name}/env` answer the list
+  (`AppResolvedEnv`), what needs attention first, a secret's value left out
+  and a link's template in `raw`. The app's settings dialog shows it as
+  **Environment**, grouped by source.
+- `PUT …/apps/{repo}/{name}/env/{var}` `{ value, secret }` sets one variable
+  as a row of that app's own in that layer (the workspace's, or the
+  project's, which wins), and `DELETE` takes it away again, so the app gets
+  what it inherits. Editing an inherited value or one of the app's defaults
+  in the dialog does this; nothing is merged into the app's config.
+- Each app in a list carries `envIssues` (`ResolvedApp`), shown on its row as
+  "2 need a value"; counting unseals nothing (which secret rows hold a value
+  is read from the store's names).
+- A start is **not** refused for it. The API sends the line with the start
+  (`HostedAppRequest.notices`, runner 0.26.0) and the runner writes it at the
+  top of the app's log: `missing: STRIPE_SECRET_KEY (needs a value),
+  PUBLIC_API_URL ({{app.api.url}}: no app named api)`.
+
+`yard app env <repo>/<app>` in a box prints the same list (`apps.env`). The
+flat **Environment** list (the workspace's Apps page, a project's Env panel)
+stays for values of all apps and of a repository; it is grouped by what a
+value applies to, each app's group opens that app's own Environment, and a
+secret without a value reads **Needs a value**.
 
 ## Previews
 

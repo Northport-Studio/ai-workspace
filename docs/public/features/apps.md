@@ -213,7 +213,40 @@ There are no personal values: whoever starts an app, a person or the agent,
 it gets the same env. A value can be **secret**: it is stored sealed, shown
 masked, never sent back by Yard, and kept out of logs. In a value,
 `{{secret:NAME}}` is filled in with a secret value called `NAME`, and
-`{{app.<name>.url}}` with another app's URL.
+`{{app.<name>.url}}` with the URL of another app of the same repository.
+
+### See what an app gets
+
+Open an app's settings (**Edit** on its row). Under the form, **Environment**
+lists every variable that app runs with and where each value comes from:
+
+| Group | What is in it |
+| --- | --- |
+| Needs attention | a secret nobody has typed yet (**Needs a value**), and a link to an app that does not exist |
+| This app's own values | values set for this app only |
+| Inherited | values for all apps or for the repository |
+| From the app's config | the app's defaults, including links such as `{{app.api.url}}/api/v1`, shown with the address they resolve to |
+| Databases | the URL of each database the app binds |
+| Set by Yard | `PORT`, `HOST`, `PUBLIC_URL` and the other apps' addresses |
+
+Press **Set** or **Change** on a row to give this app its own value: paste a
+secret, type a value, or pick **Link to app** to insert another app's URL.
+It is saved at once for that app only, in the workspace (on the Apps page) or
+in the project (in a project's Apps tab, where it wins over the workspace's),
+and applies at the app's next start. The **×** on one of the app's own
+values removes it, and the app gets what it inherits again. **Variable** adds
+a new one.
+
+A row in the list of apps shows how many variables still need attention
+("2 need a value"); pressing it opens that app's Environment. An app with
+missing values still starts, and the first line of its log says what is
+missing, for example
+`missing: STRIPE_SECRET_KEY (needs a value)`.
+
+**Environment** on the Apps page (and the Env panel of a project) is the
+place for values shared by all apps or by a repository. It is grouped by
+what each value applies to, and an app's group has a button to that app's
+own list.
 
 ## The agent
 
@@ -263,7 +296,9 @@ Confirming again does not replace a secret that already has a value.
 
 In a project, the agent can run the project's apps with the `yard` command
 in its box: `yard app list`, `start`, `stop`, `restart`, `reset`, `logs`,
-`db tables`, `db rows` and `db query`. To set up or change an app it proposes
+`db tables`, `db rows` and `db query`; `yard app env <repo>/<app>` prints what
+an app runs with, where each value comes from and what is missing, with
+secrets masked. To set up or change an app it proposes
 it the same way; it saves one directly with
 `yard app config set <repo> <file.json>` (project layer only) only when you
 ask it to. `yard-shot url <app url>` signs in to a team app by

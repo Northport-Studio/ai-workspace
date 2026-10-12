@@ -10,7 +10,7 @@ import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts"
 import { DEMO_MONITORS_MOCKS } from "./monitors-demo.ts";
 import { DEMO_INSIGHTS_MOCKS, DEMO_INSIGHTS_NO_STAT_MOCKS } from "./insights-demo.ts";
 import { DEMO_FEEDBACK_MOCKS, demoAdminFeedbackMocks } from "./feedback-demo.ts";
-import { DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
+import { DEMO_APP_ENV, DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
 export interface CaptureTarget {
 	id: string;
@@ -1397,6 +1397,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "apps-page", path: "/:org/w/:workspace/apps", waitFor: "[data-view='apps'] [data-apps-proxied]", needsStack: true, as: "alex", mocks: APPS_PAGE_MOCKS(DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_SETTINGS, 3), steps: [SIDEBAR_OPEN, { waitFor: "[data-view='apps'] [data-app-row='atlas/db']" }] },
 	{ id: "apps-page-empty", path: "/:org/w/:workspace/apps", waitFor: "[data-view='apps'] [data-apps-empty]", needsStack: true, as: "alex", mocks: APPS_PAGE_MOCKS(DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, 0), steps: [{ waitFor: "[data-view='apps'] [data-domain-option='apps.example.com']" }] },
 	{ id: "apps-page-add", path: "/:org/w/:workspace/apps", waitFor: "[data-dialog='app-config'] [data-app-form]", needsStack: true, as: "alex", mocks: APPS_PAGE_MOCKS(DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_SETTINGS, 3), steps: [{ waitFor: "[data-view='apps'] [data-app-row='atlas/db']" }, { click: "[data-add-app] button" }] },
+	// An app's settings opened from its "2 need a value": the Environment section, what needs attention first.
+	{ id: "apps-page-env", path: "/:org/w/:workspace/apps", waitFor: "[data-dialog='app-config'] [data-app-config-env] [data-app-env-var='STRIPE_SECRET_KEY']", needsStack: true, as: "alex", mocks: APPS_PAGE_MOCKS(DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_SETTINGS, 3), steps: [{ waitFor: "[data-view='apps'] [data-app-row='atlas/api']" }, { click: "[data-app-row='atlas/api'] button[data-app-env-issues]" }] },
 	// The guide on Home, as a new workspace has it: a workspace is made from the organization's page and opens on Home, which
 	// is "Getting started, one of each" until it is hidden (the seeded workspace has it hidden: `workspace-home` is Home after that).
 	// Each shot makes a workspace of its own, so these are kept last.
@@ -1465,6 +1467,7 @@ function APPS_PAGE_MOCKS(view: unknown, settings: unknown, running: number): Moc
 		{ path: "^/v1/workspaces/[^/]+/apps/settings$", body: settings },
 		{ path: "^/v1/workspaces/[^/]+/apps/running$", body: { running } },
 		{ path: "^/v1/workspaces/[^/]+/apps/env$", body: DEMO_WORKSPACE_ENV },
+		{ path: "^/v1/workspaces/[^/]+/apps/[^/]+/[^/]+/env$", body: DEMO_APP_ENV },
 	];
 }
 
@@ -1472,6 +1475,7 @@ function APPS_PAGE_MOCKS(view: unknown, settings: unknown, running: number): Moc
 function APPS_MOCKS(apps: unknown): Mocks {
 	return [
 		{ path: "^/v1/containers/[^/]+/apps$", body: apps },
+		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/env$", body: DEMO_APP_ENV },
 		{ path: "^/v1/containers/[^/]+/apps/env$", body: DEMO_ENV },
 		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/logs$", body: DEMO_LOGS },
 		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/db/tables$", body: DEMO_TABLES },

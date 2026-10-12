@@ -538,6 +538,7 @@ This project's apps (a web front end, an API, a database) run on a runner with h
 - \`yard app start|stop|restart [<repo>/<app>|--all]\`, and \`yard app reset [<repo>/<app>|--all] [--keep-data]\` (without \`--keep-data\` a database starts empty again).
 - \`yard app logs <repo>/<app> [--tail 200] [--follow]\` reads the build and run log.
 - \`yard app db tables|rows|query <repo>/<app> …\` reads a database app's data. Queries are read only.
+- \`yard app env <repo>/<app>\` prints every variable an app runs with, where each comes from, and what needs a value or links to an app that is not there (secrets are masked). Check it when an app starts with something missing; its log then begins with a \`missing: …\` line.
 - \`yard app config show\` prints the resolved config. To set up or change an app, propose it as an \`app\` chat action at the end of your reply (\`{ "kind": "app", "repo": "<repo>", "name": "web", "spec": { "kind": "service", … }, "why": "…" }\` in a \`json chat-actions\` block): the person checks it on a card and saves it to this project or the whole workspace. Use \`yard app config set <repo> <file.json>\` (project layer only) only when the person asks you to save it directly.
 - \`yard-shot url <app url>\` signs in to a team app by itself; for curl, \`yard app ticket <url>\` prints the header to send.
 

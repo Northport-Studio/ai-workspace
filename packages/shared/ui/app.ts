@@ -56,6 +56,7 @@ export { default as SubagentThread } from "./app/SubagentThread.svelte";
 export { default as TopNav } from "./app/TopNav.svelte";
 export { default as UsageMeter, costText, resetText, tokensText, windowName, type UsageTotals, type UsageWindow } from "./app/UsageMeter.svelte";
 export { default as UserBadge } from "./app/UserBadge.svelte";
+export { default as AppEnvList, envSourceText, type AppEnvListDraft, type AppEnvListSource, type AppEnvListVar } from "./app/AppEnvList.svelte";
 export { default as AppProposalCard, envLinks, type AppProposalSecret, type AppProposalAccess, type AppProposalKind, type AppProposalLayer, type AppProposalPort, type AppProposalSibling, type AppProposalSpec, type AppProposalState } from "./app/AppProposalCard.svelte";
 export { default as AppRow, appStateInfo, type AppRowBusy, type AppRowLayer, type AppRowState, type AppRowUrl } from "./app/AppRow.svelte";
 export { default as DbTableView, type DbRowsView, type DbTableItem } from "./app/DbTableView.svelte";

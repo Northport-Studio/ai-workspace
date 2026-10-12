@@ -231,6 +231,7 @@ export class Apps {
 
 		let entries: ReturnType<typeof readTar> | null = null;
 		this.o.logs.begin(id, this.secrets(req));
+		for (const notice of req.notices) this.o.logs.push(id, "system", notice);
 		if (req.source) l.sourceSha = req.source.sha;
 		if (!reuse && req.source) {
 			// Fetch and check here, so a missing workdir is the answer to this call.

@@ -11,16 +11,16 @@
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { compareVersions, RequestError } from "@yard/shared";
-import type { AppInstance, HostingRunnerChoice, ProjectApps, ProjectPreview, ResolvedApp, WorkspaceApps, WorkspaceAppsDomain } from "@yard/shared/contract";
+import type { AppEnvVar, AppInstance, HostingRunnerChoice, ProjectApps, ProjectPreview, ResolvedApp, WorkspaceApps, WorkspaceAppsDomain } from "@yard/shared/contract";
 import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, type HostingState, validEdgeLabel } from "@yard/shared/protocol";
 import { and, count, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { container, containerRepo, hostedDbCredential, hostedInstance, org, publicHost, repo, runner, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { container, containerRepo, hostedDbCredential, hostedInstance, org, publicHost, repo, runner, secret, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { keys } from "../storage.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
-import { envSecretName } from "./env.ts";
-import { envRows, layerRows, type MergedApp, mergeLayers, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
+import { envSecretName, storedSecretRows } from "./env.ts";
+import { type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
 
 type ContainerRow = typeof container.$inferSelect;
 type WorkspaceRow = typeof workspace.$inferSelect;
@@ -387,7 +387,7 @@ export class Apps {
 
 	async view(owner: AppsOwner): Promise<ProjectApps> {
 		const ctx = await this.context(owner);
-		return this.render(ctx, await this.missingPaths(ctx));
+		return this.render(ctx, await this.missingPaths(ctx), await this.envIssues(ctx));
 	}
 
 	/** The workspace's Apps page: its own apps, and the apps of its open projects that are not stopped. */
@@ -412,7 +412,7 @@ export class Apps {
 		return found?.n ?? 0;
 	}
 
-	private render(ctx: ProjectContext, missing: Map<string, string[]>): ProjectApps {
+	private render(ctx: ProjectContext, missing: Map<string, string[]>, envIssues: Map<string, number>): ProjectApps {
 		const apps: ResolvedApp[] = ctx.merged.map((a) => {
 			const link = ctx.repos.find((r) => r.repo.id === a.repoId)?.link;
 			const instance = ctx.instances.find((i) => i.repoId === a.repoId && i.appName === a.name);
@@ -426,6 +426,7 @@ export class Apps {
 				missing: missing.get(`${a.repoId}\u0000${a.name}`) ?? [],
 				// The workspace's own copy is always there; a project may have dropped its checkout.
 				noWorktree: ctx.row ? !link || !!link.stats?.removed : false,
+				envIssues: envIssues.get(`${a.repoId}\u0000${a.name}`) ?? 0,
 				instance: instance ? this.instanceDto(instance) : null,
 			};
 		});
@@ -543,6 +544,55 @@ export class Apps {
 		return this.render1(ctx, app!, await this.credentialMap(ctx, false));
 	}
 
+	/**
+	 * One app's env as its Environment section and `yard app env` show it: every variable with its source and status,
+	 * secret values left out.
+	 */
+	async envView(owner: AppsOwner, target: AppTarget): Promise<{ repo: string; app: string; vars: AppEnvVar[]; issues: number }> {
+		const ctx = await this.context(owner);
+		const [app] = this.pick(ctx, target);
+		const { vars } = await this.render1(ctx, app!, await this.credentialMap(ctx, false));
+		const order = { "needs-value": 0, "broken-link": 1, ok: 2 } as const;
+		return {
+			repo: target.repo,
+			app: target.name,
+			vars: vars
+				.map((v) => ({
+					name: v.name,
+					value: v.secret ? null : v.value,
+					// The template of a value that wraps a secret names it without holding it; a secret row has none.
+					raw: v.source.kind === "row" && v.secret ? null : v.raw,
+					secret: v.secret,
+					source: { kind: v.source.kind, app: "app" in v.source ? v.source.app : null, layer: v.source.kind === "row" ? v.source.layer : null, scope: v.source.kind === "row" ? v.source.scope : null },
+					status: v.status,
+					detail: v.detail,
+				}))
+				.sort((a, b) => order[a.status] - order[b.status]),
+			issues: vars.filter((v) => v.status !== "ok").length,
+		};
+	}
+
+	/**
+	 * How many variables of each app are not `ok`, for the list. Nothing is unsealed for it: which secrets have a
+	 * value is read from the store's names, and a database's URL counts as there.
+	 */
+	private async envIssues(ctx: ProjectContext): Promise<Map<string, number>> {
+		const { db } = this.deps;
+		const out = new Map<string, number>();
+		if (ctx.merged.length === 0) return out;
+		const workspaceRows = await envRows(db, { workspaceId: ctx.ws.id, containerId: null });
+		const projectRows = ctx.row ? await envRows(db, { workspaceId: ctx.ws.id, containerId: ctx.row.id }) : [];
+		const stored = await storedSecretRows(db, ctx.ws.orgId, [...workspaceRows, ...projectRows]);
+		const named = [...new Set(ctx.merged.flatMap((a) => Object.values(a.spec.env).flatMap((v) => [...v.matchAll(/\{\{\s*secret:([A-Za-z0-9_.-]+)\s*\}\}/g)].map((m) => m[1]!))))];
+		const orgSecrets = named.length ? new Set((await db.select({ name: secret.name }).from(secret).where(and(eq(secret.scope, "org"), eq(secret.ownerId, ctx.ws.orgId), inArray(secret.name, named.map((n) => `app:${n}`))))).map((r) => r.name.slice(4))) : new Set<string>();
+		const layers = { workspace: workspaceRows, project: projectRows, secretValues: new Map([...stored].map((id) => [id, "set"])) };
+		for (const app of ctx.merged) {
+			const { vars } = renderEnv({ spec: app.spec, repoId: app.repoId, app: app.name, hosts: this.hostsOf(ctx, app), siblings: this.siblings(ctx, app.repoId, new Map()), layers, orgSecret: (name) => (orgSecrets.has(name) ? "set" : null) });
+			out.set(`${app.repoId}\u0000${app.name}`, vars.filter((v) => v.status !== "ok").length);
+		}
+		return out;
+	}
+
 	private async credentialMap(ctx: ProjectContext, create: boolean): Promise<Map<string, DbCredentials | null>> {
 		const map = new Map<string, DbCredentials | null>();
 		for (const a of ctx.merged) if (a.spec.kind === "database") map.set(`${a.repoId}\u0000${a.name}`, await this.credentials(ctx, a, create));
@@ -646,6 +696,8 @@ export class Apps {
 					hosts: hosts.map((x) => ({ port: x.port, host: x.host, visibility: x.visibility, edge: x.kind === "edge" })),
 					env: rendered.env,
 					secretNames: rendered.secretNames,
+					// Said in the app's log, not refused: an app may well run without an optional key.
+					notices: [missingLine(rendered.vars)].filter((line): line is string => !!line),
 					source,
 					volumes: this.volumesOf(ctx, app),
 					db: creds.get(key(app)) ?? null,

@@ -71,6 +71,8 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard app db rows <repo>/<app> <table> [--limit 50] [--offset 0]
   yard app db query <repo>/<app> "<select …>"    read only; writes are refused
   yard app config show [<repo>]                  the resolved config, with the layer each app comes from (in the workspace box: the workspace's apps)
+  yard app env <repo>/<app>                      every variable the app runs with: its value (secrets masked), where it comes
+                                                 from, and what needs a value or links to an app that is not there
   yard app config set <repo> <file.json>         write a project-layer app ({ "name", "spec" } or { "apps": [...] }); people promote it
   yard app ticket <url>                          a short-lived header for curl / yard-shot to open a team app
 
@@ -659,6 +661,15 @@ if (group === "app" || group === "apps") {
 			done(await ask({ op: "apps.db.query", ...scoped, app: appRef(ref, "yard app db query <repo>/<app> <sql>"), sql: extra }, 30_000), printRows);
 		}
 		fail("usage: yard app db tables | rows | query");
+	}
+	if (command === "env") {
+		done(await ask({ op: "apps.env", ...scoped, app: appRef(target, "yard app env <repo>/<app>") }), (d) => {
+			const from = (s) => (s.kind === "row" ? `${s.layer} env (${s.scope === "all" ? "all apps" : s.scope === "repo" ? "this repository" : "this app"})` : s.kind === "link" ? `link to ${s.app}` : s.kind === "database" ? `database ${s.app}` : s.kind === "spec" ? "the app's config" : "injected");
+			const shown = (v) => (v.status === "needs-value" && v.value === null ? "(no value)" : v.secret ? (v.value === null && v.status === "ok" && v.source.kind === "database" ? "(secret, set at its first start)" : "(secret)") : `${v.value}${v.raw ? `  <- ${v.raw}` : ""}`);
+			console.log(`# ${d.repo}/${d.app}: ${d.vars.length} variables${d.issues ? `, ${d.issues} to fix` : ""}`);
+			table([["NAME", "VALUE", "FROM", "STATUS"], ...d.vars.map((v) => [v.name, shown(v), from(v.source), v.status === "ok" ? "ok" : `${v.status}: ${v.detail ?? ""}`])]);
+			if (d.issues) console.log("\nA person sets missing values on the app (its settings, Environment). A broken link names an app that does not exist in this repository: fix the name in the app's env.");
+		});
 	}
 	if (command === "config") {
 		const [, , sub, repo, file] = positional;

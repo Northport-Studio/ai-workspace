@@ -264,6 +264,7 @@ everything it can do needs edit access to the workspace anyway.
 | `yard app reset [<repo>/<app>\|--all] [--keep-data]` | Remove an app's container, image and logs; its data too, unless `--keep-data`. |
 | `yard app logs <repo>/<app> [--tail 200] [--follow]` | The build and run log. |
 | `yard app db tables\|rows\|query <repo>/<app> …` | A database app's tables, a page of rows (`<table> [--limit] [--offset]`), or a read-only query. |
+| `yard app env <repo>/<app>` | Every variable the app runs with: its value (a secret's is masked), where it comes from (set by Yard, a database, a link to another app, the app's config, or an env value of the workspace or the project) and whether it needs a value or links to an app that is not there. |
 | `yard app config show [<repo>]` | The resolved app configs, with the layer each comes from. In the workspace's box (no project): the workspace's apps over the org defaults, which is what every project sees. |
 | `yard app config set <repo> <file.json>` | Save an app for this project only (`{ "name", "spec" }`, or `{ "apps": [...] }`); people promote it. Agents propose apps as chat cards instead, and use this only when asked. |
 | `yard app ticket <url>` | A short-lived `x-yard-ticket` header that opens one of the project's team apps (`yard-shot` uses it by itself). |

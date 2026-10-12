@@ -532,10 +532,14 @@ describe("a start that finds no apps", () => {
 		try {
 			const configuring = call("hosting.configure", settings());
 			await until(() => hosting.state.proxy === "starting", 2000, "the configure to be under way");
-			const res = await call("app.start", request());
+			// What the API has to say about this start (missing env values) is at the top of its log.
+			const notice = "missing: STRIPE_SECRET_KEY (needs a value), DOCS_URL ({{app.docs.url}}: no app named docs)";
+			const res = await call("app.start", request({ notices: [notice] }));
 			expect(res.ok).toBe(true);
 			expect(hosting.state.proxy).toBe("up");
 			await configuring;
+			const lines = (await call("app.logs", { instanceId: "hin_web1" })).result.lines as { stream: string; text: string }[];
+			expect(lines[0]).toMatchObject({ stream: "system", text: notice });
 		} finally {
 			hosting.stop();
 		}

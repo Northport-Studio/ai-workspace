@@ -82,6 +82,7 @@ below (the number in brackets is how those checks refer to it).
 - **(145)** Hosting 3: dev servers with file sync, Expo, raw TCP/UDP ports
 - **(146)** Hosting 4: sleeping and waking, org caps, disk care
 - **(147)** Hosting 5, the rest: `compose` apps, MongoDB and SQLite. Built: `database` apps (Postgres, MySQL, Redis) with a named volume, credentials sealed once (`hosted_db_credential`), bound by `databases`, reset with or without data, and a read-only data browser
+- **App env, the rest** ([hosting.md](hosting.md#where-settings-live)): links between apps of different repositories (`{{app.<repo>/<name>.url}}`; today a link reaches apps of the same repository); rotating or generating again a secret that exists; an editor for the org's `app:NAME` secrets; the Environment section for an org default's app (it has no instance to resolve against)
 - **(148)** Hosting 6: app settings drafted by an agent for several repositories at once, with prompt templates
 - **(149)** Hosting 7: branch environments
 - **The public edge, the rest:** more than one edge (or edges by region); custom domains on the edge (a customer's domain CNAME'd to `yrd.sh`); DNS providers other than Cloudflare for `dns01`; raw TCP/UDP through the edge; the runner's direct address behind the same Traefik, so a direct address and hosting can share `:443` (today the doctors only report the clash)

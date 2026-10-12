@@ -149,6 +149,11 @@ export const HostedAppRequest = z.object({
 	/** The volume names this instance mounts (`yard-vol-…`), decided by the API so Reset can name them. */
 	volumes: z.array(z.object({ volume: z.string().regex(/^[a-z0-9_.-]{1,128}$/), path: z.string() })).default([]),
 	db: DbCredentials.nullable().default(null),
+	/**
+	 * Lines the API wants at the top of this start's log (`system`), such as which env values are missing. Runners
+	 * before 0.26 do not read it.
+	 */
+	notices: z.array(z.string().max(2000)).max(10).default([]),
 });
 export type HostedAppRequest = z.infer<typeof HostedAppRequest>;
 
