@@ -418,7 +418,7 @@
 	<BlockActionBar {actions} onaction={(id) => (miniNote = `Action: ${id}`)} />
 {/snippet}
 
-<Demo name="BlockFrame" note="positioned wrapper: idle (hover it: the expand button in its bottom-right corner opens it, as a double-click does), selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders; its toolbar opens above the Pinned tag), taller than the default cap (cut, with a button for the rest), done (green: every project that linked it is done; a long title ends in an ellipsis), who made what on a canvas two people worked on (a dot in each person's colour; hovered or selected, their name and an outline), zoomed out (the title alone)" surface="canvas">
+<Demo name="BlockFrame" note="positioned wrapper: idle (hover it: the expand button in its bottom-right corner opens it, as a double-click does), selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders; its toolbar opens above the Pinned tag), taller than the default cap (cut, with a button for the rest), done (green: every project that linked it is done; a long title ends in an ellipsis), who made what on a canvas two people worked on (a dot in each person's colour; hovered or selected, their name and an outline)" surface="canvas">
 	<div class="relative h-[390px] w-full">
 		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")} onexpand={() => (frameSelected = "fr1")} expandLabel="Open link">
 			<LinkBlock title="Idle block" url="support.northport.dev/t/4471" />
@@ -489,19 +489,6 @@
 			<LinkBlock title="Made by Alex, selected" url="figma.com/file/AL3" />
 		</BlockFrame>
 		<span class="absolute bottom-0 left-2.5 text-small text-fg-muted">Last action: {lastAction}, last resize grip: {lastResize ?? "None"}</span>
-	</div>
-	<div class="flex w-[300px] flex-none flex-col gap-[6px] self-start" data-far-demo>
-		<span class="text-small text-fg-muted">Zoomed out to 30%: the title alone, centred, still readable</span>
-		<div class="relative h-[75px] w-[300px] overflow-hidden">
-			<div class="absolute left-0 top-0 h-[250px] w-[750px] origin-top-left" style="transform:scale(0.3)">
-				<BlockFrame id="far1" x={20} y={20} width={280} height={180} selected={false} zoom={0.3} title="Bulk select in the asset library">
-					<NoteBlock author="Alex" preview={[]} />
-				</BlockFrame>
-				<BlockFrame id="far2" x={360} y={20} width={300} height={180} selected={false} zoom={0.3} title="northport/atlas">
-					<NoteBlock author="Alex" preview={[]} />
-				</BlockFrame>
-			</div>
-		</div>
 	</div>
 </Demo>
 

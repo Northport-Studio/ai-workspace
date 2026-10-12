@@ -6,11 +6,9 @@
 	interface Props {
 		canvas: CanvasState;
 		block: BlockOf<"tree">;
-		/** Levels to draw: zoomed out, only the top two. Unset: all. */
-		depth?: number;
 	}
 
-	let { canvas, block, depth }: Props = $props();
+	let { canvas, block }: Props = $props();
 
 	const label = (node: TreeNode): string | undefined => {
 		const link = node.link;
@@ -26,4 +24,4 @@
 </script>
 
 <!-- Folding a branch is stored on the block, so everyone sees the same outline. A node with a link opens it. -->
-<TreeBlock title={block.title || "Tree"} {nodes} {depth} ontoggle={(id) => canvas.toggleTreeNode(block.id, id)} onopen={(id) => canvas.openTreeNode(block.id, id)} />
+<TreeBlock title={block.title || "Tree"} {nodes} ontoggle={(id) => canvas.toggleTreeNode(block.id, id)} onopen={(id) => canvas.openTreeNode(block.id, id)} />

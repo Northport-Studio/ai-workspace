@@ -325,8 +325,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-specs", path: "/design-system?section=specs", waitFor: "[data-component='SpecBlock'] [data-spec-block], #SpecBlock [data-spec-block]" },
 	// The workspace canvas: needs the seeded "Asset library" workspace on a live runner.
 	{ id: "workspace-canvas", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex" },
-	// Zoomed out below 50%: every block shows only its title.
-	{ id: "workspace-canvas-titles", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex", steps: [{ clickOr: ["[aria-label='Zoom out']", "[data-tool='overflow']", "[role='menuitem']:has-text('Zoom out')"] }, { clickOr: ["[aria-label='Zoom out']", "[data-tool='overflow']", "[role='menuitem']:has-text('Zoom out')"] }, { clickOr: ["[aria-label='Zoom out']", "[data-tool='overflow']", "[role='menuitem']:has-text('Zoom out')"] }, { clickOr: ["[aria-label='Zoom out']", "[data-tool='overflow']", "[role='menuitem']:has-text('Zoom out')"] }, { waitFor: "[data-canvas][data-detail='titles'] [data-far-title]" }] },
+	// Zoomed out to the farthest step: every block still shows what it says.
+	{ id: "workspace-canvas-zoomed-out", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex", steps: [{ clickOr: ["[aria-label='Zoom out']", "[data-tool='overflow']", "[role='menuitem']:has-text('Zoom out')"] }, { clickOr: ["[aria-label='Zoom out']", "[data-tool='overflow']", "[role='menuitem']:has-text('Zoom out')"] }, { clickOr: ["[aria-label='Zoom out']", "[data-tool='overflow']", "[role='menuitem']:has-text('Zoom out')"] }, { clickOr: ["[aria-label='Zoom out']", "[data-tool='overflow']", "[role='menuitem']:has-text('Zoom out')"] }, { waitFor: "[data-canvas] [data-bid] .paper-doc" }] },
 	{
 		id: "workspace-canvas-selected",
 		path: "/:org/w/:workspace",

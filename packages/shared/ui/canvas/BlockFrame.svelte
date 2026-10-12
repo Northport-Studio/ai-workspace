@@ -4,12 +4,6 @@
 	/** A corner grip or an edge of the frame. */
 	export type ResizeGrip = ResizeCorner | ResizeEdge;
 
-	/**
-	 * Zoomed out below this, a block shows its title instead of its content. Low enough that the 50% step still shows
-	 * what blocks say; only the farthest zoom (25%) turns them into titles.
-	 */
-	export const FAR_ZOOM = 0.35;
-
 	/** `accent` is the neutral usage tag (`In 1 project`); the others are statuses, with their word and icon. */
 	const BADGE_TONES = {
 		accent: "border border-line bg-surface text-fg-muted",
@@ -102,14 +96,6 @@
 		onresizereset?: (handle: ResizeGrip) => void;
 		/** Floats 40px above the block (usually a `BlockActionBar`); 60px above a pinned one, clear of its tag. */
 		toolbar?: Snippet;
-		/**
-		 * The canvas's zoom. Below `FAR_ZOOM` the block shows only `title`, large enough to read from afar, unless
-		 * `farContent` (a tree, which shows its top levels instead).
-		 */
-		zoom?: number;
-		/** What the block is called, for that far view. */
-		title?: string;
-		farContent?: boolean;
 		/** A frame around other blocks (a group): no selection shadow, its content draws its own border. */
 		plain?: boolean;
 		/** The frame this block sits in, written to `data-frame-member`. */
@@ -146,18 +132,13 @@
 		onresizestart,
 		onresizereset,
 		toolbar,
-		zoom = 1,
-		title,
-		farContent = false,
 		plain = false,
 		member,
 		children,
 	}: Props = $props();
 
-	const far = $derived(zoom < FAR_ZOOM && !!title && !farContent);
-
 	/** The content, at the height it asks for, while a cap applies: taller than the cap, it is cut. */
-	const capped = $derived(maxHeight !== undefined && height === undefined && !far);
+	const capped = $derived(maxHeight !== undefined && height === undefined);
 	let content = $state<HTMLDivElement>();
 	let natural = $state(0);
 	$effect(() => {
@@ -191,7 +172,6 @@
 	data-selected={selected ? "" : undefined}
 	data-dragging={dragging ? "" : undefined}
 	data-pinned={pinned ? "" : undefined}
-	data-far={far ? "" : undefined}
 	class={cx(
 		"group/frame absolute rounded-panel transition-[opacity,box-shadow] duration-100",
 		dragging ? "cursor-grabbing" : "cursor-grab",
@@ -242,12 +222,7 @@
 		</span>
 	{/if}
 
-	{#if far}
-		<!-- Seen from afar: the title alone, centred in the block, at a size that stays readable on screen (about 13px whatever the zoom). -->
-		<div class="flex h-full min-h-[48px] items-center justify-center overflow-hidden rounded-panel border border-line bg-surface px-[14px] py-[10px]" data-far-title>
-			<span class="line-clamp-3 text-center font-medium break-words text-fg" style="font-size:{Math.min(13 / zoom, 64)}px;line-height:1.2">{title}</span>
-		</div>
-	{:else if capped}
+	{#if capped}
 		<!-- Sized by its content, up to the cap. Past it the content is cut (its own bottom edge with it), and the foot below draws that edge again. -->
 		<div class={cx(cut && "overflow-hidden rounded-panel")} style={cut ? `max-height:${maxHeight}px` : undefined} data-block-cut={cut ? "" : undefined}>
 			<div bind:this={content}>{@render children()}</div>
@@ -268,7 +243,7 @@
 		{@render children()}
 	{/if}
 
-	{#if onexpand && !far}
+	{#if onexpand}
 		<!--
 			Inside the bottom-right corner, clear of its grip (and above the "Show all" foot of a cut block): the top-right one is
 			where a block is grabbed to move it. Hidden until the frame is hovered or holds the focus; always there for a finger.

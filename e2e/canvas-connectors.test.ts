@@ -10,7 +10,7 @@ import { journey, openCanvas, WIDE } from "./helpers.ts";
 /**
  * Connectors between blocks as an agent draws them: a `yard-canvas connect` request left in the workspace's
  * `.yard/run/canvas/` is carried out by the runner, and every open canvas draws the connector with its head and label.
- * Zoomed out below 50%, the canvas shows block titles only.
+ * Zoomed all the way out, blocks keep showing what they say.
  */
 let e2e: E2E;
 let alex: Page;
@@ -59,7 +59,7 @@ async function yardCanvas(home: string, request: Record<string, unknown>): Promi
 
 describe("arrows between blocks", () => {
 	test(
-		"yard-canvas connect draws an arrow with its label; zoomed out, blocks show titles only",
+		"yard-canvas connect draws an arrow with its label; zoomed out, blocks keep their content",
 		journey("canvas-connectors", () => [alex], async () => {
 			const api = doc.add({ type: "note", x: 120, y: 520, title: "", by: "Agent" }, "## API\n\nServes the app.\n");
 			const db = doc.add({ type: "note", x: 620, y: 620, title: "", by: "Agent" }, "## Database\n\nPostgres.\n");
@@ -73,18 +73,12 @@ describe("arrows between blocks", () => {
 			expect(await arrow.getAttribute("marker-end")).toBe("url(#edge-link-end)");
 			expect(await alex.locator(`${CANVAS} [data-edge-label]`).filter({ hasText: "reads" }).count()).toBe(1);
 
-			// Zoomed out below 35%: titles only, no note text.
-			const canvas = alex.locator(CANVAS);
-			expect(await canvas.getAttribute("data-detail")).toBeNull();
+			// Zoomed out as far as it goes: the note still shows its text, not only its title.
 			for (let i = 0; i < 6; i++) await alex.getByRole("button", { name: "Zoom out" }).click();
-			await until("titles only", () => canvas.getAttribute("data-detail"), (v) => v === "titles");
-			const title = alex.locator(`${CANVAS} [data-bid='${api}'] [data-far-title]`);
-			await title.waitFor({ timeout: 10_000 });
-			expect((await title.textContent())?.trim()).toBe("API");
-			expect(await alex.locator(`${CANVAS} [data-bid='${api}']`).textContent()).not.toContain("Serves the app.");
-			// Back in, the contents return.
-			for (let i = 0; i < 6; i++) await alex.getByRole("button", { name: "Zoom in" }).click();
-			await until("contents again", () => canvas.getAttribute("data-detail"), (v) => v === null);
+			await alex.locator("[role='group'][aria-label='Zoom'] button[title='Reset to 100%']").filter({ hasText: "25%" }).first().waitFor({ timeout: 10_000 });
+			const block = alex.locator(`${CANVAS} [data-bid='${api}']`);
+			expect(await block.textContent()).toContain("Serves the app.");
+			expect(await alex.locator(`${CANVAS} [data-far-title]`).count()).toBe(0);
 		}),
 		90_000,
 	);
