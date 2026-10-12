@@ -35,7 +35,7 @@
 </script>
 
 <!-- Its own width decides when the menus fold into "Menu" (48rem, the md breakpoint in the app), so a narrow bar never crowds them. -->
-<header class="@container relative z-40 flex h-14 flex-none items-center gap-1 border-b border-line bg-bg px-2 text-fg sm:px-3" data-top-nav data-no-clip="top bar" data-tap-region="top bar">
+<header class="frame-stone @container relative z-40 flex h-14 flex-none items-center gap-1 bg-bg px-2 text-fg sm:px-3" data-top-nav data-no-clip="top bar" data-tap-region="top bar">
 	<Logo href={homeHref} markOnly size={24} label="Yard home" class="max-sm:size-11 max-sm:justify-center" />
 	<nav aria-label="Organisation and workspace" class="flex min-w-0 flex-[0_1_auto] items-center gap-0.5">
 		{@render switchers()}
@@ -84,12 +84,12 @@
 			{#each links as link (link.href)}
 				<a
 					href={link.href}
-					class={cx("flex h-11 items-center gap-2 rounded-control px-3 text-body text-fg no-underline", link.current ? "bg-accent-subtle font-medium" : "hover:bg-surface-hover")}
+					class={cx("flex h-11 items-center gap-2 rounded-control px-3 text-body no-underline", link.current ? "bg-accent font-semibold text-accent-contrast" : "text-fg hover:bg-surface-hover")}
 					aria-current={link.current ? "page" : undefined}
 					onclick={() => onmenu(false)}
 				>
 					<span class="flex-1">{link.label}</span>
-					{#if link.count !== undefined}<span class="text-small text-fg-muted">{link.count}</span>{/if}
+					{#if link.count !== undefined}<span class={cx("text-small", link.current ? "text-accent-contrast" : "text-fg-muted")}>{link.count}</span>{/if}
 				</a>
 			{/each}
 			{#if rows}

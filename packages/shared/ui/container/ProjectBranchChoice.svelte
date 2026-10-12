@@ -64,7 +64,7 @@
 			<label
 				class={cx(
 					"flex cursor-pointer items-start gap-2 rounded-control px-2 py-1.5",
-					kinds ? cx("border", on ? "border-accent bg-accent-subtle" : "border-line hover:bg-surface-hover") : on ? "bg-surface-active" : "hover:bg-surface-hover",
+					kinds ? cx("border", on ? "border-accent-text bg-accent-subtle" : "border-line hover:bg-surface-hover") : on ? "bg-surface-active" : "hover:bg-surface-hover",
 				)}
 				data-branch-kind={option.value}
 			>

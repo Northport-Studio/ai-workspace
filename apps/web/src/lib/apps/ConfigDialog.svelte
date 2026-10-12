@@ -78,7 +78,7 @@
 			<label class={env ? "flex flex-none flex-col gap-[6px]" : "flex min-h-0 flex-1 flex-col gap-[6px]"}>
 				<span class="text-small text-fg-muted">Everything, as JSON</span>
 				<textarea
-					class="min-h-[180px] flex-1 resize-y rounded-panel border border-line-strong bg-bg px-[12px] py-[10px] font-mono text-small text-fg outline-none focus:border-accent"
+					class="min-h-[180px] flex-1 resize-y rounded-panel border border-line-strong bg-bg px-[12px] py-[10px] font-mono text-small text-fg outline-none focus:border-accent-text"
 					spellcheck="false"
 					value={editor.text}
 					oninput={(event) => {

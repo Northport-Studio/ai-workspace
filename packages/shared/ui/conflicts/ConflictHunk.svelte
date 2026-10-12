@@ -52,7 +52,7 @@
 	};
 
 	const CHOICE = "h-8 rounded-control border px-3 text-small font-medium transition-colors duration-150 disabled:opacity-50";
-	const choiceTone = (on: boolean) => (on ? "border-accent bg-accent-subtle text-fg" : "border-line-strong bg-surface text-fg hover:bg-surface-hover");
+	const choiceTone = (on: boolean) => (on ? "border-accent-text bg-accent-subtle text-fg" : "border-line-strong bg-surface text-fg hover:bg-surface-hover");
 </script>
 
 <section class={cx("flex flex-col overflow-hidden rounded-panel border", pick ? "border-line" : "border-danger")} data-conflict-hunk={number} data-pick={pick ?? "none"} aria-label="Conflict {number} of {total}">

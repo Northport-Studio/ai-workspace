@@ -27,7 +27,7 @@
 <label
 	class={cx(
 		"flex min-h-14 items-center gap-3 rounded-control border px-4 py-3 transition-colors duration-150",
-		checked ? "border-accent bg-accent-subtle" : "border-line bg-surface",
+		checked ? "border-accent-text bg-accent-subtle" : "border-line bg-surface",
 		disabled ? "opacity-50" : "cursor-pointer",
 		!checked && !disabled && "hover:bg-surface-hover",
 	)}

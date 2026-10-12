@@ -154,7 +154,7 @@
 		open ? "bg-surface-active text-fg" : "text-fg hover:bg-surface-hover",
 		// A switcher's name truncates where the bar is narrow, rather than running over what follows.
 		kind === "switcher" ? "flex-initial font-medium" : "flex-none",
-		current && "after:absolute after:inset-x-2.5 after:-bottom-2 after:h-0.5 after:bg-accent",
+		current && "after:absolute after:inset-x-2.5 after:-bottom-2 after:h-0.5 after:bg-accent-text",
 		klass,
 	)}
 	aria-haspopup="true"

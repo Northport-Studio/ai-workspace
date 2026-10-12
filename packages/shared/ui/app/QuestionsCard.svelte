@@ -143,7 +143,7 @@
 						{#each q.options ?? [] as option, i (option)}
 							{@const on = multi ? picked(q.id).includes(option) : answers[q.id] === option}
 							{@const media = mediaOf(q, option)}
-							<div class={cx("relative flex flex-col overflow-hidden rounded-control border transition-colors duration-150", on ? "border-accent" : "border-line hover:border-line-strong")} data-question-option={option}>
+							<div class={cx("relative flex flex-col overflow-hidden rounded-control border transition-colors duration-150", on ? "border-accent-text" : "border-line hover:border-line-strong")} data-question-option={option}>
 								<div class="relative aspect-[16/10] overflow-hidden border-b border-line bg-bg">
 									{#if media}
 										{@render pictureOf(media, option, `${q.id}\n${option}`)}
@@ -153,12 +153,12 @@
 								</div>
 								<div class="flex min-h-8 items-center gap-2 px-2 py-1.5 text-body text-fg">
 									{#if multi}
-										<span class={cx("box-border grid h-[14px] w-[14px] flex-none place-items-center rounded-control border-[1.5px]", on ? "border-accent bg-accent text-accent-contrast" : "border-gray-9 bg-surface")}>
+										<span class={cx("box-border grid h-[14px] w-[14px] flex-none place-items-center rounded-control border-[1.5px]", on ? "border-accent-text bg-accent-text text-bg" : "border-gray-9 bg-surface")}>
 											{#if on}<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>{/if}
 										</span>
 									{:else}
-										<span class={cx("grid h-[14px] w-[14px] flex-none place-items-center rounded-full border-[1.5px]", on ? "border-accent" : "border-line-strong")}>
-											{#if on}<span class="h-[6px] w-[6px] rounded-full bg-accent"></span>{/if}
+										<span class={cx("grid h-[14px] w-[14px] flex-none place-items-center rounded-full border-[1.5px]", on ? "border-accent-text" : "border-line-strong")}>
+											{#if on}<span class="h-[6px] w-[6px] rounded-full bg-accent-text"></span>{/if}
 										</span>
 									{/if}
 									<span class="min-w-0 flex-1 break-words">{option}</span>
@@ -195,8 +195,8 @@
 								onclick={() => onanswer(q.id, option)}
 								class="flex min-h-8 items-center gap-2 rounded-control border-none bg-transparent px-1.5 py-1 text-left text-body text-fg transition-colors duration-150 hover:bg-surface-hover"
 							>
-								<span class={cx("grid h-[14px] w-[14px] flex-none place-items-center rounded-full border-[1.5px]", on ? "border-accent" : "border-line-strong")}>
-									{#if on}<span class="h-[6px] w-[6px] rounded-full bg-accent"></span>{/if}
+								<span class={cx("grid h-[14px] w-[14px] flex-none place-items-center rounded-full border-[1.5px]", on ? "border-accent-text" : "border-line-strong")}>
+									{#if on}<span class="h-[6px] w-[6px] rounded-full bg-accent-text"></span>{/if}
 								</span>
 								<span class="min-w-0 flex-1">{option}</span>
 							</button>

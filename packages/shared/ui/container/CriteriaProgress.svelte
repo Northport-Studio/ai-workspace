@@ -31,7 +31,7 @@
 <div class="flex flex-col gap-1 text-small text-fg-muted">
 	<div class="flex items-center gap-2.5">
 		<div class="h-1 flex-1 overflow-hidden rounded-full bg-surface-active" role="progressbar" aria-label="Criteria met" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
-			<div class="h-1 bg-accent" style="width:{pct}%"></div>
+			<div class="h-1 bg-accent-text" style="width:{pct}%"></div>
 		</div>
 		<span class="flex-none" title={tickTitle} data-criteria-ticks={ticks.length || undefined}>{done}/{total} criteria</span>
 	</div>

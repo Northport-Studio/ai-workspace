@@ -55,7 +55,7 @@
 		{@const current = tab.id === value}
 		{@const iconOnly = !!compact && !!tab.icon && !(compact === "others" && current)}
 		{@const title = tab.key ? `${tab.label} (${tab.key})` : iconOnly ? tab.label : undefined}
-		{@const cls = cx(ITEM, iconOnly ? "min-w-11 justify-center px-2" : "px-3", current ? cx("text-fg after:absolute after:bottom-0 after:h-0.5 after:bg-accent", iconOnly ? "after:inset-x-2" : "after:inset-x-3") : "text-fg-muted hover:text-fg")}
+		{@const cls = cx(ITEM, iconOnly ? "min-w-11 justify-center px-2" : "px-3", current ? cx("font-semibold text-fg after:absolute after:bottom-0 after:h-0.5 after:bg-accent-text", iconOnly ? "after:inset-x-2" : "after:inset-x-3") : "text-fg-muted hover:text-fg")}
 		{#snippet inner()}
 			{#if tab.icon}<Icon name={tab.icon} size={16} class={cx("flex-none", current ? "text-fg" : "text-fg-muted")} />{/if}
 			{#if !iconOnly}{tab.label}{#if tab.count}<span class="text-small font-normal text-fg-muted">{tab.count}</span>{/if}{/if}

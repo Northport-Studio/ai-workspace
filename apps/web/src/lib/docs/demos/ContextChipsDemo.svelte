@@ -16,7 +16,7 @@
 					<button
 						type="button"
 						aria-pressed={on}
-						class="flex min-w-0 flex-1 items-center gap-[8px] rounded-panel border px-[10px] py-[7px] text-left text-small {on ? 'border-accent bg-surface text-fg' : 'border-line bg-surface text-fg-muted hover:text-fg'}"
+						class="flex min-w-0 flex-1 items-center gap-[8px] rounded-panel border px-[10px] py-[7px] text-left text-small {on ? 'border-accent-text bg-surface text-fg' : 'border-line bg-surface text-fg-muted hover:text-fg'}"
 						onclick={() => demo.toggle(block.id)}
 					>
 						<span class="flex-none font-mono text-small text-fg-muted">{block.kind}</span>

@@ -34,9 +34,9 @@
 <!-- A phone's places, along the bottom edge: four of them, each a 56px target, the current one marked by a line on top and its colour. -->
 <nav aria-label="Places" class="flex flex-none items-stretch border-t border-line bg-bg pb-[var(--safe-bottom,0px)]" data-place-bar data-no-clip="place bar" data-tap-region="place bar">
 	{#each items as item (item.id)}
-		{@const klass = ["relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 border-none bg-transparent px-1 text-small no-underline", item.current ? "font-semibold text-accent-text before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-accent" : "text-fg-muted"]}
+		{@const klass = ["relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 border-none bg-transparent px-1 text-small no-underline", item.current ? "font-semibold text-accent-text before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-accent-text" : "text-fg-muted"]}
 		{#snippet inner()}
-			<span class="relative flex"><Icon name={item.icon} size={20} />{#if item.dot}<span class="absolute -right-1 -top-0.5 size-2 rounded-full bg-accent" aria-hidden="true"></span>{/if}</span>
+			<span class="relative flex"><Icon name={item.icon} size={20} />{#if item.dot}<span class="absolute -right-1 -top-0.5 size-2 rounded-full bg-accent-text" aria-hidden="true"></span>{/if}</span>
 			<span class="max-w-full truncate">{item.label}</span>
 			{#if item.dot}<span class="sr-only">, {item.dot}</span>{/if}
 		{/snippet}

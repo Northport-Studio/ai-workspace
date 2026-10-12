@@ -30,7 +30,7 @@
 	data-over={over ? "true" : "false"}
 	class={cx(
 		"pointer-events-none flex max-w-[280px] items-center gap-2 rounded-panel border px-3 py-2 shadow-overlay transition-colors duration-150",
-		over && tone === "default" ? "border-accent bg-accent-subtle" : "border-line bg-surface",
+		over && tone === "default" ? "border-accent-text bg-accent-subtle" : "border-line bg-surface",
 		tone === "blocked" && "opacity-80",
 	)}
 	class:ghost-float={!inline}

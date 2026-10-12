@@ -65,6 +65,7 @@
 	import type { Snippet } from "svelte";
 	import { tick } from "svelte";
 	import { BOARD_ICONS } from "../../src/contract/sheet.ts";
+	import { cx } from "../cx.ts";
 	import Menu from "../controls/Menu.svelte";
 	import MenuDivider from "../controls/MenuDivider.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
@@ -240,12 +241,17 @@
 	}
 
 	const TONE: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
-	const LINK = "flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-body text-fg no-underline";
+	const LINK = "flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-body no-underline";
+	/** The current place is a lichen fill with dark text; the others are stone with a hover. */
+	const CURRENT = "bg-accent font-semibold text-accent-contrast";
+	const OTHER = "text-fg hover:bg-surface-hover";
+	/** A count, note or icon on a row: its own colour on stone, the fill's dark text on the current row. */
+	const aside = (current: boolean | undefined, tone = "text-fg-muted") => (current ? "text-accent-contrast" : tone);
 </script>
 
 {#snippet boardRows()}
 	{#each boards as board (board.id)}
-		<div class={["group/board relative flex items-center rounded-control", board.current ? "bg-accent-subtle" : "hover:bg-surface-hover"]} data-nav-board={board.id} data-nav-board-icon={board.icon ?? "board"} data-current={board.current ? "" : undefined}>
+		<div class={["group/board relative flex items-center rounded-control", board.current ? CURRENT : OTHER]} data-nav-board={board.id} data-nav-board-icon={board.icon ?? "board"} data-current={board.current ? "" : undefined}>
 			{#if renamingBoard === board.id}
 				<input
 					bind:this={input}
@@ -258,16 +264,16 @@
 					onblur={(event) => onboardrename?.(board.id, (event.currentTarget as HTMLInputElement).value.trim() || null)}
 				/>
 			{:else}
-				<a href={board.href} class={[LINK, row, "select-none", board.current && "font-semibold"]} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" onclick={(event) => go(event, board.href)} ondblclick={() => board.canEdit && onboardrenamestart?.(board.id)}>
-					<Icon name={board.icon ?? "board"} size={16} class={board.current ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />
+				<a href={board.href} class={[LINK, row, "select-none", board.current ? "text-accent-contrast" : "text-fg"]} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" onclick={(event) => go(event, board.href)} ondblclick={() => board.canEdit && onboardrenamestart?.(board.id)}>
+					<Icon name={board.icon ?? "board"} size={16} class={cx("flex-none", aside(board.current))} />
 					<span class="min-w-0 flex-1 truncate" title={board.name}>{board.name}</span>
-					{#if board.restricted}<span class="flex-none text-fg-muted" title="Only some people can open this board" data-nav-board-locked><Icon name="lock" size={14} label="Private" /></span>{/if}
-					{#if board.tabs !== undefined && board.tabs > 1}<span class="flex-none text-small font-normal text-fg-muted" title="{board.tabs} tabs" data-nav-board-tabs>{board.tabs}</span>{/if}
+					{#if board.restricted}<span class={["flex-none", aside(board.current)]} title="Only some people can open this board" data-nav-board-locked><Icon name="lock" size={14} label="Private" /></span>{/if}
+					{#if board.tabs !== undefined && board.tabs > 1}<span class={["flex-none text-small font-normal", aside(board.current)]} title="{board.tabs} tabs" data-nav-board-tabs>{board.tabs}</span>{/if}
 				</a>
 				{#if board.canEdit || board.canDelete || (board.canAccess && onboardaccess)}
 					<button
 						type="button"
-						class={["mr-1 grid flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-active hover:text-fg", roomy ? "size-10" : "size-7", menu?.id === board.id || picker?.id === board.id ? "opacity-100" : "opacity-0 focus-visible:opacity-100 group-hover/board:opacity-100 [@media(hover:none)]:opacity-100"]}
+						class={["mr-1 grid flex-none place-items-center rounded-control border-none bg-transparent", board.current ? "text-accent-contrast hover:bg-accent-hover" : "text-fg-muted hover:bg-surface-active hover:text-fg", roomy ? "size-10" : "size-7", menu?.id === board.id || picker?.id === board.id ? "opacity-100" : "opacity-0 focus-visible:opacity-100 group-hover/board:opacity-100 [@media(hover:none)]:opacity-100"]}
 						aria-label="Board {board.name}: more"
 						aria-haspopup="menu"
 						aria-expanded={menu?.id === board.id}
@@ -280,21 +286,21 @@
 			{/if}
 		</div>
 		{#each board.rows ?? [] as child (child.id)}
-			<a href={child.href} class={[LINK, row, "flex-none pl-7", child.current ? "bg-accent-subtle font-semibold" : "hover:bg-surface-hover"]} aria-current={child.current ? "page" : undefined} data-sidebar-nav="investigation" data-nav-investigation={child.id} onclick={(event) => go(event, child.href)}>
-				<Icon name={child.icon} size={16} class={child.current ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />
+			<a href={child.href} class={[LINK, row, "flex-none pl-7", child.current ? CURRENT : OTHER]} aria-current={child.current ? "page" : undefined} data-sidebar-nav="investigation" data-nav-investigation={child.id} onclick={(event) => go(event, child.href)}>
+				<Icon name={child.icon} size={16} class={cx("flex-none", aside(child.current))} />
 				<span class="min-w-0 flex-1 truncate" title={child.label}>{child.label}</span>
-				{#if child.running}<span class="size-2 flex-none rounded-full bg-accent" aria-hidden="true"></span><span class="sr-only">, running</span>{/if}
+				{#if child.running}<span class={["size-2 flex-none rounded-full", child.current ? "bg-accent-contrast" : "bg-accent"]} aria-hidden="true"></span><span class="sr-only">, running</span>{/if}
 			</a>
 		{/each}
 	{/each}
 {/snippet}
 
 {#snippet placeLink(place: NavPlace, fill: boolean)}
-	<a href={place.href} class={[LINK, row, place.current && "font-semibold", fill && (place.current ? "bg-accent-subtle" : "hover:bg-surface-hover")]} aria-current={place.current ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>
-		<Icon name={place.icon} size={16} class={place.current ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />
+	<a href={place.href} class={[LINK, row, fill ? (place.current ? CURRENT : OTHER) : ["text-fg", place.current && "font-semibold"]]} aria-current={place.current ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>
+		<Icon name={place.icon} size={16} class={cx("flex-none", aside(place.current && fill, place.current ? "text-accent-text" : "text-fg-muted"))} />
 		<span class="min-w-0 flex-1 truncate">{place.label}</span>
-		{#if place.note}<span class={["flex-none text-small font-medium", TONE[place.note.tone ?? "neutral"]]} data-nav-note>{place.note.label}</span>
-		{:else if place.count !== undefined}<span class="flex-none text-small font-normal text-fg-muted" data-nav-count>{place.count}</span>{/if}
+		{#if place.note}<span class={["flex-none text-small font-medium", aside(place.current && fill, TONE[place.note.tone ?? "neutral"])]} data-nav-note>{place.note.label}</span>
+		{:else if place.count !== undefined}<span class={["flex-none text-small font-normal", aside(place.current && fill)]} data-nav-count>{place.count}</span>{/if}
 	</a>
 {/snippet}
 
@@ -303,7 +309,7 @@
 		<!-- The row lists what the place holds here, in the sidebar; the level's heading goes to its page. -->
 		<a
 			href={place.href}
-			class={[LINK, row, "flex-none", place.current ? "bg-accent-subtle font-semibold" : "hover:bg-surface-hover"]}
+			class={[LINK, row, "flex-none", place.current ? CURRENT : OTHER]}
 			aria-current={place.current ? "page" : undefined}
 			title={place.nested.label}
 			data-sidebar-nav={place.id}
@@ -311,11 +317,11 @@
 			data-nav-level-open={place.id}
 			onclick={(event) => openLevel(event, place.id)}
 		>
-			<Icon name={place.icon} size={16} class={place.current ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />
+			<Icon name={place.icon} size={16} class={cx("flex-none", aside(place.current))} />
 			<span class="min-w-0 flex-1 truncate">{place.label}</span>
-			{#if place.note}<span class={["min-w-0 truncate text-small font-medium", TONE[place.note.tone ?? "neutral"]]} data-nav-note>{place.note.label}</span>
-			{:else if place.count !== undefined}<span class="flex-none text-small font-normal text-fg-muted" data-nav-count>{place.count}</span>{/if}
-			<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />
+			{#if place.note}<span class={["min-w-0 truncate text-small font-medium", aside(place.current, TONE[place.note.tone ?? "neutral"])]} data-nav-note>{place.note.label}</span>
+			{:else if place.count !== undefined}<span class={["flex-none text-small font-normal", aside(place.current)]} data-nav-count>{place.count}</span>{/if}
+			<Icon name="chevron-right" size={16} class={cx("flex-none", aside(place.current))} />
 		</a>
 	{:else}
 		{@render placeLink(place, true)}
@@ -331,7 +337,7 @@
 {/snippet}
 
 {#snippet railLink(place: NavPlace)}
-	<a href={place.href} class={["relative grid size-10 flex-none place-items-center rounded-control no-underline", place.current ? "bg-accent-subtle text-accent-text" : "text-fg hover:bg-surface-hover"]} aria-label={place.note ? `${place.label}, ${place.note.label}` : place.label} data-tip={place.label} aria-current={place.current ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>
+	<a href={place.href} class={["relative grid size-10 flex-none place-items-center rounded-control no-underline", place.current ? "bg-accent text-accent-contrast" : "text-fg hover:bg-surface-hover"]} aria-label={place.note ? `${place.label}, ${place.note.label}` : place.label} data-tip={place.label} aria-current={place.current ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>
 		<Icon name={place.icon} size={20} />
 		{#if place.note && place.note.tone !== "neutral"}<span class={["absolute right-1.5 top-1.5 size-2 rounded-full", place.note.tone === "danger" ? "bg-danger" : "bg-warn"]} aria-hidden="true"></span>{/if}
 	</a>
@@ -352,9 +358,9 @@
 				{#if item.count !== undefined}<span class="flex-none text-small font-normal text-fg-muted" data-nav-count>{item.count}</span>{/if}
 			{/snippet}
 			{#if item.href}
-				<a href={item.href} class={[LINK, row, "flex-none hover:bg-surface-hover"]} data-sidebar-foot={item.id} onclick={(event) => go(event, item.href!)}>{@render inner()}</a>
+				<a href={item.href} class={[LINK, row, "flex-none", OTHER]} data-sidebar-foot={item.id} onclick={(event) => go(event, item.href!)}>{@render inner()}</a>
 			{:else}
-				<button type="button" class={[LINK, row, "w-full flex-none border-none bg-transparent text-left hover:bg-surface-hover"]} data-sidebar-foot={item.id} onclick={() => onfoot?.(item.id)}>{@render inner()}</button>
+				<button type="button" class={[LINK, row, "w-full flex-none border-none bg-transparent text-left", OTHER]} data-sidebar-foot={item.id} onclick={() => onfoot?.(item.id)}>{@render inner()}</button>
 			{/if}
 		{/if}
 	{/each}
@@ -369,13 +375,13 @@
 
 {#if !open && variant === "beside"}
 	<!-- Collapsed: a rail. Home, one icon per board, the places of "Work", and the foot. -->
-	<nav aria-label="Workspace" class="flex w-14 flex-none flex-col items-center gap-1 overflow-y-auto border-r border-line bg-surface py-2" data-sidebar="left" data-projects-panel="rail" data-workspace-nav="rail">
+	<nav aria-label="Workspace" class="frame-stone flex w-14 flex-none flex-col items-center gap-1 overflow-y-auto bg-surface py-2" data-sidebar="left" data-projects-panel="rail" data-workspace-nav="rail">
 		<IconButton label="Show the sidebar" shortcut={toggleKeys} onclick={() => ontoggle(true)}><Icon name="panel-left" size={20} /></IconButton>
 		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
 		{#each places as place (place.id)}{@render railLink(place)}{/each}
 		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
 		{#each boards as board (board.id)}
-			<a href={board.href} class={["grid size-10 flex-none place-items-center rounded-control no-underline", board.current ? "bg-accent-subtle text-accent-text" : "text-fg hover:bg-surface-hover"]} aria-label="Board {board.name}" data-tip={board.name} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" data-nav-board={board.id} data-nav-board-icon={board.icon ?? "board"} onclick={(event) => go(event, board.href)}>
+			<a href={board.href} class={["grid size-10 flex-none place-items-center rounded-control no-underline", board.current ? "bg-accent text-accent-contrast" : "text-fg hover:bg-surface-hover"]} aria-label="Board {board.name}" data-tip={board.name} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" data-nav-board={board.id} data-nav-board-icon={board.icon ?? "board"} onclick={(event) => go(event, board.href)}>
 				<Icon name={board.icon ?? "board"} size={20} />
 			</a>
 		{/each}
@@ -390,7 +396,7 @@
 {:else}
 	<aside
 		aria-label={only === "boards" ? "Boards" : "Workspace"}
-		class={["box-border flex min-h-0 flex-none flex-col overflow-hidden bg-surface", variant === "beside" ? "relative max-w-[calc(100vw-24px)] border-r border-line" : "h-full w-full"]}
+		class={["frame-stone box-border flex min-h-0 flex-none flex-col overflow-hidden bg-surface", variant === "beside" ? "relative max-w-[calc(100vw-24px)]" : "h-full w-full"]}
 		style:width={variant === "beside" ? `${width}px` : undefined}
 		data-sidebar="left"
 		data-projects-panel={variant === "beside" ? "open" : "drawer"}

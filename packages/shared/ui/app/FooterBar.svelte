@@ -10,7 +10,7 @@
 </script>
 
 <!-- `relative` so the history and save popovers can anchor to the bar. -->
-<footer class="relative box-content flex h-[32px] flex-none pb-[var(--safe-bottom)] max-sm:h-[43px] items-center gap-[6px] whitespace-nowrap border-t border-line bg-bg px-[10px] text-small text-fg-muted" data-no-clip="footer" data-tap-region="footer">
+<footer class="relative box-content flex h-[32px] flex-none pb-[var(--safe-bottom)] max-sm:h-[43px] items-center gap-[6px] whitespace-nowrap bg-bg px-[10px] text-small text-fg-muted frame-stone" data-no-clip="footer" data-tap-region="footer">
 	{@render left?.()}
 	<div class="flex-1"></div>
 	{@render right?.()}
