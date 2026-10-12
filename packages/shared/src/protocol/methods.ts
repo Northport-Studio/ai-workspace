@@ -654,6 +654,8 @@ export const runnerMethods = {
 			),
 			/** The agent's `.yard/progress.md`, parsed; null without one. A runner from before sends nothing: keep what is stored. */
 			progress: ProjectProgress.nullable().optional(),
+			/** The agent's `.yard/report.md` (`readReport`); null without one. A runner from before sends nothing: keep what is stored. */
+			report: z.string().nullable().optional(),
 		}),
 	),
 
@@ -841,6 +843,8 @@ export const runnerEvents = {
 	"tests.progress": z.object({ workspaceId: z.string(), container: z.string().nullable(), run: TestRun }),
 	/** A project's `.yard/progress.md` changed on disk (parsed; null when it was removed or cannot be read). */
 	"container.progress": z.object({ workspaceId: z.string(), container: z.string(), progress: ProjectProgress.nullable() }),
+	/** A project's `.yard/report.md` changed on disk (`readReport`; null when it was removed, is empty or cannot be read). */
+	"container.report": z.object({ workspaceId: z.string(), container: z.string(), report: z.string().nullable() }),
 	"sync.done": z.object({ workspaceId: z.string(), at: z.string(), uploaded: z.number().int() }),
 	/** The runner found a mapped workspace whose home is gone. */
 	"workspace.homeMissing": z.object({ workspaceId: z.string() }),

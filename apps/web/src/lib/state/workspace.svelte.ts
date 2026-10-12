@@ -699,7 +699,7 @@ export class WorkspaceSession {
 				},
 				payload,
 			);
-		} else if (name === "container.status" || name === "container.tests" || name === "container.plan" || name === "container.progress" || name === "git.changed" || name === "chat.message" || name === "app.config") {
+		} else if (name === "container.status" || name === "container.tests" || name === "container.plan" || name === "container.progress" || name === "container.report" || name === "git.changed" || name === "chat.message" || name === "app.config") {
 			this.containerState?.handle(name, payload);
 		}
 	}

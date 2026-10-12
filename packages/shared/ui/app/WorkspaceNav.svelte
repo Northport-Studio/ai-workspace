@@ -198,6 +198,8 @@
 	function go(event: MouseEvent, href: string) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
 		event.preventDefault();
+		// The second click of a double-click: the first one already went there.
+		if (event.detail > 1) return;
 		onnavigate(href);
 	}
 
@@ -256,7 +258,7 @@
 					onblur={(event) => onboardrename?.(board.id, (event.currentTarget as HTMLInputElement).value.trim() || null)}
 				/>
 			{:else}
-				<a href={board.href} class={[LINK, row, board.current && "font-semibold"]} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" onclick={(event) => go(event, board.href)} ondblclick={() => board.canEdit && onboardrenamestart?.(board.id)}>
+				<a href={board.href} class={[LINK, row, "select-none", board.current && "font-semibold"]} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" onclick={(event) => go(event, board.href)} ondblclick={() => board.canEdit && onboardrenamestart?.(board.id)}>
 					<Icon name={board.icon ?? "board"} size={16} class={board.current ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />
 					<span class="min-w-0 flex-1 truncate" title={board.name}>{board.name}</span>
 					{#if board.restricted}<span class="flex-none text-fg-muted" title="Only some people can open this board" data-nav-board-locked><Icon name="lock" size={14} label="Private" /></span>{/if}

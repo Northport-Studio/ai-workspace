@@ -107,7 +107,7 @@ const specEditor = (page: Page) => page.locator("[data-spec-editor]");
  * chat column's "Context N" tab (`showContext` brings them up); on the project page Context is a card.
  */
 const section = (page: Page, id: "spec" | "worktrees" | "context" | "made") => page.locator(`[data-project-section='${id}']`);
-const card = (page: Page, id: "spec" | "progress" | "app" | "context" | "changes" | "git") => page.locator(`[data-view='container'] [data-project-card='${id}']`);
+const card = (page: Page, id: "spec" | "progress" | "app" | "context" | "changes" | "git" | "report") => page.locator(`[data-view='container'] [data-project-card='${id}']`);
 /** What the project was given and where it works, whichever form the page has. */
 async function showContext(page: Page) {
 	await projectPage(page);
@@ -458,6 +458,34 @@ describe("a project from selection to merged pull request, then closed, reopened
 			// +/− arrive with the fresh numbers, on the worktree's row; the Changes card lists the file the agent wrote.
 			await until("additions on the worktree's row", () => section(alex, "worktrees").locator("[data-worktree-row='atlas']").innerText(), (text) => /\+[1-9]\d*/.test(text));
 			await card(alex, "changes").locator("[data-changed-file='yard-changes.md']").waitFor(T);
+			// The agent ended with a report (`.yard/report.md`): the Report card shows it as it reads, above the cards.
+			await card(alex, "report").locator("[data-report-title]").waitFor(T);
+			expect(await card(alex, "report").locator("[data-report-body]").innerText()).toMatch(/Summary[\s\S]*What changed[\s\S]*atlas[\s\S]*Checks[\s\S]*For the reviewer/);
+			expect(await card(alex, "report").boundingBox().then((box) => box!.y)).toBeLessThan((await card(alex, "spec").boundingBox())!.y);
+			// Rewritten with a picture of the project's own (the agent updates it after a later turn): the card follows, and the picture opens in the lightbox.
+			{
+				const home = dirname([...new Glob(`**/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!);
+				mkdirSync(join(home, "uploads"), { recursive: true });
+				// A 2×1 PNG.
+				writeFileSync(join(home, "uploads", "report-bulk-bar.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEklEQVR4nGP8z8Dwn4GBgYEJAA4GAgHgV9lMAAAAAElFTkSuQmCC", "base64"));
+				writeFileSync(join(home, ".yard", "report.md"), ["# Bulk select in the asset grid", "", "## Summary", "", "People pick many assets and act on them at once.", "", "## Screenshots", "", "![The bulk bar with three assets selected](uploads/report-bulk-bar.png)", "", "## Checks", "", "- `bun run check`: passed.", "", "<script>document.title = 'owned'</script>", "", "![Somewhere else](https://example.com/away.png)", ""].join("\n"));
+				await until("the rewritten report", () => card(alex, "report").locator("[data-report-title]").innerText().catch(() => ""), (title) => title === "Bulk select in the asset grid");
+				const picture = card(alex, "report").locator("a[data-chat-image='uploads/report-bulk-bar.png'] img");
+				await until("its picture has loaded from the project's directory", () => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (width) => width === 2);
+				// Nothing in a report runs, and it draws no picture from an address of its own.
+				expect(await card(alex, "report").locator("script").count()).toBe(0);
+				expect(await card(alex, "report").locator("img").count()).toBe(1);
+				expect(await alex.title()).not.toBe("owned");
+				if (process.env.REPORT_SHOTS) {
+					await alex.screenshot({ path: join(process.env.REPORT_SHOTS, "report-desktop.png") });
+					await card(alex, "report").screenshot({ path: join(process.env.REPORT_SHOTS, "report-card.png") });
+				}
+				await picture.click();
+				await alex.getByRole("dialog").locator("img").first().waitFor(T);
+				if (process.env.REPORT_SHOTS) await alex.screenshot({ path: join(process.env.REPORT_SHOTS, "report-lightbox.png") });
+				await alex.keyboard.press("Escape");
+				await until("the lightbox is closed", () => alex.getByRole("dialog").count(), (n) => n === 0);
+			}
 			// The other person sees it finished too.
 			expect(await projectFrames(hannah).count()).toBe(0);
 			await until("DONE in the other person's list", () => row(hannah, slugA).innerText(), (t) => t.includes("Done"));
@@ -703,6 +731,10 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await state.locator("[data-project-section='spec'] [data-spec-summary-title]").filter({ hasText: TITLE_A }).waitFor(T);
 			expect(await hannah.locator("[data-view='container'] [data-spec-actions]").count()).toBe(0);
 			expect(await hannah.locator("[data-container-state='missing']").count()).toBe(0);
+			// Its report is kept with the project, and its picture is read from the archive.
+			await until("the report of the finished project", () => card(hannah, "report").locator("[data-report-title]").innerText().catch(() => ""), (title) => title === "Bulk select in the asset grid");
+			await until("its picture, from the archive", () => card(hannah, "report").locator("a[data-chat-image='uploads/report-bulk-bar.png'] img").evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (width) => width === 2);
+			if (process.env.REPORT_SHOTS) await hannah.screenshot({ path: join(process.env.REPORT_SHOTS, "report-closed.png") });
 			const refused = await fetch(`${e2e.apiUrl}/v1/containers/${idA}/start`, { method: "POST", headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, "content-type": "application/json" }, body: "{}" });
 			expect(refused.status).toBe(409);
 			expect(((await refused.json()) as { code: string }).code).toBe("container_closed");

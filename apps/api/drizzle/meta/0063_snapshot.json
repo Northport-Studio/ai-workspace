@@ -1,5 +1,5 @@
 {
-  "id": "2f4866c1-f1d7-4745-9c86-07586c3f40fd",
+  "id": "2888439d-d298-4d08-ba00-b1799b542b4b",
   "prevId": "f59fc2d4-72d5-4f3d-87ac-7d754973b857",
   "version": "7",
   "dialect": "postgresql",
@@ -3173,18 +3173,6 @@
           "notNull": true,
           "default": false
         },
-        "models": {
-          "name": "models",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "models_at": {
-          "name": "models_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "last_used_at": {
           "name": "last_used_at",
           "type": "timestamp with time zone",
@@ -4203,6 +4191,18 @@
         "progress": {
           "name": "progress",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "report": {
+          "name": "report",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "report_at": {
+          "name": "report_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

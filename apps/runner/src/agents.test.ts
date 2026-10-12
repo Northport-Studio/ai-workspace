@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, deleteBlocks, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
-import type { AgentAccount, AgentLimits, AgentLoginState, Chat, ChatMessage, ChatSummary, ChatUsage, Container, ContainerArchive, Notification } from "@yard/shared/contract";
+import type { AgentAccount, AgentLimits, AgentLoginState, Chat, ChatMessage, ChatSummary, ChatUsage, Container, ContainerArchive, ContainerReport, Notification } from "@yard/shared/contract";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
@@ -544,6 +544,17 @@ describe("containers", () => {
 		const steps = done.progress!.phases.flatMap((phase) => phase.steps);
 		expect(steps.every((step) => step.status === "done")).toBe(true);
 		expect(steps.at(-1)!.commit).toMatch(/^[0-9a-f]{7,}$/);
+
+		// It ended with a report, which the API keeps with the project and everyone watching is told about.
+		await until(async () => (await container(first.id)).reportAt !== null, 8000, "the report");
+		expect(events.some((e) => e.name === "container.report" && (e.payload as { containerId: string; reportAt: string | null }).containerId === first.id && (e.payload as { reportAt: string | null }).reportAt !== null)).toBe(true);
+		const report = await alex.json<ContainerReport>(`/v1/containers/${first.id}/report`);
+		expect(report.text).toMatch(/^# .+\n\n## Summary/);
+		expect(report.text).toContain("## What changed\n\n- `atlas`: `yard-changes.md` lists what was done");
+		expect(report.updatedAt).toBe((await container(first.id)).reportAt!);
+		// Lost on the API (the runner was away when it was written), it is made up for like the progress file.
+		await (stack.api.deps.containers as unknown as { set(id: string, values: { report: null; reportAt: null }, o: { quiet: boolean }): Promise<unknown> }).set(first.id, { report: null, reportAt: null }, { quiet: true });
+		expect((await container(first.id)).reportAt).not.toBeNull();
 
 		// A missed `container.progress` event (the runner was away) is made up for when the project is read again.
 		await (stack.api.deps.containers as unknown as { set(id: string, values: { progress: null }, o: { quiet: boolean }): Promise<unknown> }).set(first.id, { progress: null }, { quiet: true });

@@ -19,6 +19,7 @@ covers:
   - apps/api/src/v1/containers.ts
   - apps/api/src/lib/containers.ts
   - packages/shared/src/progress.ts
+  - packages/shared/src/report.ts
   - apps/web/src/lib/workspace/project-selection.svelte.ts
   - apps/web/src/lib/workspace/QueueMergeDialog.svelte
   - apps/api/src/lib/merge-queue.ts
@@ -205,6 +206,9 @@ doing and holds what moves the project on: **Stop** while it works,
 **Resume** when it stopped. There is never more than one filled button on
 the page.
 
+Once the agent has written its [report](#the-report), the **Report** card
+comes first, across the page.
+
 Then the cards, in two columns when there is room:
 
 - **Spec**: the spec's goal, and how many acceptance criteria are met.
@@ -359,6 +363,7 @@ request on GitHub and offers **Archive note**, which puts the block away. See
 - the project's row, its Progress card, the plan under its spec and the
   line beside **Agent working** all count the same steps, so they always
   show the same numbers;
+- when the work is done the agent writes [the report](#the-report);
 - a progress bar on the Spec card counts the acceptance criteria ticked
   in `spec.md`. The
   agent ticks a criterion only once it is met and verified; one it cannot
@@ -402,6 +407,34 @@ work it left running in the box goes on (a test run among it says how far it
 is: see [test progress](test-progress.md)). It is listed under **Running**, not
 under **Drafts**, and the footer of the Spec section offers **Stop**. When the
 turn ends it reads **Draft** again.
+
+## The report
+
+When the work is done the agent writes a report, `.yard/report.md` in the
+project. It is for whoever reviews the work, so they can see what changed
+without reading the diff or the chat:
+
+- a **summary**: what changed for the people who use it, and why;
+- **what changed** in each repository, by area, with the files that matter;
+- **screenshots**, when the change is something to look at: the agent starts
+  it, captures the result into `uploads/` and embeds the pictures (a before
+  and an after for a page that existed);
+- the **checks** it ran and how they ended, and what it could not check;
+- what the **reviewer** should look at: a decision it took, a risk, a
+  migration, something left open.
+
+The **Report** card on the project's page shows it as it reads, above the
+other cards, with when it was written. A long report is folded to its start;
+**Show all of the report** opens it. A picture opens in a viewer that steps
+through all of the report's pictures, and a file the report names opens in
+Files. A follow-up in the chat that changes code makes the agent bring the
+report up to date, and the card follows at once for everyone.
+
+The report is kept with the project, up to about 40,000 characters, and
+stays on its page after the project is finished and its files are gone.
+Without a report (the agent has not finished, or the project is from before
+reports) the card is not shown. `GET /v1/containers/{id}/report` returns the
+text as Markdown.
 
 ## When the agent needs input
 
@@ -659,11 +692,13 @@ agent is still working or when work is not on GitHub yet, and asks what to
 do with monitors the project made that were never merged.
 
 A finished project stays readable. Open it from **Done** and its page shows
-the same sections, read-only: the spec as it was when the project was
-finished (**Open the spec** shows the whole text), its criteria, the
+the same sections, read-only: its [report](#the-report), the spec as it was
+when the project was finished (**Open the spec** shows the whole text), its criteria, the
 repositories with their branches and pull requests, the blocks it linked and
 the pinned ones it started with, and what it made. This is read from the
 workspace's archive on the runner, so it needs the runner to be online.
+The report's text is kept with the project itself and reads without the
+runner; its pictures come from the archive.
 
 **Reopen**, in the header of that page or on the row under **Done**, brings
 the project back: its directory returns from the archive and its worktrees

@@ -327,6 +327,25 @@ describe("prompts", () => {
 		expect(background).toContain("A server among them that was started only for a check is the exception: stop it once that check is done");
 	});
 
+	test("the implementing agent ends with a report in .yard/report.md, and a follow-up that changes code keeps it up to date", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
+		const repos = [{ slug: "atlas", fullName: "northport/atlas", branch: "ctr/bulk-select", mode: "worktree" as const }];
+		const work = buildPrompt({ ...base, repos, container, mode: "implement", context: none, history: [], message: "" });
+		expect(work).toContain("# Report");
+		expect(work).toContain("When the work is done, write `.yard/report.md` in the task directory");
+		expect(work).toContain("capture the result with `yard-shot` into `uploads/`");
+		expect(work).toContain("never embed a picture you did not look at");
+		expect(work).toContain("When everything is done, write the report (`.yard/report.md`, above), then finish with a short summary");
+		// Without a spec too: the report is about the work, not the spec.
+		expect(buildPrompt({ ...base, repos, container: { ...container, spec: "" }, mode: "implement", context: none, history: [], message: "" })).toContain("# Report");
+		const followUp = buildPrompt({ ...base, repos, container: { ...container, status: "done" }, mode: "chat", context: none, history: [], message: "Also add Undo." });
+		expect(followUp).toContain("bring `.yard/report.md` up to date before you finish (write it when there is none)");
+		expect(followUp).toContain("# Report");
+		// A draft has nothing to report, and neither has the workspace's own chat.
+		expect(buildPrompt({ ...base, repos, container: { ...container, status: "draft" }, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/report.md");
+		expect(buildPrompt({ ...base, repos, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/report.md");
+	});
+
 	test("every prompt says what the box is, the ladder when it falls short, and never advice that needs the runner's machine", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
 		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: true, canManageWorkspace: true };

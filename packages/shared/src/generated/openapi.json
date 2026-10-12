@@ -5937,6 +5937,12 @@
 					"progress": {
 						"$ref": "#/components/schemas/ProjectProgress"
 					},
+					"reportAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"criteria": {
 						"type": "object",
 						"properties": {
@@ -6164,6 +6170,7 @@
 					"background",
 					"testRuns",
 					"progress",
+					"reportAt",
 					"criteria",
 					"chatId",
 					"blockId",
@@ -11872,6 +11879,21 @@
 					"copied",
 					"merged",
 					"conflicts"
+				]
+			},
+			"ContainerReport": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"text",
+					"updatedAt"
 				]
 			},
 			"ContainerArchive": {
@@ -49390,6 +49412,96 @@
 									"required": [
 										"copied"
 									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/report": {
+			"get": {
+				"tags": [
+					"containers"
+				],
+				"summary": "The project's report: what the agent wrote up when the work was done, as Markdown (404 `report_not_found` without one). A closed project keeps it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContainerReport"
 								}
 							}
 						}

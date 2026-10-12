@@ -262,6 +262,26 @@ describe("sheets", () => {
 			expect(support).toMatch(/^sht_/);
 			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 15_000 });
 
+			// A double-click on a board's name renames it in place: the field stays open to be typed in, on the open board and on another.
+			const renameByDoubleClick = async (from: string, to: string) => {
+				await nav.locator("[data-nav-board]").filter({ hasText: from }).locator("[data-sidebar-nav='board']").dblclick();
+				await name.waitFor({ timeout: 10_000 });
+				// Opening the board (the first click) has landed: the field is still there, with the keyboard and the name selected.
+				await until("the double-clicked board is the open one", () => nav.locator("[data-nav-board][data-current] [data-nav-board-rename]").count(), (n) => n === 1);
+				await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 15_000 });
+				await until("the name is selected to be typed over", () => name.evaluate((el) => el === document.activeElement && (el as HTMLInputElement).selectionStart === 0 && (el as HTMLInputElement).selectionEnd === (el as HTMLInputElement).value.length), Boolean);
+				await shot(alex, `board-rename-${from.toLowerCase()}`);
+				await alex.keyboard.type(to);
+				await alex.keyboard.press("Enter");
+				await until(`the board is named ${to}`, () => nav.locator("[data-nav-board]").allInnerTexts(), (names) => names.some((n) => n.includes(to)));
+			};
+			await renameByDoubleClick("Support", "Helpdesk");
+			await openBoard(alex, "Leadership");
+			await renameByDoubleClick("Helpdesk", "Support");
+			await until("the double-click opened the board too", () => nav.locator("[data-nav-board][data-current]").innerText().catch(() => ""), (t) => t.includes("Support"));
+			await until("Hannah sees the name", () => hannah.locator("[data-workspace-nav='open'] [data-nav-board]").allInnerTexts(), (names) => names.some((n) => n.includes("Support")) && !names.some((n) => n.includes("Helpdesk")));
+			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 15_000 });
+
 			// Two notes on it.
 			const doc = await openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId: `sheet:${e2e.seeded.workspace!.id}:${support}` });
 			const first = doc.add({ type: "note", x: 80, y: 80, title: "" }, "# Thread 4471\n\nSharing folders.\n");

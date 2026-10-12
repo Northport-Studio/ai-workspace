@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { AttachContainerFileBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, UpdateContainerBody } from "@yard/shared/contract";
+import { AttachContainerFileBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, UpdateContainerBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -60,6 +60,7 @@ const discard = createRoute({ method: "post", path: "/containers/{id}/discard-ed
 /** What happens to the monitors a project made and never merged, when it is closed or deleted. Without it such a project is refused (409 `unmerged_outputs`). */
 const OutputsChoice = z.enum(["merge", "delete"]).optional();
 const close = createRoute({ method: "post", path: "/containers/{id}/close", tags, summary: "Close a container: it is archived and can be reopened. With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without)", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional(), outputs: OutputsChoice }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
+const report = createRoute({ method: "get", path: "/containers/{id}/report", tags, summary: "The project's report: what the agent wrote up when the work was done, as Markdown (404 `report_not_found` without one). A closed project keeps it", request: { params: IdParam }, responses: { 200: jsonRes(ContainerReport), ...errorResponses } });
 const archive = createRoute({ method: "get", path: "/containers/{id}/archive", tags, summary: "What a closed project keeps in the archive, to read: its spec as it was when it was closed and the blocks of its document (409 `not_closed` for an open project)", request: { params: IdParam }, responses: { 200: jsonRes(ContainerArchive), ...errorResponses } });
 const outputs = createRoute({ method: "get", path: "/containers/{id}/outputs", tags, summary: "Made by this project: the monitors its agent made that are not merged into the workspace yet, with their linked files and what each still needs, and the board tab a merge would use", request: { params: IdParam }, responses: { 200: jsonRes(ContainerOutputs), ...errorResponses } });
 const mergeOutputs = createRoute({ method: "post", path: "/containers/{id}/merge-outputs", tags, summary: "Merge into the workspace: the project's ready monitors (or the ready ones among `ids`) are turned on and get a block on a board tab; the others stay in the project", request: { params: IdParam, body: jsonBody(MergeOutputsBody) }, responses: { 200: jsonRes(MergeOutputsResult), ...errorResponses } });
@@ -250,6 +251,12 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(discard, async (c) => {
 		const { row } = await open(c, c.req.valid("param").id, "edit");
 		return c.json({ copied: (await containers.copy(row, "discard", c.req.valid("json").blockIds)).copied }, 200);
+	});
+
+	v1.openapi(report, async (c) => {
+		// Kept on the API, so it needs no runner; anyone who may open the workspace may read it, of a closed project too.
+		const { row } = await open(c, c.req.valid("param").id, "view", false, { closed: true });
+		return c.json(containers.report(row), 200);
 	});
 
 	v1.openapi(archive, async (c) => {
