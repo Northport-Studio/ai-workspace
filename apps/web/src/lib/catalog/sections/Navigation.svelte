@@ -16,7 +16,7 @@
 	let boardIcons = $state<Record<string, BoardIcon>>({ stats: "activity", support: "chat" });
 	const places = $derived<NavPlace[]>([{ id: "home", label: "Home", icon: "home", href: "#home", current: current === "home" }]);
 	const work = $derived<NavPlace[]>([
-		{ id: "projects", label: "Projects", icon: "layers", href: "#projects", current: current === "projects", nested: { label: "Show the projects" }, note: { label: "1 needs you", tone: "warn" } },
+		{ id: "projects", label: "Projects", icon: "layers", href: "#projects", current: current === "projects", nested: { label: "Show the projects" }, count: 3, note: { label: "1 needs you", tone: "warn" } },
 		{ id: "monitors", label: "Monitors", icon: "activity", href: "#monitors", current: current === "monitors", note: { label: "1 failing", tone: "danger" } },
 		{ id: "insights", label: "Insights", icon: "table", href: "#insights", current: current === "insights" },
 		{ id: "apps", label: "Apps", icon: "globe", href: "#apps", current: current === "apps", count: 3 },
