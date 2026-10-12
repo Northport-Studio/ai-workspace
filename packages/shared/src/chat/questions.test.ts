@@ -16,6 +16,40 @@ describe("chat questions", () => {
 		expect(parseChatQuestions("no fence, just the word chat-questions")).toEqual([]);
 	});
 
+	test("keeps the picture an option names, and only files of the workspace", () => {
+		const options = [
+			{ value: "Bold", image: "uploads/bold.png" },
+			{ value: "Calm", preview: "prototypes/home/round-1/calm.html" },
+			{ value: "Chart", image: "./uploads/chart.svg" },
+			{ value: "Box path", preview: "~/workspace/proj/uploads/a.webp" },
+			{ value: "Both", image: "uploads/both.jpg", preview: "uploads/both.html" },
+			{ value: "Web", image: "https://evil.test/x.png" },
+			{ value: "Climbs", image: "../secrets/a.png" },
+			{ value: "Absolute", image: "/etc/a.png" },
+			{ value: "Script", preview: "javascript:alert(1)" },
+			{ value: "Not a picture", image: "uploads/notes.md" },
+			"Plain",
+		];
+		const [q] = parseChatQuestions(fence(JSON.stringify([{ id: "q1", question: "Which direction?", type: "choice", options }])));
+		expect(q!.options).toEqual(["Bold", "Calm", "Chart", "Box path", "Both", "Web", "Climbs", "Absolute", "Script", "Not a picture", "Plain"]);
+		expect(q!.media).toEqual([
+			{ option: "Bold", kind: "image", path: "uploads/bold.png" },
+			{ option: "Calm", kind: "html", path: "prototypes/home/round-1/calm.html" },
+			{ option: "Chart", kind: "svg", path: "./uploads/chart.svg" },
+			{ option: "Box path", kind: "image", path: "~/workspace/proj/uploads/a.webp" },
+			{ option: "Both", kind: "image", path: "uploads/both.jpg" },
+		]);
+	});
+
+	test("a question without pictures has no media, and a repeated option is dropped", () => {
+		const [q] = parseChatQuestions(fence(JSON.stringify([{ id: "q1", question: "Which?", type: "multi", options: ["a", { value: "a", image: "uploads/a.png" }, "b"] }])));
+		expect(q).toEqual({ id: "q1", question: "Which?", type: "multi", options: ["a", "b"] });
+	});
+
+	test("a text question takes no pictures", () => {
+		expect(parseChatQuestions(fence(JSON.stringify([{ id: "q1", question: "Why?", type: "text", options: [{ value: "x", image: "uploads/x.png" }] }])))).toEqual([{ id: "q1", question: "Why?", type: "text" }]);
+	});
+
 	test("strips the fence for display and formats the answers", () => {
 		expect(stripChatQuestions(fence("[]"))).toBe("I need one thing.");
 		const questions = parseChatQuestions(fence(JSON.stringify([{ id: "q1", question: "Which?", type: "multi", options: ["a", "b"] }, { id: "q2", question: "Why?", type: "text" }])));

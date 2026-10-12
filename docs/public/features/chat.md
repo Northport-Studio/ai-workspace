@@ -418,6 +418,17 @@ show as a form: pick one option, tick several, or type an answer, then
 choose **Submit**. In a project, the project shows **Needs input**
 until you answer, and the person who started the work is notified.
 
+When the choice is between things to look at, such as design directions,
+mockups or charts, the agent can give each option a picture. The options
+then show as cards, the picture over the option's name: press a card to
+choose it (or tick it, when you may pick several). The expand button at
+the top right of a picture shows it large, with **Choose this**. A picture
+is a PNG, JPEG, GIF, WebP or SVG file, or a small HTML page from the
+workspace (up to 256 KB). An SVG is drawn as an image, and an HTML page in
+a sandboxed frame: neither runs scripts or loads anything from the
+internet. Only the page's own stylesheets and images, beside it in the
+workspace, are shown with it.
+
 An agent can also end with an action card:
 
 - **Connect** cards lead to what is missing (an agent, GitHub, storage or a
