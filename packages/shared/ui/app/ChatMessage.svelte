@@ -209,6 +209,38 @@
 		text-decoration: none;
 	}
 
+	/* Pictures in a row, or those the turn made: thumbnails, each opening the set in the lightbox. */
+	.chat-md :global(.chat-gallery) {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+		gap: 6px;
+	}
+
+	.chat-md :global(.chat-gallery a.chat-media) {
+		display: block;
+		border-radius: var(--radius-panel);
+	}
+
+	.chat-md :global(.chat-gallery img) {
+		width: 100%;
+		max-height: none;
+		aspect-ratio: 4 / 3;
+		object-fit: cover;
+		object-position: top;
+		background: var(--bg-subtle);
+		transition: border-color 100ms;
+	}
+
+	.chat-md :global(.chat-gallery a.chat-media:hover img) {
+		border-color: var(--line-strong);
+	}
+
+	.chat-md :global(.chat-gallery-label) {
+		color: var(--text-muted);
+		font-size: var(--text-small);
+		line-height: var(--text-small--line-height);
+	}
+
 	/* GFM tables: hairlines, the header row filled. A wide one scrolls inside its own box, never the chat. */
 	.chat-md :global(.md-table) {
 		max-width: 100%;

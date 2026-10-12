@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
-	import { BackgroundWorkList, type BackgroundRow, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { BackgroundWorkList, type BackgroundRow, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
 	import { projectTestRuns, type TestRunDto } from "#lib/container/progress.ts";
 	import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
@@ -9,6 +9,9 @@
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
 	import { activitySummary, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
+	import { ImageViewer, imagesAround } from "./image-viewer.svelte.ts";
+	import { turnImages } from "./turn-images.ts";
+	import { OptionPictures } from "./option-pictures.svelte.ts";
 
 	interface Props {
 		chat: ChatController;
@@ -48,12 +51,24 @@
 		testRuns?: TestRunDto[];
 		/** The ports the project's box listens on: background work that listens gets an Open button. */
 		previews?: ProjectPreviews | null;
+		/**
+		 * What the lightbox of a reply's pictures can put in the next message, by the picture's path as the reply wrote
+		 * it: the picture itself, attached, or a comment on it. Without it the lightbox only shows them.
+		 */
+		images?: { reference: (path: string) => void; comment: (path: string, text: string) => void; referenced: (path: string) => boolean };
 	}
 
-	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images }: Props = $props();
+
+	/** The pictures of a reply, opened one at a time over the page. */
+	const viewer = new ImageViewer();
+	const lightboxImages = $derived(viewer.images.map((image) => ({ ...image, referenced: images?.referenced(image.path) ?? false })));
 
 	/** How many people wrote in this chat: with more than one, every message says whose it is, yours included. */
 	const writers = $derived(new Set(chat.messages.flatMap((m) => (m.role === "user" && m.author ? [m.author.id] : []))).size);
+
+	// The pictures of question options load from the chat's directory, as images in replies do.
+	const pictures = $derived(fileSrc ? new OptionPictures(fileSrc) : null);
 
 	const githubPill = $derived(github && githubPlace ? (url: string, text: string | null) => github.pill(url, text, githubPlace) : undefined);
 	const referencePill = $derived(github && githubPlace ? (source: string) => github.referencePill(source, githubPlace) : undefined);
@@ -214,6 +229,14 @@
 	function clicked(event: MouseEvent) {
 		peek?.hide();
 		github?.hide();
+		// A picture opens the reply's pictures in the lightbox; ⌘/Ctrl- or Shift-click still opens its file.
+		const picture = event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-chat-image]") : null;
+		if (picture && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+			event.preventDefault();
+			const { images: set, index } = imagesAround(picture);
+			viewer.show(set, index);
+			return;
+		}
 		const link = fileLink(event);
 		// ⌘/Ctrl-click on a file chip opens it on GitHub instead of in the app.
 		const remote = link?.dataset.ghLink;
@@ -328,7 +351,7 @@
 					{#if stripChatActions(stripChatQuestions(message.text))}
 						{@const used = turnUsageText(message)}
 						<div class="group/reply relative" data-chat-message="agent">
-							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} />
+							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} moreImages={fileHref ? turnImages(message.text, message.activity) : undefined} />
 							{#if used}
 								<span class="pointer-events-none absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100 [@media(hover:none)]:opacity-100" data-chat-turn-usage>{used}</span>
 							{/if}
@@ -379,6 +402,7 @@
 								onanswer={(id, value) => chat.setAnswer(id, value)}
 								onnote={(value) => chat.setNote(value)}
 								onsubmit={onanswer}
+								picture={pictures ? (media) => pictures.picture(media) : undefined}
 							/>
 						</div>
 					{/if}
@@ -487,6 +511,37 @@
 
 	{#if peek?.anchor && peek.view}
 		<FilePeek anchor={peek.anchor} {...peek.view} onenter={() => peek.keep()} onleave={() => peek.leave()} />
+	{/if}
+
+	{#if viewer.open}
+		<ImageLightbox
+			images={lightboxImages}
+			index={viewer.index}
+			comment={viewer.comment}
+			note={viewer.note}
+			onindex={(i) => viewer.go(i)}
+			onclose={() => viewer.close()}
+			onopen={() => (viewer.close(), onfileopen?.())}
+			onreference={images
+				? (i) => {
+						const image = viewer.images[i];
+						if (!image) return;
+						images.reference(image.path);
+						viewer.note = `${image.name} is attached to your message.`;
+					}
+				: undefined}
+			oncommentinput={(value) => (viewer.comment = value)}
+			oncomment={images
+				? (i) => {
+						const image = viewer.images[i];
+						const text = viewer.comment.trim();
+						if (!image || !text) return;
+						images.comment(image.path, text);
+						viewer.comment = "";
+						viewer.note = `Comment on ${image.name} added to your message.`;
+					}
+				: undefined}
+		/>
 	{/if}
 
 </div>

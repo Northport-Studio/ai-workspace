@@ -48957,6 +48957,12 @@ export interface components {
                 /** @enum {string} */
                 type: "choice" | "multi" | "text";
                 options?: string[];
+                media?: {
+                    option: string;
+                    /** @enum {string} */
+                    kind: "image" | "svg" | "html";
+                    path: string;
+                }[];
             }[];
             actions: ({
                 /** @enum {string} */
@@ -49381,6 +49387,12 @@ export interface components {
                 /** @enum {string} */
                 type: "choice" | "multi" | "text";
                 options?: string[];
+                media?: {
+                    option: string;
+                    /** @enum {string} */
+                    kind: "image" | "svg" | "html";
+                    path: string;
+                }[];
             }[];
         };
         SendChatBody: {

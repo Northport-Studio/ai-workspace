@@ -8981,6 +8981,33 @@
 									"items": {
 										"type": "string"
 									}
+								},
+								"media": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"option": {
+												"type": "string"
+											},
+											"kind": {
+												"type": "string",
+												"enum": [
+													"image",
+													"svg",
+													"html"
+												]
+											},
+											"path": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"option",
+											"kind",
+											"path"
+										]
+									}
 								}
 							},
 							"required": [
@@ -10787,6 +10814,33 @@
 									"type": "array",
 									"items": {
 										"type": "string"
+									}
+								},
+								"media": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"option": {
+												"type": "string"
+											},
+											"kind": {
+												"type": "string",
+												"enum": [
+													"image",
+													"svg",
+													"html"
+												]
+											},
+											"path": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"option",
+											"kind",
+											"path"
+										]
 									}
 								}
 							},
