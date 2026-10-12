@@ -95,11 +95,12 @@
 	}
 
 	/*
-	 * A rich-text document draws its ring around the block being written in (`.block-editing`), not around all of it.
-	 * With no such block (an empty document, a caret outside any block) the document keeps its own ring.
+	 * A rich-text document reached from the keyboard draws its ring around the block being written in
+	 * (`.block-editing`), not around all of it; with no such block (an empty document, a caret outside any block) the
+	 * document keeps its own ring. One clicked into (`data-pointer-focus`) draws none: the caret shows where the writing goes.
 	 */
-	.paper-doc[contenteditable]:focus-visible:not([tabindex="-1"]):has(.block-editing),
-	.paper-doc > [contenteditable]:focus-visible:not([tabindex="-1"]):has(.block-editing) {
+	.paper-doc[contenteditable]:focus-visible:not([tabindex="-1"]):is(:has(.block-editing), [data-pointer-focus]),
+	.paper-doc > [contenteditable]:focus-visible:not([tabindex="-1"]):is(:has(.block-editing), [data-pointer-focus]) {
 		outline: none !important;
 	}
 

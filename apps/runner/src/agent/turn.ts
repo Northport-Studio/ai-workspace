@@ -32,16 +32,18 @@ export interface TurnDeps {
 	oomSeen?(boxId: string, oomKills: number): void;
 	/** How long a stopped leftover gets between SIGTERM and SIGKILL. */
 	stopGraceMs?: number;
-	/** Tests: a shorter cap for a turn kept open only for the CLI's background shells. */
+	/** Tests: a shorter cap for a turn kept open only for the CLI's background shells or subagents. */
 	backgroundMaxMs?: number;
+	/** Tests: a shorter wait before stdin is closed on a CLI silent after its main turn, with nothing still running. */
+	inputIdleMs?: number;
 }
 
 /** CLIs refresh their tokens as they start; a look every couple of seconds catches that long before the turn ends. */
 const CREDENTIALS_CHECK_MS = 2_000;
 
 /**
- * After the main agent's turn ended with stdin still open (a subagent the parser thinks is running), the longest
- * the CLI may stay silent before stdin is closed anyway. Closing it only gives up stopping subagents one by one.
+ * After the main agent's turn ended with stdin still open, the longest the CLI may stay silent before stdin is closed
+ * anyway, when nothing it reported still runs (a pending steer message, a subagent whose end was missed).
  */
 const INPUT_IDLE_MS = 10 * 60_000;
 
@@ -465,7 +467,11 @@ export class TurnRunner {
 						// shells the CLI keeps get far longer, and are not cut off at the end of it.
 						if (idle) clearTimeout(idle);
 						const shells = [...state.backgroundShells.values()].some((s) => s.state === "running");
-						idle = !state.sawResult ? null : shells ? setTimeout(() => void detachShells(), this.deps.backgroundMaxMs ?? BACKGROUND_MAX_MS) : setTimeout(closeInput, INPUT_IDLE_MS);
+						// A background subagent can be silent far longer than the idle wait (it waits on a long command), and with
+						// stdin closed the main agent is not woken when it ends: the turn then stops short of its plan.
+						const subagents = state.backgroundRunning > 0 || [...state.subagents.values()].some((s) => s.status === "running");
+						const longest = this.deps.backgroundMaxMs ?? BACKGROUND_MAX_MS;
+						idle = !state.sawResult ? null : shells ? setTimeout(() => void detachShells(), longest) : setTimeout(closeInput, subagents ? longest : (this.deps.inputIdleMs ?? INPUT_IDLE_MS));
 						idle?.unref?.();
 					}),
 					readLines(handle.stderr, (line) => {

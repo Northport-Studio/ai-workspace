@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { zIndexOf, type Block } from "@yard/shared/canvas";
-	import { BlockActionBar, BlockFrame, CommentBadge, FAR_ZOOM } from "@yard/shared/ui";
+	import { BlockActionBar, BlockFrame, CommentBadge } from "@yard/shared/ui";
 	import ChatLog from "./blocks/ChatLog.svelte";
 	import Code from "./blocks/Code.svelte";
 	import Context from "./blocks/Context.svelte";
@@ -35,12 +35,6 @@
 	const ACTION_BAR_LIFT = 10;
 
 	const rect = $derived(canvas.rectOf(block));
-	/**
-	 * Zoomed out past `FAR_ZOOM` (35%), a block shows only its title, a tree its top two levels, and a picture stays a picture (it reads
-	 * from afar better than its name) (`BlockFrame`). A frame stays a frame.
-	 */
-	const zoom = $derived(preview ? 1 : canvas.viewport.zoom);
-	const far = $derived(zoom < FAR_ZOOM);
 	const frame = $derived(block.type === "context");
 	const selected = $derived(preview ? preview.picked : canvas.selection.has(block.id));
 	const conflict = $derived(canvas.conflictOf(block));
@@ -75,13 +69,10 @@
 	x={rect.x}
 	y={rect.y}
 	width={rect.w}
-	height={canvas.fixedHeight(block) ?? (far && block.type !== "tree" && block.type !== "image" ? rect.h : undefined)}
+	height={canvas.fixedHeight(block)}
 	maxHeight={preview ? undefined : canvas.autoCap(block)}
 	moreLabel={block.type === "note" ? `Show all ${canvas.noteLines(block.id).length} lines` : "Show all"}
 	onshowall={(full) => canvas.showWhole(block.id, full)}
-	{zoom}
-	title={canvas.titleOf(block)}
-	farContent={block.type === "tree" || block.type === "image" || frame}
 	plain={frame}
 	member={block.parent}
 	{z}
@@ -128,7 +119,7 @@
 	{:else if block.type === "mirror"}
 		<Mirror {canvas} {block} {selected} />
 	{:else if block.type === "tree"}
-		<Tree {canvas} {block} depth={far ? 2 : undefined} />
+		<Tree {canvas} {block} />
 	{:else if block.type === "flow"}
 		<Flow {canvas} {block} />
 	{:else if block.type === "cron"}
