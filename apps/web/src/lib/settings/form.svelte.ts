@@ -22,6 +22,8 @@ export class SettingsForm {
 	autoResume = $state(true);
 	/** The merge queue waits for every CI check of a pull request to pass before it merges it. */
 	mergeQueueWaitForChecks = $state(false);
+	/** How far agents go to verify their work; a project may set its own. */
+	verificationDepth = $state<"quick" | "standard" | "thorough">("standard");
 	useGpu = $state(false);
 	/** Docker inside containers, through the workspace's sandboxed sidecar. */
 	useDocker = $state(false);
@@ -58,6 +60,7 @@ export class SettingsForm {
 		this.autoOpenPr = workspace.autoOpenPr;
 		this.autoResume = workspace.autoResume;
 		this.mergeQueueWaitForChecks = workspace.mergeQueueWaitForChecks;
+		this.verificationDepth = workspace.verificationDepth;
 		this.useGpu = workspace.useGpu;
 		this.useDocker = workspace.useDocker;
 		this.historyRemote = workspace.historyRemote ?? null;
@@ -225,6 +228,7 @@ export class SettingsForm {
 		if (this.autoOpenPr !== workspace.autoOpenPr) patch.autoOpenPr = this.autoOpenPr;
 		if (this.autoResume !== workspace.autoResume) patch.autoResume = this.autoResume;
 		if (this.mergeQueueWaitForChecks !== workspace.mergeQueueWaitForChecks) patch.mergeQueueWaitForChecks = this.mergeQueueWaitForChecks;
+		if (this.verificationDepth !== workspace.verificationDepth) patch.verificationDepth = this.verificationDepth;
 		if (this.useGpu !== workspace.useGpu) patch.useGpu = this.useGpu;
 		if (this.useDocker !== workspace.useDocker) patch.useDocker = this.useDocker;
 		if (this.historyRemote !== (workspace.historyRemote ?? null)) patch.historyRemote = this.historyRemote;

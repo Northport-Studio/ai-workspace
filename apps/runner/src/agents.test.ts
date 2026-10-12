@@ -229,6 +229,35 @@ describe("the workspace chat", () => {
 		expect(after.messages.some((m) => m.text.includes("from hannah") || m.text === "@@say first")).toBe(false);
 	}, 90_000);
 
+	test("a waiting message is edited in place: it keeps its place, the turn gets the new words, and once taken it can no longer be edited", async () => {
+		const editQueued = (who: Person, item: string, text: string) => who.request(`/v1/chats/${chatId}/queue/${item}`, { method: "PATCH", json: { text } });
+		await say(alex, chatId, "@@say busy\n@@sleep 20000\n@@say never");
+		await until(async () => !!(await chatOf(alex, chatId)).live?.text.includes("busy"), 10_000, "streaming");
+		const first = (await (await say(alex, chatId, "@@say as first written")).json()) as { id: string };
+		const second = (await (await say(alex, chatId, "@@say second in line")).json()) as { id: string };
+		// Someone else's message is not theirs to edit, nor anyone's outside the organization.
+		expect((await editQueued(hannah, first.id, "@@say hannah's words")).status).toBe(404);
+		expect((await editQueued(mallory, first.id, "@@say mallory's words")).status).toBe(404);
+		const edited = await editQueued(alex, first.id, "@@say as edited");
+		expect(edited.status).toBe(200);
+		expect(((await edited.json()) as { text: string }).text).toBe("@@say as edited");
+		// It kept its place.
+		expect((await chatOf(alex, chatId)).queue.map((q) => [q.id, q.text])).toEqual([
+			[first.id, "@@say as edited"],
+			[second.id, "@@say second in line"],
+		]);
+
+		await alex.json(`/v1/chats/${chatId}/cancel`, { method: "POST" });
+		await until(async () => (await chatOf(alex, chatId)).queue.length === 0, 30_000, "the queue drained");
+		const after = await settled(alex, chatId);
+		const replies = after.messages.filter((m) => m.role === "agent").slice(-2).map((m) => m.text);
+		expect(replies).toEqual(["as edited", "second in line"]);
+		expect(after.messages.some((m) => m.text.includes("as first written"))).toBe(false);
+		// Taken by its turn: too late to edit.
+		const late = await editQueued(alex, first.id, "@@say too late");
+		expect([late.status, ((await late.json()) as { code: string }).code]).toEqual([409, "queue_item_taken"]);
+	}, 90_000);
+
 	test("Clear all takes back the waiting messages; a member cannot clear someone else's", async () => {
 		await say(alex, chatId, "@@say busy\n@@sleep 20000\n@@say never");
 		await until(async () => !!(await chatOf(alex, chatId)).live?.text.includes("busy"), 10_000, "streaming");
@@ -1600,6 +1629,13 @@ describe("sheets", () => {
 			addBlock(doc, { type: "mirror", x: 600, y: 0, source: { doc: docIds.workspace(wsId), block: noteId }, pinned: true, hidden: true });
 			return pin.id;
 		});
+		// Another board, "Cutroom", with a pin of its own: boards are kept apart, so Dev's chat and projects never see it.
+		const cutroom = await alex.json<{ board: { id: string }; sheet: { id: string; docId: string } }>(`/v1/workspaces/${wsId}/boards`, { json: { name: "Cutroom", tab: "Edits" } });
+		const cutroomPin = await rooms().edit(cutroom.sheet.docId, runner.runnerId, (doc) => {
+			const pin = addBlock(doc, { type: "note", x: 0, y: 0, title: "Cutroom rules", pinned: true });
+			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(pin.id)), "# Cutroom rules\n", "test");
+			return pin.id;
+		});
 		const prompts: string[] = [];
 		const links = stack.api.deps.links;
 		const open = links.openStream.bind(links);
@@ -1609,17 +1645,27 @@ describe("sheets", () => {
 		}) as typeof links.openStream;
 		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
 		try {
+			await say(alex, chatId, "@@say on cutroom", { sheetId: cutroom.sheet.id });
+			await settled(alex, chatId);
 			await say(alex, chatId, "@@say ok", { sheetId: dev.id });
 			await settled(alex, chatId);
 		} finally {
 			links.openStream = open;
 		}
+		// The same chat, moved to another board: each turn is told its own board, and reads only that board's pins.
+		const onCutroom = prompts.find((prompt) => prompt.includes("<message>\n@@say on cutroom\n</message>"))!;
+		expect(onCutroom).toContain(`This message was sent from the board “Cutroom”, tab “Edits”: its notes are in sheets/${cutroom.sheet.id}/canvas/`);
+		expect(onCutroom).toContain("Cutroom rules");
+		expect(onCutroom).not.toContain("Workspace house rules");
+		expect(onCutroom).not.toContain("Dev rules");
+		expect(prompts.at(-1)).toContain("This message was sent from the board “Board”, tab “Dev”");
+		expect(prompts.at(-1)).not.toContain("Cutroom rules");
 		const context = prompts.at(-1)!.match(/<context>\n([\s\S]*?)\n<\/context>/)![1]!;
 		expect(context).toStartWith("Nothing was selected, so only the pinned blocks of sheet “Dev” are listed.");
 		expect(context).toContain(`- NOTE “Dev rules” — sheets/${dev.id}/canvas/${devPin}.md (pinned: always relevant) [block ${devPin}]`);
 		expect(context).toContain(`- NOTE “Bulk select” — canvas/${noteId}.md (shown from sheet “Canvas”) (pinned: always relevant) [block ${noteId}]`);
 		expect(context.split("\n").filter((l) => l.includes("Bulk select"))).toHaveLength(1);
-		// What is pinned on another tab is context too, whatever tab the message comes from.
+		// What is pinned on another tab of the same board is context too, whatever tab of it the message comes from.
 		expect(context).toContain("Workspace house rules");
 		expect(prompts.at(-1)).toContain("Select many assets at once");
 
@@ -1633,8 +1679,9 @@ describe("sheets", () => {
 		expect(existsSync(join(projectDir, "canvas"))).toBe(true);
 		// A sheet that is not the caller's is refused like one that does not exist.
 		expect((await alex.request(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "x", sheetId: "sht_0000000000000000000000000z" } })).status).toBe(404);
-		// The first tab's pin comes along: a new project gets what is pinned on every tab.
+		// The first tab's pin comes along: a new project gets what is pinned on every tab of its board, and nothing of another board.
 		expect(made.links).toContain(firstPin);
+		expect(made.links).not.toContain(cutroomPin);
 		await settled(alex, (await container(made.id)).chatId!, 30_000);
 	}, 90_000);
 

@@ -33,7 +33,6 @@ covers:
   - packages/shared/ui/canvas/RepoPicker.svelte
   - packages/shared/ui/canvas/BranchPicker.svelte
   - apps/web/src/lib/canvas/repo-refs.ts
-  - apps/web/src/lib/container/base-branches.svelte.ts
   - packages/shared/ui/container/GitCard.svelte
   - packages/shared/ui/container/GitActionBar.svelte
   - packages/shared/ui/container/ConflictCard.svelte
@@ -153,20 +152,22 @@ no agent starts. Give it a task later in the project's chat or spec.md.
   reads the repository at it, creating the project is refused and says where
   it is. Pull requests from forks are listed but cannot start a project,
   since their branch is not in the repository.
-- A project from a **branch** gets a branch of its own that starts where
-  that branch is.
+- A project from a **branch** works on that branch as it is: its commits are
+  in the worktree, and what the project pushes updates it. In the dialog you
+  can switch to a branch of its own that starts there instead. The branch the
+  workspace reads always gets a new branch.
 
 The lists need GitHub access to the repository: your own connection, or the
 organization's GitHub App.
 
 ## The branch a project starts from
 
-In the **Write spec** dialog every repository that gets a new worktree shows
-the branch it starts from, the workspace's branch by default. Click it to pick
-another branch of that repository, one per repository: the project's own
-branch then starts there. A branch other than the workspace's is outlined.
-With no instructions written, **Only create the branch** makes the project
-with its branches and starts no agent.
+In the **Write spec** dialog every repository that gets a new worktree has a
+branch button: a new branch from the workspace's branch (the default), a new
+branch from another one, or an existing branch as it is (see
+[Projects and specs](projects-and-specs.md)). With no instructions written,
+**Create empty project** makes the project with its branches and starts no
+agent; when exactly one other branch is picked, the project is named after it.
 
 ## Read-only repositories
 

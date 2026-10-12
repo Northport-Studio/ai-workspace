@@ -2,7 +2,7 @@
 	import type { IconName } from "../icons.ts";
 
 	/** What comes back from a request. */
-	export type RequestKind = "work" | "spec" | "prototype" | "investigate";
+	export type RequestKind = "work" | "spec" | "prototype" | "investigate" | "chat";
 
 	/** A block in the request's context. */
 	export interface RequestChip {
@@ -19,6 +19,7 @@
 		{ value: "spec", label: "Write a spec", icon: "file-text", action: "Write spec", card: "A larger task. You get a plan to edit before any code is written.", line: "For a larger task. You get a plan to edit before any code is written." },
 		{ value: "prototype", label: "Prototype", icon: "layers", action: "Build prototype", card: "Something new. You get screens to review and comment on.", line: "For something new. You get screens to review and comment on." },
 		{ value: "investigate", label: "Investigate", icon: "search", action: "Investigate", card: "A question. The answer is posted on a board tab, with a chat.", line: "For a question. The answer is posted on a board tab, with a chat of its own." },
+		{ value: "chat", label: "Ask in chat", icon: "chat", action: "Ask in chat", card: "A quick question. Your board chat opens with these blocks.", line: "For a quick question or a talk-through. Your board chat opens with these blocks as context." },
 	];
 </script>
 
@@ -43,7 +44,7 @@
 		/** Said after the chips: "Your pinned blocks". */
 		chipsNote?: string;
 		kind: RequestKind;
-		/** The kinds offered; all four when left out. */
+		/** The kinds offered; when left out, all of them (Ask in chat only in the bar: Home has no board chat beside it). */
 		kinds?: RequestKind[];
 		/** Files that go with this request only. */
 		attachments?: ComposerAttachment[];
@@ -73,10 +74,11 @@
 	let { layout, value, placeholder, chips, chipsNote, kind, kinds, attachments = [], modelLabel, busy = false, blocked = null, autofocus = false, oninput, onkind, onsubmit, onremovechip, oneditcontext, onattach, onremoveattachment, onpickmodel, dictation, onclose }: Props = $props();
 
 	const uid = $props.id();
-	const offered = $derived(REQUEST_KINDS.filter((item) => !kinds || kinds.includes(item.value)));
+	const offered = $derived(REQUEST_KINDS.filter((item) => (kinds ? kinds.includes(item.value) : item.value !== "chat" || layout === "bar")));
 	const chosen = $derived(REQUEST_KINDS.find((item) => item.value === kind) ?? REQUEST_KINDS[0]!);
 	const uploading = $derived(attachments.some((file) => file.progress !== undefined && file.progress < 1));
-	const ready = $derived(value.trim().length > 0 && !busy && !blocked && !uploading);
+	// Ask in chat goes with no text too: the chat opens with the blocks, ready to type in.
+	const ready = $derived((value.trim().length > 0 || kind === "chat") && !busy && !blocked && !uploading);
 	let fileInput = $state<HTMLInputElement>();
 	let field = $state<HTMLTextAreaElement>();
 

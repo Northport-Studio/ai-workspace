@@ -29,6 +29,9 @@ export const agentAccount = pgTable(
 		auth: text("auth", { enum: ["login", "api_key"] }).notNull().default("login"),
 		/** The one used for this provider's turns. */
 		isActive: boolean("is_active").notNull().default(false),
+		/** The models the CLI offers this account (Codex), as it last said at sign-in or after a turn; null until it said. */
+		models: jsonb("models").$type<{ id: string; name: string; efforts?: string[] }[]>(),
+		modelsAt: ts("models_at"),
 		lastUsedAt: ts("last_used_at"),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
@@ -111,6 +114,8 @@ export const container = pgTable(
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		/** Who pressed Work: they are told when it finishes or needs something. */
 		startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
+		/** The project's own verification depth, over the workspace's. Null: the workspace's. */
+		verificationDepth: text("verification_depth", { enum: ["quick", "standard", "thorough"] }),
 		/** The project's own limits for its box, over the workspace's (`limitCpus`…). Null: the workspace's. */
 		limitCpus: real("limit_cpus"),
 		limitMemoryMb: integer("limit_memory_mb"),

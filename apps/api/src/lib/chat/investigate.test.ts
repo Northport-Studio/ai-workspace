@@ -8,7 +8,7 @@ import { continueInstructions, investigationName } from "./investigations.ts";
 import { buildPrompt, type PromptInput } from "./prompt.ts";
 
 const SHEET = "sht_0123456789abcdefghjkmnpqrs";
-const base: Omit<PromptInput, "mode" | "message"> = { workspaceName: "Asset library", repos: [{ slug: "atlas", fullName: "northport/atlas", branch: "main" }], sheet: { name: "Why are webhooks lost", dir: `sheets/${SHEET}/` }, context: { refs: [], lines: [], notes: [], empty: false }, attachments: [], history: [], sender: "Alex" };
+const base: Omit<PromptInput, "mode" | "message"> = { workspaceName: "Asset library", repos: [{ slug: "atlas", fullName: "northport/atlas", branch: "main" }], sheet: { name: "Why are webhooks lost", dir: `sheets/${SHEET}/` }, context: { refs: [], lines: [], notes: [], repos: [], empty: false }, attachments: [], history: [], sender: "Alex" };
 const investigation = { sheetId: SHEET, name: "Why are webhooks lost", question: "Why are webhooks lost after a deploy?", repos: ["atlas"], followUp: false };
 
 describe("what an investigation's agent is told", () => {
@@ -43,8 +43,12 @@ describe("what an investigation's agent is told", () => {
 		expect(prompt).toContain("This message is a follow-up in the same investigation. Add to the same tab");
 		expect(prompt).toContain("Do not start over and do not use another tab.");
 		expect(prompt).toContain("as repository blocks: `repos/atlas`, `repos/web`");
+		expect(prompt).toContain("if the question cannot be answered from them, say which other repository it needs as an open question and ask before reading it.");
+		expect(prompt).not.toContain("read another repository under repos/");
 		expect(prompt).toContain("<conversation>");
-		expect(buildPrompt({ ...base, mode: "investigate", investigation: { ...investigation, repos: [] }, message: "?" })).toContain("No repository was named");
+		const unnamed = buildPrompt({ ...base, mode: "investigate", investigation: { ...investigation, repos: [] }, message: "?" });
+		expect(unnamed).toContain("No repository was named: read the repository the question names; if it names none, ask which one with a `chat-questions` block and stop.");
+		expect(unnamed).not.toContain("read the repositories under repos/");
 		// Any other workspace turn has no such section.
 		expect(buildPrompt({ ...base, mode: "chat", message: "Hello" })).not.toContain("# Investigation");
 	});

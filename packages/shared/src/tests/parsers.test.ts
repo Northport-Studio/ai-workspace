@@ -150,3 +150,23 @@ describe("compareFailures", () => {
 		expect(r.fixed).toHaveLength(0);
 	});
 });
+
+describe("junit (vitest run --reporter=junit)", () => {
+	test("a passing run has no failures; skipped tests are not failures", () => {
+		expect(parse("junit", "vitest-junit-pass.txt", 0)).toEqual({ ok: true, failures: [] });
+	});
+
+	test("failing tests carry their file and title path, with entities decoded", () => {
+		expect(names(parse("junit", "vitest-junit.txt", 1))).toEqual(["src/math.test.ts › math > adding > carries over > ten", "src/ok.test.ts › throws"]);
+	});
+
+	test("a file that fails to load is a load error", () => {
+		expect(names(parse("junit", "vitest-junit-load-error.txt", 1))).toEqual(["src/broken.test.ts › src/broken.test.ts (load error)", "src/ok.test.ts › throws"]);
+	});
+
+	test("no report, or one cut off, has no result", () => {
+		expect(parseTestOutput("junit", { output: "Error: vitest not found\n", exit: 1 })).toEqual({ ok: false, why: "no JUnit report in the output" });
+		const cut = fixture("vitest-junit.txt").split("\n").slice(0, 12).join("\n");
+		expect(parseTestOutput("junit", { output: cut, exit: 143 })).toEqual({ ok: false, why: "the JUnit report is cut off" });
+	});
+});

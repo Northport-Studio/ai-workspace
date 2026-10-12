@@ -538,7 +538,7 @@ describe("the workspace frame", () => {
 			// (A project's own views are another journey's subject: only that the frame holds around one.)
 			const views: [path: string, ready: string][] = [
 				["", CANVAS_READY],
-				["/files", "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line"],
+				["/files", "[data-file-workbench] :is([data-code-editor][data-ready='true'] .view-line, [data-workbench-md-preview])"],
 				["/home", "[data-view='home'] [data-request-field='cards']"],
 				["/projects", "[data-view='projects'] [data-projects-list]"],
 				["/monitors", "[data-view='monitors'] [data-monitors-list]"],
@@ -960,6 +960,10 @@ describe("the workspace frame", () => {
 
 			// On the Files view and a project's Git tab; not in the code editor, whose Ctrl+K is its own.
 			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/files`, { waitUntil: "domcontentloaded" });
+			// A Markdown file opens rendered: its Source is the editor.
+			await alex.locator("[data-file-workbench] :is([data-code-editor][data-ready='true'] .view-line, [data-workbench-md-preview])").first().waitFor({ timeout: 20_000 });
+			const source = alex.locator("[data-workbench-md-view='preview'] [data-view='raw']");
+			if (await source.count()) await source.click();
 			const editor = alex.locator("[data-file-workbench] [data-code-editor][data-ready='true'] .view-line").first();
 			await editor.waitFor({ timeout: 20_000 });
 			await alex.locator("[data-file-workbench]").click({ position: { x: 5, y: 5 } });

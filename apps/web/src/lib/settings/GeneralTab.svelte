@@ -42,6 +42,13 @@
 		githubOpen = !githubOpen;
 		if (githubOpen) await logo.loadRepos();
 	}
+
+	/** The workspace's verification depth, as each agent is told it. */
+	const VERIFICATION_DEPTHS = [
+		{ value: "quick", label: "Quick: fast checks and the tests next to the change" },
+		{ value: "standard", label: "Standard: also the wider checks the repository asks for, once (default)" },
+		{ value: "thorough", label: "Thorough: also the slow suites that cover the change" },
+	];
 </script>
 
 <SettingsSection title="Workspace" description={canManage ? undefined : "Organization owners and admins can change these."}>
@@ -109,6 +116,11 @@
 			{/each}
 		</div>
 	{/if}
+	<div class="flex flex-col gap-[6px]" data-verification-depth>
+		<span class="text-body text-fg">How far agents verify their work</span>
+		<span class="text-small text-fg-muted">Told to every agent of this workspace; a project can set its own from its menu. Slow runs are always scoped to what changed, and never hold up finishing.</span>
+		<Select label="Verification depth" hideLabel full value={form.verificationDepth} options={VERIFICATION_DEPTHS} disabled={!canManage} onchange={(value) => (form.verificationDepth = value as typeof form.verificationDepth)} />
+	</div>
 	<ToggleRow
 		title="Delete project worktrees when done"
 		description="When its pull request is merged, or when you mark the project done. Checkouts with unpushed work are kept; branches stay on the remote."

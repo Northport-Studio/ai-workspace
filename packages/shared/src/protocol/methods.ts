@@ -216,7 +216,15 @@ export const runnerMethods = {
 	/** The load gate's settings (`load.ts`). Applies at once; answers the policy in force. Not saved on the machine: the API sends it again with every turn. */
 	"runner.setLoadPolicy": defineMethod(LoadPolicy, LoadPolicy),
 	/** Install the newest build the API serves and restart into it. Answers once the new executable is in place; the runner leaves the link a moment later. */
-	"runner.update": defineMethod(Empty, z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) })),
+	/** `force`: update even while turns, terminals or background work run (they stop; the API carries the turns on afterwards). Without it a busy runner refuses (`runner_busy`). */
+	"runner.update": defineMethod(z.object({ force: z.boolean().optional() }), z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) })),
+	/** What holds the runner's boxes now, oldest first: what an update would stop. */
+	"runner.busyWork": defineMethod(
+		Empty,
+		z.object({
+			work: z.array(z.object({ kind: z.enum(["turn", "cli", "background", "screenshot", "export"]), workspaceId: z.string().optional(), container: z.string().nullable().optional(), turnId: z.string().optional(), since: z.string() })),
+		}),
+	),
 
 	/** `gpu` records whether this workspace's boxes get the machine's GPU; changing it restarts them. */
 	"workspace.provision": defineMethod(
@@ -397,7 +405,11 @@ export const runnerMethods = {
 		z.object({ defaultBranch: z.string(), head: z.string().nullable() }),
 	),
 	/** Remote branches of a primary clone, and the one it is checked out at. */
-	"repo.branches": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), /** To ask the remote what it has now; without it the answer is from the last fetch. */ auth: GitAuth.optional() }), z.object({ branches: z.array(z.string()), current: z.string() })),
+	"repo.branches": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), /** To ask the remote what it has now; without it the answer is from the last fetch. */ auth: GitAuth.optional() }),
+		/** `details`: each branch's last commit, newest first (older runners leave it out). */
+		z.object({ branches: z.array(z.string()), current: z.string(), details: z.array(z.object({ name: z.string(), commit: z.string(), date: z.string(), subject: z.string() })).optional() }),
+	),
 	/** Fetches and puts a primary clone on another branch of its remote. */
 	"repo.checkout": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), branch: z.string(), auth: GitAuth.optional() }), z.object({ head: z.string().nullable() })),
 	/**
@@ -701,6 +713,8 @@ export const AgentTurnParams = z.object({
 	 * leftover of an earlier session and is stopped before the agent starts.
 	 */
 	keepBackground: z.array(z.string()).max(200).optional(),
+	/** Read the models the CLI offers this account after the turn and report them (`models` event): the API has none, or old ones. */
+	discoverModels: z.boolean().optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 

@@ -89,6 +89,8 @@ export interface QueueEntry {
 	steerable: boolean;
 	/** On its way into the running turn. */
 	steering: boolean;
+	/** Its words can be changed while it waits. */
+	editable: boolean;
 }
 
 export interface ChatAttachment {
@@ -203,6 +205,11 @@ export class ChatController {
 	/** Monitors the next message carries as context without a board block ("Flow: Sign in"); they go with that one message. */
 	monitors = $state.raw<ChatContextBlock[]>([]);
 	attachments = $state.raw<ChatAttachment[]>([]);
+	/**
+	 * A queued message being edited in the composer: its text is the draft, and what was typed before waits in `put`
+	 * to come back once the edit is saved or cancelled.
+	 */
+	editing = $state.raw<{ id: string; put: string } | null>(null);
 
 	// The question form.
 	answers = $state.raw<QuestionAnswers>({});
@@ -243,7 +250,7 @@ export class ChatController {
 
 	/** Waiting messages, oldest first: the server's, then the ones on their way there. */
 	get queue(): QueueEntry[] {
-		return [...this.#queue.map((item) => ({ id: item.id, text: item.text, author: item.author, pending: false, held: item.held, steerable: item.steerable, steering: this.#steering.includes(item.id) })), ...this.#pending];
+		return [...this.#queue.map((item) => ({ id: item.id, text: item.text, author: item.author, pending: false, held: item.held, steerable: item.steerable, steering: this.#steering.includes(item.id), editable: item.editable })), ...this.#pending];
 	}
 
 	get running(): boolean {
@@ -328,6 +335,7 @@ export class ChatController {
 		this.messages = contiguous ? [...older, ...chat.messages] : chat.messages;
 		if (!contiguous) this.hasMore = chat.hasMore;
 		this.#queue = chat.queue;
+		this.#editedGone();
 		for (const item of chat.queue) this.#seen.add(item.id);
 		this.status = chat.status;
 		this.background = chat.background ?? [];
@@ -374,6 +382,7 @@ export class ChatController {
 			const { queue } = payload as { queue: ChatQueueItemDto[] };
 			for (const item of queue) this.#seen.add(item.id);
 			this.#queue = queue;
+			this.#editedGone();
 		} else if (name === "chat.message") {
 			this.#message(payload as ChatMessageDto);
 		} else if (name === "chat.status") {
@@ -456,7 +465,7 @@ export class ChatController {
 			return null;
 		}
 		const user = this.host.user();
-		const entry: QueueEntry = { id: `pending-${++counter}`, text: body, author: { id: user.id, name: user.name }, pending: true, held: false, steerable: false, steering: false };
+		const entry: QueueEntry = { id: `pending-${++counter}`, text: body, author: { id: user.id, name: user.name }, pending: true, held: false, steerable: false, steering: false, editable: false };
 		this.#pending = [...this.#pending, entry];
 		this.problem = null;
 		try {
@@ -488,6 +497,7 @@ export class ChatController {
 
 	/** Sends what is in the composer with the chosen agent. The draft comes back if the send is refused. */
 	async submit(choice: AgentChoice = {}): Promise<boolean> {
+		if (this.editing) return this.saveEdit();
 		return (await this.#submit(choice)) !== null;
 	}
 
@@ -498,6 +508,51 @@ export class ChatController {
 	async steerDraft(choice: AgentChoice = {}): Promise<boolean> {
 		const item = await this.#submit(choice);
 		return item ? this.steer(item.id) : false;
+	}
+
+	/** "Edit" on a queued message: its words go into the composer, and Send saves them in its place in the queue. */
+	editQueued(itemId: string): void {
+		const item = this.#queue.find((entry) => entry.id === itemId);
+		if (!item?.editable) return;
+		this.editing = { id: itemId, put: this.editing ? this.editing.put : this.draft };
+		this.draft = item.text;
+	}
+
+	/** The message being edited left the queue (its turn took it, someone took it back): the edit becomes a new message to send. */
+	#editedGone(): void {
+		if (!this.editing || this.#queue.some((entry) => entry.id === this.editing!.id)) return;
+		this.editing = null;
+		toasts.show("That message already went to the agent. Your edit is in the box: send it as a new message.");
+	}
+
+	/** Leaves the edit: the queued message stays as it was, and what was typed before is back in the composer. */
+	cancelEdit(): void {
+		if (!this.editing) return;
+		this.draft = this.editing.put;
+		this.editing = null;
+	}
+
+	/** Saves the composer's text into the queued message being edited. False when it was taken meanwhile: the text stays to be sent anew. */
+	async saveEdit(): Promise<boolean> {
+		const editing = this.editing;
+		const text = this.draft.trim();
+		if (!editing || !text || !this.id) return false;
+		try {
+			const item = await unwrap(api.PATCH("/v1/chats/{id}/queue/{item}", { params: { path: { id: this.id, item: editing.id } }, body: { text } }));
+			this.#queue = this.#queue.map((entry) => (entry.id === item.id ? item : entry));
+			if (this.editing?.id === editing.id) {
+				this.draft = editing.put;
+				this.editing = null;
+			}
+			return true;
+		} catch (err) {
+			if (err instanceof ApiRequestError && err.status === 409 && err.code === "queue_item_taken") {
+				// Too late: the edit becomes a message of its own to send, if the person wants to.
+				this.editing = null;
+				toasts.show("That message already went to the agent. Your edit is in the box: send it as a new message.");
+			} else toasts.show(errorText(err), "error");
+			return false;
+		}
 	}
 
 	/** `submit`, answering with the queued item (null when nothing was queued). */
@@ -570,6 +625,7 @@ export class ChatController {
 			const { queue } = await unwrap(api.POST("/v1/chats/{id}/resume", { params: { path: { id: this.id } } }));
 			for (const item of queue) this.#seen.add(item.id);
 			this.#queue = queue;
+			this.#editedGone();
 			if (this.status === "error") this.status = "idle";
 			return true;
 		} catch (err) {
@@ -676,6 +732,7 @@ export class ChatController {
 	}
 
 	async unqueue(itemId: string): Promise<boolean> {
+		if (this.editing?.id === itemId) this.cancelEdit();
 		if (this.#pending.some((pending) => pending.id === itemId)) {
 			// Not on the server yet: it is removed there as soon as it arrives.
 			this.#withdrawn.add(itemId);

@@ -30,5 +30,6 @@ export const covers = [
 	"TerminalFrame",
 	"ToggleRow",
 	"WorktreeChecklist",
+	"ProjectBranchChoice",
 	"ZoomButtons",
 ];

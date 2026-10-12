@@ -181,3 +181,32 @@ describe("Yard's in-app feedback, connected to a workspace", () => {
 		expect(await db.select().from(feedbackEntry).where(eq(feedbackEntry.source, "yard"))).toHaveLength(2);
 	});
 });
+
+describe("a feedback item without a title", () => {
+	test("details alone are taken from the API, the hosted form and the Feedback button; neither is refused", async () => {
+		const untitled = await alex.post(`/v1/workspaces/${wsId}/feedback`, { kind: "feature", body: "Let me pick a branch when I create a project." });
+		expect(untitled.status).toBe(200);
+		expect(await json(untitled)).toMatchObject({ title: "", body: "Let me pick a branch when I create a project." });
+		const empty = await alex.post(`/v1/workspaces/${wsId}/feedback`, { kind: "feature", title: "  ", body: "" });
+		expect(empty.status).toBe(400);
+		expect((await json(empty)).code).toBe("feedback_empty");
+
+		const inApp = await alex.post("/v1/feedback", { kind: "bug", body: "The zoom jumps with a mouse wheel." });
+		expect(inApp.status).toBe(200);
+		// Out of the admin inbox again, which the tests below count.
+		await t.deps.db.delete(feedback).where(eq(feedback.id, (await json<{ id: string }>(inApp)).id));
+		expect((await json(await alex.post("/v1/feedback", { kind: "bug" }))).code).toBe("feedback_empty");
+
+		await alex.put(`/v1/workspaces/${wsId}/feedback/form`, { published: true, title: "Untitled test", email: "off" });
+		expect((await formPost("product", { kind: "other", body: "Only details here." }, "10.0.0.30")).status).toBe(303);
+		const refused = await formPost("product", { kind: "other", title: "", body: "" }, "10.0.0.30");
+		expect(refused.status).toBe(400);
+		expect(await refused.text()).toContain("Write what your feedback is about");
+		const page = await (await t.request("/feedback/product")).text();
+		expect(page).not.toMatch(/id="title"[^>]*required/);
+
+		const { entries } = await json<{ entries: { id: string; title: string; body: string }[] }>(await alex.get(`/v1/workspaces/${wsId}/feedback`));
+		for (const entry of entries.filter((e) => !e.title)) await alex.delete(`/v1/feedback-entries/${entry.id}`);
+		await alex.put(`/v1/workspaces/${wsId}/feedback/form`, { published: false });
+	});
+});

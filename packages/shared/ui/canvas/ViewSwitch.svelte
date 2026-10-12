@@ -14,10 +14,12 @@
 	interface Props {
 		view: FileView;
 		onchange: (view: FileView) => void;
+		/** What the two tabs say, where "View" and "Raw" are not the words (a file being edited: Preview and Source). */
+		labels?: Record<FileView, string>;
 		class?: string;
 	}
 
-	let { view, onchange, class: klass = "" }: Props = $props();
+	let { view, onchange, labels, class: klass = "" }: Props = $props();
 
 	let group = $state<HTMLDivElement>();
 
@@ -43,7 +45,7 @@
 			class={cx("min-h-6 rounded-control border-none px-2 text-small font-medium transition-colors duration-150", view === item.id ? "bg-surface text-fg" : "bg-transparent text-fg-muted hover:text-fg")}
 			onclick={() => onchange(item.id)}
 		>
-			{item.label}
+			{labels?.[item.id] ?? item.label}
 		</button>
 	{/each}
 </div>

@@ -1,4 +1,4 @@
-import { type AgentEvent, type BackgroundProcess, type SubagentFields, TOOL_TEXT_MAX, type ToolKind } from "@yard/shared/contract";
+import { type AgentEvent, type BackgroundProcess, type SubagentFields, TOOL_TEXT_MAX, type ToolKind, type AgentModelInfo } from "@yard/shared/contract";
 
 export interface TurnRequest {
 	model?: string;
@@ -44,6 +44,14 @@ export interface AgentAdapter {
 	isAuthError(text: string): boolean;
 	/** The account ran out of AI usage (`usageLimit`): null when the text says something else. */
 	usageLimit(text: string): UsageLimit | null;
+	/**
+	 * For a CLI whose output does not name the model it ran (Codex): a command run in the box after the turn, with the
+	 * turn's environment, whose output `modelOf` reads the model from. Null when the session id cannot be asked about.
+	 */
+	modelQuery?(sessionId: string): string[] | null;
+	modelOf?(stdout: string): string | null;
+	/** The models the CLI offers the signed-in account: a command run with the account's credentials, and its parser. */
+	models?: { argv: string[]; parse(stdout: string): AgentModelInfo[] };
 }
 
 /** An account out of AI usage, until `resetsAt` (ISO) when the provider said. */

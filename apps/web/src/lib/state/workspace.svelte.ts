@@ -175,8 +175,8 @@ export class WorkspaceSession {
 	/** The canvas selection, for the chat's context chips. */
 	selection = $state.raw<Block[]>([]);
 	/**
-	 * The pinned blocks of every tab of every board (fed from `pinnedIndex`): always part of the agent's context and of
-	 * new projects (the API adds them), so the chat's context line and "Write spec" name them.
+	 * The pinned blocks of the open board's tabs (fed from `pinnedIndex`): always part of the agent's context and of
+	 * new projects made on that board (the API adds them), so the chat's context line and "Write spec" name them.
 	 */
 	pinned = $state.raw<{ id: string; label: string; repoId?: string }[]>([]);
 	/** Blocks on the workspace canvas, as the runner last counted them. */
@@ -378,8 +378,6 @@ export class WorkspaceSession {
 	};
 	/** Repositories the Repo setup block offers: the organization's connected repositories. */
 	loadRepos: () => Promise<RepoOption[]> = () => this.#repos().loadRepos();
-	/** The branches of a mounted repository and the one the workspace reads: the Create project dialog starts a worktree from one. */
-	loadBranches: (id: string) => Promise<{ branches: string[]; current: string }> = (id) => this.#repos().loadBranches(id);
 	/** Puts a repository in reach of a board: the workspace gets its copy. Waits for the clone unless told not to. */
 	addRepo: (id: string, options?: MountOptions) => Promise<MountedRepo> = (id, options) => this.#repos().addRepo(id, options);
 	/** Gives the workspace's copy of a repository back once no board shows it (`lib/canvas/board-repos.ts`). */
@@ -990,6 +988,30 @@ export class WorkspaceSession {
 			tabs.select(tabs.mineId);
 			this.chats.controller(tabs.mineId, tabs.containerId).draft = draft;
 		});
+	}
+
+	/**
+	 * "Ask in chat" from the request bar: this person's own chat opens with the blocks as its context. Typed text is sent
+	 * at once (with the files); without any, the composer takes the focus. Resolves to whether the chat took it.
+	 */
+	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = []): Promise<boolean> {
+		this.layout.setRightOpen(true);
+		if (this.layout.chat === "minimised") this.layout.setChat("open");
+		const tabs = this.chatTabs;
+		if (!tabs.loaded) await tabs.load();
+		if (!tabs.mineId) return false;
+		tabs.select(tabs.mineId);
+		const chat = this.chats.controller(tabs.mineId, tabs.containerId);
+		// Blocks of the tab on screen go by id; one from another tab names its tab.
+		chat.setContext(refs.map((ref) => ({ id: ref.id, label: ref.title.slice(0, 22) || "Untitled", ...(ref.sheetId !== this.sheetId ? { sheetId: ref.sheetId } : {}) })));
+		if (!text) {
+			if (attachments.length) chat.attachments = attachments.map((file, i) => ({ id: `ask-${i}-${file.path}`, name: file.name, path: file.path }));
+			requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']")?.focus());
+			return true;
+		}
+		chat.draft = text;
+		chat.attachments = attachments.map((file, i) => ({ id: `ask-${i}-${file.path}`, name: file.name, path: file.path }));
+		return chat.submit();
 	}
 
 	/**

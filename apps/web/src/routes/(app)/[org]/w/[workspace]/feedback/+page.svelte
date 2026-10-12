@@ -6,7 +6,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { feedbackRequestsText, feedbackRunnerLine } from "@yard/shared";
+	import { feedbackHeadline, feedbackRequestsText, feedbackRunnerLine } from "@yard/shared";
 	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, Spinner, Status, Tag, TextArea, TextField, Toggle } from "@yard/shared/ui";
 	import { FeedbackInbox, type FeedbackEntry } from "#lib/feedback/inbox.svelte.ts";
 	import { useSession, type ContainerFlow } from "#lib/state/workspace.svelte.ts";
@@ -138,7 +138,7 @@
 					<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0" data-feedback-entries={inbox.view}>
 						{#each inbox.entries as e (e.id)}
 							<li class={["flex gap-[8px] py-[12px] pr-[14px]", inbox.canEdit ? "pl-[8px]" : "pl-[14px]", landed === e.id && "bg-accent-subtle"]} data-feedback-entry={e.status} data-feedback-source={e.source} data-feedback-entry-id={e.id} data-feedback-landed={landed === e.id || undefined} data-feedback-selected={inbox.selection.has(e.id) || undefined}>
-								{#if inbox.canEdit}<Checkbox checked={inbox.selection.has(e.id)} label={`Select "${e.title}"`} onchange={(on) => inbox.toggle(e.id, on)} />{/if}
+								{#if inbox.canEdit}<Checkbox checked={inbox.selection.has(e.id)} label={`Select "${feedbackHeadline(e)}"`} onchange={(on) => inbox.toggle(e.id, on)} />{/if}
 								<div class="flex min-w-0 flex-1 flex-col gap-[6px]">
 									<div class="flex flex-wrap items-center gap-[8px]">
 										<Status label={STATUS[e.status].label} tone={STATUS[e.status].tone} />
@@ -147,7 +147,7 @@
 										{#if e.context?.by === "agent"}<Tag>Sent by an agent</Tag>{/if}
 										<span class="min-w-0 text-small text-fg-muted [overflow-wrap:anywhere]">{KIND[e.kind]}, {sender(e)}, {relativeTime(e.createdAt)}{e.page ? `, from ${e.page}` : ""}{e.archivedAt ? `, archived ${relativeTime(e.archivedAt)}` : ""}</span>
 									</div>
-									<span class="text-body font-medium text-fg [overflow-wrap:anywhere]">{e.title}</span>
+									<span class="text-body font-medium text-fg [overflow-wrap:anywhere]">{feedbackHeadline(e)}</span>
 									{#if e.body}<p class="m-0 whitespace-pre-wrap text-body text-fg [overflow-wrap:anywhere]">{e.body}</p>{/if}
 									{#if e.context?.appVersion || e.context?.viewport}
 										<span class="text-small text-fg-muted">{[e.context?.appVersion ? `App ${e.context.appVersion}` : "", e.context?.viewport ? `${e.context.viewport.w}×${e.context.viewport.h}` : ""].filter(Boolean).join(", ")}</span>
@@ -261,7 +261,7 @@
 		<DialogHeader title="Send feedback through the API" description="Entries sent this way show up in the inbox, labelled API." />
 		<DialogBody>
 			<div class="flex flex-col gap-2">
-				<p class="m-0 text-body text-fg">With an API key that has the write scope. Only the title is required; kind is feature, bug or other.</p>
+				<p class="m-0 text-body text-fg">With an API key that has the write scope. Give a title, details or both; kind is feature, bug or other.</p>
 				<pre class="m-0 overflow-x-auto rounded-control border border-line bg-bg p-3 font-mono text-small text-fg">{example}</pre>
 				<div class="flex flex-wrap gap-2">
 					<Button variant="secondary" size="sm" onclick={() => void inbox.copy(example, "the request")}>Copy request</Button>
@@ -300,5 +300,5 @@
 
 {#if deleting}
 	{@const entry = deleting}
-	<ConfirmDialog title="Delete this entry?" body={`"${entry.title}" is removed for everyone in the workspace. This cannot be undone.`} confirmLabel="Delete entry" tone="danger" busy={inbox.busy === entry.id} onconfirm={() => void inbox.remove(entry.id).then(() => (deleting = null))} oncancel={() => (deleting = null)} />
+	<ConfirmDialog title="Delete this entry?" body={`"${feedbackHeadline(entry)}" is removed for everyone in the workspace. This cannot be undone.`} confirmLabel="Delete entry" tone="danger" busy={inbox.busy === entry.id} onconfirm={() => void inbox.remove(entry.id).then(() => (deleting = null))} oncancel={() => (deleting = null)} />
 {/if}

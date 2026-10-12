@@ -16,11 +16,11 @@
 		layout: "cards" | "bar";
 		placeholder: string;
 		autofocus?: boolean;
-		/** The kinds offered; all four when left out. */
+		/** The kinds offered; all of them when left out. */
 		kinds?: RequestKind[];
 		onclose?: () => void;
-		/** After a request was sent. */
-		onsent?: () => void;
+		/** After a request was sent, with what it asked for. */
+		onsent?: (kind: RequestKind) => void;
 	}
 
 	let { session, draft, layout, placeholder, autofocus = false, kinds, onclose, onsent }: Props = $props();
@@ -33,7 +33,8 @@
 	$effect(() => sourcesOf(session.workspace!.id).use());
 
 	async function submit() {
-		if (await draft.submit()) onsent?.();
+		const kind = draft.kind;
+		if (await draft.submit()) onsent?.(kind);
 	}
 </script>
 

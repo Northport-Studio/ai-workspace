@@ -36,7 +36,7 @@ export const covers = [
 	"PageHeader",
 	"QuestionsCard",
 	"RepoRow",
-	"RunnerDeviceChange", "RunnerRow",
+	"RunnerDeviceChange", "RunnerBusyList", "RunnerRow",
 	"SavePanel",
 	"SidebarClosedRow",
 	"SidebarContainerRow",

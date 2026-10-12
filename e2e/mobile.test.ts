@@ -129,8 +129,8 @@ test(
 		const request = bar.locator("[data-board-request] [data-request-field='bar']");
 		await request.waitFor(T);
 		expect(await request.locator("[data-request-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-request-chip")))).toEqual([brief]);
-		// The four kinds, and one primary whose word follows the kind.
-		expect(await request.locator("[data-request-kind]").evaluateAll((els) => els.map((el) => el.getAttribute("data-request-kind")))).toEqual(["work", "spec", "prototype", "investigate"]);
+		// The five kinds, and one primary whose word follows the kind.
+		expect(await request.locator("[data-request-kind]").evaluateAll((els) => els.map((el) => el.getAttribute("data-request-kind")))).toEqual(["work", "spec", "prototype", "investigate", "chat"]);
 		expect((await request.locator("[data-request-submit] button").innerText()).trim()).toBe("Start work");
 		await request.locator("[data-request-kind='spec']").tap();
 		await until("the button follows the kind", async () => (await request.locator("[data-request-submit] button").innerText()).trim(), (t) => t === "Write spec");
