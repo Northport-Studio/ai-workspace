@@ -999,7 +999,8 @@ export class Runner {
 			const dir = repoDir(account, p.slug);
 			if (!existsSync(join(dir, ".git"))) throw new RpcError("repo_not_cloned", `${p.slug} is not cloned in this workspace yet.`);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			return { branches: await this.gitOps.remoteBranches(spec, dir, { auth: p.auth }), current: (await this.gitOps.status(spec, dir)).branch ?? "" };
+			const details = await this.gitOps.remoteBranchDetails(spec, dir, { auth: p.auth });
+			return { branches: details.map((b) => b.name).sort(), current: (await this.gitOps.status(spec, dir)).branch ?? "", details };
 		});
 		r.method("repo.blobs", async (p) => {
 			const account = this.account(p.workspaceId);

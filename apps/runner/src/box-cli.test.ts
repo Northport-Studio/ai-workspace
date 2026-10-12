@@ -281,6 +281,73 @@ describe("the yard command in a box", () => {
 		expect(await ask(box, { session: session(alex.id, wsA, done.slug), request: { op: "projects.create", title: "No", instructions: "No", repos: ["nope"] } })).toMatchObject({ ok: false, code: "repo_not_found" });
 	}, 120_000);
 
+	test("a project on an existing branch someone pushed: its worktree tracks that branch with its commits, and a push updates it; yard project create makes one empty with --repo atlas@<branch>", async () => {
+		const home = runner.test.runner.account(wsA).home;
+		// Sam pushed a branch from outside Yard.
+		const seed = mkdtempSync(join(tmpdir(), "yard-box-branch-"));
+		await git(seed, "clone", "-q", await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir"), "atlas");
+		await git(join(seed, "atlas"), "checkout", "-q", "-b", "feat/pushed-elsewhere");
+		writeFileSync(join(seed, "atlas", "PUSHED.md"), "made outside Yard\n");
+		await git(join(seed, "atlas"), "add", "-A");
+		await git(join(seed, "atlas"), "-c", "user.name=Sam", "-c", "user.email=sam@example.com", "commit", "-q", "-m", "Pushed elsewhere");
+		await git(join(seed, "atlas"), "push", "-q", "origin", "feat/pushed-elsewhere");
+		const pushed = await git(join(seed, "atlas"), "rev-parse", "HEAD");
+
+		// The branch list fetches first, so it is there, with its last commit.
+		const branches = await alex.json<{ branches: string[]; details: { name: string; commit: string; subject: string }[] }>(`/v1/workspaces/${wsA}/repos/${atlasId}/branches`);
+		expect(branches.branches).toContain("feat/pushed-elsewhere");
+		expect(branches.details.find((b) => b.name === "feat/pushed-elsewhere")).toMatchObject({ subject: "Pushed elsewhere", commit: pushed.slice(0, 7) });
+
+		// Refused: the workspace's own branch, a branch that is not there, a read-only checkout, and a branch with a pull request number too.
+		const create = (repo: Record<string, unknown>) => alex.request(`/v1/workspaces/${wsA}/containers`, { json: { title: "Review the pushed branch", start: false, repos: [{ repoId: atlasId, ...repo }] } });
+		const code = async (res: Response) => ((await res.json()) as { code: string }).code;
+		expect(await code(await create({ branch: "main" }))).toBe("branch_checked_out");
+		expect(await code(await create({ branch: "feat/not-there" }))).toBe("branch_not_found");
+		expect(await code(await create({ branch: "feat/pushed-elsewhere", mode: "readonly" }))).toBe("branch_needs_worktree");
+		expect((await create({ branch: "feat/pushed-elsewhere", pull: 7 })).status).toBe(400);
+
+		// Empty and not started, on the branch as it is: its commits are in the worktree, which tracks it.
+		const made = (await (await create({ branch: "feat/pushed-elsewhere" })).json()) as Container;
+		await until(async () => (await container(made.id)).status === "draft", 30_000, "the project set up");
+		const after = await container(made.id);
+		expect(after).toMatchObject({ unstarted: true, instructions: "" });
+		expect(after.repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: "feat/pushed-elsewhere", base: "origin/main" })]);
+		const checkout = join(home, made.slug, "atlas");
+		expect(await git(checkout, "branch", "--show-current")).toBe("feat/pushed-elsewhere");
+		expect(await git(checkout, "rev-parse", "HEAD")).toBe(pushed);
+		expect(await git(checkout, "rev-parse", "--abbrev-ref", "@{upstream}")).toBe("origin/feat/pushed-elsewhere");
+		expect(readFileSync(join(checkout, "PUSHED.md"), "utf8")).toBe("made outside Yard\n");
+		// Another project cannot check the same branch out.
+		expect(await code(await create({ branch: "feat/pushed-elsewhere" }))).toBe("branch_in_use");
+
+		// Work in the project is pushed to that branch, not to a ctr/ one.
+		writeFileSync(join(checkout, "REVIEWED.md"), "looked at it\n");
+		await git(checkout, "add", "-A");
+		await git(checkout, "-c", "user.name=Alex", "-c", "user.email=alex@example.com", "commit", "-q", "-m", "Reviewed");
+		const reviewed = await git(checkout, "rev-parse", "HEAD");
+		expect((await alex.request(`/v1/containers/${made.id}/push`, { method: "POST", json: {} })).status).toBe(200);
+		expect(await gh.git("northport/atlas", "rev-parse", "feat/pushed-elsewhere")).toBe(reviewed);
+
+		// From a box: an empty project with no instructions, on another pushed branch.
+		await git(join(seed, "atlas"), "checkout", "-q", "-b", "feat/second-branch");
+		await git(join(seed, "atlas"), "push", "-q", "origin", "feat/second-branch");
+		const box = boxOf(wsA, null);
+		const proc = Bun.spawn(["bun", join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts"), "project", "create", "--title", "Second branch", "--repo", "atlas@feat/second-branch"], {
+			env: { ...process.env, YARD_BOX_SESSION: session(alex.id, wsA, null), YARD_RUN_DIR: box.runDir },
+			cwd: home,
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+		expect({ code: await proc.exited, err }).toMatchObject({ code: 0 });
+		expect(out).toContain("atlas  worktree  on feat/second-branch");
+		const slug = out.match(/^Created ([a-z0-9-]+): Second branch$/m)?.[1];
+		const second = (await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsA}/containers`)).containers.find((c) => c.slug === slug)!;
+		expect(second).toMatchObject({ instructions: "", unstarted: true });
+		await until(async () => (await container(second.id)).status === "draft", 30_000, "the second project set up");
+		expect(await git(join(home, slug!, "atlas"), "branch", "--show-current")).toBe("feat/second-branch");
+	}, 120_000);
+
 	test("yard project message and note: delivered to another project's chat and canvas; its answer never wakes the sender back", async () => {
 		const sender = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { instructions: "Menu" } });
 		const receiver = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { instructions: "Kitchen" } });

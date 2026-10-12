@@ -1089,6 +1089,41 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await until("refused with the first project's name", () => create.innerText(), (t) => t.includes(`“${made.title}” already works on fix/login-loop`), 20_000);
 			await create.getByRole("button", { name: "Cancel" }).click();
 			await e2e.api("alex", `/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+
+			// From the branch itself: the dialog works on that existing branch, which its branch button says and can change.
+			await pick(page, ids.repo);
+			await blockAction(byId(page, ids.repo).getByRole("toolbar", { name: "Block actions" }), "Branches");
+			await branches.waitFor({ timeout: 5000 });
+			const branchRow = branches.locator("[data-repo-ref='branch:fix/login-loop']");
+			await branchRow.waitFor({ timeout: 20_000 });
+			await branchRow.getByRole("button", { name: "New project from this" }).click();
+			await branchRow.locator("[data-repo-ref-intent='review']").click();
+			await create.waitFor({ timeout: 5000 });
+			const branchButton = create.locator(`[data-repo-branch='${atlas.id}']`);
+			expect((await branchButton.innerText()).trim()).toBe("On fix/login-loop");
+			await branchButton.click();
+			const choice = page.locator("[data-project-branch-choice]");
+			await choice.waitFor({ timeout: 5000 });
+			expect(await choice.locator("[data-branch-kind]").allInnerTexts()).toEqual([expect.stringContaining("New branch from main"), expect.stringContaining("New branch from…"), expect.stringContaining("Work on existing branch…")]);
+			expect(await choice.getAttribute("data-project-branch-choice")).toBe("existing");
+			// The list is read from the remote, newest first, each with its last commit; the workspace's own branch is not offered.
+			await until("the branches with their last commits", () => choice.locator("[data-branch]").allInnerTexts(), (rows) => rows.some((r) => r.includes("fix/login-loop") && r.includes("· fixed")) && !rows.some((r) => r.startsWith("main")), 20_000);
+			// Another kind, and back.
+			await choice.locator("[data-branch-kind='from'] input").check();
+			await until("the button follows", () => branchButton.innerText(), (t) => t.trim() === "New branch from fix/login-loop");
+			await choice.locator("[data-branch-kind='existing'] input").check();
+			await page.keyboard.press("Escape");
+			await until("back on the existing branch", () => branchButton.innerText(), (t) => t.trim() === "On fix/login-loop");
+			// No instructions and not started: an empty project, on the branch as it is, with its commit.
+			await create.locator("textarea").first().fill("");
+			expect((await create.locator("[data-spec-idle]").innerText()).trim()).toBe("Create empty project");
+			await create.locator("[data-spec-idle]").click();
+			await until("the empty project opened", () => page.url(), (url) => url.includes("/c/"), 45_000);
+			const emptySlug = new URL(page.url()).pathname.split("/").pop()!;
+			const onBranch = await until("its worktree is on fix/login-loop", async () => containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${emptySlug}`)).id) as Promise<Made>, (c) => c.status === "draft" && c.repos[0]?.branch === "fix/login-loop", 60_000);
+			expect(onBranch.repos[0]!.pr).toBe(null);
+			expect((onBranch as Made & { instructions: string }).instructions).toBe("");
+			await e2e.api("alex", `/v1/containers/${onBranch.id}?force=true`, { method: "DELETE" });
 			await page.context().close();
 		}),
 		180_000,

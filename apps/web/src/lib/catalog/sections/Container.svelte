@@ -34,6 +34,8 @@
 		TerminalFrame,
 		ToggleRow,
 		WorktreeChecklist,
+		ProjectBranchChoice,
+		type ProjectBranchKind,
 		ViewTabs,
 		ZoomButtons,
 		type CommitListItem,
@@ -233,14 +235,20 @@
 		{ id: "b3", label: "BulkActionBar.tsx" },
 	]);
 	let repos = $state<WorktreeRepo[]>([
-		{ id: "r1", name: "northport/atlas", checked: true, mode: "worktree", locked: true, note: "from context" },
+		{ id: "r1", name: "northport/atlas", checked: true, mode: "worktree", locked: true, note: "from context", branch: "On feat/bulk-select" },
 		{ id: "r2", name: "northport/design-system", checked: true, mode: "readonly" },
-		{ id: "r3", name: "northport/billing-service", checked: false, mode: "worktree" },
+		{ id: "r3", name: "northport/billing-service", checked: false, mode: "worktree", branch: "New branch from main" },
 		{ id: "r4", name: "northport/mobile", checked: false, mode: "worktree", disabled: true, note: "cloning…" },
 		{ id: "r5", name: "northport/brand-reference", checked: true, mode: "readonly", readOnly: true },
 	]);
 	const toggleRepo = (id: string) => (repos = repos.map((r) => (r.id === id ? { ...r, checked: !r.checked } : r)));
 	const setMode = (id: string, mode: WorktreeMode) => (repos = repos.map((r) => (r.id === id ? { ...r, mode } : r)));
+	let branchNote = $state("");
+	let branchKind = $state<ProjectBranchKind>("existing");
+	let pickedBranch = $state("feat/bulk-select");
+	let branchQuery = $state("");
+	const BRANCHES = ["feat/bulk-select", "release/2.4", "fix/login-loop", "chore/deps"];
+	const BRANCH_DETAILS: Record<string, string> = { "feat/bulk-select": "2 hours ago · Select across pages", "release/2.4": "yesterday · Release notes", "fix/login-loop": "3 days ago · Start on the login loop", "chore/deps": "last week · Bump vite" };
 
 	// Settings dialog
 	let access = $state("view");
@@ -644,8 +652,26 @@
 	<SelectionChips chips={[]} onremove={() => {}} />
 </Demo>
 
-<Demo name="WorktreeChecklist" note="checked rows get the new worktree / read-only switch; a repo from the context is locked on; a repo still cloning is disabled with a note; a repo marked read-only in the workspace cannot be switched; empty" column>
-	<div class="max-w-[560px]"><WorktreeChecklist {repos} ontoggle={toggleRepo} onmode={setMode} /></div>
+<Demo name="ProjectBranchChoice" note="which branch a new project works on in one repository, in the create-project dialog's popover: a new branch from the workspace's, from another one, or an existing branch (its commits, its pushes); the remote's branches with their last commit" column>
+	<div class="w-[360px] self-start rounded-panel border border-line bg-surface shadow-overlay">
+		<ProjectBranchChoice
+			defaultBranch="main"
+			kind={branchKind}
+			branch={pickedBranch}
+			branches={BRANCHES.filter((b) => b.includes(branchQuery.trim()))}
+			details={BRANCH_DETAILS}
+			query={branchQuery}
+			onquery={(v) => (branchQuery = v)}
+			onkind={(k) => (branchKind = k)}
+			onpick={(b) => (pickedBranch = b)}
+		/>
+	</div>
+	<div class="w-[360px] self-start rounded-panel border border-line bg-surface shadow-overlay"><ProjectBranchChoice defaultBranch="main" kind="new" branch="" branches={[]} onkind={() => {}} onpick={() => {}} /></div>
+</Demo>
+
+<Demo name="WorktreeChecklist" note="checked rows get the new worktree / read-only switch, and a worktree its branch button (with onbranch); a repo from the context is locked on; a repo still cloning is disabled with a note; a repo marked read-only in the workspace cannot be switched; empty" column>
+	<div class="max-w-[560px]"><WorktreeChecklist {repos} ontoggle={toggleRepo} onmode={setMode} onbranch={(id) => (branchNote = `Branch of ${id}`)} /></div>
+	{#if branchNote}<span class="text-small text-fg-muted">{branchNote}</span>{/if}
 	<div class="max-w-[560px]"><WorktreeChecklist repos={[]} emptyText="Add a repo block to the workspace to give the project a worktree." ontoggle={() => {}} onmode={() => {}} /></div>
 </Demo>
 

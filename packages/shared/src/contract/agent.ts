@@ -921,7 +921,20 @@ export const CreateContainerBody = z
 						.optional(),
 					/** An open pull request of the repository: the worktree checks out its head branch, so pushes update it. */
 					pull: z.number().int().positive().optional(),
-				}),
+					/**
+					 * Work directly on this existing branch of `origin` (one someone pushed): the worktree tracks it, so its
+					 * commits are there and pushes update it. Its pull request goes to `base` (else the workspace's branch).
+					 * Not with `pull`.
+					 */
+					branch: z
+						.string()
+						.trim()
+						.min(1)
+						.max(200)
+						.regex(/^(?!-)[A-Za-z0-9._/-]+$/, "Not a branch name.")
+						.optional(),
+				})
+				.refine((r) => !(r.branch && r.pull), { message: "Give a branch or a pull request to work on, not both." }),
 			)
 			.max(20)
 			.default([]),

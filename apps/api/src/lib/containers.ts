@@ -371,7 +371,7 @@ export class Containers {
 		if (start) await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
 
 		const mounted = await db.select({ repo, status: workspaceRepo.status, branch: workspaceRepo.branch, readOnly: workspaceRepo.readOnly }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
-		type Chosen = { repoId: string; mode: "worktree" | "readonly"; row: (typeof mounted)[number]["repo"]; from: string; pull?: Awaited<ReturnType<typeof getPull>> };
+		type Chosen = { repoId: string; mode: "worktree" | "readonly"; row: (typeof mounted)[number]["repo"]; from: string; pull?: Awaited<ReturnType<typeof getPull>>; branch?: string };
 		const chosen: Chosen[] = [];
 		for (const r of body.repos) {
 			const found = mounted.find((m) => m.repo.id === r.repoId);
@@ -382,7 +382,9 @@ export class Containers {
 			// A read-only repository is only ever checked out for reading.
 			const mode = found.readOnly ? ("readonly" as const) : r.mode;
 			const pull = r.pull ? await this.pullToWorkOn(ws, creator, found.repo, found.branch ?? found.repo.defaultBranch, r.pull, mode) : undefined;
-			chosen.push({ repoId: r.repoId, mode, row: found.repo, from: pull?.base ?? r.base ?? found.branch ?? found.repo.defaultBranch, ...(pull ? { pull } : {}) });
+			// An existing branch of the remote: worked on as it is, its pull request going back to the workspace's branch.
+			const branch = r.branch ? await this.branchToWorkOn(ws, creator, found.repo, found.branch ?? found.repo.defaultBranch, r.branch, mode) : undefined;
+			chosen.push({ repoId: r.repoId, mode, row: found.repo, from: pull?.base ?? r.base ?? found.branch ?? found.repo.defaultBranch, ...(pull ? { pull } : {}), ...(branch ? { branch } : {}) });
 		}
 
 		// Which of the selected blocks can be linked. The project itself is not a block on the canvas: it is listed
@@ -484,8 +486,9 @@ export class Containers {
 					containerId: row!.id,
 					repoId: r.row.id,
 					mode: r.mode,
-					// A pull request's own branch, so pushing updates it; else the project's `ctr/<slug>` (renamed once it has an AI name).
-					branch: r.mode === "worktree" ? (r.pull?.branch ?? containerBranch(slug)) : r.from,
+					// A pull request's own branch, or an existing one asked for, so pushing updates it; else the project's `ctr/<slug>`
+					// (renamed once it has an AI name). The runner checks an existing branch out tracking `origin`, with its commits.
+					branch: r.mode === "worktree" ? (r.pull?.branch ?? r.branch ?? containerBranch(slug)) : r.from,
 					base: `origin/${r.from}`,
 					...(r.pull ? { prNumber: r.pull.number, prUrl: r.pull.url, prState: "open" as const } : {}),
 				})),
@@ -524,6 +527,29 @@ export class Containers {
 			.where(and(eq(containerRepo.repoId, r.id), eq(containerRepo.branch, pull.branch), eq(containerRepo.mode, "worktree"), eq(container.workspaceId, ws.id), isNull(container.deletedAt)));
 		if (other) throw new RequestError(409, "branch_in_use", `“${other.title}” already works on ${pull.branch} (${r.fullName}#${number}). A branch can be checked out in one project only: open that project, or close it first.`);
 		return pull;
+	}
+
+	/**
+	 * An existing branch a project is to work on, checked as a pull request's is: a worktree, not the branch the
+	 * workspace reads the repository at, not checked out by another project, and on `origin` now (asked of the runner,
+	 * which fetches first).
+	 */
+	private async branchToWorkOn(ws: WorkspaceRow, actor: UserRef, r: typeof repo.$inferSelect, workspaceBranch: string, branch: string, mode: "worktree" | "readonly"): Promise<string> {
+		const { db, links, repos } = this.deps;
+		if (mode !== "worktree") throw new RequestError(400, "branch_needs_worktree", "A project works on an existing branch in a worktree, not a read-only checkout.");
+		if (branch === workspaceBranch) throw new RequestError(409, "branch_checked_out", `${branch} is the branch the workspace reads ${r.fullName} at. Start a new branch from it instead, or switch the repository block to another branch first.`);
+		const [other] = await db
+			.select({ title: container.title })
+			.from(containerRepo)
+			.innerJoin(container, eq(container.id, containerRepo.containerId))
+			.where(and(eq(containerRepo.repoId, r.id), eq(containerRepo.branch, branch), eq(containerRepo.mode, "worktree"), eq(container.workspaceId, ws.id), isNull(container.deletedAt)));
+		if (other) throw new RequestError(409, "branch_in_use", `“${other.title}” already works on ${branch} of ${r.fullName}. A branch can be checked out in one project only: open that project, or close it first.`);
+		const token = await repos.readToken(ws.orgId, actor.id, r.fullName);
+		const runnerId = this.runnerOf(ws);
+		if (!links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The workspace's runner is offline, so the branch cannot be checked. Try again once it is back.");
+		const found = await links.call(runnerId, "repo.branches", { workspaceId: ws.id, slug: r.slug, auth: token ? { token } : undefined }, { timeoutMs: 6 * 60_000 });
+		if (!found.branches.includes(branch)) throw new RequestError(404, "branch_not_found", `${r.fullName} has no branch called ${branch} on GitHub.`);
+		return branch;
 	}
 
 	/** Builds the container on the runner, names it, then asks the agent for the spec (unless it is not to start). Runs in the background. */

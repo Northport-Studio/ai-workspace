@@ -396,7 +396,11 @@ export const runnerMethods = {
 		z.object({ defaultBranch: z.string(), head: z.string().nullable() }),
 	),
 	/** Remote branches of a primary clone, and the one it is checked out at. */
-	"repo.branches": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), /** To ask the remote what it has now; without it the answer is from the last fetch. */ auth: GitAuth.optional() }), z.object({ branches: z.array(z.string()), current: z.string() })),
+	"repo.branches": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), /** To ask the remote what it has now; without it the answer is from the last fetch. */ auth: GitAuth.optional() }),
+		/** `details`: each branch's last commit, newest first (older runners leave it out). */
+		z.object({ branches: z.array(z.string()), current: z.string(), details: z.array(z.object({ name: z.string(), commit: z.string(), date: z.string(), subject: z.string() })).optional() }),
+	),
 	/** Fetches and puts a primary clone on another branch of its remote. */
 	"repo.checkout": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), branch: z.string(), auth: GitAuth.optional() }), z.object({ head: z.string().nullable() })),
 	/**

@@ -7,7 +7,7 @@
  *   yard whoami
  *   yard repo list
  *   yard project list
- *   yard project create --title "<title>" --instructions <file>|- [--repo <repo>]… [--base <branch>] [--attach <path>]…
+ *   yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…
  *   yard project message <project> (--file <path> | -) [--no-wake]
  *   yard project note <project> --title "<title>" (--file <path> | -)
  *   yard worktree list [--project <name>]
@@ -44,7 +44,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard whoami                                    who this shell or agent acts as, and where
   yard repo list                                 repositories mounted in the workspace
   yard project list                              open projects
-  yard project create --title "<title>" --instructions <file>|- [--repo <repo>]… [--base <branch>] [--attach <path>]…
+  yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…
                                                  a follow-up project, set up but not started: its spec draft is the
                                                  instructions (a file, or - for stdin); each repository gets a new
                                                  ctr/… branch from <base> (default: its default branch, fetched first).
@@ -503,27 +503,39 @@ if (group === "repo" || group === "repos") {
 
 if (group === "project" || group === "projects") {
 	if (command === "create") {
-		const usage = 'usage: yard project create --title "<title>" --instructions <file>|- [--repo <repo>]… [--base <branch>] [--attach <path>]…';
+		const usage = 'usage: yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…';
 		const title = flag("--title");
 		const from = flag("--instructions");
-		if (!title || !from) fail(usage);
+		if (!title) fail(usage);
+		// Without instructions the project is empty: set up, not started, with no spec draft.
 		let instructions = "";
-		try {
-			instructions = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
-		} catch (err) {
-			fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+		if (from) {
+			try {
+				instructions = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+			} catch (err) {
+				fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+			}
+			if (!instructions.trim()) fail(`the instructions are empty: leave --instructions out for an empty project. ${usage}`);
 		}
-		if (!instructions.trim()) fail(`the instructions are empty. ${usage}`);
-		const repos = flags("--repo");
+		// `--repo <repo>@<branch>`: work on that existing branch of the repository as it is.
+		const onBranch: Record<string, string> = {};
+		const repos = flags("--repo").map((value) => {
+			const at = value.indexOf("@");
+			if (at < 0) return value;
+			const [repo, branch] = [value.slice(0, at), value.slice(at + 1)];
+			if (!repo || !branch) fail(`--repo ${value}: give <repo>@<branch>. ${usage}`);
+			onBranch[repo] = branch;
+			return repo;
+		});
 		const attachments = flags("--attach");
 		const base = flag("--base");
 		if (!json) console.error(`Creating ${title}…`);
 		done(
-			await ask({ op: "projects.create", title, instructions, ...(repos.length ? { repos } : {}), ...(base ? { base } : {}), ...(attachments.length ? { attachments } : {}), ...(project ? { followUpOf: project } : {}) }, 120_000),
+			await ask({ op: "projects.create", title, instructions, ...(repos.length ? { repos } : {}), ...(Object.keys(onBranch).length ? { onBranch } : {}), ...(base ? { base } : {}), ...(attachments.length ? { attachments } : {}), ...(project ? { followUpOf: project } : {}) }, 120_000),
 			(d) => {
 				console.log(`Created ${d.project}: ${d.title}`);
 				console.log(d.url);
-				for (const w of d.worktrees) console.log(`  ${w.repo}  ${w.mode}  ${w.branch} from ${w.base}`);
+				for (const w of d.worktrees) console.log(`  ${w.repo}  ${w.mode}  ${onBranch[w.repo] ? `on ${w.branch}` : `${w.branch} from ${w.base}`}`);
 				console.log("It is not started: its agent writes the spec once someone opens it and sends a message or edits spec.md.");
 			},
 		);

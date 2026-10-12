@@ -17505,7 +17505,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Branches of a mounted repository */
+        /** Branches of a mounted repository, fetched from its remote first, each with its last commit (`details`, newest first) */
         get: {
             parameters: {
                 query?: never;
@@ -48481,6 +48481,14 @@ export interface components {
         RepoBranches: {
             branches: string[];
             current: string;
+            /** @default [] */
+            details: components["schemas"]["RepoBranch"][];
+        };
+        RepoBranch: {
+            name: string;
+            commit: string;
+            date: string;
+            subject: string;
         };
         RepoPulls: {
             pulls: components["schemas"]["RepoPull"][];
@@ -49355,6 +49363,7 @@ export interface components {
                 mode: "worktree" | "readonly";
                 base?: string;
                 pull?: number;
+                branch?: string;
             }[];
             /** @default [] */
             attachments: string[];

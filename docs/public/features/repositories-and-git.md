@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to board
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-10
+updated: 2026-10-12
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -145,8 +145,10 @@ which you can change.
   reads the repository at it, creating the project is refused and says where
   it is. Pull requests from forks are listed but cannot start a project,
   since their branch is not in the repository.
-- A project from a **branch** gets a branch of its own that starts where
-  that branch is.
+- A project from a **branch** works on that branch as it is: its commits are
+  in the worktree, and what the project pushes updates it. In the dialog you
+  can switch to a branch of its own that starts there instead. The branch the
+  workspace reads always gets a new branch.
 
 The lists need GitHub access to the repository: your own connection, or the
 organization's GitHub App.

@@ -5,7 +5,7 @@ description: Ask for work or for a spec, review the spec on its own page, follow
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -103,7 +103,13 @@ has:
   that a selected repo or code block points at come first, marked **from
   context**: they are always checked out, as a worktree unless you switch
   them to read-only. A repository of a pinned block is checked and locked,
-  marked **pinned**: every new project gets it;
+  marked **pinned**: every new project gets it. Under each worktree, its
+  branch button chooses where the project works: **New branch from**
+  the branch the workspace reads (the default), **New branch from…** another
+  branch, or **Work on existing branch…**, for a branch someone pushed: its
+  commits are in the worktree and the project pushes to it, with its pull
+  request going to the workspace's branch. The lists show each branch's last
+  commit and are read from GitHub when you open them;
 - the agent and model to use;
 - a switch between a spec first and **Start right away**.
 
@@ -117,7 +123,8 @@ out the task from the context, and its first reply names the blocks and
 repositories it used.
 
 **Create without starting** sets the project up, with its worktrees and an
-empty spec, but runs no agent. It starts when you send the first message in
+empty spec, but runs no agent. With no instructions it reads **Create empty
+project**: handy to look at a branch, review it or work on it yourself. It starts when you send the first message in
 its chat or write in spec.md (a few seconds after you stop typing).
 
 A new project is first named after the instructions. A few seconds later an

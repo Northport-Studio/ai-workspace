@@ -7332,11 +7332,41 @@
 					},
 					"current": {
 						"type": "string"
+					},
+					"details": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RepoBranch"
+						},
+						"default": []
 					}
 				},
 				"required": [
 					"branches",
 					"current"
+				]
+			},
+			"RepoBranch": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"commit": {
+						"type": "string"
+					},
+					"date": {
+						"type": "string"
+					},
+					"subject": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"name",
+					"commit",
+					"date",
+					"subject"
 				]
 			},
 			"RepoPulls": {
@@ -11156,6 +11186,12 @@
 								"pull": {
 									"type": "integer",
 									"exclusiveMinimum": 0
+								},
+								"branch": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 200,
+									"pattern": "^(?!-)[A-Za-z0-9._/-]+$"
 								}
 							},
 							"required": [
@@ -39372,7 +39408,7 @@
 				"tags": [
 					"repositories"
 				],
-				"summary": "Branches of a mounted repository",
+				"summary": "Branches of a mounted repository, fetched from its remote first, each with its last commit (`details`, newest first)",
 				"parameters": [
 					{
 						"schema": {
