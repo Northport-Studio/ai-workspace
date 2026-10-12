@@ -80,7 +80,7 @@
 				<summary>On this page</summary>
 				<ul>
 					{#each headings as heading, i (i)}
-						<li class={heading.level === 3 ? "sub" : ""}><a href="#{heading.id}" class:current={i === reading} aria-current={i === reading ? "location" : undefined}>{heading.text}</a></li>
+						<li class={heading.level === 3 ? "sub" : ""}><a href="#{heading.id}">{heading.text}</a></li>
 					{/each}
 				</ul>
 			</details>
@@ -115,7 +115,7 @@
 				<h2>On this page</h2>
 				<ul>
 					{#each headings as heading, i (i)}
-						<li class={heading.level === 3 ? "sub" : ""}><a href="#{heading.id}">{heading.text}</a></li>
+						<li class={heading.level === 3 ? "sub" : ""}><a href="#{heading.id}" class:current={i === reading} aria-current={i === reading ? "location" : undefined}>{heading.text}</a></li>
 					{/each}
 				</ul>
 			</nav>

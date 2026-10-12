@@ -57,7 +57,7 @@
 			</main>
 		</div>
 	</div>
-	<div class="mx-auto max-w-[1080px] px-4 md:px-8"><SiteFooter /></div>
+	<SiteFooter />
 </div>
 
 <style>
