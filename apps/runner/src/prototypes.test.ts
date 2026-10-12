@@ -228,5 +228,39 @@ describe("prototypes", () => {
 		await until(async () => (await container(made.id)).agentState !== "running", 60_000, "the agent to finish");
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 120_000);
+
+	test("a round written to the manifest by hand (no yard-canvas prototype) reaches the block once the turn ends, and its comments leave Refine", async () => {
+		// A comment sent for round 3, as Refine marks it.
+		const before = await proto(protoId);
+		const at = new Date().toISOString();
+		const { comments } = sendForRefine([...before.comments, { id: "cmt_c", screen: "bulk-bar", text: "Make the bar sticky.", author: "Alex K", authorId: "usr_x", at }], before.round);
+		await rooms().edit(board(), runner.runnerId, (doc) => void updateBlock(doc, protoId, { comments } as never));
+		expect((await proto(protoId)).comments.find((c) => c.id === "cmt_c")).toMatchObject({ sentForRound: 3 });
+
+		// The agent copies round 2 into round 3 and adds it to prototype.json, but never runs the command.
+		const dir = join(home(), DIR);
+		const manifest = JSON.parse(readFileSync(join(dir, "prototype.json"), "utf8")) as { rounds: { round: number; screens: { page?: string; image: string }[] }[] };
+		const two = manifest.rounds.find((r) => r.round === 2)!;
+		const moved = (path: string) => path.replace("round-2/", "round-3/");
+		for (const screen of two.screens) {
+			for (const path of [screen.page, screen.image].filter((p): p is string => !!p)) {
+				mkdirSync(join(dir, moved(path), ".."), { recursive: true });
+				writeFileSync(join(dir, moved(path)), readFileSync(join(dir, path)));
+			}
+		}
+		manifest.rounds.push({ round: 3, screens: two.screens.map((screen) => ({ ...screen, ...(screen.page ? { page: moved(screen.page) } : {}), image: moved(screen.image) })) });
+		writeFileSync(join(dir, "prototype.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+		const chat = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: protoId, sheetId: null } });
+		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: "@@say Round 3 is written.", contextBlockIds: [protoId] } });
+		await until(async () => !(await alex.json<{ chats: { blockId: string; working: boolean }[] }>(`/v1/workspaces/${wsId}/block-chats?sheet=first`)).chats.some((c) => c.blockId === protoId && c.working), 30_000, "the turn to end");
+
+		await until(async () => (await proto(protoId)).round === 3, 15_000, "round 3 on the block");
+		const block = await proto(protoId);
+		expect(block.screens.map((s) => s.page)).toEqual(["", `${DIR}/round-3/selecting.html`, `${DIR}/round-3/bulk-bar.html`]);
+		expect(block.rounds.map((r) => r.round)).toEqual([1, 2]);
+		// The comment sent for it is its history now: Refine no longer offers it.
+		expect(block.comments.find((c) => c.id === "cmt_c")).toMatchObject({ usedInRound: 3 });
+		expect(pendingComments(block.comments).map((c) => c.id)).not.toContain("cmt_c");
+	}, 120_000);
 });
 

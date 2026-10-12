@@ -520,6 +520,7 @@ export class DocStore {
 		}
 
 		this.applyCanvasRequests(entry);
+		this.followManifests(entry);
 
 		const specText = entry.ref.container ? safeReadText(dir, "spec.md") : null;
 		if (specText !== null) {
@@ -691,6 +692,47 @@ export class DocStore {
 		for (const { block: about } of targets) if (about && about.id !== block.id && about.type !== "container" && connectBlocks(doc, block.id, about.id, { by: "Agent" }, "file")) connected++;
 		this.trackPrototypes(files);
 		return { ok: true, blockId: block.id, existing: !!existing, round: view.round, screens: view.screens.length, used, connected, ...placed(block, measure) };
+	}
+
+	/**
+	 * Prototype blocks follow their folder's manifest: a round written to `prototype.json` without `yard-canvas
+	 * prototype` (by hand, or by an agent that forgot it) is brought onto the block, as that command would, and the
+	 * comments sent for it become its history (`roundArrived`), so Refine no longer offers them. Only a manifest whose
+	 * round is past the block's is acted on; one that cannot be taken is left for the command to explain. Runs with
+	 * every look at the files, and when a turn ends (`followPrototypes`).
+	 */
+	private followManifests(entry: CanvasDoc): number {
+		const files = this.filesDir(entry);
+		let moved = 0;
+		for (const block of readBlocks(entry.doc)) {
+			if (block.type !== "prototype" || !block.dir) continue;
+			const text = safeReadText(files, `${block.dir}/${PROTOTYPE_MANIFEST}`);
+			if (text === null || text.length > 400_000) continue;
+			const key = `manifest:${block.id}`;
+			const digest = hash(text);
+			if (entry.files.get(key) === digest) continue;
+			entry.files.set(key, digest);
+			const parsed = parseManifest(text);
+			if (!parsed.ok || manifestView(parsed.manifest, block.dir).round <= block.round) continue;
+			const result = this.prototype(entry, { op: "prototype", dir: block.dir, block: block.id, links: [] });
+			if (result.ok) moved++;
+			// Not ready (a picture still missing): looked at again once the folder changes.
+			else entry.files.delete(key);
+		}
+		return moved;
+	}
+
+	/**
+	 * After a turn: the prototype blocks of the workspace's open documents (its boards, and the project's canvas when the
+	 * turn was a project's) catch up with their manifests now, not at the next look.
+	 */
+	followPrototypes(workspaceId: string, container: string | null): number {
+		let moved = 0;
+		for (const entry of this.docs.values()) {
+			if (entry.ref.workspaceId !== workspaceId || (entry.ref.container && entry.ref.container !== container)) continue;
+			moved += this.followManifests(entry);
+		}
+		return moved;
 	}
 
 	/** A history repo made before prototypes existed learns to track `prototypes/`. */

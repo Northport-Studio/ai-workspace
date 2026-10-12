@@ -1353,6 +1353,14 @@ export class Runner {
 				const gone = !this.homeExpected(p.workspaceId);
 				// Whatever the agent wrote to canvas files or the spec is picked up now rather than at the next poll.
 				void (gone ? Promise.resolve() : this.docs.rescan(ref).catch(() => {})).then(() => {
+					// A prototype round the agent wrote to its manifest without `yard-canvas prototype` reaches its block now.
+					if (!gone) {
+						try {
+							this.docs.followPrototypes(p.workspaceId, container);
+						} catch (err) {
+							log.warn("prototype_follow_failed", { turn: p.turnId, error: String(err) });
+						}
+					}
 					uncount();
 					if (!gone) {
 						this.api.emit("git.changed", { workspaceId: p.workspaceId, container, repo: null });
