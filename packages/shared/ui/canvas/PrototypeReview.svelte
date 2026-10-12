@@ -229,7 +229,7 @@
 
 {#snippet picture(screen: ReviewScreen, large: boolean)}
 	{#if large}
-		<ZoomImage src={screen.src} alt="The screen {screen.name}" fit="max-h-[62vh] object-contain object-left-top" />
+		<ZoomImage src={screen.src} alt="The screen {screen.name}" />
 	{:else}
 		<span class="block aspect-[16/10] w-full overflow-hidden rounded-control border border-line bg-bg-subtle">
 			<img src={screen.src} alt="The screen {screen.name}" draggable="false" class="block size-full object-cover object-top" />
@@ -297,7 +297,7 @@
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4" role="region" aria-label="The open screen" tabindex="0" data-prototype-review-body>
 				{#if open}
-					<div class="max-w-[720px]">{@render picture(open, true)}</div>
+					{@render picture(open, true)}
 					{@render heading(open)}
 					{@render detail(open)}
 				{:else}

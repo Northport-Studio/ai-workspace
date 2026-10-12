@@ -459,6 +459,7 @@ export const RULES: readonly Rule[] = [
 		why: "prototypes on boards: the gallery block, the review, comments, Refine, and what a spec or a project takes from one",
 		paths: [
 			"packages/shared/ui/canvas/{PrototypeBlock,PrototypeReview,PrototypeForm,ZoomImage}.svelte",
+			"packages/shared/ui/canvas/zoom-view.ts",
 			"packages/shared/src/canvas/prototype.ts",
 			"apps/web/src/lib/canvas/{prototype-blocks.svelte.ts,BoardPrototypes.svelte,PrototypeReviewHost.svelte,ProjectPrototypes.svelte}",
 			"apps/web/src/lib/canvas/blocks/Prototype.svelte",
