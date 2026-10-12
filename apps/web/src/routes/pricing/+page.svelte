@@ -104,6 +104,6 @@
 				</div>
 			</section>
 		</main>
-		<SiteFooter />
 	</div>
+	<SiteFooter />
 </div>

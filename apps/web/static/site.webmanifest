@@ -4,8 +4,8 @@
 	"description": "A shared workspace where your team plans a change and a coding agent builds it in its own container.",
 	"start_url": "/app",
 	"display": "standalone",
-	"background_color": "#ffffff",
-	"theme_color": "#ffffff",
+	"background_color": "#1e2421",
+	"theme_color": "#1e2421",
 	"icons": [
 		{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
 		{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },

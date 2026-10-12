@@ -4,8 +4,8 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="color-scheme" content="light dark" />
-		<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-		<meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)" />
+		<meta name="theme-color" content="#1e2421" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#0f1311" media="(prefers-color-scheme: dark)" />
 		<script>
 			// Theme, text size and font before the first paint, so a reload never flashes the other theme
 			// (lib/state/appearance.svelte.ts keeps them in step afterwards).
@@ -32,12 +32,12 @@
 			@media (prefers-color-scheme: dark) {
 				html:not([data-theme="light"]),
 				html:not([data-theme="light"]) body {
-					background: #141414;
+					background: #151a17;
 				}
 			}
 			html[data-theme="dark"],
 			html[data-theme="dark"] body {
-				background: #141414;
+				background: #151a17;
 			}
 		</style>
 		<script src="/config.js"></script>

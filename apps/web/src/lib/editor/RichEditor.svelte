@@ -694,7 +694,7 @@
 		atPanel?.querySelectorAll("[role='option']")[index]?.scrollIntoView({ block: "nearest" });
 	});
 
-	const tintOf = (person: Record<string, unknown>) => (isPersonColor(person.tint) ? person.tint : "var(--accent)");
+	const tintOf = (person: Record<string, unknown>) => (isPersonColor(person.tint) ? person.tint : "var(--accent-text)");
 
 	/** Runs `fn` once the current update is over, unless the editor is gone by then. */
 	function later(fn: () => void) {
@@ -1556,7 +1556,7 @@
 	{/if}
 
 	{#if line}
-		<span data-drop-line class="pointer-events-none absolute right-0 z-[2] h-[2px] rounded-full bg-accent" style="left:{showBlocks ? gutter : 0}px;top:{line.top - 1}px" aria-hidden="true"></span>
+		<span data-drop-line class="pointer-events-none absolute right-0 z-[2] h-[2px] rounded-full bg-accent-text" style="left:{showBlocks ? gutter : 0}px;top:{line.top - 1}px" aria-hidden="true"></span>
 	{/if}
 
 	{#if uploads.length}
@@ -1564,7 +1564,7 @@
 			{#each uploads as upload (upload.id)}
 				<div class="flex items-center gap-[8px] rounded-control bg-surface-hover px-[8px] py-[5px] text-small text-fg-muted" role="status">
 					<span class="min-w-0 flex-1 truncate">Uploading {upload.name}</span>
-					<span class="h-[3px] w-[48px] flex-none overflow-hidden rounded-full bg-line-strong"><span class="block h-full rounded-full bg-accent" style="width:{Math.round(upload.progress * 100)}%"></span></span>
+					<span class="h-[3px] w-[48px] flex-none overflow-hidden rounded-full bg-line-strong"><span class="block h-full rounded-full bg-accent-text" style="width:{Math.round(upload.progress * 100)}%"></span></span>
 				</div>
 			{/each}
 		</div>
@@ -1726,7 +1726,7 @@
 				value={linkValue}
 				placeholder="Paste or type a link"
 				aria-label="Link address"
-				class="w-[220px] rounded-control border border-line-strong bg-bg px-[8px] py-[4px] text-small text-fg outline-none focus:border-accent"
+				class="w-[220px] rounded-control border border-line-strong bg-bg px-[8px] py-[4px] text-small text-fg outline-none focus:border-accent-text"
 				oninput={(event) => (linkValue = event.currentTarget.value)}
 				onkeydown={linkKey}
 				onblur={() => {
@@ -1770,7 +1770,7 @@
 	:global(.collab-caret) {
 		position: relative;
 		margin-inline: -1px;
-		border-left: 2px solid var(--caret, var(--accent));
+		border-left: 2px solid var(--caret, var(--accent-text));
 		pointer-events: none;
 		word-break: normal;
 	}
@@ -1781,7 +1781,7 @@
 		bottom: 100%;
 		padding: 0 4px;
 		border-radius: var(--radius-control) 4px 4px 0;
-		background: var(--caret, var(--accent));
+		background: var(--caret, var(--accent-text));
 		color: var(--bg);
 		font: 600 0.875rem/1.25rem var(--font-sans);
 		white-space: nowrap;
@@ -1835,7 +1835,7 @@
 	/* An attachment or a divider that is selected as a whole. */
 	:global(.paper-doc .ProseMirror-selectednode) {
 		border-radius: var(--radius-panel);
-		outline: 2px solid var(--accent);
+		outline: 2px solid var(--accent-text);
 		outline-offset: 2px;
 	}
 

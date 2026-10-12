@@ -51,7 +51,7 @@
 <div
 	class={[
 		"relative h-full w-full rounded-control border transition-colors duration-100",
-		dropping ? "border-2 border-dashed border-accent bg-accent-subtle/40" : selected ? "border-accent bg-surface-hover/30" : "border-line-strong bg-surface-hover/30",
+		dropping ? "border-2 border-dashed border-accent-text bg-accent-subtle/40" : selected ? "border-accent-text bg-surface-hover/30" : "border-line-strong bg-surface-hover/30",
 	]}
 	data-frame={block.id}
 	data-frame-drop={dropping || undefined}

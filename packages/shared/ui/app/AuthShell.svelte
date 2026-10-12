@@ -21,35 +21,43 @@
 	let { wide = false, aside, steps = false, trailing, homeHref = "/", embedded = false, children }: Props = $props();
 </script>
 
+<!-- The page is stone; what you fill in is a light card in the page's theme (`work-surface`). -->
 <div
-	class={cx("flex flex-col bg-bg text-fg", embedded ? "min-h-[460px] w-full" : "min-h-dvh")}
+	class={cx("frame-stone flex flex-col bg-bg text-fg", embedded ? "min-h-[460px] w-full" : "min-h-dvh")}
 >
-	<div class="flex h-[64px] flex-none items-center gap-[10px] px-[28px]">
-		<Logo href={homeHref} markOnly={steps} label={steps ? "Yard home" : undefined} />
-		{#if trailing}
-			<span class="flex-1"></span>
-			<span class="min-w-0 truncate text-small text-fg-muted">{@render trailing()}</span>
-		{/if}
-	</div>
+	{#if wide || steps || trailing}
+		<div class="flex h-[64px] flex-none items-center gap-[10px] px-[28px]">
+			<Logo href={homeHref} markOnly={steps} label={steps ? "Yard home" : undefined} />
+			{#if trailing}
+				<span class="flex-1"></span>
+				<span class="min-w-0 truncate text-small text-fg-muted">{@render trailing()}</span>
+			{/if}
+		</div>
+	{/if}
 	{#if wide}
 		<div class="flex flex-1 justify-center px-[24px] pb-[60px] pt-[24px]">
 			<div class="grid w-full max-w-[980px] grid-cols-1 gap-[40px] min-[760px]:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
 				<div class="min-w-0">{@render aside?.()}</div>
 				<!-- The card fills the column to the bottom of the page, as in the design. -->
-				<div class="grid min-w-0">{@render children()}</div>
+				<div class="work-surface grid min-w-0 rounded-panel">{@render children()}</div>
 			</div>
 		</div>
 	{:else if steps}
-		<div class="flex flex-1 justify-center px-[24px] pb-[60px] pt-[16px]">
-			<div class="flex w-full max-w-[560px] flex-col gap-6">
+		<div class="flex flex-1 justify-center px-[16px] pb-[60px] pt-[16px] sm:px-[24px]">
+			<div class="work-surface flex w-full max-w-[560px] flex-col gap-6 rounded-panel bg-surface p-[20px] sm:p-[28px]">
 				{@render children()}
 			</div>
 		</div>
 	{:else}
-		<div class="flex flex-1 items-center justify-center p-[24px]">
-			<div class="flex w-full max-w-[380px] flex-col gap-[18px]">
+		<div class="flex flex-1 flex-col items-center justify-center gap-[24px] px-[16px] py-[24px] sm:px-[24px]">
+			{#if !trailing}<Logo href={homeHref} />{/if}
+			<div class="work-surface flex w-full max-w-[400px] flex-col gap-[18px] rounded-panel bg-surface p-[20px] sm:p-[28px]">
 				{@render children()}
 			</div>
+			<nav aria-label="Legal" class="flex gap-[20px] text-small">
+				<a href="/privacy" class="text-fg-muted hover:text-fg">Privacy</a>
+				<a href="/terms" class="text-fg-muted hover:text-fg">Terms</a>
+			</nav>
 		</div>
 	{/if}
 </div>

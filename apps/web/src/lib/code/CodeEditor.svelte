@@ -270,6 +270,6 @@
 	:global(.yard-code-marked-gutter) {
 		margin-left: 3px;
 		width: 3px !important;
-		background: var(--accent);
+		background: var(--accent-text);
 	}
 </style>

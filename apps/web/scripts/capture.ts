@@ -252,7 +252,8 @@ for (const target of targets) {
 			document.body.append(probe);
 			const accent = getComputedStyle(probe).color;
 			probe.remove();
-			const controls = [...document.querySelectorAll("button, a, [role='button'], summary")].filter(visible);
+			// The current place in navigation is a lichen fill too (`aria-current`, a selected tab): it is where you are, not an action.
+			const controls = [...document.querySelectorAll("button, a, [role='button'], summary")].filter((el) => visible(el) && !el.matches("[aria-current], [aria-selected='true']"));
 			// With a modal dialog open, the view is the topmost dialog: what is behind it does not count towards its one accent.
 			const zOf = (el: Element) => {
 				let z = 0;

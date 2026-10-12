@@ -1076,7 +1076,7 @@
 			]}
 		/>
 		<div class="absolute left-[20px] top-[20px] h-[60px] w-[220px] rounded-panel border border-line bg-surface p-2.5 text-small text-fg-muted">Repository</div>
-		<div class="absolute left-[360px] top-[90px] z-[3] h-[60px] w-[220px] rounded-panel border border-accent bg-surface p-2.5 text-small text-fg-muted">File</div>
+		<div class="absolute left-[360px] top-[90px] z-[3] h-[60px] w-[220px] rounded-panel border border-accent-text bg-surface p-2.5 text-small text-fg-muted">File</div>
 		<div class="absolute left-[120px] top-[210px] z-[3] h-[60px] w-[220px] rounded-panel border border-line bg-surface p-2.5 text-small text-fg-muted">Note</div>
 	</div>
 </Demo>

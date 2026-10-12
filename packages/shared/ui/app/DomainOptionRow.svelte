@@ -29,8 +29,8 @@
 	data-domain-option={domain}
 	data-selected={selected ? "true" : "false"}
 >
-	<span class={["grid size-4 flex-none place-items-center rounded-full border bg-surface", selected ? "border-accent" : "border-line-strong"]} aria-hidden="true">
-		{#if selected}<span class="size-2 rounded-full bg-accent"></span>{/if}
+	<span class={["grid size-4 flex-none place-items-center rounded-full border bg-surface", selected ? "border-accent-text" : "border-line-strong"]} aria-hidden="true">
+		{#if selected}<span class="size-2 rounded-full bg-accent-text"></span>{/if}
 	</span>
 	<span class="w-[230px] min-w-0 flex-none max-sm:w-auto max-sm:flex-1">
 		<span class="block truncate font-mono text-small font-medium text-fg">*.{domain}</span>

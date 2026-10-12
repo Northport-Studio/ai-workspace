@@ -101,7 +101,7 @@
 			{#if share.inviteUrl}
 				<div class="flex flex-col gap-[6px]" data-share-invited>
 					<span class="text-small text-fg-muted">Invited. They join {orgName} and get this workspace when they open the link:</span>
-					<div class="flex items-center gap-[8px] rounded-panel border border-accent bg-accent-subtle p-[10px]">
+					<div class="flex items-center gap-[8px] rounded-panel border border-accent-text bg-accent-subtle p-[10px]">
 						<code class="min-w-0 flex-1 select-all truncate rounded-control bg-bg px-[10px] py-[8px] font-mono text-small text-fg" title={share.inviteUrl}>{share.inviteUrl}</code>
 						<Button variant="secondary" size="sm" onclick={copyInvite}>Copy</Button>
 					</div>

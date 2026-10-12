@@ -40,29 +40,25 @@ export const DEMO_VIDEO = {
 	caption: "Yard from board to pull request, in one take",
 };
 
-/** How it works: four short sections, each beside a real screenshot of that step. */
+/** How it works: four steps, one row each on one sheet. */
 export const HOW = {
 	heading: "How it works",
 	steps: [
 		{
 			title: "Collect the context on the board",
 			body: "Notes, screenshots, files, links and repositories with the exact lines that matter, on one board your team edits together in real time.",
-			shot: { name: "board", alt: "Blocks on the board, two of them selected, and the selection bar saying 2 blocks selected." },
 		},
 		{
 			title: "Write the spec",
 			body: "Select the blocks and choose Write spec. The agent drafts spec.md with a goal, a plan and acceptance criteria, and asks when something is missing. Edit it together until it says what you want.",
-			shot: { name: "spec", alt: "A project's spec, opened: spec.md in the block editor, under the project's header." },
 		},
 		{
 			title: "The agent works in its own container",
 			body: "Start work and the agent implements the spec on its own branch, in a container on your runner. Under the spec you see its plan, the criteria it has met and the checks it ran.",
-			shot: { name: "progress", alt: "A project's plan under its spec: the phases and their steps, the acceptance criteria and the last check." },
 		},
 		{
 			title: "You review and push",
 			body: "Read the diff, ask for changes in the chat, then push the branch and open the pull request with your own GitHub account. The agent never pushes.",
-			shot: { name: "git", alt: "A project's Git tab: the worktree's changed files and diff, with Push branch." },
 		},
 	],
 };

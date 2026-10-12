@@ -17,7 +17,7 @@
 	}
 </script>
 
-<div class="flex flex-col gap-[7px] rounded-panel border border-accent bg-accent-subtle p-[10px]" data-one-time-link>
+<div class="flex flex-col gap-[7px] rounded-panel border border-accent-text bg-accent-subtle p-[10px]" data-one-time-link>
 	<div class="flex items-center gap-[8px]">
 		<code class="min-w-0 flex-1 select-all truncate rounded-control bg-bg px-[10px] py-[8px] font-mono text-small text-fg" title={url}>{url}</code>
 		<Button variant="secondary" size="sm" onclick={copy}>Copy</Button>

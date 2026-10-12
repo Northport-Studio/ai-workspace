@@ -37,15 +37,17 @@ size below 14px exists. Long text keeps a measure of about 72ch.
 
 ## Colour
 
-Two neutral 12-step scales, light and dark (`--gray-1` … `--gray-12`, Radix
-semantics: 1–2 backgrounds, 3–5 component fills, 5–8 borders, 11 muted
-text, 12 text), one orange accent and four status colours. Components use
-the semantic aliases:
+**Lichen and stone.** Two stone 12-step scales, light and dark (`--gray-1` …
+`--gray-12`, Radix semantics: 1–2 backgrounds, 3–5 component fills, 5–8
+borders, 11 muted text, 12 text), neutral greys leaning a little toward green;
+one lichen accent; four status colours; and a granite frame (`.frame-stone`,
+below). Components use the semantic aliases:
 
 | Alias | Utility | Use |
 | --- | --- | --- |
 | `--bg` | `bg-bg` | Page background |
-| `--bg-subtle` | `bg-bg-subtle` | Sidebars, code blocks, quiet areas |
+| `--bg-subtle` | `bg-bg-subtle` | Quiet areas, the public page's ground, code heads |
+| `--canvas` | `bg-canvas` | The board's ground under the blocks (`#EEF0EC`, dark `#181D1A`) |
 | `--surface` | `bg-surface` | Panels, cards, fields, menus |
 | `--surface-hover` | `bg-surface-hover` | Hover fill; menu tiles |
 | `--surface-active` | `bg-surface-active` | Pressed, selected tile |
@@ -53,44 +55,129 @@ the semantic aliases:
 | `--line-strong` | `border-line-strong` | Control borders |
 | `--text` | `text-fg` | Text |
 | `--text-muted` | `text-fg-muted` | Secondary text, at least 4.5:1 on every surface |
-| `--accent` | `bg-accent` | The primary button, the current item, the logo |
+| `--accent` | `bg-accent` | Lichen: the primary button and the current place, always as a fill |
 | `--accent-hover` | `bg-accent-hover` | Its hover |
-| `--accent-contrast` | `text-accent-contrast` | Text on the accent |
-| `--accent-text` | `text-accent-text` | Accent-coloured text and links on surfaces |
-| `--accent-subtle` | `bg-accent-subtle` | The current item's background in lists |
+| `--accent-contrast` | `text-accent-contrast` | Dark text on lichen |
+| `--accent-text` | `text-accent-text`, `border-accent-text` | Olive on light (lichen on stone): links, the selected tab's underline, selection outlines, toggles, checkboxes |
+| `--accent-subtle` | `bg-accent-subtle` | A lichen wash: a chosen option (the request mode, the connected runner), notes in the docs |
 | `--focus` | `outline-focus` | The focus ring and a selection outline |
+| `--logo` | `text-logo` | The logo mark: olive on white, lichen on stone and in dark |
 | `--ok`, `--warn`, `--danger`, `--info` | `bg-ok`, … | Status icons and dots |
 | `--ok-bg`, … | `bg-ok-bg`, … | Status backgrounds |
 | `--ok-text`, … | `text-ok-text`, … | Status words |
 
-Accent values, checked for WCAG contrast:
+Accent values:
 
-| Theme | `--accent` | `--accent-hover` | `--accent-contrast` | `--accent-text` |
-| --- | --- | --- | --- | --- |
-| Light | `#C2410C` (white on it 5.2:1) | `#9A3412` | `#FFFFFF` | `#AD3A0B` (6.2:1 on white, 5:1 on the darkest light fill) |
-| Dark | `#FB923C` (8.1:1 on `#141414`) | `#FDBA74` | `#141414` | `#FB923C` (8.1:1) |
+| Theme | `--accent` | `--accent-hover` | `--accent-contrast` | `--accent-text` / `--focus` | `--accent-subtle` |
+| --- | --- | --- | --- | --- | --- |
+| Light | `#C6DD5E` | `#B4CD45` | `#1B2110` (10.9:1 on lichen) | `#4F630C` (6.7:1 on white) | `#F0F6D6` |
+| Dark | `#C6DD5E` | `#D4E87A` | `#1B2110` | `#CFE36F` / `#C6DD5E` | `#262E17` |
+| On stone | `#C6DD5E` | | `#1B2110` | `#C6DD5E` (10.5:1 on granite) | `#2C3520` |
 
-In light mode white text sits on a deep orange; in dark mode near-black text
-sits on a bright orange, because white on bright orange fails 4.5:1. Yellow
-(not amber) means "needs input", so it never reads as the accent, and red is
-a crimson so "failed" never reads as brand.
+Lichen on white is 1.5:1, so lichen is never text or a line on a light
+surface: there the accent's text, lines and focus are olive. Status colours
+keep their word and icon and never use lichen; yellow (not amber) means
+"needs input", and red is a crimson so "failed" never reads as brand.
 
-Dark starts at `#141414`: never pure black, never tinted. Avatars use soft
-tints with dark text in both themes; they are for people only.
+Light: white work (`#FFFFFF`) on a `#EEF0EC` board ground, text `#1B211E`,
+muted `#515953`, lines `#D9DED5` / `#B6BDB1`. Dark: `#151A17` page, `#1E2420`
+surfaces, text `#E7ECE8`, muted `#A5AFA8`, and a green-teal "ok" (`#5FD6B0`).
+Avatars use soft tints with dark text in both themes; they are for people
+only.
 
 Syntax colours for code (`--code-comment`, `--code-keyword`,
 `--code-string`, `--code-number`, `--code-title`, `--code-tag`) feed
-highlight.js, Monaco and the terminal, so code reads in both themes.
+highlight.js, Monaco and the terminal, so code reads in both themes; on
+stone (the docs' code blocks) they take the dark values.
+
+### The stone frame
+
+`.frame-stone` is a scope: it redefines the aliases for everything inside it,
+so `bg-surface`, `text-fg` and `border-line` turn granite with no
+frame-specific classes. It is on the top bar (`TopNav`), the sidebar and its
+rail (`WorkspaceNav`), the footer bar (`FooterBar`), the phone drawer
+(`Drawer`), the public header and footer (`MarketingNav`, `SiteFooter`) and
+hero band, the sign-in page (`AuthShell`), the docs header and the docs' code
+blocks.
+
+| | Light theme | Dark theme |
+| --- | --- | --- |
+| Granite (`--bg`, `--surface`) | `#1E2421` | `#0F1311` |
+| Hover | `#29302C` | `#1B211E` |
+| Line / strong line | `#2E3632` / `#3C4540` | `#232A26` / `#2F3833` |
+| Text / muted | `#E9EDE9` / `#A9B2AC` | `#E7ECE8` / `#A5AFA8` |
+
+On stone the accent's text and the focus ring are lichen, the status words
+take their dark values ("2 need you" reads `#FAD84A`), and the current place
+is a lichen fill with dark text. The frame needs no border against the work:
+the change of colour is the edge.
+
+Whatever floats out of the frame (anything with `shadow-overlay`, a `dialog`,
+or an element marked `work-surface`) gets the page's own theme back, so menus,
+popovers and dialogs opened from the top bar or the sidebar are light work (or
+dark in the dark theme), never stone. The sign-in card is a `work-surface`.
+
+### Checked pairs
+
+WCAG 2.2 contrast of every pair the theme uses (text needs 4.5:1, focus rings
+and the marks of controls 3:1), computed from the hex values above. Re-check a
+pair here when a value changes.
+
+| Where | Pair | Colours | Ratio | Needs |
+| --- | --- | --- | --- | --- |
+| light | text on white | `#1b211e` on `#ffffff` | 16.4:1 | ≥ 4.5:1 |
+| light | muted on white | `#515953` on `#ffffff` | 7.2:1 | ≥ 4.5:1 |
+| light | muted on board ground | `#515953` on `#eef0ec` | 6.3:1 | ≥ 4.5:1 |
+| light | muted on hover | `#515953` on `#e9ece6` | 6.1:1 | ≥ 4.5:1 |
+| light | muted on active | `#515953` on `#dfe3dc` | 5.6:1 | ≥ 4.5:1 |
+| light | text on lichen | `#1b2110` on `#c6dd5e` | 10.9:1 | ≥ 4.5:1 |
+| light | text on lichen hover | `#1b2110` on `#b4cd45` | 9.2:1 | ≥ 4.5:1 |
+| light | olive on white | `#4f630c` on `#ffffff` | 6.7:1 | ≥ 4.5:1 |
+| light | olive on board ground | `#4f630c` on `#eef0ec` | 5.9:1 | ≥ 4.5:1 |
+| light | olive on lichen wash | `#4f630c` on `#f0f6d6` | 6.0:1 | ≥ 4.5:1 |
+| light | text on lichen wash | `#1b211e` on `#f0f6d6` | 14.7:1 | ≥ 4.5:1 |
+| light | focus ring (olive) on white | `#4f630c` on `#ffffff` | 6.7:1 | ≥ 3:1 |
+| light | focus ring (olive) on board ground | `#4f630c` on `#eef0ec` | 5.9:1 | ≥ 3:1 |
+| light | field border gray-9 on white | `#7e877e` on `#ffffff` | 3.7:1 | ≥ 3:1 |
+| dark | text on bg | `#e7ece8` on `#151a17` | 14.7:1 | ≥ 4.5:1 |
+| dark | muted on bg | `#a5afa8` on `#151a17` | 7.8:1 | ≥ 4.5:1 |
+| dark | muted on surface | `#a5afa8` on `#1e2420` | 7.0:1 | ≥ 4.5:1 |
+| dark | muted on active | `#a5afa8` on `#2e3631` | 5.5:1 | ≥ 4.5:1 |
+| dark | muted on board ground | `#a5afa8` on `#181d1a` | 7.6:1 | ≥ 4.5:1 |
+| dark | text on lichen | `#1b2110` on `#c6dd5e` | 10.9:1 | ≥ 4.5:1 |
+| dark | text on lichen hover | `#1b2110` on `#d4e87a` | 12.3:1 | ≥ 4.5:1 |
+| dark | accent text on surface | `#cfe36f` on `#1e2420` | 11.2:1 | ≥ 4.5:1 |
+| dark | accent text on lichen wash | `#cfe36f` on `#262e17` | 10.0:1 | ≥ 4.5:1 |
+| dark | ok text on surface | `#79e0bf` on `#1e2420` | 10.0:1 | ≥ 4.5:1 |
+| dark | ok text on ok bg | `#79e0bf` on `#10261f` | 10.0:1 | ≥ 4.5:1 |
+| dark | focus ring on surface | `#c6dd5e` on `#1e2420` | 10.5:1 | ≥ 3:1 |
+| dark | field border gray-9 on surface | `#6f7b73` on `#1e2420` | 3.6:1 | ≥ 3:1 |
+| stone | text on granite | `#e9ede9` on `#1e2421` | 13.4:1 | ≥ 4.5:1 |
+| stone | muted on granite | `#a9b2ac` on `#1e2421` | 7.3:1 | ≥ 4.5:1 |
+| stone | muted on granite hover | `#a9b2ac` on `#29302c` | 6.2:1 | ≥ 4.5:1 |
+| stone | accent text (lichen) on granite | `#c6dd5e` on `#1e2421` | 10.5:1 | ≥ 4.5:1 |
+| stone | warn text on granite | `#fad84a` on `#1e2421` | 11.3:1 | ≥ 4.5:1 |
+| stone | danger text on granite | `#fd8fa8` on `#1e2421` | 7.3:1 | ≥ 4.5:1 |
+| stone | ok text on granite | `#79e0bf` on `#1e2421` | 9.9:1 | ≥ 4.5:1 |
+| stone | focus ring (lichen) on granite | `#c6dd5e` on `#1e2421` | 10.5:1 | ≥ 3:1 |
+| stone dark | text on granite | `#e7ece8` on `#0f1311` | 15.7:1 | ≥ 4.5:1 |
+| stone dark | muted on granite | `#a5afa8` on `#0f1311` | 8.3:1 | ≥ 4.5:1 |
+| stone dark | muted on granite hover | `#a5afa8` on `#1b211e` | 7.2:1 | ≥ 4.5:1 |
+| stone dark | warn text on granite | `#fad84a` on `#0f1311` | 13.4:1 | ≥ 4.5:1 |
+| stone dark | focus ring (lichen) on granite | `#c6dd5e` on `#0f1311` | 12.4:1 | ≥ 3:1 |
+| logo | lichen mark on granite | `#c6dd5e` on `#1e2421` | 10.5:1 | ≥ 3:1 |
+| logo | olive mark on white | `#4f630c` on `#ffffff` | 6.7:1 | ≥ 3:1 |
+| rule 2 | lichen on white (never) | `#c6dd5e` on `#ffffff` | 1.5:1 | — |
 
 ## Radius, shadow, space
 
 | Token | Value | Use |
 | --- | --- | --- |
 | `rounded-control` | 6px | Buttons, fields, tags, tiles |
-| `rounded-panel` | 10px | Panels, cards, dialogs, menus |
+| `rounded-panel` | 12px | Panels, cards, dialogs, menus |
 | `rounded-full` | 9999px | Avatars and status dots only |
 | `shadow-overlay` | one soft shadow | Overlays only: menus, dialogs, the palette, the floating chat, the projects panel over the board, the selection bar |
-| `shadow-selected` | 2px `--focus` outline | A selected block |
+| `shadow-selected` | 2px `--focus` outline | A selected block (olive on light) |
 
 Spacing follows a 4px grid (Tailwind's `1` = 4px). There is no other
 shadow, no gradient, no glow and no blur.
@@ -100,7 +187,9 @@ shadow, no gradient, no glow and no blur.
 `:root` carries the light values; `[data-theme="dark"]` the dark ones; and
 `@media (prefers-color-scheme: dark)` applies dark when no theme is chosen.
 `.theme-light` and `.theme-dark` set a theme on part of a page (the
-`/design-system` samples).
+`/design-system` samples). `.frame-stone` is the granite frame in either
+theme (above). `app.html` sets `theme-color` to the granite of the top bar
+(`#1E2421`, dark `#0F1311`).
 
 The choice (System, Light or Dark) and the text size (Default or Large) are
 kept per browser in `localStorage` (`yard:theme`, `yard:text-size`) by
@@ -111,6 +200,6 @@ flashes the other theme.
 ## Focus and motion
 
 - `:focus-visible` draws a 2px `--focus` outline 2px away from every
-  element. It is never removed.
+  element: olive on light, lichen on stone and in dark. It is never removed.
 - Transitions are 120 to 160ms, on colour and opacity, on controls only.
 - `prefers-reduced-motion: reduce` turns off every transition and animation.

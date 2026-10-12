@@ -56,7 +56,7 @@
 				<ul class="m-0 flex list-none flex-col gap-1.5 p-0 pt-1" aria-label="Acceptance criteria" data-spec-summary-criteria>
 					{#each criteria as item, i (i)}
 						<li class="flex min-w-0 items-start gap-2.5 text-body text-fg" data-done={item.done ? "" : undefined}>
-							<span class={["mt-0.5 grid size-5 flex-none place-items-center rounded-control border", item.done ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-surface"]}>
+							<span class={["mt-0.5 grid size-5 flex-none place-items-center rounded-control border", item.done ? "border-accent-text bg-accent-text text-bg" : "border-line-strong bg-surface"]}>
 								{#if item.done}<Icon name="check" size={14} label="Done" />{:else}<span class="sr-only">Open</span>{/if}
 							</span>
 							<span class="min-w-0 [overflow-wrap:anywhere]">{item.text}</span>

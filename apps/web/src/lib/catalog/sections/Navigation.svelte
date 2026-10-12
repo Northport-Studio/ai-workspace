@@ -118,7 +118,7 @@
 
 <Demo
 	name="WorkspaceNav"
-	note="the one sidebar of a workspace (the second one is one level in, from the Projects row: Back, the place's name as a link to its page, then its projects; its right edge is dragged to resize it, and the rows wrap where it is narrow): Home, the boards with + and a menu on each row (Rename, Change icon, Move, Access, Delete; never Access or Delete on the first), a lock on a board only some people can open, each board with the icon picked for it from a fixed set, and an open investigation under its board, then Projects, Monitors, Insights and Apps with a count or a few words, the open tab's blocks as a tree, and at the foot Repositories, People, Settings and the runner's state; collapsed it is a rail of icons; last: {navNote}"
+	note="the one sidebar of a workspace, on stone (frame-stone) with the current place a lichen fill (the second one is one level in, from the Projects row: Back, the place's name as a link to its page, then its projects; its right edge is dragged to resize it, and the rows wrap where it is narrow): Home, the boards with + and a menu on each row (Rename, Change icon, Move, Access, Delete; never Access or Delete on the first), a lock on a board only some people can open, each board with the icon picked for it from a fixed set, and an open investigation under its board, then Projects, Monitors, Insights and Apps with a count or a few words, the open tab's blocks as a tree, and at the foot Repositories, People, Settings and the runner's state; collapsed it is a rail of icons; last: {navNote}"
 	surface="deep"
 >
 	{#snippet children(theme)}

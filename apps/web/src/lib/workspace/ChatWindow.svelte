@@ -177,7 +177,7 @@
 	{#if pin?.context}
 		<div class="flex h-10 flex-none items-stretch gap-1 border-b border-line px-2" role="tablist" aria-label="Chat and context" data-chat-pin-tabs>
 			{#each [{ id: "chat" as const, label: "Chat" }, { id: "context" as const, label: `Context ${pin.context.count}` }] as tab (tab.id)}
-				<button type="button" role="tab" aria-selected={pinTab === tab.id} class={["relative flex items-center border-none bg-transparent px-3 text-body", pinTab === tab.id ? "font-semibold text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent" : "text-fg-muted hover:text-fg"]} data-chat-pin-tab={tab.id} onclick={() => (session.chatPinTab = tab.id)}>{tab.label}</button>
+				<button type="button" role="tab" aria-selected={pinTab === tab.id} class={["relative flex items-center border-none bg-transparent px-3 text-body", pinTab === tab.id ? "font-semibold text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent-text" : "text-fg-muted hover:text-fg"]} data-chat-pin-tab={tab.id} onclick={() => (session.chatPinTab = tab.id)}>{tab.label}</button>
 			{/each}
 			<!-- A sheet's close button is in the chat's head: on the Context tab, where that is hidden, it is here. -->
 			{#if closable && pinTab === "context"}<span class="flex-1"></span><span class="flex items-center"><IconButton label="Close" size={44} onclick={() => layout.setChat("minimised")}><Icon name="close" size={20} /></IconButton></span>{/if}
@@ -241,7 +241,7 @@
 					"absolute z-10 touch-none select-none transition-colors duration-150 hover:bg-accent-subtle focus-visible:bg-accent-subtle focus-visible:-outline-offset-2",
 					handle === "left" && "bottom-0 left-0 top-3 w-[5px] cursor-ew-resize",
 					handle === "top" && "left-3 right-0 top-0 h-[5px] cursor-ns-resize",
-					handle === "corner" && "left-0 top-0 size-3 cursor-nwse-resize rounded-tl-panel",
+					handle === "corner" && "left-0 top-0 size-4 cursor-nwse-resize",
 					handle === "left" && expanded && "!top-0",
 					dragging === handle && "bg-accent-subtle",
 				]}

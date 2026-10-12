@@ -2,7 +2,7 @@
 	interface Props {
 		/** Inner diameter in px; the 2px ring sits outside it, as in the design. */
 		size?: number;
-		/** `current` follows the text colour (inside buttons); `accent` is the orange accent. */
+		/** `current` follows the text colour (inside buttons); `accent` is the olive accent text (lichen on stone). */
 		tone?: "accent" | "current";
 		class?: string;
 	}
@@ -11,7 +11,7 @@
 </script>
 
 <span
-	class="box-content inline-block flex-none animate-spin-fast rounded-full border-2 {tone === 'accent' ? 'border-line-strong border-t-accent' : 'border-current/30 border-t-current'} {klass}"
+	class="box-content inline-block flex-none animate-spin-fast rounded-full border-2 {tone === 'accent' ? 'border-line-strong border-t-accent-text' : 'border-current/30 border-t-current'} {klass}"
 	style="width:{size}px;height:{size}px"
 	role="status"
 	aria-label="Working"

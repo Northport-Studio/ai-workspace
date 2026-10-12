@@ -61,19 +61,21 @@
 		if (items[next]!.value !== value) onchange(items[next]!.value);
 	}
 
-	// A rail (vertical) marks the current tab with a fill; a strip (horizontal) with a 2px accent underline.
+	// A rail (vertical) marks the current tab with a lichen fill; a strip (horizontal) with a 2px olive underline (never lichen on white).
 	const RAIL = "w-[184px] flex-col gap-0.5 overflow-y-auto border-r border-line p-2";
 	const STRIP = "flex-row gap-1 overflow-x-auto border-b border-line px-2";
 	const AUTO = "max-sm:flex-row max-sm:gap-1 max-sm:overflow-x-auto max-sm:border-b max-sm:px-2 sm:w-[184px] sm:flex-col sm:gap-0.5 sm:overflow-y-auto sm:border-r sm:p-2 border-line";
 	const RAIL_TAB = "min-h-9 w-full rounded-control px-2.5 py-1.5";
 	const STRIP_TAB = "-mb-px h-10 flex-none border-b-2 px-2.5";
-	const RAIL_ON = "bg-surface-active font-medium text-fg";
+	const RAIL_ON = "bg-accent font-semibold text-accent-contrast";
 	const RAIL_OFF = "text-fg-muted hover:bg-surface-hover hover:text-fg";
-	const STRIP_ON = "border-accent font-medium text-fg";
+	const STRIP_ON = "border-accent-text font-semibold text-fg";
 	const STRIP_OFF = "border-transparent text-fg-muted hover:text-fg";
 	const AUTO_TAB = "max-sm:-mb-px max-sm:h-10 max-sm:flex-none max-sm:border-b-2 max-sm:px-2.5 sm:min-h-9 sm:w-full sm:rounded-control sm:px-2.5 sm:py-1.5";
-	const AUTO_ON = "font-medium text-fg max-sm:border-accent sm:bg-surface-active";
+	const AUTO_ON = "font-semibold max-sm:border-accent-text max-sm:text-fg sm:bg-accent sm:text-accent-contrast";
 	const AUTO_OFF = "text-fg-muted hover:text-fg max-sm:border-transparent sm:hover:bg-surface-hover";
+	/** A count on the lichen fill takes the fill's dark text. */
+	const countClass = (active: boolean) => (!active || layout === "strip" ? "text-fg-muted" : layout === "rail" ? "text-accent-contrast" : "text-fg-muted sm:text-accent-contrast");
 	const tabClass = (active: boolean) =>
 		layout === "rail" ? cx(RAIL_TAB, active ? RAIL_ON : RAIL_OFF) : layout === "strip" ? cx(STRIP_TAB, active ? STRIP_ON : STRIP_OFF) : cx(AUTO_TAB, active ? AUTO_ON : AUTO_OFF);
 </script>
@@ -94,7 +96,7 @@
 			class={cx("flex items-center gap-2 whitespace-nowrap text-left text-small transition-colors duration-150 focus-visible:-outline-offset-2", tabClass(active))}
 		>
 			<span class="min-w-0 flex-1 truncate">{item.label}</span>
-			{#if item.count !== undefined && item.count !== ""}<span class="flex-none text-small font-normal text-fg-muted">{item.count}</span>{/if}
+			{#if item.count !== undefined && item.count !== ""}<span class={cx("flex-none text-small font-normal", countClass(active))}>{item.count}</span>{/if}
 		</button>
 	{/each}
 </div>

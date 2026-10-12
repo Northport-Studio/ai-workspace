@@ -57,7 +57,7 @@
 						role="radio"
 						aria-checked={storage.draft.kind === p.kind}
 						onclick={() => storage.setKind(p.kind)}
-						class="h-9 rounded-control border px-3 text-body text-fg transition-colors duration-150 {storage.draft.kind === p.kind ? 'border-accent bg-accent-subtle' : 'border-line-strong bg-surface hover:bg-surface-hover'}"
+						class="h-9 rounded-control border px-3 text-body text-fg transition-colors duration-150 {storage.draft.kind === p.kind ? 'border-accent-text bg-accent-subtle' : 'border-line-strong bg-surface hover:bg-surface-hover'}"
 					>
 						{p.label}
 					</button>

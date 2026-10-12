@@ -59,7 +59,7 @@
 				data-chat-field
 				onclick={() => layout.setChat("open")}
 			>
-				{#if running}<span class="size-2 flex-none rounded-full bg-accent" aria-hidden="true" data-chat-live></span>{:else}<Icon name="chat" size={16} class="flex-none" />{/if}
+				{#if running}<span class="size-2 flex-none rounded-full bg-accent-text" aria-hidden="true" data-chat-live></span>{:else}<Icon name="chat" size={16} class="flex-none" />{/if}
 				<span class="min-w-0 flex-1 truncate">{running ? "The agent is working" : doing?.word === "Waiting for your answer" ? doing.word : prompt}</span>
 				{#if unread}<span class="flex-none rounded-full bg-accent px-1.5 text-small font-medium text-accent-contrast" data-chat-unread>{unread}</span>{/if}
 			</button>
@@ -78,7 +78,7 @@
 					data-tip={`Open chat (${shortcut})`}
 					onclick={() => layout.setChat("open")}
 				>
-					{#if running}<span class="size-2 flex-none rounded-full bg-accent" aria-hidden="true" data-chat-live></span>{:else}<Icon name="chat" size={16} class="flex-none text-fg-muted" />{/if}
+					{#if running}<span class="size-2 flex-none rounded-full bg-accent-text" aria-hidden="true" data-chat-live></span>{:else}<Icon name="chat" size={16} class="flex-none text-fg-muted" />{/if}
 					<span class="whitespace-nowrap font-medium">{agentName}</span>
 					{#if doing}<span class="whitespace-nowrap text-small text-fg-muted" data-chat-doing>{doing.word}</span>{/if}
 					{#if unread}<span class="flex-none rounded-full bg-accent px-1.5 text-small font-medium text-accent-contrast" data-chat-unread>{unread}</span>{/if}

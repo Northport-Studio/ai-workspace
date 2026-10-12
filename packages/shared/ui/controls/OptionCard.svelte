@@ -24,7 +24,7 @@
 	onclick={() => onselect()}
 	class={cx(
 		"flex flex-col gap-1 rounded-panel border p-3.5 text-left text-fg transition-colors duration-150",
-		selected ? "border-accent bg-accent-subtle" : "border-line-strong bg-surface hover:bg-surface-hover",
+		selected ? "border-accent-text bg-accent-subtle" : "border-line-strong bg-surface hover:bg-surface-hover",
 		disabled && "opacity-50",
 	)}
 >

@@ -99,7 +99,7 @@
 					{#each images as thumb, i (i)}
 						<button
 							type="button"
-							class={["size-14 flex-none cursor-pointer overflow-hidden rounded-control border bg-surface p-0", i === at ? "border-accent outline outline-1 outline-accent" : "border-line opacity-70 hover:opacity-100"]}
+							class={["size-14 flex-none cursor-pointer overflow-hidden rounded-control border bg-surface p-0", i === at ? "border-accent-text outline outline-1 outline-accent-text" : "border-line opacity-70 hover:opacity-100"]}
 							aria-label="{thumb.name}{thumb.referenced ? ', referenced' : ''}"
 							aria-current={i === at ? "true" : undefined}
 							onclick={() => onindex(i)}
