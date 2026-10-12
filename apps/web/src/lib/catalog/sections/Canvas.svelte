@@ -689,7 +689,7 @@
 	<div class="w-[230px] self-start"><FileAttachmentBlock name="northport-asset-library-research-interviews-round-2.docx" size="412 KB" type="DOCX" /></div>
 </Demo>
 
-<Demo name="RepoBlock" note="at its default size with head, open pull requests and its project worktrees (one with a pull request) above the files, the branch as a dropdown; a reference repository marked read-only in the workspace; cloning (still moves by its button); error with when it happened; the list open; checking a branch out; dropdown disabled (read-only, runner offline); a long branch name; branch as plain text (a project's canvas); fetching again; the runner offline" surface="canvas">
+<Demo name="RepoBlock" note="at its default size with head, open pull requests and its project worktrees (one with a pull request) above the files, the branch as a dropdown and the Branches button; no highlights and no projects say nothing; a reference repository marked read-only in the workspace; cloning (still moves by its button); error with when it happened; the list open; checking a branch out; dropdown disabled (read-only, runner offline); a long branch name; branch as plain text (a project's canvas); fetching again; the runner offline" surface="canvas">
 	<div class="h-[320px] w-[360px] self-start">
 		<RepoBlock
 			name="northport/atlas"
@@ -716,6 +716,7 @@
 				{ path: "tsconfig.json", name: "tsconfig.json", dir: false },
 			]}
 			onexplore={() => (lastAction = "explore atlas")}
+			onbranches={() => (lastAction = "list the branches")}
 		/>
 	</div>
 	<div class="w-[280px] self-start"><RepoBlock name="northport/brand-reference" branch="main" highlights={0} locked onexplore={() => {}} /></div>

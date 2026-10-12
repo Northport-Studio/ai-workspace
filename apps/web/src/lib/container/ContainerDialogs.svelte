@@ -109,7 +109,7 @@
 </script>
 
 {#if session.specRequest && containers}
-	<CreateSpecDialog {session} blocks={session.specRequest.blocks} fromChat={session.specRequest.fromChat} from={session.specRequest.from} sheetId={session.specRequest.sheetId ?? null} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} source={session.specRequest.source} specBlock={session.specRequest.specBlock} brief={session.specRequest.brief} contextLabel={session.specRequest.feedbackEntryIds?.length ? "Context for this feedback" : undefined} oncreated={created} onclose={() => (session.specRequest = null)} />
+	<CreateSpecDialog {session} blocks={session.specRequest.blocks} fromChat={session.specRequest.fromChat} from={session.specRequest.from} sheetId={session.specRequest.sheetId ?? null} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} source={session.specRequest.source} specBlock={session.specRequest.specBlock} brief={session.specRequest.brief} idle={session.specRequest.idle} contextLabel={session.specRequest.feedbackEntryIds?.length ? "Context for this feedback" : undefined} oncreated={created} onclose={() => (session.specRequest = null)} />
 {/if}
 
 {#if session.takeFilesRequest && containers}

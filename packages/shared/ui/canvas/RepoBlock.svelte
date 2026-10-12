@@ -26,7 +26,6 @@
 	import Icon from "../Icon.svelte";
 	import Spinner from "../Spinner.svelte";
 	import Status, { type StatusTone } from "../Status.svelte";
-	import Tag from "../Tag.svelte";
 	import { cx } from "../cx.ts";
 
 	interface Props {
@@ -77,6 +76,8 @@
 		/** The test baseline of the workspace's branch: `Baseline a1b2c3d, 2h old, 14 failing`. None without a test config. */
 		baseline?: { text: string; tone: "plain" | "warn" | "busy" } | null;
 		onexplore: () => void;
+		/** "Branches": the window listing them, where a project can be started from one. Without it the button is left out. */
+		onbranches?: () => void;
 	}
 
 	let {
@@ -103,6 +104,7 @@
 		locked = false,
 		baseline = null,
 		onexplore,
+		onbranches,
 	}: Props = $props();
 
 	const PR: Record<"open" | "draft" | "closed" | "merged", { label: string; tone: StatusTone }> = {
@@ -116,22 +118,24 @@
 </script>
 
 <div class="relative flex h-full flex-col overflow-hidden rounded-panel border border-line bg-surface">
+	<!-- The name has the whole header: a long `owner/name` is not cut short by a label. -->
 	<div class="flex flex-none items-center gap-2 border-b border-line px-3 py-2">
-		<Tag>Repository</Tag>
-		<span class="min-w-0 flex-1 truncate font-mono text-small font-medium text-fg">{name}</span>
+		<Icon name="repo" size={16} class="flex-none text-fg-muted" />
+		<span class="sr-only">Repository</span>
+		<span class="min-w-0 flex-1 truncate font-mono text-small font-medium text-fg" title={name}>{name}</span>
 		{#if locked}<span class="flex flex-none items-center text-fg-muted" title="Read-only in this workspace: new projects only read it" data-repo-locked><Icon name="lock" size={14} /><span class="sr-only">Read-only in this workspace</span></span>{/if}
 	</div>
-	<div class="flex flex-none flex-col gap-1 px-3 py-2 text-small text-fg-muted">
+	<div class="flex flex-none flex-col gap-1.5 px-3 py-2 text-small text-fg-muted">
 		{#if error}
 			<span class="break-words text-danger-text" role="status" data-repo-error>{error}</span>
 			{#if errorDetail}<span class="text-fg-muted" data-repo-error-detail>{errorDetail}</span>{/if}
 		{:else if syncing}
-			<span class="flex items-center gap-2" role="status" data-repo-syncing><Spinner size={14} />{syncLabel}</span>
+			<span class="flex min-h-6 items-center gap-2" role="status" data-repo-syncing><Spinner size={14} />{syncLabel}</span>
 		{:else if switching}
-			<span class="flex items-center gap-2" role="status" data-repo-switching={switching}><Spinner size={14} /><span class="min-w-0 truncate">Checking out <span class="font-mono">{switching}</span>…</span></span>
+			<span class="flex min-h-6 items-center gap-2" role="status" data-repo-switching={switching}><Spinner size={14} /><span class="min-w-0 truncate">Checking out <span class="font-mono">{switching}</span>…</span></span>
 		{:else}
 			<!-- The branch the workspace reads, the commit it is at and how fresh that is. -->
-			<span class="flex min-w-0 items-center gap-x-2" data-repo-mode={locked ? "readonly" : "worktree"}>
+			<span class="flex min-h-6 min-w-0 items-center gap-x-2" data-repo-mode={locked ? "readonly" : "worktree"}>
 				{#if onbranch}
 					<!-- Like the button below, the block can still be picked up by it: a press that travels moves the block, one that does not opens the list. -->
 					<button
@@ -143,7 +147,7 @@
 						aria-label="Branch: {branch}"
 						title={branchDisabled ? "The branch cannot be changed while the canvas is read-only" : "Choose the branch the workspace reads"}
 						class={cx(
-							"-ml-1.5 flex min-h-6 min-w-0 max-w-full items-center gap-1 rounded-control border border-line-strong px-1.5 font-mono text-small text-fg transition-colors duration-150 hover:bg-surface-hover disabled:border-transparent disabled:text-fg-muted disabled:hover:bg-transparent",
+							"-ml-1.5 flex min-h-6 min-w-0 items-center gap-1 rounded-control border border-line-strong px-1.5 font-mono text-small text-fg transition-colors duration-150 hover:bg-surface-hover disabled:border-transparent disabled:text-fg-muted disabled:hover:bg-transparent",
 							branchOpen ? "bg-surface-active" : "bg-transparent",
 						)}
 						onclick={(event) => onbranch(event.currentTarget)}
@@ -156,31 +160,34 @@
 					<span class="flex min-w-0 items-center gap-1 font-mono text-fg"><Icon name="branch" size={14} class="flex-none text-fg-muted" /><span class="min-w-0 truncate">{branch}</span></span>
 				{/if}
 				{#if head}<span class="flex-none font-mono" title="The commit the workspace has checked out" data-repo-head={head}>{head}</span>{/if}
-				{#if synced}<span class="min-w-0 truncate" data-repo-synced>{synced}</span>{/if}
+				{#if synced}<span class="min-w-0 flex-1 truncate text-right" data-repo-synced>{synced}</span>{/if}
 			</span>
 			{#if note}<span data-repo-note>{note}</span>{/if}
 		{/if}
-		<span class="flex min-w-0 flex-wrap items-center gap-x-2">
-			{#if onpulls}
-				<!-- The count once it is known; until then the way to the list. -->
-				<button type="button" class="-ml-1 flex h-6 items-center gap-1 rounded-control border-none bg-transparent px-1 text-small text-fg hover:bg-surface-hover" title="List the open pull requests" data-repo-pulls={pulls ?? ""} onclick={() => onpulls()}>
-					<Icon name="pull-request" size={14} class="flex-none text-fg-muted" />{pulls === null ? "Pull requests" : plural(pulls, "open pull request")}
-				</button>
-			{:else if pulls !== null}
-				<span class="flex items-center gap-1" data-repo-pulls={pulls}><Icon name="pull-request" size={14} class="flex-none" />{plural(pulls, "open pull request")}</span>
-			{/if}
-			<span>{plural(highlights, "highlight")}</span>
-		</span>
+		<!-- Counts, only those there is something to say about. -->
+		{#if onpulls || pulls !== null || highlights > 0}
+			<span class="flex min-w-0 flex-wrap items-center gap-x-3">
+				{#if onpulls}
+					<!-- The count once it is known; until then the way to the list. -->
+					<button type="button" class="-ml-1 flex h-6 items-center gap-1 rounded-control border-none bg-transparent px-1 text-small text-fg hover:bg-surface-hover" title="List the open pull requests" data-repo-pulls={pulls ?? ""} onclick={() => onpulls()}>
+						<Icon name="pull-request" size={14} class="flex-none text-fg-muted" />{pulls === null ? "Pull requests" : plural(pulls, "open pull request")}
+					</button>
+				{:else if pulls !== null}
+					<span class="flex items-center gap-1" data-repo-pulls={pulls}><Icon name="pull-request" size={14} class="flex-none" />{plural(pulls, "open pull request")}</span>
+				{/if}
+				{#if highlights > 0}<span class="flex items-center gap-1" data-repo-highlights={highlights}><span class="w-3.5 text-center text-warn-text" aria-hidden="true">★</span>{plural(highlights, "highlight")}</span>{/if}
+			</span>
+		{/if}
 		{#if baseline}
 			<span class={cx("flex min-w-0 items-center gap-2", baseline.tone === "warn" ? "text-warn-text" : "text-fg-muted")} title={baseline.text} data-repo-baseline={baseline.tone}>
 				{#if baseline.tone === "busy"}<Spinner size={14} />{/if}<span class="min-w-0 truncate">{baseline.text}</span>
 			</span>
 		{/if}
 	</div>
-	<!-- The projects working in a worktree of it: each with its branch, its changes and its pull request. -->
-	<div class="flex max-h-[45%] flex-none flex-col px-2 pb-2" data-repo-projects={projects.length}>
-		<span class="px-1 pb-1 text-small font-medium text-fg-muted">{projects.length ? plural(projects.length, "project worktree") : "No project worktrees yet"}</span>
+	<!-- The projects working in a worktree of it: each with its branch, its changes and its pull request. Nothing while there are none. -->
+	<div class={cx("flex flex-col", projects.length ? "max-h-[40%] min-h-[64px] shrink border-t border-line px-2 py-1.5" : "flex-none")} data-repo-projects={projects.length}>
 		{#if projects.length}
+			<span class="px-1 pb-0.5 text-small font-medium text-fg-muted">{plural(projects.length, "project worktree")}</span>
 			<ul class="m-0 flex min-h-0 list-none flex-col overflow-y-auto overscroll-contain p-0">
 				{#each projects as project (project.id)}
 					{@const pr = project.pr ? prOf(project.pr) : null}
@@ -209,9 +216,9 @@
 		{/if}
 	</div>
 	{#if rows}
-		<!-- Focusable so the keyboard can scroll it. -->
+		<!-- Focusable so the keyboard can scroll it. Keeps room for a few rows, whatever the projects take. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div role="region" aria-label="Files in {name}" tabindex="0" data-scroll class="mx-2 mb-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain rounded-control border border-line bg-bg-subtle px-1.5 py-1 font-mono text-small">
+		<div role="region" aria-label="Files in {name}" tabindex="0" data-scroll class="mx-2 mb-2 flex min-h-[52px] flex-1 flex-col overflow-y-auto overscroll-contain rounded-control border border-line bg-bg-subtle px-1.5 py-1 font-mono text-small">
 			{#each rows as row (row.path)}
 				<span class={cx("flex flex-none items-center gap-1.5", row.dir ? "text-fg-muted" : "text-fg")}>
 					{#if row.highlighted}<span class="w-4 flex-none text-center font-sans text-small text-warn-text" title="Highlighted">★</span>{:else}<Icon name={row.dir ? "folder" : "file"} size={14} class="w-4 flex-none text-fg-muted" />{/if}
@@ -223,7 +230,7 @@
 		</div>
 	{/if}
 	<!-- Not `disabled` while cloning: a disabled button swallows the press, and the block must still move by it. -->
-	<div class="flex-none px-3 pb-3">
+	<div class="mt-auto flex flex-none flex-wrap items-center gap-2 border-t border-line px-3 py-2">
 		<button
 			type="button"
 			aria-disabled={syncing}
@@ -234,5 +241,20 @@
 		>
 			<Icon name="expand" size={16} class="flex-none text-fg-muted" />Explore &amp; extract files
 		</button>
+		{#if onbranches}
+			<!-- The way to a project per branch: the list of branches, each with "New project from this". -->
+			<button
+				type="button"
+				aria-disabled={syncing}
+				class={cx("inline-flex h-8 items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small text-fg-muted transition-colors duration-150", syncing ? "cursor-grab opacity-50" : "hover:bg-surface-hover hover:text-fg")}
+				title="List the branches and start a project from one"
+				data-repo-branches
+				onclick={() => {
+					if (!syncing) onbranches();
+				}}
+			>
+				<Icon name="branch" size={14} class="flex-none" />Branches
+			</button>
+		{/if}
 	</div>
 </div>

@@ -73,9 +73,11 @@
 		brief?: boolean;
 		/** What the context is called when nothing was selected and it did not come from a chat: "Context for this feedback". */
 		contextLabel?: string;
+		/** "Just create the branch": no instructions are asked, and the project is set up without its agent starting. */
+		idle?: boolean;
 	}
 
-	let { session, blocks, fromChat, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, source, specBlock, brief = false, contextLabel, oncreated, onclose }: Props = $props();
+	let { session, blocks, fromChat, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, source, specBlock, brief = false, contextLabel, idle = false, oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
@@ -88,7 +90,7 @@
 		{ value: "spec", label: "Spec first" },
 		{ value: "direct", label: "Start right away" },
 	];
-	const title = $derived(direct ? "Start work" : "Write spec");
+	const title = $derived(idle ? "Create branch" : direct ? "Start work" : "Write spec");
 	/** The short forms fold the context and the repositories away until "Change what it uses" is pressed. */
 	const short = $derived(brief && !specBlock);
 	let details = $state(false);
@@ -146,6 +148,17 @@
 			// The ones the context brings come first.
 			.sort((a, b) => Number(contextRepos.has(b.id)) - Number(contextRepos.has(a.id))),
 	);
+	/** The name of a project made from a branch with nothing written: the pull request, the source's branch, or the one other branch picked. */
+	const branchTitle = $derived.by(() => {
+		if (source) return (source.pull ? source.pull.title : source.branch).slice(0, 80);
+		const picked = repos.flatMap((repo) => {
+			const choice = branchChoices.of(repo.id);
+			return repo.checked && repo.mode === "worktree" && !repo.disabled && choice.kind !== "new" && choice.branch ? [choice.branch] : [];
+		});
+		return picked.length === 1 ? picked[0]!.slice(0, 80) : undefined;
+	});
+	/** How many repositories get a worktree, so a branch of their own. */
+	const worktrees = $derived(repos.filter((repo) => repo.checked && repo.mode === "worktree" && !repo.disabled).length);
 	const ready = $derived(new Set(sources.repos.filter((mounted) => mounted.status === "ready").map((mounted) => mounted.repo.id)));
 
 	// The repositories a spec action named are ticked once, when the mounted list is first known.
@@ -267,6 +280,8 @@
 		}
 		const container = await containers.create({
 			instructions: instructions.trim(),
+			// Nothing written and nothing started: the project is called after the branch it was made from, not "New project".
+			...(!start && empty && !specBlock && branchTitle ? { title: branchTitle } : {}),
 			start,
 			flow: chosen,
 			// A group made in the other project arrives on the workspace canvas without its grouping: what was inside it is named too.
@@ -305,7 +320,9 @@
 	<div class="contents" data-dialog="create-spec" data-flow={chosen} data-spec-mode={specBlock ? "block" : short ? "brief" : "full"} onkeydown={keydown}>
 		<DialogHeader
 			{title}
-			description={specBlock
+			description={idle
+				? "Makes a project with a branch of its own in each repository below, ready to work in. No agent starts: give it a task later in the project's chat or spec.md."
+				: specBlock
 				? direct
 					? `Makes a project from the spec "${specBlock.title}" and starts working from it right away.`
 					: `Makes a project from the spec "${specBlock.title}". Its agent completes the spec (the plan, the criteria that are missing), then waits for you.`
@@ -329,7 +346,7 @@
 					<Button variant="ghost" size="sm" onclick={() => (details = !details)}><span data-spec-details>{details ? "Hide the details" : "Change what it uses"}</span></Button>
 				</div>
 			{/if}
-			{#if !short && !specBlock}
+			{#if !short && !specBlock && !idle}
 			<!-- The chat's composer: attach, dictate, @files and /commands; its send button creates the project. The agent is picked in the footer. -->
 			<div data-spec-instructions>
 				<Composer
@@ -412,7 +429,7 @@
 				<p class="m-0 -mt-[4px] text-small text-fg-muted" data-spec-source="pull">The project works on {source.branch}, the branch of pull request #{source.pull.number}: what it pushes updates the pull request.</p>
 			{/if}
 			{/if}
-			{#if empty && hasContext && !short && !specBlock}
+			{#if empty && hasContext && !short && !specBlock && !idle}
 				<!-- Required: an empty box is a choice, not a slip. -->
 				<label class="flex cursor-pointer items-start gap-[9px] text-small text-fg" data-spec-no-instructions>
 					<Checkbox checked={noInstructions} label="No instructions" onchange={(value) => (noInstructions = value)} />
@@ -442,10 +459,14 @@
 			</button>
 			<div class="flex min-w-0 flex-wrap items-center justify-end gap-[8px]">
 				<Button variant="ghost" size="sm" disabled={creating} onclick={() => onclose()}>Cancel</Button>
+				{#if idle}
+					<Button variant="primary" size="sm" class="!px-[15px]" loading={creating} disabled={!canCreateIdle || worktrees === 0} onclick={() => void create(false)}><span data-spec-idle>{worktrees > 1 ? "Create branches" : "Create branch"}</span></Button>
+				{:else}
 				{#if !short && !specBlock}
 					<Button variant="secondary" size="sm" disabled={!canCreateIdle} title={empty ? "Sets an empty project up with its worktrees, without instructions or a spec. Its agent starts with the first chat message or spec.md edit." : "Sets the project up with its worktrees. The agent starts with the first chat message or spec.md edit."} onclick={() => void create(false)}><span data-spec-idle>{empty ? "Create empty project" : "Create without starting"}</span></Button>
 				{/if}
 				<Button variant="primary" size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>{direct ? "Start work" : specBlock ? "Write spec" : "Create project"}</Button>
+				{/if}
 			</div>
 		</DialogFooter>
 	</div>

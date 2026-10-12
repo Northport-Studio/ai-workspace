@@ -177,6 +177,7 @@
 	locked={!!mounted?.readOnly}
 	{baseline}
 	onexplore={() => canvas.openRepo(block.id)}
+	onbranches={canvas.host.projectFrom && canvas.host.loadBranches && !canvas.host.snapshot && !canvas.readOnly && ready ? () => canvas.runAction(block.id, "branches") : undefined}
 />
 
 {#if branches.open}

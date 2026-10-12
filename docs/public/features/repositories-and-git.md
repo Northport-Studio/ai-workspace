@@ -32,6 +32,7 @@ covers:
   - apps/api/src/lib/workspace-logo.ts
   - packages/shared/ui/canvas/RepoPicker.svelte
   - packages/shared/ui/canvas/BranchPicker.svelte
+  - apps/web/src/lib/canvas/repo-refs.ts
   - packages/shared/ui/container/GitCard.svelte
   - packages/shared/ui/container/GitActionBar.svelte
   - packages/shared/ui/container/ConflictCard.svelte
@@ -128,7 +129,8 @@ read-only.
 
 ## Pull requests and branches
 
-The repository block's `⋯` menu has **Pull requests** and **Branches**. Each
+The repository block has a **Branches** button next to **Explore & extract
+files**, and its `⋯` menu has **Pull requests** and **Branches**. Each
 opens a window you can move and resize, listing the repository's open pull
 requests (author, target branch, whether it has conflicts, how its checks
 went) or its branches.
@@ -138,6 +140,11 @@ Every row has **New project from this**. Pick what the project is for:
 (a branch offers **Work on it** and **Review**). The Write spec dialog
 opens with the repository block as context and instructions for that intent,
 which you can change.
+
+The last choice, **Only create the branch** (on a pull request **Only check it
+out**), asks for no task: **Create branch** makes the project with its
+worktree on a branch of its own, named after the branch or pull request, and
+no agent starts. Give it a task later in the project's chat or spec.md.
 
 - A project from a **pull request** works on the pull request's own branch,
   so what it pushes updates the pull request. A branch can be checked out in
@@ -152,6 +159,15 @@ which you can change.
 
 The lists need GitHub access to the repository: your own connection, or the
 organization's GitHub App.
+
+## The branch a project starts from
+
+In the **Write spec** dialog every repository that gets a new worktree has a
+branch button: a new branch from the workspace's branch (the default), a new
+branch from another one, or an existing branch as it is (see
+[Projects and specs](projects-and-specs.md)). With no instructions written,
+**Create empty project** makes the project with its branches and starts no
+agent; when exactly one other branch is picked, the project is named after it.
 
 ## Read-only repositories
 
