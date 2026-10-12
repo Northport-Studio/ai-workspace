@@ -25,7 +25,7 @@
 			kind === "phone"
 				? `<rect width="360" height="225" fill="gray" fill-opacity="0.06"/><rect x="146" y="14" width="68" height="196" rx="8" fill="white" stroke="gray" stroke-opacity="0.6"/><rect x="154" y="30" width="24" height="26" rx="2" fill="gray" fill-opacity="0.4" stroke="black"/><rect x="182" y="30" width="24" height="26" rx="2" fill="gray" fill-opacity="0.16"/><rect x="154" y="60" width="24" height="26" rx="2" fill="gray" fill-opacity="0.16"/><rect x="182" y="60" width="24" height="26" rx="2" fill="gray" fill-opacity="0.4" stroke="black"/><rect x="154" y="186" width="52" height="12" rx="3" fill="black" fill-opacity="0.8"/>`
 				: `<rect width="360" height="225" fill="gray" fill-opacity="0.06"/><rect width="360" height="24" fill="gray" fill-opacity="0.14"/><rect x="10" y="9" width="46" height="6" rx="2" fill="gray" fill-opacity="0.6"/>${[0, 1, 2, 3].map((i) => `<rect x="12" y="${44 + i * 16}" width="${i === 1 ? 56 : 44}" height="6" rx="2" fill="gray" fill-opacity="${i === 1 ? 0.7 : 0.35}"/>`).join("")}${tiles}${extra}`;
-		return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 225">${body}</svg>`)}`;
+		return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 360 225">${body}</svg>`)}`;
 	}
 
 	const TILES: PrototypeTile[] = [
@@ -106,7 +106,7 @@
 	{/snippet}
 </Demo>
 
-<Demo name="PrototypeReview" note="the opened prototype: the screens with their open comments, the open screen large with its page (the picture zooms with its buttons, a pinch, Ctrl or ⌘ and the wheel or a double click, and is dragged once zoomed), its comments (the author edits or deletes their own), the field, and under them the comments a round was made from; the round switch shows an earlier round read-only; one column on a phone; a round being made; the agent's question with Answer" column>
+<Demo name="PrototypeReview" note="the opened prototype: the screens with their open comments, the open screen large with its page (the picture opens fitted on its shorter side and centred, so a tall screen fills the width and a wide one the height; the wheel or a drag moves along the rest, and it zooms with its buttons, a pinch, Ctrl or ⌘ and the wheel or a double click), its comments (the author edits or deletes their own), the field, and under them the comments a round was made from; the round switch shows an earlier round read-only; one column on a phone; a round being made; the agent's question with Answer" column>
 	{#snippet children(theme)}
 		<div class="h-[640px] w-full overflow-hidden rounded-panel border border-line" data-demo="review">
 			<PrototypeReview
