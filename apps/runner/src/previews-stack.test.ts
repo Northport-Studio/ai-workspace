@@ -1,3 +1,5 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Container, PreviewPorts } from "@yard/shared/contract";
 import type { TestRunner } from "./testing/harness.ts";
@@ -16,6 +18,7 @@ let project: Container;
 let server: Bun.Subprocess<"ignore", "pipe", "inherit">;
 let port: number;
 let host: string;
+let releaseCli: (() => void) | null = null;
 
 const SERVER = `
 const server = Bun.serve({
@@ -24,6 +27,8 @@ const server = Bun.serve({
 	fetch(req, srv) {
 		const url = new URL(req.url);
 		if (url.pathname === "/hmr" && srv.upgrade(req, { headers: { "sec-websocket-protocol": "vite-hmr" } })) return;
+		if (url.pathname === "/big") return new Response("x".repeat(3 * 1024 * 1024));
+		if (url.pathname === "/size") return req.arrayBuffer().then((body) => new Response(String(body.byteLength)));
 		if (url.pathname === "/echo") return new Response(JSON.stringify({ cookie: req.headers.get("cookie"), ticket: req.headers.get("x-yard-ticket"), host: req.headers.get("host") }), { headers: [["set-cookie", "yard_session=planted; Path=/"], ["set-cookie", "theme=dark; Path=/"]] });
 		return new Response("<h1>Asset library</h1>", { headers: { "content-type": "text/html" } });
 	},
@@ -59,6 +64,7 @@ beforeAll(async () => {
 }, 90_000);
 
 afterAll(async () => {
+	releaseCli?.();
 	server?.kill();
 	await stack?.stop();
 });
@@ -132,4 +138,26 @@ describe("private previews of a project's box", () => {
 		await until(() => messages.includes("echo:ping"), 15_000, "the echo");
 		socket.close();
 	});
+
+	test("yard preview in the box lists what listens with its private address", async () => {
+		const r = runner.test.runner;
+		const spec = r.boxes.spec(r.account(ws), project.slug);
+		releaseCli = r.boxCli.hold(spec);
+		mkdirSync(join(spec.runDir, "cli"), { recursive: true });
+		const session = stack.api.deps.boxSessions.issue({ userId: alex.id, workspaceId: ws, container: project.slug, kind: "terminal", ref: "trm_test", ttlMs: 60_000 });
+		writeFileSync(join(spec.runDir, "cli", "p1.json"), JSON.stringify({ session, request: { op: "previews.list" } }));
+		const result = join(spec.runDir, "cli", "p1.result.json");
+		await until(() => existsSync(result), 30_000, "the answer");
+		const answer = JSON.parse(readFileSync(result, "utf8"));
+		expect(answer).toMatchObject({ ok: true, data: { project: project.slug, enabled: true, running: true } });
+		expect(answer.data.ports.find((p: { port: number }) => p.port === port)).toMatchObject({ url: `http://${host}/` });
+	});
+
+	test("bodies larger than the flow-control window cross both ways", async () => {
+		const ticket = (await alex.json<{ ticket: string }>("/v1/hosted/auth/ticket", { json: { url: `http://${host}/` } })).ticket;
+		const big = await visit("/big", { "x-yard-ticket": ticket });
+		expect((await big.text()).length).toBe(3 * 1024 * 1024);
+		const upload = await fetch(`${stack.url}/size`, { method: "POST", headers: { host, "x-yard-ticket": ticket }, body: new Uint8Array(2 * 1024 * 1024 + 7) });
+		expect(await upload.text()).toBe(String(2 * 1024 * 1024 + 7));
+	}, 60_000);
 });

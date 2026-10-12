@@ -96,7 +96,9 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 */
 	z.object({ op: z.literal("box.memory.raise"), memoryMb: z.number().int().min(256).max(4_194_304).optional() }),
 	z.object({ op: z.literal("box.memory.lower") }),
-	/** A short-lived ticket for one of this project's `team` app URLs, for `curl -H` or `yard-shot`. */
+	/** The ports this project's box listens on, each with its private preview address (docs/previews.md). */
+	z.object({ op: z.literal("previews.list"), project: Slug.optional() }),
+	/** A short-lived ticket for one of this project's `team` app URLs (or a preview's), for `curl -H` or `yard-shot`. */
 	z.object({ op: z.literal("apps.ticket"), project: Slug.optional(), url: z.string().url().max(2000) }),
 	/**
 	 * The project's acceptance criteria (`yard criteria`), numbered as in spec.md. Ticking one (`index` from 1) stores

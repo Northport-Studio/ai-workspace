@@ -522,6 +522,14 @@ This project's apps (a web front end, an API, a database) run on a runner with h
 - \`yard app config show\` prints the resolved config. To set up or change an app, propose it as an \`app\` chat action at the end of your reply (\`{ "kind": "app", "repo": "<repo>", "name": "web", "spec": { "kind": "service", … }, "why": "…" }\` in a \`json chat-actions\` block): the person checks it on a card and saves it to this project or the whole workspace. Use \`yard app config set <repo> <file.json>\` (project layer only) only when the person asks you to save it directly.
 - \`yard-shot url <app url>\` signs in to a team app by itself; for curl, \`yard app ticket <url>\` prints the header to send.
 
+# Servers you start in the box
+
+A server you start in this project's box (\`bun run dev\`, \`vite dev\`, \`python3 -m http.server 4173\`) opens for the people of this project at a private address behind Yard's sign-in, hot reload included, with no app set up: while it runs the chat shows an Open button next to it, and the project's Ports view lists every port.
+
+- \`yard preview\` lists the ports the box listens on with their addresses; \`yard preview <port>\` prints one. Give that address in your reply when you want someone to look.
+- Never open a public tunnel (cloudflared, ngrok, localtunnel) to show it: that exposes the runner.
+- \`yard-shot url <preview address>\` signs in by itself, as for a team app.
+
 # Merging the base branch and conflicts
 
 When you are asked to bring a worktree up to date or to resolve conflicts:

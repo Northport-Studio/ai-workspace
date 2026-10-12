@@ -79,7 +79,8 @@ below (the number in brackets is how those checks refer to it).
 ### Hosting, the rest
 
 - **(144)** Hosting 2, the rest: the source of an app that runs on another runner than its workspace, when the org has no bucket (a streamed fallback over the two links); remove the `yard hoster` alias (`apps/runner/src/cli/hoster.ts`) one release after hosting shipped
-- **(145)** Hosting 3: dev servers with file sync, Expo, raw TCP/UDP ports
+- **(145)** Hosting 3: dev servers with file sync, Expo, raw TCP/UDP ports. A dev server running in a project's box already opens privately, without hosting, as a port preview ([previews.md](previews.md)); Hosting 3 is for one that runs on a hosting runner and stays up
+- **Port previews, the rest** ([previews.md](previews.md#limits-and-open-work)): forwarding a preview request to the API process that holds the runner's link (`CLUSTER=postgres` answers 503 from the others); previews of the workspace's own box; the e2e journey for the Ports view and the chat's Open button (the full-stack test `apps/runner/src/previews-stack.test.ts` covers the path)
 - **(146)** Hosting 4: sleeping and waking, org caps, disk care
 - **(147)** Hosting 5, the rest: `compose` apps, MongoDB and SQLite. Built: `database` apps (Postgres, MySQL, Redis) with a named volume, credentials sealed once (`hosted_db_credential`), bound by `databases`, reset with or without data, and a read-only data browser
 - **(148)** Hosting 6: app settings drafted by an agent for several repositories at once, with prompt templates

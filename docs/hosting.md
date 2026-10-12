@@ -5,6 +5,10 @@ a socket server, a static site, a database. Hosting gives the team a URL for
 that worktree's current state, so a change can be looked at (or tapped
 through on a phone) without checking the branch out.
 
+A server that merely runs in a project's box (an agent's `vite dev`) needs
+none of this: it opens privately through the API as a port preview
+([previews.md](previews.md)), without hosting.
+
 Besides a project's preview, a workspace has **apps of its own**: the same
 configs, run from the workspace's own copy of each repository as it is on the
 base branch, under `<app>-<workspace>.<domain>`. They are on the workspace's

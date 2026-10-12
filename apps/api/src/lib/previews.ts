@@ -250,7 +250,10 @@ export class Previews {
 	async ports(row: ContainerRow): Promise<PreviewPorts> {
 		const ws = await this.deps.workspaces.where(row.workspaceId);
 		if (!ws?.runnerId || row.closedAt || !this.deps.links.isOnline(ws.runnerId)) return { enabled: this.enabled, running: false, ports: [] };
-		const res = await this.deps.links.call(ws.runnerId, "preview.ports", { workspaceId: row.workspaceId, container: row.slug }, { timeoutMs: 20_000 });
+		const res = await this.deps.links.call(ws.runnerId, "preview.ports", { workspaceId: row.workspaceId, container: row.slug }, { timeoutMs: 20_000 }).catch((err) => {
+			if ((err as { code?: string }).code === "unknown_method") throw new RequestError(409, "runner_outdated", "This project's runner is too old for previews: update it (yard update on its machine).");
+			throw err;
+		});
 		return { enabled: this.enabled, running: res.running, ports: res.ports.map((p) => ({ ...p, url: this.url(row, p.port) })) };
 	}
 
@@ -296,6 +299,7 @@ export class Previews {
 			const code = (err as { code?: string }).code;
 			if (code === "runner_offline") return page("The runner is offline", "The machine this project runs on is not connected to Yard right now.", 502);
 			if (code === "runner_elsewhere") return page("Try again", "This preview is served by another Yard process right now. Reload the page.", 503);
+			if (code === "unknown_method") return page("Update the runner", "The machine this project runs on has a Yard runner too old for previews.", 502);
 			return page("The preview did not open", "The runner refused it. Try again in a moment.", 502);
 		}
 		const open: TunnelFrame = { type: "open", stream: S, host, method: req.method, path: `${url.pathname}${url.search}`, headers: this.forwardHeaders(req), remoteAddr: srv.requestIP(req)?.address ?? "" };
@@ -336,6 +340,7 @@ export class Previews {
 		const send = (frame: TunnelFrame) => stream.write(frame);
 		const out = new OutBody(send, S);
 		let body: InBody | null = null;
+		let ended = false;
 		let settle: ((frame: Extract<TunnelFrame, { type: "response" }> | Error) => void) | null = null;
 		const answer = new Promise<Extract<TunnelFrame, { type: "response" }> | Error>((resolve) => (settle = resolve));
 		stream.onData((chunk) => {
@@ -348,6 +353,7 @@ export class Previews {
 				case "data":
 					return body?.push(frame.data);
 				case "end":
+					ended = true;
 					body?.end();
 					return stream.close();
 				case "window":
@@ -361,7 +367,8 @@ export class Previews {
 			}
 		});
 		stream.onEnd(() => {
-			body?.end();
+			// The runner or its link went away before the whole answer came: the visitor sees it broke off, not a short page.
+			if (!ended) body?.error("the answer broke off");
 			out.abort();
 			settle?.(new Error("closed"));
 		});

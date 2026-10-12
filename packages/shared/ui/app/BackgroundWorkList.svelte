@@ -24,6 +24,15 @@
 		test?: BackgroundTestRun;
 		/** False for a row that is not a process of its own to stop (a test run of the agent's own turn, or one that ended). */
 		stoppable?: boolean;
+		/** Ports the process (or one below it) listens on in the box: each opens as a private preview. */
+		ports?: number[];
+	}
+
+	/** A port something in the box listens on that no row holds (the agent's own shell started it, or a terminal). */
+	export interface ListeningPort {
+		port: number;
+		/** The listening process's command line. */
+		command: string;
 	}
 
 	/** "45 s", "12 min", "1 h 05 min": how long a process ran, or has run so far (`now`). */
@@ -80,9 +89,13 @@
 		onstop?: (id: string) => void;
 		/** Rows whose failing tests are listed from the start; a person opens and closes them from there. */
 		open?: string[];
+		/** Opens a port of the box as a private preview. Absent: no Open buttons. */
+		onopen?: (port: number) => void;
+		/** Ports in the box that no row holds, listed under the rows with their own Open. */
+		listening?: ListeningPort[];
 	}
 
-	let { processes, now, stopping = [], title, note, onstop, open = [] }: Props = $props();
+	let { processes, now, stopping = [], title, note, onstop, open = [], onopen, listening = [] }: Props = $props();
 
 	/** Rows whose failing tests are listed. */
 	let opened = $state<Record<string, boolean>>(untrack(() => Object.fromEntries(open.map((id) => [id, true]))));
@@ -169,6 +182,13 @@
 						{/if}
 					</span>
 				</span>
+				{#if onopen && row.state === "running" && row.ports?.length}
+					<span class="mt-3 flex flex-none items-center gap-1" data-background-ports>
+						{#each row.ports as port (port)}
+							{@render openButton(port, row.command)}
+						{/each}
+					</span>
+				{/if}
 				{#if onstop && row.state === "running" && row.stoppable !== false}
 					<button
 						type="button"
@@ -183,7 +203,29 @@
 			</li>
 		{/each}
 	</ul>
+	{#if onopen && listening.length > 0}
+		<ul class="m-0 flex list-none flex-col gap-0.5 p-0" aria-label="Also listening in the box" data-background-listening>
+			{#each listening as item (item.port)}
+				<li class="flex min-w-0 items-center gap-1.5 rounded-control py-1 pl-1.5 pr-1 hover:bg-surface-hover" data-background-listening-port={item.port}>
+					<Icon name="globe" size={14} class="flex-none text-fg-muted" />
+					<span class="min-w-0 flex-1 truncate text-small text-fg-muted" title={item.command}>Port <span class="font-mono text-fg">{item.port}</span>{item.command ? ` · ${item.command}` : ""}</span>
+					{@render openButton(item.port, item.command)}
+				</li>
+			{/each}
+		</ul>
+	{/if}
 	{#if note}
 		<p class="m-0 px-1.5 text-small text-fg-muted" data-background-note>{note}</p>
 	{/if}
 </section>
+
+{#snippet openButton(port: number, what: string)}
+	<button
+		type="button"
+		class="flex h-7 flex-none cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-transparent px-2 text-small text-fg transition-colors duration-150 hover:bg-surface-hover"
+		title="Open port {port} in a new tab, signed in as you"
+		aria-label="Open port {port} of {what}"
+		data-background-open={port}
+		onclick={() => onopen?.(port)}><Icon name="external" size={14} />:{port}</button
+	>
+{/snippet}

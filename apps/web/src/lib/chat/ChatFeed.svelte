@@ -3,6 +3,7 @@
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
 	import { BackgroundWorkList, type BackgroundRow, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
 	import { projectTestRuns, type TestRunDto } from "#lib/container/progress.ts";
+	import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
@@ -45,9 +46,11 @@
 		runnerOnline?: boolean;
 		/** The test runs of the project this chat is in: how far each is, in the list of background work. */
 		testRuns?: TestRunDto[];
+		/** The ports the project's box listens on: background work that listens gets an Open button. */
+		previews?: ProjectPreviews | null;
 	}
 
-	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [] }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null }: Props = $props();
 
 	/** How many people wrote in this chat: with more than one, every message says whose it is, yours included. */
 	const writers = $derived(new Set(chat.messages.flatMap((m) => (m.role === "user" && m.author ? [m.author.id] : []))).size);
@@ -175,7 +178,13 @@
 	/** The project's test runs, with the background processes that are a test command started without `yard run`. */
 	const runs = $derived(projectTestRuns({ testRuns, background: chat.background }));
 	/** Each background process, as a test run when it is one. */
-	const backgroundRows = $derived(chat.background.map((p): BackgroundRow => ({ ...p, test: runs.find((run) => run.processId === p.id) })));
+	const backgroundRows = $derived(chat.background.map((p): BackgroundRow => ({ ...p, test: runs.find((run) => run.processId === p.id), ports: p.state === "running" ? previews?.portsOf(p.pid) : undefined })));
+	/** Ports in the box no running row holds (a shell of the agent's CLI started the server, or someone's terminal). */
+	const listening = $derived.by(() => {
+		if (!previews?.enabled) return [];
+		const held = new Set(backgroundRows.flatMap((row) => row.ports ?? []));
+		return previews.ports.filter((p) => !held.has(p.port)).map((p) => ({ port: p.port, command: p.command }));
+	});
 	/** Test runs that are no background process of this chat: those of the agent's own turn, and those that ended. */
 	const testRows = $derived(
 		runs
@@ -386,6 +395,8 @@
 						note={backgroundRunning > 0 ? "The agent picks up the result once these end." : "The agent picks up the result now."}
 						stopping={chat.stoppingBackground}
 						onstop={canStopSubagents ? (id) => void chat.stopBackground(id) : undefined}
+						onopen={previews?.enabled ? (port) => void previews.openInTab(port) : undefined}
+						{listening}
 					/>
 				</div>
 			{/if}
