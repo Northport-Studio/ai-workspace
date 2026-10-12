@@ -1,11 +1,12 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { isOrgAdmin } from "@yard/shared";
-import { OrgVault, SetUpVaultBody } from "@yard/shared/contract";
+import { OrgVault, SetUpVaultBody, WorkspaceVault } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
+import { requireWorkspace } from "../lib/workspace-scope.ts";
 
 const tags = ["vault"];
 const OrgParam = z.object({ org: z.string() });
@@ -16,10 +17,13 @@ const setUp = createRoute({ method: "post", path: "/orgs/{org}/vault", tags, sum
 const approve = createRoute({ method: "post", path: "/orgs/{org}/vault/grants/{runner}", tags, summary: "Give a runner access to the org vault (org admins); a runner that holds it wraps the key for it", request: { params: GrantParam }, responses: { 200: jsonRes(OrgVault), ...errorResponses } });
 const revoke = createRoute({ method: "delete", path: "/orgs/{org}/vault/grants/{runner}", tags, summary: "Take a runner's vault access away (org admins); rotate the vault afterwards, as it may still know the key", request: { params: GrantParam }, responses: { 200: jsonRes(OrgVault), ...errorResponses } });
 
+const forWorkspace = createRoute({ method: "get", path: "/workspaces/{ws}/vault", tags, summary: "The public key this workspace's secrets are sealed to (its organization's vault)", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(WorkspaceVault), ...errorResponses } });
+
 export function registerVaultRoutes(v1: App, deps: AppDeps): void {
 	const view = async (orgId: string, canManage: boolean) => {
 		const s = await deps.vaults.status(orgId);
 		return {
+			orgId,
 			vault: s.vault ? { id: s.vault.id, publicKey: s.vault.publicKey, fingerprint: s.vault.fingerprint, createdAt: s.vault.createdAt.toISOString() } : null,
 			holders: s.holders.map((h) => ({ ...h, createdAt: h.createdAt.toISOString() })),
 			// Members seal with the key; only admins decide about runners, so only they see who waits.
@@ -31,6 +35,12 @@ export function registerVaultRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(get, async (c) => {
 		const scope = await requireOrgMember(c, c.req.valid("param").org);
 		return c.json(await view(scope.org.id, isOrgAdmin(scope.role)), 200);
+	});
+
+	v1.openapi(forWorkspace, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		const vault = await deps.vaults.forOrg(scope.org.id);
+		return c.json({ orgId: scope.org.id, vault: vault ? { id: vault.id, publicKey: vault.publicKey, fingerprint: vault.fingerprint, createdAt: vault.createdAt.toISOString() } : null }, 200);
 	});
 
 	v1.openapi(setUp, async (c) => {

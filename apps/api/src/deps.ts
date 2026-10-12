@@ -14,7 +14,7 @@ import { GithubApp } from "./lib/github/app.ts";
 import { GithubUsers } from "./lib/github/user-auth.ts";
 import { LinkRegistry } from "./lib/link-registry.ts";
 import { RunnerDevices } from "./lib/runner-devices.ts";
-import { Vaults } from "./lib/vault.ts";
+import { SealedStore, Vaults } from "./lib/vault.ts";
 import { DirectTickets } from "./lib/direct-tickets.ts";
 import { StorageMigrations } from "./lib/storage-migration.ts";
 import { Hosting } from "./lib/hosting.ts";
@@ -51,6 +51,8 @@ export interface AppDeps {
 	emailKey: Buffer;
 	limiter: RateLimiter;
 	secrets: SecretStore;
+	/** Customer secrets sealed to org vaults: stored and forwarded, never opened (decision 22). */
+	sealed: SealedStore;
 	storage: Storage;
 	/** Keys people and organizations connected for outside services (Mistral, …). */
 	integrations: Integrations;
@@ -137,6 +139,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		emailKey: unsubscribeKey(masterKey),
 		limiter: new RateLimiter(db),
 		secrets,
+		sealed: new SealedStore(db),
 		storage: new Storage(db, env, secrets),
 		integrations: new Integrations(env, secrets),
 		links,

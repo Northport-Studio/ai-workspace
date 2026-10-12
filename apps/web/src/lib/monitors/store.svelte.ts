@@ -5,6 +5,8 @@
  * until the last user lets go.
  */
 import { SvelteMap } from "svelte/reactivity";
+import type { SealedSecretInput } from "@yard/shared/vault";
+import { sealForWorkspace, withSealed } from "#lib/vault.ts";
 import type {
 	AlertChannel,
 	CreateCronMonitorBody,
@@ -464,9 +466,13 @@ export class WorkspaceMonitors {
 		this.environments = this.environments.filter((e) => e.id !== id);
 	}
 
-	/** Sets a variable; `value: null` on a secret keeps the stored one (to turn a variable into a secret without retyping it). */
+	/**
+	 * Sets a variable; `value: null` on a secret keeps the stored one. A secret's value is sealed here, in the browser,
+	 * to the org vault (decision 22): only the envelope goes to the API.
+	 */
 	async setVar(environmentId: string, name: string, value: string | null, secret: boolean): Promise<void> {
-		const env = await unwrap(api.PUT("/v1/monitors/environments/{id}/vars/{name}", { params: { path: { id: environmentId, name } }, body: { value, secret } }));
+		const put = (body: { value: string | null; secret: boolean; sealed?: SealedSecretInput }) => unwrap(api.PUT("/v1/monitors/environments/{id}/vars/{name}", { params: { path: { id: environmentId, name } }, body }));
+		const env = secret && value !== null ? await withSealed((fresh) => sealForWorkspace(this.workspaceId, value, { fresh }), (sealed) => put({ value: null, secret, sealed })) : await put({ value, secret });
 		this.environments = this.environments.map((e) => (e.id === environmentId ? env : e));
 	}
 

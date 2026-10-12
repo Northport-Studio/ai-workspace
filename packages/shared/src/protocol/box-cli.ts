@@ -9,6 +9,7 @@ import { z } from "zod";
 import { AppName, AppSpec } from "./hosting.ts";
 import { TestConfigBody } from "../contract/tests.ts";
 import { CreateCronMonitorBody, CreateFlowBody, EnvVarName, PatchFlowBody, SourcePath } from "../contract/monitors.ts";
+import { SealedSecret } from "../contract/vault.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
 export const BOX_CLI_DIR = "cli";
@@ -150,7 +151,17 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * a `value` the variable is only named, for a person to fill in; in a draft environment a secret is always made
 	 * that way (an agent never writes a secret into a draft).
 	 */
-	z.object({ op: z.literal("monitors.env.set"), environment: z.string().min(1).max(64), name: EnvVarName, value: z.string().max(10_000).nullable().optional(), secret: z.boolean().optional(), create: z.boolean().optional(), ...DraftOptions }),
+	z.object({
+		op: z.literal("monitors.env.set"),
+		environment: z.string().min(1).max(64),
+		name: EnvVarName,
+		value: z.string().max(10_000).nullable().optional(),
+		secret: z.boolean().optional(),
+		/** A secret's value sealed to the org vault by the runner, which drops `value` (decision 22): the API never sees it. */
+		sealed: SealedSecret.optional(),
+		create: z.boolean().optional(),
+		...DraftOptions,
+	}),
 	/** `yard incident …`: the workspace's incidents (status pages), an update, and an AI postmortem draft for review. */
 	z.object({ op: z.literal("incidents.list") }),
 	z.object({ op: z.literal("incidents.show"), id: z.string().max(64) }),

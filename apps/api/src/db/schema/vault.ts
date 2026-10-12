@@ -1,5 +1,5 @@
 import { index, pgTable, text, unique } from "drizzle-orm/pg-core";
-import { createdAt, id, ts } from "./_columns.ts";
+import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
 import { runner } from "./runner.ts";
@@ -48,4 +48,32 @@ export const vaultGrant = pgTable(
 		createdAt: createdAt(),
 	},
 	(t) => [unique("vault_grant_vault_runner").on(t.vaultId, t.runnerId), index("vault_grant_runner_idx").on(t.runnerId)],
+);
+
+/**
+ * Customer secrets sealed to an org vault (decision 22). The API stores and forwards `envelope` and cannot open it.
+ * `id` is chosen by whoever sealed it (`sec_…`) and is bound into the envelope's AAD (`secret:<scope>:<owner>:sealed:<id>`).
+ * `name` is what the secret is to its owner (`monitor-env:<varId>`, `agent:<accountId>`, …); a person's own secret
+ * (an agent sign-in) has one copy per vault of the orgs it is used in.
+ */
+export const sealedSecret = pgTable(
+	"sealed_secret",
+	{
+		id: text("id").primaryKey(),
+		scope: text("scope", { enum: ["user", "org"] }).notNull(),
+		ownerId: text("owner_id").notNull(),
+		name: text("name").notNull(),
+		vaultId: text("vault_id")
+			.notNull()
+			.references(() => orgVault.id, { onDelete: "cascade" }),
+		envelope: text("envelope").notNull(),
+		/**
+		 * SHA-256 of the plaintext, kept only for agent credential bundles (high-entropy tokens): compare-and-store of
+		 * refreshed sign-ins needs it, and the API cannot open the envelope to compare.
+		 */
+		digest: text("digest"),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [unique("sealed_secret_owner_name_vault").on(t.scope, t.ownerId, t.name, t.vaultId), index("sealed_secret_vault_idx").on(t.vaultId)],
 );

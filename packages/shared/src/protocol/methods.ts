@@ -12,7 +12,7 @@ import { TEST_FORMATS } from "../tests/types.ts";
 import { BackgroundProcess } from "../contract/agent-events.ts";
 import { TestRun } from "../contract/test-runs.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
-import { vaultMethods } from "./vault.ts";
+import { SealedValue, vaultMethods } from "./vault.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -444,7 +444,12 @@ export const runnerMethods = {
 			only: z.number().int().min(0).max(50).optional(),
 			withPrevious: z.boolean().optional(),
 			env: z.record(z.string(), z.string()),
-			/** Names in `env` whose values are secret. */
+			/**
+			 * Secret values sealed to the org vault (decision 22): the runner opens them and adds them to `env`. Only sent
+			 * to runners that report `capabilities.vault`.
+			 */
+			sealedEnv: z.record(z.string(), SealedValue).optional(),
+			/** Names in `env` (or `sealedEnv`) whose values are secret. */
 			secretNames: z.array(z.string()).max(500),
 			allowPrivate: z.boolean(),
 			/** A URL the box can reach when the network works (the API's health URL): failures are blamed on the runner when it cannot. */
@@ -462,7 +467,15 @@ export const runnerMethods = {
 		z.object({
 			workspaceId: z.string(),
 			mode: z.enum(["introspect", "query"]),
-			url: z.string().max(2000),
+			/** A runner older than the vault gets the URL itself; one with `capabilities.vault` gets `sealedUrl`. */
+			url: z.string().max(2000).optional(),
+			/** The connection URL sealed to the org vault (decision 22); the runner opens it. */
+			sealedUrl: SealedValue.optional(),
+			/**
+			 * What the URL was said to point at when it was stored (`host`, `port`, `database`, shown in the app): the runner
+			 * refuses a sealed URL that points elsewhere, so the label people see cannot lie about where queries go.
+			 */
+			display: z.object({ host: z.string().max(500), port: z.number().int().nullable(), database: z.string().max(500) }).optional(),
 			sslMode: InsightSslMode,
 			allowSelfSigned: z.boolean(),
 			allowPrivate: z.boolean(),

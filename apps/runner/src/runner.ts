@@ -34,7 +34,8 @@ import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
 import { gitToolingEnv } from "./git/tooling-env.ts";
 import { loadDevice } from "./device.ts";
-import { RunnerVault } from "./vault/index.ts";
+import { RunnerVault, vaultMissing } from "./vault/index.ts";
+import { sealSecret } from "@yard/shared/vault";
 import { signedEncryptionKey } from "./vault/keys.ts";
 import { RUNNER_VERSION } from "./version.ts";
 import { startDirectServer } from "./direct/server.ts";
@@ -49,10 +50,10 @@ import { dataDirProblem } from "./data-dir-mount.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
-import { queryInsight, runMonitor } from "./monitors.ts";
+import { checkInsightDisplay, queryInsight, runMonitor } from "./monitors.ts";
 import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
-import { BoxCliRelay } from "./box/cli-relay.ts";
+import { type BoxCliCall, BoxCliRelay } from "./box/cli-relay.ts";
 import { TestRunTracker } from "./tests/progress.ts";
 import { type ApiChannel, RpcError, RpcRegistry, type StreamContext } from "./rpc.ts";
 import { type StateFile, stateFile } from "./state.ts";
@@ -141,7 +142,8 @@ export class Runner {
 	readonly gitOps: GitOps;
 	readonly ptys = new PtyRegistry();
 	/** The `yard` command in boxes, answered through the link (`box.call`). */
-	readonly boxCli = new BoxCliRelay((params) => this.api.call("box.call", params));
+	/** The `yard` command in boxes; a secret it writes is sealed here before it leaves the machine (decision 22). */
+	readonly boxCli = new BoxCliRelay(async (params) => this.api.call("box.call", await this.sealBoxCall(params)));
 	/** The test runs of each box (`yard run`), followed while they go and reported as `tests.progress`. */
 	readonly testRuns = new TestRunTracker((report) => this.api.emit("tests.progress", report));
 	/** What a turn or terminal holds while it runs in a box: the `yard` command is answered, and test runs are followed. */
@@ -380,6 +382,19 @@ export class Runner {
 			const archived = count(dirs.archive);
 			if (homes || archived) log.error("data_dir_looks_reset", { dataDir: config.dataDir, homes, archived, note: "state/posix.json lists no workspaces but workspace homes exist; do not re-provision them. See docs/runner.md → Recovering a workspace" });
 		}
+	}
+
+	/**
+	 * A box CLI request that carries a customer secret's value (`yard env set … --secret`) leaves with the value sealed
+	 * to the workspace org's vault instead: the API stores what it cannot open.
+	 */
+	private async sealBoxCall(params: BoxCliCall): Promise<BoxCliCall> {
+		const request = params.request;
+		if (request.op !== "monitors.env.set" || !request.secret || typeof request.value !== "string") return params;
+		const orgId = this.account(params.workspaceId).orgId;
+		const vault = this.vault.forOrg(orgId);
+		if (!vault) throw vaultMissing(null);
+		return { ...params, request: { ...request, value: null, sealed: await sealSecret(vault, "org", orgId, request.value) } };
 	}
 
 	/** The account for a provisioned workspace, or a typed error the API can show. */
@@ -1129,12 +1144,17 @@ export class Runner {
 		});
 		r.method("monitor.run", async (p) => {
 			const account = this.account(p.workspaceId);
+			// Sealed secrets are opened here, in this process, just before the run that needs them (decision 22).
+			const env = { ...p.env, ...(await this.vault.openAll(p.sealedEnv)) };
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			return runMonitor(this.driver, spec, p, (step) => this.api.emit("monitor.step", { workspaceId: p.workspaceId, runId: p.runId, step }));
+			return runMonitor(this.driver, spec, { ...p, env, sealedEnv: undefined }, (step) => this.api.emit("monitor.step", { workspaceId: p.workspaceId, runId: p.runId, step }));
 		});
 		r.method("insight.query", async (p) => {
 			const account = this.account(p.workspaceId);
-			return queryInsight(this.driver, await this.boxes.ensure(this.boxes.spec(account, null)), p);
+			const url = p.sealedUrl ? await this.vault.open(p.sealedUrl.sealed, p.sealedUrl.aad) : p.url;
+			if (!url) throw new RpcError("invalid_params", "insight.query needs a connection URL");
+			if (p.sealedUrl && p.display) checkInsightDisplay(url, p.display);
+			return queryInsight(this.driver, await this.boxes.ensure(this.boxes.spec(account, null)), { ...p, url });
 		});
 		r.method("container.close", async (p) => {
 			await closeContainer(this.containerDeps(), this.account(p.workspaceId), p);

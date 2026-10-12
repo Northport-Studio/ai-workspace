@@ -449,6 +449,13 @@
       "when": 1791766586150,
       "tag": "0063_complete_mongoose",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1791767922076,
+      "tag": "0064_swift_major_mapleleaf",
+      "breakpoints": true
     }
   ]
 }

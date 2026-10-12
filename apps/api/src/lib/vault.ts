@@ -9,10 +9,11 @@
  */
 import { newId, RequestError } from "@yard/shared";
 import type { LinkHello } from "@yard/shared/protocol";
-import { fingerprint, verifyEncryptionKey } from "@yard/shared/vault";
-import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { envelopeVaultId, fingerprint, SEALED_ID, sealedAad, verifyEncryptionKey } from "@yard/shared/vault";
+import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { z } from "zod";
-import { hostedInstance, orgVault, runner, vaultGrant, workspace } from "../db/schema/index.ts";
+import type { Db } from "../db/client.ts";
+import { hostedInstance, orgVault, runner, sealedSecret, vaultGrant, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 
 type RunnerRow = typeof runner.$inferSelect;
@@ -339,4 +340,143 @@ export class Vaults {
 	async waiting(vaultId: string): Promise<number> {
 		return (await this.deps.db.select({ id: vaultGrant.id }).from(vaultGrant).where(and(eq(vaultGrant.vaultId, vaultId), isNull(vaultGrant.wrappedPrivateKey)))).length;
 	}
+}
+
+// --- sealed secrets ----------------------------------------------------------------------------------------------
+
+export type SealedScope = "user" | "org";
+export type SealedRow = typeof sealedSecret.$inferSelect;
+
+/** A sealed secret ready to go to a runner: the envelope and the AAD it opens with. */
+export interface SealedForRunner {
+	sealed: string;
+	aad: string;
+}
+
+export const forRunner = (row: Pick<SealedRow, "id" | "scope" | "ownerId" | "envelope">): SealedForRunner => ({ sealed: row.envelope, aad: sealedAad(row.scope, row.ownerId, row.id) });
+
+/**
+ * Customer secrets sealed to org vaults (decision 22), next to the master-key `SecretStore`. It stores, finds and
+ * deletes envelopes; it has no `open`: nothing in the API can read them. Writes check that the envelope was sealed for
+ * the vault it must be (the org's), and that its id is new.
+ */
+export class SealedStore {
+	constructor(private readonly db: Db) {}
+
+	/**
+	 * Stores `input` as the value of `name`, replacing what was there for the same vault. `vaultId` is the vault it must
+	 * be sealed for. `digest` only for agent credential bundles (see the table).
+	 */
+	async put(scope: SealedScope, ownerId: string, name: string, vaultId: string, input: { id: string; sealed: string }, options: { digest?: string | null } = {}): Promise<SealedRow> {
+		if (!SEALED_ID.test(input.id)) throw new RequestError(400, "invalid_sealed", "A sealed secret needs a sec_… id.");
+		const sealedFor = envelopeVaultId(input.sealed);
+		if (!sealedFor) throw new RequestError(400, "invalid_sealed", "Not a sealed secret.");
+		if (sealedFor !== vaultId) throw new RequestError(409, "vault_mismatch", "This secret was sealed for another vault. Reload the page and enter it again.");
+		const [taken] = await this.db.select({ id: sealedSecret.id }).from(sealedSecret).where(eq(sealedSecret.id, input.id));
+		if (taken) throw new RequestError(409, "invalid_sealed", "This sealed secret was already stored; seal it again.");
+		return this.db.transaction(async (tx) => {
+			await tx.delete(sealedSecret).where(and(eq(sealedSecret.scope, scope), eq(sealedSecret.ownerId, ownerId), eq(sealedSecret.name, name), eq(sealedSecret.vaultId, vaultId)));
+			const [row] = await tx.insert(sealedSecret).values({ id: input.id, scope, ownerId, name, vaultId, envelope: input.sealed, digest: options.digest ?? null }).returning();
+			return row!;
+		});
+	}
+
+	/** The stored envelope of `name` (for `vaultId`, or the only/newest one). */
+	async get(scope: SealedScope, ownerId: string, name: string, vaultId?: string): Promise<SealedRow | null> {
+		const rows = await this.db
+			.select()
+			.from(sealedSecret)
+			.where(and(eq(sealedSecret.scope, scope), eq(sealedSecret.ownerId, ownerId), eq(sealedSecret.name, name), vaultId ? eq(sealedSecret.vaultId, vaultId) : undefined))
+			.orderBy(desc(sealedSecret.updatedAt));
+		return rows[0] ?? null;
+	}
+
+	/** Every copy of `name` (a person's secret has one per vault). */
+	async copies(scope: SealedScope, ownerId: string, name: string): Promise<SealedRow[]> {
+		return this.db.select().from(sealedSecret).where(and(eq(sealedSecret.scope, scope), eq(sealedSecret.ownerId, ownerId), eq(sealedSecret.name, name)));
+	}
+
+	async has(scope: SealedScope, ownerId: string, name: string): Promise<boolean> {
+		return !!(await this.get(scope, ownerId, name));
+	}
+
+	/** Deletes every copy of `name`. */
+	async delete(scope: SealedScope, ownerId: string, name: string): Promise<void> {
+		await this.db.delete(sealedSecret).where(and(eq(sealedSecret.scope, scope), eq(sealedSecret.ownerId, ownerId), eq(sealedSecret.name, name)));
+	}
+
+	/** Every envelope sealed for a vault (rotation re-seals them all). */
+	async ofVault(vaultId: string): Promise<SealedRow[]> {
+		return this.db.select().from(sealedSecret).where(eq(sealedSecret.vaultId, vaultId));
+	}
+}
+
+// --- customer secrets: sealed, or (until the migration) under the master key -------------------------------------
+
+type SecretDeps = Pick<AppDeps, "sealed" | "secrets" | "vaults" | "env">;
+
+/** A customer secret's new value as a request carries it: sealed (decision 22), or plain from a client older than the vault. */
+export interface SecretInput {
+	sealed?: { id: string; sealed: string } | null;
+	value?: string | null;
+}
+
+/** A plain secret value in a request, after `CUSTOMER_SECRETS_SEALED` is on. */
+export const secretNotSealed = () =>
+	new RequestError(400, "secret_not_sealed", "Secrets are sealed before they are sent: reload the page (or update the yard CLI or runner) and enter it again.");
+
+/**
+ * Stores a customer secret. Sealed, it goes to `SealedStore` for `orgId`'s vault; plain (a client from before the vault),
+ * to the master-key store, which `CUSTOMER_SECRETS_SEALED` turns off. Either way the other store's copy is removed.
+ * False when the input carries no value (keep what is stored).
+ */
+export async function putCustomerSecret(deps: SecretDeps, scope: SealedScope, ownerId: string, name: string, orgId: string, input: SecretInput): Promise<boolean> {
+	if (input.sealed) {
+		const vault = await deps.vaults.requireVault(orgId);
+		await deps.sealed.put(scope, ownerId, name, vault.id, input.sealed);
+		await deps.secrets.delete(scope, ownerId, name);
+		return true;
+	}
+	if (input.value === null || input.value === undefined) return false;
+	if (deps.env.CUSTOMER_SECRETS_SEALED) throw secretNotSealed();
+	await deps.secrets.put(scope, ownerId, name, input.value);
+	await deps.sealed.delete(scope, ownerId, name);
+	return true;
+}
+
+export async function deleteCustomerSecret(deps: Pick<AppDeps, "sealed" | "secrets">, scope: SealedScope, ownerId: string, name: string): Promise<void> {
+	await deps.sealed.delete(scope, ownerId, name);
+	await deps.secrets.delete(scope, ownerId, name);
+}
+
+export async function hasCustomerSecret(deps: Pick<AppDeps, "sealed" | "secrets">, scope: SealedScope, ownerId: string, name: string): Promise<boolean> {
+	if (await deps.sealed.has(scope, ownerId, name)) return true;
+	return (await deps.secrets.read(scope, ownerId, name)).state !== "missing";
+}
+
+/**
+ * A customer secret on its way to a runner: the envelope for it to open (`sealed`), or, for one stored before the
+ * vault and not migrated yet, its value (`plain`). Null when there is none.
+ */
+export type RunnerSecret = { sealed: SealedForRunner; plain?: undefined } | { plain: string; sealed?: undefined };
+
+export async function customerSecretForRunner(deps: Pick<AppDeps, "sealed" | "secrets">, scope: SealedScope, ownerId: string, name: string, vaultId?: string): Promise<RunnerSecret | null> {
+	const row = await deps.sealed.get(scope, ownerId, name, vaultId);
+	if (row) return { sealed: forRunner(row) };
+	const plain = await deps.secrets.get(scope, ownerId, name);
+	return plain === null ? null : { plain };
+}
+
+/** The runner version that opens sealed secrets (`capabilities.vault`). */
+export const VAULT_RUNNER_VERSION = "0.26.0";
+
+/**
+ * Before handing sealed secrets of `orgId` to a runner: it must open them (`capabilities.vault`, else
+ * `runner_outdated`) and hold the org's vault (else `vault_missing`).
+ */
+export async function requireOpener(deps: Pick<AppDeps, "vaults" | "links" | "db">, orgId: string, runnerId: string): Promise<void> {
+	const [row] = await deps.db.select({ capabilities: runner.capabilities, name: runner.name }).from(runner).where(eq(runner.id, runnerId));
+	const capable = deps.links.capabilities(runnerId)?.vault ?? row?.capabilities?.vault ?? false;
+	if (!capable) throw new RequestError(409, "runner_outdated", `Runner ${row?.name ?? ""} is too old to open sealed secrets: update it (${VAULT_RUNNER_VERSION} or newer).`.replace("Runner  is", "This runner is"));
+	await deps.vaults.ensureAccess(orgId, runnerId);
 }

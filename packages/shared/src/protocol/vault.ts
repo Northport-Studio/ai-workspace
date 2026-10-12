@@ -4,9 +4,21 @@
  */
 import { z } from "zod";
 import { defineMethod } from "./link.ts";
+import { MAX_ENVELOPE_LENGTH } from "../vault/index.ts";
 
-const VaultId = z.string().regex(/^vlt_[0-9a-z]{10,40}$/);
+export const VaultId = z.string().regex(/^vlt_[0-9a-z]{10,40}$/);
 const PublicKey = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+/** A sealed secret on its way to the runner that opens it: the envelope and the AAD of the row it belongs to. */
+export const SealedValue = z.object({
+	sealed: z.string().regex(/^yv1\./).max(MAX_ENVELOPE_LENGTH),
+	aad: z.string().max(400),
+});
+export type SealedValue = z.infer<typeof SealedValue>;
+
+/** A vault a runner seals to without holding it (a refreshed agent sign-in goes to every vault it has a copy in). */
+export const SealTarget = z.object({ vaultId: VaultId, publicKey: PublicKey, scope: z.enum(["user", "org"]), ownerId: z.string() });
+export type SealTarget = z.infer<typeof SealTarget>;
+
 /** A vault private key wrapped for one runner (`yk1.…`). */
 export const WrappedVaultKey = z.string().regex(/^yk1\.[a-z]{2,5}_[0-9a-z]{10,40}\.[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,400}$/);
 
@@ -31,6 +43,12 @@ export const vaultMethods = {
 	),
 	/** Makes an org's vault keypair here and wraps the private key for this runner. The private key never leaves wrapped otherwise. */
 	"vault.create": defineMethod(z.object({ vaultId: VaultId, orgId: z.string() }), z.object({ publicKey: PublicKey, wrapped: WrappedVaultKey })),
+	/**
+	 * Masks known secret values (sealed, so only this runner can read them) wherever they appear in `evidence`, as
+	 * written and URL-encoded, with the same rules as `redactEvidence`. Incident evidence goes through here before the
+	 * API stores it, so a value a step leaked unmasked never lands in its database.
+	 */
+	"vault.redact": defineMethod(z.object({ values: z.array(SealedValue).max(1000), evidence: z.unknown() }), z.object({ evidence: z.unknown() })),
 	/** Wraps a vault this runner holds for another runner, after checking the target's device signature over its key. */
 	"vault.grant": defineMethod(z.object({ vaultId: VaultId, target: VaultTarget }), z.object({ wrapped: WrappedVaultKey })),
 } as const;

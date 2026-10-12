@@ -178,10 +178,12 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 			}
 			const secret = request.secret ?? false;
 			// A draft's secret is only named: its value is a person's to give, under "Needs you". So is any variable sent without a value.
-			const empty = request.value == null || (secret && !env!.liveAt);
+			// A secret's value arrives sealed by the runner (decision 22); a runner older than the vault still sends `value`.
+			const sealed = secret ? (request.sealed ?? null) : null;
+			const empty = (request.value == null && !sealed) || (secret && !env!.liveAt);
 			if (empty && env!.liveAt) throw new RequestError(400, "invalid_env", `Give ${request.name} a value: only a draft environment can name a variable without one.`);
 			if (empty) await declareVariable(deps, env!, { name: request.name, secret, userId: caller.userId });
-			else await putVariable(deps, env!, { name: request.name, value: request.value!, secret, userId: caller.userId });
+			else await putVariable(deps, env!, { name: request.name, value: sealed ? null : request.value!, secret, sealed, userId: caller.userId });
 			deps.broker.publish(`ws:${caller.workspaceId}`, "monitor.changed", { workspaceId: caller.workspaceId, kind: "environment", id: env!.id });
 			return { environment: env!.name, id: env!.id, name: request.name, secret, empty, ...told };
 		}

@@ -4,7 +4,9 @@
  * database" is here too: a board's stat form opens it (insight boards became stats on boards).
  */
 import type { AlertChannel, FlowStep, ImportFlowResult, Incident, IncidentImpact, IncidentStatus, InsightSource, MonitorAlert, MonitorSettings, StatusPage } from "@yard/shared/contract";
+import { insightTargetOf } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
+import { sealForWorkspace, withSealed } from "#lib/vault.ts";
 import { newStep } from "./flow-editor.svelte.ts";
 import type { WorkspaceMonitors } from "./store.svelte.ts";
 
@@ -240,9 +242,16 @@ export class MonitorsViewState {
 	}
 
 	async createSource(): Promise<void> {
-		const source = await this.#run(() =>
-			unwrap(api.POST("/v1/workspaces/{ws}/insights/sources", { params: { path: { ws: this.store.workspaceId } }, body: { name: this.name.trim() || "Database", url: this.url.trim(), sslMode: this.sslMode, allowSelfSigned: false } })),
-		);
+		const url = this.url.trim();
+		// The URL is sealed here to the org vault (decision 22); its host, port and database go beside it, to be shown.
+		const source = await this.#run(async () => {
+			const target = insightTargetOf(url);
+			if (!target) throw new Error("Use a postgres:// URL with a host.");
+			return withSealed(
+				(fresh) => sealForWorkspace(this.store.workspaceId, url, { fresh }),
+				(sealedUrl) => unwrap(api.POST("/v1/workspaces/{ws}/insights/sources", { params: { path: { ws: this.store.workspaceId } }, body: { name: this.name.trim() || "Database", sealedUrl, target, sslMode: this.sslMode, allowSelfSigned: false } })),
+			);
+		});
 		if (!source) return;
 		// Its tables and columns are read right away (on the runner): what the agent may query. A database that
 		// cannot be reached now is still connected; the stat form reads them again when a question is asked.

@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { AgentProvider } from "./agent-events.ts";
+import { SealedSecret } from "./vault.ts";
 
 // ---------------------------------------------------------------------------
 // Steps
@@ -259,9 +260,12 @@ export const PatchMonitorEnvironmentBody = z
 	.object({ name: z.string().trim().min(1).max(64).optional(), isDefault: z.literal(true).optional() })
 	.meta({ id: "PatchMonitorEnvironmentBody" });
 
-/** Sets one variable. A secret's value is sealed; `value: null` on a secret keeps the stored one. */
+/**
+ * Sets one variable. A secret's value comes `sealed` to the org vault (decision 22), with `value: null`; `value: null`
+ * and no `sealed` on a secret keeps the stored one.
+ */
 export const PutMonitorEnvVarBody = z
-	.object({ value: z.string().max(10_000).nullable(), secret: z.boolean().default(false) })
+	.object({ value: z.string().max(10_000).nullable(), secret: z.boolean().default(false), sealed: SealedSecret.optional() })
 	.meta({ id: "PutMonitorEnvVarBody" });
 
 // ---------------------------------------------------------------------------
@@ -540,10 +544,41 @@ export const InsightSource = z
 export type InsightSource = z.infer<typeof InsightSource>;
 export const InsightSourceList = z.object({ sources: z.array(InsightSource) }).meta({ id: "InsightSourceList" });
 
+/**
+ * Where an insight source's URL points, without its credentials: what the app shows, and what the runner checks the
+ * sealed URL against before it connects (decision 22), so the label people see cannot lie about where queries go.
+ */
+export const InsightTarget = z
+	.object({ host: z.string().min(1).max(500), port: z.number().int().min(1).max(65535).nullable(), database: z.string().max(500) })
+	.meta({ id: "InsightTarget" });
+export type InsightTarget = z.infer<typeof InsightTarget>;
+
+/** The target of a postgres:// URL; null when it is not one. */
+export function insightTargetOf(url: string): InsightTarget | null {
+	try {
+		const u = new URL(url);
+		if (!/^postgres(ql)?:$/i.test(u.protocol) || !u.hostname) return null;
+		return { host: u.hostname, port: u.port ? Number(u.port) : null, database: decodeURIComponent(u.pathname.replace(/^\//, "")) };
+	} catch {
+		return null;
+	}
+}
+
+/** How a target is shown: `host:port/database`. */
+export const insightDisplay = (t: InsightTarget): string => `${t.host}${t.port ? `:${t.port}` : ""}${t.database ? `/${encodeURIComponent(t.database)}` : ""}`;
+
+/** The target a stored `display` names (the inverse of `insightDisplay`, and of what sources showed before). */
+export function parseInsightDisplay(display: string): InsightTarget | null {
+	return insightTargetOf(`postgres://${display}`);
+}
+
+/** The connection URL comes `sealedUrl`, sealed in the browser to the org vault with its `target` beside it; `url` is from a client older than the vault. */
 export const CreateInsightSourceBody = z
 	.object({
 		name: z.string().trim().min(1).max(100),
-		url: z.string().regex(/^postgres(ql)?:\/\//i, "Use a postgres:// URL").max(2000),
+		url: z.string().regex(/^postgres(ql)?:\/\//i, "Use a postgres:// URL").max(2000).optional(),
+		sealedUrl: SealedSecret.optional(),
+		target: InsightTarget.optional(),
 		sslMode: InsightSslMode.default("require"),
 		allowSelfSigned: z.boolean().default(false),
 	})
@@ -552,6 +587,8 @@ export const PatchInsightSourceBody = z
 	.object({
 		name: z.string().trim().min(1).max(100).optional(),
 		url: z.string().regex(/^postgres(ql)?:\/\//i).max(2000).optional(),
+		sealedUrl: SealedSecret.optional(),
+		target: InsightTarget.optional(),
 		sslMode: InsightSslMode.optional(),
 		allowSelfSigned: z.boolean().optional(),
 		/**

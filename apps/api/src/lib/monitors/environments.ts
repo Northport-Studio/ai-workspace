@@ -4,6 +4,7 @@ import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { monitorEnvironment, monitorEnvVar } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { type KnownVar, missingForEnvironment, missingSentence, varIsSet } from "./pending.ts";
+import { customerSecretForRunner, deleteCustomerSecret, putCustomerSecret, type SealedForRunner, type SecretInput, secretNotSealed } from "../vault.ts";
 
 export type EnvironmentRow = typeof monitorEnvironment.$inferSelect;
 type VarRow = typeof monitorEnvVar.$inferSelect;
@@ -131,58 +132,74 @@ export async function environmentFor(deps: Pick<AppDeps, "db">, workspaceId: str
 }
 
 /**
- * The values a run gets: plain values as stored, secrets unsealed. They go to the runner in the call's params and
- * nowhere else; `secretNames` tells the box which values to mask in what it sends back.
+ * The values a run gets: plain values as stored, and secrets as envelopes only a runner holding the org vault opens
+ * (`sealed`, decision 22). A secret stored before the vault and not migrated yet still goes as its value. They go to
+ * the runner in the call's params and nowhere else; `secretNames` tells the box which values to mask in what it sends
+ * back.
  */
-export async function resolveEnvironment(deps: Pick<AppDeps, "db" | "secrets">, orgId: string, env: EnvironmentRow | null): Promise<{ values: Record<string, string>; secretNames: string[] }> {
-	if (!env) return { values: {}, secretNames: [] };
+export async function resolveEnvironment(
+	deps: Pick<AppDeps, "db" | "secrets" | "sealed">,
+	orgId: string,
+	env: EnvironmentRow | null,
+): Promise<{ values: Record<string, string>; sealed: Record<string, SealedForRunner>; secretNames: string[] }> {
+	if (!env) return { values: {}, sealed: {}, secretNames: [] };
 	const vars = await deps.db.select().from(monitorEnvVar).where(eq(monitorEnvVar.environmentId, env.id));
 	const values: Record<string, string> = {};
+	const sealed: Record<string, SealedForRunner> = {};
 	const secretNames: string[] = [];
 	for (const v of vars) {
 		if (v.empty) continue;
 		if (v.secret) {
-			const value = await deps.secrets.get("org", orgId, envSecretName(v.id));
-			if (value === null) continue;
-			values[v.name] = value;
+			const found = await customerSecretForRunner(deps, "org", orgId, envSecretName(v.id));
+			if (!found) continue;
+			if (found.sealed) sealed[v.name] = found.sealed;
+			else values[v.name] = found.plain;
 			secretNames.push(v.name);
 		} else {
 			values[v.name] = v.value ?? "";
 		}
 	}
-	return { values, secretNames };
+	return { values, sealed, secretNames };
 }
 
-/** Sets one variable; a secret sent with `value: null` keeps the stored one. */
+/**
+ * Sets one variable. A secret's value comes sealed (`sealed`); one sent with neither `sealed` nor `value` keeps the
+ * stored one. A plain `value` for a secret is from a client older than the vault (refused once
+ * `CUSTOMER_SECRETS_SEALED` is on).
+ */
 export async function putVariable(
-	deps: Pick<AppDeps, "db" | "secrets">,
+	deps: Pick<AppDeps, "db" | "secrets" | "sealed" | "vaults" | "env">,
 	env: EnvironmentRow,
-	input: { name: string; value: string | null; secret: boolean; userId: string },
+	input: { name: string; value: string | null; secret: boolean; sealed?: SecretInput["sealed"]; userId: string },
 ): Promise<void> {
-	const { db, secrets } = deps;
+	const { db } = deps;
 	const [old] = await db.select().from(monitorEnvVar).where(and(eq(monitorEnvVar.environmentId, env.id), eq(monitorEnvVar.name, input.name)));
-	if (input.secret && input.value === null && (!old?.secret || old.empty)) throw new RequestError(400, "invalid_env", `Give ${input.name} a value.`);
+	const given = !!input.sealed || input.value !== null;
+	if (input.secret && !given && (!old?.secret || old.empty)) throw new RequestError(400, "invalid_env", `Give ${input.name} a value.`);
 	if (!input.secret && input.value === null) throw new RequestError(400, "invalid_env", `Give ${input.name} a value.`);
+	if (input.secret && input.value !== null && !input.sealed && deps.env.CUSTOMER_SECRETS_SEALED) throw secretNotSealed();
+	// The vault is checked before anything changes: a secret that cannot be stored leaves the variable as it was.
+	if (input.secret && input.sealed) await deps.vaults.requireVault(env.orgId);
 	const values = { value: input.secret ? null : input.value, secret: input.secret, empty: false, updatedBy: input.userId, updatedAt: new Date() };
 	const [row] = old
 		? await db.update(monitorEnvVar).set(values).where(eq(monitorEnvVar.id, old.id)).returning()
 		: await db.insert(monitorEnvVar).values({ environmentId: env.id, name: input.name, ...values }).returning();
-	if (input.secret && input.value !== null) await secrets.put("org", env.orgId, envSecretName(row!.id), input.value);
-	if (!input.secret && old?.secret) await secrets.delete("org", env.orgId, envSecretName(old.id));
+	if (input.secret) await putCustomerSecret(deps, "org", env.orgId, envSecretName(row!.id), env.orgId, { sealed: input.sealed, value: input.value });
+	if (!input.secret && old?.secret) await deleteCustomerSecret(deps, "org", env.orgId, envSecretName(old.id));
 	await db.update(monitorEnvironment).set({ updatedAt: new Date() }).where(eq(monitorEnvironment.id, env.id));
 }
 
-export async function deleteVariable(deps: Pick<AppDeps, "db" | "secrets">, env: EnvironmentRow, name: string): Promise<boolean> {
+export async function deleteVariable(deps: Pick<AppDeps, "db" | "secrets" | "sealed">, env: EnvironmentRow, name: string): Promise<boolean> {
 	const [old] = await deps.db.delete(monitorEnvVar).where(and(eq(monitorEnvVar.environmentId, env.id), eq(monitorEnvVar.name, name))).returning();
 	if (!old) return false;
-	if (old.secret) await deps.secrets.delete("org", env.orgId, envSecretName(old.id));
+	if (old.secret) await deleteCustomerSecret(deps, "org", env.orgId, envSecretName(old.id));
 	return true;
 }
 
 /** Removes an environment with its sealed secrets. Flows that used it fall back to the default. */
-export async function deleteEnvironment(deps: Pick<AppDeps, "db" | "secrets" | "monitors">, env: EnvironmentRow): Promise<void> {
+export async function deleteEnvironment(deps: Pick<AppDeps, "db" | "secrets" | "sealed" | "monitors">, env: EnvironmentRow): Promise<void> {
 	const vars = await deps.db.select().from(monitorEnvVar).where(eq(monitorEnvVar.environmentId, env.id));
-	for (const v of vars) if (v.secret) await deps.secrets.delete("org", env.orgId, envSecretName(v.id));
+	for (const v of vars) if (v.secret) await deleteCustomerSecret(deps, "org", env.orgId, envSecretName(v.id));
 	await deps.db.delete(monitorEnvironment).where(eq(monitorEnvironment.id, env.id));
 	await deps.monitors.sources.removeFor({ kind: "environment", id: env.id });
 }

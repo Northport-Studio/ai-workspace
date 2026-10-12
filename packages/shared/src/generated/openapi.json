@@ -2804,6 +2804,9 @@
 			"OrgVault": {
 				"type": "object",
 				"properties": {
+					"orgId": {
+						"type": "string"
+					},
 					"vault": {
 						"$ref": "#/components/schemas/VaultKey"
 					},
@@ -2824,6 +2827,7 @@
 					}
 				},
 				"required": [
+					"orgId",
 					"vault",
 					"holders",
 					"pending",
@@ -2946,6 +2950,21 @@
 					"online",
 					"hostname",
 					"fingerprint"
+				]
+			},
+			"WorkspaceVault": {
+				"type": "object",
+				"properties": {
+					"orgId": {
+						"type": "string"
+					},
+					"vault": {
+						"$ref": "#/components/schemas/VaultKey"
+					}
+				},
+				"required": [
+					"orgId",
+					"vault"
 				]
 			},
 			"SetUpVaultBody": {
@@ -14271,11 +14290,36 @@
 					"secret": {
 						"type": "boolean",
 						"default": false
+					},
+					"sealed": {
+						"$ref": "#/components/schemas/SealedSecret"
 					}
 				},
 				"required": [
 					"value"
 				]
+			},
+			"SealedSecret": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"pattern": "^sec_[0-9a-z]{26}$"
+					},
+					"sealed": {
+						"$ref": "#/components/schemas/SealedEnvelope"
+					}
+				},
+				"required": [
+					"id",
+					"sealed"
+				]
+			},
+			"SealedEnvelope": {
+				"type": "string",
+				"maxLength": 11185088,
+				"pattern": "^yv1\\.[a-z]{2,5}_[0-9a-z]{10,40}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,}$",
+				"description": "A secret sealed to the org vault public key. The API stores and forwards it but cannot open it."
 			},
 			"FlowList": {
 				"type": "object",
@@ -18029,6 +18073,12 @@
 						"maxLength": 2000,
 						"pattern": "^postgres(ql)?:\\/\\//i"
 					},
+					"sealedUrl": {
+						"$ref": "#/components/schemas/SealedSecret"
+					},
+					"target": {
+						"$ref": "#/components/schemas/InsightTarget"
+					},
 					"sslMode": {
 						"$ref": "#/components/schemas/InsightSslMode"
 					},
@@ -18038,8 +18088,34 @@
 					}
 				},
 				"required": [
-					"name",
-					"url"
+					"name"
+				]
+			},
+			"InsightTarget": {
+				"type": "object",
+				"properties": {
+					"host": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500
+					},
+					"port": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 1,
+						"maximum": 65535
+					},
+					"database": {
+						"type": "string",
+						"maxLength": 500
+					}
+				},
+				"required": [
+					"host",
+					"port",
+					"database"
 				]
 			},
 			"PatchInsightSourceBody": {
@@ -18054,6 +18130,12 @@
 						"type": "string",
 						"maxLength": 2000,
 						"pattern": "^postgres(ql)?:\\/\\//i"
+					},
+					"sealedUrl": {
+						"$ref": "#/components/schemas/SealedSecret"
+					},
+					"target": {
+						"$ref": "#/components/schemas/InsightTarget"
 					},
 					"sslMode": {
 						"$ref": "#/components/schemas/InsightSslMode"
@@ -30844,6 +30926,96 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/OrgVault"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/vault": {
+			"get": {
+				"tags": [
+					"vault"
+				],
+				"summary": "The public key this workspace's secrets are sealed to (its organization's vault)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorkspaceVault"
 								}
 							}
 						}

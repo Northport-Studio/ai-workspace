@@ -13,7 +13,7 @@
  * A sealed secret is the compact string `yv1.<vaultId>.<ephemeralPub>.<nonce>.<ciphertext>`; a vault private key
  * wrapped for one runner is the same shape with the prefix `yk1` and the runner's id.
  */
-import { base32 } from "../ids.ts";
+import { base32, newId } from "../ids.ts";
 
 export const VAULT_INFO = "yard-vault-v1";
 export const SEALED_PREFIX = "yv1";
@@ -226,6 +226,26 @@ export async function open(vault: VaultPrivate, envelope: string, aad: string): 
 
 /** The AAD of a secret row, the same string the API's master-key `SecretStore` used. */
 export const secretAad = (scope: "user" | "org" | "instance", ownerId: string, name: string) => `secret:${scope}:${ownerId}:${name}`;
+
+/**
+ * The AAD of a sealed secret: bound to its own id, which whoever seals it picks (`newId("sec")`) and the API stores it
+ * under. An envelope copied into another row (another id, owner or scope) does not open.
+ */
+export const sealedAad = (scope: "user" | "org", ownerId: string, id: string) => secretAad(scope, ownerId, `sealed:${id}`);
+
+export const SEALED_ID = /^sec_[0-9a-z]{26}$/;
+
+/** What a browser, the CLI or a runner sends instead of a secret's value. */
+export interface SealedSecretInput {
+	id: string;
+	sealed: string;
+}
+
+/** Seals a value for one row: a fresh id, and the envelope bound to it. */
+export async function sealSecret(vault: VaultPublic, scope: "user" | "org", ownerId: string, plaintext: string): Promise<SealedSecretInput> {
+	const id = newId("sec");
+	return { id, sealed: await seal(vault, plaintext, sealedAad(scope, ownerId, id)) };
+}
 
 // --- wrapping a vault key for one runner -------------------------------------------------------------------------
 

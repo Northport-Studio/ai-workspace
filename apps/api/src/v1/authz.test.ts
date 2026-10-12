@@ -205,6 +205,7 @@ const ROUTES: Record<string, Route> = {
 	// The org vault (decision 22): members read the public key to seal with; admins decide which runners hold it.
 	// No runner is connected: setting up and approving get past the gate and are told so (409).
 	"GET /v1/orgs/{org}/vault": { policy: "org.member" },
+	"GET /v1/workspaces/{ws}/vault": { policy: "ws.view" },
 	"POST /v1/orgs/{org}/vault": { policy: "org.admin", body: {} },
 	"POST /v1/orgs/{org}/vault/grants/{runner}": { policy: "org.admin" },
 	"DELETE /v1/orgs/{org}/vault/grants/{runner}": { policy: "org.admin" },

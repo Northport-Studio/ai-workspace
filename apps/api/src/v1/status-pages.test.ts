@@ -271,17 +271,18 @@ describe("AI drafts", () => {
 		expect(res.status).toBe(409);
 		expect((await viewer.post(`/v1/incidents/${inc.id}/drafts`, { kind: "postmortem" })).status).toBe(403);
 
-		// Evidence is collected with the workspace's secrets masked.
+		// Evidence is collected with the workspace's secrets masked. This one was stored before the vault (decision 22), so
+		// the API still holds its value; a sealed one is masked by a runner (`vault.redact`, apps/runner/src/vault.test.ts).
 		const [row] = await t.deps.db.select().from(flow).where(eq(flow.id, flowId));
 		expect(row).toBeTruthy();
 		const incidentRow = (await t.deps.status.incident(inc.id))!;
 		const page = (await t.deps.status.page(pageId))!;
 		const secrets = await t.deps.status.drafts.workspaceSecrets(page.orgId, wsId);
-		expect(secrets).toEqual([SECRET_VALUE]);
+		expect(secrets).toEqual({ sealed: [], plain: [SECRET_VALUE] });
 		const collected = await t.deps.status.drafts.collect({ ...incidentRow, startedAt: new Date(Date.now() - 3 * 86_400_000) });
 		expect(collected.some((e) => e.sourceType === "step_result")).toBe(true);
 		const { normalizeEvidence } = await import("../lib/status/evidence.ts");
-		const { items, contentHash } = normalizeEvidence(collected, { secrets });
+		const { items, contentHash } = normalizeEvidence(collected, { secrets: secrets.plain });
 		const stored = JSON.stringify(items);
 		expect(stored).not.toContain(SECRET_VALUE);
 		expect(stored).not.toContain("responseBody");

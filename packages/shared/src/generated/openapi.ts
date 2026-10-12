@@ -9325,6 +9325,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{ws}/vault": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The public key this workspace's secrets are sealed to (its organization's vault) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceVault"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orgs/{org}/vault/grants/{runner}": {
         parameters: {
             query?: never;
@@ -47746,6 +47838,7 @@ export interface components {
             edge: boolean;
         };
         OrgVault: {
+            orgId: string;
             vault: components["schemas"]["VaultKey"];
             holders: components["schemas"]["VaultHolder"][];
             pending: components["schemas"]["VaultCandidate"][];
@@ -47776,6 +47869,10 @@ export interface components {
             online: boolean;
             hostname: string | null;
             fingerprint: string | null;
+        };
+        WorkspaceVault: {
+            orgId: string;
+            vault: components["schemas"]["VaultKey"];
         };
         SetUpVaultBody: {
             runnerId?: string;
@@ -50376,7 +50473,14 @@ export interface components {
             value: string | null;
             /** @default false */
             secret: boolean;
+            sealed?: components["schemas"]["SealedSecret"];
         };
+        SealedSecret: {
+            id: string;
+            sealed: components["schemas"]["SealedEnvelope"];
+        };
+        /** @description A secret sealed to the org vault public key. The API stores and forwards it but cannot open it. */
+        SealedEnvelope: string;
         FlowList: {
             flows: components["schemas"]["FlowListItem"][];
         };
@@ -51210,14 +51314,23 @@ export interface components {
         InsightDetected: "personal" | null;
         CreateInsightSourceBody: {
             name: string;
-            url: string;
+            url?: string;
+            sealedUrl?: components["schemas"]["SealedSecret"];
+            target?: components["schemas"]["InsightTarget"];
             sslMode?: components["schemas"]["InsightSslMode"];
             /** @default false */
             allowSelfSigned: boolean;
         };
+        InsightTarget: {
+            host: string;
+            port: number | null;
+            database: string;
+        };
         PatchInsightSourceBody: {
             name?: string;
             url?: string;
+            sealedUrl?: components["schemas"]["SealedSecret"];
+            target?: components["schemas"]["InsightTarget"];
             sslMode?: components["schemas"]["InsightSslMode"];
             allowSelfSigned?: boolean;
             tables?: {

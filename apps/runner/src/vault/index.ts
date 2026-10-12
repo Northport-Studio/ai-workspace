@@ -5,6 +5,7 @@
  * uses it.
  */
 import { envelopeVaultId, fingerprint, generateKeyPair, open, seal, unwrapKey, type VaultPrivate, VaultError, verifyEncryptionKey, wrapKey } from "@yard/shared/vault";
+import { redactEvidence } from "@yard/shared/status";
 import { log } from "../log.ts";
 import { RpcError, type RpcRegistry } from "../rpc.ts";
 import { type EncryptionKey, loadOrCreateEncryptionKey } from "./keys.ts";
@@ -61,6 +62,13 @@ export class RunnerVault {
 			log.warn("vault_open_failed", { vaultId, aad, error: err instanceof VaultError ? err.code : "error" });
 			throw new RpcError("vault_open_failed", "A sealed secret did not open: it was sealed for another row or vault, or changed.");
 		}
+	}
+
+	/** Opens every sealed value of a record (a monitor's secret variables), by name. */
+	async openAll(values: Record<string, { sealed: string; aad: string }> | undefined): Promise<Record<string, string>> {
+		const out: Record<string, string> = {};
+		for (const [name, v] of Object.entries(values ?? {})) out[name] = await this.open(v.sealed, v.aad);
+		return out;
 	}
 
 	/** Opens a value that may be sealed or (from an API older than the vault) plain. */
@@ -128,6 +136,12 @@ export class RunnerVault {
 			this.held.set(vaultId, { orgId, publicKey: pair.publicKey, key });
 			log.info("vault_created", { vaultId, orgId });
 			return { publicKey: pair.publicKey, wrapped };
+		});
+
+		registry.method("vault.redact", async ({ values, evidence }) => {
+			const known: string[] = [];
+			for (const v of values) known.push(await this.open(v.sealed, v.aad));
+			return { evidence: redactEvidence(evidence, known) };
 		});
 
 		registry.method("vault.grant", async ({ vaultId, target }) => {

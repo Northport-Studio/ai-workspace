@@ -98,6 +98,11 @@ const EnvSchema = z.object({
 	STRIPE_PRICE_BUSINESS_YEAR: optional,
 	/** Where Stripe's API is. Tests point it at a stand-in. */
 	STRIPE_API_URL: z.string().default("https://api.stripe.com"),
+	/**
+	 * Customer secrets are sealed to org vaults only (decision 22): the master-key store refuses their names, and a
+	 * request that sends a customer secret's value unsealed is refused. Set once `vault-migrate` has moved the old ones.
+	 */
+	CUSTOMER_SECRETS_SEALED: bool(false),
 	/** Test-only switches. Never set in production. */
 	YARD_ENABLE_FAKE_AGENT: bool(false),
 	YARD_TEST_ENDPOINTS: bool(false),

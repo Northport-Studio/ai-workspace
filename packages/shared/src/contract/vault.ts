@@ -9,6 +9,15 @@ export const SealedEnvelope = z
 	.meta({ id: "SealedEnvelope", description: "A secret sealed to the org vault public key. The API stores and forwards it but cannot open it." });
 export type SealedEnvelope = z.infer<typeof SealedEnvelope>;
 
+/**
+ * A secret's value as browsers, the CLI and runners send it (decision 22): sealed to the org vault, bound to `id`
+ * (`sec_…`, chosen by whoever sealed it) through the AAD `secret:<scope>:<owner>:sealed:<id>`.
+ */
+export const SealedSecret = z
+	.object({ id: z.string().regex(/^sec_[0-9a-z]{26}$/, "a sec_… id"), sealed: SealedEnvelope })
+	.meta({ id: "SealedSecret" });
+export type SealedSecret = z.infer<typeof SealedSecret>;
+
 const RunnerScope = z.enum(["official", "org", "personal"]);
 
 /** An org's vault as people see it: the public key browsers seal to, and the fingerprint to compare. */
@@ -49,6 +58,7 @@ export type VaultCandidate = z.infer<typeof VaultCandidate>;
 /** `GET /v1/orgs/{org}/vault`: the vault (null until a runner makes it), who holds it and who waits for an admin. */
 export const OrgVault = z
 	.object({
+		orgId: z.string(),
 		vault: VaultKey.nullable(),
 		holders: z.array(VaultHolder),
 		pending: z.array(VaultCandidate),
@@ -59,3 +69,7 @@ export const OrgVault = z
 export type OrgVault = z.infer<typeof OrgVault>;
 
 export const SetUpVaultBody = z.object({ runnerId: z.string().optional() }).meta({ id: "SetUpVaultBody" });
+
+/** `GET /v1/workspaces/{ws}/vault`: the key secrets of this workspace are sealed to (its org's vault), null until there is one. */
+export const WorkspaceVault = z.object({ orgId: z.string(), vault: VaultKey.nullable() }).meta({ id: "WorkspaceVault" });
+export type WorkspaceVault = z.infer<typeof WorkspaceVault>;
