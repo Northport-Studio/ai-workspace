@@ -16,6 +16,7 @@
 
 	const SCOPE: Record<VaultHolder["scope"], string> = { org: "Organization", personal: "Personal", official: "Official" };
 	let revoking = $state<VaultHolder | null>(null);
+	let rotating = $state(false);
 
 	async function setUp() {
 		if (await vault.setUp()) toasts.show("Vault set up");
@@ -25,6 +26,13 @@
 	async function approve(runnerId: string, name: string) {
 		if (await vault.approve(runnerId)) toasts.show(`${name} can open this organization's secrets`);
 		else toasts.show(vault.error ?? "Could not approve vault access", "error");
+	}
+
+	async function confirmRotate() {
+		const ok = await vault.rotate();
+		rotating = false;
+		if (ok) toasts.show("Vault rotated: every secret is sealed to the new key");
+		else toasts.show(vault.error ?? "Could not rotate the vault", "error");
 	}
 
 	async function confirmRevoke() {
@@ -44,6 +52,12 @@
 		description="Secrets you store (agent sign-ins and API keys, app and monitor secrets, database URLs, bucket keys, webhooks) are sealed in your browser to this key. Only runners that hold the vault can open them; Yard's servers store them sealed and cannot."
 	/>
 
+	{#if vault.data?.legacySecrets}
+		<div data-vault-legacy={vault.data.legacySecrets}><Banner tone="info">
+			{vault.data.legacySecrets === 1 ? "1 secret" : `${vault.data.legacySecrets} secrets`} stored before the vault {vault.data.legacySecrets === 1 ? "is" : "are"} still kept by Yard's servers. {vault.data.vault ? "They are sealed into the vault as soon as a runner that holds it is online." : "Connect a runner: it sets up the vault, and they are sealed into it."}
+		</Banner></div>
+	{/if}
+
 	{#if vault.data && !vault.data.vault}
 		<Banner tone="info">
 			No vault yet. It is made by the first organization runner that connects{vault.data.canManage ? ", or set it up now on an online runner that hosts this organization's workspaces" : ""}. Until then secrets cannot be stored.
@@ -58,6 +72,9 @@
 				<span class="font-mono text-body text-fg" data-vault-fingerprint={vault.data.vault.fingerprint}>{vault.data.vault.fingerprint}</span>
 				<span class="text-small text-fg-muted">A runner that holds the vault logs the same fingerprint when it loads it (<span class="font-mono">vault_loaded</span>).</span>
 			</div>
+			{#if vault.data.canManage}
+				<div><Button variant="secondary" size="sm" loading={vault.busy === "rotate"} onclick={() => (rotating = true)}>Rotate vault</Button></div>
+			{/if}
 		</SettingsPanel>
 
 		<SettingsHeading title="Runners that hold it" description="They open secrets only for the call that needs them: an agent turn, a monitor run, an app start." />
@@ -86,6 +103,17 @@
 	{/if}
 	{#if vault.error && !vault.busy}<Banner tone="red">{vault.error}</Banner>{/if}
 </div>
+
+{#if rotating}
+	<ConfirmDialog
+		title="Rotate the vault?"
+		body="A runner that holds the vault makes a new key and seals every secret again for it. Runners with access get the new key; a machine that once had the old one opens nothing sealed after. Secrets saved while it runs may need saving again."
+		confirmLabel="Rotate vault"
+		busy={vault.busy === "rotate"}
+		onconfirm={confirmRotate}
+		oncancel={() => (rotating = false)}
+	/>
+{/if}
 
 {#if revoking}
 	<ConfirmDialog

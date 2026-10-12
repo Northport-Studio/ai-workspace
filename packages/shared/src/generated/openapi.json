@@ -2858,6 +2858,9 @@
 					},
 					"canManage": {
 						"type": "boolean"
+					},
+					"legacySecrets": {
+						"type": "integer"
 					}
 				},
 				"required": [
@@ -2865,7 +2868,8 @@
 					"vault",
 					"holders",
 					"pending",
-					"canManage"
+					"canManage",
+					"legacySecrets"
 				]
 			},
 			"VaultKey": {
@@ -31370,6 +31374,96 @@
 						},
 						"required": true,
 						"name": "runner",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrgVault"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/vault/rotate": {
+			"post": {
+				"tags": [
+					"vault"
+				],
+				"summary": "Rotate the org vault (org admins): a runner holding it makes a new key and seals every secret again; a runner that once held the old key opens nothing sealed after",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
 						"in": "path"
 					}
 				],

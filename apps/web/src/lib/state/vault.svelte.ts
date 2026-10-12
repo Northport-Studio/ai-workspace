@@ -13,7 +13,7 @@ export type VaultCandidate = components["schemas"]["VaultCandidate"];
 export class VaultState {
 	data = $state<OrgVault | null>(null);
 	loading = $state(false);
-	/** The runner an action is running for (or `setup`). */
+	/** The runner an action is running for (or `setup`, `rotate`). */
 	busy = $state<string | null>(null);
 	error = $state<string | null>(null);
 
@@ -66,6 +66,11 @@ export class VaultState {
 
 	approve(runnerId: string): Promise<boolean> {
 		return this.#act(runnerId, (org) => unwrap(api.POST("/v1/orgs/{org}/vault/grants/{runner}", { params: { path: { org, runner: runnerId } } })));
+	}
+
+	/** A new vault key, every secret sealed again for it: after revoking a runner that may still know the old one. */
+	rotate(): Promise<boolean> {
+		return this.#act("rotate", (org) => unwrap(api.POST("/v1/orgs/{org}/vault/rotate", { params: { path: { org } } })));
 	}
 
 	revoke(runnerId: string): Promise<boolean> {

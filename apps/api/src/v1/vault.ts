@@ -18,6 +18,8 @@ const setUp = createRoute({ method: "post", path: "/orgs/{org}/vault", tags, sum
 const approve = createRoute({ method: "post", path: "/orgs/{org}/vault/grants/{runner}", tags, summary: "Give a runner access to the org vault (org admins); a runner that holds it wraps the key for it", request: { params: GrantParam }, responses: { 200: jsonRes(OrgVault), ...errorResponses } });
 const revoke = createRoute({ method: "delete", path: "/orgs/{org}/vault/grants/{runner}", tags, summary: "Take a runner's vault access away (org admins); rotate the vault afterwards, as it may still know the key", request: { params: GrantParam }, responses: { 200: jsonRes(OrgVault), ...errorResponses } });
 
+const rotate = createRoute({ method: "post", path: "/orgs/{org}/vault/rotate", tags, summary: "Rotate the org vault (org admins): a runner holding it makes a new key and seals every secret again; a runner that once held the old key opens nothing sealed after", request: { params: OrgParam }, responses: { 200: jsonRes(OrgVault), ...errorResponses } });
+
 const forWorkspace = createRoute({ method: "get", path: "/workspaces/{ws}/vault", tags, summary: "The public key this workspace's secrets are sealed to (its organization's vault)", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(WorkspaceVault), ...errorResponses } });
 
 const mine = createRoute({ method: "get", path: "/me/vaults", tags, summary: "The vaults of the caller's organizations: a secret of their own (an agent API key) is sealed for each", responses: { 200: jsonRes(MyVaults), ...errorResponses } });
@@ -39,6 +41,7 @@ export function registerVaultRoutes(v1: App, deps: AppDeps): void {
 			// Members seal with the key; only admins decide about runners, so only they see who waits.
 			pending: canManage ? s.pending : [],
 			canManage,
+			legacySecrets: await deps.vaultMigration.waitingCount(orgId),
 		};
 	};
 
@@ -65,6 +68,13 @@ export function registerVaultRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireOrgAdmin(c, org);
 		await deps.vaults.approve(scope.org.id, runner, scope.auth.user.id);
 		await audit(deps, c, { actorId: scope.auth.user.id, action: "vault.grant", targetKind: "runner", targetId: runner, payload: { orgId: scope.org.id } });
+		return c.json(await view(scope.org.id, true), 200);
+	});
+
+	v1.openapi(rotate, async (c) => {
+		const scope = await requireOrgAdmin(c, c.req.valid("param").org);
+		const vault = await deps.vaults.rotate(scope.org.id);
+		await audit(deps, c, { actorId: scope.auth.user.id, action: "vault.rotate", targetKind: "vault", targetId: vault.id, payload: { orgId: scope.org.id } });
 		return c.json(await view(scope.org.id, true), 200);
 	});
 

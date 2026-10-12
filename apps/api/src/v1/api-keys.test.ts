@@ -82,6 +82,7 @@ describe("API keys", () => {
 			["POST", `/v1/orgs/${orgId}/vault`, {}],
 			["POST", `/v1/orgs/${orgId}/vault/grants/rnr_whatever`, {}],
 			["DELETE", `/v1/orgs/${orgId}/vault/grants/rnr_whatever`],
+			["POST", `/v1/orgs/${orgId}/vault/rotate`, {}],
 		] as const) expect(await refused(method, path, json)).toEqual([path, 403, "key_not_allowed"]);
 		// Reading them is fine (the CLI seals with the vault's public key).
 		expect((await withKey(secret, `/v1/orgs/${orgId}/members`)).status).toBe(200);

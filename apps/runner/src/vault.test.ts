@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { secretAad, seal } from "@yard/shared/vault";
+import { open, secretAad, seal, sealSecret } from "@yard/shared/vault";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 import type { TestRunner } from "./testing/harness.ts";
 
@@ -154,5 +154,43 @@ describe("moving master-key secrets into the vault", () => {
 		} finally {
 			deps.secrets.refuse = before;
 		}
+	});
+});
+
+describe("rotating the vault", () => {
+	test("every envelope is sealed again for a new key, holders get it, and the old key opens nothing sealed after", async () => {
+		const { deps } = stack.api;
+		const before = (await vaultOf()).vault!;
+		const oldKey = first.test.runner.vault.privateKey(before.id);
+		const made = await sealSecret(before, "org", orgId, "rotate-me-token-3317");
+		await deps.sealed.put("org", orgId, "monitor-env:mvar_rotate", before.id, made);
+		const count = (await deps.sealed.ofVault(before.id)).length;
+
+		// Only org admins rotate, and nobody outside the org.
+		expect((await sam.request(`/v1/orgs/${orgId}/vault/rotate`, { method: "POST", json: {} })).status).toBe(404);
+		const after = await alex.json<OrgVault & { legacySecrets: number }>(`/v1/orgs/${orgId}/vault/rotate`, { method: "POST", json: {} });
+		expect(after.vault!.id).not.toBe(before.id);
+		expect(after.vault!.fingerprint).not.toBe(before.fingerprint);
+		expect(after.legacySecrets).toBe(0);
+
+		const { forRunner } = await import("../../api/src/lib/vault.ts");
+		const { orgVault } = (await import("../../api/src/db/schema/index.ts")) as typeof import("../../api/src/db/schema/index.ts");
+		expect((await stack.api.deps.db.select().from(orgVault)).map((v) => v.id)).toEqual([after.vault!.id]);
+		expect(await deps.sealed.ofVault(before.id)).toEqual([]);
+		expect(await deps.sealed.ofVault(after.vault!.id)).toHaveLength(count);
+
+		// Both holders carry on with the new key, and forget the old one.
+		await until(() => first.test.runner.vault.holds(after.vault!.id) && second.test.runner.vault.holds(after.vault!.id), 8000, "holders load the new key");
+		expect(first.test.runner.vault.holds(before.id)).toBe(false);
+		const row = (await deps.sealed.get("org", orgId, "monitor-env:mvar_rotate"))!;
+		const { sealed, aad } = forRunner(row);
+		expect(await second.test.runner.vault.open(sealed, aad)).toBe("rotate-me-token-3317");
+
+		// A machine that kept the old key opens neither the re-sealed secret nor anything sealed after.
+		await expect(open(oldKey, sealed, aad)).rejects.toThrow();
+		const fresh = await sealSecret(after.vault!, "org", orgId, "new-after-rotation");
+		await expect(open(oldKey, fresh.sealed, `secret:org:${orgId}:sealed:${fresh.id}`)).rejects.toThrow();
+		// And the API refuses an envelope sealed for the old vault.
+		await expect(deps.sealed.put("org", orgId, "monitor-env:mvar_stale", after.vault!.id, await sealSecret(before, "org", orgId, "stale"))).rejects.toMatchObject({ code: "vault_mismatch" });
 	});
 });

@@ -93,7 +93,7 @@ export class Vaults {
 	}
 
 	async forOrg(orgId: string): Promise<VaultRow | null> {
-		const [row] = await this.deps.db.select().from(orgVault).where(eq(orgVault.orgId, orgId));
+		const [row] = await this.deps.db.select().from(orgVault).where(and(eq(orgVault.orgId, orgId), isNull(orgVault.retiredAt)));
 		return row ?? null;
 	}
 
@@ -270,6 +270,47 @@ export class Vaults {
 		const removed = await this.deps.db.delete(vaultGrant).where(and(eq(vaultGrant.vaultId, vault.id), eq(vaultGrant.runnerId, runnerId))).returning({ id: vaultGrant.id });
 		await this.loadRunner(runnerId).catch(() => {});
 		return removed.length > 0;
+	}
+
+	/**
+	 * Rotates the org's vault (after a runner was revoked, or on an admin's word): an online holder makes a new keypair
+	 * and seals every envelope of the old vault again for it (`vault.rotate`). In one transaction the new vault takes
+	 * the old one's place, every envelope is replaced, and every grant carries over unwrapped, to be wrapped again by a
+	 * holder of the new key (`reconcile`). Revoked runners have no grant, so they get nothing of the new key.
+	 */
+	rotate(orgId: string): Promise<VaultRow> {
+		return this.serial(`org:${orgId}`, async () => {
+			const { db, links, sealed } = this.deps;
+			const old = await this.requireVault(orgId);
+			const holder = await this.onlineHolder(orgId);
+			const rows = await sealed.ofVault(old.id);
+			const vaultId = newId("vlt");
+			const made = await links.call(holder, "vault.rotate", { from: old.id, vaultId, orgId, envelopes: rows.map((r) => ({ id: r.id, ...forRunner(r) })) }, { timeoutMs: 120_000 });
+			const resealed = new Map(made.envelopes.map((e) => [e.id, e.sealed] as const));
+			const [holderRow] = await db.select().from(runner).where(eq(runner.id, holder));
+			const vault = await db.transaction(async (tx) => {
+				// A secret stored for the old vault while the runner worked has no new envelope: try again.
+				const now = await tx.select({ id: sealedSecret.id }).from(sealedSecret).where(eq(sealedSecret.vaultId, old.id));
+				if (now.some((r) => !resealed.has(r.id))) throw new RequestError(409, "vault_busy", "A secret was saved while the vault was rotating. Rotate it again.");
+				const grants = await tx.select().from(vaultGrant).where(eq(vaultGrant.vaultId, old.id));
+				await tx.update(orgVault).set({ retiredAt: new Date() }).where(eq(orgVault.id, old.id));
+				const [next] = await tx.insert(orgVault).values({ id: vaultId, orgId, publicKey: made.publicKey, fingerprint: await fingerprint(made.publicKey), createdByRunner: holder }).returning();
+				for (const [id, envelope] of resealed) await tx.update(sealedSecret).set({ vaultId, envelope, updatedAt: new Date() }).where(and(eq(sealedSecret.id, id), eq(sealedSecret.vaultId, old.id)));
+				await tx.insert(vaultGrant).values({ vaultId, runnerId: holder, encryptionPublicKey: holderRow!.encryptionPublicKey!, wrappedPrivateKey: made.wrapped, grantedByRunner: holder, wrappedAt: new Date() });
+				const others = grants.filter((g) => g.runnerId !== holder);
+				if (others.length) await tx.insert(vaultGrant).values(others.map((g) => ({ vaultId, runnerId: g.runnerId, encryptionPublicKey: g.encryptionPublicKey, approvedByUser: g.approvedByUser })));
+				await tx.delete(orgVault).where(eq(orgVault.id, old.id));
+				return next!;
+			});
+			console.info(JSON.stringify({ tag: "vault_rotated", orgId, from: old.id, vaultId, by: holder, envelopes: resealed.size }));
+			return vault;
+		}).then(async (vault) => {
+			// Outside the lock: wrap the new key for the other holders, then hand every one of them what it now holds.
+			await this.reconcile(orgId);
+			const grants = await this.grants(vault.id);
+			for (const g of grants) await this.loadRunner(g.runnerId).catch(() => {});
+			return vault;
+		});
 	}
 
 	/** Every grant of a runner (its machine was refused, or it is being removed). */

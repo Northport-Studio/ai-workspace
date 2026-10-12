@@ -164,10 +164,9 @@ export class VaultMigration {
 		}
 	}
 
-	/** Orgs whose customer secrets still wait for a runner (the org settings banner). */
-	async waitingOrgs(orgIds: string[]): Promise<Set<string>> {
-		if (!orgIds.length) return new Set();
-		const rows = await this.deps.db.select({ ownerId: secret.ownerId, name: secret.name }).from(secret).where(and(eq(secret.scope, "org"), inArray(secret.ownerId, orgIds)));
-		return new Set(rows.filter((r) => !isYardOwnSecret("org", r.name)).map((r) => r.ownerId));
+	/** How many of an org's customer secrets still wait under the master key for a runner (the org settings banner). */
+	async waitingCount(orgId: string): Promise<number> {
+		const rows = await this.deps.db.select({ name: secret.name }).from(secret).where(and(eq(secret.scope, "org"), eq(secret.ownerId, orgId)));
+		return rows.filter((r) => !isYardOwnSecret("org", r.name)).length;
 	}
 }

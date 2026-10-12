@@ -1,4 +1,5 @@
-import { index, pgTable, text, unique } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { index, pgTable, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
@@ -20,8 +21,11 @@ export const orgVault = pgTable(
 		fingerprint: text("fingerprint").notNull(),
 		createdByRunner: text("created_by_runner").references(() => runner.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
+		/** Set only inside a rotation's transaction, while the new vault takes over and this one is deleted. */
+		retiredAt: ts("retired_at"),
 	},
-	(t) => [unique("org_vault_org").on(t.orgId)],
+	// One live vault per org; a rotation briefly has the retiring one next to it.
+	(t) => [uniqueIndex("org_vault_org").on(t.orgId).where(sql`${t.retiredAt} is null`)],
 );
 
 /**

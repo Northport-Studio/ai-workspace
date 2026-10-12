@@ -64,6 +64,11 @@ export const OrgVault = z
 		pending: z.array(VaultCandidate),
 		/** The caller may approve, revoke and set up (an org admin). */
 		canManage: z.boolean(),
+		/**
+		 * Customer secrets of the org still under Yard's master key (stored before the vault): they are sealed into the
+		 * vault as soon as a runner holding it is online. Zero once they all moved.
+		 */
+		legacySecrets: z.number().int(),
 	})
 	.meta({ id: "OrgVault" });
 export type OrgVault = z.infer<typeof OrgVault>;

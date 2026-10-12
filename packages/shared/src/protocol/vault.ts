@@ -114,6 +114,15 @@ export const vaultMethods = {
 		z.object({ key: SealedValue, op: z.enum(["verify", "transcribe"]), audio: z.string().max(40 * 1024 * 1024).optional(), mimeType: z.string().max(100).optional() }),
 		z.object({ status: z.number().int().nullable(), text: z.string().optional(), error: z.string().max(300).nullable() }),
 	),
+	/**
+	 * Rotates a vault this runner holds: makes a new keypair (`vaultId`), opens every envelope with the old key and
+	 * seals it again with the new one under the same AAD, and wraps the new private key for this runner. The API swaps
+	 * the rows and has the other holders' grants wrapped again; the old key opens nothing sealed after.
+	 */
+	"vault.rotate": defineMethod(
+		z.object({ from: VaultId, vaultId: VaultId, orgId: z.string(), envelopes: z.array(z.object({ id: SecId, sealed: Envelope, aad: z.string().max(400) })).max(20_000) }),
+		z.object({ publicKey: PublicKey, wrapped: WrappedVaultKey, envelopes: z.array(z.object({ id: SecId, sealed: Envelope })) }),
+	),
 	/** Wraps a vault this runner holds for another runner, after checking the target's device signature over its key. */
 	"vault.grant": defineMethod(z.object({ vaultId: VaultId, target: VaultTarget }), z.object({ wrapped: WrappedVaultKey })),
 } as const;

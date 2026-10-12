@@ -156,6 +156,26 @@ export class RunnerVault {
 			return { publicKey: pair.publicKey, wrapped };
 		});
 
+		registry.method("vault.rotate", async ({ from, vaultId, orgId, envelopes }) => {
+			const old = this.held.get(from);
+			if (!old || old.orgId !== orgId) throw vaultMissing(from);
+			const own = await this.encryptionKey();
+			const runnerId = this.ownId();
+			const pair = await generateKeyPair();
+			const next = { id: vaultId, publicKey: pair.publicKey };
+			const resealed: { id: string; sealed: string }[] = [];
+			for (const e of envelopes) {
+				// Only envelopes of the vault being rotated, each under the AAD of its own row.
+				if (envelopeVaultId(e.sealed) !== from) throw new RpcError("invalid_params", `${e.id} was not sealed for ${from}`);
+				resealed.push({ id: e.id, sealed: await seal(next, await this.open(e.sealed, e.aad), e.aad) });
+			}
+			const key = { id: vaultId, privateKey: pair.privateKey };
+			const wrapped = await wrapKey({ id: runnerId, publicKey: own.publicKey }, key);
+			this.held.set(vaultId, { orgId, publicKey: pair.publicKey, key });
+			log.info("vault_rotated", { from, vaultId, orgId, envelopes: resealed.length });
+			return { publicKey: pair.publicKey, wrapped, envelopes: resealed };
+		});
+
 		registry.method("vault.redact", async ({ values, evidence }) => {
 			const known: string[] = [];
 			for (const v of values) known.push(await this.open(v.sealed, v.aad));
