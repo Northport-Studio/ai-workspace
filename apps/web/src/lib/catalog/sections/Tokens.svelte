@@ -4,7 +4,8 @@
 	// radius and shadow samples use the utilities.
 	const BACKGROUNDS = [
 		["--bg", "Page background"],
-		["--bg-subtle", "Sidebars, code blocks, quiet areas"],
+		["--bg-subtle", "Quiet areas, the public page's ground"],
+		["--canvas", "The board's ground"],
 		["--surface", "Panels, cards, fields, menus"],
 		["--surface-hover", "Hover fill, menu tiles"],
 		["--surface-active", "Pressed, selected tile"],
@@ -17,13 +18,14 @@
 	const TEXT = [
 		["--text", "Text (text-fg)"],
 		["--text-muted", "Secondary text (text-fg-muted)"],
-		["--accent-text", "Accent text and links"],
+		["--accent-text", "Olive on light: links, the selected tab, toggles"],
+		["--logo", "The logo mark"],
 	] as const;
 	const ACCENT = [
-		["--accent", "The primary button, the current item, the logo"],
+		["--accent", "Lichen: the primary button, the current place"],
 		["--accent-hover", "Its hover"],
-		["--accent-contrast", "Text on the accent"],
-		["--accent-subtle", "The current item's background in lists"],
+		["--accent-contrast", "Dark text on lichen"],
+		["--accent-subtle", "A lichen wash: a chosen option"],
 	] as const;
 	const STATUS = [
 		["ok", "Running, done"],
@@ -42,8 +44,25 @@
 	] as const;
 	const RADII = [
 		["rounded-control", "6px", "Buttons, fields, tags, tiles"],
-		["rounded-panel", "10px", "Panels, cards, dialogs, menus"],
+		["rounded-panel", "12px", "Panels, cards, dialogs, menus"],
 		["rounded-full", "9999px", "Avatars and status dots only"],
+	] as const;
+	/** The stone frame's aliases (`.frame-stone`), shown on granite. */
+	const STONE = [
+		["--surface", "Granite: the frame"],
+		["--surface-hover", "Hover on stone"],
+		["--line", "Lines on stone"],
+		["--text-muted", "Muted text on stone"],
+		["--warn-text", "Needs you, on stone"],
+	] as const;
+	/** The rules of Lichen and stone (docs/design/README.md). */
+	const RULES = [
+		"Lichen is a fill with dark text on it: the primary button, the current place, the logo on stone.",
+		"Never lichen text or lines on white. On light, links, the selected tab and the focus ring are olive.",
+		"The frame is stone, the work is light: the board, chat and dialogs stay the brightest thing.",
+		"No lichen in charts, statuses or tags. Status colours keep their word and icon.",
+		"12px panels around 6px controls, flat; one shadow, for things that float.",
+		"No gradients, glows or stone textures: granite is a flat colour.",
 	] as const;
 	const THEMES = [
 		["theme-light", "Light"],
@@ -94,6 +113,21 @@
 						{@render group("Text", TEXT, "text")}
 						{@render group("Accent", ACCENT)}
 						<div class="flex flex-col gap-2">
+							<span class="text-small font-medium text-fg-muted">The stone frame (frame-stone): the same aliases, on granite</span>
+							<div class="frame-stone flex flex-col gap-4 rounded-panel bg-bg p-4" data-stone-sample>
+								<div class="flex flex-wrap gap-4">
+									{#each STONE as [name, use] (name)}
+										{@render swatch(name, use, name === "--text-muted" || name === "--warn-text" ? "text" : name === "--line" ? "border" : "fill")}
+									{/each}
+								</div>
+								<div class="flex w-56 flex-col gap-0.5">
+									<span class="flex h-9 items-center rounded-control bg-accent px-2.5 text-body font-semibold text-accent-contrast">Current place</span>
+									<span class="flex h-9 items-center rounded-control bg-surface-hover px-2.5 text-body text-fg">Hover</span>
+									<span class="flex h-9 items-center justify-between rounded-control px-2.5 text-body text-fg">Projects<span class="text-small font-medium text-warn-text">2 need you</span></span>
+								</div>
+							</div>
+						</div>
+						<div class="flex flex-col gap-2">
 							<span class="text-small font-medium text-fg-muted">Status: the colour, its background and its text</span>
 							<div class="flex flex-wrap gap-4">
 								{#each STATUS as [name, use] (name)}
@@ -107,6 +141,24 @@
 							</div>
 						</div>
 					</div>
+				</div>
+			{/each}
+		</div>
+	</div>
+
+	<div class="flex flex-col gap-3">
+		{@render heading("Lichen and stone: the rules")}
+		<ol class="m-0 grid max-w-[960px] list-decimal gap-2 pl-6 text-body text-fg">
+			{#each RULES as rule (rule)}<li>{rule}</li>{/each}
+		</ol>
+		<div class="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2">
+			{#each THEMES as [klass, label] (klass)}
+				<div class="{klass} flex min-w-0 flex-wrap items-center gap-4 rounded-panel border border-line bg-bg p-4 text-fg" aria-hidden={klass === "theme-dark" ? "true" : undefined}>
+					<span class="text-small text-fg-muted">{label}</span>
+					<span class="inline-flex h-11 items-center rounded-control bg-accent px-4 text-body font-medium text-accent-contrast">Start work</span>
+					<a href="#Tokens" class="text-body underline" tabindex={klass === "theme-dark" ? -1 : undefined}>A link in olive</a>
+					<span class="flex h-10 items-center border-b-2 border-accent-text px-2 text-body font-semibold">Selected tab</span>
+					<span class="inline-flex h-10 items-center rounded-control border border-accent-text bg-accent-subtle px-3 text-body">Chosen option</span>
 				</div>
 			{/each}
 		</div>

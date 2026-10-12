@@ -10,39 +10,50 @@ The app says **project** for the thing a person creates per task, and
 
 ## Marketing (`/`)
 
-One column, at most 1080px wide, 18px text.
+One column, at most 1080px wide, 18px text, on the board's ground
+(`bg-bg-subtle`) under a granite band.
 
-- Header: logo, Docs, Security; Sign in and the one primary action, "Join
+- Header (stone): logo, Docs, Security; Sign in and the outlined "Join
   early access". It scrolls with the page; no blur.
-- Hero: one sentence that says what Yard is (`text-display`, normal
-  tracking), one supporting sentence, "Join early access" and "Read the docs".
-  Under them a real screenshot of the board with the chat beside it, in the
-  page's theme (`Shot`, images from `bun run capture -- --marketing`).
-- How it works: four short sections, each a heading and a paragraph beside a
-  real screenshot (board, spec, progress, git). No numbers, no step row.
-- Security: a definition list, one sentence and a doc link per item.
+- Hero, in the granite band (`.frame-stone`): one sentence that says what
+  Yard is (`text-display`, normal tracking), one supporting sentence, "Join
+  early access" (lichen) and "Read the docs" (outlined on stone), the early
+  access note. Under them a real screenshot of the board, in the page's theme
+  (`Shot raised`, images from `bun run capture -- --marketing`), pulled up so
+  it breaks out of the band, with the overlay shadow.
+- How it works: one light sheet with a row per step, the title left and the
+  text right, 1px dividers. No numbers, no screenshots.
+- Security: two columns, the heading and lead left, the definition list in
+  two columns right, one sentence and a doc link per item.
 - FAQ: `<details>` with 44px summary rows and a disclosure icon.
-- Footer: Docs, Privacy, Terms, Sign in, and the theme switch.
-- Legal pages use the docs article styles (`lib/docs/prose.css`).
+- Closing: left-aligned heading, lead and "Join early access".
+- Footer (stone, the width of the window): Docs, Privacy, Terms, Sign in,
+  and the theme switch (the chosen theme a lichen fill).
+- Pricing and the legal pages have the same stone header and footer; legal
+  pages use the docs article styles (`lib/docs/prose.css`).
 
 ## Docs (`/docs`)
 
-- Header: logo with "Docs", the search field (`/` opens it; the shared
+- Header (stone): logo with "Docs", the search field (`/` opens it; the shared
   `CommandPalette` over an index built with the site), API reference,
   Website, Sign in.
 - Three columns: the sidebar (Start, Tutorials, How-to grouped by task,
-  Reference, Install; the current page filled and `aria-current`), the
-  article (72ch, 18px), and "On this page" on wide screens. Below that the
+  Reference, Install; the current page a lichen fill and `aria-current`),
+  the article (72ch, 18px), and "On this page" on wide screens, the heading
+  being read marked with an olive line. Below that the
   list is a disclosure above the article; on a phone the sidebar is behind a
   labelled "Menu".
-- Code blocks have a language head and a "Copy" button; admonitions are a
-  bordered block with their word; Previous and Next without arrows.
+- Code blocks have a language head and a "Copy" button over a stone body
+  with the dark syntax colours; a note is a lichen wash with an olive edge, a
+  warning yellow, each with its word; Previous and Next without arrows.
 - API reference: methods as word tags, tables that scroll by keyboard too.
 
 ## Auth and setup
 
-- `AuthShell`: the logo and a centred 400px column on `--bg`. Sign-in actions
-  are full-width 44px buttons.
+- `AuthShell`: a stone page with the logo, a centred 400px light card (12px
+  radius, the page's theme) and Privacy and Terms under it. Sign-in actions
+  are full-width 44px buttons; the wizard's steps sit on stone beside a light
+  card.
 - Setup wizard: "Step 2 of 5: Connect GitHub" as the page heading, Back and
   Continue buttons.
 
@@ -55,7 +66,7 @@ One column, at most 1080px wide, 18px text.
   projects that need you.
 - Middle: the level's menus. Organisation pages: Runners, Settings.
   Workspace pages have none: the sidebar lists the places. The one you are in
-  has an orange underline and `aria-current`.
+  has a lichen underline (the bar is stone) and `aria-current`.
 - Right: Search (⌘K, the command palette), Notifications, the account menu
   (Account settings, Appearance, Sign out). Workspace pages add who is here,
   Feedback and "Invite" (the share dialog). Workspace settings are in the
@@ -118,7 +129,8 @@ left, the page, the chat, and the footer.
   the danger colour, else "3 waiting" in the warning colour, else nothing),
   Insights and Apps (the number of running apps). At the foot: Repositories
   and People with their counts, Settings, and one line for the runner,
-  "Runner connected" or "Runner offline". The open place is filled and
+  "Runner connected" or "Runner offline". The sidebar is stone (`.frame-stone`), as
+  are the top bar and the footer bar; the open place is a lichen fill with dark text and
   `aria-current`. Collapsed it is a rail of icons (⌘B); under 900px it is a
   drawer.
 - The open sidebar is 232px wide and resized by its right edge, from 200px
@@ -237,7 +249,7 @@ question" from Insights.
 ## Board
 
 - One row at the top of the board: the board's tabs (the open one with an
-  orange line and `aria-selected`, a lock on a private one, a search icon on
+  olive line and `aria-selected`, a lock on a private one, a search icon on
   an investigation, "+" for a new tab, "Find on all boards"), then Select
   and Hand, "Add", Undo and Redo, organise and board settings, the
   Canvas/List switch and zoom at the right. On a phone the tabs are a row of
