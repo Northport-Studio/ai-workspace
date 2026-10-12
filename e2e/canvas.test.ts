@@ -1186,7 +1186,8 @@ describe("the workspace canvas, shared by two people", () => {
 						t
 							.replace(/\s+/g, " ")
 							.replace(/(,|fetched) (just now|\d+\s?[a-z]+ ago)\b/g, "$1")
-							.replace(/\b(Pull requests|\d+ open pull requests?)\b/g, "")
+							// The repo block's counts come once they are read, a moment after the page.
+							.replace(/\b(Pull requests|Branches)( \d+)?\b/g, "")
 							.trim(),
 					)
 					.sort();

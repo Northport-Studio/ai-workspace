@@ -154,10 +154,15 @@
 		if (project) canvas.host.openContainer(project.id, project.slug);
 	}
 
-	/** The open pull requests, counted once the block is on screen and the copy is ready (see `openPullCounts`): the button shows how many. */
+	/**
+	 * The open pull requests, counted once someone here selects the block (see `openPullCounts`): the button shows how
+	 * many from then on. Not as soon as it is on screen: for someone without access to the repository on GitHub every
+	 * board load would end in a failed request.
+	 */
+	const selected = $derived(canvas.selection.size === 1 && canvas.selection.has(block.id));
 	$effect(() => {
 		const load = canvas.host.loadPulls?.bind(canvas.host);
-		if (canvas.host.snapshot || !ready || !load) return;
+		if (!selected || canvas.host.snapshot || !ready || !load) return;
 		void openPullCounts.read(canvas.host.workspaceId, block.repoId, load);
 	});
 	const pulls = $derived(openPullCounts.get(canvas.host.workspaceId, block.repoId));

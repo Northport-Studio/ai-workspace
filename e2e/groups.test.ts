@@ -1061,7 +1061,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 
 			// New project from this, to fix its conflicts: the dialog says which branch, and the project works on it.
 			await row.getByRole("button", { name: "New project from this" }).click();
-			expect(await row.getByRole("group", { name: "What the new project is for" }).getByRole("button").allInnerTexts()).toEqual(["Work on it", "Fix conflicts", "Fix review comments / CI", "Review"]);
+			expect(await row.getByRole("group", { name: "What the new project is for" }).getByRole("button").allInnerTexts()).toEqual(["Work on it", "Fix conflicts", "Fix review comments / CI", "Review", "Only check it out"]);
 			await row.locator("[data-repo-ref-intent='conflicts']").click();
 			const create = page.locator("[data-dialog='create-spec']");
 			await create.waitFor({ timeout: 5000 });
@@ -1131,6 +1131,35 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(onBranch.repos[0]!.pr).toBe(null);
 			expect((onBranch as Made & { instructions: string }).instructions).toBe("");
 			await e2e.api("alex", `/v1/containers/${onBranch.id}?force=true`, { method: "DELETE" });
+
+			// The board's request bar: the repository chip says where a project starts, and an existing branch is picked there.
+			await page.goto(canvasUrl);
+			await page.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
+			await pick(page, ids.repo);
+			const field = page.locator("[data-board-request] [data-request-field='bar']");
+			await field.waitFor({ timeout: 5000 });
+			const chipBranch = field.locator(`[data-request-chip='${ids.repo}'] [data-request-chip-branch]`);
+			await until("the chip starts a new branch from main", () => chipBranch.getAttribute("data-request-chip-branch").catch(() => null), (v) => v === "new from main");
+			expect(await field.locator("[data-request-line]").innerText()).toContain("on a new branch from main, merging into main.");
+			await chipBranch.click();
+			const start = page.locator("[data-request-branch-popover]");
+			await start.waitFor({ timeout: 5000 });
+			expect(await start.locator("[data-branch-kind]").allInnerTexts()).toEqual([expect.stringContaining("A new branch from main"), expect.stringContaining("An existing branch, as it is")]);
+			expect(await start.innerText()).toContain("Either way, the pull request goes into main");
+			await start.locator("[data-branch-kind='existing'] input").check();
+			await until("the line asks for the branch", () => field.locator("[data-request-line]").innerText(), (t) => t.includes("Pick the branch for atlas"));
+			await start.locator("[data-branch='fix/login-loop']").waitFor({ timeout: 20_000 });
+			await start.locator("[data-branch='fix/login-loop']").click();
+			await start.waitFor({ state: "detached", timeout: 5000 });
+			expect(await chipBranch.getAttribute("data-request-chip-branch")).toBe("fix/login-loop");
+			expect((await field.locator("[data-request-line]").innerText()).trim()).toBe("An agent works on fix/login-loop as it is, then opens a pull request into main.");
+			await field.locator("[data-request-kind='spec']").click();
+			await field.locator("[data-request-text]").fill("Check the login loop fix.");
+			await field.locator("[data-request-submit] button").click();
+			await until("the project opened", () => page.url(), (url) => url.includes("/c/"), 45_000);
+			const fromBar = new URL(page.url()).pathname.split("/").pop()!;
+			const barMade = await until("its worktree is on fix/login-loop as it is", async () => containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${fromBar}`)).id) as Promise<Made>, (c) => c.repos[0]?.branch === "fix/login-loop", 60_000);
+			await e2e.api("alex", `/v1/containers/${barMade.id}?force=true`, { method: "DELETE" });
 			await page.context().close();
 		}),
 		180_000,
