@@ -3,7 +3,7 @@ import { listAttachments } from "./container-attachments.ts";
 import { pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheets.ts";
 import { addBlock, Block, CanvasSettings, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
-import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerArchive, ContainerOutputs, ContainerStatus, ContainerStatusEvent, FileConflict, MergeOutputsResult, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
+import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerArchive, ContainerOutputs, ContainerReport, ContainerStatus, ContainerStatusEvent, FileConflict, MergeOutputsResult, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, titleFromMarkdown } from "@yard/shared/doc";
 import { byTab, projectLinks } from "./chat/context.ts";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
@@ -223,6 +223,7 @@ export class Containers {
 			background: await chats.containerBackground(row.id),
 			testRuns: await this.deps.testRuns.forContainer(row.workspaceId, row.id),
 			progress: row.progress ?? null,
+			reportAt: row.report ? (row.reportAt?.toISOString() ?? null) : null,
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null, ...(await this.storedCriteria(row.id)) },
 			chatId: (await chats.primary(row.workspaceId, row.id, row.createdBy)).id,
 			blockId: row.blockId,
@@ -1425,9 +1426,12 @@ export class Containers {
 		const criteriaChanged = criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal || JSON.stringify(criteria.open) !== JSON.stringify(row.criteriaOpen);
 		// The progress file as it is now: a `container.progress` event that was missed (a reconnect) is made up for here.
 		const progress = status.progress === undefined || sameProgress(status.progress, row.progress) ? undefined : status.progress;
-		const changed = additions !== row.additions || deletions !== row.deletions || criteriaChanged || progress !== undefined || gitState(rows) !== gitState(await this.repoRows(row.id));
-		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}) }, { quiet: true });
+		// The report file, made up for the same way. A closed project's files are gone, not its report.
+		const report = status.report === undefined || row.closedAt || status.report === (row.report ?? null) ? undefined : status.report;
+		const changed = additions !== row.additions || deletions !== row.deletions || criteriaChanged || progress !== undefined || report !== undefined || gitState(rows) !== gitState(await this.repoRows(row.id));
+		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}), ...(report !== undefined ? { report, reportAt: report === null ? null : new Date() } : {}) }, { quiet: true });
 		if (progress !== undefined) this.publishProgress(next);
+		if (report !== undefined) this.publishReport(next);
 		if (changed || adopted) this.announce(next);
 		// The pull requests say which criteria are open, and are drafts until none are.
 		if (criteriaChanged && rows.some(({ link }) => link.prState === "open" && link.prNumber)) this.syncCriteriaPullsSoon(next);
@@ -1505,6 +1509,16 @@ export class Containers {
 
 	private publishProgress(row: ContainerRow): void {
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.progress", { workspaceId: row.workspaceId, containerId: row.id, progress: row.progress ?? null });
+	}
+
+	private publishReport(row: ContainerRow): void {
+		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.report", { workspaceId: row.workspaceId, containerId: row.id, reportAt: row.report ? (row.reportAt?.toISOString() ?? null) : null });
+	}
+
+	/** The project's report, as the agent wrote it. Read from the project's row: a closed project still has it. */
+	report(row: ContainerRow): ContainerReport {
+		if (!row.report) throw new RequestError(404, "report_not_found", "This project has no report yet. The agent writes one when the work is done.");
+		return { text: row.report, updatedAt: (row.reportAt ?? row.createdAt).toISOString() };
 	}
 
 	/** The repositories marked read-only in a workspace: never checked out as a worktree, written to or pushed. */
@@ -2195,6 +2209,14 @@ export class Containers {
 			const row = await this.bySlug(p.workspaceId, p.container);
 			if (!row || sameProgress(p.progress, row.progress)) return;
 			this.publishProgress(await this.set(row.id, { progress: p.progress }, { quiet: true }));
+		});
+
+		// The agent's report was written or changed: kept with the project. A closed project's files are gone, not its report.
+		links.on("container.report", async (runnerId, p) => {
+			if (!(await workspaces.hostedBy(runnerId, p.workspaceId))) return;
+			const row = await this.bySlug(p.workspaceId, p.container);
+			if (!row || row.closedAt || (row.report ?? null) === p.report) return;
+			this.publishReport(await this.set(row.id, { report: p.report, reportAt: p.report === null ? null : new Date() }, { quiet: true }));
 		});
 
 		// Commits and edits inside a container change what its cards show.

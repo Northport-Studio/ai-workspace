@@ -80,6 +80,10 @@ export const container = pgTable(
 		plan: jsonb("plan").$type<AgentTodo[]>().notNull().default([]),
 		/** The agent's `.yard/progress.md`, parsed by the runner. Kept across turns: Start and Retry do not clear it. */
 		progress: jsonb("progress").$type<ProjectProgress>(),
+		/** The agent's `.yard/report.md` as the runner read it (`readReport`): kept here so it outlives the project's files. */
+		report: text("report"),
+		/** When the report last changed. */
+		reportAt: ts("report_at"),
 		criteriaDone: integer("criteria_done").notNull().default(0),
 		criteriaTotal: integer("criteria_total").notNull().default(0),
 		/** The unticked criteria, with the agent's `Open:` reasons. */

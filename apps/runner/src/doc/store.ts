@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { addBlock, hasNoteText, manifestView, parseManifest, PROTOTYPE_MANIFEST, PrototypeScreen, roundArrived, specSummary, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, heightOf, isGroupable, isMonitorBlock, monitorBlockTypeOf, monitorIdOf, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown } from "@yard/shared/doc";
-import { newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress } from "@yard/shared";
+import { newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress, readReport, REPORT_FILE } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
 import type { DocRef, GitAuthor, WorkspaceAccount } from "@yard/shared/protocol";
 import * as Y from "yjs";
@@ -39,6 +39,8 @@ export interface DocStoreDeps {
 	emitHistory(ref: DocRef, head: string): void;
 	/** A project's progress file (`.yard/progress.md`) changed, appeared or went away. */
 	emitProgress?(ref: DocRef, progress: ProjectProgress | null): void;
+	/** A project's report (`.yard/report.md`) was written, changed or went away. */
+	emitReport?(ref: DocRef, report: string | null): void;
 	/**
 	 * A note file (or spec.md) was changed on disk while the document had edits of its own that were not written
 	 * yet, and the two could not be merged. The document's text is written; the file's is handed over here to be kept.
@@ -87,6 +89,8 @@ export class CanvasDoc {
 	pollTimer: ReturnType<typeof setInterval> | null = null;
 	/** Hash of the progress file as last reported; "" once it was seen missing, undefined before the first look. */
 	progressHash: string | undefined;
+	/** The same for the report file. */
+	reportHash: string | undefined;
 	fresh = false;
 	busy: Promise<unknown> = Promise.resolve();
 
@@ -531,7 +535,10 @@ export class DocStore {
 			}
 		}
 
-		if (entry.ref.container) this.pollProgress(entry);
+		if (entry.ref.container) {
+			this.pollProgress(entry);
+			this.pollReport(entry);
+		}
 	}
 
 	/** Reports the agent's progress file when it changed. Missing from the start is not reported: there is nothing to clear. */
@@ -544,6 +551,18 @@ export class DocStore {
 		}
 		entry.progressHash = digest;
 		this.deps.emitProgress?.(entry.ref, parseProgressFile(text));
+	}
+
+	/** Reports the agent's report file when it changed, the same way. */
+	private pollReport(entry: CanvasDoc): void {
+		const report = readReport(safeReadText(entry.dir, REPORT_FILE));
+		const digest = report === null ? "" : hash(report);
+		if (entry.reportHash === digest || (entry.reportHash === undefined && digest === "")) {
+			entry.reportHash = digest;
+			return;
+		}
+		entry.reportHash = digest;
+		this.deps.emitReport?.(entry.ref, report);
 	}
 
 	/**

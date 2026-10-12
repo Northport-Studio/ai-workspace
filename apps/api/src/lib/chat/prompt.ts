@@ -206,6 +206,37 @@ last_action: Wiring the progress event into the API
 - If you cannot go on: mark the step \`[!]\`, set \`state: blocked\` and put the question in \`last_action\`, then ask (below). When everything is done, set \`state: done\`.
 - Your CLI's own to-do list may still be used, but the file is what the team sees.`;
 
+/** The report the agent writes when the work is done (`.yard/report.md`): shown on the project's page and kept after the project is closed. */
+const REPORT = `# Report
+
+When the work is done, write \`.yard/report.md\` in the task directory: the report of this project. The team reads it on the project's page to see what changed without opening the diff or the chat, and it is kept after the project is closed. Write it for someone who was not here: plain Markdown, short, facts only.
+
+\`\`\`markdown
+# <what was built, in a few words>
+
+## Summary
+Two or three sentences: what changed for the people who use it, and why.
+
+## What changed
+- **<repository>**: what changed, by area, naming the files that matter. One bullet per area, not per file.
+
+## Screenshots
+![The bulk bar with three assets selected](uploads/report-bulk-bar.png)
+
+## Checks
+- What you ran and how it ended (\`bun run check\`: passed; the browser journey \`assets\`: 12 of 12).
+- What you could not check, and why.
+
+## For the reviewer
+- What deserves a careful look: a decision you took, a risk, a migration, something left open, a follow-up.
+\`\`\`
+
+- Pictures: when the change is something people look at, start it and capture the result with \`yard-shot\` into \`uploads/\` (a before and an after when it changed a page that existed), look at each picture, and embed it with its path relative to the task directory. Leave the section out when there is nothing to show; never embed a picture you did not look at.
+- Only what is true now: what is committed in the worktrees and what your checks really said. A check that failed or was skipped is named as that. Leave out a section that would be empty.
+- Name a repository file as a link to it on GitHub, and a pull request, issue or commit by its URL, as in your replies.
+- Write it once, at the end, before your final reply. When a later turn changes code, update the report so it still describes the whole project, not only that turn.
+- It does not replace your final reply, which stays a short summary, and it is not progress: steps go in \`.yard/progress.md\`.`;
+
 const QUESTIONS = `If you cannot continue without information only a person can give, ask instead of guessing. End your reply with a fenced block exactly like this and then stop:
 
 \`\`\`json chat-questions
@@ -890,6 +921,7 @@ ${QUESTIONS}`);
 		const specless = !input.container!.spec.trim();
 		const criteria = specless ? "" : `\n- Work through the acceptance criteria. ${TICK_CRITERIA} ${OPEN_CRITERIA}`;
 		parts.push(PROGRESS);
+		parts.push(REPORT);
 		parts.push(`# What to do now
 
 ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable worktree yet: run `yard worktree add <repo>` for each repository the task changes before you edit code.\n\n"}${specless ? "Do the task in the instructions below in the worktrees. There is no spec: plan as you go." : "Implement `spec.md` in the worktrees."}
@@ -897,7 +929,7 @@ ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable wo
 - Keep \`.yard/progress.md\` as described above, step by step: it is shown to the team as your progress.${criteria} Do not write progress into spec.md.
 - Commit once per phase as described above. Leave nothing uncommitted when you finish.
 - ${TESTING}
-- When everything is done, finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}
+- When everything is done, write the report (\`.yard/report.md\`, above), then finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}
 
 ${QUESTIONS}`);
 		if (specless) parts.push(instructionsOf(input.container!.instructions));
@@ -912,9 +944,9 @@ ${QUESTIONS}`);
 	if (input.container) {
 		const stage =
 			input.container.status === "ready" || input.container.status === "done"
-				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above. When you change code: ${TESTING}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"` (it drops its `Open:` note; ticking `- [x]` by hand still counts), and run the checks that verify it with `yard check -- <command>`. When every criterion is ticked and the work is committed, run `yard spec status done`." : ""}`
+				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above, and bring \`.yard/report.md\` up to date before you finish (write it when there is none). When you change code: ${TESTING}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"` (it drops its `Open:` note; ticking `- [x]` by hand still counts), and run the checks that verify it with `yard check -- <command>`. When every criterion is ticked and the work is committed, run `yard spec status done`." : ""}`
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
-		if (input.container.status === "ready" || input.container.status === "done") parts.push(PROGRESS);
+		if (input.container.status === "ready" || input.container.status === "done") parts.push(PROGRESS, REPORT);
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);
 	} else {
 		if (input.block) parts.push(blockSection(input.block));
