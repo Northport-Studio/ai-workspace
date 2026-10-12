@@ -91,6 +91,7 @@ export const RULES: readonly Rule[] = [
 		paths: ["package.json", "**/package.json", "bun.lock", "bunfig.toml", "tsconfig.base.json", "**/tsconfig.json", "apps/web/vite.config.ts", "apps/web/svelte.config.*"],
 		run: "all",
 	},
+	{ why: "the vault construction the browser seals with (its unit test covers Bun)", paths: ["packages/shared/src/vault/**"], run: ["vault-vector"] },
 	{ why: "the e2e harness and the test stack", paths: ["e2e/harness.ts", "e2e/helpers.ts", "e2e/tsconfig.json", "apps/web/scripts/stack.ts", "apps/web/scripts/seed.ts", "apps/web/scripts/serve.ts"], run: "all" },
 	{
 		why: "the wire contract, protocol and client every page uses",

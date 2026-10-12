@@ -21,3 +21,4 @@ export * from "./monitors.ts";
 export * from "./status.ts";
 export * from "./billing.ts";
 export * from "./feedback.ts";
+export * from "./vault.ts";

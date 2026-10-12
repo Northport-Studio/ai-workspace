@@ -23,7 +23,8 @@
     "./chat": "./src/chat/index.ts",
     "./merge": "./src/merge/index.ts",
     "./tests": "./src/tests/index.ts",
-    "./status": "./src/status/index.ts"
+    "./status": "./src/status/index.ts",
+    "./vault": "./src/vault/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
