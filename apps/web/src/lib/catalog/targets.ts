@@ -648,7 +648,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		// On a phone's shorter board the file block below lies over the button's lower edge: the click goes through to the button.
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { clickThrough: "[data-bid] >> text=Explore & extract files" }],
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { clickThrough: "[data-bid] >> [data-repo-action='explore']" }],
 	},
 	// The Files view with hidden files shown, from its own "…".
 	{

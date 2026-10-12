@@ -12,6 +12,23 @@
 		title: string;
 		/** A pinned block: it carries a pin. */
 		pinned?: boolean;
+		/**
+		 * A repository a new project gets a worktree of: where the project starts (`new from main`, or an existing
+		 * branch), a button inside the chip; `open` while its popover is.
+		 */
+		branch?: { label: string; open: boolean };
+	}
+
+	/**
+	 * What the line under the bar says of the branches, for a kind that makes a project: a new branch from `branch` or
+	 * an existing `branch` as it is, and `into`, where the pull request goes. `missing`: the repository whose existing
+	 * branch is still to be picked.
+	 */
+	export interface RequestBranchLine {
+		kind: "new" | "existing";
+		branch: string;
+		into: string;
+		missing?: string | null;
 	}
 
 	export const REQUEST_KINDS: { value: RequestKind; label: string; icon: IconName; action: string; card: string; line: string }[] = [
@@ -69,16 +86,20 @@
 		dictation?: { listening: boolean; supported: boolean; busy?: boolean; ontoggle: () => void };
 		/** The bar can be put away (a board, with nothing selected). */
 		onclose?: () => void;
+		/** A chip's branch button was pressed: its popover hangs from `anchor`. */
+		onbranch?: (chipId: string, anchor: HTMLElement) => void;
+		/** The branches the line under the bar names (the bar, Work now and Write a spec). */
+		branchLine?: RequestBranchLine | null;
 	}
 
-	let { layout, value, placeholder, chips, chipsNote, kind, kinds, attachments = [], modelLabel, busy = false, blocked = null, autofocus = false, oninput, onkind, onsubmit, onremovechip, oneditcontext, onattach, onremoveattachment, onpickmodel, dictation, onclose }: Props = $props();
+	let { layout, value, placeholder, chips, chipsNote, kind, kinds, attachments = [], modelLabel, busy = false, blocked = null, autofocus = false, oninput, onkind, onsubmit, onremovechip, oneditcontext, onattach, onremoveattachment, onpickmodel, dictation, onclose, onbranch, branchLine = null }: Props = $props();
 
 	const uid = $props.id();
 	const offered = $derived(REQUEST_KINDS.filter((item) => (kinds ? kinds.includes(item.value) : item.value !== "chat" || layout === "bar")));
 	const chosen = $derived(REQUEST_KINDS.find((item) => item.value === kind) ?? REQUEST_KINDS[0]!);
 	const uploading = $derived(attachments.some((file) => file.progress !== undefined && file.progress < 1));
 	// Ask in chat goes with no text too: the chat opens with the blocks, ready to type in.
-	const ready = $derived((value.trim().length > 0 || kind === "chat") && !busy && !blocked && !uploading);
+	const ready = $derived((value.trim().length > 0 || kind === "chat") && !busy && !blocked && !uploading && !branchLine?.missing);
 	let fileInput = $state<HTMLInputElement>();
 	let field = $state<HTMLTextAreaElement>();
 
@@ -123,6 +144,20 @@
 				{#if chip.pinned}<Icon name="pin" size={14} class="flex-none text-fg-muted" label="Pinned" />{/if}
 				<span class="flex-none text-fg-muted">{chip.kind}</span>
 				<span class="max-w-[200px] truncate" title={chip.title}>{chip.title}</span>
+				{#if chip.branch}
+					<button
+						type="button"
+						aria-haspopup="dialog"
+						aria-expanded={chip.branch.open}
+						aria-label="Where the project starts in {chip.title}: {chip.branch.label}"
+						title="Where the project starts"
+						class={["-my-px ml-0.5 inline-flex h-7 min-w-0 items-center gap-1 border-y-0 border-l border-r-0 border-line px-1.5 font-mono text-small text-fg hover:bg-surface-hover", chip.branch.open ? "bg-surface-active" : "bg-transparent"]}
+						data-request-chip-branch={chip.branch.label}
+						onclick={(event) => onbranch?.(chip.id, event.currentTarget)}
+					>
+						<Icon name="branch" size={14} class="flex-none text-fg-muted" /><span class="max-w-[200px] truncate">{chip.branch.label}</span><Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />
+					</button>
+				{/if}
 				<button type="button" aria-label="Remove {chip.title}" class="grid size-5 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg max-sm:size-7" onclick={() => onremovechip(chip.id)}><Icon name="close" size={14} /></button>
 			</span>
 		{/each}
@@ -225,6 +260,12 @@
 			{@render mic(36)}
 			{@render submit()}
 		</div>
-		<p class="m-0 pl-1 text-small text-fg-muted" data-request-line>{blocked ?? chosen.line}</p>
+		<p class={["m-0 pl-1 text-small", branchLine?.missing && !blocked ? "text-warn-text" : "text-fg-muted"]} data-request-line>
+			{#if blocked}{blocked}
+			{:else if branchLine?.missing}Pick the branch for {branchLine.missing}.
+			{:else if branchLine?.kind === "existing"}An agent works on <span class="font-mono text-fg">{branchLine.branch}</span> as it is, then opens a pull request into <span class="font-mono text-fg">{branchLine.into}</span>.
+			{:else if branchLine}{kind === "spec" ? "For a larger task. You get a plan to edit first, then an agent works" : "For a fix or a small change. An agent starts at once"} on a new branch from <span class="font-mono text-fg">{branchLine.branch}</span>, merging into <span class="font-mono text-fg">{branchLine.into}</span>.
+			{:else}{chosen.line}{/if}
+		</p>
 	</div>
 {/if}

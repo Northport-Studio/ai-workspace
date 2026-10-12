@@ -672,12 +672,22 @@
 	{@const menuBlock = canvas.byId.get(canvas.blockMenu.blockId)}
 	{@const menuAnchor = canvas.blockMenu?.anchor ?? blockPoint ?? null}
 	{#if menuBlock}
-		<!-- One menu for a block, from its "…" or a right-click on it: the quick actions, the others, then the destructive one, each group set apart. -->
-		<Menu anchor={menuAnchor} placement={canvas.blockMenu?.anchor ? "bottom-end" : "bottom-start"} width={220} label="More block actions" onclose={() => (canvas.blockMenu = null)}>
-			{#each canvas.menuActionsFor(menuBlock) as action, i (action.id)}
-				{@const previous = canvas.menuActionsFor(menuBlock)[i - 1]}
-				{#if previous && (action.tone === "danger" || (!!action.overflow && !previous.overflow))}<MenuDivider />{/if}
-				<MenuItem tone={action.tone} onselect={() => canvas.runAction(menuBlock.id, action.id, menuAnchor ?? undefined)}><span data-block-menu={action.id}>{action.label}</span></MenuItem>
+		<!-- One menu for a block, from its "…" or a right-click on it: the entries under a heading (a repo block's), the quick actions, the others, then the destructive one, each group set apart. -->
+		{@const entries = canvas.menuActionsFor(menuBlock)}
+		{@const sectioned = entries.some((entry) => entry.section)}
+		<Menu anchor={menuAnchor} placement={canvas.blockMenu?.anchor ? "bottom-end" : "bottom-start"} width={sectioned ? 280 : 220} label="More block actions" onclose={() => (canvas.blockMenu = null)}>
+			{#each entries as action, i (action.id)}
+				{@const previous = entries[i - 1]}
+				{#if previous && (action.tone === "danger" || (!!action.section && action.section !== previous.section) || (!!previous.section && !action.section) || (!action.section && !!action.overflow && !previous.overflow))}<MenuDivider />{/if}
+				{#if action.section && action.section !== previous?.section}<span class="px-2.5 pb-0.5 pt-1.5 text-small font-semibold text-fg-muted" data-block-menu-section={action.section}>{action.section}</span>{/if}
+				<MenuItem tone={action.tone} disabled={action.disabled} onselect={() => canvas.runAction(menuBlock.id, action.id, menuAnchor ?? undefined)}>
+					{#snippet leading()}{#if sectioned}<span class="grid w-4 flex-none place-items-center text-fg-muted">{#if action.icon}<Icon name={action.icon} size={16} />{/if}</span>{/if}{/snippet}
+					<span class="flex w-full min-w-0 items-center gap-3" data-block-menu={action.id}>
+						<span class="min-w-0 flex-1 truncate">{action.label}</span>
+						{#if action.hint}<span class={["max-w-[120px] flex-none truncate text-small", action.hintTone === "warn" ? "text-warn-text" : "text-fg-muted", action.hintMono && "font-mono"]} title={action.hint} data-block-menu-hint>{action.hint}</span>{/if}
+						{#if action.submenu}<Icon name="chevron-right" size={14} class="flex-none text-fg-muted" />{/if}
+					</span>
+				</MenuItem>
 			{/each}
 		</Menu>
 	{/if}

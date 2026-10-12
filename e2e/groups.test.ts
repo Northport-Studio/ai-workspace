@@ -188,7 +188,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			ids.questions = await idOf(alex, "Open questions");
 			ids.thread = await idOf(alex, "support.northport.dev");
 			ids.rules = await frameIdOf(alex, "UI rules");
-			ids.repo = await idOf(alex, "Explore & extract files");
+			ids.repo = await idOf(alex, "Explore files");
 			seededProject = e2e.seeded.container!;
 			// The Add menu calls it a frame.
 			await tools(alex).locator("[data-tool='add']").click();
@@ -908,7 +908,13 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			const branch = (page: Page) => byId(page, ids.repo).locator("[data-repo-branch]");
 			const repoFiles = async () => (await e2e.api<{ files: string[] }>("alex", `/v1/workspaces/${workspaceId}/fs/files?scope=repo&repo=${atlas.slug}`)).files;
 			const mounted = async () => (await e2e.api<{ repos: { repo: { id: string }; branch: string; status: string }[] }>("alex", `/v1/workspaces/${workspaceId}/repos`)).repos.find((entry) => entry.repo.id === atlas.id);
-			const list = alex.getByRole("dialog", { name: "Branch of northport/atlas" });
+			const list = alex.getByRole("dialog", { name: "Branch this board reads" });
+			// "Branch it reads" in the block's ⋯ menu: the menu gives way to the branch panel.
+			const openPanel = async () => {
+				await byId(alex, ids.repo).locator("[data-repo-menu]").click();
+				await alex.locator("[data-block-menu='branch-reads']").click();
+				await list.waitFor({ timeout: 5000 });
+			};
 			const listed = () => list.locator("[data-branch]").evaluateAll((els) => els.map((el) => el.getAttribute("data-branch")!));
 
 			// The runner lists the branches it knows from its last fetch; this one was pushed since.
@@ -916,24 +922,29 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await alex.keyboard.press("Escape");
 			for (const page of both()) {
 				expect(await branch(page).getAttribute("data-repo-branch")).toBe("main");
-				expect(await branch(page).isDisabled()).toBe(false);
 				// At rest: what new projects get of it is on offer again (not a clone or a checkout in progress).
 				expect(await byId(page, ids.repo).locator("[data-repo-mode]").count()).toBe(1);
 			}
 			expect(await repoFiles()).not.toContain("RELEASE.md");
 
-			// The list is read when it opens: both branches, the one checked out first and marked. Two branches need no search field.
+			// The menu names the branch the board reads, and where projects merge (information only).
 			const placed = await posOf(alex, ids.repo);
-			await branch(alex).click();
-			await list.waitFor({ timeout: 5000 });
+			await byId(alex, ids.repo).locator("[data-repo-menu]").click();
+			const menu = alex.getByRole("menu", { name: "More block actions" });
+			await menu.waitFor({ timeout: 5000 });
+			expect(await menu.locator("[data-block-menu-section]").allInnerTexts()).toEqual(["This board", "On GitHub"]);
+			expect(await menu.locator("[data-block-menu='branch-reads']").innerText()).toContain("main");
+			expect(await menu.locator("[data-block-menu='delete']").innerText()).toBe("Remove from board…");
+			await alex.keyboard.press("Escape");
+			// The list is read when the panel opens: both branches, the default one on top, the one checked out marked, and a search.
+			await openPanel();
 			await until("the branches are listed", listed, (names) => names.length === 2, 20_000);
 			expect(await listed()).toEqual(["main", "release/2.0"]);
 			expect(await list.locator("[data-branch='main']").getAttribute("aria-selected")).toBe("true");
-			expect(await list.locator("[data-branch='main']").innerText()).toContain("Current");
 			expect(await list.locator("[data-branch='release/2.0']").getAttribute("aria-selected")).toBe("false");
-			expect(await list.getByRole("textbox").count()).toBe(0);
-			expect(await branch(alex).getAttribute("aria-expanded")).toBe("true");
-			// Pressing the branch opened its list; it did not pick the block up.
+			expect(await list.getByRole("textbox").count()).toBe(1);
+			expect(await list.innerText()).toContain("Whatever the board reads, projects open their pull requests into main");
+			// Pressing the menu button opened it; it did not pick the block up.
 			expect(await posOf(alex, ids.repo)).toEqual(placed);
 
 			// Choosing one: the list closes and the block shows the checkout while the runner does it.
@@ -971,23 +982,23 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await hannah.keyboard.press("Escape");
 			await until("the explorer closed", () => explorer.count(), (n) => n === 0);
 
-			// The list now marks that branch, first; and back to main again.
+			// The board reads another branch: the block says projects still merge into main. The list marks that branch; and back to main again.
+			expect(await byId(alex, ids.repo).locator("[data-repo-off-default]").innerText()).toBe("Not the default. Projects merge into main.");
 			await alex.keyboard.press("Escape");
-			await branch(alex).click();
-			await list.waitFor({ timeout: 5000 });
+			await openPanel();
 			await until("the branches are listed again", listed, (names) => names.length === 2, 20_000);
-			expect(await listed()).toEqual(["release/2.0", "main"]);
+			expect(await listed()).toEqual(["main", "release/2.0"]);
 			expect(await list.locator("[data-branch='release/2.0']").getAttribute("aria-selected")).toBe("true");
 			await list.locator("[data-branch='main']").click();
 			await toast(alex, "northport/atlas is on main now. New projects start from it.").waitFor({ timeout: 30_000 });
 			for (const page of both()) await until("the block is on main again", () => branch(page).getAttribute("data-repo-branch").catch(() => null), (v) => v === "main", 15_000);
+			expect(await byId(alex, ids.repo).locator("[data-repo-off-default]").count()).toBe(0);
 			await until("the runner reads main again", repoFiles, (files) => !files.includes("RELEASE.md"), 15_000);
 			expect((await mounted())?.branch).toBe("main");
 
 			// A switch the runner refuses is said, and the block stays on the branch it has.
 			await alex.route("**/v1/workspaces/*/repos/*/branch", (route) => route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "The repository has a checkout in progress.", code: "repo_busy" }) }));
-			await branch(alex).click();
-			await list.waitFor({ timeout: 5000 });
+			await openPanel();
 			await until("the branches are listed a third time", listed, (names) => names.length === 2, 20_000);
 			await list.locator("[data-branch='release/2.0']").click();
 			await toast(alex, /northport\/atlas could not be switched to release\/2\.0\. The repository has a checkout in progress\./).waitFor({ timeout: 15_000 });
@@ -1022,12 +1033,10 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await makeRoom(page);
 			const canvasUrl = page.url();
 
-			// The block menu has both; each opens a window listing them.
+			// The block's own buttons, with their counts once known; each opens a window listing them.
 			await page.keyboard.press("Escape");
-			await pick(page, ids.repo);
-			const bar = byId(page, ids.repo).getByRole("toolbar", { name: "Block actions" });
-			expect(await blockActionNames(bar)).toEqual(expect.arrayContaining(["Pull requests", "Branches"]));
-			await blockAction(bar, "Branches");
+			await until("the Branches button counts them", () => byId(page, ids.repo).locator("[data-repo-action='branches'] [data-repo-count]").count(), (n) => n === 1, 20_000);
+			await byId(page, ids.repo).locator("[data-repo-action='branches']").click();
 			const branches = page.locator("[data-repo-window='branches']");
 			await branches.waitFor({ timeout: 5000 });
 			await until("the branches are listed", () => branches.locator("[data-repo-ref]").evaluateAll((els) => els.map((el) => el.getAttribute("data-repo-ref"))), (rows) => rows.includes("branch:fix/login-loop") && rows.includes("branch:main"), 20_000);
@@ -1035,8 +1044,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await until("the branches window closed", () => branches.count(), (n) => n === 0);
 
 			const openPulls = async () => {
-				await pick(page, ids.repo);
-				await blockAction(byId(page, ids.repo).getByRole("toolbar", { name: "Block actions" }), "Pull requests");
+				await byId(page, ids.repo).locator("[data-repo-action='pulls']").click();
 				const win = page.locator("[data-repo-window='pulls']");
 				await win.waitFor({ timeout: 5000 });
 				await until("the pull requests are listed", () => win.locator("[data-repo-ref]").count(), (n) => n === 2, 20_000);
@@ -1053,7 +1061,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 
 			// New project from this, to fix its conflicts: the dialog says which branch, and the project works on it.
 			await row.getByRole("button", { name: "New project from this" }).click();
-			expect(await row.getByRole("group", { name: "What the new project is for" }).getByRole("button").allInnerTexts()).toEqual(["Work on it", "Fix conflicts", "Fix review comments / CI", "Review"]);
+			expect(await row.getByRole("group", { name: "What the new project is for" }).getByRole("button").allInnerTexts()).toEqual(["Work on it", "Fix conflicts", "Fix review comments / CI", "Review", "Only check it out"]);
 			await row.locator("[data-repo-ref-intent='conflicts']").click();
 			const create = page.locator("[data-dialog='create-spec']");
 			await create.waitFor({ timeout: 5000 });
@@ -1091,8 +1099,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await e2e.api("alex", `/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 
 			// From the branch itself: the dialog works on that existing branch, which its branch button says and can change.
-			await pick(page, ids.repo);
-			await blockAction(byId(page, ids.repo).getByRole("toolbar", { name: "Block actions" }), "Branches");
+			await byId(page, ids.repo).locator("[data-repo-action='branches']").click();
 			await branches.waitFor({ timeout: 5000 });
 			const branchRow = branches.locator("[data-repo-ref='branch:fix/login-loop']");
 			await branchRow.waitFor({ timeout: 20_000 });
@@ -1124,6 +1131,35 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(onBranch.repos[0]!.pr).toBe(null);
 			expect((onBranch as Made & { instructions: string }).instructions).toBe("");
 			await e2e.api("alex", `/v1/containers/${onBranch.id}?force=true`, { method: "DELETE" });
+
+			// The board's request bar: the repository chip says where a project starts, and an existing branch is picked there.
+			await page.goto(canvasUrl);
+			await page.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
+			await pick(page, ids.repo);
+			const field = page.locator("[data-board-request] [data-request-field='bar']");
+			await field.waitFor({ timeout: 5000 });
+			const chipBranch = field.locator(`[data-request-chip='${ids.repo}'] [data-request-chip-branch]`);
+			await until("the chip starts a new branch from main", () => chipBranch.getAttribute("data-request-chip-branch").catch(() => null), (v) => v === "new from main");
+			expect(await field.locator("[data-request-line]").innerText()).toContain("on a new branch from main, merging into main.");
+			await chipBranch.click();
+			const start = page.locator("[data-request-branch-popover]");
+			await start.waitFor({ timeout: 5000 });
+			expect(await start.locator("[data-branch-kind]").allInnerTexts()).toEqual([expect.stringContaining("A new branch from main"), expect.stringContaining("An existing branch, as it is")]);
+			expect(await start.innerText()).toContain("Either way, the pull request goes into main");
+			await start.locator("[data-branch-kind='existing'] input").check();
+			await until("the line asks for the branch", () => field.locator("[data-request-line]").innerText(), (t) => t.includes("Pick the branch for atlas"));
+			await start.locator("[data-branch='fix/login-loop']").waitFor({ timeout: 20_000 });
+			await start.locator("[data-branch='fix/login-loop']").click();
+			await start.waitFor({ state: "detached", timeout: 5000 });
+			expect(await chipBranch.getAttribute("data-request-chip-branch")).toBe("fix/login-loop");
+			expect((await field.locator("[data-request-line]").innerText()).trim()).toBe("An agent works on fix/login-loop as it is, then opens a pull request into main.");
+			await field.locator("[data-request-kind='spec']").click();
+			await field.locator("[data-request-text]").fill("Check the login loop fix.");
+			await field.locator("[data-request-submit] button").click();
+			await until("the project opened", () => page.url(), (url) => url.includes("/c/"), 45_000);
+			const fromBar = new URL(page.url()).pathname.split("/").pop()!;
+			const barMade = await until("its worktree is on fix/login-loop as it is", async () => containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${fromBar}`)).id) as Promise<Made>, (c) => c.repos[0]?.branch === "fix/login-loop", 60_000);
+			await e2e.api("alex", `/v1/containers/${barMade.id}?force=true`, { method: "DELETE" });
 			await page.context().close();
 		}),
 		180_000,
@@ -1281,8 +1317,8 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await projectsMenu(alex).locator("[data-project-link], [data-project-unlink], [data-block-archive]").count()).toBe(0);
 			await alex.keyboard.press("Escape");
 			await pick(alex, ids.thread);
-			// (The block says the runner is offline where the branch was; a branch button, if any, is off.)
-			expect(await byId(alex, ids.repo).locator("[data-repo-branch]:not([disabled])").count()).toBe(0);
+			// (The block says the runner is offline where the branch was.)
+			expect(await byId(alex, ids.repo).locator("[data-repo-branch]").count()).toBe(0);
 			await alex.keyboard.press("Escape");
 			// Looking around still works: the wheel pans, and the zoom buttons zoom.
 			const viewBefore = await viewOf(alex);
@@ -1327,7 +1363,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				await until("the tools are back", () => tools(page).locator("[data-tool='add']").isDisabled(), (disabled) => !disabled, 30_000);
 			}
 			expect(await posOf(alex, ids.thread)).toEqual(start);
-			await until("the branch can be chosen again", () => byId(alex, ids.repo).locator("[data-repo-branch]").isDisabled(), (disabled) => !disabled, 30_000);
+			await until("the block names its branch again", () => byId(alex, ids.repo).locator("[data-repo-branch]").count(), (n) => n === 1, 30_000);
 			// And it can be edited again, for both.
 			await pick(alex, ids.thread);
 			await alex.keyboard.press("ArrowRight");

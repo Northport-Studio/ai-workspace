@@ -652,7 +652,7 @@
 	<SelectionChips chips={[]} onremove={() => {}} />
 </Demo>
 
-<Demo name="ProjectBranchChoice" note="which branch a new project works on in one repository, in the create-project dialog's popover: a new branch from the workspace's, from another one, or an existing branch (its commits, its pushes); the remote's branches with their last commit" column>
+<Demo name="ProjectBranchChoice" note="which branch a new project works on in one repository, in the create-project dialog's popover: a new branch from the workspace's, from another one, or an existing branch (its commits, its pushes); the remote's branches with their last commit; last, the composer's two-way choice (kinds new and existing) as cards, with tags" column>
 	<div class="w-[360px] self-start rounded-panel border border-line bg-surface shadow-overlay">
 		<ProjectBranchChoice
 			defaultBranch="main"
@@ -667,6 +667,19 @@
 		/>
 	</div>
 	<div class="w-[360px] self-start rounded-panel border border-line bg-surface shadow-overlay"><ProjectBranchChoice defaultBranch="main" kind="new" branch="" branches={[]} onkind={() => {}} onpick={() => {}} /></div>
+	<div class="w-[380px] self-start rounded-panel border border-line bg-surface shadow-overlay">
+		<ProjectBranchChoice
+			kinds={["new", "existing"]}
+			defaultBranch="main"
+			kind="existing"
+			branch="feat/bulk-select"
+			branches={BRANCHES}
+			details={BRANCH_DETAILS}
+			tags={{ "feat/bulk-select": ["PR #412"] }}
+			onkind={() => {}}
+			onpick={() => {}}
+		/>
+	</div>
 </Demo>
 
 <Demo name="WorktreeChecklist" note="checked rows get the new worktree / read-only switch, and a worktree its branch button (with onbranch); a repo from the context is locked on; a repo still cloning is disabled with a note; a repo marked read-only in the workspace cannot be switched; empty" column>

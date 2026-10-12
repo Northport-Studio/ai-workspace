@@ -28,3 +28,20 @@ export function baselineLine(view: TestBaselineView | undefined, now: number): {
 	const age = s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)}m old` : s < 86_400 ? `${Math.floor(s / 3600)}h old` : `${Math.floor(s / 86_400)}d old`;
 	return { text: `Baseline ${sha}, ${age}, ${b.failures.length} failing${b.stale ? ", stale" : ""}`, tone: b.stale ? "warn" : "plain" };
 }
+
+/**
+ * What "Refresh test baseline" in a repo block's menu says on its right: how old the baseline is and, when tests
+ * fail on the branch, how many (`2h old · 3 failing`, in the warn tone); `running` while one is taken. Null without a
+ * test config.
+ */
+export function baselineHint(view: TestBaselineView | undefined, now: number): { text: string; tone: "plain" | "warn" } | null {
+	const b = view?.baseline;
+	if (!view || !view.configured) return null;
+	if (!b) return { text: "none yet", tone: "plain" };
+	if (b.status === "running") return { text: "running", tone: "plain" };
+	if (b.status === "failed") return { text: "failed", tone: "warn" };
+	const s = Math.max(0, Math.round((now - Date.parse(b.finishedAt ?? b.startedAt)) / 1000));
+	const age = s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)}m old` : s < 86_400 ? `${Math.floor(s / 3600)}h old` : `${Math.floor(s / 86_400)}d old`;
+	const failing = b.failures.length;
+	return { text: failing ? `${age} · ${failing} failing` : b.stale ? `${age}, stale` : age, tone: failing || b.stale ? "warn" : "plain" };
+}

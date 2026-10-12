@@ -13,7 +13,7 @@ export { default as ChatTabs, type ChatTab } from "./app/ChatTabs.svelte";
 export { default as Composer, type ComposerAttachment, type QueuedMessage } from "./app/Composer.svelte";
 export { default as InvestigationBar } from "./app/InvestigationBar.svelte";
 export { default as WorkRow } from "./app/WorkRow.svelte";
-export { default as RequestField, REQUEST_KINDS, type RequestChip, type RequestKind } from "./app/RequestField.svelte";
+export { default as RequestField, REQUEST_KINDS, type RequestBranchLine, type RequestChip, type RequestKind } from "./app/RequestField.svelte";
 export { default as CommandPalette, type CommandPaletteItem, type CommandPaletteSection } from "./app/CommandPalette.svelte";
 export { default as ComposerSuggest } from "./app/ComposerSuggest.svelte";
 export { applySuggestion, currentCommand, currentMention, filterFiles, suggestionsFor, type ComposerCommand, type ComposerSuggestion } from "./app/composer-assist.ts";

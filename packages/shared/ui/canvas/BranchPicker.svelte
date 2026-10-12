@@ -19,6 +19,13 @@
 		error?: string | null;
 		/** A line under a branch's name: its last commit (`2 days ago · Fix the export`). */
 		details?: Record<string, string>;
+		/** Small tags after a branch's name: `default`, `PR #176`, `in a project`. */
+		tags?: Record<string, string[]>;
+		/**
+		 * What leads each row: a branch icon, with `currentLabel` and a check on the right of the checked one (`branch`),
+		 * or only a check before the checked one (`check`).
+		 */
+		marker?: "branch" | "check";
 		/** What the checked row says. */
 		currentLabel?: string;
 		/** The line under the list; null for none. */
@@ -27,7 +34,7 @@
 		onpick: (branch: string) => void;
 	}
 
-	let { branches, current, loading = false, searchable = false, query = "", busy = null, error = null, details, currentLabel = "Current", hint = "The workspace reads this branch from now on. New projects start from it.", onquery, onpick }: Props = $props();
+	let { branches, current, loading = false, searchable = false, query = "", busy = null, error = null, details, tags, marker = "branch", currentLabel = "Current", hint = "The workspace reads this branch from now on. New projects start from it.", onquery, onpick }: Props = $props();
 
 	let list = $state<HTMLDivElement>();
 
@@ -78,6 +85,7 @@
 		<div bind:this={list} role="listbox" aria-label="Branches" aria-busy={loading} class="flex max-h-[min(264px,45vh)] flex-col gap-px overflow-y-auto overscroll-contain p-1">
 			{#each branches as branch (branch)}
 				{@const checked = branch === current}
+				{@const named = tags?.[branch] ?? []}
 				<button
 					type="button"
 					role="option"
@@ -87,18 +95,21 @@
 					class={cx("flex min-h-8 items-center gap-2 rounded-control border-none px-2 py-1 text-left hover:bg-surface-hover focus-visible:bg-surface-hover disabled:hover:bg-transparent", checked ? "bg-surface-active" : "bg-transparent", busy !== null && busy !== branch && "opacity-50")}
 					onclick={() => onpick(branch)}
 				>
-					<Icon name="branch" size={16} class="flex-none text-fg-muted" />
-					{#if details?.[branch]}
-						<span class="flex min-w-0 flex-1 flex-col">
-							<span class="min-w-0 truncate font-mono text-small">{branch}</span>
-							<span class="min-w-0 truncate text-small text-fg-muted">{details[branch]}</span>
-						</span>
+					{#if marker === "check"}
+						<span class="grid w-4 flex-none place-items-center self-start pt-0.5 text-accent-text" aria-hidden="true">{#if checked && busy !== branch}<Icon name="check" size={14} />{/if}</span>
 					{:else}
-						<span class="min-w-0 flex-1 truncate font-mono text-small">{branch}</span>
+						<Icon name="branch" size={16} class="flex-none text-fg-muted" />
 					{/if}
+					<span class="flex min-w-0 flex-1 flex-col">
+						<span class="flex min-w-0 items-center gap-1.5">
+							<span class="min-w-0 truncate font-mono text-small">{branch}</span>
+							{#each named as tag (tag)}<span class="inline-flex h-5 flex-none items-center rounded-control border border-line px-1.5 text-small text-fg-muted" data-branch-tag={tag}>{tag}</span>{/each}
+						</span>
+						{#if details?.[branch]}<span class="min-w-0 truncate text-small text-fg-muted">{details[branch]}</span>{/if}
+					</span>
 					{#if busy === branch}
 						<Spinner size={14} />
-					{:else if checked}
+					{:else if checked && marker === "branch"}
 						<span class="flex flex-none items-center gap-1 text-small text-fg-muted"><Icon name="check" size={16} />{currentLabel}</span>
 					{/if}
 				</button>
