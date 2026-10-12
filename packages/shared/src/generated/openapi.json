@@ -8725,6 +8725,9 @@
 				"properties": {
 					"runnerId": {
 						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
 					}
 				}
 			},

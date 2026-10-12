@@ -241,12 +241,13 @@ export class ChatActionsState {
 
 	/**
 	 * "Sign in" to an agent from a card: the same sign-in as under Account → Agents, in a dialog over the chat. An
-	 * account of that agent that is signed out is signed in again rather than a new one added beside it.
+	 * account of that agent that is signed out is signed in again rather than a new one added beside it. It runs on
+	 * this workspace's runner when that one is online.
 	 */
 	signIn(provider: AgentProvider): void {
 		this.connecting = provider;
 		this.sendNowError = null;
-		void this.accounts.add(provider, { reuseSignedOut: true });
+		void this.accounts.add(provider, { reuseSignedOut: true, workspaceId: this.host.workspaceId() || undefined });
 	}
 
 	/** "Not now" on the card: it goes, and so does what it said. */
@@ -279,7 +280,7 @@ export class ChatActionsState {
 	useKey(provider: AgentProvider): void {
 		this.keyMenu = null;
 		this.connecting = provider;
-		this.accounts.startAdd(provider);
+		this.accounts.startAdd(provider, this.host.workspaceId() || undefined);
 	}
 
 	// ── Projects ────────────────────────────────────────────────────────

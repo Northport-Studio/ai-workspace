@@ -10,6 +10,7 @@ covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
   - apps/web/src/lib/state/agent-accounts.svelte.ts
+  - apps/api/src/lib/agents.ts
   - packages/shared/ui/app/AgentAddPanel.svelte
   - packages/shared/ui/app/AgentLoginPanel.svelte
   - packages/shared/ui/app/AgentAccountRow.svelte
@@ -44,7 +45,10 @@ Under **Account settings**, **Agents**, choose **Add agent**. For each agent you
 **Sign in** with your account or **Use an API key**.
 
 Signing in runs the agent's own sign-in on one of your organization's
-runners, so a runner must be online:
+runners, so a runner must be online. Started from a workspace's chat, it
+runs on that workspace's runner when that one is online; otherwise on your
+own runner first, then your organization's, then an official one. If it
+fails, **Start again** lets you pick another runner.
 
 1. Choose **Open the sign-in page** and approve Yard there.
 2. **Claude Code** and **Cursor** show a code: paste it into Yard and choose

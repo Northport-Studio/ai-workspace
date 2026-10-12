@@ -65,7 +65,7 @@ export class AgentAccountsState {
 	 * The "add an agent" dialog: which agent, and (when a key is being replaced) the account whose key goes.
 	 * Null while it is closed.
 	 */
-	adding = $state<{ provider: AgentProvider; replace: AgentAccount | null } | null>(null);
+	adding = $state<{ provider: AgentProvider; replace: AgentAccount | null; workspaceId?: string } | null>(null);
 	/**
 	 * The key typed into that dialog. It lives here only until it is sent: it is never stored, logged or shown
 	 * again, and the API never returns it.
@@ -82,6 +82,8 @@ export class AgentAccountsState {
 	#off: (() => void) | null = null;
 	#poll: ReturnType<typeof setInterval> | null = null;
 	#staleTimer: ReturnType<typeof setTimeout> | null = null;
+	/** The workspace the sign-in in progress was started from, if any: a restart prefers its runner too. */
+	#loginWorkspace: string | undefined;
 	/** Bumped whenever `login` changes, so a slow poll cannot overwrite newer state. */
 	#seq = 0;
 
@@ -139,7 +141,7 @@ export class AgentAccountsState {
 	 * Creates an account for `provider` (or reuses one that was never signed in) and starts its sign-in. With
 	 * `reuseSignedOut`, an account of that agent that is signed out (the one in use first) is signed in again instead.
 	 */
-	async add(provider: AgentProvider, options: { reuseSignedOut?: boolean } = {}): Promise<boolean> {
+	async add(provider: AgentProvider, options: { reuseSignedOut?: boolean; workspaceId?: string } = {}): Promise<boolean> {
 		if (this.busy) return false;
 		const signedOut = options.reuseSignedOut ? this.accounts.filter((a) => a.provider === provider && a.status === "expired" && a.auth === "login").sort((a, b) => Number(b.isActive) - Number(a.isActive))[0] : undefined;
 		let account = signedOut ?? this.accounts.find((a) => a.provider === provider && a.status === "pending");
@@ -156,15 +158,18 @@ export class AgentAccountsState {
 				this.busy = false;
 			}
 		}
-		return this.signIn(account.id);
+		return this.signIn(account.id, undefined, options.workspaceId);
 	}
 
-	/** "Add agent" picked this agent: asks how (sign in, or a key). An agent that takes no key goes straight to its sign-in. */
-	startAdd(provider: AgentProvider): void {
+	/**
+	 * "Add agent" picked this agent: asks how (sign in, or a key). An agent that takes no key goes straight to its
+	 * sign-in. From a workspace (`workspaceId`), a sign-in prefers that workspace's runner.
+	 */
+	startAdd(provider: AgentProvider, workspaceId?: string): void {
 		if (this.busy) return;
-		if (!API_KEY_HINT[provider]) return void this.add(provider);
+		if (!API_KEY_HINT[provider]) return void this.add(provider, { workspaceId });
 		this.#resetKey();
-		this.adding = { provider, replace: null };
+		this.adding = { provider, replace: null, workspaceId };
 	}
 
 	/** "Replace key" on an account that runs on a key: asks for the new one. */
@@ -183,9 +188,10 @@ export class AgentAccountsState {
 	/** "Sign in with …" in the dialog: the ordinary sign-in. */
 	async signInInstead(): Promise<boolean> {
 		const provider = this.adding?.provider;
+		const workspaceId = this.adding?.workspaceId;
 		if (!provider || this.busy) return false;
 		this.cancelAdd();
-		return this.add(provider);
+		return this.add(provider, { workspaceId });
 	}
 
 	setApiKey(value: string): void {
@@ -244,9 +250,15 @@ export class AgentAccountsState {
 		this.keyError = null;
 	}
 
-	/** Starts (or restarts) the sign-in of an account, on `runnerId` or the one the API picks. A failure to start shows in `login` as an error state. */
-	async signIn(id: string, runnerId?: string): Promise<boolean> {
+	/**
+	 * Starts (or restarts) the sign-in of an account, on `runnerId` or the one the API picks: the runner of
+	 * `workspaceId` (the workspace it was started from) when that one is online. A restart of the same account keeps
+	 * the workspace of the first attempt. A failure to start shows in `login` as an error state.
+	 */
+	async signIn(id: string, runnerId?: string, workspaceId?: string): Promise<boolean> {
 		if (this.busy) return false;
+		if (workspaceId !== undefined || this.login?.accountId !== id) this.#loginWorkspace = workspaceId;
+		const from = this.#loginWorkspace;
 		this.busy = true;
 		this.error = null;
 		this.needsRunner = false;
@@ -257,7 +269,7 @@ export class AgentAccountsState {
 		// Listen before asking, so no event is missed. The poll stays quiet while `busy`.
 		this.#watch();
 		try {
-			this.#apply(await unwrap(api.POST("/v1/agent-accounts/{id}/login", { params: { path: { id } }, body: runnerId ? { runnerId } : {} })));
+			this.#apply(await unwrap(api.POST("/v1/agent-accounts/{id}/login", { params: { path: { id } }, body: { ...(runnerId ? { runnerId } : {}), ...(from ? { workspaceId: from } : {}) } })));
 			return true;
 		} catch (err) {
 			this.#unwatch();
