@@ -35,7 +35,7 @@
 	import type { ProjectSource } from "#lib/canvas/repo-refs.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { BranchChoices } from "./branch-choice.svelte.ts";
-	import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
+	import { AgentAccountsState, pickerModels } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { ContainerFlow, SpecRequest, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { uploadFile } from "#lib/uploads.ts";
@@ -188,7 +188,7 @@
 		agents.catalog
 			// The scripted agent only shows where it is signed in (tests and demos).
 			.filter((agent) => agent.provider !== "fake" || agents.activeFor(agent.provider, workspace.id))
-			.map((agent) => ({ id: agent.provider, label: agent.name, connected: !!agents.activeFor(agent.provider, workspace.id), models: agent.models.map((m) => ({ id: m.id, label: m.name, hint: m.id === agent.defaultModel ? "Default" : undefined })) })),
+			.map((agent) => ({ id: agent.provider, label: agent.name, connected: !!agents.activeFor(agent.provider, workspace.id), models: pickerModels(agent) })),
 	);
 	const agentLabel = $derived(
 		!agents.loaded

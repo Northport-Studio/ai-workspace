@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentTodo } from "@yard/shared/contract";
+import type { AgentEvent, AgentModelInfo, AgentTodo } from "@yard/shared/contract";
 import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput, usageLimitOf } from "../adapter.ts";
 
 /**
@@ -88,4 +88,38 @@ export const codex: AgentAdapter = {
 	isAuthError(text) {
 		return /not logged in|401 unauthorized|please (run )?`?codex login|token (is )?expired|refresh token/i.test(text);
 	},
+
+	// `--json` does not say which model ran: the session's own record does, its first `turn_context` line
+	// (`__fixtures__/codex-rollout-turn-context.jsonl`), under `$CODEX_HOME/sessions/<y>/<m>/<d>/rollout-…-<id>.jsonl`.
+	modelQuery(sessionId) {
+		if (!/^[0-9a-f-]{8,64}$/i.test(sessionId)) return null;
+		return ["sh", "-c", 'f=$(ls -t "${CODEX_HOME:-$HOME/.codex}"/sessions/*/*/*/rollout-*-"$1".jsonl 2>/dev/null | head -n 1); [ -n "$f" ] && grep -m 1 \'"type":"turn_context"\' "$f"', "sh", sessionId];
+	},
+
+	modelOf(stdout) {
+		const line = safeJson(stdout.trim().split("\n")[0] ?? "");
+		const model = (line?.payload as { model?: unknown } | undefined)?.model;
+		return typeof model === "string" && model ? model.slice(0, 200) : null;
+	},
+
+	models: { argv: ["codex", "debug", "models"], parse: parseCodexModels },
 };
+
+/**
+ * What `codex debug models` prints (`__fixtures__/codex-debug-models.json`): the catalog the CLI offers the signed-in
+ * account, refreshed from the provider, or the one built in when it cannot be. Only the models the CLI lists itself
+ * (`visibility: "list"`) are offered, in its own order (`priority`).
+ */
+export function parseCodexModels(stdout: string): AgentModelInfo[] {
+	const parsed = safeJson(stdout.trim());
+	const models = Array.isArray(parsed?.models) ? (parsed.models as { slug?: unknown; display_name?: unknown; visibility?: unknown; priority?: unknown; supported_reasoning_levels?: { effort?: unknown }[] }[]) : [];
+	return models
+		.filter((m) => typeof m.slug === "string" && m.slug && m.visibility === "list")
+		.sort((a, b) => (typeof a.priority === "number" ? a.priority : 999) - (typeof b.priority === "number" ? b.priority : 999))
+		.slice(0, 100)
+		.map((m) => ({
+			id: String(m.slug).slice(0, 200),
+			name: typeof m.display_name === "string" && m.display_name ? m.display_name.slice(0, 200) : String(m.slug),
+			efforts: (m.supported_reasoning_levels ?? []).flatMap((level) => (typeof level.effort === "string" ? [level.effort.slice(0, 40)] : [])).slice(0, 20),
+		}));
+}

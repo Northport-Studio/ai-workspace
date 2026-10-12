@@ -24,6 +24,15 @@ export interface CatalogAgent {
  * What kind of key each agent takes, in one line. An agent without an entry
  * (the scripted test agent) cannot run on a key and is only ever signed in.
  */
+/**
+ * An agent's models as the model picker lists them. With no default model of its own (Codex), "Default" comes first:
+ * no model is passed, and the CLI runs the default of the account's plan.
+ */
+export function pickerModels(agent: Pick<CatalogAgent, "models" | "defaultModel">): { id: string; label: string; hint?: string }[] {
+	const models = agent.models.map((m) => ({ id: m.id, label: m.name, hint: m.id === agent.defaultModel ? "Default" : undefined }));
+	return agent.defaultModel ? models : [{ id: "", label: "Default", hint: "Your plan's default" }, ...models];
+}
+
 export const API_KEY_HINT: Partial<Record<AgentProvider, string>> = {
 	claude: "An Anthropic API key (sk-ant-…). Usage is billed to that key's account.",
 	codex: "An OpenAI API key.",

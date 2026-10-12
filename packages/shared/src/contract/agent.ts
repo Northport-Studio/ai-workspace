@@ -6,10 +6,31 @@ import { AppName, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
 import { EnvVarName, FlowStep } from "./monitors.ts";
 
-/** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
+/**
+ * The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked
+ * one; empty (Codex): none is passed, and the CLI runs the default of the account's plan. Codex's models here are the
+ * ones its CLI lists by default (`codex debug models`); the API replaces them with what the CLI offers the person's
+ * account once it said (`agent_account.models`).
+ */
 export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
 	{ provider: "claude", name: "Claude Code", login: "code", models: [{ id: "fable", name: "Fable" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], defaultModel: "opus", efforts: ["low", "medium", "high"] },
-	{ provider: "codex", name: "Codex", login: "device", models: [{ id: "gpt-5-codex", name: "GPT-5 Codex" }, { id: "gpt-5", name: "GPT-5" }], defaultModel: "gpt-5-codex", efforts: ["low", "medium", "high"] },
+	{
+		provider: "codex",
+		name: "Codex",
+		login: "device",
+		models: [
+			{ id: "gpt-6.1-sol", name: "GPT-6.1-Sol" },
+			{ id: "gpt-6-astra", name: "GPT-6-Astra" },
+			{ id: "gpt-6-sol", name: "GPT-6-Sol" },
+			{ id: "gpt-6-luna", name: "GPT-6-Luna" },
+			{ id: "gpt-5.6-sol", name: "GPT-5.6-Sol" },
+			{ id: "gpt-5.6-terra", name: "GPT-5.6-Terra" },
+			{ id: "gpt-5.6-luna", name: "GPT-5.6-Luna" },
+			{ id: "gpt-5.5", name: "GPT-5.5" },
+		],
+		defaultModel: "",
+		efforts: ["low", "medium", "high", "xhigh"],
+	},
 	{ provider: "cursor", name: "Cursor", login: "code", models: [{ id: "auto", name: "Auto" }], defaultModel: "auto", efforts: [] },
 	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "scripted", name: "Scripted" }], defaultModel: "scripted", efforts: [] },
 ];

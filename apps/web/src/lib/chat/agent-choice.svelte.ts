@@ -1,5 +1,5 @@
 import type { PickerAgent } from "@yard/shared/ui";
-import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
+import { AgentAccountsState, pickerModels } from "#lib/state/agent-accounts.svelte.ts";
 import type { AgentChoice, AgentProvider } from "./chat.svelte.ts";
 
 const KEY = "yard:chat-agent:";
@@ -88,7 +88,7 @@ export class AgentChoiceState {
 			id: agent.provider,
 			label: agent.name,
 			connected: this.connected(agent.provider),
-			models: agent.models.map((model) => ({ id: model.id, label: model.name, hint: model.id === agent.defaultModel ? "Default" : undefined })),
+			models: pickerModels(agent),
 		}));
 	}
 

@@ -705,6 +705,8 @@ export const AgentTurnParams = z.object({
 	 * leftover of an earlier session and is stopped before the agent starts.
 	 */
 	keepBackground: z.array(z.string()).max(200).optional(),
+	/** Read the models the CLI offers this account after the turn and report them (`models` event): the API has none, or old ones. */
+	discoverModels: z.boolean().optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 

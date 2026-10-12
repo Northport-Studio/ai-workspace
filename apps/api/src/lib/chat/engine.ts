@@ -286,6 +286,17 @@ export const isSheetChat = (row: Pick<ChatRow, "blockId" | "sheetId" | "containe
  * the API builds the prompt, relays what comes back to everyone watching, and
  * stores the result. Nothing of the agent runs here.
  */
+
+/** The model a turn ran: what the CLI said it ran ("auto"/"default" say nothing), beating the alias it was given, or none for the CLI's default. */
+function ranModel(turn: { reportedModel: string | null; agent: { model: string | null } | null }): string | null {
+	return (turn.reportedModel && !/^(auto|default)$/i.test(turn.reportedModel) ? turn.reportedModel : null) ?? turn.agent?.model ?? turn.reportedModel ?? null;
+}
+
+/** The model a reply names: the one picked (as the picker calls it), else, for the CLI's default (Codex), the one it said it ran. */
+function shownModel(turn: { reportedModel: string | null; agent: { model: string | null } | null }): string | null {
+	return turn.agent?.model ?? ranModel(turn);
+}
+
 export class ChatEngine {
 	private readonly live = new Map<string, LiveTurn>();
 	/** Turns Yard carried on by itself in a row, by chat: a turn that keeps getting cut off stops being carried on. */
@@ -1164,7 +1175,7 @@ export class ChatEngine {
 			await this.deps.db.delete(chatQueue).where(eq(chatQueue.id, item.id));
 			this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 			if (text || activity.length) {
-				await this.post(row, { role: "agent", text, meta: { activity, continued: true, ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model } } : {}), mode: turn.mode } });
+				await this.post(row, { role: "agent", text, meta: { activity, continued: true, ...(turn.agent ? { agent: { provider: turn.agent.provider, model: shownModel(turn) } } : {}), mode: turn.mode } });
 			}
 			await this.post(row, { role: "user", userId: item.userId, text: item.text, meta: { attachments: item.attachments, mode: item.mode, steered: true } });
 		}).catch((err) => console.error(JSON.stringify({ tag: "chat_steer_post_failed", chatId: row.id, error: String(err) })));
@@ -1373,6 +1384,8 @@ export class ChatEngine {
 			if (item.resumesTurnId && item.text) await this.setBackground(row, runningBackground(row.background));
 
 			await postUser(context.refs);
+			// The model asked for is not one this account's CLI offers: its default runs instead, and the chat says so.
+			if (turn.agent.droppedModel) await this.post(row, { role: "system", text: `${turn.agent.droppedModel} is not offered to this ${turn.agent.provider === "codex" ? "Codex" : "agent"} account, so this turn runs on its default model. Pick another model to change it.` }).catch(() => {});
 			this.live.set(row.id, turn);
 			await this.setStatus(row, "running");
 
@@ -1382,7 +1395,7 @@ export class ChatEngine {
 			// The limit saved for the runner goes with every turn: a runner that restarted, or was offline when it changed, has it again.
 			// `git fetch` and `gh` in the turn: the sender's GitHub, in the process's environment only.
 			const github = await this.deps.repos.boxGithub(ws.orgId, sender.id, ws.id).catch(() => undefined);
-			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row) };
+			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row), ...(turn.agent.discoverModels ? { discoverModels: true } : {}) };
 			Object.assign(turn, { runnerId: ws.runnerId, runnerVersion: links.version(ws.runnerId), params });
 			const stream = await links.openStream(ws.runnerId, "agent.turn", params, { timeoutMs: 60_000 });
 			turn.stream = stream;
@@ -1461,6 +1474,10 @@ export class ChatEngine {
 		switch (event.type) {
 			case "session":
 				if (event.model) turn.reportedModel = event.model;
+				return;
+			case "models":
+				// What the CLI offers the account, read after the turn because the API had none (or old ones).
+				if (turn.agent?.accountId) await this.deps.agents.saveModels(turn.agent.accountId, event.models).catch((err) => console.error(JSON.stringify({ tag: "agent_models_save_failed", error: String(err) })));
 				return;
 			case "queued": {
 				turn.queuedPosition = event.position;
@@ -1667,7 +1684,7 @@ export class ChatEngine {
 					...(error && !(continues && !paused) ? { error } : {}),
 					...(continues ? { resume: true } : {}),
 					...(cancelled ? { cancelled: true } : {}),
-					...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model }, turnUsage: { ...turn.usage }, limitsKey: usageKey(turn.userId, turn.agent) } : {}),
+					...(turn.agent ? { agent: { provider: turn.agent.provider, model: shownModel(turn) }, turnUsage: { ...turn.usage }, limitsKey: usageKey(turn.userId, turn.agent) } : {}),
 					mode: turn.mode,
 					turnId: turn.turnId,
 				},
@@ -2137,7 +2154,7 @@ export class ChatEngine {
 		for (const a of turn.activity) if (!a.done) Object.assign(a, { done: true, ok: false });
 		this.endSubagents(turn, true);
 		// What the agent did get done before the limit is kept; the limit itself is not shown as its error.
-		if (text || turn.activity.length) await this.post(row, { role: "agent", text: withStatsLine(turn, text), meta: { activity: turn.activity, ...(turn.subagents.length ? { subagents: turn.subagents } : {}), questions: [], ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model }, turnUsage: { ...turn.usage } } : {}), mode: turn.mode, turnId: turn.turnId } });
+		if (text || turn.activity.length) await this.post(row, { role: "agent", text: withStatsLine(turn, text), meta: { activity: turn.activity, ...(turn.subagents.length ? { subagents: turn.subagents } : {}), questions: [], ...(turn.agent ? { agent: { provider: turn.agent.provider, model: shownModel(turn) }, turnUsage: { ...turn.usage } } : {}), mode: turn.mode, turnId: turn.turnId } });
 		if (turn.item) await this.holdItem(row, turn.item, key, resetsAt);
 		this.live.delete(row.id);
 		await this.setStatus(row, "idle");
@@ -2424,7 +2441,7 @@ export class ChatEngine {
 			chatId: turn.chat.id,
 			provider: turn.agent.provider,
 			// "auto"/"default" say nothing; otherwise what the CLI ran beats the alias it was given (or none, for the default).
-			model: (turn.reportedModel && !/^(auto|default)$/i.test(turn.reportedModel) ? turn.reportedModel : null) ?? turn.agent.model ?? turn.reportedModel ?? null,
+			model: ranModel(turn),
 			accountKind: turn.agent.apiKey ? "key" : "signin",
 			inputTokens: Math.round(turn.usage.inputTokens),
 			outputTokens: Math.round(turn.usage.outputTokens),

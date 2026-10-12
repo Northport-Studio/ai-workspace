@@ -42998,7 +42998,7 @@
 				"tags": [
 					"agent accounts"
 				],
-				"summary": "Agents that can be connected, with their models",
+				"summary": "Agents that can be connected, with their models: for Codex, the ones its CLI offers the caller's account, once it said. An empty defaultModel: the CLI's own default for the account.",
 				"responses": {
 					"200": {
 						"description": "OK",

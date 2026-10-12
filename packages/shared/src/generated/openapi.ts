@@ -20289,7 +20289,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Agents that can be connected, with their models */
+        /** Agents that can be connected, with their models: for Codex, the ones its CLI offers the caller's account, once it said. An empty defaultModel: the CLI's own default for the account. */
         get: {
             parameters: {
                 query?: never;
