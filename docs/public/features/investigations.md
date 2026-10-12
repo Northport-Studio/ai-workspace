@@ -5,7 +5,7 @@ description: Ask a question about your code and get the answer on a board tab of
 section: How-to
 group: Plan on the board
 order: 24
-updated: 2026-10-11
+updated: 2026-10-12
 covers:
   - packages/shared/src/contract/investigation.ts
   - apps/api/src/v1/investigations.ts
@@ -44,8 +44,11 @@ online.
 
 The repositories the agent reads are put on the tab as repository blocks
 from the start. They are the repository blocks in the context. With none in
-the context, they are the repositories you pinned. Files you attach go with
-the question only: they are not put on a board.
+the context, they are the repositories you pinned. The agent reads those
+(and a repository the question names); when the answer needs another one, it
+asks before reading it, as an open question or a question card. See
+[which repositories the agent reads](agents.md#which-repositories-the-agent-reads).
+Files you attach go with the question only: they are not put on a board.
 
 A failing check has **Investigate** on the Monitors page. It asks "Why does
 the check … fail at step N?" with the check, its steps and its last failing
