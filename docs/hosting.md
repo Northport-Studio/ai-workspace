@@ -37,8 +37,8 @@ The runner part is `apps/runner/src/hosting/`:
 stopped by `hosting.configure`, which answers within about 20 seconds and
 reports the rest through `hosting.state`), `proxy.ts` (Traefik), `apps.ts`,
 `auth.ts` (forward-auth), `db.ts` (data browser), `logs.ts`, `preflight.ts`
-(sources), `tunnel.ts` and `tunnel-mux.ts` (the customer's end of an edge
-tunnel), `edge.ts` (the edge server) and `migrate.ts` (old `hoster.json`).
+(sources), `tunnel.ts` (the customer's end of an edge tunnel; its body helpers
+are `packages/shared/src/protocol/tunnel-mux.ts`), `edge.ts` (the edge server) and `migrate.ts` (old `hoster.json`).
 The API part is `apps/api/src/lib/hosting.ts`
 (settings, live state, edge labels, tunnel tickets, usage),
 `apps/api/src/lib/hosting-domains.ts` (domain

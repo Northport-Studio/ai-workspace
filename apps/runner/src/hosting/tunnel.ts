@@ -10,7 +10,7 @@
  */
 import { HOP_HEADERS, TUNNEL_PROTOCOL, TUNNEL_WS_MESSAGE_BYTES, type TunnelFrame } from "@yard/shared/protocol";
 import { log } from "../log.ts";
-import { headerPairs, InBody, OutBody, parseFrame } from "./tunnel-mux.ts";
+import { headerPairs, InBody, OutBody, parseFrame } from "@yard/shared/tunnel-mux";
 
 export interface TunnelClientOptions {
 	/** Asks the API for the edge's address and a ticket (`hosting.edgeTicket`). */
