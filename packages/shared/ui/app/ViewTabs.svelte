@@ -49,7 +49,7 @@
 	const ITEM = "relative flex h-11 flex-none items-center gap-2 border-none bg-transparent text-body font-medium no-underline transition-colors duration-150";
 </script>
 
-<!-- One tab style for the app: the current tab has an orange line under it and `aria-current`. -->
+<!-- One tab style for the app: the current tab has an olive line under it and `aria-current`. -->
 <nav aria-label={label} class={cx("flex min-w-0 flex-none gap-1 overflow-x-auto", klass)} data-view-tabs>
 	{#each tabs as tab (tab.id)}
 		{@const current = tab.id === value}

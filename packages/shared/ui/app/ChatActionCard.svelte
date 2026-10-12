@@ -160,7 +160,7 @@
 						data-chat-action={action.id}
 						class={cx(
 							"inline-flex items-center gap-1.5 whitespace-nowrap rounded-control border px-4 text-body font-medium transition-colors duration-150 disabled:opacity-60",
-							// The chat floats over every page, which has its own one orange button: a card's main action is 44px and
+							// The chat floats over every page, which has its own one lichen button: a card's main action is 44px and
 							// bordered, never accent-filled; the others 36px.
 							action.primary ? "h-11 border-fg bg-surface text-fg hover:bg-surface-hover" : "h-9 border-line-strong bg-surface text-fg hover:bg-surface-hover",
 						)}

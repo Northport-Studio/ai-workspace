@@ -220,7 +220,7 @@
 			<TextArea value={note} rows={2} placeholder="Anything else the agent should know? (optional)" disabled={busy} oninput={(v) => onnote?.(v)} onkeydown={noteKeydown} />
 		</div>
 		<div class="flex justify-end">
-			<!-- In the chat, which floats over pages with their own orange button: bordered, 44px. -->
+			<!-- In the chat, which floats over pages with their own lichen button: bordered, 44px. -->
 			<Button variant="secondary" size="lg" loading={busy} disabled={!anyAnswered} onclick={onsubmit}>Submit</Button>
 		</div>
 	</div>

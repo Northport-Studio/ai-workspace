@@ -179,7 +179,7 @@
 		<div class="flex flex-col items-start gap-[6px] text-small" data-signin-others>
 			<span class="text-fg-muted">Other ways to sign in</span>
 			{#each others as other (other)}
-				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-accent-text hover:text-accent-hover disabled:opacity-60" disabled={auth.busy} onclick={() => switchTo(other)}>{switchLabel[other]}</button>
+				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-accent-text hover:underline disabled:opacity-60" disabled={auth.busy} onclick={() => switchTo(other)}>{switchLabel[other]}</button>
 			{/each}
 		</div>
 	{/if}
@@ -187,7 +187,7 @@
 	<div class="flex flex-wrap items-center justify-between gap-[8px] text-small">
 		<button type="button" class="inline-flex min-h-6 items-center gap-1 border-none bg-transparent p-0 text-fg-muted hover:text-fg" onclick={back}><Icon name="chevron-left" size={16} />Back</button>
 		{#if method === "email"}
-			<button type="button" class="min-h-6 border-none bg-transparent p-0 text-accent-text hover:text-accent-hover disabled:opacity-60" disabled={auth.busy} onclick={sendCode}>
+			<button type="button" class="min-h-6 border-none bg-transparent p-0 text-accent-text hover:underline disabled:opacity-60" disabled={auth.busy} onclick={sendCode}>
 				{pending === "email" ? "Sending…" : "Send a new code"}
 			</button>
 		{/if}

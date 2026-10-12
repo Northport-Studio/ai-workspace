@@ -387,6 +387,13 @@
 	--info: #7cb3ff;
 	--info-bg: #14213a;
 	--info-text: #9cc5ff;
+	/* Code on stone (the docs' code blocks) takes the dark syntax colours. */
+	--code-comment: #9a9a9a;
+	--code-keyword: #fd8fa8;
+	--code-string: #6ee79b;
+	--code-number: #fad84a;
+	--code-title: #9cc5ff;
+	--code-tag: #e7a6f0;
 }
 
 /* Under the dark theme the frame drops a step, below the work. */

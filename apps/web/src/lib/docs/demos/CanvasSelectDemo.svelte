@@ -15,7 +15,7 @@
 	// A wireframe drawn as an image: picture content, so its colours are not design tokens.
 	const SKETCH = `data:image/svg+xml,${encodeURIComponent(
 		// tokens-allow: the pixels of a sample image, not interface colour
-		`<svg xmlns='http://www.w3.org/2000/svg' width='190' height='96'><rect width='190' height='96' fill='#fbfaf8'/><g fill='#ece9e4'><rect x='12' y='14' width='38' height='30' rx='5'/><rect x='58' y='14' width='38' height='30' rx='5'/><rect x='104' y='14' width='38' height='30' rx='5'/></g><g fill='none' stroke='#c2410c' stroke-width='2'><rect x='12' y='14' width='38' height='30' rx='5'/><rect x='58' y='14' width='38' height='30' rx='5'/></g><rect x='40' y='60' width='110' height='22' rx='7' fill='#1b1a20'/></svg>`,
+		`<svg xmlns='http://www.w3.org/2000/svg' width='190' height='96'><rect width='190' height='96' fill='#ffffff'/><g fill='#e9ece6'><rect x='12' y='14' width='38' height='30' rx='5'/><rect x='58' y='14' width='38' height='30' rx='5'/><rect x='104' y='14' width='38' height='30' rx='5'/></g><g fill='none' stroke='#4f630c' stroke-width='2'><rect x='12' y='14' width='38' height='30' rx='5'/><rect x='58' y='14' width='38' height='30' rx='5'/></g><rect x='40' y='60' width='110' height='22' rx='7' fill='#1b1a20'/></svg>`,
 	)}`;
 	// Read in the browser only: the prerendered page says "Ctrl G".
 	let isMac = $state(false);

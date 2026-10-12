@@ -48,7 +48,7 @@
 		/** A count after the label ("Runners 2"); `countLabel` says what it counts, for the accessible name. */
 		count?: number;
 		countLabel?: string;
-		/** The trigger is the level you are on: an orange underline and `aria-current`. */
+		/** The trigger is the level you are on: an olive underline (lichen on stone) and `aria-current`. */
 		current?: boolean;
 		/** `switcher` for the organisation and workspace switchers at the left; `menu` for the level's menus. */
 		kind?: "switcher" | "menu";

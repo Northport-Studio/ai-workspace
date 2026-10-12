@@ -53,7 +53,7 @@
 		<div class="flex items-center gap-[8px] px-[8px] pb-[8px] pt-[4px]">
 			<span class="flex-1 text-small font-medium text-fg-muted">Notifications{notifications.unread ? ` (${notifications.unread} unread)` : ""}</span>
 			{#if notifications.unread > 0}
-				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-small text-accent-text hover:text-accent-hover" onclick={() => notifications.markAllRead()}>Mark all as read</button>
+				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-small text-accent-text hover:underline" onclick={() => notifications.markAllRead()}>Mark all as read</button>
 			{/if}
 			{#if notifications.items.length > 0}
 				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg" title="Remove every notification" data-notifications-clear onclick={() => notifications.clear()}>Clear</button>

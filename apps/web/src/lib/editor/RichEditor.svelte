@@ -694,7 +694,7 @@
 		atPanel?.querySelectorAll("[role='option']")[index]?.scrollIntoView({ block: "nearest" });
 	});
 
-	const tintOf = (person: Record<string, unknown>) => (isPersonColor(person.tint) ? person.tint : "var(--accent)");
+	const tintOf = (person: Record<string, unknown>) => (isPersonColor(person.tint) ? person.tint : "var(--accent-text)");
 
 	/** Runs `fn` once the current update is over, unless the editor is gone by then. */
 	function later(fn: () => void) {
@@ -1770,7 +1770,7 @@
 	:global(.collab-caret) {
 		position: relative;
 		margin-inline: -1px;
-		border-left: 2px solid var(--caret, var(--accent));
+		border-left: 2px solid var(--caret, var(--accent-text));
 		pointer-events: none;
 		word-break: normal;
 	}
@@ -1781,7 +1781,7 @@
 		bottom: 100%;
 		padding: 0 4px;
 		border-radius: var(--radius-control) 4px 4px 0;
-		background: var(--caret, var(--accent));
+		background: var(--caret, var(--accent-text));
 		color: var(--bg);
 		font: 600 0.875rem/1.25rem var(--font-sans);
 		white-space: nowrap;
@@ -1835,7 +1835,7 @@
 	/* An attachment or a divider that is selected as a whole. */
 	:global(.paper-doc .ProseMirror-selectednode) {
 		border-radius: var(--radius-panel);
-		outline: 2px solid var(--accent);
+		outline: 2px solid var(--accent-text);
 		outline-offset: 2px;
 	}
 

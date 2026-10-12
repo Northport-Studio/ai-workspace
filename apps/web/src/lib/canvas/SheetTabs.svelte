@@ -93,7 +93,7 @@
 	}
 </script>
 
-<!-- The tabs of the open board, first in the row at the top of the board; the open one has an orange line under it. -->
+<!-- The tabs of the open board, first in the row at the top of the board; the open one has an olive line under it. -->
 <!-- The tab list holds only the tabs: "New tab" and "Find" sit beside it. Each tab's menu button is for the pointer; the keyboard opens the same menu with the menu key or Shift+F10. -->
 <div class="flex h-full flex-none items-stretch gap-0.5" data-sheet-tabs>
 	<div class="flex flex-none items-stretch gap-0.5" role="tablist" aria-label="Tabs of this board">

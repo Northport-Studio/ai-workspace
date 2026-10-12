@@ -20,6 +20,23 @@
 
 	const headings = $derived(given ?? page.headings);
 
+	/** The heading being read: the last one scrolled past the sticky header. "On this page" marks it with an olive line. */
+	let reading = $state(0);
+	$effect(() => {
+		const ids = headings.map((heading) => heading.id);
+		const onscroll = () => {
+			let at = 0;
+			ids.forEach((id, i) => {
+				const top = document.getElementById(id)?.getBoundingClientRect().top;
+				if (top !== undefined && top < 120) at = i;
+			});
+			reading = at;
+		};
+		onscroll();
+		addEventListener("scroll", onscroll, { passive: true });
+		return () => removeEventListener("scroll", onscroll);
+	});
+
 	const path = $derived(docHref(page.slug));
 	const schema = $derived([
 		{
@@ -63,7 +80,7 @@
 				<summary>On this page</summary>
 				<ul>
 					{#each headings as heading, i (i)}
-						<li class={heading.level === 3 ? "sub" : ""}><a href="#{heading.id}">{heading.text}</a></li>
+						<li class={heading.level === 3 ? "sub" : ""}><a href="#{heading.id}" class:current={i === reading} aria-current={i === reading ? "location" : undefined}>{heading.text}</a></li>
 					{/each}
 				</ul>
 			</details>
@@ -167,6 +184,25 @@
 	.toc-inline li.sub,
 	.toc li.sub {
 		padding-left: 14px;
+	}
+	.toc ul {
+		border-left: 1px solid var(--line);
+	}
+	.toc a {
+		margin-left: -1px;
+		border-left: 2px solid transparent;
+		padding-left: 12px;
+	}
+	.toc li.sub {
+		padding-left: 0;
+	}
+	.toc li.sub a {
+		padding-left: 26px;
+	}
+	.toc a.current {
+		border-left-color: var(--accent-text);
+		font-weight: 700;
+		color: var(--text);
 	}
 	.toc h2 {
 		margin: 0 0 6px;

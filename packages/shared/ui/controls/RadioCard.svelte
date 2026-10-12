@@ -32,7 +32,7 @@
 		!checked && !disabled && "hover:bg-surface-hover",
 	)}
 >
-	<input type="radio" {name} {value} {checked} {disabled} onchange={() => onselect()} class="size-4 flex-none accent-[var(--accent)]" />
+	<input type="radio" {name} {value} {checked} {disabled} onchange={() => onselect()} class="size-4 flex-none accent-[var(--accent-text)]" />
 	{#if icon}<Icon name={icon} size={20} class="flex-none text-fg-muted" />{/if}
 	<span class="flex min-w-0 flex-col">
 		<span class="font-medium text-fg">{label}</span>
