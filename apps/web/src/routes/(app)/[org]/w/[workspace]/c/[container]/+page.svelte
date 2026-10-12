@@ -20,6 +20,7 @@
 	import ProgressCard from "#lib/container/ProgressCard.svelte";
 	import { ProjectAttachments } from "#lib/container/project-attachments.svelte.ts";
 	import { ProjectChanges } from "#lib/container/project-changes.svelte.ts";
+	import ReportCard from "#lib/container/ReportCard.svelte";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
 	import { blockIcon } from "#lib/canvas/list-rows.ts";
 	import { agentAtWork } from "#lib/state/containers.svelte.ts";
@@ -855,6 +856,8 @@
 								<SpecActions {session} {view} {container} ongit={(repo) => void showGit(repo)} />
 							</div>
 						{/if}
+						<!-- What the agent wrote up when the work was done: the overview, before the cards it is made from. -->
+						<ReportCard {session} {container} {base} />
 						<div class={["grid min-w-0 items-start gap-4", twoColumns ? "grid-cols-2" : "grid-cols-1"]} data-project-cards={twoColumns ? "2" : "1"}>
 							<div class="flex min-w-0 flex-col gap-4">
 								{@render specCard()}

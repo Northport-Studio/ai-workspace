@@ -102,7 +102,7 @@ export function hostingStateLines(hosting: RunnerHosting): { label: string; valu
 	if (!hosting.enabled) return [];
 	if (!s) return [{ label: "Runner", value: hosting.supported === false ? "Too old to host apps: update it (yard update)" : "Has not reported yet (offline, or connecting)", tone: hosting.supported === false ? "danger" : "neutral" }];
 	const lines: { label: string; value: string; tone: "ok" | "warn" | "danger" | "neutral" }[] = [
-		{ label: "Docker", value: s.docker ? "Available" : "Not available: apps cannot run", tone: s.docker ? "ok" : "danger" },
+		{ label: "Docker", value: s.docker ? "Available" : `Not available${s.dockerReason ? ` (${s.dockerReason})` : ""}: apps cannot run`, tone: s.docker ? "ok" : "danger" },
 		{ label: "Proxy", value: { up: "Running", starting: "Starting", down: "Down", off: "Off" }[s.proxy], tone: s.proxy === "up" ? "ok" : s.proxy === "starting" ? "warn" : s.proxy === "down" ? "danger" : "neutral" },
 	];
 	if (s.ports.length) lines.push({ label: "Ports", value: s.ports.join(", "), tone: "neutral" });

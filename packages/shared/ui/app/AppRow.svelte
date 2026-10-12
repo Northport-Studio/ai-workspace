@@ -96,10 +96,14 @@
 		internal?: boolean;
 		/** `line`: removes the app's config (asks first, in the caller's dialog). */
 		onremove?: () => void;
+		/** How many env variables need a value or link to an app that is not there. */
+		envIssues?: number;
+		/** Opens the app's Environment (its settings), from the count. */
+		onenv?: () => void;
 	}
 
 	// `state` comes in as `phase`: a variable of that name would turn `$state` into a store read.
-	let { name, repo, kind, detail, state: phase, error = null, urls = [], source, overrides = null, missing = [], noWorktree = false, blocked = false, readOnly = false, busy = null, active = null, onstart, onstop, onrestart, onlogs, onbrowse, onreset, onedit, onpromote, layout = "card", summary, href, internal = false, onremove }: Props = $props();
+	let { name, repo, kind, detail, state: phase, error = null, urls = [], source, overrides = null, missing = [], noWorktree = false, blocked = false, readOnly = false, busy = null, active = null, onstart, onstop, onrestart, onlogs, onbrowse, onreset, onedit, onpromote, layout = "card", summary, href, internal = false, onremove, envIssues = 0, onenv }: Props = $props();
 
 	const info = $derived(appStateInfo(phase));
 	const notOnBranch = $derived(missing.length > 0);
@@ -121,6 +125,17 @@
 	};
 </script>
 
+{#snippet envCount()}
+	<!-- What the app's env still lacks; opens its Environment when the row can be edited. -->
+	{#if onenv && !readOnly}
+		<button type="button" class="inline-flex min-h-6 items-center gap-1 rounded-control border-none bg-transparent p-0 text-left text-small text-warn-text underline-offset-2 hover:underline" data-app-env-issues={envIssues} onclick={() => onenv()}>
+			<Icon name="alert" size={14} class="flex-none" />{envIssues} {envIssues === 1 ? "needs" : "need"} a value
+		</button>
+	{:else}
+		<span class="inline-flex items-center gap-1 text-small text-warn-text" data-app-env-issues={envIssues}><Icon name="alert" size={14} class="flex-none" />{envIssues} {envIssues === 1 ? "needs" : "need"} a value</span>
+	{/if}
+{/snippet}
+
 {#if layout === "line"}
 	<!-- One app as a row of a list: what it is, where it runs from, its address, its state. -->
 	<div class="flex flex-col gap-1 px-4 py-2 text-fg" data-app-row="{repo}/{name}" data-app-state={phase ?? "none"} data-app-source={source} data-app-layout="line">
@@ -132,6 +147,7 @@
 					<span class="block truncate text-body font-medium">{name}</span>
 				{/if}
 				{#if summary}<span class="block truncate text-small text-fg-muted">{summary}</span>{/if}
+				{#if envIssues > 0}{@render envCount()}{/if}
 			</span>
 			{#if detail}<span class="min-w-0 flex-1 truncate font-mono text-small text-fg-muted max-sm:order-3 max-sm:basis-full sm:min-w-[110px]">{detail}</span>{/if}
 			<span class="min-w-0 truncate text-small max-sm:order-4 max-sm:flex-1 sm:flex-[0_1_280px]" data-app-address={address ? shortUrl(address.url) : ""}>
@@ -198,6 +214,7 @@
 		{:else}
 			<Status tone={info.tone} label={info.label} />
 		{/if}
+		{#if envIssues > 0}{@render envCount()}{/if}
 	</div>
 
 	{#if detail}

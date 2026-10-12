@@ -102,6 +102,18 @@ export function ownContainerId(mountinfo: string, hostname = process.env.HOSTNAM
 	return hostname?.trim() || null;
 }
 
+/** This process runs in a Docker container (the runner image, `docker-compose.runner.yml`). */
+export const inContainer = (): boolean => existsSync("/.dockerenv");
+
+/** This container's id as Docker knows it, or null when `/proc/self/mountinfo` cannot be read and there is no `HOSTNAME`. */
+export function readOwnContainerId(): string | null {
+	try {
+		return ownContainerId(readFileSync("/proc/self/mountinfo", "utf8"));
+	} catch {
+		return process.env.HOSTNAME?.trim() || null;
+	}
+}
+
 const isDirectory = (path: string) => {
 	try {
 		return statSync(path).isDirectory();
@@ -122,7 +134,7 @@ export const setDataDirProblem = (value: string | null): void => {
  * this container's mounts map; falls back to mountinfo when that is not possible.
  */
 export async function checkDataDirShared(dataDir: string, exec: HostExec): Promise<string | null> {
-	if (!existsSync("/.dockerenv")) return null;
+	if (!inContainer()) return null;
 	let mountinfo: string;
 	try {
 		mountinfo = readFileSync("/proc/self/mountinfo", "utf8");

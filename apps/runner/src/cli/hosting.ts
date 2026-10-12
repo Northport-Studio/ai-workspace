@@ -7,8 +7,9 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import type { RunnerConfig } from "../config.ts";
+import { inContainer } from "../data-dir-mount.ts";
 import { readSnapshot } from "../hosting/index.ts";
-import { dockerAvailable, dockerCli, imageExists, inspectContainer } from "../hosting/docker.ts";
+import { dockerAvailable, dockerCli, imageExists, inspectContainer, portHolder, portTakenMessage } from "../hosting/docker.ts";
 import { hostingDir } from "../hosting/migrate.ts";
 import { PROXY_CONTAINER, PROXY_IMAGE } from "../hosting/proxy.ts";
 import { updatePersistedConfig } from "../persist.ts";
@@ -17,8 +18,10 @@ import { arg, fail, say } from "./util.ts";
 export const HOSTING_USAGE = `yard runner hosting — this runner's hosting (turned on and configured in its settings in Yard)
 
   yard runner hosting status          What the runner last reported: domain, TLS, proxy, ports, tunnel
-  yard runner hosting doctor          DNS for <domain> and *.<domain>, the _yard-verify TXT record, Docker, the proxy
-                                      image, ports 80/443, a clash with a direct address, the edge tunnel
+  yard runner hosting doctor          DNS for <domain> and *.<domain>, the _yard-verify TXT record, Docker (and why it
+                                      does not answer), what the running runner itself last saw, the proxy image,
+                                      ports 80/443 and the container that holds them, a clash with a direct address,
+                                      the edge tunnel
   yard runner hosting set [--listen <host:port>] [--cert <file> --key <file>] [--acme-email <email>]
                           [--dns-token-file <file>] [--web <url>] [--tunnel-port <port>]
                                       The parts that stay on this machine. Restart the runner to apply them.
@@ -149,18 +152,39 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 			ok &&= own.length > 0 && same && !!verify;
 		} else if (settings?.enabled && !settings.public && !settings.edge) say("! no verified domain yet: apps get no URLs until Verify succeeds in the runner's Hosting settings (or Free subdomain is on)");
 		const docker = dockerCli();
-		const hasDocker = await dockerAvailable(docker);
-		say(`${mark(hasDocker)} docker ${hasDocker ? "answers" : "is not available (docker version): this runner cannot run apps"}`);
+		const probe = await dockerAvailable(docker);
+		const hasDocker = probe.ok;
+		say(`${mark(hasDocker)} docker ${hasDocker ? "answers" : `is not available: ${probe.reason}. This runner cannot run apps`}`);
 		ok &&= hasDocker;
+		// The running runner's own view (this command is another process, and may see Docker differently).
+		const seen = snapshot?.state ?? null;
+		if (seen && settings?.enabled) {
+			say(`${mark(seen.docker && seen.proxy !== "down", seen.proxy === "starting")} the runner last saw (${snapshot!.at}): docker ${seen.docker ? "answers" : `not available${seen.dockerReason ? ` (${seen.dockerReason})` : ""}`}, proxy ${seen.proxy}`);
+			if (hasDocker && !seen.docker) say("! the runner last saw no Docker, and it answers here now: the runner retries by itself within 5 minutes (or restart it: yard runner service restart)");
+			if (!hasDocker && seen.docker) say("! Docker answered for the runner and does not answer here: is this shell's user in the docker group, and is it the same Docker?");
+			if (!settings.edge) ok &&= seen.docker && seen.proxy !== "down";
+		}
 		if (hasDocker) {
 			say((await imageExists(docker, PROXY_IMAGE)) ? `✓ ${PROXY_IMAGE} is present` : `! ${PROXY_IMAGE} is not pulled yet; turning hosting on pulls it`);
 			const proxy = await inspectContainer(docker, PROXY_CONTAINER);
 			say(`${mark(!!proxy?.running, !settings?.enabled)} ${PROXY_CONTAINER} ${proxy?.running ? "is running" : "is not running"}`);
 			const ports = [config.hosting.listen, ...(settings?.tls === "http01" ? [`${hostOf(config.hosting.listen)}:80`] : [])];
 			for (const listen of ports) {
+				// Another container that publishes the port is named (Coolify's or another proxy); else a bind says whether a process holds it.
+				const holder = await portHolder(docker, hostOf(listen), portOf(listen), PROXY_CONTAINER);
+				if (holder) {
+					say(`✗ ${portTakenMessage(portOf(listen), holder)}`);
+					ok = false;
+					continue;
+				}
+				// From inside a container a bind says nothing about the host's ports: only containers were checked.
+				if (inContainer()) {
+					say(`${mark(true, !proxy?.running)} port ${portOf(listen)} ${proxy?.running ? "is the proxy's" : "is not published by another container (a process on the host itself is not seen from this container)"}`);
+					continue;
+				}
 				const taken = await portTaken(hostOf(listen), portOf(listen));
 				// Taken by the proxy itself is as it should be.
-				say(`${mark(!taken || !!proxy?.running)} port ${portOf(listen)} ${taken ? (proxy?.running ? "is the proxy's" : "is taken by something else") : "is free"}`);
+				say(`${mark(!taken || !!proxy?.running)} port ${portOf(listen)} ${taken ? (proxy?.running ? "is the proxy's" : "is taken by something else on this machine") : "is free"}`);
 				ok &&= !taken || !!proxy?.running;
 			}
 		}

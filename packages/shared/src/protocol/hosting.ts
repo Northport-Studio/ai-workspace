@@ -89,6 +89,28 @@ export const AppSpec = z.object({
 export type AppSpec = z.infer<typeof AppSpec>;
 export type AppSpecInput = z.input<typeof AppSpec>;
 
+/**
+ * A secret an app needs, proposed with it (docs/hosting.md, Generated with AI). Nothing here is a value: with
+ * `generate` the API makes one when the proposal is saved (random bytes, encoded, after `prefix`), without it the
+ * person types it afterwards and the app shows it as "needs a value" until then.
+ */
+export const AppSecretProposal = z
+	.object({
+		name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/, "letters, digits and _"),
+		generate: z
+			.object({
+				bytes: z.number().int().min(16).max(64).default(32),
+				encoding: z.enum(["base64", "hex", "base64url"]).default("base64"),
+				/** Goes before the encoded bytes, for formats such as `k1:<key>`. */
+				prefix: z.string().max(40).regex(/^[A-Za-z0-9_.:\-]*$/, "letters, digits and _ . : -").optional(),
+			})
+			.optional(),
+		/** One line on what it is for, shown on the card. */
+		why: z.string().max(300).optional(),
+	})
+	.meta({ id: "AppSecretProposal" });
+export type AppSecretProposal = z.infer<typeof AppSecretProposal>;
+
 /** What a hosting runner gets: the spec with the names that place it. */
 export const HostedAppSpec = AppSpec.extend({
 	/** The container (project) whose worktree is hosted, or the workspace's id for an app of the workspace itself; and which of its repositories. */
@@ -127,6 +149,11 @@ export const HostedAppRequest = z.object({
 	/** The volume names this instance mounts (`yard-vol-…`), decided by the API so Reset can name them. */
 	volumes: z.array(z.object({ volume: z.string().regex(/^[a-z0-9_.-]{1,128}$/), path: z.string() })).default([]),
 	db: DbCredentials.nullable().default(null),
+	/**
+	 * Lines the API wants at the top of this start's log (`system`), such as which env values are missing. Runners
+	 * before 0.26 do not read it.
+	 */
+	notices: z.array(z.string().max(2000)).max(10).default([]),
 });
 export type HostedAppRequest = z.infer<typeof HostedAppRequest>;
 
@@ -218,6 +245,8 @@ export const HostingState = z
 	.object({
 		enabled: z.boolean(),
 		docker: z.boolean(),
+		/** Why Docker does not answer (not on PATH, the socket's permissions, no daemon, a timeout); null when it does. Runners before 0.26 do not send it. */
+		dockerReason: z.string().max(400).nullish(),
 		/** The proxy container (`yard-proxy`). */
 		proxy: z.enum(["off", "starting", "up", "down"]),
 		/** Host ports the proxy is bound to. */

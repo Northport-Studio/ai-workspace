@@ -140,6 +140,8 @@
 								overrides={app.overrides}
 								missing={app.missing}
 								noWorktree={app.noWorktree}
+								envIssues={app.envIssues}
+								onenv={() => view.edit(app, "env")}
 								blocked={!!view.blocked}
 								{readOnly}
 								busy={view.busy.get(`${app.repo}/${app.name}`) ?? null}
@@ -226,7 +228,7 @@
 						{:else if !layer.loaded && layer.error}
 							<Banner tone="red">{layer.error}</Banner>
 						{:else}
-							<EnvEditor entries={layer.entries} {repos} apps={appRefs} {readOnly} dirty={layer.dirty} saving={layer.saving} error={layer.error} onchange={(entries) => layer.change(entries)} onsave={() => void layer.save()} />
+							<EnvEditor entries={layer.entries} {repos} apps={appRefs} {readOnly} dirty={layer.dirty} saving={layer.saving} error={layer.error} onchange={(entries) => layer.change(entries)} onsave={() => void layer.save()} onopenapp={(repo, name) => view.openEnv(repo, name)} />
 						{/if}
 					</div>
 				{/if}

@@ -60,8 +60,12 @@
 	const sheets = $derived(session.sheets);
 
 	/** Going somewhere from a drawer or a sheet closes it. */
+	/** The navigation a click in the sidebar started, until it has landed. */
+	let going: Promise<unknown> | null = null;
 	function navigate(href: string) {
-		void goto(href);
+		const started = goto(href).catch(() => {});
+		going = started;
+		void started.then(() => going === started && (going = null));
 		if (variant !== "beside") ontoggle(false);
 	}
 
@@ -136,6 +140,15 @@
 		} finally {
 			creatingBoard = false;
 		}
+	}
+
+	/**
+	 * A double-click on a board's name: its first click opens the board, and a navigation that lands takes the focus
+	 * from whatever has it, which would end the renaming at once. The name is typed once the board is there.
+	 */
+	async function startRename(id: string) {
+		await going;
+		renamingBoard = id;
 	}
 
 	async function renameBoard(id: string, name: string | null) {
@@ -223,7 +236,7 @@
 	{runner}
 	onaddboard={canEdit && sheets?.loaded ? () => void addBoard() : undefined}
 	{renamingBoard}
-	onboardrenamestart={(id) => (renamingBoard = id)}
+	onboardrenamestart={(id) => void startRename(id)}
 	onboardrename={(id, name) => void renameBoard(id, name)}
 	onboardicon={(id, icon) => void sheets?.setBoardIcon(id, icon).catch((err) => session.toast(errorText(err), "error"))}
 	onboardmove={(id, by) => void sheets?.moveBoard(id, by).catch((err) => session.toast(errorText(err), "error"))}

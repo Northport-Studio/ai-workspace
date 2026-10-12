@@ -206,6 +206,37 @@ last_action: Wiring the progress event into the API
 - If you cannot go on: mark the step \`[!]\`, set \`state: blocked\` and put the question in \`last_action\`, then ask (below). When everything is done, set \`state: done\`.
 - Your CLI's own to-do list may still be used, but the file is what the team sees.`;
 
+/** The report the agent writes when the work is done (`.yard/report.md`): shown on the project's page and kept after the project is closed. */
+const REPORT = `# Report
+
+When the work is done, write \`.yard/report.md\` in the task directory: the report of this project. The team reads it on the project's page to see what changed without opening the diff or the chat, and it is kept after the project is closed. Write it for someone who was not here: plain Markdown, short, facts only.
+
+\`\`\`markdown
+# <what was built, in a few words>
+
+## Summary
+Two or three sentences: what changed for the people who use it, and why.
+
+## What changed
+- **<repository>**: what changed, by area, naming the files that matter. One bullet per area, not per file.
+
+## Screenshots
+![The bulk bar with three assets selected](uploads/report-bulk-bar.png)
+
+## Checks
+- What you ran and how it ended (\`bun run check\`: passed; the browser journey \`assets\`: 12 of 12).
+- What you could not check, and why.
+
+## For the reviewer
+- What deserves a careful look: a decision you took, a risk, a migration, something left open, a follow-up.
+\`\`\`
+
+- Pictures: when the change is something people look at, start it and capture the result with \`yard-shot\` into \`uploads/\` (a before and an after when it changed a page that existed), look at each picture, and embed it with its path relative to the task directory. Leave the section out when there is nothing to show; never embed a picture you did not look at.
+- Only what is true now: what is committed in the worktrees and what your checks really said. A check that failed or was skipped is named as that. Leave out a section that would be empty.
+- Name a repository file as a link to it on GitHub, and a pull request, issue or commit by its URL, as in your replies.
+- Write it once, at the end, before your final reply. When a later turn changes code, update the report so it still describes the whole project, not only that turn.
+- It does not replace your final reply, which stays a short summary, and it is not progress: steps go in \`.yard/progress.md\`.`;
+
 const QUESTIONS = `If you cannot continue without information only a person can give, ask instead of guessing. End your reply with a fenced block exactly like this and then stop:
 
 \`\`\`json chat-questions
@@ -274,20 +305,36 @@ const APPS_ACTION = `# Setting up apps
 
 When asked to set up apps (a web front end, an API, a worker, a database that run on a runner with hosting on), propose them; do not save them. The person checks each one on a card and saves it to a project or the whole workspace.
 
-1. Read the repositories this request is about (under \`~/workspace/repos/<repo>\`; when none is, ask which one), read only: package.json scripts, Dockerfiles, compose files, \`.env.example\`, framework configs.
+1. Read the repositories this request is about (under \`~/workspace/repos/<repo>\`; when none is, ask which one), read only: package.json scripts, Dockerfiles, compose files, framework configs, and for each app every place that says what env it reads: \`.env.example\` files, \`env.ts\` or config modules, and the framework's public variables (\`PUBLIC_*\`, \`VITE_*\`, \`NEXT_PUBLIC_*\`) in the code.
 2. Run \`yard app config show [<repo>]\` to see the apps the workspace already has (with the layer each comes from), and do not propose those again unless one needs changing.
 3. End the reply with one \`app\` action per app, in one chat-actions block:
 
 \`\`\`json chat-actions
-[{ "kind": "app", "repo": "<slug under repos/>", "name": "web", "why": "apps/web/package.json runs vite dev", "project": "<project slug, when the message names one>",
-   "spec": { "kind": "service", "workdir": "apps/web", "setup": "bun install", "start": "bun run dev --host 0.0.0.0 --port 5173", "ports": [{ "name": "web", "port": 5173, "visibility": "team" }], "healthcheck": { "path": "/" }, "dependsOn": ["db"], "databases": [{ "app": "db", "env": "DATABASE_URL" }] } },
- { "kind": "app", "repo": "<slug>", "name": "db", "why": "docker-compose.yml runs postgres:16", "spec": { "kind": "database", "engine": "postgres", "version": "16" } }]
+[{ "kind": "app", "repo": "<slug under repos/>", "name": "web", "why": "web/package.json runs vite dev; it calls the API at PUBLIC_API_URL", "project": "<project slug, when the message names one>",
+   "spec": { "kind": "service", "workdir": "web", "setup": "bun install", "start": "bun run dev --host 0.0.0.0 --port 5173", "ports": [{ "name": "web", "port": 5173, "visibility": "team" }], "healthcheck": { "path": "/" }, "dependsOn": ["api"],
+             "env": { "PUBLIC_API_URL": "{{app.api.url}}/api/v1" } } },
+ { "kind": "app", "repo": "<slug>", "name": "api", "why": "api/src/env.ts needs DATABASE_URL, REDIS_URL and an encryption key",
+   "spec": { "kind": "service", "workdir": "api", "setup": "bun install", "start": "bun run start", "ports": [{ "name": "api", "port": 3000 }], "healthcheck": { "path": "/health" }, "dependsOn": ["db", "redis"],
+             "databases": [{ "app": "db", "env": "DATABASE_URL" }, { "app": "redis", "env": "REDIS_URL" }],
+             "env": { "APP_URL": "{{app.web.url}}", "SECRET_ENCRYPTION_ACTIVE_KEY_ID": "k1" } },
+   "secrets": [{ "name": "SECRET_ENCRYPTION_KEYS", "generate": { "bytes": 32, "encoding": "base64", "prefix": "k1:" }, "why": "keyId:base64(32 bytes), read by api/src/env.ts" }] },
+ { "kind": "app", "repo": "<slug>", "name": "db", "why": "docker-compose.yml runs postgres:16", "spec": { "kind": "database", "engine": "postgres", "version": "16" } },
+ { "kind": "app", "repo": "<slug>", "name": "redis", "why": "the API opens REDIS_URL", "spec": { "kind": "database", "engine": "redis", "version": "7" } }]
 \`\`\`
 
 - "spec" is complete for its kind: \`service\` needs \`start\` and an http port; \`static\` needs \`build\` and \`publishDir\`; \`dockerfile\` needs \`file\` and a port; \`database\` needs \`engine\` (postgres, mysql or redis) and \`version\`. Names are lower-case letters, digits and dashes. A port's \`visibility\` is \`team\` (a Yard sign-in) unless the app is meant to be public.
 - "why" is one line on what you saw. Put "project" on each app when the message names a project, so the card can also save it to that project only.
+- Env: sort every variable the app reads into one of these, and leave none as an empty value.
+  - Injected, do not set: \`PORT\` and \`HOST\` (from the first port), \`PUBLIC_URL\` (the app's own URL), \`YARD_APP_<NAME>_URL\` and \`YARD_APP_<NAME>_HOST\` for each sibling app.
+  - A URL of a sibling app: \`"spec.env"\` with \`{{app.<name>.url}}\` plus the path the code expects (\`{{app.api.url}}/api/v1\`), so a browser reaches it at its hosted URL. For server-to-server traffic inside the project use \`{{app.<name>.host}}\` with the port (\`http://{{app.api.host}}:3000\`). Never write \`localhost\` for another app. Links work between apps of the same repository.
+  - A database or Redis URL: \`"databases": [{ "app": "db", "env": "DATABASE_URL" }]\`, with a \`database\` app for it (also for Redis, when the code needs one). Never write a connection string yourself.
+  - A plain value that is not secret and differs from what the code defaults to: \`"spec.env"\`.
+  - A secret the app makes for itself (an encryption key, a session or JWT secret): \`"secrets"\` with \`"generate": { "bytes": 16–64, "encoding": "base64" | "hex" | "base64url", "prefix": "…" }\` in the format the code reads. It is generated when the card is saved; you never see or write the value.
+  - A third-party key the app cannot start without: \`"secrets"\` with the name only. The person types it afterwards, and the app shows it as "needs a value".
+  - An optional integration (the code runs without it: Stripe, email, storage, an AI key): leave it out of the proposal and name it in one line of the reply.
+- Never put a secret's value in the reply, in \`spec.env\` or in a file. \`{{secret:NAME}}\` in a \`spec.env\` value reads a secret of that name, for a variable that wraps one.
 - Do not write files, do not run \`yard app config set\`, do not create a project or a spec card for app setup, and do not start apps.
-- In the reply, say which env values and secrets the person still has to set (in the Env panel of the workspace settings' Apps tab).`;
+- In the reply, say in a line or two which secrets the person still has to type and which optional keys you left out. They set them on the app itself (its settings, under Environment), or for all apps under Environment on the workspace's Apps page.`;
 
 const MONITORS_ACTION = `# Monitors
 
@@ -522,6 +569,7 @@ This project's apps (a web front end, an API, a database) run on a runner with h
 - \`yard app start|stop|restart [<repo>/<app>|--all]\`, and \`yard app reset [<repo>/<app>|--all] [--keep-data]\` (without \`--keep-data\` a database starts empty again).
 - \`yard app logs <repo>/<app> [--tail 200] [--follow]\` reads the build and run log.
 - \`yard app db tables|rows|query <repo>/<app> …\` reads a database app's data. Queries are read only.
+- \`yard app env <repo>/<app>\` prints every variable an app runs with, where each comes from, and what needs a value or links to an app that is not there (secrets are masked). Check it when an app starts with something missing; its log then begins with a \`missing: …\` line.
 - \`yard app config show\` prints the resolved config. To set up or change an app, propose it as an \`app\` chat action at the end of your reply (\`{ "kind": "app", "repo": "<repo>", "name": "web", "spec": { "kind": "service", … }, "why": "…" }\` in a \`json chat-actions\` block): the person checks it on a card and saves it to this project or the whole workspace. Use \`yard app config set <repo> <file.json>\` (project layer only) only when the person asks you to save it directly.
 - \`yard-shot url <app url>\` signs in to a team app by itself; for curl, \`yard app ticket <url>\` prints the header to send.
 
@@ -916,6 +964,7 @@ ${QUESTIONS}`);
 		const specless = !input.container!.spec.trim();
 		const criteria = specless ? "" : `\n- Work through the acceptance criteria. ${TICK_CRITERIA} ${OPEN_CRITERIA}`;
 		parts.push(PROGRESS);
+		parts.push(REPORT);
 		parts.push(`# What to do now
 
 ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable worktree yet: run `yard worktree add <repo>` for each repository the task changes before you edit code.\n\n"}${specless ? "Do the task in the instructions below in the worktrees. There is no spec: plan as you go." : "Implement `spec.md` in the worktrees."}
@@ -923,7 +972,7 @@ ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable wo
 - Keep \`.yard/progress.md\` as described above, step by step: it is shown to the team as your progress.${criteria} Do not write progress into spec.md.
 - Commit once per phase as described above. Leave nothing uncommitted when you finish.
 - ${TESTING}
-- When everything is done, finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}
+- When everything is done, write the report (\`.yard/report.md\`, above), then finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}
 
 ${QUESTIONS}`);
 		if (specless) parts.push(instructionsOf(input.container!.instructions));
@@ -938,9 +987,9 @@ ${QUESTIONS}`);
 	if (input.container) {
 		const stage =
 			input.container.status === "ready" || input.container.status === "done"
-				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above. When you change code: ${TESTING}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"` (it drops its `Open:` note; ticking `- [x]` by hand still counts), and run the checks that verify it with `yard check -- <command>`. When every criterion is ticked and the work is committed, run `yard spec status done`." : ""}`
+				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above, and bring \`.yard/report.md\` up to date before you finish (write it when there is none). When you change code: ${TESTING}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"` (it drops its `Open:` note; ticking `- [x]` by hand still counts), and run the checks that verify it with `yard check -- <command>`. When every criterion is ticked and the work is committed, run `yard spec status done`." : ""}`
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
-		if (input.container.status === "ready" || input.container.status === "done") parts.push(PROGRESS);
+		if (input.container.status === "ready" || input.container.status === "done") parts.push(PROGRESS, REPORT);
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);
 	} else {
 		if (input.block) parts.push(blockSection(input.block));

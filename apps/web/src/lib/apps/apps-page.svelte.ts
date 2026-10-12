@@ -19,6 +19,7 @@ import { copyText, errorText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { type AppRef, appKey } from "./apps.svelte.ts";
 import { appsApi, type AppAction } from "./client.ts";
+import { AppEnvState } from "./app-env.svelte.ts";
 import { ConfigEditor } from "./config-editor.svelte.ts";
 import { EnvLayer } from "./env.svelte.ts";
 import { askToSetUpApps } from "./setup.ts";
@@ -292,8 +293,24 @@ export class AppsPage {
 		this.editor = new ConfigEditor({ layer: "workspace", repo: repo ?? repos[0] ?? "", name: "", spec: null, repos, note: "Saved for this workspace and every project in it.", save: (r, name, spec) => this.#save(r, name, spec) });
 	}
 
-	edit(app: ResolvedApp): void {
+	/** An app's settings on its Environment section, from its group in the Environment list. */
+	openEnv(repo: string, name: string): void {
+		const app = this.apps.find((entry) => entry.repo === repo && entry.name === name);
+		if (app) this.edit(app, "env");
+	}
+
+	/** `focus`: open on the Environment section (from a row's "N need a value"). */
+	edit(app: ResolvedApp, focus?: "env"): void {
+		const ws = this.#ws;
+		const env = new AppEnvState(
+			{ load: () => appsApi.workspaceAppEnv(ws, app.repo, app.name), set: (name, value, secret) => appsApi.setWorkspaceAppEnv(ws, app.repo, app.name, name, value, secret), remove: (name) => appsApi.removeWorkspaceAppEnv(ws, app.repo, app.name, name) },
+			"workspace",
+			this.apps.filter((other) => other.repo === app.repo && other.name !== app.name && other.spec.kind !== "database").map((other) => other.name),
+			() => void Promise.all([this.load(), this.env.load()]),
+		);
 		this.editor = new ConfigEditor({
+			env,
+			focus,
 			layer: "workspace",
 			repo: app.repo,
 			name: app.name,

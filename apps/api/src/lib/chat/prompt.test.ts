@@ -276,6 +276,18 @@ describe("prompts", () => {
 		expect(workspace).toContain('"kind": "app"');
 		expect(workspace).toContain("do not run `yard app config set`");
 		expect(workspace).toContain("yard app config show");
+		// Env comes with the proposal: links to siblings, bound databases, generated and to-be-typed secrets.
+		expect(workspace).toContain('"PUBLIC_API_URL": "{{app.api.url}}/api/v1"');
+		expect(workspace).toContain('"APP_URL": "{{app.web.url}}"');
+		expect(workspace).toContain('"secrets": [{ "name": "SECRET_ENCRYPTION_KEYS", "generate": { "bytes": 32, "encoding": "base64", "prefix": "k1:" }');
+		expect(workspace).toContain('{ "app": "redis", "env": "REDIS_URL" }');
+		expect(workspace).toContain("{{app.<name>.host}}");
+		expect(workspace).toContain("YARD_APP_<NAME>_URL");
+		expect(workspace).toContain("An optional integration");
+		expect(workspace).toContain("Never put a secret's value in the reply");
+		// Where env is set moved out of the workspace settings.
+		expect(workspace).not.toContain("workspace settings' Apps tab");
+		expect(workspace).toContain("under Environment on the workspace's Apps page");
 		const container = { id: "ctr_1", slug: "bulk-select", title: "Bulk select", instructions: "x", status: "ready" as const, spec: "# x" };
 		const project = buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "Add an API app." });
 		expect(project).not.toContain("# Setting up apps");
@@ -356,6 +368,25 @@ describe("prompts", () => {
 		expect(buildPrompt({ ...base, repos, container: { ...container, status: "draft" }, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/progress.md");
 		// The spec groups bigger work into phases, so the progress file can follow them.
 		expect(buildPrompt({ ...base, repos, container: { ...container, status: "creating", spec: "" }, mode: "spec-draft", context: none, history: [], message: "Add bulk select." })).toContain('"### Phase N: <title>" sections');
+	});
+
+	test("the implementing agent ends with a report in .yard/report.md, and a follow-up that changes code keeps it up to date", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
+		const repos = [{ slug: "atlas", fullName: "northport/atlas", branch: "ctr/bulk-select", mode: "worktree" as const }];
+		const work = buildPrompt({ ...base, repos, container, mode: "implement", context: none, history: [], message: "" });
+		expect(work).toContain("# Report");
+		expect(work).toContain("When the work is done, write `.yard/report.md` in the task directory");
+		expect(work).toContain("capture the result with `yard-shot` into `uploads/`");
+		expect(work).toContain("never embed a picture you did not look at");
+		expect(work).toContain("When everything is done, write the report (`.yard/report.md`, above), then finish with a short summary");
+		// Without a spec too: the report is about the work, not the spec.
+		expect(buildPrompt({ ...base, repos, container: { ...container, spec: "" }, mode: "implement", context: none, history: [], message: "" })).toContain("# Report");
+		const followUp = buildPrompt({ ...base, repos, container: { ...container, status: "done" }, mode: "chat", context: none, history: [], message: "Also add Undo." });
+		expect(followUp).toContain("bring `.yard/report.md` up to date before you finish (write it when there is none)");
+		expect(followUp).toContain("# Report");
+		// A draft has nothing to report, and neither has the workspace's own chat.
+		expect(buildPrompt({ ...base, repos, container: { ...container, status: "draft" }, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/report.md");
+		expect(buildPrompt({ ...base, repos, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/report.md");
 	});
 
 	test("every prompt says what the box is, the ladder when it falls short, and never advice that needs the runner's machine", () => {

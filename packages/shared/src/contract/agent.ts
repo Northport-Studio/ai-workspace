@@ -2,7 +2,7 @@ import { z } from "zod";
 import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../progress.ts";
 import { AgentLimitWindow, AgentProvider, AgentTodo, BackgroundProcess, SubagentFields, ToolKind } from "./agent-events.ts";
 import { TestRun } from "./test-runs.ts";
-import { AppName, AppSpec } from "../protocol/hosting.ts";
+import { AppName, AppSecretProposal, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
 import { EnvVarName, FlowStep } from "./monitors.ts";
 
@@ -151,6 +151,12 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		name: AppName,
 		/** The app as the agent proposes it; the person edits it on the card before saving. */
 		spec: AppSpec,
+		/**
+		 * Secrets the app needs, by name only: one with `generate` is made when the card is saved (an encryption key, a
+		 * session secret), one without is left for the person to type. Plain values and links to sibling apps
+		 * (`{{app.api.url}}/api/v1`) go in `spec.env`.
+		 */
+		secrets: z.array(AppSecretProposal).max(40).optional(),
 		/** One line on what the agent saw, e.g. "apps/web/package.json has vite dev". */
 		why: z.string().max(500).optional(),
 		/** Slug of the project the setup was started from: the card then also offers to save to that project. */
@@ -788,6 +794,16 @@ export const ContainerArchive = z
 	.meta({ id: "ContainerArchive" });
 export type ContainerArchive = z.infer<typeof ContainerArchive>;
 
+/** A project's report: what the agent wrote in `.yard/report.md` when the work was done, as Markdown. Kept after the project is closed. */
+export const ContainerReport = z
+	.object({
+		/** Markdown. Pictures and files are named by their path in the project's directory (`uploads/card.png`). */
+		text: z.string(),
+		updatedAt: z.string(),
+	})
+	.meta({ id: "ContainerReport" });
+export type ContainerReport = z.infer<typeof ContainerReport>;
+
 /** A file attached to a project after it was made: listed under Context on the project page ("Attached by Alex, 1 hour ago"). */
 export const ContainerAttachment = z
 	.object({
@@ -839,6 +855,8 @@ export const Container = z
 		testRuns: z.array(TestRun),
 		/** The agent's progress file, kept across turns. Null when the project has none. */
 		progress: ProjectProgress.nullable(),
+		/** When the agent's report (`.yard/report.md`) was last written; null without one. Its text: `GET /v1/containers/{id}/report`. */
+		reportAt: z.string().nullable(),
 		/**
 		 * Spec acceptance criteria: ticked / total, the unticked ones (the first 20), and when someone accepted the
 		 * project as it is with criteria still open ("Accept as is"; cleared when the criteria change). `ticks`: the

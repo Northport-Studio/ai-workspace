@@ -2633,6 +2633,13 @@
 					"docker": {
 						"type": "boolean"
 					},
+					"dockerReason": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 400
+					},
 					"proxy": {
 						"type": "string",
 						"enum": [
@@ -5820,6 +5827,12 @@
 					"progress": {
 						"$ref": "#/components/schemas/ProjectProgress"
 					},
+					"reportAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"criteria": {
 						"type": "object",
 						"properties": {
@@ -6035,6 +6048,7 @@
 					"background",
 					"testRuns",
 					"progress",
+					"reportAt",
 					"criteria",
 					"chatId",
 					"blockId",
@@ -9429,6 +9443,13 @@
 												"kind"
 											]
 										},
+										"secrets": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/AppSecretProposal"
+											},
+											"maxItems": 40
+										},
 										"why": {
 											"type": "string",
 											"maxLength": 500
@@ -9850,6 +9871,47 @@
 					"status",
 					"startedAt",
 					"canStop"
+				]
+			},
+			"AppSecretProposal": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+					},
+					"generate": {
+						"type": "object",
+						"properties": {
+							"bytes": {
+								"type": "integer",
+								"minimum": 16,
+								"maximum": 64,
+								"default": 32
+							},
+							"encoding": {
+								"type": "string",
+								"enum": [
+									"base64",
+									"hex",
+									"base64url"
+								],
+								"default": "base64"
+							},
+							"prefix": {
+								"type": "string",
+								"maxLength": 40,
+								"pattern": "^[A-Za-z0-9_.:\\-]*$"
+							}
+						}
+					},
+					"why": {
+						"type": "string",
+						"maxLength": 300
+					}
+				},
+				"required": [
+					"name"
 				]
 			},
 			"FlowStep": {
@@ -11679,6 +11741,21 @@
 					"conflicts"
 				]
 			},
+			"ContainerReport": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"text",
+					"updatedAt"
+				]
+			},
 			"ContainerArchive": {
 				"type": "object",
 				"properties": {
@@ -11934,6 +12011,148 @@
 				},
 				"required": [
 					"containerIds"
+				]
+			},
+			"AppResolvedEnv": {
+				"type": "object",
+				"properties": {
+					"repo": {
+						"type": "string"
+					},
+					"app": {
+						"type": "string"
+					},
+					"vars": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AppEnvVar"
+						}
+					},
+					"issues": {
+						"type": "integer",
+						"minimum": 0
+					}
+				},
+				"required": [
+					"repo",
+					"app",
+					"vars",
+					"issues"
+				]
+			},
+			"AppEnvVar": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"value": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"raw": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"secret": {
+						"type": "boolean"
+					},
+					"source": {
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"injected",
+									"database",
+									"link",
+									"spec",
+									"row"
+								]
+							},
+							"app": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"layer": {
+								"type": [
+									"string",
+									"null"
+								],
+								"enum": [
+									"workspace",
+									"project",
+									null
+								]
+							},
+							"scope": {
+								"type": [
+									"string",
+									"null"
+								],
+								"enum": [
+									"all",
+									"repo",
+									"app",
+									null
+								]
+							}
+						},
+						"required": [
+							"kind",
+							"app",
+							"layer",
+							"scope"
+						]
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"ok",
+							"needs-value",
+							"broken-link"
+						]
+					},
+					"detail": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"name",
+					"value",
+					"raw",
+					"secret",
+					"source",
+					"status",
+					"detail"
+				]
+			},
+			"PutAppEnvVarBody": {
+				"type": "object",
+				"properties": {
+					"value": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 8000
+					},
+					"secret": {
+						"type": "boolean",
+						"default": false
+					}
+				},
+				"required": [
+					"value"
 				]
 			},
 			"AppEnvList": {
@@ -13019,6 +13238,13 @@
 						"required": [
 							"kind"
 						]
+					},
+					"secrets": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AppSecretProposal"
+						},
+						"maxItems": 40
 					}
 				},
 				"required": [
@@ -13365,6 +13591,10 @@
 					"noWorktree": {
 						"type": "boolean"
 					},
+					"envIssues": {
+						"type": "integer",
+						"minimum": 0
+					},
 					"instance": {
 						"$ref": "#/components/schemas/AppInstance"
 					}
@@ -13378,6 +13608,7 @@
 					"overrides",
 					"missing",
 					"noWorktree",
+					"envIssues",
 					"instance"
 				]
 			},
@@ -49044,6 +49275,96 @@
 				}
 			}
 		},
+		"/v1/containers/{id}/report": {
+			"get": {
+				"tags": [
+					"containers"
+				],
+				"summary": "The project's report: what the agent wrote up when the work was done, as Markdown (404 `report_not_found` without one). A closed project keeps it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContainerReport"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/containers/{id}/archive": {
 			"get": {
 				"tags": [
@@ -49631,6 +49952,700 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/MergeQueue"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/apps/{repo}/{name}/env": {
+			"get": {
+				"tags": [
+					"apps"
+				],
+				"summary": "Every variable one app of the workspace runs with: its value (a secret's is never returned), where it comes from (injected, a database, a link to a sibling app, the app's own default, or a layer's env value) and whether it needs a value or links to an app that is not there",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "repo",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+						},
+						"required": true,
+						"name": "name",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AppResolvedEnv"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/apps/{repo}/{name}/env": {
+			"get": {
+				"tags": [
+					"apps"
+				],
+				"summary": "Every variable one app of a project runs with, its source and status (the project's values over the workspace's)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "repo",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+						},
+						"required": true,
+						"name": "name",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AppResolvedEnv"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/apps/{repo}/{name}/env/{var}": {
+			"put": {
+				"tags": [
+					"apps"
+				],
+				"summary": "Set one variable for one app in the workspace's env: a value of that app's own, which wins over what it inherits at the next start",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "repo",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+						},
+						"required": true,
+						"name": "name",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+						},
+						"required": true,
+						"name": "var",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PutAppEnvVarBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AppResolvedEnv"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"apps"
+				],
+				"summary": "Remove one app's own value of a variable from the workspace's env: the app gets what it inherits again. 404 `env_not_found` when it has none.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "repo",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+						},
+						"required": true,
+						"name": "name",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+						},
+						"required": true,
+						"name": "var",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AppResolvedEnv"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/apps/{repo}/{name}/env/{var}": {
+			"put": {
+				"tags": [
+					"apps"
+				],
+				"summary": "Set one variable for one app in the project's env: it wins over the workspace's at the next start",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "repo",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+						},
+						"required": true,
+						"name": "name",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+						},
+						"required": true,
+						"name": "var",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PutAppEnvVarBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AppResolvedEnv"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"apps"
+				],
+				"summary": "Remove one app's own value of a variable from the project's env. 404 `env_not_found` when it has none.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "repo",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+						},
+						"required": true,
+						"name": "name",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+						},
+						"required": true,
+						"name": "var",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AppResolvedEnv"
 								}
 							}
 						}
@@ -51527,7 +52542,7 @@
 				"tags": [
 					"apps"
 				],
-				"summary": "Save an app the agent proposed in a chat (the card at `index` of the message), as the person edited it, to the workspace or to a project; saving it again replaces the config. 404 `action_not_found` when there is no app proposal there.",
+				"summary": "Save an app the agent proposed in a chat (the card at `index` of the message), as the person edited it, to the workspace or to a project; saving it again replaces the config. Its secrets become env values of that app in the same layer: a generated one is made and sealed here (never returned), another is left without a value, and a name that already applies to the app is not touched. 404 `action_not_found` when there is no app proposal there.",
 				"parameters": [
 					{
 						"schema": {

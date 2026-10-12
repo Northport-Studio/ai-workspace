@@ -267,6 +267,9 @@ export class Runner {
 			emitProgress: (ref, progress) => {
 				if (ref.container) this.api.emit("container.progress", { workspaceId: ref.workspaceId, container: ref.container, progress });
 			},
+			emitReport: (ref, report) => {
+				if (ref.container) this.api.emit("container.report", { workspaceId: ref.workspaceId, container: ref.container, report });
+			},
 			touched: (account) => this.sync.schedule(account),
 			// Only the workspace's own home: a project directory vanishing is a different problem.
 			rootGone: (ref) => {

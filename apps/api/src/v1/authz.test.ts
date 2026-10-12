@@ -389,6 +389,8 @@ const ROUTES: Record<string, Route> = {
 	// Made by this project, and its merge into the workspace (no runner here: an editor gets past the gate to a 409).
 	"GET /v1/containers/{id}/outputs": { policy: "ws.view" },
 	"POST /v1/containers/{id}/merge-outputs": { policy: "ws.edit", body: {} },
+	// A project's report, kept on the API (none written yet: a 404 past the gate).
+	"GET /v1/containers/{id}/report": { policy: "ws.view" },
 	// A closed project's archived spec and blocks, to read (an open one, or no runner: a 409 past the gate).
 	"GET /v1/containers/{id}/archive": { policy: "ws.view" },
 	// Pings: the token in the URL is the credential (monitors-cron.test.ts).
@@ -543,6 +545,12 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/chats/{id}/messages/{messageId}/monitors/{index}/skip": { policy: "ws.edit" },
 	"GET /v1/containers/{id}/apps/env": { policy: "ws.view" },
 	"PUT /v1/containers/{id}/apps/env": { policy: "ws.edit", body: { entries: [{ name: "LOG_LEVEL", value: "debug" }] } },
+	"GET /v1/containers/{id}/apps/{repo}/{name}/env": { policy: "ws.view" },
+	"PUT /v1/containers/{id}/apps/{repo}/{name}/env/{var}": { policy: "ws.edit", body: { value: "debug" } },
+	"DELETE /v1/containers/{id}/apps/{repo}/{name}/env/{var}": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/apps/{repo}/{name}/env": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/apps/{repo}/{name}/env/{var}": { policy: "ws.edit", body: { value: "s3cret-value", secret: true } },
+	"DELETE /v1/workspaces/{ws}/apps/{repo}/{name}/env/{var}": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/apps": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/apps/{repo}/{name}": { policy: "ws.view" },
 	"PUT /v1/workspaces/{ws}/apps/{repo}/{name}": { policy: "ws.edit", body: { spec: appSpec } },
@@ -757,6 +765,7 @@ beforeAll(async () => {
 		code: "ABCD-EFGH",
 		repo: "atlas",
 		name: "web",
+		var: "LOG_LEVEL",
 		port: "5173",
 		domain: "more.northport.dev",
 		provider: "mistral",

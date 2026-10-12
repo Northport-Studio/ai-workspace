@@ -123,17 +123,31 @@ export function dockerCli(bin = "docker"): Docker {
 	};
 }
 
-/** Docker answers on this machine (`docker version` reaches the daemon). */
-export async function dockerAvailable(docker: Docker): Promise<boolean> {
-	const r = await docker.run(["version", "--format", "{{json .}}"], { timeoutMs: 10_000 });
-	if (r.code !== 0) return false;
+/** Whether Docker answers on this machine, and why not when it does not. */
+export interface DockerProbe {
+	ok: boolean;
+	reason: string | null;
+}
+
+/** The last lines of what the CLI printed, as one line. */
+const lastLines = (text: string) => text.trim().split("\n").slice(-2).join(" ").replace(/\s+/g, " ").slice(0, 300);
+
+/** Docker answers on this machine (`docker version` reaches the daemon), or why it does not. */
+export async function dockerAvailable(docker: Docker): Promise<DockerProbe> {
+	const r = await docker.run(["version", "--format", "{{json .}}"], { timeoutMs: 20_000 });
+	if (r.code === 127) return { ok: false, reason: "docker is not on PATH" };
+	if (r.code === 124) return { ok: false, reason: "docker version timed out after 20 s (the daemon does not answer)" };
 	try {
 		// The daemon half is missing (or null) when the CLI cannot reach it.
 		const parsed = JSON.parse(r.stdout.trim().split("\n")[0] ?? "") as { Server?: { Version?: string } | null };
-		return Boolean(parsed.Server?.Version);
+		if (r.code === 0 && parsed.Server?.Version) return { ok: true, reason: null };
 	} catch {
-		return false;
+		// Not JSON: stderr says why below.
 	}
+	const said = lastLines(r.stderr);
+	if (/permission denied/i.test(said)) return { ok: false, reason: `no permission to use the Docker socket: ${said}` };
+	if (/cannot connect to the docker daemon|is the docker daemon running/i.test(said)) return { ok: false, reason: `the Docker daemon is not running or not reachable: ${said}` };
+	return { ok: false, reason: said || `docker version answered without a daemon (exit ${r.code})` };
 }
 
 export interface ContainerInfo {
@@ -199,6 +213,69 @@ export async function networkGateway(docker: Docker, name: string): Promise<stri
 	} catch {
 		return null;
 	}
+}
+
+/** A container's name and the host addresses it publishes, from one line of `docker ps --format '{{.Names}}\t{{.Ports}}'`. */
+export interface PublishedPorts {
+	name: string;
+	/** `host` is the bind address as Docker prints it (`0.0.0.0`, `::`, `127.0.0.1`). */
+	ports: { host: string; port: number }[];
+}
+
+/**
+ * Reads `docker ps --format '{{.Names}}\t{{.Ports}}'`. A published port reads `0.0.0.0:443->443/tcp`, `:::443->443/tcp`
+ * or `[::]:443->443/tcp`, a range `0.0.0.0:8000-8002->8000-8002/tcp`; a port that is only exposed (`8080/tcp`) has no
+ * `->` and is skipped. Not checked against a real Docker here (none in the build environment): these are the forms
+ * the CLI documents.
+ */
+export function parsePublishedPorts(stdout: string): PublishedPorts[] {
+	const out: PublishedPorts[] = [];
+	for (const line of stdout.split("\n")) {
+		const [name, ports = ""] = line.split("\t");
+		if (!name?.trim()) continue;
+		const found: PublishedPorts["ports"] = [];
+		for (const part of ports.split(",")) {
+			const m = /^\s*(.*):(\d+)(?:-(\d+))?->/.exec(part);
+			if (!m) continue;
+			const host = m[1]!.replace(/^\[|\]$/g, "") || "0.0.0.0";
+			const from = Number(m[2]);
+			const to = m[3] ? Number(m[3]) : from;
+			for (let port = from; port <= to && port - from < 1024; port++) found.push({ host, port });
+		}
+		out.push({ name: name.trim(), ports: found });
+	}
+	return out;
+}
+
+const anyAddress = (host: string) => host === "0.0.0.0" || host === "::" || host === "";
+
+/** The running container (other than `except`) that already publishes `host:port` on this machine, or null. */
+export async function portHolder(docker: Docker, host: string, port: number, except: string): Promise<string | null> {
+	const r = await docker.run(["ps", "--format", "{{.Names}}\t{{.Ports}}"], { timeoutMs: 15_000 });
+	if (r.code !== 0) return null;
+	const wanted = host.replace(/^\[|\]$/g, "");
+	for (const c of parsePublishedPorts(r.stdout)) {
+		if (c.name === except) continue;
+		if (c.ports.some((p) => p.port === port && (anyAddress(p.host) || anyAddress(wanted) || p.host === wanted))) return c.name;
+	}
+	return null;
+}
+
+/** What to do about a taken port, said the same way by the runner and its doctor. */
+export const portTakenMessage = (port: number, holder: string) =>
+	`port ${port} is taken by ${holder}: set RUNNER_HOSTING_LISTEN to another address (yard runner hosting set --listen 127.0.0.1:8443) and restart the runner, or use the edge (Free subdomain)`;
+
+/** A container's name (without the leading `/`), or null when Docker does not know it. */
+export async function containerName(docker: Docker, id: string): Promise<string | null> {
+	const r = await docker.run(["container", "inspect", "--format", "{{.Name}}", id], { timeoutMs: 15_000 });
+	const name = r.code === 0 ? r.stdout.trim().split("\n")[0]!.replace(/^\//, "") : "";
+	return /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name) ? name : null;
+}
+
+/** Connects a container to a network; already connected is fine. */
+export async function connectNetwork(docker: Docker, network: string, container: string): Promise<void> {
+	const r = await docker.run(["network", "connect", network, container], { timeoutMs: 30_000 });
+	if (r.code !== 0 && !/already exists|already attached|endpoint with name/i.test(r.stderr)) throw new Error(`connecting ${container} to ${network}: ${r.stderr.trim()}`);
 }
 
 /** Removes a container if there is one (and its anonymous volumes; named ones stay). */
