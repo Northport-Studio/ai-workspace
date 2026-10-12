@@ -241,7 +241,7 @@
 					"absolute z-10 touch-none select-none transition-colors duration-150 hover:bg-accent-subtle focus-visible:bg-accent-subtle focus-visible:-outline-offset-2",
 					handle === "left" && "bottom-0 left-0 top-3 w-[5px] cursor-ew-resize",
 					handle === "top" && "left-3 right-0 top-0 h-[5px] cursor-ns-resize",
-					handle === "corner" && "left-0 top-0 size-3 cursor-nwse-resize rounded-tl-panel",
+					handle === "corner" && "left-0 top-0 size-4 cursor-nwse-resize",
 					handle === "left" && expanded && "!top-0",
 					dragging === handle && "bg-accent-subtle",
 				]}
