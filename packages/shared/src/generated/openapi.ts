@@ -49757,6 +49757,7 @@ export interface components {
         };
         StartAgentLoginBody: {
             runnerId?: string;
+            workspaceId?: string;
         };
         AgentLoginCodeBody: {
             code: string;

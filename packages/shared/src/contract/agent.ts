@@ -91,7 +91,14 @@ export const AgentLoginState = z
 	.meta({ id: "AgentLoginState" });
 export type AgentLoginState = z.infer<typeof AgentLoginState>;
 
-export const StartAgentLoginBody = z.object({ runnerId: z.string().optional() }).meta({ id: "StartAgentLoginBody" });
+export const StartAgentLoginBody = z
+	.object({
+		/** Run it on this runner, or fail when it is offline. */
+		runnerId: z.string().optional(),
+		/** The workspace the sign-in was started from: its runner is preferred when online. Ignored without access. */
+		workspaceId: z.string().optional(),
+	})
+	.meta({ id: "StartAgentLoginBody" });
 export const AgentLoginCodeBody = z.object({ code: z.string().trim().min(1).max(500) }).meta({ id: "AgentLoginCodeBody" });
 
 export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional() });

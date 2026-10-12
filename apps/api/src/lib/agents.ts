@@ -455,20 +455,31 @@ export class Agents {
 			);
 	}
 
-	/** The runner a sign-in runs on (`preferred`, else personal before org before official), and every online one it could run on instead. */
-	private async loginRunner(userId: string, preferred?: string): Promise<{ runner: { id: string; name: string }; runners: { id: string; name: string }[] }> {
+	/**
+	 * The runner a sign-in runs on, and every online one it could run on instead: `runnerId` when given, else the
+	 * runner of the workspace it was started from (when this person may open it and it is online), else personal
+	 * before org before official.
+	 */
+	private async loginRunner(userId: string, by: { runnerId?: string; workspaceId?: string }): Promise<{ runner: { id: string; name: string }; runners: { id: string; name: string }[] }> {
 		const { links } = this.deps;
 		const rows = await this.runnersOf(userId);
 		const online = rows.filter((r) => links.isOnline(r.id)).sort((a, b) => RUNNER_RANK[a.scope] - RUNNER_RANK[b.scope]);
 		const runners = online.map(({ id, name }) => ({ id, name }));
-		if (preferred) {
-			if (!rows.some((r) => r.id === preferred)) throw new RequestError(404, "runner_not_found");
-			const chosen = runners.find((r) => r.id === preferred);
+		if (by.runnerId) {
+			if (!rows.some((r) => r.id === by.runnerId)) throw new RequestError(404, "runner_not_found");
+			const chosen = runners.find((r) => r.id === by.runnerId);
 			if (!chosen) throw new RequestError(409, "runner_offline", "That runner is offline.");
 			return { runner: chosen, runners };
 		}
 		if (!runners[0]) throw new RequestError(409, "no_runner_online", "Signing in needs a runner, and none of yours is online.");
-		return { runner: runners[0], runners };
+		const home = by.workspaceId ? await this.workspaceRunner(userId, by.workspaceId) : null;
+		return { runner: runners.find((r) => r.id === home) ?? runners[0], runners };
+	}
+
+	/** The runner a workspace runs on, when this person may open the workspace. A hint only: a stranger's id gives null. */
+	private async workspaceRunner(userId: string, workspaceId: string): Promise<string | null> {
+		const scope = await workspaceAccess(this.deps.db, userId, workspaceId);
+		return scope?.workspace.runnerId ?? null;
 	}
 
 	loginState(accountId: string): AgentLoginState {
@@ -497,10 +508,11 @@ export class Agents {
 		return session.state.phase === "authorized" || session.state.phase === "error" || session.state.phase === "expired";
 	}
 
-	async startLogin(userId: string, accountId: string, preferredRunner?: string): Promise<AgentLoginState> {
+	/** Starts a sign-in on `by.runnerId`, or on the runner `loginRunner` prefers (the workspace's, when `by.workspaceId` is given). */
+	async startLogin(userId: string, accountId: string, by: { runnerId?: string; workspaceId?: string } = {}): Promise<AgentLoginState> {
 		const account = await this.owned(userId, accountId);
 		if (account.auth === "api_key") throw new RequestError(409, "api_key_account", "This account is an API key: there is nothing to sign in. Remove it and add the key again to replace it.");
-		const { runner: on, runners } = await this.loginRunner(userId, preferredRunner);
+		const { runner: on, runners } = await this.loginRunner(userId, by);
 		this.cancelLogin(account.id);
 
 		const session: LoginSession = {

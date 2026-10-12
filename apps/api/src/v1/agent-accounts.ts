@@ -74,7 +74,8 @@ export function registerAgentAccountRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(loginStart, async (c) => {
 		const auth = requireAuth(c);
 		await limiter.hit(`agent-login:${auth.user.id}`, LIMITS.agentLogin);
-		return c.json(await agents.startLogin(auth.user.id, c.req.valid("param").id, c.req.valid("json").runnerId), 200);
+		const { runnerId, workspaceId } = c.req.valid("json");
+		return c.json(await agents.startLogin(auth.user.id, c.req.valid("param").id, { runnerId, workspaceId }), 200);
 	});
 
 	v1.openapi(loginStatus, async (c) => {
