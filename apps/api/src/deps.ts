@@ -15,6 +15,7 @@ import { GithubUsers } from "./lib/github/user-auth.ts";
 import { LinkRegistry } from "./lib/link-registry.ts";
 import { RunnerDevices } from "./lib/runner-devices.ts";
 import { SealedStore, Vaults } from "./lib/vault.ts";
+import { isYardOwnSecret, VaultMigration } from "./lib/vault-migrate.ts";
 import { DirectTickets } from "./lib/direct-tickets.ts";
 import { StorageMigrations } from "./lib/storage-migration.ts";
 import { Hosting } from "./lib/hosting.ts";
@@ -53,6 +54,8 @@ export interface AppDeps {
 	secrets: SecretStore;
 	/** Customer secrets sealed to org vaults: stored and forwarded, never opened (decision 22). */
 	sealed: SealedStore;
+	/** Moves customer secrets from the master key into org vaults (decision 22). */
+	vaultMigration: VaultMigration;
 	storage: Storage;
 	/** Keys people and organizations connected for outside services (Mistral, …). */
 	integrations: Integrations;
@@ -130,6 +133,8 @@ export interface AppDeps {
 export function createDeps(env: Env, db: Db): AppDeps {
 	const masterKey = loadMasterKey(env);
 	const secrets = new SecretStore(db, new SecretBox(masterKey));
+	// After the migration, the master key guards Yard's own secrets only; customer secrets are sealed to org vaults.
+	if (env.CUSTOMER_SECRETS_SEALED) secrets.refuse = (scope, name) => !isYardOwnSecret(scope, name);
 	const cluster = new Cluster(env, db, masterKey);
 	const links = new LinkRegistry();
 	const sealed = new SealedStore(db);
@@ -150,6 +155,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		workspaces: null as never,
 		devices: null as never,
 		vaults: null as never,
+		vaultMigration: null as never,
 		direct: null as never,
 		storageMoves: null as never,
 		hosting: null as never,
@@ -207,6 +213,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.mailer.record = async (entry) => void (await db.insert(emailEvent).values(entry));
 	deps.devices = new RunnerDevices(deps);
 	deps.vaults = new Vaults(deps);
+	deps.vaultMigration = new VaultMigration(deps);
 	// An org bucket's sealed key is opened only on a runner holding the org's vault, which signs for the API (decision 22).
 	deps.storage.remoteSigner = async (orgId, bucket, secret, requests) => {
 		const holder = await deps.vaults.onlineHolder(orgId);

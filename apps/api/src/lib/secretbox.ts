@@ -1,3 +1,4 @@
+import { RequestError } from "@yard/shared";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
@@ -45,7 +46,14 @@ export class SecretStore {
 		private readonly box: SecretBox,
 	) {}
 
+	/**
+	 * With `CUSTOMER_SECRETS_SEALED` (decision 22): the names this store must not hold any more, customer secrets that
+	 * live sealed in org vaults. Only Yard's own (two-step material, ticket and CLI keys, personal GitHub tokens) stay.
+	 */
+	refuse: ((scope: SecretScope, name: string) => boolean) | null = null;
+
 	async put(scope: SecretScope, ownerId: string, name: string, value: string): Promise<string> {
+		if (this.refuse?.(scope, name)) throw new RequestError(409, "secret_not_sealed", "Customer secrets are kept only sealed in the organization's vault. Enter it again so it is sealed before it is sent.");
 		const sealed = this.box.seal(value, aadFor(scope, ownerId, name));
 		const [row] = await this.db
 			.insert(secret)

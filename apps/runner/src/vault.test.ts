@@ -105,3 +105,54 @@ describe("runner encryption keys and org vaults", () => {
 		await until(() => second.test.runner.vault.holds(v.id), 8000, "reloaded after reconnect");
 	});
 });
+
+describe("moving master-key secrets into the vault", () => {
+	test("legacy customer secrets are sealed for the org's vault and their master-key rows deleted; Yard's own stay", async () => {
+		const { deps } = stack.api;
+		const v = (await vaultOf()).vault!;
+		await deps.secrets.put("org", orgId, "monitor-env:mvar_legacy", "legacy-monitor-token-7781");
+		await deps.secrets.put("org", orgId, "app-db:hdb_legacy", JSON.stringify({ user: "app", password: "legacy-db-pw-1192", database: "app" }));
+		await deps.secrets.put("user", alex.id, "agent:agt_legacy", "key:sk-legacy-agent-key-5530");
+		await deps.secrets.put("user", alex.id, "totp", "JBSWY3DPEHPK3PXP");
+		await deps.secrets.put("user", alex.id, "github", "gho_legacy_github_token");
+
+		const report = await deps.vaultMigration.run();
+		expect(report).toMatchObject({ moved: 3, left: 0 });
+		expect(await deps.vaultMigration.legacy()).toEqual([]);
+		expect(await deps.secrets.get("org", orgId, "monitor-env:mvar_legacy")).toBeNull();
+		// Yard's own secrets and personal GitHub tokens stay under the master key.
+		expect(await deps.secrets.get("user", alex.id, "totp")).toBe("JBSWY3DPEHPK3PXP");
+		expect(await deps.secrets.get("user", alex.id, "github")).toBe("gho_legacy_github_token");
+
+		const { forRunner } = await import("../../api/src/lib/vault.ts");
+		const opened = async (scope: "user" | "org", owner: string, name: string) => {
+			const row = (await deps.sealed.get(scope, owner, name))!;
+			expect(row.vaultId).toBe(v.id);
+			const { sealed, aad } = forRunner(row);
+			return first.test.runner.vault.open(sealed, aad);
+		};
+		expect(await opened("org", orgId, "monitor-env:mvar_legacy")).toBe("legacy-monitor-token-7781");
+		expect(JSON.parse(await opened("org", orgId, "app-db:hdb_legacy"))).toMatchObject({ password: "legacy-db-pw-1192" });
+		// An agent API key loses its `key:` marker once sealed, as one added through the sealed form.
+		expect(await opened("user", alex.id, "agent:agt_legacy")).toBe("sk-legacy-agent-key-5530");
+
+		// A second pass has nothing left to do.
+		expect(await deps.vaultMigration.run()).toEqual({ moved: 0, left: 0, orgsWaiting: 0 });
+	});
+
+	test("with CUSTOMER_SECRETS_SEALED the master-key store refuses customer secrets and keeps Yard's own", async () => {
+		const { deps } = stack.api;
+		const { isYardOwnSecret } = await import("../../api/src/lib/vault-migrate.ts");
+		const before = deps.secrets.refuse;
+		deps.secrets.refuse = (scope, name) => !isYardOwnSecret(scope, name);
+		try {
+			await expect(deps.secrets.put("org", orgId, "monitor-env:mvar_plain", "nope")).rejects.toMatchObject({ code: "secret_not_sealed" });
+			await expect(deps.secrets.put("user", alex.id, "agent:agt_plain", "key:nope")).rejects.toMatchObject({ code: "secret_not_sealed" });
+			await deps.secrets.put("user", alex.id, "totp:pending", "JBSWY3DPEHPK3PXQ");
+			await deps.secrets.put("user", alex.id, "github", "gho_still_here");
+			await deps.secrets.put("instance", "direct", "ticket-key", "{}");
+		} finally {
+			deps.secrets.refuse = before;
+		}
+	});
+});
