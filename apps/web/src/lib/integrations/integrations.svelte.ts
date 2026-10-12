@@ -7,6 +7,7 @@ import type { components } from "@yard/shared/client";
 import { INTEGRATIONS, type IntegrationInfo, type IntegrationProvider } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/state/nav.ts";
+import { sealForMe, sealForOrg, withSealed } from "#lib/vault.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 
 export type Integration = components["schemas"]["Integration"];
@@ -56,11 +57,15 @@ export class IntegrationsState {
 		this.busy = provider;
 		this.problems = { ...this.problems, [provider]: undefined };
 		try {
-			const body = { apiKey };
+			// The key leaves this browser sealed (decision 22): a person's for each of their organizations' vaults, an
+			// organization's for its own. Only their runners can open it and call the service.
 			const saved =
 				owner.kind === "user"
-					? await unwrap(api.PUT("/v1/me/integrations/{provider}", { params: { path: { provider } }, body }))
-					: await unwrap(api.PUT("/v1/orgs/{org}/integrations/{provider}", { params: { path: { org: owner.orgId, provider } }, body }));
+					? await unwrap(api.PUT("/v1/me/integrations/{provider}", { params: { path: { provider } }, body: { sealedCopies: await sealForMe(apiKey) } }))
+					: await withSealed(
+							(fresh) => sealForOrg(owner.orgId, apiKey, { fresh }),
+							(sealed) => unwrap(api.PUT("/v1/orgs/{org}/integrations/{provider}", { params: { path: { org: owner.orgId, provider } }, body: { sealed } })),
+						);
 			this.#replace(saved);
 			this.drafts = { ...this.drafts, [provider]: "" };
 			toasts.show(`${nameOf(provider)} connected`);

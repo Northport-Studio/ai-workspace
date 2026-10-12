@@ -201,6 +201,27 @@ export class RunnerVault {
 			}
 		});
 
+		registry.method("integration.mistral", async ({ key: sealedKey, op, audio, mimeType }) => {
+			const key = await this.open(sealedKey.sealed, sealedKey.aad);
+			const base = process.env.YARD_MISTRAL_API_URL || "https://api.mistral.ai";
+			try {
+				if (op === "verify") {
+					const res = await fetch(`${base}/v1/models`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(30_000) });
+					return { status: res.status, error: res.ok ? null : `HTTP ${res.status}` };
+				}
+				const type = (mimeType ?? "audio/webm").split(";")[0]!.trim() || "audio/webm";
+				const ext: Record<string, string> = { "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav" };
+				const form = new FormData();
+				form.append("file", new Blob([Buffer.from(audio ?? "", "base64")], { type }), `speech.${ext[type] ?? "webm"}`);
+				form.append("model", "voxtral-mini-latest");
+				const res = await fetch(`${base}/v1/audio/transcriptions`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: form, signal: AbortSignal.timeout(60_000) });
+				if (!res.ok) return { status: res.status, error: `HTTP ${res.status}` };
+				return { status: res.status, text: (((await res.json()) as { text?: string }).text ?? "").trim(), error: null };
+			} catch (err) {
+				return { status: null, error: (err instanceof Error ? err.message : String(err)).split(key).join("[key]").slice(0, 300) };
+			}
+		});
+
 		registry.method("vault.grant", async ({ vaultId, target }) => {
 			const held = this.held.get(vaultId);
 			if (!held) throw vaultMissing(vaultId);

@@ -48128,7 +48128,14 @@ export interface components {
         /** @enum {string} */
         IntegrationProvider: "mistral";
         ConnectIntegrationBody: {
-            apiKey: string;
+            apiKey?: string;
+            sealed?: components["schemas"]["SealedSecret"];
+            sealedCopies?: components["schemas"]["SealedSecretCopy"][];
+        };
+        SealedSecretCopy: {
+            vaultId: string;
+            id: string;
+            sealed: components["schemas"]["SealedEnvelope"];
         };
         SttStatus: {
             available: boolean;
@@ -49274,11 +49281,6 @@ export interface components {
             label?: string;
             apiKey?: string;
             sealedApiKey?: components["schemas"]["SealedSecretCopy"][];
-        };
-        SealedSecretCopy: {
-            vaultId: string;
-            id: string;
-            sealed: components["schemas"]["SealedEnvelope"];
         };
         AgentLoginState: {
             accountId: string;

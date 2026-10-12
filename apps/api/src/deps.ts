@@ -142,7 +142,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		secrets,
 		sealed,
 		storage: new Storage(db, env, secrets, sealed),
-		integrations: new Integrations(env, secrets),
+		integrations: new Integrations(env, secrets, () => deps),
 		links,
 		broker: new Broker(),
 		presence: new Presence(),

@@ -3674,10 +3674,39 @@
 						"type": "string",
 						"minLength": 8,
 						"maxLength": 400
+					},
+					"sealed": {
+						"$ref": "#/components/schemas/SealedSecret"
+					},
+					"sealedCopies": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/SealedSecretCopy"
+						},
+						"minItems": 1,
+						"maxItems": 50
+					}
+				}
+			},
+			"SealedSecretCopy": {
+				"type": "object",
+				"properties": {
+					"vaultId": {
+						"type": "string",
+						"pattern": "^vlt_[0-9a-z]{10,40}$"
+					},
+					"id": {
+						"type": "string",
+						"pattern": "^sec_[0-9a-z]{26}$"
+					},
+					"sealed": {
+						"$ref": "#/components/schemas/SealedEnvelope"
 					}
 				},
 				"required": [
-					"apiKey"
+					"vaultId",
+					"id",
+					"sealed"
 				]
 			},
 			"SttStatus": {
@@ -8871,27 +8900,6 @@
 				},
 				"required": [
 					"provider"
-				]
-			},
-			"SealedSecretCopy": {
-				"type": "object",
-				"properties": {
-					"vaultId": {
-						"type": "string",
-						"pattern": "^vlt_[0-9a-z]{10,40}$"
-					},
-					"id": {
-						"type": "string",
-						"pattern": "^sec_[0-9a-z]{26}$"
-					},
-					"sealed": {
-						"$ref": "#/components/schemas/SealedEnvelope"
-					}
-				},
-				"required": [
-					"vaultId",
-					"id",
-					"sealed"
 				]
 			},
 			"AgentLoginState": {

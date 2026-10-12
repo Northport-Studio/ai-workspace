@@ -105,6 +105,15 @@ export const vaultMethods = {
 		}),
 		z.object({ ok: z.boolean(), status: z.number().int().nullable(), error: z.string().max(500).nullable() }),
 	),
+	/**
+	 * Calls Mistral with a key that comes sealed (decision 22): `verify` checks it, `transcribe` turns a recording into
+	 * text. The runner sends the key only to Mistral's own address (or the one its own config names), never to one the
+	 * API gives.
+	 */
+	"integration.mistral": defineMethod(
+		z.object({ key: SealedValue, op: z.enum(["verify", "transcribe"]), audio: z.string().max(40 * 1024 * 1024).optional(), mimeType: z.string().max(100).optional() }),
+		z.object({ status: z.number().int().nullable(), text: z.string().optional(), error: z.string().max(300).nullable() }),
+	),
 	/** Wraps a vault this runner holds for another runner, after checking the target's device signature over its key. */
 	"vault.grant": defineMethod(z.object({ vaultId: VaultId, target: VaultTarget }), z.object({ wrapped: WrappedVaultKey })),
 } as const;
