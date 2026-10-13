@@ -161,7 +161,7 @@ describe("runner update", () => {
 		fakeRunner(mine.id, () => (asked++, { from: "0.9.0", to: "0.29.0", restart: "service" }), "runner.update");
 		const res = await owner.post(`/v1/me/runners/${mine.id}/update`, {});
 		expect(res.status).toBe(200);
-		expect(await body(res)).toEqual({ from: "0.9.0", to: "0.29.0", restart: "service" });
+		expect(await body<Record<string, unknown>>(res)).toEqual({ from: "0.9.0", to: "0.29.0", restart: "service" });
 		expect(asked).toBe(1);
 		const stranger = await t.signUp("stranger@elsewhere.dev");
 		expect((await stranger.post(`/v1/me/runners/${mine.id}/update`, {})).status).toBe(404);
