@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
-import { fragmentToMarkdown, markdownToNode, nodeToMarkdown } from "../doc/markdown.ts";
-import { addDoc, archiveDoc, autoNameDoc, deleteDoc, docSlugs, fileBlocks, folderCounts, pageBlockIds, pageFragment, placedIn, placeInDoc, readDocs, renameDoc, reorderDocs, suggestDocNames, uploadsOf } from "./docs.ts";
+import { applyMarkdownToFragment, fragmentToMarkdown, markdownToNode, nodeToMarkdown } from "../doc/markdown.ts";
+import { addDoc, archiveDoc, autoNameDoc, deleteDoc, docSlugs, fileBlocks, folderCounts, markdownReferenceIds, pageBlockIds, pageFragment, pageReferenceIds, placedIn, placeInDoc, readDocs, renameDoc, reorderDocs, suggestDocNames, uploadsOf } from "./docs.ts";
 import { addBlock, getBlock } from "./ops.ts";
 
 const board = () => {
@@ -109,5 +109,18 @@ describe("cards markdown", () => {
 		const text = "```cards\n[[block:blk_a]](A)\nhello\n```\n";
 		expect(markdownToNode(text).firstChild!.type.name).toBe("codeBlock");
 		expect(markdownToNode("```cards\n[[block:blk_a]](A)\n```\n").firstChild!.type.name).toBe("cards");
+	});
+});
+
+describe("what a doc refers to", () => {
+	test("placed blocks, mentioned blocks and named repositories, by their blocks, each once", () => {
+		const { doc, a, b } = board();
+		const repo = addBlock(doc, { type: "repo", x: 0, y: 0, title: "northport/atlas", repoId: "rep_atlas", slug: "atlas" });
+		const meta = addDoc(doc, { title: "Plan" });
+		placeInDoc(doc, meta.id, [a.id]);
+		applyMarkdownToFragment(pageFragment(doc, meta.id), `[[block:${a.id}]](Pricing notes)\n\nIn [[repo:atlas]](northport/atlas), see [[block:${b.id}]](the interviews) and [[repo:atlas]](atlas again), not [[repo:gone]](gone).\n`, "test");
+		expect(pageBlockIds(pageFragment(doc, meta.id))).toEqual([a.id]);
+		expect(pageReferenceIds(doc, meta.id)).toEqual([a.id, repo.id, b.id]);
+		expect(markdownReferenceIds(doc, `[[repo:atlas]](x) [[block:${b.id}]](y) [[block:blk_missing]](z)`)).toEqual([repo.id, b.id]);
 	});
 });

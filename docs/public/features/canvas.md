@@ -113,7 +113,9 @@ when you switch pages. A box in the open doc's margin narrows it to that section
 ## The composer {#composer}
 
 The composer reads the page you are on and what is ticked; with nothing ticked,
-it reads the open doc and every block placed in it. Its chip says what that is ("Launch and its 4
+it reads the open doc and every block placed or mentioned in it (a repository
+named in its text with **@** counts as its repository block, the same as one
+dragged in). Its chip says what that is ("Launch and its 4
 references"); open it for the list, with what is **not read**. **@** (or
 **Add**) searches the board's docs and files to tick more. What the chip lists
 is exactly what is sent.

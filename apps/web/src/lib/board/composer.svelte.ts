@@ -4,7 +4,7 @@
  *
  * - **What it reads** is the page on screen (the open doc, or the prototype whose page this is), without a tick, and
  *   what is ticked (`Picked`) besides. Opening another page swaps it; ticks stay. With nothing ticked, the blocks
- *   placed in the open doc are read too; with sections of it ticked in its margin, only those sections are. With no doc
+ *   placed or mentioned in the open doc are read too (a repository named in its text by its repo block); with sections of it ticked in its margin, only those sections are. With no doc
  *   open (the overview) it reads only what is ticked. What the chip lists is exactly what is sent: the docs as `contextDocs`, the blocks as `contextBlockIds`.
  * - **Files** attached, pasted or dropped are uploaded into the board's Uploads as they are added (they stay for the
  *   doc and later questions), with where they came from.
@@ -189,7 +189,7 @@ export class DocComposerState {
 		return this.board.docId ? { kind: "doc", id: this.board.docId } : null;
 	}
 
-	/** Nothing is ticked: the page on screen and what is placed in it are read. */
+	/** Nothing is ticked: the page on screen and what is placed or mentioned in it are read. */
 	get #byDefault(): boolean {
 		return this.board.picked.empty;
 	}
@@ -222,7 +222,10 @@ export class DocComposerState {
 			const text = pageText(board.canvas.doc, page.id, 100_000);
 			const sections = Math.max(1, (text.match(/^#{1,6} /gm) ?? []).length + (text && !/^#{1,6} /.test(text) ? 1 : 0));
 			doc(page.id, `this doc · ${sections} section${sections === 1 ? "" : "s"}`);
-			if (this.#byDefault) for (const id of board.placed(page.id)) block(id, "placed in it");
+			if (this.#byDefault) {
+				const placed = board.placed(page.id);
+				for (const id of board.referenced(page.id)) block(id, placed.includes(id) ? "placed in it" : "mentioned in it");
+			}
 		} else if (page?.kind === "block") block(page.id, "this page");
 		for (const id of picked.docs) doc(id, "whole doc");
 		for (const [docId, sections] of picked.sections) {

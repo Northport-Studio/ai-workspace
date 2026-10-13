@@ -177,6 +177,44 @@ export function pageBlockIds(page: Y.XmlFragment): string[] {
 	return out;
 }
 
+/** A reference a page holds, as a card or as a chip in its text. */
+type PageRef = { kind: string; target: string };
+
+/** The blocks references stand for, in order, each once: a block by its id, a repository by its repository block (by the slug). */
+function refBlockIds(doc: Y.Doc, refs: readonly PageRef[]): string[] {
+	const repos = refs.some((ref) => ref.kind === "repo") ? readBlocks(doc).filter((b): b is Extract<Block, { type: "repo" }> => b.type === "repo") : [];
+	const out: string[] = [];
+	for (const { kind, target } of refs) {
+		const id = kind === "block" ? (getBlock(doc, target) ? target : null) : kind === "repo" ? ((repos.find((b) => b.slug === target && !b.archived) ?? repos.find((b) => b.slug === target))?.id ?? null) : null;
+		if (id && !out.includes(id)) out.push(id);
+	}
+	return out;
+}
+
+/**
+ * Every block a page refers to, in order, each once: what it places (embeds and cards), the blocks it mentions in its
+ * text, and the repository block of each repository it names. What a doc brings as context, where `pageBlockIds` is
+ * only what it places.
+ */
+export function pageReferenceIds(doc: Y.Doc, docId: string): string[] {
+	const refs: PageRef[] = [];
+	const walk = (node: Y.XmlElement | Y.XmlText | Y.XmlHook) => {
+		if (!(node instanceof Y.XmlElement)) return;
+		if (node.nodeName === "reference" || node.nodeName === "mention") {
+			const kind = node.getAttribute("kind");
+			const target = node.getAttribute("target");
+			if (typeof kind === "string" && typeof target === "string") refs.push({ kind, target });
+		} else node.toArray().forEach(walk);
+	};
+	pageFragment(doc, docId).toArray().forEach(walk);
+	return refBlockIds(doc, refs);
+}
+
+/** The same for a page's Markdown (or a part of it): the blocks and repositories its `[[block:…]]` and `[[repo:…]]` references name. */
+export function markdownReferenceIds(doc: Y.Doc, markdown: string): string[] {
+	return refBlockIds(doc, [...markdown.matchAll(/\[\[(block|repo):([A-Za-z0-9._-]{1,64})\]\]/g)].map((m) => ({ kind: m[1]!, target: m[2]! })));
+}
+
 /** The docs that place a block, in side-nav order. */
 export function placedIn(doc: Y.Doc, blockId: string): DocMeta[] {
 	return readDocs(doc).filter((meta) => pageBlockIds(pageFragment(doc, meta.id)).includes(blockId));
