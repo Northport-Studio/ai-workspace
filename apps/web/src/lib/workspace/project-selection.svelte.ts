@@ -1,7 +1,8 @@
 /**
  * The projects selected in the sidebar, to act on several at once (Queue for merge). ⌘/Ctrl-click toggles a row,
  * Shift-click selects the rows between the last one toggled (or the open project) and this one; a plain click still
- * opens a project and clears the selection.
+ * opens a project and clears the selection. The project open in the tab counts as the first pick: starting a
+ * selection on another row selects it too.
  */
 export class ProjectSelection {
 	/** In the order they were selected; `ordered` gives them in the sidebar's order. */
@@ -16,14 +17,19 @@ export class ProjectSelection {
 		return this.ids.includes(id);
 	}
 
-	toggle(id: string): void {
+	/** Adds `id` or takes it out. Starting a selection on a row other than `from` (the open project) selects `from` first. */
+	toggle(id: string, order: string[] = [], from: string | null = null): void {
+		if (this.ids.length === 0 && from && from !== id && order.includes(from)) this.ids = [from];
 		this.#anchor = id;
 		this.ids = this.has(id) ? this.ids.filter((other) => other !== id) : [...this.ids, id];
 	}
 
-	/** Selects every row from the anchor (the last toggled, else `from`) to `id`, in `order`. Without an anchor, just `id`. */
+	/**
+	 * Selects every row from the anchor to `id`, in `order` (the order the rows are shown in). The anchor is the last
+	 * row toggled, or `from` (the open project) when nothing is selected. Without either, just `id`.
+	 */
 	range(order: string[], id: string, from: string | null = null): void {
-		const anchor = this.#anchor ?? from;
+		const anchor = (this.ids.length ? this.#anchor : null) ?? from;
 		const start = anchor ? order.indexOf(anchor) : -1;
 		const end = order.indexOf(id);
 		if (start < 0 || end < 0) {

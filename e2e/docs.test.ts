@@ -165,6 +165,46 @@ describe("docs", () => {
 	);
 
 	test(
+		"a block on its own dragged onto a Cards block becomes one of its cards; a file pasted while a card is selected goes in after that card",
+		journey("docs-into-cards", () => [alex], async () => {
+			await alex.locator("[data-sidebar='left'] [data-board-doc] button").nth(1).click();
+			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
+			const cards = alex.locator(`${DOC_READY} > .doc-cards`).filter({ has: alex.locator(".doc-card") }).first();
+			const order = () => cards.locator(".doc-card").evaluateAll((els) => els.map((el) => el.getAttribute("data-embed")));
+			const before = await order();
+			// A note these cards do not hold, placed from the side on its own, at a heading.
+			await alex.locator("[data-file-group='notes'] > button").click().catch(() => {});
+			const rows = await alex.locator("[data-file-group='notes'] [data-board-file]").evaluateAll((els) => els.map((el) => el.getAttribute("data-board-file")!));
+			const id = rows.find((row) => !before.includes(row))!;
+			await alex.locator(`[data-file-group='notes'] [data-board-file='${id}']`).dragTo(alex.locator(`${DOC_READY} > h2`).first());
+			// Folded again, as the journeys after this one find it.
+			await alex.locator("[data-file-group='notes'] > button").click();
+			const alone = alex.locator(`${DOC_READY} > .doc-embed[data-embed='${id}']`);
+			await alone.waitFor(T);
+			// Carried with the pointer onto the first card's left half.
+			const from = (await alone.boundingBox())!;
+			const to = (await cards.locator(".doc-card").first().boundingBox())!;
+			await alex.mouse.move(from.x + 20, from.y + 10);
+			await alex.mouse.down();
+			await alex.mouse.move(from.x + 40, from.y + 20, { steps: 3 });
+			await alex.mouse.move(to.x + 10, to.y + 30, { steps: 8 });
+			await alex.mouse.up();
+			await until("it is the first card", order, (ids) => ids[0] === id && ids.length === before.length + 1);
+			expect(await alone.count()).toBe(0);
+			// A click selects the card; a file pasted then goes in right after it.
+			await cards.locator(".doc-card").first().click({ position: { x: 8, y: 8 } });
+			await alex.locator(`${DOC_READY} > .doc-cards > .doc-cards-grid > .doc-card.ProseMirror-selectednode`).waitFor(T);
+			await alex.evaluate(() => {
+				const data = new DataTransfer();
+				data.items.add(new File([new Uint8Array([137, 80, 78, 71])], "pasted-into-card.png", { type: "image/png" }));
+				document.querySelector(".paper-doc")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+			});
+			await until("the file is the second card", order, (ids) => ids.length === before.length + 2 && ids[0] === id && !before.includes(ids[1]!) && ids[1] !== id);
+			await keepShot(alex, "docs-into-cards");
+		}),
+	);
+
+	test(
 		"the open doc is ticked by itself and the tick follows to the next doc opened; opening a file shows it beside the chats without ticking it; Tick for the composer ticks it; then switching docs leaves what is ticked; ticking a doc picks it whole, and Clear unticks everything",
 		journey("docs-preview-tick", () => [alex], async () => {
 			const docRow = (title: string) => alex.locator("[data-sidebar='left'] [data-board-doc]").filter({ hasText: title }).first();

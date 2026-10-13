@@ -58,8 +58,14 @@ you typed as text. Picking one opens a list of the board's blocks of that kind.
 
 Drag a row from the side nav into the doc: a line shows where it lands, between
 blocks or between the cards of a Cards block. Drag a block's handle to move it,
-and a card to reorder it. A file dropped from your computer onto the doc is
-uploaded into **Uploads** and placed where it was dropped.
+and a card to reorder it. A block on its own (a picture, a file…) dragged onto a
+Cards block, by itself or by its handle, becomes one of its cards. A file
+dropped from your computer onto the doc is uploaded into **Uploads** and placed
+where it was dropped; dropped onto a Cards block, it becomes a card there.
+
+Click a card to select it: a picture or file pasted then goes in right after
+that card. With the Cards block selected, or the cursor inside it, pasted files
+go in as its last cards.
 
 Each doc is a Markdown file on the runner, `docs/<slug>.md`: its title as the
 heading, a placed block as `[[block:<id>]](label)`, a Cards block as a
