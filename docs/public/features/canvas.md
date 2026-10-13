@@ -112,7 +112,9 @@ the open doc's margin narrows its own tick to that section.
 ## The composer {#composer}
 
 The composer reads what is ticked, or, with only the open doc ticked by itself
-(or nothing ticked), the open doc and every block placed in it. Its chip says what that is ("Launch and its 4
+(or nothing ticked), the open doc and every block placed or mentioned in it (a
+repository named in its text with **@** counts as its repository block, the same as
+one dragged in). Its chip says what that is ("Launch and its 4
 references"); open it for the list, with what is **not read**. **@** (or
 **Add**) searches the board's docs and files to tick more. What the chip lists
 is exactly what is sent.

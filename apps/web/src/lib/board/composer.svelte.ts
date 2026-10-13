@@ -3,7 +3,7 @@
  * prototype's page), what it reads and the files that go with it.
  *
  * - **What it reads** is what is ticked (`Picked`). The open doc is ticked by itself when it is opened; with only
- *   that tick, or nothing ticked, it reads the open doc and lists every block placed in it. What the chip lists is exactly what is sent: the docs as `contextDocs`, the blocks as `contextBlockIds`.
+ *   that tick, or nothing ticked, it reads the open doc and lists every block placed or mentioned in it (a repository named in its text by its repo block). What the chip lists is exactly what is sent: the docs as `contextDocs`, the blocks as `contextBlockIds`.
  * - **Files** attached, pasted or dropped are uploaded into the board's Uploads as they are added (they stay for the
  *   doc and later questions), with where they came from.
  * - **Modes** map onto the request kinds: Ask answers in the chat on the doc, Work starts a project, Prototype makes a
@@ -183,7 +183,7 @@ export class DocComposerState {
 
 	// ── What it reads ────────────────────────────────────────────────────
 
-	/** Nothing is ticked but the open doc, by itself: the open doc and what is placed in it are read. */
+	/** Nothing is ticked but the open doc, by itself: the open doc and what is placed or mentioned in it are read. */
 	get #byDefault(): boolean {
 		const picked = this.board.picked;
 		return picked.empty || (picked.count === 1 && !!picked.auto && picked.auto === this.board.docId);
@@ -210,7 +210,8 @@ export class DocComposerState {
 				const text = pageText(board.canvas.doc, current, 100_000);
 				const sections = Math.max(1, (text.match(/^#{1,6} /gm) ?? []).length + (text && !/^#{1,6} /.test(text) ? 1 : 0));
 				doc(current, `this doc · ${sections} section${sections === 1 ? "" : "s"}`);
-				for (const id of board.placed(current)) block(id, "placed in it");
+				const placed = board.placed(current);
+				for (const id of board.referenced(current)) block(id, placed.includes(id) ? "placed in it" : "mentioned in it");
 			}
 		} else {
 			for (const id of board.picked.docs) doc(id, "whole doc");

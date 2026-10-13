@@ -1,4 +1,4 @@
-import { archivedIds, type Block, docSlugs, getDoc, hasNoteText, isContextual, noteFilePath, noteFragmentName, pageBlockIds, pageFragment, readBlocks, readDocs, readEdges, readSettings, specLinks, treeNodes, pendingComments, PROTOTYPE_MANIFEST, roundDir, splitContextIds } from "@yard/shared/canvas";
+import { archivedIds, type Block, docSlugs, getDoc, hasNoteText, isContextual, noteFilePath, markdownReferenceIds, noteFragmentName, pageFragment, pageReferenceIds, readBlocks, readDocs, readEdges, readSettings, specLinks, treeNodes, pendingComments, PROTOTYPE_MANIFEST, roundDir, splitContextIds } from "@yard/shared/canvas";
 import type { ChatContextDoc, ChatContextRef, Preferences } from "@yard/shared/contract";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import type * as Y from "yjs";
@@ -178,11 +178,11 @@ export function docSections(markdown: string, headings: readonly string[]): stri
 	return parts.filter(Boolean).join("\n\n");
 }
 
-/** What docs given as context bring: each one's text (whole, or the sections asked for), and the blocks those parts place. */
+/** What docs given as context bring: each one's text (whole, or the sections asked for), and the blocks those parts place or mention. */
 export interface DocsContext {
 	refs: ChatContextRef[];
 	notes: { title: string; path: string; text: string }[];
-	/** The blocks the given parts place, in order, each once. */
+	/** The blocks the given parts place or mention (a repository by its block), in order, each once. */
 	blockIds: string[];
 }
 
@@ -201,7 +201,8 @@ export function docContext(doc: Y.Doc, wanted: readonly ChatContextDoc[], prefix
 		const page = fragmentToMarkdown(pageFragment(doc, meta.id));
 		const partial = !ask.whole && !!ask.sections?.length;
 		const body = partial ? docSections(page, ask.sections!) : page;
-		const ids = partial ? [...body.matchAll(/\[\[block:([A-Za-z0-9_-]{1,64})\]\]/g)].map((m) => m[1]!) : pageBlockIds(pageFragment(doc, meta.id));
+		// What the doc places and what it mentions in its text (a block, a repository) alike.
+		const ids = partial ? markdownReferenceIds(doc, body) : pageReferenceIds(doc, meta.id);
 		for (const id of ids) if (!out.blockIds.includes(id)) out.blockIds.push(id);
 		const text = `# ${title}\n\n${body}`.trimEnd();
 		out.refs.push({ id: meta.id, type: "doc", title });

@@ -22,6 +22,7 @@ import {
 	type FileGroup,
 	type FileGroupId,
 	pageBlockIds,
+	pageReferenceIds,
 	pageFragment,
 	type PlaceAt,
 	placeInDoc,
@@ -414,6 +415,12 @@ export class BoardState {
 	placed(docId: string): string[] {
 		void this.revision;
 		return pageBlockIds(pageFragment(this.canvas.doc, docId));
+	}
+
+	/** Blocks a doc refers to, in order: what it places, then what its text mentions (a repository by its block). */
+	referenced(docId: string): string[] {
+		void this.revision;
+		return pageReferenceIds(this.canvas.doc, docId);
 	}
 
 	/** The docs that place a block. */

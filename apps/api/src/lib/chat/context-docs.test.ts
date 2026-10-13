@@ -73,6 +73,20 @@ describe("docs given as chat context", () => {
 	});
 });
 
+describe("what a doc mentions in its text", () => {
+	test("a repository named in the text brings its repo block, as one dragged into the doc does; a mentioned block comes too", () => {
+		const doc = new Y.Doc();
+		const repo = addBlock(doc, { type: "repo", x: 0, y: 0, title: "northport/atlas", repoId: "rep_atlas", slug: "atlas" });
+		const note = addBlock(doc, { type: "note", x: 0, y: 0, title: "Sketch notes", filed: true });
+		const meta = addDoc(doc, { title: "Bulk select" });
+		applyMarkdownToFragment(pageFragment(doc, meta.id), `Build it in [[repo:atlas]](northport/atlas).\n\n## Design\n\nAs in [[block:${note.id}]](sketch notes) and [[repo:nowhere]](missing).\n`, "test");
+		expect(docContext(doc, [{ docId: meta.id, whole: true }]).blockIds).toEqual([repo.id, note.id]);
+		expect(docContext(doc, [{ docId: meta.id, whole: false, sections: ["Design"] }]).blockIds).toEqual([note.id]);
+		const context = buildContext(doc, docContext(doc, [{ docId: meta.id, whole: true }]).blockIds, (slug) => `repos/${slug}`);
+		expect(context.lines.some((line) => line.includes(repo.id))).toBe(true);
+	});
+});
+
 describe("suggested doc names", () => {
 	test("numbering, bullets, quotes and repeats are taken off; at most three, each at most 60 characters", () => {
 		expect(parseDocNames('1. "Editors compared"\n2) Picking an editor.\n- **Editor research**\n4. Editors Compared\n5. Fifth')).toEqual(["Editors compared", "Picking an editor", "Editor research"]);
