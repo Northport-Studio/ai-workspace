@@ -9,7 +9,7 @@ import type { ContainerDto } from "#lib/state/containers.svelte.ts";
  */
 export type ProjectGroup = "needs_you" | "review" | "running" | "drafts";
 
-export const GROUP_ORDER: ProjectGroup[] = ["needs_you", "review", "running", "drafts"];
+export const GROUP_ORDER: ProjectGroup[] = ["needs_you", "review", "drafts", "running"];
 export const GROUP_HEADING: Record<ProjectGroup, string> = { needs_you: "Needs you", review: "Ready for review", running: "Running", drafts: "Drafts" };
 
 type ProjectLike = Pick<ContainerDto, "status" | "agentState" | "flow" | "criteria">;
@@ -54,7 +54,7 @@ export function nextStep(container: ProjectLike): string {
 	}
 }
 
-/** Projects in the order of their groups, then newest first within one. */
+/** Projects in the order of their groups (drafts above the running ones, so a draft waiting to start is not buried), then newest first within one. */
 export function groupProjects<T extends ProjectLike & { updatedAt: string }>(list: T[]): { group: ProjectGroup; items: T[] }[] {
 	return GROUP_ORDER.map((group) => ({
 		group,
