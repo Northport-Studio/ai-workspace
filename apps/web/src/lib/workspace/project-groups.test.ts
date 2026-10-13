@@ -52,6 +52,14 @@ describe("groupProjects with a GroupOrder", () => {
 		expect(ids(groupProjects([a, { ...b, agentState: "running" }], order))).toEqual([["b", "a"]]);
 	});
 
+	test("lists drafts above the projects ready for review", () => {
+		const review = row("review", "done", "idle", "2026-01-03");
+		const draft = row("draft", "draft", "idle", "2026-01-01");
+		const running = row("running", "ready", "running", "2026-01-02");
+		const ask = row("ask", "ready", "awaiting_input", "2026-01-01");
+		expect(groupProjects([review, draft, running, ask]).map((g) => g.group)).toEqual(["needs_you", "drafts", "review", "running"]);
+	});
+
 	test("orders by updatedAt without one", () => {
 		const a = row("a", "ready", "running", "2026-01-02");
 		const b = row("b", "ready", "running", "2026-01-03");
