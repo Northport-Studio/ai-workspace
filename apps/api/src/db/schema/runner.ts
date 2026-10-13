@@ -22,6 +22,9 @@ export const runner = pgTable(
 		 * its link in exchange for the setup token.
 		 */
 		tokenHash: text("token_hash").notNull().unique(),
+		/** When the runner token was last replaced (a rotation, or the setup exchange), and who rotated it (null for the setup exchange). */
+		tokenRotatedAt: ts("token_rotated_at"),
+		tokenRotatedBy: text("token_rotated_by").references(() => user.id, { onDelete: "set null" }),
 		/**
 		 * sha256 of the setup token (`yrs_…`), set until the runner has connected with it once: that connection is handed
 		 * the runner token and the setup token stops working. The token itself is sealed in `secret` (instance scope,

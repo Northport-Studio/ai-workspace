@@ -221,7 +221,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/runners/{id}/update": { policy: "org.admin" },
 	"GET /v1/orgs/{org}/runners/{id}/busy": { policy: "org.admin" },
 	"PATCH /v1/orgs/{org}/runners/{id}": { policy: "org.admin", body: { agentConcurrency: 6, load: { cpuThreshold: 80, memoryThreshold: 85 } } },
-	"GET /v1/orgs/{org}/runners/{id}/queue": { policy: "org.admin" },
+	"GET /v1/orgs/{org}/runners/{id}/queue": { policy: "org.member" },
 	"POST /v1/orgs/{org}/runners/{id}/retry-failed": { policy: "org.admin", body: {} },
 	// No machine waits for a decision: an admin gets past the gate and is told so (409).
 	"POST /v1/orgs/{org}/runners/{id}/device/approve": { policy: "org.admin" },

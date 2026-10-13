@@ -89,6 +89,8 @@ export const Runner = z
 			/** False: a hosting-only runner that takes no workspaces. */
 			acceptsWorkspaces: z.boolean(),
 		}),
+		/** When its token was last rotated (or first handed to a machine), and by whom; null for runners the caller does not manage, or never rotated. */
+		token: z.object({ rotatedAt: z.string(), rotatedBy: z.object({ id: z.string(), name: z.string() }).nullable() }).nullable(),
 	})
 	.meta({ id: "Runner" });
 export type Runner = z.infer<typeof Runner>;
@@ -137,7 +139,23 @@ export type RunnerQueueEntry = z.infer<typeof RunnerQueueEntry>;
 export const RunnerQueue = z
 	.object({
 		/** The machine as the runner last said: null while it is offline or too old to say. */
-		host: z.object({ state: z.enum(["ok", "pressured", "critical"]), cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), queueLength: z.number().int(), runningTurns: z.number().int() }).nullable(),
+		host: z
+			.object({
+				state: z.enum(["ok", "pressured", "critical"]),
+				cpuPercent: z.number().nullable(),
+				memPercent: z.number().nullable(),
+				queueLength: z.number().int(),
+				runningTurns: z.number().int(),
+				/** The disk the workspaces' homes are on; null when the runner is too old to say. */
+				diskUsedBytes: z.number().nullable(),
+				diskTotalBytes: z.number().nullable(),
+			})
+			.nullable(),
+		/** Apps hosted on the runner now (starting, running or asleep), also while it is offline. */
+		hostedApps: z.number().int(),
+		/** Every turn on the runner by state, also those whose entries the caller may not see. */
+		counts: z.object({ running: z.number().int(), queued: z.number().int(), held: z.number().int(), failed: z.number().int() }),
+		/** What the caller may see: everything for whoever manages the runner, only their own turns for other members. */
 		entries: z.array(RunnerQueueEntry),
 	})
 	.meta({ id: "RunnerQueue" });

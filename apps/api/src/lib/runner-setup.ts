@@ -61,7 +61,7 @@ export async function completeSetup(deps: Deps, runnerId: string, setupHash: str
 	}
 	const done = await deps.db
 		.update(runner)
-		.set({ tokenHash: await sha256Hex(token), setupTokenHash: null })
+		.set({ tokenHash: await sha256Hex(token), setupTokenHash: null, tokenRotatedAt: new Date(), tokenRotatedBy: null })
 		.where(and(eq(runner.id, runnerId), eq(runner.setupTokenHash, setupHash)))
 		.returning({ id: runner.id });
 	if (!done.length) return false;
