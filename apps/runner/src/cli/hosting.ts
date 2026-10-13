@@ -6,13 +6,13 @@
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
-import type { RunnerConfig } from "../config.ts";
+import { hostingListen, type RunnerConfig } from "../config.ts";
 import { inContainer } from "../data-dir-mount.ts";
 import { readSnapshot } from "../hosting/index.ts";
 import { dockerAvailable, dockerCli, imageExists, inspectContainer, portHolder, portTakenMessage } from "../hosting/docker.ts";
 import { hostingDir } from "../hosting/migrate.ts";
 import { PROXY_CONTAINER, PROXY_IMAGE } from "../hosting/proxy.ts";
-import { updatePersistedConfig } from "../persist.ts";
+import { loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
 import { arg, fail, say } from "./util.ts";
 
 export const HOSTING_USAGE = `yard runner hosting — this runner's hosting (turned on and configured in its settings in Yard)
@@ -25,6 +25,9 @@ export const HOSTING_USAGE = `yard runner hosting — this runner's hosting (tur
   yard runner hosting set [--listen <host:port>] [--cert <file> --key <file>] [--acme-email <email>]
                           [--dns-token-file <file>] [--web <url>] [--tunnel-port <port>]
                                       The parts that stay on this machine. Restart the runner to apply them.
+                                      The listen address can also be set in the runner's Hosting settings in Yard;
+                                      this machine's (or RUNNER_HOSTING_LISTEN) wins. --listen yard drops this
+                                      machine's, so Yard's applies.
 
 DNS: <domain> and *.<domain> → this machine, and _yard-verify.<domain> TXT "yard-verify=<token>" (the token is on the
 runner's Hosting settings). dns-01 (a wildcard certificate) uses Cloudflare: --dns-token-file is a file (0600) with
@@ -57,6 +60,8 @@ function portTaken(host: string, port: number): Promise<boolean> {
 		server.listen(port, host === "0.0.0.0" ? undefined : host, () => server.close(() => done(false)));
 	});
 }
+
+const LISTEN_FROM = { env: "from RUNNER_HOSTING_LISTEN", machine: "from this machine's config.json", yard: "from the runner's Hosting settings in Yard", default: "the default" } as const;
 
 const portOf = (listen: string) => Number(listen.slice(listen.lastIndexOf(":") + 1));
 const hostOf = (listen: string) => listen.slice(0, listen.lastIndexOf(":")) || "0.0.0.0";
@@ -97,8 +102,8 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 		const listen = arg("listen");
 		const tokenFile = arg("dns-token-file");
 		const tunnelPort = arg("tunnel-port");
-		if (listen && !/^([\w.-]+|\[[0-9a-f:]+\]):\d{1,5}$/i.test(listen)) {
-			fail("--listen <host:port>, e.g. 0.0.0.0:443");
+		if (listen && listen !== "yard" && !/^([\w.-]+|\[[0-9a-f:]+\]):\d{1,5}$/i.test(listen)) {
+			fail("--listen <host:port>, e.g. 0.0.0.0:443 (or --listen yard to use the address set in Yard)");
 			return 1;
 		}
 		if (!!cert !== !!key) {
@@ -118,7 +123,8 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 		const h = config.hosting;
 		const saved = updatePersistedConfig(config.dataDir, {
 			hosting: {
-				listen: listen ?? h.listen,
+				// `yard` gives the address back to the runner's Hosting settings in Yard; a default is not saved as the machine's.
+				listen: listen === "yard" ? undefined : (listen ?? loadPersistedConfig(config.dataDir)?.hosting?.listen),
 				cert: cert && key ? resolve(cert) : (h.cert ?? undefined),
 				key: cert && key ? resolve(key) : (h.key ?? undefined),
 				acmeEmail: arg("acme-email") ?? h.acmeEmail ?? undefined,
@@ -129,7 +135,7 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 		});
 		say(`saved: ${JSON.stringify({ ...saved.hosting, dnsTokenFile: saved.hosting?.dnsTokenFile ? "(set)" : undefined })}`);
 		say("Restart the runner (yard runner service restart) to apply it.");
-		const clash = hostingClash({ ...config, hosting: { ...config.hosting, listen: listen ?? config.hosting.listen } });
+		const clash = listen === "yard" ? null : hostingClash({ ...config, hosting: { ...config.hosting, listen: listen ?? config.hosting.listen } });
 		if (clash) say(`! ${clash}`);
 		return 0;
 	}
@@ -168,7 +174,9 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 			say((await imageExists(docker, PROXY_IMAGE)) ? `✓ ${PROXY_IMAGE} is present` : `! ${PROXY_IMAGE} is not pulled yet; turning hosting on pulls it`);
 			const proxy = await inspectContainer(docker, PROXY_CONTAINER);
 			say(`${mark(!!proxy?.running, !settings?.enabled)} ${PROXY_CONTAINER} ${proxy?.running ? "is running" : "is not running"}`);
-			const ports = [config.hosting.listen, ...(settings?.tls === "http01" ? [`${hostOf(config.hosting.listen)}:80`] : [])];
+			const { listen: address, from } = hostingListen(config.hosting, settings?.listen);
+			say(`  the proxy listens on ${address} (${LISTEN_FROM[from]})`);
+			const ports = [address, ...(settings?.tls === "http01" ? [`${hostOf(address)}:80`] : [])];
 			for (const listen of ports) {
 				// Another container that publishes the port is named (Coolify's or another proxy); else a bind says whether a process holds it.
 				const holder = await portHolder(docker, hostOf(listen), portOf(listen), PROXY_CONTAINER);

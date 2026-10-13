@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { loadConfig, validateDataDir } from "./config.ts";
+import { hostingListen, loadConfig, validateDataDir } from "./config.ts";
 import { scrub, redact } from "./log.ts";
 import { dropPrivileges } from "./box/process.ts";
 import { configPath, loadPersistedConfig, savePersistedConfig, updatePersistedConfig } from "./persist.ts";
@@ -10,6 +10,17 @@ import { configPath, loadPersistedConfig, savePersistedConfig, updatePersistedCo
 const tmp = () => mkdtempSync(join(tmpdir(), "yard-runner-"));
 
 describe("runner config", () => {
+	test("the hosting listen address: the environment, then config.json, then Yard's, then 0.0.0.0:443", () => {
+		const dataDir = tmp();
+		const def = loadConfig({ RUNNER_DATA_DIR: dataDir }).hosting;
+		expect(def).toMatchObject({ listen: "0.0.0.0:443", listenFrom: "default" });
+		expect(hostingListen(def, null)).toEqual({ listen: "0.0.0.0:443", from: "default" });
+		expect(hostingListen(def, "127.0.0.1:8443")).toEqual({ listen: "127.0.0.1:8443", from: "yard" });
+		updatePersistedConfig(dataDir, { hosting: { listen: "127.0.0.1:9443" } });
+		expect(hostingListen(loadConfig({ RUNNER_DATA_DIR: dataDir }).hosting, "127.0.0.1:8443")).toEqual({ listen: "127.0.0.1:9443", from: "machine" });
+		expect(hostingListen(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_HOSTING_LISTEN: "127.0.0.1:7443" }).hosting, "127.0.0.1:8443")).toEqual({ listen: "127.0.0.1:7443", from: "env" });
+	});
+
 	test("the process driver refuses to start without the explicit unsafe flag", () => {
 		const dataDir = tmp();
 		expect(() => loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process" })).toThrow(/no isolation/);

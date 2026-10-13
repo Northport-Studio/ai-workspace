@@ -242,6 +242,21 @@ export const DEFAULT_EDGE_LIMITS: EdgeLimits = EdgeLimits.parse({});
 export const HostingTls = z.enum(["off", "manual", "http01", "dns01"]);
 export type HostingTls = z.infer<typeof HostingTls>;
 
+/** Where a runner's proxy listens: `host:port` (an IPv4 address, `[IPv6]` or a name), such as `127.0.0.1:8443`. */
+export const HostingListen = z
+	.string()
+	.trim()
+	.max(300)
+	.regex(/^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]+):\d{1,5}$/, "Write it as host:port, such as 127.0.0.1:8443.")
+	.refine((v) => {
+		const port = Number(v.slice(v.lastIndexOf(":") + 1));
+		return port >= 1 && port <= 65535;
+	}, "The port must be between 1 and 65535.");
+
+/** Where the listen address a runner uses came from: its environment, its config.json, Yard's setting, or the default. */
+export const HostingListenFrom = z.enum(["env", "machine", "yard", "default"]);
+export type HostingListenFrom = z.infer<typeof HostingListenFrom>;
+
 /**
  * What the API tells a runner about its hosting: on welcome and after every change. The database is the source of
  * truth; the runner keeps only its machine-local parts (listen address, certificate files, ACME email, DNS token).
@@ -254,6 +269,11 @@ export const HostingSettings = z.object({
 	domains: z.array(z.string().max(253)).max(50).default([]),
 	tls: HostingTls,
 	maxApps: z.number().int().min(1).max(1000).nullable(),
+	/**
+	 * Where the proxy listens, as set in Yard; null: the runner's own. `RUNNER_HOSTING_LISTEN` or the machine's
+	 * config.json win over it. Runners before 0.27 do not read it.
+	 */
+	listen: HostingListen.nullable().default(null),
 	/** Where visitors of `team` apps sign in. */
 	webUrl: z.string().max(300),
 	/** Free names on the public edge, and how the edge reaches this runner. Null: off. */
@@ -292,6 +312,9 @@ export const HostingState = z
 		tunnels: z.number().int().min(0).nullable(),
 		maxApps: z.number().int().min(0),
 		lastError: z.string().max(1000).nullable(),
+		/** The listen address in use, and where it came from. Runners before 0.27 do not send them. */
+		listen: z.string().max(300).nullish(),
+		listenFrom: HostingListenFrom.nullish(),
 	})
 	.meta({ id: "HostingState" });
 export type HostingState = z.infer<typeof HostingState>;

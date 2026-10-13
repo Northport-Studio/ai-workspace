@@ -237,3 +237,24 @@ describe("official runners never run customer apps", () => {
 		expect(claimed.status).toBe(400);
 	});
 });
+
+describe("the listen address", () => {
+	test("set in Yard, it is saved, sent to the runner and kept when a later save leaves it out; null gives it back to the runner", async () => {
+		const id = await runnerIn(alex, orgA, "behind-coolify");
+		connect(id);
+		const set = (await body(await setHosting(alex, orgA, id, { listen: "127.0.0.1:8443", publicSubdomains: true }))) as RunnerHosting;
+		expect(set.listen).toBe("127.0.0.1:8443");
+		expect(configured.get(id)!.at(-1)!.listen).toBe("127.0.0.1:8443");
+		const kept = (await body(await setHosting(alex, orgA, id, { tls: "off" }))) as RunnerHosting;
+		expect(kept.listen).toBe("127.0.0.1:8443");
+		const cleared = (await body(await setHosting(alex, orgA, id, { listen: null }))) as RunnerHosting;
+		expect(cleared.listen).toBeNull();
+		expect(configured.get(id)!.at(-1)!.listen).toBeNull();
+	});
+
+	test("anything but host:port is refused", async () => {
+		const id = await runnerIn(alex, orgA, "bad-listen");
+		for (const listen of ["8443", "127.0.0.1", "127.0.0.1:70000", "http://x:1"]) expect([listen, (await setHosting(alex, orgA, id, { listen })).status]).toEqual([listen, 400]);
+		expect((await setHosting(alex, orgA, id, { listen: "[::1]:8443" })).status).toBe(200);
+	});
+});
