@@ -15,6 +15,7 @@ covers:
   - packages/shared/ui/canvas/PrototypeBlock.svelte
   - packages/shared/ui/canvas/PrototypeReview.svelte
   - packages/shared/ui/canvas/PrototypeForm.svelte
+  - packages/shared/ui/canvas/PrototypeScreenView.svelte
   - packages/shared/src/canvas/prototype.ts
   - docker/box/yard-canvas.ts
 ---
@@ -116,6 +117,12 @@ Write in **Add a comment on this screen** and press **Comment**. A screen
 can have several comments, from several people; everyone on the board sees
 them at once. You can edit or delete your own while it is open. There is no
 approve and no reject: a screen is right when nobody has a comment left.
+
+On the prototype's own page, a screen shown large says **Click anywhere on
+the screen to pin a comment to that spot**, and a **Click to comment** label
+follows the pointer over the picture. Click a spot to pin a numbered comment
+there. To comment on the whole screen instead, write in **Comment on this
+screen** under the picture and press **Comment** (or Ctrl/⌘+Enter).
 
 On a phone the review is one column: each screen with its comments under
 it.
