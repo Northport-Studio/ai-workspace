@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { markdownToNode, nodeToMarkdown } from "./markdown.ts";
-import { blockAround, blocksOf, deleteBlock, duplicateBlock, editTable, gapsOf, insertBlocks, kindOf, moveBlock, relocate, stepBlock, tableFromLine, takeBlock, toggleLinkCard, turnInto, type BlockChange } from "./blocks.ts";
+import { blockAround, blocksOf, deleteBlock, duplicateBlock, editTable, gapsOf, insertBlocks, kindOf, moveBlock, moveIntoCards, relocate, stepBlock, tableFromLine, takeBlock, toggleLinkCard, turnInto, type BlockChange } from "./blocks.ts";
 import { docLines, docText } from "./preview.ts";
 
 const NOTE = `## Plan
@@ -272,5 +272,49 @@ describe("a document as preview lines", () => {
 		expect(docText(note).slice(0, 3)).toEqual(["Plan", "one", "two"]);
 		expect(docText(doc("---\n\n```\n\nx = 1\n```\n"))).toEqual(["x = 1"]);
 		expect(docLines(doc(""))).toEqual([]);
+	});
+});
+
+describe("into a Cards block", () => {
+	const PAGE = "Intro.\n\n```cards\n[[block:blk_a]](A)\n[[block:blk_b]](B)\n```\n\n[[block:blk_c]](C)\n\n```cards\n[[block:blk_d]](D)\n```\n";
+	const placed = (node: PmNode) => {
+		const out: { pos: number; target: string; cards: boolean }[] = [];
+		node.descendants((child, pos, parent) => {
+			if (child.type.name === "reference") out.push({ pos, target: String(child.attrs.target), cards: parent?.type.name === "cards" });
+		});
+		return out;
+	};
+	const cardsAt = (node: PmNode, n: number) => {
+		const found: number[] = [];
+		node.forEach((child, offset) => child.type.name === "cards" && found.push(offset));
+		return found[n]!;
+	};
+	const of = (node: PmNode, target: string) => placed(node).find((p) => p.target === target)!.pos;
+
+	test("a block on its own goes in among the cards, before the card it was dropped at, and leaves its own place", () => {
+		const page = doc(PAGE);
+		const change = moveIntoCards(page, of(page, "blk_c"), cardsAt(page, 0), 1);
+		expect(result(change)).toBe("Intro.\n\n```cards\n[[block:blk_a]](A)\n[[block:blk_c]](C)\n[[block:blk_b]](B)\n```\n\n```cards\n[[block:blk_d]](D)\n```\n");
+		// The moved card is where the change says.
+		expect(String(change!.tr.doc.nodeAt(change!.pos)?.attrs.target)).toBe("blk_c");
+	});
+
+	test("past the last card it is added at the end; a card of other cards moves across, and its Cards block stays, empty", () => {
+		const page = doc(PAGE);
+		expect(result(moveIntoCards(page, of(page, "blk_c"), cardsAt(page, 1), 9))).toBe("Intro.\n\n```cards\n[[block:blk_a]](A)\n[[block:blk_b]](B)\n```\n\n```cards\n[[block:blk_d]](D)\n[[block:blk_c]](C)\n```\n");
+		const across = moveIntoCards(page, of(page, "blk_d"), cardsAt(page, 0), 0);
+		expect(across!.tr.doc.child(3).type.name).toBe("cards");
+		expect(across!.tr.doc.child(3).childCount).toBe(0);
+		expect(placed(across!.tr.doc).map((p) => p.target)).toEqual(["blk_d", "blk_a", "blk_b", "blk_c"]);
+	});
+
+	test("a block the cards already hold is not added twice; within its own cards, text, or no Cards block, nothing happens", () => {
+		const page = doc(`${PAGE}\n[[block:blk_a]](A again)\n`);
+		const again = placed(page).filter((p) => p.target === "blk_a").pop()!.pos;
+		const change = moveIntoCards(page, again, cardsAt(page, 0), 0);
+		expect(placed(change!.tr.doc).map((p) => p.target)).toEqual(["blk_a", "blk_b", "blk_c", "blk_d"]);
+		expect(moveIntoCards(page, of(page, "blk_b"), cardsAt(page, 0), 0)).toBeNull();
+		expect(moveIntoCards(page, 0, cardsAt(page, 0), 0)).toBeNull();
+		expect(moveIntoCards(page, of(page, "blk_c"), 0, 0)).toBeNull();
 	});
 });
