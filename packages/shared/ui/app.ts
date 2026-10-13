@@ -1,6 +1,7 @@
 export type { AccountMenuItem } from "./app/AccountMenu.svelte";
 export { default as AgentAccountRow, type AgentAccountAuth, type AgentAccountStatus } from "./app/AgentAccountRow.svelte";
 export { default as AgentAddPanel } from "./app/AgentAddPanel.svelte";
+export { default as AgentEndpointFields } from "./app/AgentEndpointFields.svelte";
 export { default as AgentLoginPanel, type AgentLoginPhase, type AgentLoginView } from "./app/AgentLoginPanel.svelte";
 export { default as AuthShell } from "./app/AuthShell.svelte";
 export { default as BottomPanel } from "./app/BottomPanel.svelte";

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { AgentAccountRow, AgentAddPanel, AgentLoginPanel, Banner, Button, ConfirmDialog, DialogBody, DialogHeader, EmptyState, Icon, Menu, MenuItem, Modal, SettingsHeading, Skeleton } from "@yard/shared/ui";
-	import { type AgentAccount, AgentAccountsState, API_KEY_HINT } from "#lib/state/agent-accounts.svelte.ts";
+	import { AgentAccountRow, AgentAddPanel, AgentEndpointFields, AgentLoginPanel, Banner, Button, ConfirmDialog, DialogBody, DialogHeader, DialogFooter, EmptyState, Icon, Menu, MenuItem, Modal, SettingsHeading, Skeleton, TextField } from "@yard/shared/ui";
+	import { type AgentAccount, AgentAccountsState, API_KEY_HINT, BASE_URL_HINT, takesEndpoint } from "#lib/state/agent-accounts.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { copyText, LAST_ORG_KEY } from "#lib/state/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -36,6 +36,11 @@
 		const replacing = agents.adding?.replace;
 		const account = await agents.submitKey();
 		if (account) toasts.show(replacing ? `Replaced the key of ${account.label}` : `${agents.agentName(account.provider)} now has an API key`);
+	}
+
+	async function saveEdit() {
+		const account = await agents.saveEdit();
+		if (account) toasts.show(`Saved ${account.label}`);
 	}
 
 	async function useAccount(account: AgentAccount) {
@@ -108,6 +113,9 @@
 						onsignin={() => agents.signIn(account.id)}
 						onreplace={() => agents.startReplace(account)}
 						onuse={account.workspaces.length ? undefined : () => useAccount(account)}
+						baseUrl={account.baseUrl}
+						model={account.model}
+						onedit={() => agents.startEdit(account)}
 						onremove={() => (removing = account)}
 					/>
 				</li>
@@ -160,9 +168,32 @@
 					onsignin={adding.replace || keyOnly ? undefined : () => agents.signInInstead()}
 					submitLabel={adding.replace ? "Replace key" : "Add key"}
 					oncancel={() => agents.cancelAdd()}
+					endpoint={takesEndpoint(adding.provider)
+						? { baseUrl: agents.baseUrl, model: agents.model, error: agents.baseUrlError, hint: BASE_URL_HINT[adding.provider], onbaseurl: (v) => agents.setBaseUrl(v), onmodel: (v) => agents.setModel(v) }
+						: undefined}
 				/>
 			</div>
 		</DialogBody>
+	</Modal>
+{/if}
+
+{#if agents.editing}
+	{@const editing = agents.editing}
+	{@const endpoint = editing.account.auth === "api_key" && takesEndpoint(editing.account.provider)}
+	<Modal label="Edit {editing.account.label}" width={440} onclose={() => agents.cancelEdit()}>
+		<DialogHeader title="Edit {editing.account.label}" description={endpoint ? "The key stays as it is. Leave the base URL empty to use the provider's own API." : "The sign-in stays as it is."} />
+		<DialogBody>
+			<div class="flex flex-col gap-[10px] pb-[8px] pt-[6px]" data-agent-edit>
+				<TextField name="agent-label" label="Name" autocomplete="off" size="sm" inset={false} value={editing.label} error={editing.error} disabled={agents.busy} oninput={(v) => agents.setLabel(v)} onenter={saveEdit} />
+				{#if endpoint}
+					<AgentEndpointFields baseUrl={agents.baseUrl} model={agents.model} error={agents.baseUrlError} hint={BASE_URL_HINT[editing.account.provider]} disabled={agents.busy} onbaseurl={(v) => agents.setBaseUrl(v)} onmodel={(v) => agents.setModel(v)} onenter={saveEdit} />
+				{/if}
+			</div>
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="ghost" disabled={agents.busy} onclick={() => agents.cancelEdit()}>Cancel</Button>
+			<Button variant="primary" loading={agents.busy} disabled={agents.busy} onclick={saveEdit}>Save</Button>
+		</DialogFooter>
 	</Modal>
 {/if}
 

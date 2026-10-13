@@ -1,6 +1,7 @@
 export const covers = [
 	"AgentAccountRow",
 	"AgentAddPanel",
+	"AgentEndpointFields",
 	"AgentLoginPanel",
 	"AuthShell",
 	"BottomPanel",

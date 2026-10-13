@@ -29,10 +29,16 @@
 		onuse?: () => void;
 		/** Workspaces this account is pinned to (display names): it runs only there. */
 		pinnedTo?: string[];
+		/** An API-key account's own endpoint: its host is shown beside the label. */
+		baseUrl?: string | null;
+		/** The one model the account runs, shown beside the label. */
+		model?: string | null;
+		/** Change the label, endpoint and model. Omit to hide the button. */
+		onedit?: () => void;
 		onremove?: () => void;
 	}
 
-	let { agentName, label, status, auth = "login", active = false, busy = false, onsignin, onreplace, onuse, pinnedTo = [], onremove }: Props = $props();
+	let { agentName, label, status, auth = "login", active = false, busy = false, onsignin, onreplace, onuse, pinnedTo = [], baseUrl = null, model = null, onedit, onremove }: Props = $props();
 
 	const STATUS: Record<AgentAccountStatus, { text: string; tone: StatusTone }> = {
 		pending: { text: "Not signed in", tone: "neutral" },
@@ -43,6 +49,16 @@
 	const info = $derived(STATUS[status]);
 	const pinned = $derived(pinnedTo.length > 0);
 	const showLabel = $derived(!!label && label.trim().toLowerCase() !== agentName.trim().toLowerCase());
+	/** `api.deepseek.com`, with the port when it names one (`ollama:11434`); the address itself when it does not parse. */
+	const host = $derived.by(() => {
+		if (!baseUrl) return null;
+		try {
+			return new URL(baseUrl).host;
+		} catch {
+			return baseUrl;
+		}
+	});
+	const endpoint = $derived([host, model].filter(Boolean).join(" · "));
 </script>
 
 <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-0.5 py-2.5" data-agent-auth={auth}>
@@ -52,6 +68,7 @@
 			{#if active && status === "active"}<Tag>In use</Tag>{/if}
 		</div>
 		{#if showLabel}<span class="truncate text-small text-fg-muted">{label}</span>{/if}
+		{#if endpoint}<span class="truncate font-mono text-small text-fg-muted" title={baseUrl ?? undefined} data-agent-endpoint>{endpoint}</span>{/if}
 		{#if byKey && status === "expired"}<span class="text-small text-warn-text" role="status">The provider rejected this key.</span>{/if}
 	</div>
 	{#if pinned}
@@ -73,6 +90,9 @@
 		{/if}
 		{#if onuse && status === "active" && !active && !pinned}
 			<Button variant="ghost" size="sm" disabled={busy} onclick={() => onuse()}>Use this</Button>
+		{/if}
+		{#if onedit}
+			<Button variant="ghost" size="sm" disabled={busy} onclick={() => onedit()}>Edit</Button>
 		{/if}
 		{#if onremove}
 			<Button variant="ghost" size="sm" disabled={busy} onclick={() => onremove()}>Remove</Button>

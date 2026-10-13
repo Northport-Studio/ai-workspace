@@ -4,7 +4,7 @@
 	 * add-key dialogs as under Account → Agents.
 	 */
 	import { AgentAddPanel, AgentLoginPanel, DialogBody, DialogHeader, Menu, MenuItem, Modal } from "@yard/shared/ui";
-	import { API_KEY_HINT } from "#lib/state/agent-accounts.svelte.ts";
+	import { API_KEY_HINT, BASE_URL_HINT, takesEndpoint } from "#lib/state/agent-accounts.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import type { ChatActionsState } from "./chat-actions.svelte.ts";
@@ -89,6 +89,9 @@
 					onsignin={keyOnly ? undefined : () => agents.signInInstead()}
 					submitLabel="Add key"
 					oncancel={() => agents.cancelAdd()}
+					endpoint={takesEndpoint(adding.provider)
+						? { baseUrl: agents.baseUrl, model: agents.model, error: agents.baseUrlError, hint: BASE_URL_HINT[adding.provider], onbaseurl: (value) => agents.setBaseUrl(value), onmodel: (value) => agents.setModel(value) }
+						: undefined}
 				/>
 			</div>
 		</DialogBody>

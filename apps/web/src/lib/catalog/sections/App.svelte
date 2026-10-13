@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, ContextSwitcher, RunnerChip, type RunnerChipKind, PresenceStack, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentEndpointFields, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, ContextSwitcher, RunnerChip, type RunnerChipKind, PresenceStack, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -1605,7 +1605,7 @@
 	</div>
 </Demo>
 
-<Demo name="AgentAccountRow" note="signed in and active, signed in (second account), pinned to a workspace, not signed in, expired; busy; on an API key, and a key the provider rejected" column>
+<Demo name="AgentAccountRow" note="signed in and active, signed in (second account), pinned to a workspace, not signed in, expired; busy; on an API key, a key the provider rejected, and an API key on another provider's endpoint with its model" column>
 	<div class="flex max-w-[640px] flex-col rounded-panel border border-line bg-surface px-[13px] py-[2px]">
 		<AgentAccountRow agentName="Claude Code" label="Claude Code" status="active" active onsignin={() => (connectionEvent = "sign in again")} onremove={() => (connectionEvent = "remove")} />
 		<div class="border-t border-line">
@@ -1629,10 +1629,13 @@
 		<div class="border-t border-line">
 			<AgentAccountRow agentName="Codex" label="Codex API key" status="expired" auth="api_key" active onreplace={() => (connectionEvent = "replace key")} onremove={() => (connectionEvent = "remove")} />
 		</div>
+		<div class="border-t border-line">
+			<AgentAccountRow agentName="opencode" label="DeepSeek" status="active" auth="api_key" baseUrl="https://api.deepseek.com/v1" model="deepseek-chat" onreplace={() => (connectionEvent = "replace key")} onedit={() => (connectionEvent = "edit")} onuse={() => (connectionEvent = "use this")} onremove={() => (connectionEvent = "remove")} />
+		</div>
 	</div>
 </Demo>
 
-<Demo name="AgentAddPanel" note="add-an-agent dialog body: sign in or paste an API key; with an error; the key half alone when a key is replaced" column>
+<Demo name="AgentAddPanel" note="add-an-agent dialog body: sign in or paste an API key; with an error; the key half alone when a key is replaced; a key-only agent with its base URL and model open" column>
 	<div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[14px]">
 		<div class="flex min-w-0 flex-col gap-[10px] rounded-panel border border-line-strong bg-surface p-[16px] [grid-column:span_2] max-[700px]:[grid-column:auto]">
 			<span class="text-small font-medium text-fg-muted">Two ways</span>
@@ -1649,6 +1652,36 @@
 		<div class="flex min-w-0 flex-col gap-[10px] rounded-panel border border-line-strong bg-surface p-[16px]">
 			<span class="text-small font-medium text-fg-muted">Replace, with an error</span>
 			<AgentAddPanel agentName="Codex" keyHint="An OpenAI API key." apiKey="" error="That is too short to be a key." oninput={() => {}} onsubmit={() => {}} oncancel={() => (connectionEvent = "cancel")} />
+		</div>
+		<div class="flex min-w-0 flex-col gap-[10px] rounded-panel border border-line-strong bg-surface p-[16px] [grid-column:span_2] max-[700px]:[grid-column:auto]">
+			<span class="text-small font-medium text-fg-muted">Key only, another provider's endpoint</span>
+			<AgentAddPanel
+				agentName="Qwen Code"
+				keyHint="A DashScope API key, or the key of any OpenAI-compatible provider."
+				apiKey="sk-demo"
+				oninput={() => {}}
+				onsubmit={() => (connectionEvent = "add key")}
+				submitLabel="Add key"
+				oncancel={() => (connectionEvent = "cancel")}
+				endpoint={{ baseUrl: "http://models.example.com:11434/v1", model: "qwen3-coder:30b", error: "Use https:, or http: only for a server on your own network.", onbaseurl: () => {}, onmodel: () => {} }}
+			/>
+		</div>
+	</div>
+</Demo>
+
+<Demo name="AgentEndpointFields" note="base URL and model of an API-key account: empty, filled, with an address the API would refuse" column>
+	<div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[14px]">
+		<div class="flex min-w-0 flex-col gap-[10px] rounded-panel border border-line-strong bg-surface p-[16px]">
+			<span class="text-small font-medium text-fg-muted">Empty</span>
+			<AgentEndpointFields baseUrl="" model="" onbaseurl={() => {}} onmodel={() => {}} />
+		</div>
+		<div class="flex min-w-0 flex-col gap-[10px] rounded-panel border border-line-strong bg-surface p-[16px]">
+			<span class="text-small font-medium text-fg-muted">Filled</span>
+			<AgentEndpointFields baseUrl="https://api.deepseek.com/v1" model="deepseek-chat" onbaseurl={() => {}} onmodel={() => {}} />
+		</div>
+		<div class="flex min-w-0 flex-col gap-[10px] rounded-panel border border-line-strong bg-surface p-[16px]">
+			<span class="text-small font-medium text-fg-muted">Refused address</span>
+			<AgentEndpointFields baseUrl="http://models.example.com/v1" model="" error="Use https:, or http: only for a server on your own network." onbaseurl={() => {}} onmodel={() => {}} />
 		</div>
 	</div>
 </Demo>

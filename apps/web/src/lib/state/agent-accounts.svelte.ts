@@ -1,6 +1,7 @@
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { sealForMe } from "#lib/vault.ts";
+import { BASE_URL_PROVIDERS, baseUrlProblem } from "@yard/shared/agent-endpoint";
 import type { components } from "@yard/shared/client";
 import { auth } from "./auth.svelte.ts";
 import { errorText } from "./nav.ts";
@@ -45,6 +46,24 @@ export const API_KEY_HINT: Partial<Record<AgentProvider, string>> = {
 	opencode: "An OpenAI API key, or the key of any OpenAI-compatible provider.",
 };
 
+export { baseUrlProblem };
+
+/**
+ * What kind of endpoint an account of this agent can point at. Claude Code speaks Anthropic's API, so its endpoint
+ * must be Anthropic-compatible; the others speak OpenAI's.
+ */
+export const BASE_URL_HINT: Partial<Record<AgentProvider, string>> = {
+	claude: "An Anthropic-compatible endpoint only, such as https://api.deepseek.com/anthropic.",
+	codex: "An OpenAI-compatible endpoint, such as https://api.deepseek.com/v1 or http://ollama:11434/v1.",
+	qwen: "An OpenAI-compatible endpoint, such as https://api.deepseek.com/v1 or http://ollama:11434/v1.",
+	opencode: "An OpenAI-compatible endpoint, such as https://api.deepseek.com/v1 or http://ollama:11434/v1.",
+};
+
+/** An API-key account of this agent may name its own endpoint and model (not Cursor, whose CLI talks only to Cursor). */
+export function takesEndpoint(provider: string): boolean {
+	return BASE_URL_PROVIDERS.includes(provider);
+}
+
 /** Why a typed key cannot be one, or null. The API checks the same; the key itself is never part of the message. */
 export function apiKeyProblem(key: string): string | null {
 	if (!key) return "Paste the key first.";
@@ -88,6 +107,13 @@ export class AgentAccountsState {
 	apiKey = $state("");
 	/** Why the key was not taken. Shown under the field. */
 	keyError = $state<string | null>(null);
+	/** The endpoint and model typed into the add dialog (or the edit dialog); empty: the provider's own. */
+	baseUrl = $state("");
+	model = $state("");
+	/** Why the endpoint was not taken. Shown under its field. */
+	baseUrlError = $state<string | null>(null);
+	/** The account whose label, endpoint and model are being edited, with the label typed so far. Null while closed. */
+	editing = $state<{ account: AgentAccount; label: string; error: string | null } | null>(null);
 	loading = $state(false);
 	/** True once the first `load()` has finished. */
 	loaded = $state(false);
@@ -198,11 +224,74 @@ export class AgentAccountsState {
 		this.adding = { provider, replace: null, workspaceId };
 	}
 
-	/** "Replace key" on an account that runs on a key: asks for the new one. */
+	/** "Replace key" on an account that runs on a key: asks for the new one. Its endpoint and model carry over. */
 	startReplace(account: AgentAccount): void {
 		if (this.busy || account.auth !== "api_key") return;
 		this.#resetKey();
+		this.baseUrl = account.baseUrl ?? "";
+		this.model = account.model ?? "";
 		this.adding = { provider: account.provider, replace: account };
+	}
+
+	setBaseUrl(value: string): void {
+		this.baseUrl = value;
+		this.baseUrlError = null;
+	}
+
+	setModel(value: string): void {
+		this.model = value;
+	}
+
+	/** "Edit" on an account: its label, and for an API-key account its endpoint and model, prefilled. */
+	startEdit(account: AgentAccount): void {
+		if (this.busy) return;
+		this.baseUrl = account.baseUrl ?? "";
+		this.model = account.model ?? "";
+		this.baseUrlError = null;
+		this.editing = { account, label: account.label, error: null };
+	}
+
+	setLabel(value: string): void {
+		if (this.editing) this.editing = { ...this.editing, label: value, error: null };
+	}
+
+	cancelEdit(): void {
+		this.editing = null;
+		this.baseUrl = "";
+		this.model = "";
+		this.baseUrlError = null;
+	}
+
+	/** Saves the edit through `PATCH`; the key is never part of it. Resolves to the account, or null with the reason shown. */
+	async saveEdit(): Promise<AgentAccount | null> {
+		const editing = this.editing;
+		if (!editing || this.busy) return null;
+		const { account } = editing;
+		const label = editing.label.trim();
+		if (!label) {
+			this.editing = { ...editing, error: "Give the account a name." };
+			return null;
+		}
+		const endpoint = account.auth === "api_key" && takesEndpoint(account.provider);
+		const baseUrl = this.baseUrl.trim();
+		const model = this.model.trim();
+		if (endpoint) {
+			this.baseUrlError = baseUrlProblem(baseUrl);
+			if (this.baseUrlError) return null;
+		}
+		this.busy = true;
+		try {
+			const body = { label, ...(endpoint ? { baseUrl: baseUrl || null, model: model || null } : {}) };
+			const saved = await unwrap(api.PATCH("/v1/agent-accounts/{id}", { params: { path: { id: account.id } }, body }));
+			this.accounts = this.accounts.map((a) => (a.id === saved.id ? saved : a));
+			this.cancelEdit();
+			return saved;
+		} catch (err) {
+			if (this.editing) this.editing = { ...this.editing, error: errorText(err) };
+			return null;
+		} finally {
+			this.busy = false;
+		}
 	}
 
 	/** Closes the dialog and forgets whatever was typed. */
@@ -236,6 +325,10 @@ export class AgentAccountsState {
 		const key = this.apiKey.trim();
 		this.keyError = apiKeyProblem(key);
 		if (this.keyError) return null;
+		const baseUrl = takesEndpoint(adding.provider) ? this.baseUrl.trim() : "";
+		const model = takesEndpoint(adding.provider) ? this.model.trim() : "";
+		this.baseUrlError = baseUrlProblem(baseUrl);
+		if (this.baseUrlError) return null;
 		this.busy = true;
 		this.error = null;
 		const { provider, replace } = adding;
@@ -244,7 +337,7 @@ export class AgentAccountsState {
 			// The new key first: a key the API refuses must not cost the one that works. It leaves this browser sealed
 			// for the vaults of the person's organizations (decision 22): only their runners can open it.
 			const sealedApiKey = await sealForMe(key);
-			account = await unwrap(api.POST("/v1/agent-accounts", { body: { provider, sealedApiKey, ...(replace ? { label: replace.label } : {}) } }));
+			account = await unwrap(api.POST("/v1/agent-accounts", { body: { provider, sealedApiKey, ...(replace ? { label: replace.label } : {}), ...(baseUrl ? { baseUrl } : {}), ...(model ? { model } : {}) } }));
 			this.accounts = [...this.accounts, account];
 		} catch (err) {
 			this.keyError = errorText(err);
@@ -276,6 +369,9 @@ export class AgentAccountsState {
 	#resetKey(): void {
 		this.apiKey = "";
 		this.keyError = null;
+		this.baseUrl = "";
+		this.model = "";
+		this.baseUrlError = null;
 	}
 
 	/**
