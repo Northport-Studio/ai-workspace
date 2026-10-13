@@ -1,7 +1,7 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, snapshotFailure, startE2E, until, verifyEmail } from "./harness.ts";
-import { toast } from "./helpers.ts";
+import { keepShot, toast } from "./helpers.ts";
 
 /**
  * Organization settings and pages around them: a workspace's own history remote, who may join (email domains),
@@ -306,6 +306,112 @@ describe("organization", () => {
 			throw err;
 		} finally {
 			await e2e.stack.runner.start().catch(() => {});
+		}
+	}, 90_000);
+
+	test("updating a busy runner lists what runs, with links to its chats, and offers Update when idle (cancelled again) or Stop and update; an older runner says it cannot list it; the admin page opens the same dialog", async () => {
+		const runner = { id: e2e.seeded.runners.online.id, name: "northport-gpu-01" };
+		const ws = { id: "ws_busy", name: "Asset library", slug: "asset-library" };
+		const minutes = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+		const work = [
+			{ kind: "turn", workspace: { id: ws.id, name: ws.name, slug: ws.slug }, project: { id: "ctr_1", slug: "fix-login", title: "Fix the login" }, chatId: "cht_1", since: minutes(4) },
+			{ kind: "cli", workspace: { id: ws.id, name: ws.name, slug: ws.slug }, project: null, chatId: null, since: minutes(0) },
+		];
+		const busy = (extra: object) => ({ work, hidden: 1, listed: true, whenIdle: true, version: "0.29.0", ...extra });
+		let pending = false;
+		let listed: { id: string }[] = [];
+		let old = false;
+		const bodies: Record<string, unknown>[] = [];
+		const page = await open("alex", "/:org/runners");
+		try {
+			// A newer build than the runner's, so it has an Update button; the list says whether it waits to update.
+			await page.route("**/v1/runner/releases", async (route) => {
+				const json = await (await route.fetch()).json();
+				await route.fulfill({ json: { ...json, latest: { ...(json.latest ?? {}), version: "9.0.0" } } });
+			});
+			await page.route(/\/v1\/orgs\/[^/]+\/runners(\?.*)?$/, async (route) => {
+				const json = await (await route.fetch()).json();
+				listed = json.runners;
+				await route.fulfill({ json: { runners: json.runners.map((r: { id: string }) => (r.id === runner.id ? { ...r, updatePending: pending } : r)) } });
+			});
+			await page.route(`**/v1/orgs/*/runners/${runner.id}/busy`, (route) => route.fulfill({ json: old ? { work: [], hidden: 0, listed: false, whenIdle: false, version: "0.26.0" } : busy({}) }));
+			await page.route(`**/v1/orgs/*/runners/${runner.id}/update`, async (route) => {
+				const body = route.request().postDataJSON() as { force?: boolean; whenIdle?: boolean };
+				bodies.push(body);
+				if (body.whenIdle) return void (pending = true), route.fulfill({ json: { pending: true } });
+				if (body.force) return route.fulfill({ json: { from: "0.26.0", to: "9.0.0", restart: "service" } });
+				return route.fulfill({ status: 409, json: { error: "A command or an agent turn is running on this runner. Try again when it is idle.", code: "runner_busy", ...(old ? { work: [], hidden: 0, listed: false, whenIdle: false, version: "0.26.0" } : busy({})) } });
+			});
+			await page.route(`**/v1/orgs/*/runners/${runner.id}/cancel-update`, async (route) => {
+				pending = false;
+				await route.fulfill({ json: { ...listed.find((r) => r.id === runner.id), updatePending: false } });
+			});
+			await page.reload();
+			const row = page.locator(`[data-runner='${runner.name}']`);
+			await row.getByRole("button", { name: "Update", exact: true }).waitFor(T);
+
+			// What runs, each with what it is and for how long; the project's chat is a link.
+			await row.getByRole("button", { name: "Update", exact: true }).click();
+			const dialog = page.locator("[data-runner-update-dialog]");
+			await dialog.waitFor(T);
+			expect(await dialog.locator("[data-runner-busy-row]").count()).toBe(2);
+			expect(await dialog.locator("[data-runner-busy-row='Agent turn']").innerText()).toContain("Fix the login");
+			expect(await dialog.locator("[data-runner-busy-row='Agent turn']").innerText()).toContain("for 4 min");
+			expect(await dialog.locator("[data-runner-busy-link]").getAttribute("href")).toBe(`/${org}/w/${ws.slug}/c/fix-login`);
+			expect(await dialog.locator("[data-runner-busy-row='Terminal']").innerText()).toContain(ws.name);
+			await dialog.locator("[data-runner-busy-hidden]").waitFor(T);
+			expect(await dialog.innerText()).not.toContain("Try again when it is idle");
+			await keepShot(page, "runner-update-dialog");
+
+			// Update when idle answers at once; the runner waits, and the wait can be cancelled.
+			await dialog.locator("button:has-text('Update when idle')").click();
+			await dialog.waitFor({ state: "detached", ...T });
+			expect(bodies.at(-1)).toEqual({ force: false, whenIdle: true });
+			await row.locator("text=Updates to 9.0.0 when idle").waitFor(T);
+			await row.locator("button:has-text('Cancel update')").click();
+			await row.getByRole("button", { name: "Update", exact: true }).waitFor(T);
+
+			// A runner too old to say what runs: no empty list, only Stop and update.
+			old = true;
+			await row.getByRole("button", { name: "Update", exact: true }).click();
+			await dialog.waitFor(T);
+			expect(await dialog.locator("[data-runner-update-body]").innerText()).toContain("This runner (v0.26.0) can't say what is running");
+			expect(await dialog.locator("[data-runner-busy-list]").count()).toBe(0);
+			expect(await dialog.locator("button:has-text('Update when idle')").count()).toBe(0);
+			await keepShot(page, "runner-update-dialog-old");
+			await dialog.locator("button:has-text('Stop and update')").click();
+			await dialog.waitFor({ state: "detached", ...T });
+			expect(bodies.at(-1)).toEqual({ force: true, whenIdle: false });
+			old = false;
+
+			// The instance admin page: a busy runner opens the same dialog, from the 409's list, not the raw message.
+			await page.route(`**/v1/admin/runners/${runner.id}/update`, (route) => {
+				const body = route.request().postDataJSON() as { force?: boolean; whenIdle?: boolean };
+				bodies.push(body);
+				if (body.whenIdle) return route.fulfill({ json: { pending: true } });
+				return route.fulfill({ status: 409, json: { error: "A command or an agent turn is running on this runner. Try again when it is idle.", code: "runner_busy", ...busy({}) } });
+			});
+			// Alex becomes the instance's admin with the code the API prints (it runs in this process).
+			const log = spyOn(console, "log").mockImplementation(() => {});
+			try {
+				await e2e.api("alex", "/v1/admin/claim/request", { json: {} });
+				const code = log.mock.calls.map((call) => String(call[0])).find((line) => line.startsWith("admin claim code for"))!.match(/(\d{4}-\d{4})/)![1]!;
+				await e2e.api("alex", "/v1/admin/claim", { json: { code } });
+			} finally {
+				log.mockRestore();
+			}
+			await page.goto(`${e2e.baseUrl}/admin/runners`);
+			const adminRow = page.locator("[data-admin-runners] [data-runner]", { hasText: runner.name }).first();
+			await adminRow.getByRole("button", { name: "Update", exact: true }).click();
+			await dialog.waitFor(T);
+			expect(await dialog.locator("[data-runner-busy-row]").count()).toBe(2);
+			expect(await page.locator("text=Try again when it is idle").count()).toBe(0);
+			await dialog.locator("button:has-text('Update when idle')").click();
+			await dialog.waitFor({ state: "detached", ...T });
+			expect(bodies.at(-1)).toEqual({ force: false, whenIdle: true });
+		} catch (err) {
+			await snapshotFailure("org-runner-update-dialog", [page]);
+			throw err;
 		}
 	}, 90_000);
 
