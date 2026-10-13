@@ -278,6 +278,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 				masterKey: env.MASTER_KEY ? ("env" as const) : ("file" as const),
 				directTickets: (await db.select({ n: count() }).from(runner).where(isNotNull(runner.directUrl)))[0]!.n > 0,
 				signupRequiresApproval: await signupRequiresApproval(deps),
+				billing: { enabled: env.BILLING, stripeKey: !!env.STRIPE_SECRET_KEY, stripeWebhook: !!env.STRIPE_WEBHOOK_SECRET },
 			},
 			200,
 		);

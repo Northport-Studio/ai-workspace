@@ -173,6 +173,9 @@ interface StripeSubscription {
 	items: { data: { id: string; price: { id: string }; current_period_end?: number }[] };
 }
 
+/** `409 payments_not_configured`: billing is on, but this instance cannot take payments (no Stripe key, or no price for the plan). */
+export const paymentsNotConfigured = (message = "Payments are not set up on this instance yet."): RequestError => new RequestError(409, "payments_not_configured", message);
+
 /** How long a webhook signature stays good (Stripe's own default). */
 const SIGNATURE_TOLERANCE_S = 300;
 
@@ -185,6 +188,11 @@ export class Billing {
 
 	get enabled(): boolean {
 		return this.deps.env.BILLING;
+	}
+
+	/** Stripe is set up: there is a key to call it with. Without one, limits still apply and paid plans cannot be bought. */
+	get paymentsReady(): boolean {
+		return !!this.deps.env.STRIPE_SECRET_KEY;
 	}
 
 	/** The Stripe price for a plan and interval, from config. */
@@ -211,7 +219,7 @@ export class Billing {
 
 	async #stripe<T>(method: "GET" | "POST" | "DELETE", path: string, params?: StripeParams): Promise<T> {
 		const key = this.deps.env.STRIPE_SECRET_KEY;
-		if (!key) throw new RequestError(503, "billing_not_configured", "Payments are not set up on this instance yet.");
+		if (!key) throw paymentsNotConfigured();
 		const body = params ? formEncode(params).toString() : undefined;
 		const url = `${this.deps.env.STRIPE_API_URL.replace(/\/+$/, "")}${path}${method === "GET" && body ? `?${body}` : ""}`;
 		const res = await fetch(url, {
@@ -253,7 +261,7 @@ export class Billing {
 		const state = await seatState(this.deps.db, row);
 		this.#assertFits(row, planById(plan), state);
 		const price = this.priceFor(plan, interval);
-		if (!price) throw new RequestError(503, "billing_not_configured", `There is no Stripe price for ${planLabel(plan, interval)} on this instance yet.`);
+		if (!price) throw paymentsNotConfigured(`${planLabel(plan, interval)} cannot be bought on this instance yet: payments for it are not set up.`);
 		const customer = await this.#customer(row, owner.email);
 		const session = await this.#stripe<{ url: string }>("POST", "/v1/checkout/sessions", {
 			mode: "subscription",
@@ -315,7 +323,7 @@ export class Billing {
 		if (!subscribed) throw new RequestError(409, "checkout_required", "Choose a plan through checkout first.");
 		if (row.plan === target.id && row.planInterval === interval) return;
 		const price = this.priceFor(target.id, interval);
-		if (!price) throw new RequestError(503, "billing_not_configured", `There is no Stripe price for ${planLabel(target, interval)} on this instance yet.`);
+		if (!price) throw paymentsNotConfigured(`${planLabel(target, interval)} cannot be bought on this instance yet: payments for it are not set up.`);
 		const current = await this.#stripe<StripeSubscription>("GET", `/v1/subscriptions/${row.stripeSubscriptionId}`);
 		const item = current.items.data[0];
 		if (!item) throw new RequestError(502, "stripe_error", "The subscription has no item to change.");
@@ -454,6 +462,7 @@ export class Billing {
 		const paying = row.billingStatus === "active" || row.billingStatus === "past_due";
 		return {
 			enabled: on,
+			paymentsReady: on && this.paymentsReady,
 			plan: plan.id,
 			interval: plan.id === "free" ? null : (row.planInterval ?? null),
 			status: row.billingStatus,

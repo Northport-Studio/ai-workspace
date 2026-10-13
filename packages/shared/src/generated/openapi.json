@@ -1326,6 +1326,9 @@
 					"enabled": {
 						"type": "boolean"
 					},
+					"paymentsReady": {
+						"type": "boolean"
+					},
 					"plan": {
 						"type": "string",
 						"enum": [
@@ -1502,6 +1505,7 @@
 				},
 				"required": [
 					"enabled",
+					"paymentsReady",
 					"plan",
 					"interval",
 					"status",
@@ -22275,6 +22279,25 @@
 					},
 					"signupRequiresApproval": {
 						"type": "boolean"
+					},
+					"billing": {
+						"type": "object",
+						"properties": {
+							"enabled": {
+								"type": "boolean"
+							},
+							"stripeKey": {
+								"type": "boolean"
+							},
+							"stripeWebhook": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"enabled",
+							"stripeKey",
+							"stripeWebhook"
+						]
 					}
 				},
 				"required": [
@@ -22285,7 +22308,8 @@
 					"githubApp",
 					"masterKey",
 					"directTickets",
-					"signupRequiresApproval"
+					"signupRequiresApproval",
+					"billing"
 				]
 			},
 			"UpdateAdminSignupBody": {

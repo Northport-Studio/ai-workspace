@@ -100,14 +100,12 @@ While a payment fails and Stripe retries, everyone keeps full access.
 
 ## Self-hosted Yard
 
-Billing is off unless the API runs with `BILLING=1`: nothing is limited,
-and viewers are still read-only, which is a role, not billing. To bill,
-also set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, one Stripe price per
-plan and interval (`STRIPE_PRICE_TEAM2_MONTH`, `STRIPE_PRICE_TEAM2_YEAR`,
-`STRIPE_PRICE_TEAM5_MONTH`, `STRIPE_PRICE_TEAM5_YEAR`,
-`STRIPE_PRICE_TEAM10_MONTH`, `STRIPE_PRICE_TEAM10_YEAR`,
-`STRIPE_PRICE_BUSINESS_MONTH`, `STRIPE_PRICE_BUSINESS_YEAR`) with Stripe Tax
-on, and point a Stripe webhook at `<api>/v1/webhooks/stripe` for
-`checkout.session.completed`, `customer.subscription.created`,
-`customer.subscription.updated`, `customer.subscription.deleted` and
-`invoice.payment_failed`.
+Billing is on unless the API runs with `BILLING=0`: every organization is
+limited by its plan, even before Stripe is set up, and paid plans then show
+"Payments are not set up yet" instead of a buy button. With `BILLING=0`
+nothing is limited, and viewers are still read-only, which is a role, not
+billing. To take payments, also set `STRIPE_SECRET_KEY` and
+`STRIPE_WEBHOOK_SECRET`, with Stripe Tax on, and point a Stripe webhook at
+`<api>/v1/webhooks/stripe` for `checkout.session.completed`,
+`customer.subscription.created`, `customer.subscription.updated`,
+`customer.subscription.deleted` and `invoice.payment_failed`.

@@ -48999,6 +48999,7 @@ export interface components {
         };
         Billing: {
             enabled: boolean;
+            paymentsReady: boolean;
             /** @enum {string} */
             plan: "free" | "team2" | "team5" | "team10" | "business";
             /** @enum {string|null} */
@@ -53764,6 +53765,11 @@ export interface components {
             masterKey: "env" | "file";
             directTickets: boolean;
             signupRequiresApproval: boolean;
+            billing: {
+                enabled: boolean;
+                stripeKey: boolean;
+                stripeWebhook: boolean;
+            };
         };
         UpdateAdminSignupBody: {
             requiresApproval: boolean;

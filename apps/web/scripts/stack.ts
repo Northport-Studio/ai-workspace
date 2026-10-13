@@ -66,6 +66,8 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 			PUBLIC_API_URL: `http://localhost:${apiPort}`,
 			YARD_TEST_ENDPOINTS: "1",
 			YARD_ENABLE_FAKE_AGENT: "1",
+			// The seeded orgs have several editors and no plan: the demo shows the product, not the limits.
+			BILLING: "0",
 			GITHUB_API_URL: github.url,
 			GITHUB_WEB_URL: github.url,
 			GITHUB_APP_ID: "12345",

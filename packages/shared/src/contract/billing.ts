@@ -9,6 +9,8 @@ export const Billing = z
 	.object({
 		/** False when the instance does not bill (`BILLING` unset): nothing is limited then. */
 		enabled: z.boolean(),
+		/** Paid plans can be bought here: Stripe is set up. False: limits still apply, and the buy button says payments are not set up yet. */
+		paymentsReady: z.boolean(),
 		plan: PlanId,
 		interval: PlanInterval.nullable(),
 		/** `none`: never subscribed. `past_due`: full access while Stripe retries. `ended`: the subscription is over. */

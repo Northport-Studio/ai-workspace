@@ -243,7 +243,28 @@ describe("plan sizes", () => {
 		expect((await body(await owner.get(`/v1/orgs/${orgId}/billing`))).seats).toEqual({ used: 31, included: null });
 	}, 60_000);
 
-	test("with BILLING unset nothing is limited, and viewers are still read-only", async () => {
+	test("with BILLING unset billing is on: a new org is on Solo and a second editor is refused, also without Stripe", async () => {
+		const bare = await createTestApp({ BILLING: "" });
+		try {
+			const { owner, orgId } = await newOrg(bare);
+			const res = await owner.post(`/v1/orgs/${orgId}/invites`, { email: "second@northport.dev", role: "member" });
+			expect(res.status).toBe(402);
+			expect(await body(res)).toMatchObject({ code: "plan_required", plan: "team2" });
+			const billing = await body(await owner.get(`/v1/orgs/${orgId}/billing`));
+			expect(billing).toMatchObject({ enabled: true, paymentsReady: false, plan: "free", seats: { used: 1, included: 1 } });
+			// No Stripe key: a friendly 409, never a 5xx.
+			for (const [path, payload] of [["checkout", { plan: "team5" }], ["plan", { plan: "team5" }], ["portal", {}]] as const) {
+				const refused = await owner.post(`/v1/orgs/${orgId}/billing/${path}`, payload);
+				expect(refused.status).toBeLessThan(500);
+				expect(refused.status).toBeGreaterThanOrEqual(400);
+			}
+			expect(await body(await owner.post(`/v1/orgs/${orgId}/billing/checkout`, { plan: "team5" }))).toMatchObject({ code: "payments_not_configured" });
+		} finally {
+			await bare.close();
+		}
+	}, 60_000);
+
+	test("with BILLING=0 nothing is limited, and viewers are still read-only", async () => {
 		const { owner, orgId } = await newOrg(off);
 		await join(off, owner, orgId, "member");
 		await join(off, owner, orgId, "admin");

@@ -82,6 +82,8 @@ export const AdminSystem = z
 		directTickets: z.boolean(),
 		/** Early access: new accounts wait for an admin's approval (`signup.requiresApproval`). */
 		signupRequiresApproval: z.boolean(),
+		/** Plans limit organizations (`BILLING`, on unless `BILLING=0`); Stripe takes payments when its key is set, and the webhook secret lets it report them. */
+		billing: z.object({ enabled: z.boolean(), stripeKey: z.boolean(), stripeWebhook: z.boolean() }),
 	})
 	.meta({ id: "AdminSystem" });
 
