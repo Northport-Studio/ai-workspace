@@ -20837,6 +20837,52 @@
 					"status": {
 						"$ref": "#/components/schemas/FeedbackStatus"
 					},
+					"statusBy": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"name": {
+								"type": "string"
+							},
+							"project": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"title"
+								]
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"project"
+						]
+					},
+					"statusAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"archivedAt": {
 						"type": [
 							"string",
@@ -20876,6 +20922,8 @@
 					"email",
 					"page",
 					"status",
+					"statusBy",
+					"statusAt",
 					"archivedAt",
 					"context",
 					"made",
@@ -20947,6 +20995,43 @@
 						"type": "boolean"
 					}
 				}
+			},
+			"BulkFeedbackEntriesResult": {
+				"type": "object",
+				"properties": {
+					"entries": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/FeedbackEntry"
+						}
+					}
+				},
+				"required": [
+					"entries"
+				]
+			},
+			"BulkFeedbackEntriesBody": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"minItems": 1,
+						"maxItems": 500
+					},
+					"status": {
+						"$ref": "#/components/schemas/FeedbackStatus"
+					},
+					"archived": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"ids"
+				]
 			},
 			"AddFeedbackLinkBody": {
 				"oneOf": [
@@ -70696,6 +70781,104 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/FeedbackEntry"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"feedback"
+				],
+				"summary": "Mark several entries new, seen or done, or archive them, at once",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BulkFeedbackEntriesBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BulkFeedbackEntriesResult"
 								}
 							}
 						}
