@@ -54,7 +54,8 @@
 		// What stands before the first heading is a section of its own.
 		return Math.max(1, headings + (nodes.length && nodes[0] !== "heading" ? 1 : 0));
 	});
-	const whole = $derived(!!meta && board.picked.isDoc(meta.id));
+	// Said only when the whole doc was ticked by hand: the doc on screen is ticked by itself.
+	const whole = $derived(!!meta && board.picked.isDoc(meta.id) && board.picked.auto !== meta.id);
 	const authors = $derived.by(() => {
 		const names = [...new Set(people.map((p) => p.name.split(" ")[0]!))];
 		if (names.length <= 1) return "you";

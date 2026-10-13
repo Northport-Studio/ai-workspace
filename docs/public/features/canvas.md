@@ -38,6 +38,11 @@ there is answered in the **chats** on the right, each kept with the doc it was
 started on. The boards are listed in the sidebar, under **Home**; everyone in
 the workspace sees the same board, live.
 
+On a board the sidebar shows the board's docs and files, with **← workspace**
+at the top to go back to the places. The button beside it (or `⌘B`/`Ctrl+B`)
+collapses the sidebar to its rail, as on every other page, and its right edge
+is dragged to make it wider.
+
 ## Docs {#docs}
 
 A doc is text with the board's blocks placed in it: one block at full width
@@ -63,8 +68,14 @@ you typed as text. Picking one opens a list of the board's blocks of that kind.
 
 Drag a row from the side nav into the doc: a line shows where it lands, between
 blocks or between the cards of a Cards block. Drag a block's handle to move it,
-and a card to reorder it. A file dropped from your computer onto the doc is
-uploaded into **Uploads** and placed where it was dropped.
+and a card to reorder it. A block on its own (a picture, a file…) dragged onto a
+Cards block, by itself or by its handle, becomes one of its cards. A file
+dropped from your computer onto the doc is uploaded into **Uploads** and placed
+where it was dropped; dropped onto a Cards block, it becomes a card there.
+
+Click a card to select it: a picture or file pasted then goes in right after
+that card. With the Cards block selected, or the cursor inside it, pasted files
+go in as its last cards.
 
 Each doc is a Markdown file on the runner, `docs/<slug>.md`: its title as the
 heading, a placed block as `[[block:<id>]](label)`, a Cards block as a
@@ -92,10 +103,16 @@ not read by the composer until you tick it. Its box ticks it. A doc's box picks
 the **whole doc**; the doc then says so, and a box in the doc's margin picks a
 single section instead. The bar shows **N picked · Clear**.
 
+**The open doc is ticked by itself.** When nothing else is ticked, opening a doc
+ticks it, and opening another doc moves that tick to the new one, so the
+composer reads the doc you are on. Once you tick something else (a file, a
+section, another doc), switching docs leaves what is ticked as it is. A box in
+the open doc's margin narrows its own tick to that section.
+
 ## The composer {#composer}
 
-The composer reads what is ticked, or, with nothing ticked, the open doc and
-every block placed in it. Its chip says what that is ("Launch and its 4
+The composer reads what is ticked, or, with only the open doc ticked by itself
+(or nothing ticked), the open doc and every block placed in it. Its chip says what that is ("Launch and its 4
 references"); open it for the list, with what is **not read**. **@** (or
 **Add**) searches the board's docs and files to tick more. What the chip lists
 is exactly what is sent.
@@ -133,6 +150,11 @@ a doc brings up its chats; a doc's row in the side nav unfolds to them. The
 field under a chat replies in that chat. A turn that could not finish offers
 **Retry**; one you stopped says what it did and offers **Continue**.
 
+Drag the column's left edge to make it wider or narrower, for a file opened
+beside the chats as much as for a chat; double-click the edge for the default
+width again. The width is kept in this browser across reloads. With the edge
+focused, `←` and `→` resize it by 16 pixels and `Home` resets it.
+
 ## Uploads and folders {#uploads}
 
 Everything uploaded, pasted or dropped lands in **Uploads** first, newest on
@@ -142,6 +164,9 @@ suggests the folder where similar files already are and the kind's own group,
 lists the folders, and makes a new one. Moving keeps a block's id, so every doc
 and chat that uses it keeps working; on the runner its file moves to
 `files/<folder>/`. **Not moved yet** hides what was moved.
+
+**Delete** (the bin on a row, or on the selection) asks first and says which
+docs use the file, since they lose it. The toast's **Undo** brings it back.
 
 ## How the agent files things {#filing}
 

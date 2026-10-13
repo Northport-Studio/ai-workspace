@@ -42,6 +42,8 @@ export class UploadsState {
 	/** "New folder…" is being named. */
 	naming = $state(false);
 	newFolder = $state("");
+	/** Delete is being confirmed, for these rows. */
+	deleting = $state.raw<string[] | null>(null);
 
 	constructor(
 		readonly session: WorkspaceSession,
@@ -135,6 +137,34 @@ export class UploadsState {
 		const next = new Set(this.selected);
 		if (!next.delete(id)) next.add(id);
 		this.selected = next;
+	}
+
+	// ── Delete ─────────────────────────────────────────────────────────────
+
+	askDelete(ids: string[]): void {
+		if (this.board.readOnly || !ids.length) return;
+		this.moving = null;
+		this.deleting = ids;
+	}
+
+	/** What the confirm says: the one row's name, and what uses the rows (a doc that placed one loses it). */
+	get deleteSummary(): { title: string; used: string[] } | null {
+		const ids = this.deleting;
+		if (!ids) return null;
+		const blocks = ids.flatMap((id) => this.board.canvas.byId.get(id) ?? []);
+		const used = blocks.map((b) => this.usedIn(b)).filter((u) => u !== "Not used yet");
+		return { title: blocks.length === 1 ? this.board.titleOf(blocks[0]!) : `${blocks.length} files`, used };
+	}
+
+	/** Deletes the rows' blocks: one undo step, and the toast's Undo brings them back. */
+	confirmDelete(): void {
+		const ids = this.deleting;
+		this.deleting = null;
+		if (!ids || this.board.readOnly) return;
+		const canvas = this.board.canvas;
+		canvas.deleteBlocks(ids);
+		this.selected = new Set([...this.selected].filter((id) => !ids.includes(id)));
+		this.session.toast(`Deleted ${ids.length === 1 ? "1 file" : `${ids.length} files`}.`, "default", { label: "Undo", run: () => canvas.undo() });
 	}
 
 	// ── Move to… ─────────────────────────────────────────────────────────

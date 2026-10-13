@@ -5,12 +5,13 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
   - apps/api/src/lib/feedback-form-page.ts
   - apps/api/src/db/schema/feedback.ts
+  - apps/api/src/lib/containers.ts
   - packages/shared/src/contract/feedback.ts
   - apps/web/src/lib/feedback/inbox.svelte.ts
   - apps/web/src/lib/feedback/made.ts
@@ -45,6 +46,28 @@ when, and the page it was sent from when that is known.
 - **Delete** removes it for everyone in the workspace. This cannot be
   undone.
 
+Next to **Seen** and **Done** the entry says who marked it and when:
+**Seen by Alex Kim, 2 hours ago**. An entry done because a project made
+from it was started says so: **Done when Alex Kim started Export over
+10 MB**.
+
+## Work through several entries at once {#bulk}
+
+Tick the checkbox in front of each entry, or **Select all** above the
+list. A bar appears under the list with the number selected and:
+
+- **Mark new**, **Mark seen** and **Mark done**, for all of them. Each
+  entry records you as the one who marked it; an entry that already had
+  that state keeps who marked it.
+- **Archive** (in the inbox) or **Unarchive** (under **Archived**): they
+  leave the list together.
+- **Prototype**, **Write spec** and **Start work**, which make one thing
+  from all of them ([below](#several)).
+
+The same is `PATCH /v1/workspaces/<id>/feedback` with `ids` (up to 500)
+and a `status`, `archived` or both. Ids of entries in another workspace
+are left out of the answer.
+
 ## Make something from an entry {#actions}
 
 Each entry has three buttons that turn it into work. Nothing is made on
@@ -74,11 +97,18 @@ like before you confirm.
 
 Your pinned blocks go along, as with every request.
 
+After **Start work** you stay in the inbox, to go on with the next entry:
+a message names the project, with **Open project** to go to it. After
+**Write spec** the project opens, since its spec waits for your review.
+
 The entry then lists what was made from it, with who made it and when:
 **Project: Export over 10 MB**, **Prototype on Board 1**. Each is a link
 to the project or to the block on its board. Something deleted since is
-listed as removed. An entry that was **New** becomes **Seen**; it is
-never marked done or archived for you. The buttons stay, so an entry can
+listed as removed. An entry that was **New** becomes **Seen**. Once a
+project made from it is started and its worktrees are set up, the entry
+becomes **Done**, marked by whoever started it (**Write spec** and
+**Start work** start it at once; a project created without starting is
+started by its first message or spec edit). It is never archived for you. The buttons stay, so an entry can
 lead to a prototype first and a project after.
 
 ## Make one thing from several entries {#several}

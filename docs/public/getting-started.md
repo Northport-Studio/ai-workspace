@@ -129,7 +129,7 @@ every page:
 The **Projects** row lists the projects in the sidebar itself, in place of
 the places, and **Projects** at the top of that list opens the Projects
 page: each project is a card under
-**Needs you**, **Ready for review**, **Running** or **Drafts**. The arrow
+**Needs you**, **Ready for review**, **Drafts** or **Running**. The arrow
 at the top left goes back to the places. Opening a project shows this list
 by itself.
 
@@ -142,6 +142,11 @@ Home, the board, Projects and Monitors. On a phone the bottom bar has
 **Home**, **Boards**, **Projects** and **Monitors**; Insights, Apps, Pinned,
 Files, Repositories and the workspace settings are in the switcher's sheet,
 which opens from the organisation and workspace names at the top left.
+On a computer the switcher lists your organisations at its left and the
+workspaces of this one at its right. Rest the pointer on another
+organisation (or move to it with the arrow keys) to see its workspaces
+without leaving the page; click one of them to go there, or click the
+organisation to open its list of workspaces.
 
 **Repositories** opens the workspace settings on the list of connected
 repositories, with **Add a repository**. **People** opens the share dialog,

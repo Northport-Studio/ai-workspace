@@ -188,6 +188,11 @@ export class BoardState {
 					if (this.docId && this.canvas.sync === "synced" && !docs.some((d) => d.id === this.docId)) this.docId = null;
 				});
 			});
+			// The doc on screen is what the composer reads by default: it is ticked, and the tick follows to the next doc opened.
+			$effect(() => {
+				const id = this.docId;
+				untrack(() => this.picked.follow(id));
+			});
 			// What no longer exists is not ticked any more.
 			$effect(() => {
 				const docIds = new Set(this.docs.map((d) => d.id));

@@ -10,7 +10,8 @@ import { journey, keepShot, openDoc } from "./helpers.ts";
  * docs and the board's files by kind. A new doc is Untitled and names itself from what is written in it. "/" offers
  * Blocks; a row dragged from the side is placed where it is dropped; the doc is a Markdown file on the runner, and
  * editing that file changes the doc. Opening a file shows it beside the chats without ticking it; ticking a doc picks
- * it whole. A doc row's ⋯ menu archives a doc or deletes it, the last one too.
+ * it whole. The open doc is ticked by itself, and the tick follows to the next doc opened unless something else is ticked.
+ * A doc row's ⋯ menu archives a doc or deletes it, the last one too.
  */
 let e2e: E2E;
 let alex: Page;
@@ -170,8 +171,61 @@ describe("docs", () => {
 	);
 
 	test(
-		"opening a file shows it beside the chats without ticking it; Tick for the composer ticks it; ticking a doc picks it whole, and Clear unticks everything",
+		"a block on its own dragged onto a Cards block becomes one of its cards; a file pasted while a card is selected goes in after that card",
+		journey("docs-into-cards", () => [alex], async () => {
+			await alex.locator("[data-sidebar='left'] [data-board-doc] button").nth(1).click();
+			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
+			const cards = alex.locator(`${DOC_READY} > .doc-cards`).filter({ has: alex.locator(".doc-card") }).first();
+			const order = () => cards.locator(".doc-card").evaluateAll((els) => els.map((el) => el.getAttribute("data-embed")));
+			const before = await order();
+			// A note these cards do not hold, placed from the side on its own, at a heading.
+			await alex.locator("[data-file-group='notes'] > button").click().catch(() => {});
+			const rows = await alex.locator("[data-file-group='notes'] [data-board-file]").evaluateAll((els) => els.map((el) => el.getAttribute("data-board-file")!));
+			const id = rows.find((row) => !before.includes(row))!;
+			await alex.locator(`[data-file-group='notes'] [data-board-file='${id}']`).dragTo(alex.locator(`${DOC_READY} > h2`).first());
+			// Folded again, as the journeys after this one find it.
+			await alex.locator("[data-file-group='notes'] > button").click();
+			const alone = alex.locator(`${DOC_READY} > .doc-embed[data-embed='${id}']`);
+			await alone.waitFor(T);
+			// Carried with the pointer onto the first card's left half.
+			const from = (await alone.boundingBox())!;
+			const to = (await cards.locator(".doc-card").first().boundingBox())!;
+			await alex.mouse.move(from.x + 20, from.y + 10);
+			await alex.mouse.down();
+			await alex.mouse.move(from.x + 40, from.y + 20, { steps: 3 });
+			await alex.mouse.move(to.x + 10, to.y + 30, { steps: 8 });
+			await alex.mouse.up();
+			await until("it is the first card", order, (ids) => ids[0] === id && ids.length === before.length + 1);
+			expect(await alone.count()).toBe(0);
+			// A click selects the card; a file pasted then goes in right after it.
+			await cards.locator(".doc-card").first().click({ position: { x: 8, y: 8 } });
+			await alex.locator(`${DOC_READY} > .doc-cards > .doc-cards-grid > .doc-card.ProseMirror-selectednode`).waitFor(T);
+			await alex.evaluate(() => {
+				const data = new DataTransfer();
+				data.items.add(new File([new Uint8Array([137, 80, 78, 71])], "pasted-into-card.png", { type: "image/png" }));
+				document.querySelector(".paper-doc")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+			});
+			await until("the file is the second card", order, (ids) => ids.length === before.length + 2 && ids[0] === id && !before.includes(ids[1]!) && ids[1] !== id);
+			await keepShot(alex, "docs-into-cards");
+		}),
+	);
+
+	test(
+		"the open doc is ticked by itself and the tick follows to the next doc opened; opening a file shows it beside the chats without ticking it; Tick for the composer ticks it; then switching docs leaves what is ticked; ticking a doc picks it whole, and Clear unticks everything",
 		journey("docs-preview-tick", () => [alex], async () => {
+			const docRow = (title: string) => alex.locator("[data-sidebar='left'] [data-board-doc]").filter({ hasText: title }).first();
+			const tickOf = (title: string) => docRow(title).locator("[data-tick]").first().getAttribute("data-tick");
+			// Main is open and ticked by itself, without the "whole doc is picked" note; opening another doc moves the tick.
+			await until("Main is ticked", () => tickOf("Main"), (v) => v === "on");
+			expect(await alex.locator("[data-doc-whole]").count()).toBe(0);
+			const other = (await alex.locator("[data-sidebar='left'] [data-board-doc]:not([data-open])").first().innerText()).split("\n")[0]!.trim();
+			await docRow(other).locator("button").nth(1).click();
+			await until("the other doc is ticked", () => tickOf(other), (v) => v === "on");
+			expect(await tickOf("Main")).toBe("off");
+			expect(await alex.locator("[data-picked-count]").innerText()).toBe("1 picked");
+			await docRow("Main").locator("button").nth(1).click();
+			await until("Main is ticked again", () => tickOf("Main"), (v) => v === "on");
+			expect(await tickOf(other)).toBe("off");
 			await alex.locator("[data-file-group='notes'] > button").click().catch(() => {});
 			const row = alex.locator("[data-file-group='notes'] [data-board-file]").first();
 			await row.locator("button").nth(1).click();
@@ -180,8 +234,18 @@ describe("docs", () => {
 			expect(await alex.locator("[data-file-not-ticked]").count()).toBe(1);
 			await alex.locator("[data-file-tick] [role='checkbox']").click();
 			await until("the row is ticked", () => row.locator("[data-tick]").getAttribute("data-tick"), (v) => v === "on");
-			// The doc row's box picks the whole doc.
-			await alex.locator("[data-sidebar='left'] [data-board-doc][data-open] [data-tick]").click();
+			expect(await alex.locator("[data-picked-count]").innerText()).toBe("2 picked");
+			// Something else is ticked: opening another doc leaves what is ticked as it is.
+			await docRow(other).locator("button").nth(1).click();
+			await until("the other doc is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === other);
+			expect(await tickOf(other)).toBe("off");
+			expect(await tickOf("Main")).toBe("on");
+			await docRow("Main").locator("button").nth(1).click();
+			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
+			// The doc row's box unticks it, and ticks it again by hand: the whole doc is picked.
+			await docRow("Main").locator("[data-tick]").first().click();
+			await until("1 picked", () => alex.locator("[data-picked-count]").innerText(), (t) => t === "1 picked");
+			await docRow("Main").locator("[data-tick]").first().click();
 			await alex.locator("[data-doc-whole]").waitFor(T);
 			expect(await alex.locator("[data-picked-count]").innerText()).toBe("2 picked");
 			await alex.locator("[data-picked-clear]").click();

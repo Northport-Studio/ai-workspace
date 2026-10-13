@@ -260,8 +260,11 @@ The sidebar of places, Home with the request field, the context picker, investig
   sidebar's Feedback entry.
 - **A notification for a new entry** (in the bell and by email, per person), and a webhook for one.
 - **From an entry to work, the rest.** An entry has Prototype, Write spec and Start work. Still open: "Put on the
-  board" (the entry as a block), entries as chat context for the workspace agent, acting on several entries at
-  once, and telling the sender what became of their feedback.
+  board" (the entry as a block), entries as chat context for the workspace agent, and telling the sender what
+  became of their feedback.
+- **Undo for a bulk mark or archive.** Marking or archiving a selection has no undo; the toast could offer one.
+- **Who marked an entry before this round.** Entries marked seen or done before `0067` have no "by" and show the
+  state alone.
 - **A prototype from an entry joins blocks of one tab.** Blocks picked on other tabs are left out without a word
   (a prototype block is only connected to blocks of its own tab). Say so in the picker, or link them as context.
 - **A link added while the page is open.** The entry's "made from it" list is read with the inbox: after making a
@@ -664,6 +667,10 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-10-13 — a new compose file named on the Runners page
+
+- **A runner deployed from an older `runner-compose.yml`.** Unit-tested: `composeFileVersion` (`apps/runner/src/config.test.ts`), the served file's version (`apps/api/src/lib/runner-dist.test.ts`) and `runnerComposeNotice` (`apps/web/src/lib/state/runners.test.ts`); no Docker here. On a compose host (Coolify, plain `docker compose`): a runner deployed from a file without `RUNNER_COMPOSE_VERSION` shows "New Docker Compose file: version 2, this runner was deployed from version 1" with a link to the file; after redeploying with the new file the notice is gone. A runner installed with the shell installer never shows it.
+
 ### Round of 2026-10-11 — box tools that follow the runner, a prototype's picture to look into
 
 - **Tools copied into a box from an older image, on a Docker host.** Unit-tested with a stand-in Docker (`apps/runner/src/box/docker.test.ts`); `docker cp` itself did not run here (no Docker). With a workspace box running, update the runner (or build `yard-box:latest` from an older checkout and start a box from it), then open a terminal in the workspace: the runner's log has `box_tools_updated`, `yard-canvas` with no arguments lists `spec` and `prototype`, `ls -l /opt/yard` shows the files owned by root with `yard-pty.py` and `askpass.sh` still executable, and `cat /opt/yard/.context` matches the image label a fresh `yard runner setup --rebuild` gives. Check it also on a rootless Docker and on Docker Desktop (Windows paths in `docker cp`).
@@ -703,6 +710,10 @@ each with the command to run.
 - **Not built.** The choice applies to chat messages a person sends. "Write spec" and "Start work without a spec" with nothing selected still start from the pinned blocks alone, and the request field on Home still shows the pinned blocks as its chips, whatever the account says. The Pinned page and the other pages of a workspace (Files, Monitors, Projects, Apps) follow the board's setting, since their chat is the same workspace chat. In a project, "Only pinned blocks" means the pinned blocks linked to the project when it was made: a block pinned on the workspace afterwards is not in the project's folder, so it is not read there until it is linked.
 - **The context line of a project waiting for an answer.** A message in a project whose agent is waiting for an answer continues the work only when the question came from a work turn (`modeFor`); the page is not told which kind of turn asked, so with "Only pinned blocks" chosen the line says "Whole project" for every waiting project. Exact would need the kind of turn a message will become on `Container` or the chat.
 - **The GitHub sign-up path.** `POST /v1/auth/github/signup` makes the account with the steps still to come, like the form does; only the form is walked in a browser journey.
+
+### Round of 2026-10-13 — feedback in bulk, done when its project starts
+
+- **Done when its project starts, with a real agent.** On the Feedback page, **Start work** on an entry with a repository ticked: once the project's worktrees are set up, the entry reads **Done when <you> started <project>**. With a repository that cannot be checked out, it stays **Seen**. Covered on the API by `feedback-inbox.test.ts` with the scripted runner.
 
 ### Round of 2026-10-11 — a workspace's feedback
 

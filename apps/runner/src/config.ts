@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import { existsSync, readdirSync, statSync } from "node:fs";
+import { inContainer } from "./data-dir-mount.ts";
 import { migrateOldHostingConfig } from "./hosting/migrate.ts";
 import { loadPersistedConfig, RunnerMode, tokenHash } from "./persist.ts";
 
@@ -105,6 +106,8 @@ export interface RunnerConfig {
 	keepAwake: boolean;
 	/** Install a newer runner build by itself when the API offers one and nothing is running. */
 	autoUpdate: boolean;
+	/** The version of `runner-compose.yml` this runner was deployed from (`composeFileVersion`); null when it was not. */
+	composeFile?: number | null;
 	/** Direct runner domain: `host:port` to serve browsers on, and TLS files (or a proxy in front). Null: off. */
 	directListen: string | null;
 	directCert: string | null;
@@ -170,6 +173,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		housekeepingPingUrl: env.RUNNER_HOUSEKEEPING_PING_URL?.trim() || null,
 		keepAwake: env.RUNNER_KEEP_AWAKE === undefined ? true : flag(env.RUNNER_KEEP_AWAKE),
 		autoUpdate: flag(env.RUNNER_AUTO_UPDATE),
+		composeFile: composeFileVersion(env, inContainer()),
 		directListen: env.RUNNER_DIRECT_LISTEN ?? persisted?.direct?.listen ?? null,
 		directCert: env.RUNNER_DIRECT_CERT ?? persisted?.direct?.cert ?? null,
 		directKey: env.RUNNER_DIRECT_KEY ?? persisted?.direct?.key ?? null,
@@ -190,6 +194,17 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		);
 	}
 	return config;
+}
+
+/**
+ * The version of `runner-compose.yml` this runner was deployed from: its RUNNER_COMPOSE_VERSION. The files from before
+ * it was versioned set none; they are told apart by what only they set together (a container started with its token and
+ * RUNNER_AUTO_UPDATE in the environment), and count as version 1. Null when the runner was not deployed from that file.
+ */
+export function composeFileVersion(env: Record<string, string | undefined>, container: boolean): number | null {
+	const set = env.RUNNER_COMPOSE_VERSION?.trim();
+	if (set) return /^\d{1,6}$/.test(set) ? Number(set) : null;
+	return container && !!env.RUNNER_TOKEN && flag(env.RUNNER_AUTO_UPDATE) ? 1 : null;
 }
 
 /** The environment's token, unless the runner has since been given a new one for it over the link. */

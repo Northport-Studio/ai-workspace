@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
-import { installSh } from "./install-scripts.ts";
+import { installSh, RUNNER_COMPOSE_VERSION, runnerCompose } from "./install-scripts.ts";
 
 const sha = "a".repeat(64);
 let t: TestApp;
@@ -27,8 +27,9 @@ afterAll(() => t.close());
 
 describe("runner downloads", () => {
 	test("the newest build is offered with absolute download URLs and the install scripts", async () => {
-		const body = (await (await t.request("/v1/runner/releases")).json()) as { latest: { version: string; files: { url: string }[] }; installScript: { sh: string } };
+		const body = (await (await t.request("/v1/runner/releases")).json()) as { latest: { version: string; files: { url: string }[] }; installScript: { sh: string }; composeVersion: number };
 		expect(body.latest.version).toBe("0.2.0");
+		expect(body.composeVersion).toBe(RUNNER_COMPOSE_VERSION);
 		expect(body.latest.files[0]!.url).toBe("https://api.example.com/v1/runner/releases/0.2.0/yard-runner-darwin-arm64.tar.gz");
 		expect(body.installScript.sh).toBe("https://api.example.com/install.sh");
 	});
@@ -90,10 +91,20 @@ describe("runner downloads", () => {
 		expect(text).toContain("never a sibling such as /var/lib/yard-2");
 		expect(service.command[0]).toContain('curl -fsSL "$$RUNNER_API_URL/install.sh"');
 		expect(service.command[0]).toContain("exec yard runner up");
+		// The runner reports the file's version, so the Runners page can say when a newer file is out.
+		expect(service.environment.RUNNER_COMPOSE_VERSION).toBe(String(RUNNER_COMPOSE_VERSION));
 		// No token is ever written into the file.
 		expect(text).not.toMatch(/yrn_/);
 		// The copy in the repository (what docs/runner.md points at) is this file, for the example API.
 		expect(await Bun.file(join(import.meta.dir, "..", "..", "..", "..", "deploy", "runner-compose.yml")).text()).toBe(text);
+	});
+
+	test("a changed compose file comes with a new RUNNER_COMPOSE_VERSION", () => {
+		// The file as it was at each version. Changed it? Bump RUNNER_COMPOSE_VERSION when running deployments should
+		// redeploy it (the Runners page then tells them to), and record the new file's hash under that version here.
+		const HASHES: Record<number, string> = { 2: "498033b55ff31384b4273591cbfa20c94897359549e8bbdd6f528876a577b5d3" };
+		const hash = new Bun.CryptoHasher("sha256").update(runnerCompose("https://api.example.com")).digest("hex");
+		expect(HASHES[RUNNER_COMPOSE_VERSION]).toBe(hash);
 	});
 });
 

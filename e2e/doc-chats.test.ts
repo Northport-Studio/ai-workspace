@@ -32,6 +32,38 @@ beforeAll(async () => {
 }, 180_000);
 afterAll(() => e2e?.stop());
 
+describe("the board's frame", () => {
+	test(
+		"the right panel is resized by its left edge and keeps the width; the sidebar collapses from the board's level",
+		journey("doc-panel-resize", () => [alex], async () => {
+			const shots = process.env.DOC_PANEL_SHOTS;
+			const panel = alex.locator("[data-doc-panel]");
+			const width = async () => Math.round((await panel.boundingBox())!.width);
+			expect(await width()).toBe(420);
+			if (shots) await alex.screenshot({ path: `${shots}/board-before.png` });
+			const handle = (await alex.locator("[data-doc-panel-resize]").boundingBox())!;
+			await alex.mouse.move(handle.x + 2, handle.y + handle.height / 2);
+			await alex.mouse.down();
+			await alex.mouse.move(handle.x - 158, handle.y + handle.height / 2, { steps: 8 });
+			await alex.mouse.up();
+			expect(await width()).toBe(580);
+			if (shots) await alex.screenshot({ path: `${shots}/board-panel-wide.png` });
+			await alex.reload();
+			await alex.waitForSelector(DOC_READY, T);
+			expect(await width()).toBe(580);
+			// Double-click: the default again.
+			await alex.locator("[data-doc-panel-resize]").dblclick();
+			expect(await width()).toBe(420);
+			// The board's level ("← workspace") has the collapse button too.
+			await alex.locator("[data-sidebar='left'] [data-board-nav-collapse] button").click();
+			await alex.locator("[data-workspace-nav='rail']").waitFor(T);
+			if (shots) await alex.screenshot({ path: `${shots}/board-sidebar-collapsed.png` });
+			await alex.locator("[data-workspace-nav='rail'] button[aria-label='Show the sidebar']").click();
+			await alex.locator("[data-sidebar='left'] [data-board-nav-collapse]").waitFor(T);
+		}),
+	);
+});
+
 describe("chats per doc", () => {
 	test(
 		"a chat started from a doc's composer is stored with the doc and listed under it, in the history and in the side nav",

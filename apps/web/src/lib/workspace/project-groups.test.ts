@@ -1,0 +1,60 @@
+// @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
+import { describe, expect, test } from "bun:test";
+import type { ContainerDto } from "#lib/state/containers.svelte.ts";
+import { GroupOrder, groupProjects, nextProject } from "./project-groups.ts";
+
+type Row = Pick<ContainerDto, "id" | "status" | "agentState" | "flow" | "criteria" | "updatedAt">;
+
+const row = (id: string, status: Row["status"], agentState: Row["agentState"], updatedAt: string): Row => ({ id, status, agentState, flow: "spec", criteria: null, updatedAt }) as unknown as Row;
+
+describe("nextProject", () => {
+	// In the sidebar's order: "ask" (Needs you), "draft" (Drafts), "run-new" then "run-old" (Running).
+	const list = [
+		row("draft", "draft", "idle", "2026-01-04"),
+		row("run-old", "ready", "running", "2026-01-01"),
+		row("ask", "ready", "awaiting_input", "2026-01-02"),
+		row("run-new", "ready", "running", "2026-01-03"),
+	];
+
+	test("goes to the project listed after the one closed", () => {
+		expect(nextProject(list, "ask")?.id).toBe("draft");
+		expect(nextProject(list, "draft")?.id).toBe("run-new");
+		expect(nextProject(list, "run-new")?.id).toBe("run-old");
+	});
+
+	test("goes to the one before when the last one is closed", () => {
+		expect(nextProject(list, "run-old")?.id).toBe("run-new");
+	});
+
+	test("is null when no other project is open", () => {
+		expect(nextProject([list[0]!], "draft")).toBeNull();
+		expect(nextProject([], "draft")).toBeNull();
+	});
+});
+
+describe("groupProjects with a GroupOrder", () => {
+	const ids = (groups: { items: Row[] }[]) => groups.map((g) => g.items.map((item) => item.id));
+
+	test("keeps projects where they are while they stay in their group", () => {
+		const order = new GroupOrder();
+		const a = row("a", "ready", "running", "2026-01-02");
+		const b = row("b", "ready", "running", "2026-01-01");
+		expect(ids(groupProjects([a, b], order))).toEqual([["a", "b"]]);
+		// "b" is written to again (its progress, a test run): it stays below "a".
+		expect(ids(groupProjects([a, { ...b, updatedAt: "2026-01-05" }], order))).toEqual([["a", "b"]]);
+	});
+
+	test("puts a project that moves into a group at its top", () => {
+		const order = new GroupOrder();
+		const a = row("a", "ready", "running", "2026-01-02");
+		const b = row("b", "ready", "awaiting_input", "2026-01-01");
+		expect(ids(groupProjects([a, b], order))).toEqual([["b"], ["a"]]);
+		expect(ids(groupProjects([a, { ...b, agentState: "running" }], order))).toEqual([["b", "a"]]);
+	});
+
+	test("orders by updatedAt without one", () => {
+		const a = row("a", "ready", "running", "2026-01-02");
+		const b = row("b", "ready", "running", "2026-01-03");
+		expect(ids(groupProjects([a, b]))).toEqual([["b", "a"]]);
+	});
+});
