@@ -144,6 +144,20 @@ describe("docs", () => {
 	);
 
 	test(
+		"a card dragged to another place in its Cards block is moved there",
+		journey("docs-reorder-cards", () => [alex], async () => {
+			await alex.locator("[data-sidebar='left'] [data-board-doc] button").nth(1).click();
+			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
+			const cards = alex.locator(`${DOC_READY} > .doc-cards`).filter({ has: alex.locator(".doc-card") }).first();
+			const order = () => cards.locator(".doc-card").evaluateAll((els) => els.map((el) => el.getAttribute("data-embed")));
+			const before = await order();
+			expect(before.length).toBeGreaterThan(1);
+			await cards.locator(".doc-card").last().dragTo(cards.locator(".doc-card").first(), { targetPosition: { x: 4, y: 20 } });
+			await until("the last card is first", order, (ids) => ids[0] === before.at(-1) && ids.length === before.length);
+		}),
+	);
+
+	test(
 		"opening a file shows it beside the chats without ticking it; Tick for the composer ticks it; ticking a doc picks it whole, and Clear unticks everything",
 		journey("docs-preview-tick", () => [alex], async () => {
 			await alex.locator("[data-file-group='notes'] > button").click().catch(() => {});

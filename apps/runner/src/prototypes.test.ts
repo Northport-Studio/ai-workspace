@@ -83,7 +83,8 @@ describe("prototypes", () => {
 		const at = new Date().toISOString();
 		// One comment on one screen; "Refine" marks it as sent for round 2 and writes one message.
 		const { comments, sent } = sendForRefine([{ id: "cmt_a", screen: "bulk-bar", text: "Say how many assets are selected.", author: "Alex K", authorId: "usr_x", at }], before.round);
-		await rooms().edit(board(), runner.runnerId, (doc) => void updateBlock(doc, protoId, { comments } as never));
+		// The capture of today is marked "Not kept": round 2 leaves it out, whatever the agent copies.
+		await rooms().edit(board(), runner.runnerId, (doc) => void updateBlock(doc, protoId, { comments, screens: before.screens.map((s) => (s.id === "today" ? { ...s, kept: false } : s)) } as never));
 		const chat = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: protoId, sheetId: null } });
 		const text = prototypeRefineMessage({ title: before.title, dir: before.dir, round: before.round, screens: before.screens, comments: sent });
 		expect(text).toContain("Screen “Bulk bar” (id bulk-bar, page prototypes/bulk-select-in-the-asset-library/round-1/bulk-bar.html):");
@@ -96,7 +97,7 @@ describe("prototypes", () => {
 		await until(async () => (await proto(protoId)).round === 2, 60_000, "round 2");
 
 		const block = await proto(protoId);
-		expect(block.screens.map((s) => s.page)).toEqual(["", `${DIR}/round-2/selecting.html`, `${DIR}/round-2/bulk-bar.html`]);
+		expect(block.screens.map((s) => s.page)).toEqual([`${DIR}/round-2/selecting.html`, `${DIR}/round-2/bulk-bar.html`]);
 		// Round 1 can still be looked at: its screens are kept on the block and its files are untouched.
 		expect(block.rounds.map((r) => [r.round, r.screens.length])).toEqual([[1, 3]]);
 		expect(existsSync(join(home(), DIR, "round-1/shots/bulk-bar.png"))).toBe(true);

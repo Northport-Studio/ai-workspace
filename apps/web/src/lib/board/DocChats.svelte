@@ -99,8 +99,9 @@
 		}
 		if (t.kind === "block") {
 			const block = board.canvas.byId.get(t.id);
-			const working = block?.type === "prototype" && !!board.canvas.prototypes.working(block);
-			return { text: block ? board.titleOf(block) : "Prototype", icon: working ? "loader" : "grid", spin: working, dot: false };
+			const chatId = t.chatId ?? blockChatIds[t.id];
+			const working = (block?.type === "prototype" && !!board.canvas.prototypes.working(block)) || !!(chatId && session.chats.peek(chatId)?.running);
+			return { text: block ? board.titleOf(block) : "Prototype", icon: working ? "loader" : block?.type === "spec" ? "file" : "grid", spin: working, dot: false };
 		}
 		const chat = session.chatTabs.chats.find((c) => c.id === t.id);
 		if (!chat) return { text: "Chat", icon: "chat", spin: false, dot: false };

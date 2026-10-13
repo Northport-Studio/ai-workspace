@@ -545,7 +545,10 @@ export class DocComposerState {
 		this.specDraft?.dispose();
 		const draft = new SpecDraftState(this.session, this.board, from);
 		this.specDraft = draft;
-		void draft.start();
+		// The spec's own chat is a tab of its own, so how the draft goes shows there too.
+		void draft.start().then((ok) => {
+			if (ok && draft.specId) this.chats.show({ kind: "block", id: draft.specId, chatId: draft.chatId });
+		});
 		this.#reset();
 		return true;
 	}

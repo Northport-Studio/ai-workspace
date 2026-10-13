@@ -916,7 +916,10 @@ export class DocStore {
 			const rounds = [...new Map([...kept, ...view.rounds].filter((r) => r.round < view.round).map((r) => [r.round, r])).values()].sort((a, b) => a.round - b.round).slice(-50);
 			const comments = roundArrived(existing.comments, existing.round, view.round);
 			used = comments.filter((c, i) => c.usedInRound !== existing.comments[i]?.usedInRound).length;
-			block = updateBlock(doc, existing.id, { title: view.title, dir: req.dir, round: view.round, screens: view.screens, rounds, sources: view.sources, comments } as Partial<Block>, "file");
+			// Screens marked "Not kept" are left out of the next round, whatever its manifest lists; the same round keeps its marks.
+			const notKept = new Set(existing.screens.filter((screen) => screen.kept === false).map((screen) => screen.id));
+			const screens = view.round > existing.round ? view.screens.filter((screen) => !notKept.has(screen.id)) : view.screens.map((screen) => (notKept.has(screen.id) ? { ...screen, kept: false } : screen));
+			block = updateBlock(doc, existing.id, { title: view.title, dir: req.dir, round: view.round, screens, rounds, sources: view.sources, comments } as Partial<Block>, "file");
 			if (!block) return { ok: false, error: "the block could not take this manifest" };
 		} else {
 			const w = DEFAULT_WIDTH.prototype;

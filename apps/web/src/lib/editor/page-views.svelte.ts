@@ -59,6 +59,16 @@ class EmbedNodeView implements NodeView {
 		this.dom = document.createElement("div");
 		this.dom.className = inCards ? "doc-card" : "doc-embed";
 		this.dom.contentEditable = "false";
+		// A card is dragged to another place among its cards (or out of them) as the block it shows.
+		if (inCards) {
+			this.dom.draggable = true;
+			this.dom.addEventListener("dragstart", (event) => {
+				const id = String(this.#node!.attrs.target);
+				event.dataTransfer?.setData(BLOCK_DRAG_TYPE, id);
+				event.dataTransfer?.setData("text/plain", id);
+				if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+			});
+		}
 		this.#props.size = inCards ? "card" : "full";
 		const draw = () => {
 			const id = String(this.#node!.attrs.target);
@@ -82,7 +92,7 @@ class EmbedNodeView implements NodeView {
 	}
 
 	stopEvent(event: Event): boolean {
-		return event.type === "click" || event.type === "mousedown";
+		return event.type === "click" || event.type === "mousedown" || event.type === "dragstart";
 	}
 
 	ignoreMutation(): boolean {
