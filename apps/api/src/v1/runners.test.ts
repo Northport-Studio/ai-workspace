@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { sha256Hex } from "@yard/shared";
 import type { LinkMessage } from "@yard/shared/protocol";
 import { workspace } from "../db/schema/index.ts";
+import { completeSetup } from "../lib/runner-setup.ts";
 import { body, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -15,7 +16,8 @@ beforeAll(async () => {
 });
 afterAll(() => t.close());
 
-const hashOf = async (id: string) => (await t.deps.db.query.runner.findFirst({ where: (r, { eq }) => eq(r.id, id) }))!.tokenHash;
+const rowOf = async (id: string) => (await t.deps.db.query.runner.findFirst({ where: (r, { eq }) => eq(r.id, id) }))!;
+const hashOf = async (id: string) => (await rowOf(id)).tokenHash;
 
 /** A connected runner that answers `method` (`runner.rotateToken` unless told otherwise) the way it is told to. */
 function fakeRunner(runnerId: string, answer: (token: string) => { code: string } | { [key: string]: unknown; code?: never }, method = "runner.rotateToken") {
@@ -65,9 +67,39 @@ describe("runner tokens", () => {
 		const fake = fakeRunner(created.runner.id, () => ({ code: "unknown_method" }));
 		const rotated = await body(await owner.post(`/v1/orgs/${orgId}/runners/${created.runner.id}/rotate-token`, {}));
 		expect(rotated.delivered).toBe(false);
-		expect(await hashOf(created.runner.id)).toBe(await sha256Hex(rotated.token));
+		// It is set up again: the command carries a new setup token, and the old runner token stops working.
+		expect(rotated.token).toStartWith("yrs_");
+		expect((await rowOf(created.runner.id)).setupTokenHash).toBe(await sha256Hex(rotated.token));
+		expect(rotated.runner.setupPending).toBe(true);
 		expect(fake.closed.map((c) => c.code)).toEqual([4003]);
 		expect(rotated.command).toBe(`yard runner up --api ${t.deps.env.PUBLIC_API_URL} --token ${rotated.token}`);
+	});
+
+	test("a new runner gets a setup token, shown again until its first connection swaps it for the runner token", async () => {
+		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "setup-01" }));
+		const id = created.runner.id;
+		expect(created.token).toStartWith("yrs_");
+		expect(created.runner.setupPending).toBe(true);
+		expect(await hashOf(id)).not.toBe(await sha256Hex(created.token));
+		// The settings dialog asks for the steps again: the same token.
+		const again = await body(await owner.get(`/v1/orgs/${orgId}/runners/${id}/setup`));
+		expect(again.token).toBe(created.token);
+		expect(again.command).toContain(created.token);
+
+		// A connection that cannot take the runner token (the installer's check) leaves the setup token working.
+		const setupHash = await sha256Hex(created.token);
+		fakeRunner(id, () => ({ code: "unknown_method" }));
+		expect(await completeSetup(t.deps, id, setupHash)).toBe(false);
+		expect((await rowOf(id)).setupTokenHash).toBe(setupHash);
+
+		let received = "";
+		fakeRunner(id, (token) => ((received = token), { ok: true, fromEnv: false }));
+		expect(await completeSetup(t.deps, id, setupHash)).toBe(true);
+		expect(received).toStartWith("yrn_");
+		expect(await rowOf(id)).toMatchObject({ tokenHash: await sha256Hex(received), setupTokenHash: null });
+		expect((await owner.get(`/v1/orgs/${orgId}/runners/${id}/setup`)).status).toBe(409);
+		const listed = (await body(await owner.get(`/v1/orgs/${orgId}/runners`))).runners.find((r: { id: string }) => r.id === id);
+		expect(listed.setupPending).toBe(false);
 	});
 
 	test("only this organization's admins rotate its runners' tokens", async () => {

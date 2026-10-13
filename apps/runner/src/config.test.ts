@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { loadConfig, validateDataDir } from "./config.ts";
 import { scrub, redact } from "./log.ts";
 import { dropPrivileges } from "./box/process.ts";
-import { configPath, loadPersistedConfig, savePersistedConfig, updatePersistedConfig } from "./persist.ts";
+import { configPath, currentToken, loadPersistedConfig, savePersistedConfig, saveRotatedToken, updatePersistedConfig } from "./persist.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "yard-runner-"));
 
@@ -25,6 +25,16 @@ describe("runner config", () => {
 		expect(loadPersistedConfig(dataDir)?.token).toBe("secret-token-value");
 		expect(loadConfig({ RUNNER_DATA_DIR: dataDir }).apiUrl).toBe("http://localhost:8787");
 		expect(readFileSync(configPath(dataDir), "utf8")).toContain("enrolledAt");
+	});
+
+	test("the setup token given again stands for the runner token it was swapped for", () => {
+		const dataDir = tmp();
+		updatePersistedConfig(dataDir, { apiUrl: "https://api.example.com", token: "yrs_setup" });
+		saveRotatedToken(dataDir, "yrs_setup", "yrn_runner");
+		// Running the install command again updates this runner instead of failing on a token that stopped working.
+		expect(currentToken(dataDir, "yrs_setup")).toBe("yrn_runner");
+		expect(currentToken(dataDir, "yrs_other")).toBe("yrs_other");
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_TOKEN: "yrs_setup" }).token).toBe("yrn_runner");
 	});
 
 	test("docker is the mode unless direct was chosen at install, and choosing it survives enrolment", () => {
