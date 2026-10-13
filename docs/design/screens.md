@@ -330,7 +330,7 @@ One column up to 820px.
   opens Home.
 - "Find a project" once there are more than three.
 - Groups in this order, each a small muted heading over its rows: Needs you,
-  Ready for review, Running, Drafts. A row carries the project's status
+  Ready for review, Drafts, Running. A row carries the project's status
   word, its progress and +/−, and one button ("Start work" on a draft,
   "Resume" on a stopped one). ⌘/Ctrl-click and Shift-click select several;
   a bar under the list then offers "Queue for merge".
