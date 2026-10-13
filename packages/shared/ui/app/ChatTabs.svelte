@@ -15,6 +15,20 @@
 		from?: string | null;
 		/** It can be closed: the person's own, with no agent working in it. */
 		closable?: boolean;
+		/** The agent stopped to ask something, or its turn failed: shown on the list and the rail. */
+		attention?: "waiting" | "error" | null;
+		/** Messages that came in since this tab last showed it. */
+		unread?: number;
+		/** When it was last active, as it is said: "2m ago". */
+		when?: string;
+	}
+
+	/** What a chat is doing, as a status: working, needs you, failed. Null when it is idle. */
+	export function chatTabState(tab: ChatTab): { label: string; tone: "info" | "warn" | "danger" } | null {
+		if (tab.running) return { label: "Working", tone: "info" };
+		if (tab.attention === "waiting") return { label: "Needs you", tone: "warn" };
+		if (tab.attention === "error") return { label: "Failed", tone: "danger" };
+		return null;
 	}
 </script>
 
@@ -22,6 +36,7 @@
 	import Avatar from "../Avatar.svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
+	import IconButton from "../IconButton.svelte";
 	import Status from "../Status.svelte";
 
 	interface Props {
@@ -34,9 +49,14 @@
 		onnew?: () => void;
 		/** A chat is being started or closed: the + and the × wait. */
 		busy?: boolean;
+		/** The list button at the end: every chat as a list instead of the tabs. Without it there is none. */
+		onlist?: () => void;
+		/** The list is shown: the list button is pressed. */
+		listing?: boolean;
 	}
 
-	let { tabs, selected, onselect, onclose, onnew, busy = false }: Props = $props();
+	let { tabs, selected, onselect, onclose, onnew, busy = false, onlist, listing = false }: Props = $props();
+	const working = $derived(tabs.filter((tab) => tab.running).length);
 
 	const describe = (tab: ChatTab) => {
 		const whose = tab.from ? `${tab.mine ? "Your" : `${tab.owner}'s`} chat, started from ${tab.from}'s` : tab.mine ? "Your chat" : `${tab.owner}'s chat`;
@@ -108,7 +128,7 @@
 					<Avatar name={tab.owner} seed={tab.ownerId} size={18} letters={1} />
 					<span class="min-w-0 truncate">{tab.label}</span>
 					{#if tab.from}<Icon name="branch" size={14} class="flex-none text-fg-muted" />{/if}
-					{#if tab.running}<Status variant="icon" tone="info" label="Agent working" />{/if}
+					{#if tab.running}<Status variant="icon" tone="info" label="Agent working" />{:else if tab.attention}{@const state = chatTabState(tab)!}<Status variant="icon" tone={state.tone} label={state.label} />{/if}
 				</button>
 				{#if closes}
 					<!-- A tab list holds only tabs: the × is for the pointer, the keyboard closes the focused tab with Delete. -->
@@ -132,4 +152,11 @@
 			</span>
 		{/each}
 	</div>
+	{#if onlist}
+		<span class="min-w-0 flex-1"></span>
+		<span class="relative flex flex-none" data-chat-list-toggle>
+			<IconButton label={listing ? "Back to the chat" : `All chats (${tabs.length})`} size={28} toggle active={listing} onclick={() => onlist?.()}><Icon name="list" size={16} /></IconButton>
+			{#if working && !listing}<span class="pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-info-text" aria-hidden="true" data-chat-list-working></span>{/if}
+		</span>
+	{/if}
 </div>

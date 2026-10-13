@@ -9,7 +9,9 @@ export { default as ChatActionCard, type ChatActionButton, type ChatActionItem, 
 export { default as ChatActivity, type ActivityKind, type ActivityStep } from "./app/ChatActivity.svelte";
 export { default as ChatForkConfirm } from "./app/ChatForkConfirm.svelte";
 export { default as ChatMessage, type ChatLogTone, type ChatRole } from "./app/ChatMessage.svelte";
-export { default as ChatTabs, type ChatTab } from "./app/ChatTabs.svelte";
+export { default as ChatList } from "./app/ChatList.svelte";
+export { default as ChatRail } from "./app/ChatRail.svelte";
+export { default as ChatTabs, chatTabState, type ChatTab } from "./app/ChatTabs.svelte";
 export { default as Composer, type ComposerAttachment, type QueuedMessage } from "./app/Composer.svelte";
 export { default as InvestigationBar } from "./app/InvestigationBar.svelte";
 export { default as WorkRow } from "./app/WorkRow.svelte";
