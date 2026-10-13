@@ -101,6 +101,7 @@ describe("prototype page", () => {
 			const cards = alex.locator(`${PAGE} [data-screen-card]`);
 			const last = cards.last();
 			const dropped = await last.getAttribute("data-screen-card");
+			const commented = await cards.nth(1).getAttribute("data-screen-card");
 			await last.locator("[data-screen-kept]").click();
 			await until("the screen is not kept", () => last.getAttribute("data-kept"), (v) => v === "false");
 			await alex.locator("[data-composer-text]").click();
@@ -111,6 +112,10 @@ describe("prototype page", () => {
 			await until("the next round is being made", () => alex.locator(PAGE).getAttribute("data-making"), (v) => v === String(before + 1), 20_000);
 			await until("the next round is in", () => alex.locator("[data-round-switcher]").innerText(), (t) => t.includes(`Round ${before + 1}`), 90_000);
 			expect(await alex.locator(`${PAGE} [data-screen-card='${dropped}']`).count()).toBe(0);
+			// The screen with comments was reworked from them, the other kept one carried over.
+			await until("the commented screen says Reworked", () => alex.locator(`${PAGE} [data-screen-card='${commented}']`).getAttribute("data-badge"), (b) => b === "Reworked", 20_000);
+			const badges = await alex.locator(`${PAGE} [data-screen-card]`).evaluateAll((els) => els.map((el) => el.getAttribute("data-badge")));
+			expect(badges.every((b) => b === "Reworked" || b === "Carried over")).toBe(true);
 		}),
 	);
 

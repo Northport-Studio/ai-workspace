@@ -73,6 +73,30 @@ describe("composer", () => {
 	);
 
 	test(
+		"Ask answers again in the tab that is open; Work opens a new tab of its own",
+		journey("composer-tabs", () => [alex], async () => {
+			const active = () => alex.locator("[data-doc-chats] [data-side-tab][data-active]").getAttribute("data-side-tab");
+			const tabs = () => alex.locator("[data-doc-chats] [data-side-tab]").count();
+			const first = await active();
+			expect(first).toMatch(/^chat:/);
+			const count = await tabs();
+			await text().fill("@@say Still in the same chat.");
+			await send().click();
+			await until("the answer is in", () => alex.locator("[data-doc-chats] :text('Still in the same chat.')").count(), (n) => n > 0, 30_000);
+			expect(await active()).toBe(first);
+			expect(await tabs()).toBe(count);
+			await text().click();
+			await alex.locator("[data-composer-mode='work']").click();
+			await text().fill("Add a CSV export to the pricing table");
+			await send().click();
+			await until("Work opens its own tab", active, (key) => !!key && key !== first && key.startsWith("project:"), 30_000);
+			expect(await tabs()).toBe(count + 1);
+			await text().click();
+			await alex.locator("[data-composer-mode='ask']").click();
+		}),
+	);
+
+	test(
 		"Attach offers five ways in; a 60 MB file is refused and the message can still go; an attached file lands in Uploads, from the composer",
 		journey("composer-attach", () => [alex], async () => {
 			await text().click();
