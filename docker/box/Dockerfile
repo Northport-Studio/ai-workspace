@@ -52,6 +52,10 @@ ARG CLAUDE_CODE_VERSION=latest
 ARG CODEX_VERSION=latest
 RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} @openai/codex@${CODEX_VERSION}
 
+# Qwen Code: the version `__fixtures__/qwen.jsonl` was recorded with.
+ARG QWEN_CODE_VERSION=0.25.1
+RUN npm install -g @qwen-code/qwen-code@${QWEN_CODE_VERSION}
+
 # Cursor's CLI installs into $HOME/.local; put it somewhere shared.
 RUN HOME=/opt/cursor bash -c 'curl -fsS https://cursor.com/install | bash' \
     && ln -s /opt/cursor/.local/bin/cursor-agent /usr/local/bin/cursor-agent \

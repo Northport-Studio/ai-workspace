@@ -9,6 +9,11 @@ export interface TurnRequest {
 	credsDir: string | null;
 	/** The person's API key for this provider, when their account is a key rather than a sign-in. */
 	apiKey?: string;
+	/**
+	 * The account's own endpoint (an OpenAI-compatible one, or an Anthropic-compatible one for Claude), for a key account
+	 * that names one. Absent: the provider's own.
+	 */
+	baseUrl?: string;
 	/** Directory holding the runner's helper scripts, as seen inside the box. */
 	toolsDir: string;
 	/** False: no tools at all, for a one-shot question (naming a project). */

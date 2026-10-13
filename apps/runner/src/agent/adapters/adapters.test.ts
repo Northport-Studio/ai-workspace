@@ -5,7 +5,7 @@ import type { AgentEvent } from "@yard/shared/contract";
 import { newParseState } from "../adapter.ts";
 import { ADAPTERS } from "./index.ts";
 
-const parseFixture = (provider: "claude" | "codex" | "cursor", file: string = provider, state = newParseState()): AgentEvent[] =>
+const parseFixture = (provider: "claude" | "codex" | "cursor" | "qwen" | "opencode", file: string = provider, state = newParseState()): AgentEvent[] =>
 	readFileSync(join(import.meta.dir, "__fixtures__", `${file}.jsonl`), "utf8")
 		.split("\n")
 		.flatMap((line) => ADAPTERS[provider].parse(line, state));
@@ -191,6 +191,38 @@ describe("agent adapters", () => {
 		expect(events).toContainEqual({ type: "message", text: "Selection state is in place." });
 	});
 
+	test("qwen: session with its model, a shell call, a file write, the reply and the turn's usage", () => {
+		// Recorded from qwen 0.25.1 against the OpenAI-compatible stub (`openai-stub.ts`).
+		const events = parseFixture("qwen");
+		expect(events[0]).toEqual({ type: "session", id: "a6e604e8-1629-42e0-b907-f7fc6a40084c", model: "stub-model" });
+		expect(events).toContainEqual({ type: "tool", id: "call_stub_1", phase: "start", kind: "run", label: "Ran echo hello from the stub", detail: "echo hello from the stub", input: `{\n  "command": "echo hello from the stub",\n  "description": "Print a greeting"\n}` });
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "call_stub_1", phase: "end", kind: "run", ok: true, output: "hello from the stub" }));
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "call_stub_2", phase: "start", kind: "edit", label: "Wrote hello.txt" }));
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "call_stub_2", phase: "end", kind: "edit", ok: true }));
+		expect(events.filter((e) => e.type === "message")).toEqual([{ type: "message", text: "Done: ran a command and wrote hello.txt." }]);
+		expect(events.at(-1)).toEqual({ type: "usage", inputTokens: 4800, outputTokens: 160 });
+	});
+
+	test("qwen: a failed request is one error, not a message too; a plan becomes todos", () => {
+		const state = newParseState();
+		const failed = [
+			'{"type":"assistant","message":{"content":[{"type":"text","text":"[API Error: 401 Incorrect API key provided.]"}]}}',
+			'{"type":"result","subtype":"error_during_execution","is_error":true,"usage":{"input_tokens":0,"output_tokens":0},"error":{"message":"[API Error: 401 Incorrect API key provided.]"}}',
+		].flatMap((line) => ADAPTERS.qwen.parse(line, state));
+		expect(failed).toEqual([{ type: "error", message: "[API Error: 401 Incorrect API key provided.]", auth: true }]);
+		const plan = ADAPTERS.qwen.parse(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "todo_write", input: { todos: [{ id: "1", content: "Read the spec", status: "completed" }, { id: "2", content: "Write the code", status: "in_progress" }] } }] } }), newParseState());
+		expect(plan).toContainEqual({ type: "todos", items: [{ text: "Read the spec", status: "completed" }, { text: "Write the code", status: "in_progress" }] });
+		expect(ADAPTERS.qwen.isAuthError("Connection error. (cause: fetch failed)")).toBe(false);
+	});
+
+	test("qwen: headless and auto-approving, prompt on stdin, home and key from the account", () => {
+		const request = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard", model: "qwen3-coder-plus", resume: "abc", apiKey: "sk-test-key" };
+		expect(ADAPTERS.qwen.argv(request)).toEqual(["qwen", "--output-format", "stream-json", "--yolo", "--auth-type", "openai", "--model", "qwen3-coder-plus", "--resume", "abc"]);
+		expect(ADAPTERS.qwen.stdin).toBeUndefined();
+		expect(ADAPTERS.qwen.env(request)).toEqual({ QWEN_CODE_SUPPRESS_YOLO_WARNING: "1", QWEN_HOME: "/run/yard/creds/t1", OPENAI_API_KEY: "sk-test-key", OPENAI_BASE_URL: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1" });
+		expect(ADAPTERS.qwen.argv({ credsDir: null, toolsDir: "/opt/yard", tools: false }).join(" ")).toContain("--core-tools none --max-tool-calls 0");
+	});
+
 	test("garbage, partial JSON and unknown events never throw", () => {
 		for (const adapter of Object.values(ADAPTERS)) {
 			const state = newParseState();
@@ -216,8 +248,9 @@ describe("agent adapters", () => {
 		expect(ADAPTERS.claude.env(request).ANTHROPIC_API_KEY).toBe("sk-test-key");
 		expect(ADAPTERS.codex.env(request)).toMatchObject({ CODEX_API_KEY: "sk-test-key", OPENAI_API_KEY: "sk-test-key" });
 		expect(ADAPTERS.cursor.env(request).CURSOR_API_KEY).toBe("sk-test-key");
+		expect(ADAPTERS.qwen.env(request).OPENAI_API_KEY).toBe("sk-test-key");
 		const without = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard" };
-		for (const adapter of [ADAPTERS.claude, ADAPTERS.codex, ADAPTERS.cursor]) expect(Object.keys(adapter.env(without)).some((k) => k.endsWith("API_KEY"))).toBe(false);
+		for (const adapter of [ADAPTERS.claude, ADAPTERS.codex, ADAPTERS.cursor, ADAPTERS.qwen]) expect(Object.keys(adapter.env(without)).some((k) => k.endsWith("API_KEY"))).toBe(false);
 	});
 
 	test("sign-in problems are recognised", () => {
