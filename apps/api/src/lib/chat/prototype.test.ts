@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addBlock, connectBlocks, noteFragmentName, screenContextId } from "@yard/shared/canvas";
+import { addBlock, connectBlocks, noteFragmentName, screenContextId, updateBlock } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { buildContext } from "./context.ts";
@@ -109,6 +109,17 @@ describe("a prototype as chat context", () => {
 		expect(text).toContain("only this screen was selected");
 		expect(text).toContain("screen “Undo” [undo]");
 		expect(text).not.toContain("screen “Delete”");
+	});
+
+	test("used whole it is its kept screens and their comments; a screen not kept is only named as left out", () => {
+		const { doc, proto } = board();
+		updateBlock(doc, proto, { screens: [{ id: "delete", name: "Delete", page: "prototypes/bulk-select/round-2/delete.html", image: "prototypes/bulk-select/round-2/shots/delete.png", kept: false }, { id: "undo", name: "Undo", page: "prototypes/bulk-select/round-2/undo.html", image: "prototypes/bulk-select/round-2/shots/undo.png" }] });
+		const text = buildContext(doc, [proto], (slug) => `repos/${slug}`).lines.join("\n");
+		expect(text).toContain("used whole: its 1 kept screen");
+		expect(text).toContain("screen “Undo” [undo] — page");
+		expect(text).not.toContain("screen “Delete”");
+		expect(text).not.toContain("Say how many assets.");
+		expect(text).toContain("not kept, left out (and dropped from the next round): “Delete” [delete]");
 	});
 
 	test("one that is still being made says what was asked for; a project lists a linked one with the same paths", () => {

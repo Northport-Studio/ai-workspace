@@ -3,15 +3,20 @@
  *
  *   doc.getMap("blocks")           blockId → block (a plain JSON-able object)
  *   doc.getMap("edges")            edgeId → connector between two blocks
- *   doc.getMap("settings")         per-canvas settings (`layout`)
+ *   doc.getMap("settings")         per-canvas settings (`layout`, a board's `docsVersion` and `filingRules`)
  *   doc.getXmlFragment("note:<id>")  rich text of note or spec block <id>
+ *   doc.getMap("docs")             a board only: docId → `DocMeta`, the board's docs
+ *   doc.getXmlFragment("page:<id>")  a board only: the page of doc <id> (text, and `cards`/`embed` nodes naming blocks by id)
  *   doc.getXmlFragment("spec")     a container's spec.md (container canvases only)
  *
  * On the runner each block is a hidden metadata file
  * (`.yard/canvas/<id>.json`), the connectors one file
  * (`.yard/canvas/edges.json`), the settings another
  * (`.yard/canvas/settings.json`) and each note a markdown file
- * (`canvas/<id>.md`), all under git.
+ * (`canvas/<id>.md`), all under git. A board's docs are `docs/<slug>.md` with their list in `.yard/docs.json`.
+ *
+ * A board keeps one document (its first tab's): the `blocks` map is the board's library, filed by kind and folder,
+ * and the docs place blocks by id. Positions (`x`, `y`, `w`, `h`) only mean something on a project's canvas.
  */
 import { z } from "zod";
 
@@ -46,6 +51,10 @@ export const BlockPath = z
 /** Where a note's markdown lives: a file directly in `canvas/`. */
 export const NoteFile = z.string().regex(/^canvas\/[A-Za-z0-9][A-Za-z0-9._ -]{0,120}\.md$/);
 
+/** A folder path of a board's Files tree: segments of letters, digits, spaces, dots, dashes and underscores, no `..`. */
+const FOLDER_RE = /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))[A-Za-z0-9][A-Za-z0-9 ._-]{0,60}(?:\/[A-Za-z0-9][A-Za-z0-9 ._-]{0,60}){0,5}$/;
+export const FolderPath = z.string().max(200).regex(FOLDER_RE);
+
 const base = {
 	id: BlockId,
 	x: z.number(),
@@ -71,6 +80,25 @@ const base = {
 	 * restore. `project` is the title of the project it was done in, for that list.
 	 */
 	archived: z.object({ at: z.string(), by: z.string().optional(), project: z.string().max(200).optional() }).optional(),
+	/** A board: the folder of the Files tree it is filed in (`Research/editors-compared`). */
+	folder: z
+		.string()
+		.max(200)
+		.refine((p) => FOLDER_RE.test(p), "not a folder")
+		.optional()
+		.catch(undefined),
+	/** A board: `false` while the block is still in Uploads, not moved anywhere yet. Unset counts as filed. */
+	filed: z.boolean().optional(),
+	/** A board: where it came from, for the Uploads page's "Came from". */
+	cameFrom: z
+		.object({
+			via: z.enum(["composer", "side", "paste", "agent", "upload"]),
+			docId: z.string().max(64).optional(),
+			chatId: z.string().max(64).optional(),
+			mode: z.string().max(20).optional(),
+		})
+		.optional()
+		.catch(undefined),
 };
 
 export const NoteBlock = z.object({
@@ -280,6 +308,8 @@ export const PrototypeScreen = z.object({
 	phone: BlockPath.optional().catch(undefined),
 	/** The capture of the page as it is today, not a mock. */
 	capture: z.boolean().optional(),
+	/** `false`: "Not kept": left out of the next round, a doc's embed and a spec. Unset counts as kept. */
+	kept: z.boolean().optional(),
 });
 export type PrototypeScreen = z.infer<typeof PrototypeScreen>;
 
@@ -296,6 +326,13 @@ export const PrototypeComment = z.object({
 	usedInRound: z.number().int().min(2).optional().catch(undefined),
 	/** Set by "Refine": the round being made will use it. Cleared (with `usedInRound` set) when that round is in. */
 	sentForRound: z.number().int().min(2).optional().catch(undefined),
+	/** A pin on the screen's picture, 0–1 across and down. Unset: a comment on the whole screen. */
+	x: z.number().min(0).max(1).optional().catch(undefined),
+	y: z.number().min(0).max(1).optional().catch(undefined),
+	/** A reply to another comment of the same screen (the agent's answer, or a person's). */
+	replyTo: BlockId.optional().catch(undefined),
+	/** Written by the agent, not a person. */
+	agent: z.boolean().optional(),
 });
 export type PrototypeComment = z.infer<typeof PrototypeComment>;
 
@@ -321,6 +358,9 @@ export const PrototypeBlock = z.object({
 	/** Repository files, addresses and blocks the pages were made from (the manifest's `sources`). */
 	sources: z.array(z.string().max(500)).max(100).default([]),
 });
+
+/** A screen counts as kept unless it was marked "Not kept". */
+export const isKept = (screen: { kept?: boolean }): boolean => screen.kept !== false;
 
 /** How a stat is drawn. */
 export const StatViz = z.enum(["stat", "line", "bar", "table"]);
@@ -448,8 +488,20 @@ export const CanvasSettings = z.object({
 	 * document and stay pinned in the workspace; the project's agent is simply not told about them.
 	 */
 	excludedPins: z.array(BlockId).max(500).default([]).catch([]),
+	/** A board: 1 once its tabs were migrated into docs (`migrate-docs.ts` on the runner). */
+	docsVersion: z.number().int().optional().catch(undefined),
+	/** A board: how the agent files what it makes, as Markdown. Unset: `DEFAULT_FILING_RULES`. */
+	filingRules: z.string().max(4000).optional().catch(undefined),
 });
 export type CanvasSettings = z.infer<typeof CanvasSettings>;
+
+/** The rules a board's agent files by until someone edits them. */
+export const DEFAULT_FILING_RULES = [
+	"- Research: one folder per topic under `Research/`, the write-up named after it.",
+	"- Pictures for a write-up go in its folder, under `screenshots/`.",
+	"- Lowercase names with dashes, nothing loose at the top.",
+	"- A topic that exists gets a new version, not a second folder.",
+].join("\n");
 
 /** A box no smaller than the block type allows. */
 export function clampSize(type: BlockType, w: number, h: number): { w: number; h: number } {
@@ -464,6 +516,31 @@ export const noteFragmentName = (blockId: string) => `note:${blockId}`;
 /** The blocks whose text is a Markdown file in `canvas/` with a `note:<id>` fragment: notes and specs. */
 export const hasNoteText = (block: { type: string }): block is BlockOf<"note" | "spec"> => block.type === "note" || block.type === "spec";
 export const noteFilePath = (block: { id: string; file?: string }) => block.file ?? `canvas/${block.id}.md`;
+
+/** A doc id: `doc_` and a short id. Doc ids become fragment names (`page:<id>`). */
+export const DocId = z.string().regex(/^doc_[0-9a-z]{6,40}$/);
+
+/**
+ * A doc of a board: a page that grows downwards, kept in the board's document as `docs` (this) and the fragment
+ * `page:<id>` (its body). `naming` is "untitled" until someone names it or suggestions arrive ("suggested"), and
+ * `autoNameAt` is when the first suggestion is applied if nobody picks one.
+ */
+export const DocMeta = z.object({
+	id: DocId,
+	title: z.string().max(200).default(""),
+	naming: z.enum(["named", "suggested", "untitled"]).default("named"),
+	suggestions: z.array(z.string().max(80)).max(3).optional().catch(undefined),
+	autoNameAt: z.string().optional().catch(undefined),
+	by: z.string().max(120).optional(),
+	byId: z.string().max(64).optional().catch(undefined),
+	createdAt: z.string().optional(),
+	/** Order in the side nav, smallest first. */
+	position: z.number().default(0),
+	/** The tab it was migrated from, so an old `?sheet=` link still opens it. */
+	sheet: z.string().max(40).optional().catch(undefined),
+});
+export type DocMeta = z.infer<typeof DocMeta>;
+export const pageFragmentName = (docId: string) => `page:${docId}`;
 
 /** What the runner writes for read-only viewing when it is offline. */
 export interface CanvasSnapshot {

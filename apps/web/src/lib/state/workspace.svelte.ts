@@ -30,6 +30,7 @@ import { toasts, type ToastAction } from "./toasts.svelte.ts";
 import { projectState } from "#lib/container/done-bar.ts";
 import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { monitorUi } from "#lib/monitors/ui.svelte.ts";
+import type { BoardScreen } from "#lib/board/nav-props.svelte.ts";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
 export type WorkspacePatch = components["schemas"]["UpdateWorkspaceBody"];
@@ -238,6 +239,8 @@ export class WorkspaceSession {
 	monitorsNav = $state.raw<{ count?: number; note?: { label: string; tone?: "ok" | "warn" | "danger" | "info" | "neutral" } } | null>(null);
 	/** The tab the board page shows, while it does: what the sidebar's "On this tab" is drawn from. */
 	openTab = $state.raw<OpenTab | null>(null);
+	/** A board on screen as docs (its page or its Uploads): the sidebar shows its docs and files by kind. */
+	board = $state.raw<BoardScreen | null>(null);
 	/** How many blocks the open board shows at its top level, for its tab in the bottom bar; undefined away from the board. */
 	boardCount = $state<number | undefined>(undefined);
 	/** The board tab that was open last in this page's life: where "the board" (the key 2, the palette) goes back to. */

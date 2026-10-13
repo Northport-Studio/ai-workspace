@@ -201,12 +201,42 @@ export function splitContextIds(ids: readonly string[]): { ids: string[]; screen
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 const oneLine = (text: string): string => text.trim().replace(/\s*\n\s*/g, " ");
 
-/** What a new prototype's agent is asked, as the first message of the block's chat. */
-export function prototypeRequestMessage(input: { what: string; from?: string; phone?: boolean; blocks?: readonly string[] }): string {
+/** What the composer's prototype mode chose for a run: what kind of thing, how many directions, how finished, and which extra states. */
+export interface PrototypePrefs {
+	kind?: "web" | "mobile" | "tablet" | "dashboard" | "desktop" | "landing" | "email" | "slides";
+	directions?: 1 | 2 | 3;
+	look?: "wireframe" | "product" | "polished";
+	also?: readonly ("empty" | "errors" | "loading" | "dialogs")[];
+}
+
+const PREF_KIND: Record<NonNullable<PrototypePrefs["kind"]>, string> = { web: "Web app", mobile: "Mobile app", tablet: "Tablet app", dashboard: "Dashboard", desktop: "Desktop app", landing: "Landing page", email: "Email", slides: "Slides" };
+const PREF_DIRECTIONS = ["one", "two", "three"] as const;
+const PREF_LOOK: Record<NonNullable<PrototypePrefs["look"]>, string> = { wireframe: "wireframe", product: "product styles", polished: "polished" };
+const PREF_ALSO: Record<NonNullable<PrototypePrefs["also"]>[number], string> = { empty: "empty states", errors: "errors", loading: "loading states", dialogs: "dialogs" };
+
+/**
+ * The line a prototype run's preferences add to its message ("For this run: Kind: Web app. Directions: two. …"), or ""
+ * when nothing was chosen. Shared by `prototypeRequestMessage` and the API, which adds it to a chat message sent with them.
+ */
+export function prototypePrefsText(prefs: PrototypePrefs | null | undefined): string {
+	if (!prefs) return "";
+	const lines: string[] = [];
+	if (prefs.kind) lines.push(`Kind: ${PREF_KIND[prefs.kind]}.`);
+	if (prefs.directions) lines.push(`Directions: ${PREF_DIRECTIONS[prefs.directions - 1]}.`);
+	if (prefs.look) lines.push(`Look: ${PREF_LOOK[prefs.look]}.`);
+	const also = [...new Set(prefs.also ?? [])].map((a) => PREF_ALSO[a]).filter(Boolean);
+	if (also.length) lines.push(`Also show: ${also.join(", ")}.`);
+	return lines.length ? `For this run: ${lines.join(" ")}` : "";
+}
+
+/** What a new prototype's agent is asked, as the first message of the block's chat. `prefs`: the composer's choices for this run. */
+export function prototypeRequestMessage(input: { what: string; from?: string; phone?: boolean; blocks?: readonly string[] }, prefs?: PrototypePrefs | null): string {
 	const lines = [`Make a prototype: ${input.what.trim()}`];
 	if (input.from?.trim()) lines.push("", `Start from this page: ${input.from.trim()}`);
 	if (input.blocks?.length) lines.push("", `It is made from ${count(input.blocks.length, "block", "blocks")} on the board, listed as context: ${input.blocks.map((title) => `“${title}”`).join(", ")}.`);
 	if (input.phone) lines.push("", "Also render every screen at phone size (390x844).");
+	const chosen = prototypePrefsText(prefs);
+	if (chosen) lines.push("", chosen);
 	return lines.join("\n");
 }
 
@@ -233,18 +263,59 @@ function byScreen<S extends TextScreen, C extends TextComment>(screens: readonly
 
 const said = (comment: TextComment): string => `${oneLine(comment.text)}${comment.author ? ` (${comment.author})` : ""}`;
 
-/** "Refine": the one message that asks for the next round, every sent comment under the screen and page it is about. */
-export function prototypeRefineMessage(input: { title: string; dir: string; round: number; screens: readonly TextScreen[]; comments: readonly TextComment[] }): string {
+interface RefineComment extends TextComment {
+	id?: string;
+	/** A reply to another comment of the same screen: listed under it. */
+	replyTo?: string;
+	/** A pin on the screen's picture, 0–1 across and down. */
+	x?: number;
+	y?: number;
+	agent?: boolean;
+}
+
+const pinAt = (comment: RefineComment): string => (comment.x !== undefined && comment.y !== undefined ? ` [pin at ${Math.round(comment.x * 100)}% across, ${Math.round(comment.y * 100)}% down]` : "");
+
+/**
+ * "Refine": the one message that asks for the next round, every sent comment under the screen and page it is about
+ * (a reply under what it answers, a pin with where it is on the picture), the overall comment and the sketches
+ * attached to it. Screens marked not kept are left out of the round, and the message says so.
+ */
+export function prototypeRefineMessage(input: {
+	title: string;
+	dir: string;
+	round: number;
+	screens: readonly (TextScreen & { kept?: boolean })[];
+	comments: readonly RefineComment[];
+	/** The composer's text in Refine mode: about the whole prototype, not one screen. */
+	overall?: string;
+	/** Sketches or files attached to it (workspace paths). */
+	attachments?: readonly string[];
+}): string {
 	const next = input.round + 1;
-	const groups = byScreen(input.screens, input.comments);
-	const lines = [`Refine the prototype “${input.title}”: make round ${next} in ${roundDir(input.dir, next)}/ from ${count(input.comments.length, "comment", "comments")} on round ${input.round}.`, ""];
-	for (const { screen, comments } of groups) {
+	const kept = input.screens.filter((screen) => screen.kept !== false);
+	const dropped = input.screens.filter((screen) => screen.kept === false);
+	const droppedIds = new Set(dropped.map((screen) => screen.id));
+	const comments = input.comments.filter((c) => !droppedIds.has(c.screen));
+	const overall = input.overall?.trim() ?? "";
+	const attachments = input.attachments ?? [];
+	const from = [comments.length || !overall ? count(comments.length, "comment", "comments") : "", overall ? "an overall comment" : ""].filter(Boolean).join(" and ");
+	const lines = [`Refine the prototype “${input.title}”: make round ${next} in ${roundDir(input.dir, next)}/ from ${from} on round ${input.round}.`, ""];
+	if (overall) lines.push("Overall comment:", ...overall.split("\n").map((line) => `> ${line}`), "");
+	if (attachments.length) lines.push(`Attached ${attachments.length === 1 ? "sketch" : "sketches"}, to look at before you start: ${attachments.join(", ")}.`, "");
+	// Replies go under what they answer; one whose comment is not in this message stands on its own.
+	const ids = new Set(comments.flatMap((c) => (c.id ? [c.id] : [])));
+	const tops = comments.filter((c) => !c.replyTo || !ids.has(c.replyTo));
+	for (const { screen, comments: list } of byScreen(kept, tops)) {
 		lines.push(screen ? `Screen “${screen.name}” (id ${screen.id}${screen.page ? `, page ${screen.page}` : ""}):` : "On a screen that is no longer in this round:");
-		for (const comment of comments) lines.push(`- ${said(comment)}`);
+		for (const comment of list) {
+			lines.push(`- ${said(comment)}${pinAt(comment)}`);
+			for (const reply of comments.filter((c) => c.replyTo && c.replyTo === comment.id)) lines.push(`  - ${reply.agent ? "Agent's reply" : "Reply"}: ${said(reply)}`);
+		}
 		lines.push("");
 	}
-	const untouched = input.screens.filter((screen) => !input.comments.some((c) => c.screen === screen.id));
+	const untouched = kept.filter((screen) => !comments.some((c) => c.screen === screen.id));
 	if (untouched.length) lines.push(`Without a comment, to copy unchanged: ${untouched.map((screen) => screen.name).join(", ")}.`);
+	if (dropped.length) lines.push(`Not kept, so left out of round ${next} (do not copy, rework or render ${dropped.length === 1 ? "it" : "them"}): ${dropped.map((screen) => screen.name).join(", ")}.`);
 	return lines.join("\n").trimEnd();
 }
 

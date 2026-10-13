@@ -436,6 +436,16 @@ export type ChatFollowUp = z.infer<typeof ChatFollowUp>;
 export const ChatProjectRef = z.object({ containerId: z.string(), slug: z.string(), title: z.string(), href: z.string() }).meta({ id: "ChatProjectRef" });
 export type ChatProjectRef = z.infer<typeof ChatProjectRef>;
 
+/** What a turn on a board filed (`yard-canvas file`): each block with its title and the folder it went to, and the doc the chat is on. */
+export const ChatFiledAction = z
+	.object({
+		kind: z.literal("filed"),
+		items: z.array(z.object({ blockId: z.string(), title: z.string(), folder: z.string() })),
+		docId: z.string().optional(),
+	})
+	.meta({ id: "ChatFiledAction" });
+export type ChatFiledAction = z.infer<typeof ChatFiledAction>;
+
 export const ChatMessage = z
 	.object({
 		id: z.string(),
@@ -498,6 +508,8 @@ export const ChatMessage = z
 		sentTo: ChatProjectRef.optional(),
 		/** Agent messages: what the turn used. Null on older messages and on turns that never reached the agent. */
 		turnUsage: ChatTurnUsage.nullable(),
+		/** Agent messages of a turn on a board: what it filed into the board's folders. */
+		filed: ChatFiledAction.optional(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "ChatMessage" });
@@ -543,7 +555,16 @@ export const ChatFork = z.object({ chatId: z.string(), owner: ChatPerson.nullabl
  * A block's own chat (a prototype, a stat): the block it works for and its name, on the tab `sheetId` (null: the
  * first tab). `blockId` is null for every other chat. A block's chat is not among the workspace's chat tabs.
  */
-const ChatBlockRef = { blockId: z.string().nullable(), /** Also set, with `blockId` null, on an investigation's chat: the investigation's tab. */ sheetId: z.string().nullable(), blockTitle: z.string().nullable() };
+const ChatBlockRef = {
+	blockId: z.string().nullable(),
+	/** Also set, with `blockId` null, on an investigation's chat: the investigation's tab. */
+	sheetId: z.string().nullable(),
+	blockTitle: z.string().nullable(),
+	/** The board the chat belongs to (a chat from before boards kept chats: its tab's board, else the first board). Null in a project. */
+	boardId: z.string().nullable(),
+	/** The doc of that board it was started from (its composer); null: on the board, no doc. */
+	docId: z.string().nullable(),
+};
 
 /** How a block's chat is doing, for the block itself: "Working" with what the agent does right now. */
 export const BlockChatState = z
@@ -615,6 +636,37 @@ export const Chat = z
 	.meta({ id: "Chat" });
 export type Chat = z.infer<typeof Chat>;
 
+/** A doc of the board given as context: the whole of it, or only the parts under these headings (each up to the next heading of its level or higher). */
+export const ChatContextDoc = z
+	.object({
+		docId: z.string().regex(/^doc_[0-9a-z]{6,40}$/),
+		whole: z.boolean(),
+		/** Heading texts, as written; used when `whole` is false. */
+		sections: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
+	})
+	.meta({ id: "ChatContextDoc" });
+export type ChatContextDoc = z.infer<typeof ChatContextDoc>;
+
+/** The composer's prototype mode: what is made, how many directions, how finished, and which extra states (`prototypePrefsText`). */
+export const PrototypePrefs = z
+	.object({
+		kind: z.enum(["web", "mobile", "tablet", "dashboard", "desktop", "landing", "email", "slides"]).optional(),
+		directions: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+		look: z.enum(["wireframe", "product", "polished"]).optional(),
+		also: z.array(z.enum(["empty", "errors", "loading", "dialogs"])).max(4).optional(),
+	})
+	.meta({ id: "PrototypePrefs" });
+export type PrototypePrefs = z.infer<typeof PrototypePrefs>;
+
+/** A doc id, as `ChatContextDoc.docId`. */
+const DocRefId = z.string().regex(/^doc_[0-9a-z]{6,40}$/);
+
+/** `POST /v1/workspaces/{ws}/chats`: a new chat, stored with the board and doc it was started from (a doc's composer). */
+export const CreateChatBody = z
+	.object({ boardId: z.string().max(40).optional(), docId: DocRefId.optional(), title: z.string().trim().max(200).optional() })
+	.meta({ id: "CreateChatBody" });
+export type CreateChatBody = z.infer<typeof CreateChatBody>;
+
 export const SendChatBody = z
 	.object({
 		text: z.string().trim().min(1).max(20_000),
@@ -648,6 +700,13 @@ export const SendChatBody = z
 		draftMonitors: z
 			.object({ repos: z.array(z.string().regex(/^[A-Za-z0-9._-]{1,100}$/)).min(1).max(20), kinds: z.array(z.enum(["flow", "cron", "environment"])).min(1).max(3), note: z.string().trim().max(500).optional() })
 			.optional(),
+		/** The board and doc the message was written in: a chat with no doc yet is stored with them (the first message wins). */
+		boardId: z.string().max(40).optional(),
+		docId: DocRefId.optional(),
+		/** Docs of the board given as context: their Markdown, and the blocks they place. Ignored in a project. */
+		contextDocs: z.array(ChatContextDoc).max(20).optional(),
+		/** The composer's prototype mode: told to the agent as one line ("For this run: …"). */
+		prototypePrefs: PrototypePrefs.optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "SendChatBody" });

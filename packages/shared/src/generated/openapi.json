@@ -5016,6 +5016,12 @@
 							"attachments"
 						],
 						"default": "uploads"
+					},
+					"place": {
+						"type": "string",
+						"enum": [
+							"uploads"
+						]
 					}
 				},
 				"required": [
@@ -5899,6 +5905,46 @@
 				},
 				"required": [
 					"role"
+				]
+			},
+			"MigrateDocsResult": {
+				"type": "object",
+				"properties": {
+					"made": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"made"
+				]
+			},
+			"DocNameSuggestions": {
+				"type": "object",
+				"properties": {
+					"suggestions": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 60
+						},
+						"maxItems": 3
+					}
+				},
+				"required": [
+					"suggestions"
+				]
+			},
+			"DocNameSuggestionsBody": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000
+					}
+				},
+				"required": [
+					"text"
 				]
 			},
 			"Investigation": {
@@ -9275,6 +9321,18 @@
 							"null"
 						]
 					},
+					"boardId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"docId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"status": {
 						"type": "string",
 						"enum": [
@@ -9319,6 +9377,8 @@
 					"blockId",
 					"sheetId",
 					"blockTitle",
+					"boardId",
+					"docId",
 					"status",
 					"messages",
 					"hasMore",
@@ -10215,6 +10275,9 @@
 					"turnUsage": {
 						"$ref": "#/components/schemas/ChatTurnUsage"
 					},
+					"filed": {
+						"$ref": "#/components/schemas/ChatFiledAction"
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -11019,6 +11082,46 @@
 					"costUsd"
 				]
 			},
+			"ChatFiledAction": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"filed"
+						]
+					},
+					"items": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"blockId": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"folder": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"blockId",
+								"title",
+								"folder"
+							]
+						}
+					},
+					"docId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"items"
+				]
+			},
 			"ChatQueueItem": {
 				"type": "object",
 				"properties": {
@@ -11232,6 +11335,18 @@
 							"null"
 						]
 					},
+					"boardId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"docId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"title": {
 						"type": [
 							"string",
@@ -11267,12 +11382,31 @@
 					"blockId",
 					"sheetId",
 					"blockTitle",
+					"boardId",
+					"docId",
 					"title",
 					"status",
 					"messages",
 					"lastActivityAt",
 					"createdAt"
 				]
+			},
+			"CreateChatBody": {
+				"type": "object",
+				"properties": {
+					"boardId": {
+						"type": "string",
+						"maxLength": 40
+					},
+					"docId": {
+						"type": "string",
+						"pattern": "^doc_[0-9a-z]{6,40}$"
+					},
+					"title": {
+						"type": "string",
+						"maxLength": 200
+					}
+				}
 			},
 			"OpenBlockChatBody": {
 				"type": "object",
@@ -11516,6 +11650,24 @@
 							"kinds"
 						]
 					},
+					"boardId": {
+						"type": "string",
+						"maxLength": 40
+					},
+					"docId": {
+						"type": "string",
+						"pattern": "^doc_[0-9a-z]{6,40}$"
+					},
+					"contextDocs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatContextDoc"
+						},
+						"maxItems": 20
+					},
+					"prototypePrefs": {
+						"$ref": "#/components/schemas/PrototypePrefs"
+					},
 					"provider": {
 						"type": "string",
 						"enum": [
@@ -11537,6 +11689,92 @@
 				"required": [
 					"text"
 				]
+			},
+			"ChatContextDoc": {
+				"type": "object",
+				"properties": {
+					"docId": {
+						"type": "string",
+						"pattern": "^doc_[0-9a-z]{6,40}$"
+					},
+					"whole": {
+						"type": "boolean"
+					},
+					"sections": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200
+						},
+						"maxItems": 50
+					}
+				},
+				"required": [
+					"docId",
+					"whole"
+				]
+			},
+			"PrototypePrefs": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"web",
+							"mobile",
+							"tablet",
+							"dashboard",
+							"desktop",
+							"landing",
+							"email",
+							"slides"
+						]
+					},
+					"directions": {
+						"anyOf": [
+							{
+								"type": "number",
+								"enum": [
+									1
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									2
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									3
+								]
+							}
+						]
+					},
+					"look": {
+						"type": "string",
+						"enum": [
+							"wireframe",
+							"product",
+							"polished"
+						]
+					},
+					"also": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": [
+								"empty",
+								"errors",
+								"loading",
+								"dialogs"
+							]
+						},
+						"maxItems": 4
+					}
+				}
 			},
 			"EditQueuedBody": {
 				"type": "object",
@@ -38970,6 +39208,224 @@
 				}
 			}
 		},
+		"/v1/workspaces/{ws}/boards/{board}/migrate-docs": {
+			"post": {
+				"tags": [
+					"sheets"
+				],
+				"summary": "Move a board's tabs into docs, once: each tab becomes a doc, its blocks the board's library",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "board",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MigrateDocsResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/docs/name-suggestions": {
+			"post": {
+				"tags": [
+					"sheets"
+				],
+				"summary": "Up to three short titles for a doc, from its first words (a one-shot question to the caller's agent, not stored)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DocNameSuggestionsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DocNameSuggestions"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"502": {
+						"description": "The agent gave no answer",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "The agent did not answer in time",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/workspaces/{ws}/investigations": {
 			"post": {
 				"tags": [
@@ -45613,7 +46069,7 @@
 				"tags": [
 					"chat"
 				],
-				"summary": "Everyone's chats in the workspace, or in one of its projects",
+				"summary": "Everyone's chats in the workspace, or in one of its projects; of one board, and of one doc of it",
 				"parameters": [
 					{
 						"schema": {
@@ -45629,6 +46085,34 @@
 						},
 						"required": false,
 						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"required": false,
+						"name": "board",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"enum": [
+										"none"
+									]
+								},
+								{
+									"type": "string",
+									"pattern": "^doc_[0-9a-z]{6,40}$"
+								}
+							]
+						},
+						"required": false,
+						"name": "doc",
 						"in": "query"
 					}
 				],
@@ -45720,7 +46204,7 @@
 				"tags": [
 					"chat"
 				],
-				"summary": "Start another chat of your own in the workspace, or in one of its projects: a new tab",
+				"summary": "Start another chat of your own in the workspace, or in one of its projects: a new tab (stored with the board and doc it was started from)",
 				"parameters": [
 					{
 						"schema": {
@@ -45737,8 +46221,36 @@
 						"required": false,
 						"name": "container",
 						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"required": false,
+						"name": "board",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"pattern": "^doc_[0-9a-z]{6,40}$"
+						},
+						"required": false,
+						"name": "doc",
+						"in": "query"
 					}
 				],
+				"requestBody": {
+					"required": false,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateChatBody"
+							}
+						}
+					}
+				},
 				"responses": {
 					"200": {
 						"description": "OK",

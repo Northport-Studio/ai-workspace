@@ -160,3 +160,93 @@ export function outlineRows(sections: readonly { rows: OutlineRow[] }[], folded:
 	for (const section of sections) walk(section.rows);
 	return out;
 }
+
+// ── A board's files by kind ───────────────────────────────────────────────
+
+export const FILE_GROUPS = ["uploads", "images", "files", "notes", "links", "code", "research", "prototypes", "repos", "projects", "specs", "monitors", "stats"] as const;
+export type FileGroupId = (typeof FILE_GROUPS)[number];
+
+export const FILE_GROUP_LABELS: Record<FileGroupId, string> = {
+	uploads: "Uploads",
+	images: "Images",
+	files: "Files",
+	notes: "Notes",
+	links: "Links",
+	code: "Code excerpts",
+	research: "Research",
+	prototypes: "Prototypes",
+	repos: "Repositories",
+	projects: "Projects",
+	specs: "Specs",
+	monitors: "Monitors",
+	stats: "Stats",
+};
+
+/** The groups a board's side nav always shows, even empty; the others only when the board has some. */
+const ALWAYS: ReadonlySet<FileGroupId> = new Set(["uploads", "images", "files", "notes", "links", "code", "research", "prototypes", "repos", "projects"]);
+
+export interface FileGroup {
+	id: FileGroupId;
+	label: string;
+	blocks: Block[];
+	count: number;
+	/** Uploads: how many came in since `seenAt`. Other groups: 0. */
+	fresh: number;
+}
+
+/** The group a filed block is listed in by its kind; null for what the side nav does not list. */
+export function fileGroupOf(block: Block): FileGroupId | null {
+	if (block.filed === false) return "uploads";
+	if (block.folder === "Research" || block.folder?.startsWith("Research/")) return "research";
+	switch (block.type) {
+		case "image":
+			return "images";
+		case "file":
+			return "files";
+		case "note":
+		case "tree":
+			return "notes";
+		case "link":
+			return "links";
+		case "code":
+			return "code";
+		case "prototype":
+			return "prototypes";
+		case "repo":
+			return "repos";
+		case "container":
+			return "projects";
+		case "spec":
+			return "specs";
+		case "stat":
+			return "stats";
+		case "flow":
+		case "cron":
+		case "insight":
+		case "environment":
+			return "monitors";
+		default:
+			return null;
+	}
+}
+
+/**
+ * A board's library grouped as its side nav lists it: Uploads (what is not filed yet), then one group per kind, and
+ * Research for what is filed under `Research/`. Newest first within a group. Archived blocks are left out. `seenAt`
+ * is when the person last looked at Uploads, for its "N new".
+ */
+export function filesByKind(blocks: readonly Block[], seenAt?: string): FileGroup[] {
+	const groups = new Map<FileGroupId, Block[]>();
+	for (const block of blocks) {
+		if (block.archived || (block.type === "mirror" && block.hidden)) continue;
+		const id = fileGroupOf(block);
+		if (id) groups.set(id, [...(groups.get(id) ?? []), block]);
+	}
+	const newest = (a: Block, b: Block) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || a.id.localeCompare(b.id);
+	return FILE_GROUPS.flatMap((id) => {
+		const list = (groups.get(id) ?? []).sort(newest);
+		if (!list.length && !ALWAYS.has(id)) return [];
+		const fresh = id === "uploads" ? list.filter((b) => !seenAt || (b.createdAt ?? "") > seenAt).length : 0;
+		return [{ id, label: FILE_GROUP_LABELS[id], blocks: list, count: list.length, fresh }];
+	});
+}

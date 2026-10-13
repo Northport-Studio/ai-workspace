@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings, setExcludedPins, updateBlock as updateBlockIn } from "@yard/shared/canvas";
+import { addBlock, addDoc, fileBlocks, pageBlockIds, pageFragment, placeInDoc, readDocs, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings, setExcludedPins, updateBlock as updateBlockIn } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { createTestRunner, type TestRunner } from "../testing/harness.ts";
@@ -113,6 +113,30 @@ describe("canvas document on the runner", () => {
 		expect(fragmentToMarkdown(replica.getXmlFragment(noteFragmentName(note.id)))).toBe("# Bulk select\n\n- [ ] Shift-click selects a range\n");
 		const log = await t.call("git.log", { root, limit: 2 });
 		expect(log.commits[0]!.message).toStartWith("Revert to");
+	});
+
+	test("a board's doc is docs/<slug>.md with its embeds as block references, and editing the file changes the doc", async () => {
+		const note = readBlocks(replica).find((b) => b.type === "note")!;
+		const meta = addDoc(replica, { title: "Launch plan" });
+		placeInDoc(replica, meta.id, [note.id]);
+		const file = join(home, "docs", "launch-plan.md");
+		await until(() => existsSync(file), 4000, "doc file");
+		expect(readFileSync(file, "utf8")).toBe(`# Launch plan\n\n[[block:${note.id}]](Bulk select)\n`);
+		expect(JSON.parse(readFileSync(join(home, ".yard", "docs.json"), "utf8"))).toMatchObject([{ id: meta.id, title: "Launch plan", file: "docs/launch-plan.md" }]);
+		writeFileSync(file, `# Launch\n\nWhat ships first.\n\n[[block:${note.id}]](Bulk select)\n`);
+		await until(() => readDocs(replica)[0]?.title === "Launch" && fragmentToMarkdown(pageFragment(replica, meta.id)).includes("What ships first."), 4000, "file → doc");
+		// The new title is a new file name; the old file goes.
+		await until(() => existsSync(join(home, "docs", "launch.md")) && !existsSync(file), 4000, "renamed file");
+		expect(pageBlockIds(pageFragment(replica, meta.id))).toEqual([note.id]);
+	});
+
+	test("filing an upload into a folder moves its file there and keeps its id", async () => {
+		writeFileSync(join(home, "uploads-test.png"), "png");
+		const image = addBlock(replica, { type: "image", title: "hero.png", file: "uploads-test.png", x: 0, y: 0, filed: false });
+		fileBlocks(replica, [image.id], "Research/heroes");
+		await until(() => (getBlock(replica, image.id) as { file: string }).file === "files/Research/heroes/uploads-test.png", 4000, "moved file");
+		expect(readFileSync(join(home, "files", "Research", "heroes", "uploads-test.png"), "utf8")).toBe("png");
+		expect(existsSync(join(home, "uploads-test.png"))).toBe(false);
 	});
 
 	test("after a restart the document comes back from its saved state, not as new content", async () => {
@@ -637,6 +661,105 @@ describe("yard-canvas move, connect and layout", () => {
 			const listed = await c.tool("list");
 			expect(listed.filter((l) => l.type === "note")).toHaveLength(2);
 			expect(listed.filter((l) => l.type === "edge")).toEqual([expect.objectContaining({ from: c.byFile("canvas/one.md").id, to: c.byFile("canvas/two.md").id, label: "then" })]);
+		} finally {
+			await c.t.stop();
+		}
+	}, 30_000);
+});
+
+describe("yard-canvas on a board that keeps docs", () => {
+	const { mkdirSync: mkdir, writeFileSync: write, readFileSync: read } = require("node:fs") as typeof import("node:fs");
+	const TOOL = join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "yard-canvas.ts");
+
+	async function board(ws: string) {
+		const ref = { workspaceId: ws, container: null };
+		const t = createTestRunner();
+		const home = (await t.call("workspace.provision", { workspaceId: ws, orgId: "org_x" })).home;
+		const entry = await t.runner.docs.open(ref);
+		const dir = join(home, ".yard", "run", "canvas");
+		mkdir(dir, { recursive: true });
+		let n = 0;
+		const ask = async (body: unknown) => {
+			const name = `r${n++}`;
+			write(join(dir, `${name}.json`), JSON.stringify(body));
+			// A filed file moving under files/ writes the document again, which the next look waits for.
+			for (let i = 0; i < 5 && !existsSync(join(dir, `${name}.result.json`)); i++) await t.runner.docs.rescan(ref);
+			return JSON.parse(read(join(dir, `${name}.result.json`), "utf8"));
+		};
+		const tool = async (...args: string[]) => {
+			const proc = Bun.spawn(["bun", TOOL, ...args], { cwd: home, stdout: "pipe", stderr: "pipe" });
+			const out = await new Response(proc.stdout).text();
+			await proc.exited;
+			return JSON.parse(out.trim().split("\n").at(-1)!);
+		};
+		return { t, ref, home, entry, ask, tool };
+	}
+
+	test("before the board has docs, the canvas requests work and file/place are refused; after, the other way round", async () => {
+		const c = await board("ws_docsrefuse000000000000000");
+		try {
+			const note = addBlock(c.entry.doc, { type: "note", x: 0, y: 0, title: "One" }, "api");
+			expect(await c.ask({ op: "move", target: note.id, x: 400, y: 40 })).toMatchObject({ ok: true });
+			expect(await c.ask({ op: "file", target: note.id, folder: "Research" })).toMatchObject({ ok: false });
+			addDoc(c.entry.doc, { title: "Editors compared" });
+			for (const req of [{ op: "size", target: note.id, w: 400 }, { op: "move", target: note.id, x: 0, y: 0 }, { op: "connect", from: note.id, to: note.id }, { op: "layout", layout: "grid" }]) {
+				expect(await c.ask(req)).toEqual({ ok: false, error: "boards have no canvas: use file/place" });
+			}
+			// What does not lay out a canvas still works.
+			expect(await c.ask({ op: "monitor", id: "flw_abcdef123" })).toMatchObject({ ok: true });
+		} finally {
+			await c.t.stop();
+		}
+	});
+
+	test("file makes a block of a file the agent wrote and files it; place shows it in a doc after a heading; docs lists both", async () => {
+		const c = await board("ws_docsfile00000000000000000");
+		try {
+			const meta = addDoc(c.entry.doc, { title: "Editors compared" });
+			applyMarkdownToFragment(pageFragment(c.entry.doc, meta.id), "## Options\n\nThree.\n\n## Decision\n\nPick one.\n", "api");
+			mkdir(join(c.home, "research"), { recursive: true });
+			write(join(c.home, "research", "editors.md"), "# Editors\n\nTiptap, Lexical, Slate.\n");
+			mkdir(join(c.home, "uploads"), { recursive: true });
+			write(join(c.home, "uploads", "chart.png"), "png");
+
+			const filed = await c.ask({ op: "file", target: "research/editors.md", folder: "Research/editors-compared" });
+			expect(filed).toMatchObject({ ok: true, folder: "Research/editors-compared" });
+			expect(getBlock(c.entry.doc, filed.blockId)).toMatchObject({ type: "file", file: expect.stringContaining("editors.md"), folder: "Research/editors-compared", filed: true, by: "Agent", cameFrom: { via: "agent" } });
+			const picture = await c.ask({ op: "file", target: "uploads/chart.png", folder: "Research/editors-compared" });
+			expect(getBlock(c.entry.doc, picture.blockId)).toMatchObject({ type: "image", folder: "Research/editors-compared" });
+			// Asked again for the same file: the same block, not a second one.
+			const again = await c.ask({ op: "file", target: filed.blockId, folder: "Research" });
+			expect(again).toMatchObject({ ok: true, blockId: filed.blockId, folder: "Research" });
+			expect(await c.ask({ op: "file", target: "research/missing.md", folder: "Research" })).toMatchObject({ ok: false });
+			expect(await c.ask({ op: "file", target: filed.blockId, folder: "../etc" })).toMatchObject({ ok: false, error: "not a valid request" });
+
+			const placed = await c.ask({ op: "place", target: picture.blockId, doc: "editors compared", after: "Options" });
+			expect(placed).toEqual({ ok: true, blockId: picture.blockId, docId: meta.id });
+			expect(pageBlockIds(pageFragment(c.entry.doc, meta.id))).toEqual([picture.blockId]);
+			const md = fragmentToMarkdown(pageFragment(c.entry.doc, meta.id));
+			expect(md.indexOf(`[[block:${picture.blockId}]]`)).toBeLessThan(md.indexOf("## Decision"));
+			expect(await c.ask({ op: "place", target: picture.blockId, doc: "No such doc" })).toMatchObject({ ok: false, error: expect.stringContaining("Editors compared") });
+
+			const listed = await c.ask({ op: "docs" });
+			expect(listed.docs).toEqual([{ id: meta.id, title: "Editors compared", file: "docs/editors-compared.md" }]);
+			expect(listed.folders).toEqual(expect.arrayContaining([{ folder: "Research", count: 1 }, { folder: "Research/editors-compared", count: 1 }]));
+		} finally {
+			await c.t.stop();
+		}
+	});
+
+	test("the box's yard-canvas files, places and lists against the runner, and refuses move on a board with docs", async () => {
+		const c = await board("ws_docstool00000000000000000");
+		try {
+			const meta = addDoc(c.entry.doc, { title: "Notes" });
+			mkdir(join(c.home, "research"), { recursive: true });
+			write(join(c.home, "research", "plan.md"), "# Plan\n");
+			const filed = await c.tool("file", "research/plan.md", "--folder", "Research/plans");
+			expect(filed).toMatchObject({ ok: true, folder: "Research/plans" });
+			expect(await c.tool("place", filed.blockId, "--doc", meta.id)).toMatchObject({ ok: true, docId: meta.id });
+			expect((await c.tool("docs")).docs).toEqual([{ id: meta.id, title: "Notes", file: "docs/notes.md" }]);
+			expect(await c.tool("move", filed.blockId, "10", "10")).toEqual({ ok: false, error: "boards have no canvas: use file/place" });
+			expect(await c.tool("file", "research/plan.md", "--folder", "../up")).toMatchObject({ ok: false, error: expect.stringContaining("not a folder name") });
 		} finally {
 			await c.t.stop();
 		}

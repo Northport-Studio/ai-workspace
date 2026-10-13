@@ -5,7 +5,7 @@
  * untrusted: checked here before any field becomes part of a path or names a
  * block. The runner answers each with `<name>.result.json`.
  */
-import { BlockId, BlockPath, CanvasLayout, NoteFile, PrototypeDir } from "@yard/shared/canvas";
+import { BlockId, BlockPath, CanvasLayout, DocId, FolderPath, NoteFile, PrototypeDir } from "@yard/shared/canvas";
 import { z } from "zod";
 
 export const CANVAS_REQUEST_DIR = ".yard/run/canvas";
@@ -104,10 +104,54 @@ const Prototype = z.object({
 	links: z.array(RequestTarget).max(40).default([]),
 });
 
-export const CanvasRequest = z.union([Extract, Size, Group, Move, Connect, Layout, Tree, Monitor, Spec, Prototype]);
+/**
+ * A board that keeps docs: files a block into a folder of its library (and out of Uploads). A path that is no block yet
+ * (a file the agent wrote) becomes one first: a note for `canvas/<name>.md`, an image for a picture, a file otherwise.
+ */
+const File = z.object({
+	op: z.literal("file"),
+	target: RequestTarget,
+	folder: FolderPath,
+});
+
+/** A board that keeps docs: shows a block in a doc (by id or title), at the end or at the end of the section under a heading. */
+const Place = z.object({
+	op: z.literal("place"),
+	target: RequestTarget,
+	doc: z.union([DocId, z.string().trim().min(1).max(200)]),
+	after: z.string().trim().min(1).max(200).optional(),
+});
+
+/** A board that keeps docs: its docs and its folders. */
+const Docs = z.object({ op: z.literal("docs") });
+
+export const CanvasRequest = z.union([Extract, Size, Group, Move, Connect, Layout, Tree, Monitor, Spec, Prototype, File, Place, Docs]);
 export type CanvasRequest = z.infer<typeof CanvasRequest>;
 
 /** Answers say where the block ended up; `relocated` when it was moved off the place it had or was asked for, to cover nothing. */
 export type CanvasResult =
-	| { ok: true; blockId: string; existing?: boolean; moved?: number; x?: number; y?: number; w?: number; h?: number; relocated?: true; edgeId?: string; connected?: number; layout?: string; nodes?: number; round?: number; screens?: number; used?: number }
+	| {
+			ok: true;
+			blockId: string;
+			existing?: boolean;
+			moved?: number;
+			x?: number;
+			y?: number;
+			w?: number;
+			h?: number;
+			relocated?: true;
+			edgeId?: string;
+			connected?: number;
+			layout?: string;
+			nodes?: number;
+			round?: number;
+			screens?: number;
+			used?: number;
+			/** `file`: the folder it is filed in. `place`: the doc it was placed in. */
+			folder?: string;
+			docId?: string;
+			/** `docs`: the board's docs and their files, and its folders with how many blocks each. */
+			docs?: { id: string; title: string; file: string }[];
+			folders?: { folder: string; count: number }[];
+	  }
 	| { ok: false; error: string };

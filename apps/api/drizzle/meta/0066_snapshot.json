@@ -1,5 +1,5 @@
 {
-  "id": "efc36a15-27eb-4c2d-86c3-cda6bc655bca",
+  "id": "9779065d-d3d4-4542-9c4e-7df78a1e1e81",
   "prevId": "8e40ca87-2122-4b70-b9d9-f2af07a106d9",
   "version": "7",
   "dialect": "postgresql",
@@ -1324,12 +1324,6 @@
         "hosting_max_apps": {
           "name": "hosting_max_apps",
           "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hosting_listen": {
-          "name": "hosting_listen",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -3649,6 +3643,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "board_id": {
+          "name": "board_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "doc_id": {
+          "name": "doc_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -3708,6 +3714,33 @@
             },
             {
               "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "chat_doc_idx": {
+          "name": "chat_doc_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "board_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "doc_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -4056,6 +4089,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "context_docs": {
+          "name": "context_docs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "prototype_prefs": {
+          "name": "prototype_prefs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

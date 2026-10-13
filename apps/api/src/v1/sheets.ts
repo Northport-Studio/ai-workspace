@@ -1,13 +1,14 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { canEditWorkspace, compareVersions, notFound, RequestError } from "@yard/shared";
+import { canEditWorkspace, compareVersions, ErrorBody, notFound, RequestError } from "@yard/shared";
 import { docIds } from "@yard/shared/canvas";
-import { Board, BoardIcon, BoardMembers, CreateBoardBody, CreatedBoard, CreateSheetBody, Ok, SetBoardMemberBody, Sheet, SheetList, UpdateBoardBody, UpdateSheetBody } from "@yard/shared/contract";
+import { Board, BoardIcon, BoardMembers, CreateBoardBody, CreatedBoard, CreateSheetBody, DocNameSuggestions, DocNameSuggestionsBody, MigrateDocsResult, Ok, SetBoardMemberBody, Sheet, SheetList, UpdateBoardBody, UpdateSheetBody } from "@yard/shared/contract";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { canvasBoard, canvasBoardMember, canvasSheet, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { type BoardRow, ensureBoards, FIRST_SHEET_NAME, sheetRoom as roomFor } from "../lib/sheets.ts";
+import { type BoardRow, docNamesPrompt, ensureBoards, FIRST_SHEET_NAME, FIRST_TAB_TITLE, parseDocNames, requireDocsRunner, sheetRoom as roomFor } from "../lib/sheets.ts";
+import { askOnce, OneShotError } from "../lib/one-shot.ts";
 import { sheetInvestigation } from "../lib/chat/investigations.ts";
 import { boardAccess, type BoardScope, requireBoard, requireLive, requireSheet, requireWorkspace, type SheetRow, sheetAccess, visibleBoards, visibleSheets, workspaceAccess } from "../lib/workspace-scope.ts";
 
@@ -26,6 +27,22 @@ const updateBoard = createRoute({ method: "patch", path: "/boards/{id}", tags, s
 const removeBoard = createRoute({ method: "delete", path: "/boards/{id}", tags, summary: "Delete a board with its tabs (their files are archived in the workspace's history)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const members = createRoute({ method: "get", path: "/boards/{id}/members", tags, summary: "Who is on a board's list", request: { params: IdParam }, responses: { 200: jsonRes(BoardMembers), ...errorResponses } });
 const setMember = createRoute({ method: "put", path: "/boards/{id}/members/{user}", tags, summary: "Put someone on a board's list, or change their role there", request: { params: IdParam.extend({ user: z.string() }), body: jsonBody(SetBoardMemberBody) }, responses: { 200: jsonRes(BoardMembers), ...errorResponses } });
+const migrateDocs = createRoute({
+	method: "post",
+	path: "/workspaces/{ws}/boards/{board}/migrate-docs",
+	tags,
+	summary: "Move a board's tabs into docs, once: each tab becomes a doc, its blocks the board's library",
+	request: { params: WsParam.extend({ board: z.string() }) },
+	responses: { 200: jsonRes(MigrateDocsResult), ...errorResponses },
+});
+const nameSuggestions = createRoute({
+	method: "post",
+	path: "/workspaces/{ws}/docs/name-suggestions",
+	tags,
+	summary: "Up to three short titles for a doc, from its first words (a one-shot question to the caller's agent, not stored)",
+	request: { params: WsParam, body: jsonBody(DocNameSuggestionsBody) },
+	responses: { 200: jsonRes(DocNameSuggestions), 502: jsonRes(ErrorBody, "The agent gave no answer"), 503: jsonRes(ErrorBody, "The agent did not answer in time"), ...errorResponses },
+});
 const removeMember = createRoute({ method: "delete", path: "/boards/{id}/members/{user}", tags, summary: "Take someone off a board's list", request: { params: IdParam.extend({ user: z.string() }) }, responses: { 200: jsonRes(BoardMembers), ...errorResponses } });
 
 /**
@@ -246,6 +263,40 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		changed(scope.board.workspaceId);
 		await recheck(scope.board);
 		return c.json(await describeMembers(scope.board.id), 200);
+	});
+
+	v1.openapi(migrateDocs, async (c) => {
+		const { ws, board: boardId } = c.req.valid("param");
+		// Opening the board is the line: anyone who may change it may move it to docs, which is done once for everyone.
+		const scope = await requireBoard(c, boardId, "edit");
+		if (scope.workspace.id !== ws) throw notFound("board_not_found");
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		await requireDocsRunner(db, runnerId);
+		const board = scope.board;
+		// Its tabs in order; an investigation's tab is no doc.
+		const rows = await db.select({ id: canvasSheet.id, name: canvasSheet.name }).from(canvasSheet).where(and(eq(canvasSheet.boardId, board.id), eq(canvasSheet.kind, "tab"))).orderBy(canvasSheet.position, canvasSheet.createdAt);
+		const tabs = [...(board.first ? [{ sheet: null, title: FIRST_TAB_TITLE }] : []), ...rows.map((r) => ({ sheet: r.id, title: r.name }))];
+		const firstTab = tabs[0];
+		if (!firstTab) throw new RequestError(409, "board_empty", "This board has no tabs to make docs of.");
+		const result = await links.call(runnerId, "doc.migrateDocs", { workspaceId: board.workspaceId, container: null, sheet: firstTab.sheet, tabs }, { timeoutMs: 120_000 });
+		return c.json({ made: result.made }, 200);
+	});
+
+	v1.openapi(nameSuggestions, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		await deps.limiter.hit(`doc-names:${scope.auth.user.id}`, { max: 60, windowMs: 10 * 60_000 });
+		let reply: string;
+		try {
+			reply = (await askOnce(deps, { runnerId, workspaceId: scope.workspace.id, userId: scope.auth.user.id, prompt: docNamesPrompt(c.req.valid("json").text), timeoutMs: 30_000 })).text;
+		} catch (err) {
+			// No answer in time is the agent being unavailable for now, not a broken answer.
+			if (err instanceof OneShotError && err.status === 504) throw new RequestError(503, "agent_timeout", "The agent did not answer in time. Try again in a moment.");
+			throw err;
+		}
+		const suggestions = parseDocNames(reply);
+		if (!suggestions.length) throw new RequestError(502, "no_suggestions", "The agent did not suggest any titles.");
+		return c.json({ suggestions }, 200);
 	});
 
 	v1.openapi(removeMember, async (c) => {

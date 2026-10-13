@@ -319,6 +319,16 @@ if (/<!-- yard:mode=(insight|incident-draft) -->/.test(prompt)) {
 	await finish(answer);
 }
 
+// Naming a doc (no tools, three lines): `@@names a | b | c` in the doc's text is the reply, one per line; without
+// one, three titles of the right shape. `@@namesfail` fails the call.
+if (/<!-- yard:mode=doc-names -->/.test(prompt)) {
+	if (/@@namesfail\b/.test(prompt)) await finish("fake-agent: no names", true);
+	const scripted = prompt.match(/@@names (.+)/)?.[1]?.split("|").map((n) => n.trim()).filter(Boolean);
+	const answer = (scripted?.length ? scripted : ["Editors compared", "Picking an editor", "Editor research"]).join("\n");
+	await say(answer);
+	await finish(answer);
+}
+
 // --- explicit directives ---------------------------------------------------------
 // When the prompt carries a new message, only that message is the script: instructions and
 // history repeated around it were already acted on in an earlier turn.

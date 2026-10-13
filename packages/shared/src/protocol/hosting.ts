@@ -271,7 +271,7 @@ export const HostingSettings = z.object({
 	maxApps: z.number().int().min(1).max(1000).nullable(),
 	/**
 	 * Where the proxy listens, as set in Yard; null: the runner's own. `RUNNER_HOSTING_LISTEN` or the machine's
-	 * config.json win over it. Runners before 0.27 do not read it.
+	 * config.json win over it. Runners before 0.29 do not read it.
 	 */
 	listen: HostingListen.nullable().default(null),
 	/** Where visitors of `team` apps sign in. */
@@ -312,7 +312,7 @@ export const HostingState = z
 		tunnels: z.number().int().min(0).nullable(),
 		maxApps: z.number().int().min(0),
 		lastError: z.string().max(1000).nullable(),
-		/** The listen address in use, and where it came from. Runners before 0.27 do not send them. */
+		/** The listen address in use, and where it came from. Runners before 0.29 do not send them. */
 		listen: z.string().max(300).nullish(),
 		listenFrom: HostingListenFrom.nullish(),
 	})

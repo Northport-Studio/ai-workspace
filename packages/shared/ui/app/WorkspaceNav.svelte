@@ -112,6 +112,8 @@
 		onlevel?: (id: string | null) => void;
 		/** The rows of the open level: the projects. */
 		nested?: Snippet;
+		/** A board on screen: its own side nav (docs, files by kind) in place of the places. The foot stays. */
+		board?: Snippet;
 		/** "On this tab": the open tab's blocks as a tree. Left out away from a board. */
 		outline?: Snippet;
 		/** How many blocks the open tab has, beside "On this tab". */
@@ -127,7 +129,7 @@
 		toggleKeys?: string;
 	}
 
-	let { open, variant = "beside", only, places, boards, work, foot = [], onfoot, runner = null, onaddboard, renamingBoard = null, onboardrenamestart, onboardrename, onboardicon, onboardmove, onboardaccess, onboarddelete, onnavigate, level = null, onlevel, nested, outline, outlineCount, header, ontoggle, width = 232, resize, toggleKeys }: Props = $props();
+	let { open, variant = "beside", only, places, boards, work, foot = [], onfoot, runner = null, onaddboard, renamingBoard = null, onboardrenamestart, onboardrename, onboardicon, onboardmove, onboardaccess, onboarddelete, onnavigate, level = null, onlevel, nested, board, outline, outlineCount, header, ontoggle, width = 232, resize, toggleKeys }: Props = $props();
 
 	const roomy = $derived(variant !== "beside");
 	const row = $derived(roomy ? "min-h-11" : "min-h-9");
@@ -404,6 +406,9 @@
 		data-nav-level={levelPlace?.id}
 	>
 		{#if header}<div class="flex flex-none items-center border-b border-line px-2 py-2" data-sidebar-header>{@render header()}</div>{/if}
+		{#if board && !levelPlace && !only}
+			<div class="flex min-h-0 flex-1 flex-col" data-nav-board-level>{@render board()}</div>
+		{:else}
 		<div bind:this={scroller} class="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden p-2" data-nav-scroll>
 			{#if levelPlace}
 				<!-- One level in: Back, the place's name (a link to its page), then what it holds. The foot stays. -->
@@ -449,7 +454,8 @@
 			{/if}
 			{/if}
 		</div>
-		{#if !only && (foot.length > 0 || runner)}
+		{/if}
+		{#if !only && !board && (foot.length > 0 || runner)}
 			<div class="flex flex-none flex-col gap-0.5 border-t border-line p-2" data-sidebar-section="foot">
 				{@render footRows(false)}
 				{#if runner}

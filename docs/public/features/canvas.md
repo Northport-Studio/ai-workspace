@@ -1,12 +1,22 @@
 ---
-title: The board
+title: "Boards: docs and files"
 slug: features/canvas
-description: Add, select, move and arrange blocks on a workspace's board, and what happens when the runner goes offline.
+description: A board opens on a doc, with its files by kind in the side nav, a composer that reads what is ticked, chats per doc, Uploads, and the canvas projects keep.
 section: How-to
 group: Plan on the board
 order: 1
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
+  - apps/web/src/lib/board/**
+  - apps/web/src/lib/editor/page-views.svelte.ts
+  - apps/web/src/routes/(app)/*/w/*/b/*/uploads/**
+  - packages/shared/ui/app/BoardNav.svelte
+  - packages/shared/ui/app/DocComposer.svelte
+  - packages/shared/ui/app/UploadsTable.svelte
+  - packages/shared/ui/app/MoveToPopover.svelte
+  - packages/shared/ui/app/FilingRulesDialog.svelte
+  - packages/shared/ui/app/FiledCard.svelte
+  - packages/shared/ui/app/WriteSpecDialog.svelte
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
   - packages/shared/src/canvas/**
@@ -18,12 +28,146 @@ covers:
   - apps/web/src/lib/workspace/context-picker.svelte.ts
 ---
 
+A board is where a piece of work is gathered: what people said, the screens as
+they are today, the code it touches. It opens on a **doc**, a page of text and
+blocks that grows downwards, and keeps everything else in its **side nav**,
+grouped by kind. A **composer** floats at the bottom of the doc; what you ask
+there is answered in the **chats** on the right, each kept with the doc it was
+started on. The boards are listed in the sidebar, under **Home**; everyone in
+the workspace sees the same board, live.
+
+## Docs {#docs}
+
+A doc is text with the board's blocks placed in it: one block at full width
+(a picture, a file with its preview, a code excerpt, a project with its
+progress, a prototype), or several as **Cards**, a group that wraps three to a
+row. **Docs** in the side nav lists them; **+** adds one. A new doc is
+**Untitled**: once something is written in it, it offers three names (from
+your own agent account), and takes the first one after five minutes if nobody
+picks one. Its row says **naming…** until then.
+
+Type **/** on an empty line for **Blocks**: Cards, Image or video, File, Code
+from a repository, Link, Project and Table, each with a line saying what it is.
+The menu filters as you type (`/car`); **Enter** inserts, **Esc** keeps what
+you typed as text. Picking one opens a list of the board's blocks of that kind.
+
+Drag a row from the side nav into the doc: a line shows where it lands, between
+blocks or between the cards of a Cards block. Drag a block's handle to move it,
+and a card to reorder it. A file dropped from your computer onto the doc is
+uploaded into **Uploads** and placed where it was dropped.
+
+Each doc is a Markdown file on the runner, `docs/<slug>.md`: its title as the
+heading, a placed block as `[[block:<id>]](label)`, a Cards block as a
+` ```cards ` fence of them. Editing that file (an agent, or you in a terminal)
+changes the doc for everyone.
+
+Boards from before docs were moved once, for everyone: each tab became a doc
+named after it, a group became a heading followed by a Cards block of its
+members, and the other blocks are listed in reading order. An old link to a tab
+opens the doc it became.
+
+## The side nav: files by kind {#files}
+
+Under the docs, **Files** lists the board's blocks by kind: **Uploads** (with
+how many are new), Images, Files, Notes, Links, Code excerpts, Research (as its
+folders), Prototypes (with their round), Repositories and Projects; Specs,
+Monitors and Stats when the board has some. Each group folds and shows its
+count. **Find in this board** filters the docs and the files. On a phone the
+side nav is a drawer behind **☰**.
+
+**Opening and ticking are separate.** Clicking a file's name opens it beside the
+chats (a PDF paged, a picture, a note's text) with what it is, the docs it is
+placed in, **Insert into <doc>**, **Tick for the composer** and **Download**: it is
+not read by the composer until you tick it. Its box ticks it. A doc's box picks
+the **whole doc**; the doc then says so, and a box in the doc's margin picks a
+single section instead. The bar shows **N picked · Clear**.
+
+## The composer {#composer}
+
+The composer reads what is ticked, or, with nothing ticked, the open doc and
+every block placed in it. Its chip says what that is ("Launch and its 4
+references"); open it for the list, with what is **not read**. **@** (or
+**Add**) searches the board's docs and files to tick more. What the chip lists
+is exactly what is sent.
+
+Pick what should happen, then **Send** (`⌘↵`):
+
+- **Ask** answers in the chat tab shown (a new chat on the doc when it shows
+  another doc's chat).
+- **Work** starts a project with what is picked; its tab follows its progress.
+- **Spec** opens **Write a spec from what is picked**: it lists what the spec
+  reads (a prototype comes in whole, its kept screens as pictures and their
+  comments as notes; open it to leave single screens out), saves the spec under
+  **Specs** at once, and the agent writes it out while you watch. **Edit spec**
+  opens it; **Create project** makes the project from it.
+- **Prototype** makes a prototype. **Specify** sets this run's Kind,
+  Directions, Look and Also show (empty states, errors, loading, dialogs); the
+  next run starts from "Nothing set" again.
+- **Refine**, on a prototype's page, makes its next round.
+
+**Attach** takes files from your computer, the board, a link, a screenshot or a
+repository, up to 50 MB each; pasting or dropping on the composer does the
+same. Attached files are kept in **Uploads**, so the doc and later questions can
+use them; a recording is transcribed. A file that is too large, or whose upload
+stops, stays out, and the message can still be sent. While an answer comes,
+**Send** is **Stop**. Offline, the message is kept as a draft and sent when the
+connection is back.
+
+## Chats belong to a doc {#chats}
+
+The right column holds the open chats as tabs: a spinner while the agent works,
+a dot for a new answer, and the doc's name when the chat is on another doc
+than the one open (with a banner that leads to the open doc's chats). The
+history (🕘) lists every chat of the board by doc, the board's own last. Opening
+a doc brings up its chats; a doc's row in the side nav unfolds to them. The
+field under a chat replies in that chat. A turn that could not finish offers
+**Retry**; one you stopped says what it did and offers **Continue**.
+
+## Uploads and folders {#uploads}
+
+Everything uploaded, pasted or dropped lands in **Uploads** first, newest on
+top, by day, with where it came from ("Composer, asking on Launch", "Dropped on
+the side") and where it is used. Nothing is filed for you: **Move to…**
+suggests the folder where similar files already are and the kind's own group,
+lists the folders, and makes a new one. Moving keeps a block's id, so every doc
+and chat that uses it keeps working; on the runner its file moves to
+`files/<folder>/`. **Not moved yet** hides what was moved.
+
+## How the agent files things {#filing}
+
+Each board has **filing rules** (Markdown, edited from **Uploads → … → Filing
+rules** or a reply's **Edit rules**), given to the agent word for word. By
+default: research goes in one folder per topic under Research, with the
+write-up named after it; pictures for a write-up go in its folder under
+`screenshots/`; names are lowercase with dashes; a topic that exists gets a new
+version, not a second folder. A reply that filed things shows **Filed by this
+board's rules** with the rules it followed, **Open** and **Link it in <doc>**.
+
+The agent uses `yard-canvas file <path|block> --folder <folder>`, `yard-canvas
+place <block> --doc <doc> [--after "<heading>"]` and `yard-canvas docs`. On a
+board, `yard-canvas size`, `move`, `connect` and `layout` answer that boards
+have no canvas.
+
+## Prototypes and specs {#prototypes}
+
+A prototype is a page of its own, opened from the side nav or from a doc it is
+placed in: see [Prototypes](/docs/features/prototypes). Placed in a doc it
+follows its latest round and shows only its kept screens; ticked, the composer
+reads those screens' pictures and their comments.
+
+## The canvas {#canvas}
+
+A project keeps a canvas: an open surface of blocks you place, move and
+connect. What follows describes it. A board from before docs can still be
+shown as its canvas by adding `?canvas=1` to its address (and `?canvas=0` to go
+back), while boards move to docs.
+
 A workspace's board is an open surface where you collect what a task is
 about. The boards are listed in the sidebar, under **Home**. Everything on it is a **block**: a note, an image, a file, a
 link, a repository, a code excerpt, a group or a tree. Everyone in the workspace sees
 the same board, live, with each other's pointers and selections.
 
-## Adding blocks
+### Adding blocks
 
 There is one row above the board. It starts with the board's
 [tabs](#board-tabs), then **Select** and **Hand**, the tools, the
@@ -58,7 +202,7 @@ You can also skip the toolbar:
   greyed out. Right-clicking a block selects it and opens its own menu
   instead (see The block's actions below).
 
-## Select and Hand
+### Select and Hand
 
 The switch at the top left sets what dragging does:
 
@@ -69,7 +213,7 @@ The switch at the top left sets what dragging does:
 In Select mode you can still pan by holding `Space`, dragging with the middle
 mouse button, or scrolling.
 
-## Selecting, moving and resizing
+### Selecting, moving and resizing
 
 - Click a block to select it. `Shift`+click adds or removes a block.
   `⌘/Ctrl+A` selects everything; `Esc` clears the selection.
@@ -82,7 +226,7 @@ mouse button, or scrolling.
 Every change is one step for **Undo** (`⌘/Ctrl+Z`) and **Redo**
 (`⌘/Ctrl+Shift+Z`, or `Ctrl+Y`).
 
-## Trees and connectors
+### Trees and connectors
 
 A **tree** block shows a hierarchy as an outline: a plan, a breakdown, a map
 of a codebase. Each top-level branch has its own colour down to its leaves.
@@ -100,7 +244,7 @@ for the same monitor, it answers the block already there. A connector from an
 environment block to a flow block (`yard-canvas connect`) sets that flow's
 environment. A block whose monitor no longer exists shows as missing.
 
-## Monitors on the board
+### Monitors on the board
 
 **Add**, then **Flow…** (or **Cron monitor…**, **Insight…**, **Environment…**)
 asks which of the workspace's monitors to show, or for the name of a new one,
@@ -133,7 +277,7 @@ connectors or groups), set by an agent with `yard-canvas layout`: the blocks
 are arranged once, and new blocks, yours and the agent's, are placed the same
 way from then on.
 
-## Zoom and pan
+### Zoom and pan
 
 The zoom control at the right end of the toolbar row has **−**, the current percentage (click it to go back to
 100%), **+** and **Fit**, which shows every block. `⌘/Ctrl`+scroll or a
@@ -153,7 +297,7 @@ the top bar, a sidebar, the footer or a menu does not zoom the page, so the
 frame always stays in place. The browser's own `⌘/Ctrl` `+` and `−` still
 work.
 
-## The block's actions
+### The block's actions
 
 Select one block and a bar of icons appears above it, such as **Expand** (or
 **Edit** on a note) and **Ask the agent**, with a **…** menu for the rest.
@@ -175,7 +319,7 @@ workspace and for new projects. A pinned block has a ring and a
 **Pinned** tag, selected or not; **Unpin** is in the same menu. **Link to
 project**, also there, puts the block into an existing project.
 
-## The request field {#the-request-field}
+### The request field {#the-request-field}
 
 While blocks are selected, a field stands at the bottom of the board. It is
 the same field as on Home: you say what you want, and choose what comes
@@ -252,7 +396,7 @@ you remove here is left out of this request only; it stays pinned.
 The same picker adds blocks to a project (**Add from a board** on its
 page): blocks already in the project are faded and marked **In project**.
 
-## Specs on the board
+### Specs on the board
 
 A **spec** is a block: a document for one piece of work, with text,
 pictures and checklists. **Add**, then **Spec** puts an empty one on the
@@ -279,7 +423,7 @@ panel. Nothing exists on the runner before that: no project, no branch. See
 [projects and specs](projects-and-specs.md#create-a-spec) for what happens
 then.
 
-## Copying and deleting
+### Copying and deleting
 
 `⌘/Ctrl+C`, `⌘/Ctrl+X` and `⌘/Ctrl+V` copy, cut and paste selected blocks.
 Into another workspace only notes, links and groups come along; a message
@@ -290,7 +434,7 @@ block's **…** menu. Yard asks first and names what goes, including what is
 inside a group. Undo brings it back, and the [history](history.md) keeps every
 saved version.
 
-## Archived blocks
+### Archived blocks
 
 When every project that links a block is done, its badge reads
 **Done in "<project>"**. Press the badge and choose **Archive note** to put the
@@ -302,7 +446,7 @@ archived block with the project it was done in and when it was archived.
 **Restore** puts the block back where it was. Viewers see the list but cannot
 restore or archive.
 
-## Board tabs
+### Board tabs
 
 A workspace can have several **boards**: one for Creative, one for Dev, one
 for Leadership. The boards are rows of the sidebar, under **Boards**, each

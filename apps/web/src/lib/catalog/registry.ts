@@ -24,6 +24,8 @@ import StatusSection from "./sections/Status.svelte";
 import { covers as statusCovers } from "./sections/status.covers.ts";
 import Navigation from "./sections/Navigation.svelte";
 import { covers as navigationCovers } from "./sections/navigation.covers.ts";
+import Boards from "./sections/Boards.svelte";
+import { covers as boardsCovers } from "./sections/boards.covers.ts";
 import Specs from "./sections/Specs.svelte";
 import { covers as specsCovers } from "./sections/specs.covers.ts";
 import Stats from "./sections/Stats.svelte";
@@ -53,6 +55,7 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "apps", title: "Apps", blurb: "A project's apps on a runner with hosting: a row per app, its logs, the data browser and env values.", component: Apps, covers: appsCovers },
 	{ id: "monitors", title: "Monitors", blurb: "Flows, cron monitors and environments: the flow editor's parts, a run's steps, ping snippets, charts and the monitor blocks of the board.", component: Monitors, covers: monitorsCovers },
 	{ id: "status", title: "Status pages", blurb: "The public status page: the overall banner, a component with its 90 days of checks, incidents and maintenance.", component: StatusSection, covers: statusCovers },
+	{ id: "boards", title: "Boards: docs and files", blurb: "A board as docs: its side nav of docs and files by kind, the composer that floats over a doc, blocks placed in a doc, Uploads with Move to…, the filing rules and the spec written from what is picked.", component: Boards, covers: boardsCovers },
 	{ id: "navigation", title: "Navigation and lists", blurb: "The workspace's one sidebar, a phone's places, and blocks as a list: a tab's list view, the sidebar's outline and the Pinned page.", component: Navigation, covers: navigationCovers },
 	{ id: "specs", title: "Specs and adding", blurb: "A spec as a block on a board, opened in its panel, the thin lines to the blocks it is about, and the one Add menu.", component: Specs, covers: specsCovers },
 	{ id: "stats", title: "Stats and Quick start", blurb: "A stat as a block on a board in each of its states, the form that adds one, and Getting started: the guide Home shows, and its rows.", component: Stats, covers: statsCovers },

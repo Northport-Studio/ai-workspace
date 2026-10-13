@@ -17,6 +17,9 @@
  *   yard-canvas spec <file.md> [--link <target>]...
  *   yard-canvas prototype <dir> [--link <target>]... [--block <id>] [--sheet <id>]
  *   yard-canvas list
+ *   yard-canvas file <path|block> --folder <folder>
+ *   yard-canvas place <block> --doc <doc id or title> [--after "<heading>"]
+ *   yard-canvas docs
  *
  * Adds a read-only code block for a file (or some of its lines) of a
  * repository, as "Extract to canvas" does in the app: in the workspace the
@@ -63,20 +66,31 @@
  * the blocks of this canvas, one JSON line each with its position and size,
  * then its connectors (`type: "edge"`), read from `.yard/canvas/` here: no
  * request is made.
+ *
+ * A board that keeps docs has no canvas: `size`, `move`, `connect` and
+ * `layout` are refused there. `file` files a block into a folder of the
+ * board's library (`Research/editors-compared`) and out of Uploads; a file
+ * that is no block yet (`canvas/<name>.md` here, or any file of the workspace
+ * such as `research/editors.md` or `uploads/chart.png`) becomes one first.
+ * It prints `{ ok, blockId, folder }`. `place` shows a block in a doc (named
+ * by its id or its title), at its end or, with `--after`, at the end of the
+ * section under that heading: `{ ok, blockId, docId }`. `docs` prints the
+ * board's docs (`id`, `title`, `file`) and its folders with how many blocks
+ * each.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
 const USAGE =
-	'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | move <target> <x> <y> | connect <a> <b> [--label "<text>"] | layout <free|grid|column|radial|tree> [--root <target>] | tree <outline.md|file.json> [--title "<title>"] | monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title "<name>"] | spec <file.md> [--link <target>]... | prototype <dir> [--link <target>]... [--block <id>] [--sheet <id>] | list';
+	'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | move <target> <x> <y> | connect <a> <b> [--label "<text>"] | layout <free|grid|column|radial|tree> [--root <target>] | tree <outline.md|file.json> [--title "<title>"] | monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title "<name>"] | spec <file.md> [--link <target>]... | prototype <dir> [--link <target>]... [--block <id>] [--sheet <id>] | list | file <path|block> --folder <folder> | place <block> --doc <doc> [--after "<heading>"] | docs';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
 	const i = args.indexOf(name);
 	return i > -1 ? args[i + 1] : undefined;
 };
-const VALUED = new Set(["--lines", "--into", "--label", "--root", "--title", "--link", "--block", "--sheet"]);
+const VALUED = new Set(["--lines", "--into", "--label", "--root", "--title", "--link", "--block", "--sheet", "--folder", "--doc", "--after"]);
 /** Every value of a flag that may be given more than once (`--link a --link b`). */
 const flags = (name: string) => args.flatMap((a, i) => (a === name && args[i + 1] !== undefined ? [args[i + 1]] : []));
 // A negative coordinate (`move <id> -200 40`) is a value, not a flag.
@@ -288,6 +302,52 @@ async function prototype(): Promise<never> {
 	return send({ op: "prototype", dir: rel, links, ...(block ? { block } : {}) }, canvasDir);
 }
 
+const FOLDER = /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))[A-Za-z0-9][A-Za-z0-9 ._-]{0,60}(?:\/[A-Za-z0-9][A-Za-z0-9 ._-]{0,60}){0,5}$/;
+const BLOCK_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * A target as the runner reads it: a block id as given; a note of this board's `canvas/` as a path from this board's
+ * directory; any other file as a path from the workspace home, where the board's files are.
+ */
+function targetOf(given: string): string {
+	if (BLOCK_ID.test(given) && !existsSync(resolve(process.cwd(), given))) return given;
+	const abs = resolve(process.cwd(), given);
+	const filesRoot = root.kind === "project" ? root.dir : root.workspace;
+	if (!existsSync(abs)) {
+		// Already a path from the board's directory or the workspace home (`canvas/x.md`, `uploads/x.png`).
+		if (existsSync(join(root.dir, given)) || existsSync(join(filesRoot, given))) return given.replace(/^\.\//, "");
+		fail(`${given} is not a file or a block id`);
+	}
+	if (!statSync(abs).isFile()) fail(`${given} is not a file`);
+	const inBoard = abs.startsWith(`${root.dir}/`) ? abs.slice(root.dir.length + 1) : null;
+	if (inBoard && /^canvas\/[^/]+\.md$/.test(inBoard)) return inBoard;
+	const rel = abs.startsWith(`${filesRoot}/`) ? abs.slice(filesRoot.length + 1) : null;
+	if (!rel || rel.split("/").some((part) => part === "" || part === "." || part === "..")) fail(`${given} must be inside ${filesRoot}`);
+	return rel;
+}
+
+async function file(): Promise<never> {
+	const [, given] = positional;
+	const folder = flag("--folder");
+	if (!given || !folder) fail("usage: yard-canvas file <path|block> --folder <folder>   (a folder of the board's library, e.g. Research/editors-compared; a file that is no block yet becomes one)");
+	if (!FOLDER.test(folder)) fail(`${folder} is not a folder name: letters, digits, spaces, dots, dashes and underscores, up to six levels joined by /`);
+	return send({ op: "file", target: targetOf(given), folder });
+}
+
+async function place(): Promise<never> {
+	const [, given] = positional;
+	const doc = flag("--doc");
+	if (!given || !doc) fail('usage: yard-canvas place <block> --doc <doc id or title> [--after "<heading>"]   (yard-canvas docs lists the docs)');
+	const after = flag("--after");
+	if (after !== undefined && (after.trim() === "" || after.length > 200)) fail("--after must be a heading of the doc");
+	return send({ op: "place", target: targetOf(given), doc, ...(after ? { after } : {}) });
+}
+
+/** `docs`: one line of JSON, `{ ok, docs: [{ id, title, file }], folders: [{ folder, count }] }`. */
+async function docs(): Promise<never> {
+	return send({ op: "docs" });
+}
+
 /**
  * About how tall a block without a height is drawn, as the runner guesses it when it places blocks
  * (`heightOf`, `noteHeightFor`, `codeHeightFor` in packages/shared/src/canvas/ops.ts).
@@ -380,6 +440,15 @@ switch (positional[0]) {
 		break;
 	case "list":
 		list();
+		break;
+	case "file":
+		await file();
+		break;
+	case "place":
+		await place();
+		break;
+	case "docs":
+		await docs();
 		break;
 	default:
 		fail(USAGE);

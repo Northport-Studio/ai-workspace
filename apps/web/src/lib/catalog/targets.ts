@@ -13,6 +13,9 @@ import { DEMO_INSIGHTS_MOCKS, DEMO_INSIGHTS_NO_STAT_MOCKS } from "./insights-dem
 import { DEMO_FEEDBACK_MOCKS, demoAdminFeedbackMocks } from "./feedback-demo.ts";
 import { DEMO_APP_ENV, DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
+/** One step of a shot. `unless`: these steps, only when nothing matches the selector (made by an earlier shot already). `long`: a `waitFor` for the scripted agent, which takes a while. */
+export type Step = { store?: [key: string, value: string]; click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; rightClickAt?: [selector: string, x: number, y: number]; clickOr?: [selector: string, opener: string, item: string]; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string ; unless?: [selector: string, steps: Step[]]; long?: boolean };
+
 export interface CaptureTarget {
 	id: string;
 	path: string;
@@ -31,7 +34,7 @@ export interface CaptureTarget {
 	/** `rightClick` presses the secondary button (a context menu); `rightClickAt` does so at a point of the element, where its middle is covered. `clickOr` clicks the control when it is shown, else opens the menu that holds it (a phone's "…") and picks the item. */
 	/** `store` sets a `localStorage` entry and loads the page again: what this browser keeps (the frame, the chat's size). */
 	/** `clickIfPresent` clicks only when the selector matches something now (a step an earlier shot may have taken already); `clickIfVisible` only when it shows (a control only one size has, such as a phone's "…"); `clickThrough` clicks even where a neighbour's edge lies over the control. */
-	steps?: { store?: [key: string, value: string]; click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; rightClickAt?: [selector: string, x: number, y: number]; clickOr?: [selector: string, opener: string, item: string]; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string }[];
+	steps?: Step[];
 	/** Captured at this size only: the state does not exist at the other one. */
 	only?: "desktop" | "mobile";
 	/**
@@ -47,6 +50,8 @@ export interface CaptureTarget {
 	marketing?: string;
 	/** The browser has no first place of its own: the bare workspace address opens Home, as for someone new. */
 	home?: boolean;
+	/** A board as its docs. Without it a board shows its old canvas (`?canvas=1`), which the canvas shots are of. */
+	docs?: boolean;
 }
 
 export const VIEWPORTS = [
@@ -120,6 +125,37 @@ function finishedWithoutRepo(title: string): Steps {
 function closedWithoutRepo(title: string): Steps {
 	return [...finishedWithoutRepo(title), { click: "[data-done-action='close']" }, { click: "[role='dialog'] button:has-text('Close project')" }, { waitFor: "[data-view]:not([data-view='container'])" }, { gone: "[aria-live='polite'] > [role='status']" }];
 }
+
+/**
+ * A prototype on the board, made by the scripted agent from the composer's Prototype mode, unless one is there already
+ * (on a phone, the side nav is a drawer: it is opened first, and stays open for `OPEN_PROTOTYPE`).
+ */
+const MAKE_PROTOTYPE: Step[] = [
+	{ clickIfVisible: "[data-board-phone-head] [aria-label='Docs and files'] >> nth=0" },
+	{
+		unless: [
+			"[data-file-group='prototypes'] [data-file-group-count]:not(:text-is('0'))",
+			[
+				{ click: "[data-composer-text]" },
+				{ fill: ["[data-composer-text]", "Board rethink: a doc with its files in a side nav"] },
+				{ clickOr: ["[data-doc-composer='open'] [data-composer-mode='prototype']", "[data-composer-mode-menu]", "[data-composer-mode='prototype']"] },
+				{ click: "[data-composer-send], [aria-label='Send (⌘↵)']" },
+				{ waitFor: "[data-file-group='prototypes'] [data-file-group-count]:not(:text-is('0'))", long: true },
+			],
+		],
+	},
+];
+/** Its page, from the side nav's Prototypes (a phone's drawer). */
+const OPEN_PROTOTYPE: Step[] = [
+	{ clickIfPresent: "[data-file-group='prototypes'] > button[aria-expanded='false']" },
+	{ click: "[data-file-group='prototypes'] [data-board-file] button >> nth=1" },
+	{ waitFor: "[data-prototype-page] [data-screen-card]", long: true },
+];
+
+/** A board's doc once its document is in and its page is drawn. */
+const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
+/** The sidebar open (the board's side nav), then the doc. */
+const BOARD_OPEN: Step[] = [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })] }, { waitFor: DOC_READY }];
 
 export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// ── Marketing screenshots (`--marketing`) ──────────────────────
@@ -588,6 +624,25 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 
 	// The workspace frame around the canvas: header, sidebars, footer popovers, bottom panel, dialogs.
+	// ── A board as docs: the screens of the board rethink (round 11) ───────────────
+	{ id: "design-system-boards", path: "/design-system?section=boards", waitFor: "[data-component='BoardNav'] [data-board-nav]" },
+	{ id: "board-page", path: "/:org/w/:workspace", waitFor: DOC_READY, needsStack: true, as: "alex", docs: true, steps: BOARD_OPEN },
+	{ id: "board-untitled", path: "/:org/w/:workspace", waitFor: "[data-doc-page] [data-doc-naming]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { clickOr: ["[data-sidebar='left'] [aria-label='New doc']", "[data-board-phone-head] [aria-label='Docs and files'] >> nth=0", "[data-board-drawer] [aria-label='New doc']"] }, { gone: "[data-board-drawer]" }] },
+	{ id: "board-blocks", path: "/:org/w/:workspace", waitFor: "[data-slash-menu] [data-slash-section='blocks']", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-doc-body] .paper-doc > h2 >> nth=0" }, { press: "End" }, { press: "Enter" }, { press: "/" }, { press: "c" }, { press: "a" }, { press: "r" }] },
+	{ id: "board-preview", path: "/:org/w/:workspace", waitFor: "[data-file-preview]", needsStack: true, as: "alex", docs: true, only: "desktop", steps: [...BOARD_OPEN, { click: "[data-file-group='notes'] > button" }, { click: "[data-file-group='notes'] [data-board-file] button >> nth=1" }] },
+	{ id: "board-ask", path: "/:org/w/:workspace", waitFor: "[data-composer-context-list]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-composer-text]" }, { fill: ["[data-composer-text]", "What did Sam say about handing things to the agent?"] }, { clickIfVisible: "[data-doc-composer='open'] [data-composer-context]" }] },
+	{ id: "board-compose", path: "/:org/w/:workspace", waitFor: "[data-composer-search]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { clickIfVisible: "[data-board-doc] [data-tick]" }, { click: "[data-composer-text]" }, { fill: ["[data-composer-text]", "Make the hero match the new copy."] }, { click: "[data-composer-add]" }] },
+	{ id: "board-attach", path: "/:org/w/:workspace", waitFor: "[data-composer-attach-menu]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-composer-text]" }, { fill: ["[data-composer-text]", "Here is the interview with Sam."] }, { click: "[data-composer-attach]" }] },
+	{ id: "board-proto-new", path: "/:org/w/:workspace", waitFor: "[data-composer-specify]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-composer-text]" }, { fill: ["[data-composer-text]", "A board that opens on a doc, with its files in a side nav."] }, { clickOr: ["[data-doc-composer='open'] [data-composer-mode='prototype']", "[data-composer-mode-menu]", "[data-composer-mode='prototype']"] }, { click: "[data-composer-specify-toggle]" }] },
+	{ id: "board-chats", path: "/:org/w/:workspace", waitFor: "[data-chat-history]", needsStack: true, as: "alex", docs: true, only: "desktop", steps: [...BOARD_OPEN, { click: "[aria-label='All chats by doc']" }] },
+	{ id: "board-chats-phone", path: "/:org/w/:workspace", waitFor: "[data-phone-chats-open] [data-doc-chats]", needsStack: true, as: "alex", docs: true, only: "mobile", steps: [...BOARD_OPEN, { click: "[data-phone-chats]" }] },
+	{ id: "board-drawer", path: "/:org/w/:workspace", waitFor: "[data-board-drawer] [data-board-nav]", needsStack: true, as: "alex", docs: true, only: "mobile", steps: [...BOARD_OPEN, { click: "[aria-label='Docs and files'] >> nth=0" }] },
+	{ id: "board-uploads", path: "/:org/w/:workspace", waitFor: "[data-uploads-page] [data-uploads-filters]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { clickOr: ["[data-sidebar='left'] [data-board-uploads]", "[aria-label='Docs and files'] >> nth=0", "[data-board-drawer] [data-board-uploads]"] }] },
+	{ id: "board-spec", path: "/:org/w/:workspace", waitFor: "[data-write-spec] [data-spec-draft-text] .paper-doc h1", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-composer-text]" }, { fill: ["[data-composer-text]", "A board is docs and files. It opens on a doc."] }, { clickOr: ["[data-doc-composer='open'] [data-composer-mode='spec']", "[data-composer-mode-menu]", "[data-composer-mode='spec']"] }, { click: "[data-composer-send], [aria-label='Send (⌘↵)']" }] },
+	{ id: "board-prototype", path: "/:org/w/:workspace", waitFor: "[data-prototype-page] [data-screen-card]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, ...MAKE_PROTOTYPE, ...OPEN_PROTOTYPE] },
+	{ id: "board-proto-comments", path: "/:org/w/:workspace", waitFor: "[data-screen-comments]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, ...MAKE_PROTOTYPE, ...OPEN_PROTOTYPE, { click: "[data-screen-comments-button] >> nth=1" }] },
+	{ id: "board-proto-screen", path: "/:org/w/:workspace", waitFor: "[data-screen-picture]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, ...MAKE_PROTOTYPE, ...OPEN_PROTOTYPE, { click: "[data-screen-card] img >> nth=1" }] },
+	{ id: "board-proto-in-doc", path: "/:org/w/:workspace", waitFor: "[data-doc-embed='prototype']", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, ...MAKE_PROTOTYPE, { unless: ["[data-doc-embed='prototype']", [...OPEN_PROTOTYPE, { click: "button:has-text('Insert into')" }, { clickOr: ["[data-sidebar='left'] [data-board-doc] button >> nth=1", "[aria-label='Docs and files'] >> nth=0", "[data-board-drawer] [data-board-doc] button >> nth=1"] }]] }, { press: "End" }] },
 	{ id: "workspace", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex" },
 	{
 		id: "workspace-history",

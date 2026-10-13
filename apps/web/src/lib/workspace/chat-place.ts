@@ -27,6 +27,8 @@ export const CHAT_FOCUS: Record<string, string> = {
 
 const PLACE: Record<WorkspacePlace, string> = {
 	board: "pinned, and what you select",
+	uploads: "what you tick",
+	prototype: "this prototype",
 	pinned: "everything pinned, and the rows you select",
 	project: "this project",
 	files: "pinned",

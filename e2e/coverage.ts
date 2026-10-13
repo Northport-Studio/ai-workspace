@@ -468,6 +468,16 @@ export const RULES: readonly Rule[] = [
 		],
 		run: ["prototypes", "redesign-criteria"],
 	},
+	// --- a board as docs ---------------------------------------------------------------------------------------
+	{ why: "a board's uploads page, Move to… and the filing rules", paths: ["apps/web/src/lib/board/{uploads.svelte.ts,UploadsPage.svelte}", "packages/shared/ui/app/{UploadsTable,MoveToPopover,FilingRulesDialog,FiledCard}.svelte", "apps/web/src/routes/(app)/*/w/*/b/*/uploads/**"], run: ["uploads"] },
+	{ why: "a prototype as a page of its own", paths: ["apps/web/src/lib/prototypes/**", "packages/shared/ui/canvas/{PrototypeHeader,PrototypeScreenCard,PrototypeScreenView,ScreenComments}.svelte", "apps/web/src/routes/(app)/*/w/*/b/*/prototypes/**"], run: ["prototype-page"] },
+	{ why: "the composer of a board's doc and the spec written from what is picked", paths: ["apps/web/src/lib/board/{composer.svelte.ts,spec-draft.svelte.ts,SpecDraftHost.svelte}", "packages/shared/ui/app/{DocComposer,WriteSpecDialog}.svelte", "packages/shared/src/canvas/spec-draft.ts"], run: ["composer", "prototype-page"] },
+	{ why: "the chats of a board, per doc", paths: ["apps/web/src/lib/board/{doc-chats.svelte.ts,DocChats.svelte,FilePreviewPane.svelte}"], run: ["doc-chats", "composer"] },
+	{
+		why: "a board as docs: its doc page, side nav and the blocks placed in a doc",
+		paths: ["apps/web/src/lib/board/**", "apps/web/src/lib/editor/{page-views.svelte.ts,EmbedView.svelte,CardsView.svelte}", "packages/shared/ui/app/BoardNav.svelte", "packages/shared/ui/canvas/DocEmbed.svelte", "packages/shared/src/canvas/docs.ts", "apps/runner/src/doc/{docs-files.ts,migrate-docs.ts}"],
+		run: ["docs", "composer", "doc-chats", "uploads", "prototype-page"],
+	},
 	{ why: "the list view of a tab and the Pinned page", paths: ["packages/shared/ui/canvas/{BoardList,ListRow,ListSection,BoardViewSwitch}.svelte", "packages/shared/src/canvas/board-outline.ts", "apps/web/src/lib/canvas/{list-rows.ts,board-view.svelte.ts}", "apps/web/src/lib/state/pinned-index.svelte.ts", "apps/web/src/routes/(app)/*/w/*/pinned/**"], run: ["sheets", "mobile", "canvas-tools", "frame", "redesign-criteria"] },
 	{
 		why: "the spec page and the project page with their chat column, the Projects page, and files attached to a project",

@@ -100,6 +100,30 @@ describe("chat context", () => {
 		expect(buildPrompt(base)).not.toContain("# The board of this message");
 	});
 
+	test("a board that keeps docs is told how to file things, with its rules, docs and folders, instead of the canvas tools", () => {
+		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], notes: [], repos: [], empty: true } };
+		const library = { docs: [{ id: "doc_abc123", title: "Editors compared", file: "sheets/sht_r/docs/editors-compared.md" }], folders: [{ folder: "Research", count: 0 }, { folder: "Research/editors", count: 3 }], uploads: 2, filingRules: "- Research goes in `Research/<topic>`." };
+		const filed = buildPrompt({ ...base, board: { name: "Research", tab: "Tab 1", dir: "sheets/sht_r/", tabs: [{ name: "Tab 1", dir: "sheets/sht_r/" }], library } });
+		expect(filed).toContain("# Filing things on the board");
+		expect(filed).not.toContain("# Putting things on the canvas");
+		expect(filed).toContain("- Research goes in `Research/<topic>`.");
+		expect(filed).toContain("`yard-canvas file <path|block> --folder <folder>`");
+		expect(filed).toContain('`yard-canvas place <block> --doc <doc id or title> [--after "<heading>"]`');
+		expect(filed).toContain("`yard-canvas docs`");
+		expect(filed).toContain("`size`, `move`, `connect` and `layout` do not work");
+		expect(filed).toContain("Leave it there unless you are asked to file it");
+		expect(filed).toContain("- “Editors compared” — sheets/sht_r/docs/editors-compared.md (id doc_abc123)");
+		expect(filed).toContain("- Research/editors (3)");
+		expect(filed).toContain("2 blocks wait in Uploads.");
+		expect(filed).not.toContain("The tabs of “Research”");
+		// A project's canvas keeps its canvas tools whatever its board is.
+		const project = buildPrompt({ ...base, mode: "implement", container: { slug: "bulk", title: "Bulk", status: "ready", instructions: "", spec: "" } });
+		expect(project).toContain("# Putting things on the canvas");
+		expect(project).not.toContain("# Filing things on the board");
+		// Screens marked not kept are dropped from the next round.
+		expect(filed).toContain("A screen marked not kept");
+	});
+
 	test("selected blocks are listed with paths; notes are inlined; highlights set priority", () => {
 		const { doc, note, repo, ctx, inside } = canvas();
 		const built = buildContext(doc, [note.id, repo.id, ctx.id], (slug) => `repos/${slug}`);

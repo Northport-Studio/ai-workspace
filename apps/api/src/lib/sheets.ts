@@ -19,6 +19,43 @@ export type { BoardRow };
 /** Runners from this version on keep sheets (`DocRef.sheet`, `doc.archive`). An older one would open the workspace canvas instead. */
 export const MIN_SHEETS_VERSION = "0.11.0";
 export const MAX_SHEETS = 50;
+/** Runners from this version on move a board's tabs into docs (`doc.migrateDocs`) and file things for agents (`yard-canvas file`). */
+export const MIN_DOCS_VERSION = "0.27.0";
+
+/** What the first tab of the first board (the workspace canvas) is called where people see it, and so the doc it becomes. */
+export const FIRST_TAB_TITLE = "Main";
+
+/** Refuses a runner too old to keep docs, with words people can act on. */
+export async function requireDocsRunner(db: Db, runnerId: string): Promise<void> {
+	const [host] = await db.select({ version: runner.version }).from(runner).where(eq(runner.id, runnerId));
+	if (!host?.version || compareVersions(host.version, MIN_DOCS_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This workspace's runner${host?.version ? ` (${host.version})` : ""} is too old for docs. Update it to ${MIN_DOCS_VERSION} or later.`);
+}
+
+/** Suggested titles for a doc, from a model's reply: one per line, numbering, bullets and quotes taken off, each once, at most three. */
+export function parseDocNames(reply: string): string[] {
+	const out: string[] = [];
+	for (const raw of reply.split("\n")) {
+		const name = raw
+			.replace(/^\s*(?:\d+\s*[.):-]|[-*•])\s*/, "")
+			.replace(/^(?:title\s*\d*\s*:)\s*/i, "")
+			.replace(/\*\*|__|`/g, "")
+			.trim()
+			.replace(/^["'“”‘’«»]+|["'“”‘’«»]+$/g, "")
+			.replace(/[.;:,]+$/, "")
+			.replace(/\s+/g, " ")
+			.trim()
+			.slice(0, 60)
+			.trim();
+		if (!name || out.some((n) => n.toLowerCase() === name.toLowerCase())) continue;
+		out.push(name);
+		if (out.length === 3) break;
+	}
+	return out;
+}
+
+/** The one-shot prompt that names a doc. Its first line tells tooling (and the scripted agent) what kind of call this is. */
+export const docNamesPrompt = (text: string): string =>
+	["<!-- yard:mode=doc-names -->", "Suggest three short titles (2–5 words) for this document, one per line, nothing else. No numbering, no quotes. Do not call any tools.", "", "<document>", text.trim(), "</document>"].join("\n");
 
 /**
  * What adding a sheet needs, once the workspace is known to be live on `runnerId`: a runner that keeps sheets, the
