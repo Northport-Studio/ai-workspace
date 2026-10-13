@@ -9,7 +9,7 @@
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
-	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, statusShip, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { GROUP_HEADING, groupProjects } from "./project-groups.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
@@ -177,6 +177,7 @@
 						direct={container.flow === "direct"}
 						agentState={container.agentState}
 						criteria={statusCriteria(container)}
+						ship={statusShip(container)}
 						statusTitle={container.agentState === "error" ? (container.error ?? undefined) : undefined}
 						additions={container.additions}
 						deletions={container.deletions}
