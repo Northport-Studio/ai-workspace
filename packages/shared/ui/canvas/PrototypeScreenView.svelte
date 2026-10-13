@@ -20,12 +20,16 @@
 	/*
 	 * One screen of a prototype shown large: "All screens", "1 of 6", the strip of screens, arrows between them, its
 	 * comment count, Kept and Open page; then the picture with its numbered pins. Clicking the picture asks for a pin
-	 * there (`onpick`, 0–1); clicking a pin opens it (`onpin`). The popover of the open pin (or of the new one) is
-	 * `popover`, given where it should sit; on a phone the page shows it as a sheet and the strip is left out.
+	 * there (`onpick`, 0–1); clicking a pin opens it (`onpin`). A line over the picture says so, and a "Click to comment"
+	 * label follows the pointer over it. The popover of the open pin (or of the new one) is `popover`, given where it
+	 * should sit; on a phone the page shows it as a sheet and the strip is left out. Under the picture, a field for a
+	 * comment on the whole screen (`draft`, `oncomment`), when `oncomment` is given.
 	 */
 	import type { Snippet } from "svelte";
 	import Icon from "../Icon.svelte";
+	import Button from "../Button.svelte";
 	import IconButton from "../IconButton.svelte";
+	import TextArea from "../TextArea.svelte";
 
 	interface Props {
 		name: string;
@@ -54,9 +58,32 @@
 		onkept: (kept: boolean) => void;
 		/** The open pin's comments, placed by `style`. */
 		popover?: Snippet<[string]>;
+		/** The comment on the whole screen being written in the field under the picture. */
+		draft?: string;
+		ondraft?: (text: string) => void;
+		/** Saves the field under the picture. Absent: no field. */
+		oncomment?: () => void;
 	}
 
-	let { name, src, index, total, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onpin, oncomments, onkept, popover }: Props = $props();
+	let { name, src, index, total, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onpin, oncomments, onkept, popover, draft = "", ondraft, oncomment }: Props = $props();
+
+	/** Where the pointer is over the picture, in px, for the "Click to comment" label; null: not over it. */
+	let hover = $state<{ x: number; y: number } | null>(null);
+
+	function track(event: MouseEvent) {
+		if (!canEdit || phone) return;
+		const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+		hover = { x: event.clientX - box.left, y: event.clientY - box.top };
+	}
+
+	function fieldKeys(event: KeyboardEvent) {
+		// The board's shortcuts and the arrows between screens are not for text being written here.
+		event.stopPropagation();
+		if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+			event.preventDefault();
+			if (draft.trim()) oncomment?.();
+		}
+	}
 
 	const prev = $derived(thumbs[thumbs.findIndex((t) => t.id === currentId) - 1]);
 	const next = $derived(thumbs[thumbs.findIndex((t) => t.id === currentId) + 1]);
@@ -106,10 +133,19 @@
 			{@render actions()}
 		</div>
 	{/if}
-	<div class="relative flex-none rounded-panel border border-line bg-bg-subtle">
+	{#if canEdit}
+		<p class="m-0 flex min-w-0 items-center gap-2 text-small text-fg-muted" data-screen-pin-hint>
+			<Icon name="pin" size={14} class="flex-none text-accent-text" />
+			<span class="min-w-0">{phone ? "Tap" : "Click"} anywhere on the screen to pin a comment to that spot.</span>
+		</p>
+	{/if}
+	<div class={["relative flex-none rounded-panel border bg-bg-subtle", canEdit ? "border-line transition-colors duration-150 hover:border-accent-text" : "border-line"]}>
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div class={["relative overflow-hidden rounded-panel", canEdit && "cursor-crosshair"]} data-screen-picture onclick={pick}>
+		<div class={["relative overflow-hidden rounded-panel", canEdit && "cursor-crosshair"]} data-screen-picture onclick={pick} onmousemove={track} onmouseleave={() => (hover = null)}>
 			<img {src} alt={name} class="block h-auto w-full select-none" draggable="false" />
+			{#if hover && !openPin}
+				<span class="pointer-events-none absolute inline-flex items-center gap-1 whitespace-nowrap rounded-control bg-accent px-2 py-1 text-small font-medium text-accent-contrast shadow-overlay" style={`left:${hover.x + 14}px;top:${hover.y + 14}px`} data-screen-pin-cursor><Icon name="comment" size={12} />Click to comment</span>
+			{/if}
 		</div>
 		{#each pins as pin (pin.id)}
 			<button
@@ -129,6 +165,26 @@
 	</div>
 	{#if phone}
 		<div class="flex items-center gap-2">{@render actions()}</div>
+	{/if}
+	{#if canEdit && oncomment}
+		<form
+			class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3"
+			aria-label="Comment on {name}"
+			data-screen-comment-box={currentId}
+			onsubmit={(event) => {
+				event.preventDefault();
+				if (draft.trim()) oncomment();
+			}}
+		>
+			<TextArea label="Comment on this screen" value={draft} rows={phone ? 3 : 2} placeholder="What should change on {name}?" oninput={(value) => ondraft?.(value)} onkeydown={fieldKeys} />
+			<div class={["flex min-w-0 gap-2", phone ? "flex-col" : "flex-wrap items-center"]}>
+				<span class="min-w-0 flex-[1_1_16rem] text-small text-fg-muted">For the whole screen. To point at one spot, click it on the screen above.</span>
+				<div class="ml-auto flex flex-none items-center gap-2">
+					{#if comments}<Button variant="secondary" size={phone ? "lg" : "md"} onclick={oncomments}>{comments === 1 ? "Show 1 comment" : `Show ${comments} comments`}</Button>{/if}
+					<Button variant="primary" size={phone ? "lg" : "md"} type="submit" disabled={!draft.trim()}>Comment</Button>
+				</div>
+			</div>
+		</form>
 	{/if}
 </div>
 

@@ -247,6 +247,32 @@ export function moveBlock(doc: PmNode, pos: number, gap: number): BlockChange | 
 	});
 }
 
+const isPlaced = (node: PmNode): boolean => node.type.name === "reference" && node.attrs.kind === "block" && typeof node.attrs.target === "string";
+
+/**
+ * Puts a placed block of a page (a block on its own, or a card of another
+ * Cards block) into the Cards block at `cardsPos`, before its card number
+ * `at`. A block those cards already hold is not added twice: the one moved
+ * in is only taken away. A Cards block left empty stays, for more to be
+ * dropped into. Reordering within one Cards block is not this.
+ */
+export function moveIntoCards(doc: PmNode, pos: number, cardsPos: number, at: number): BlockChange | null {
+	const node = doc.nodeAt(pos);
+	const cards = doc.nodeAt(cardsPos);
+	if (!node || !cards || cards.type.name !== "cards" || !isPlaced(node)) return null;
+	if (pos > cardsPos && pos < cardsPos + cards.nodeSize) return null;
+	return attempt(() => {
+		const tr = new Transform(doc);
+		const held = children(cards).some((card) => isPlaced(card) && card.attrs.target === node.attrs.target);
+		let into = cardsPos + 1;
+		for (let i = 0; i < Math.max(0, Math.min(at, cards.childCount)); i++) into += cards.child(i).nodeSize;
+		if (!held) tr.insert(into, node.type.create(node.attrs));
+		const from = tr.mapping.map(pos);
+		tr.delete(from, from + node.nodeSize);
+		return { tr, pos: held ? -1 : tr.mapping.slice(tr.steps.length - 1).map(into) };
+	});
+}
+
 /** One place up (`-1`) or down (`1`): the nearest gap in that direction that changes anything. */
 export function stepBlock(doc: PmNode, pos: number, direction: -1 | 1): BlockChange | null {
 	const block = blockAt(doc, pos);

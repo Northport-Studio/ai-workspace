@@ -1,7 +1,7 @@
 ---
 title: "Boards: docs and files"
 slug: features/canvas
-description: A board opens on a doc, with its files by kind in the side nav, a composer that reads what is ticked, chats per doc, Uploads, and the canvas projects keep.
+description: A board opens on its docs and projects, with its files by kind in the side nav, a composer that reads what is ticked, chats per doc, Uploads, and the canvas projects keep.
 section: How-to
 group: Plan on the board
 order: 1
@@ -29,8 +29,10 @@ covers:
 ---
 
 A board is where a piece of work is gathered: what people said, the screens as
-they are today, the code it touches. It opens on a **doc**, a page of text and
-blocks that grows downwards, and keeps everything else in its **side nav**,
+they are today, the code it touches. It opens on **All docs and projects**, an
+overview of its docs and the workspace's projects, and nothing is opened for
+you until you pick one. A **doc** is a page of text and blocks that grows
+downwards; the board keeps everything else in its **side nav**,
 grouped by kind. A **composer** floats at the bottom of the doc; what you ask
 there is answered in the **chats** on the right, each kept with the doc it was
 started on. The boards are listed in the sidebar, under **Home**; everyone in
@@ -49,7 +51,15 @@ progress, a prototype), or several as **Cards**, a group that wraps three to a
 row. **Docs** in the side nav lists them; **+** adds one. A new doc is
 **Untitled**: once something is written in it, it offers three names (from
 your own agent account), and takes the first one after five minutes if nobody
-picks one. Its row says **naming…** until then.
+picks one. Its row says **naming…** until then. A new workspace has no doc:
+its board starts on the overview, with **New doc**.
+
+Each doc's row has a **⋯** menu: **Open**, **Rename**, **Tick the whole
+doc**, **Archive** and **Delete…**. An archived doc leaves the list and
+waits under **Archived** at the bottom of the docs (and on the overview), where
+**Restore** brings it back. **Delete…** asks first, and any doc can go, the last
+one too: the board then shows the overview. The files placed in a deleted doc
+stay in the board's library.
 
 Type **/** on an empty line for **Blocks**: Cards, Image or video, File, Code
 from a repository, Link, Project and Table, each with a line saying what it is.
@@ -58,8 +68,14 @@ you typed as text. Picking one opens a list of the board's blocks of that kind.
 
 Drag a row from the side nav into the doc: a line shows where it lands, between
 blocks or between the cards of a Cards block. Drag a block's handle to move it,
-and a card to reorder it. A file dropped from your computer onto the doc is
-uploaded into **Uploads** and placed where it was dropped.
+and a card to reorder it. A block on its own (a picture, a file…) dragged onto a
+Cards block, by itself or by its handle, becomes one of its cards. A file
+dropped from your computer onto the doc is uploaded into **Uploads** and placed
+where it was dropped; dropped onto a Cards block, it becomes a card there.
+
+Click a card to select it: a picture or file pasted then goes in right after
+that card. With the Cards block selected, or the cursor inside it, pasted files
+go in as its last cards.
 
 Each doc is a Markdown file on the runner, `docs/<slug>.md`: its title as the
 heading, a placed block as `[[block:<id>]](label)`, a Cards block as a
@@ -87,10 +103,16 @@ not read by the composer until you tick it. Its box ticks it. A doc's box picks
 the **whole doc**; the doc then says so, and a box in the doc's margin picks a
 single section instead. The bar shows **N picked · Clear**.
 
+**The open doc is ticked by itself.** When nothing else is ticked, opening a doc
+ticks it, and opening another doc moves that tick to the new one, so the
+composer reads the doc you are on. Once you tick something else (a file, a
+section, another doc), switching docs leaves what is ticked as it is. A box in
+the open doc's margin narrows its own tick to that section.
+
 ## The composer {#composer}
 
-The composer reads what is ticked, or, with nothing ticked, the open doc and
-every block placed in it. Its chip says what that is ("Launch and its 4
+The composer reads what is ticked, or, with only the open doc ticked by itself
+(or nothing ticked), the open doc and every block placed in it. Its chip says what that is ("Launch and its 4
 references"); open it for the list, with what is **not read**. **@** (or
 **Add**) searches the board's docs and files to tick more. What the chip lists
 is exactly what is sent.

@@ -164,7 +164,9 @@ export class DocPageState {
 		const docId = this.board.docId;
 		if (!docId) return;
 		const picked = this.board.picked;
-		if (picked.isDoc(docId)) {
+		// Ticked only because it is open: a box in the margin narrows it to that part.
+		if (picked.auto === docId) picked.toggleDoc(docId, false);
+		else if (picked.isDoc(docId)) {
 			this.board.canvas.host.toast?.("The whole doc is picked. Untick it in the side to pick single sections.");
 			return;
 		}
@@ -187,7 +189,13 @@ export class DocPageState {
 		files: (files, index) => this.board.addFiles(files, "side", index),
 		place: (ids, index) => void this.board.place(ids, index),
 		placeInCards: (ids, cardsIndex, at) => this.placeInCards(ids, cardsIndex, at),
+		filesIntoCards: (files, cardsIndex, at) => this.filesIntoCards(files, cardsIndex, at),
 	};
+
+	/** Files dropped on a Cards block or pasted into a selected one: into Uploads like any other, and placed among its cards (as soon as their blocks exist, before the bytes arrive). */
+	filesIntoCards(files: File[], cardsIndex: number, at: number): void {
+		this.board.addFiles(files, "side", undefined, (ids) => this.placeInCards(ids, cardsIndex, at));
+	}
 
 	/** Blocks dropped into a Cards block: moved there when they were in this doc already (reordering), else added. */
 	placeInCards(ids: string[], cardsIndex: number, at: number): void {

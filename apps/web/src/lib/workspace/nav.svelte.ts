@@ -9,7 +9,7 @@ import { BucketsState } from "#lib/state/buckets.svelte.ts";
 import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS, type AccountSection } from "#lib/state/settings-sections.ts";
 import { handOver, type WorkspaceDto, type WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
-import { GROUP_HEADING, groupProjects, nextStep, projectGroup, projectStatus } from "./project-groups.ts";
+import { GROUP_HEADING, GroupOrder, groupProjects, nextStep, projectGroup, projectStatus } from "./project-groups.ts";
 
 /** The top bar's menus: the two switchers, then the level's own (Runners, Settings; Projects, Files). */
 export type MenuName = "org" | "workspace" | "runners" | "settings" | "projects" | "files";
@@ -53,6 +53,8 @@ export class WorkspaceNav {
 	previewWorkspaces = $state.raw<Record<string, WorkspaceDto[]>>({});
 	previewError = $state<string | null>(null);
 	#previewSeq = 0;
+	/** Keeps "Needs you" in a steady order while projects settle (see `GroupOrder`). */
+	#order = new GroupOrder();
 
 	readonly workspaces: WorkspacesState;
 	readonly runners: RunnersState;
@@ -121,7 +123,7 @@ export class WorkspaceNav {
 				rows.push({ workspace: ws, project, action, href: `/${this.orgSlug()}/w/${ws.slug}/c/${project.slug}` });
 			}
 		}
-		return rows.sort((a, b) => (projectGroup(a.project) === "needs_you" ? 0 : 1) - (projectGroup(b.project) === "needs_you" ? 0 : 1) || b.project.updatedAt.localeCompare(a.project.updatedAt));
+		return rows.sort((a, b) => (projectGroup(a.project) === "needs_you" ? 0 : 1) - (projectGroup(b.project) === "needs_you" ? 0 : 1) || this.#order.since(b.project).localeCompare(this.#order.since(a.project)));
 	}
 
 	/** How many projects of one workspace wait for someone. */

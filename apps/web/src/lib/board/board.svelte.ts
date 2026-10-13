@@ -9,6 +9,7 @@ import { goto } from "$app/navigation";
 import * as Y from "yjs";
 import {
 	addDoc,
+	archiveDoc,
 	autoNameDoc,
 	type Block,
 	blockTitle,
@@ -137,8 +138,10 @@ export function pageText(doc: Y.Doc, docId: string, max = 2000): string {
 export class BoardState {
 	readonly picked = new Picked();
 	docs = $state.raw<DocMeta[]>([]);
-	/** The doc on screen. */
+	/** The doc on screen; null for the board's overview (its docs and the workspace's projects). */
 	docId = $state<string | null>(null);
+	/** The doc whose deletion waits to be confirmed. */
+	deleting = $state.raw<DocMeta | null>(null);
 	/** Bumped whenever a page changes: what reads pages (counts, placed in) reads it. */
 	revision = $state(0);
 	/** Files opened beside the chats, as tabs, by block id. */
@@ -178,19 +181,17 @@ export class BoardState {
 				if (this.canvas.sync !== "synced" || this.canvas.showingSnapshot) return;
 				untrack(() => void this.#ensureDocs());
 			});
-			// The doc in the address, or the one this person had open last, or the first.
+			// The doc on screen went (deleted here or by someone else): back to the overview.
 			$effect(() => {
 				const docs = this.docs;
 				untrack(() => {
-					if (this.docId && docs.some((d) => d.id === this.docId)) return;
-					const last = storage.get(this.#lastKey);
-					const next = docs.find((d) => d.id === last) ?? docs[0];
-					if (next) this.docId = next.id;
+					if (this.docId && this.canvas.sync === "synced" && !docs.some((d) => d.id === this.docId)) this.docId = null;
 				});
 			});
+			// The doc on screen is what the composer reads by default: it is ticked, and the tick follows to the next doc opened.
 			$effect(() => {
 				const id = this.docId;
-				if (id) untrack(() => storage.set(this.#lastKey, id));
+				untrack(() => this.picked.follow(id));
 			});
 			// What no longer exists is not ticked any more.
 			$effect(() => {
@@ -214,10 +215,6 @@ export class BoardState {
 				return () => clearTimeout(timer);
 			});
 		});
-	}
-
-	get #lastKey(): string {
-		return `yard:board-doc:${this.host.userId}:${this.host.boardId()}`;
 	}
 
 	get #seenKey(): string {
@@ -249,6 +246,15 @@ export class BoardState {
 		this.#stop();
 	}
 
+	/** The docs listed with the board, without the archived ones. */
+	get active(): DocMeta[] {
+		return this.docs.filter((d) => !d.archived);
+	}
+
+	get archived(): DocMeta[] {
+		return this.docs.filter((d) => d.archived);
+	}
+
 	get current(): DocMeta | null {
 		return this.docs.find((d) => d.id === this.docId) ?? null;
 	}
@@ -267,7 +273,7 @@ export class BoardState {
 		return this.canvas.editBoard((doc, origin) => doc.transact(() => settingsMap(doc).set("filingRules", text && text !== DEFAULT_FILING_RULES ? text.slice(0, 4000) : undefined), origin), "edit filing rules");
 	}
 
-	/** A board from before docs: its tabs become docs on the runner, once. A runner too old for that gets one empty doc. */
+	/** A board from before docs: its tabs become docs on the runner, once (an empty tab makes none). */
 	async #ensureDocs(): Promise<void> {
 		const doc = this.canvas.doc;
 		if (readSettings(doc).docsVersion || readDocs(doc).length || this.migrating || this.canvas.readOnly) return;
@@ -280,12 +286,9 @@ export class BoardState {
 			);
 			void made;
 		} catch (err) {
-			// No migration to be had (an older runner, or no route yet): the board starts with an empty doc.
+			// No migration to be had (an older runner, or no route yet): the board starts with no doc.
 			if (!readDocs(this.canvas.doc).length && !this.canvas.readOnly) {
-				this.canvas.editBoard((d, origin, author) => {
-					addDoc(d, { title: "Untitled", ...author }, origin);
-					settingsMap(d).set("docsVersion", 1);
-				}, "add doc");
+				this.canvas.editBoard((d, origin) => void d.transact(() => settingsMap(d).set("docsVersion", 1), origin), "start docs");
 				if (!(err instanceof Error && /404|not_found/.test(err.message))) console.warn("board docs:", errorText(err));
 			}
 		} finally {
@@ -296,7 +299,13 @@ export class BoardState {
 	open(docId: string): void {
 		if (!this.docs.some((d) => d.id === docId)) return;
 		this.docId = docId;
-		void goto(this.host.href({ doc: docId }), { replaceState: true });
+		void goto(this.host.href({ doc: docId }));
+	}
+
+	/** The board's overview: its docs and the workspace's projects, no doc open. */
+	overview(): void {
+		this.docId = null;
+		void goto(this.host.href({ doc: null }));
 	}
 
 	/** The doc migrated from a tab, for an old `?sheet=` link. */
@@ -315,10 +324,21 @@ export class BoardState {
 		this.canvas.editBoard((doc, origin) => void renameDoc(doc, docId, title, origin), "rename doc");
 	}
 
+	/** Deletes a doc, the last one too; the overview takes the place of the doc that was open. */
 	remove(docId: string): void {
-		const next = this.docs.find((d) => d.id !== docId);
-		this.canvas.editBoard((doc, origin) => void deleteDoc(doc, docId, origin), "delete doc");
-		if (this.docId === docId && next) this.open(next.id);
+		this.deleting = null;
+		const meta = this.docs.find((d) => d.id === docId);
+		if (!this.canvas.editBoard((doc, origin) => void deleteDoc(doc, docId, origin), "delete doc")) return;
+		if (this.docId === docId) this.overview();
+		this.host.toast(`Deleted "${meta?.title || "Untitled"}"`);
+	}
+
+	/** Puts a doc away under "Archived", or brings it back to the board's docs. */
+	archive(docId: string, archived = true): void {
+		const meta = this.docs.find((d) => d.id === docId);
+		if (!this.canvas.editBoard((doc, origin) => void archiveDoc(doc, docId, archived, origin), archived ? "archive doc" : "restore doc")) return;
+		if (archived && this.docId === docId) this.overview();
+		this.host.toast(archived ? `Archived "${meta?.title || "Untitled"}"` : `Restored "${meta?.title || "Untitled"}"`);
 	}
 
 	reorder(ids: string[]): void {
@@ -417,6 +437,7 @@ export class BoardState {
 
 	navDocs(chats: (docId: string) => BoardNavDoc["chats"], expanded: ReadonlySet<string>): BoardNavDoc[] {
 		return this.docs.map((d) => ({
+			archived: !!d.archived,
 			id: d.id,
 			title: d.title || "Untitled",
 			untitled: !d.title || d.naming !== "named",

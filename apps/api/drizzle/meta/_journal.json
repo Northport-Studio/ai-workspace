@@ -484,6 +484,13 @@
       "when": 1791890708820,
       "tag": "0068_boring_doorman",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1791893362121,
+      "tag": "0069_mute_living_lightning",
+      "breakpoints": true
     }
   ]
 }

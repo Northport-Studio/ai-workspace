@@ -1510,7 +1510,7 @@
 </Demo>
 
 {#if feedbackOpen}
-	<FeedbackDialog {...feedbackDraft} page="/northport/w/asset-library" onchange={(v) => (feedbackDraft = { ...feedbackDraft, ...v })} onsubmit={() => (feedbackOpen = false)} onclose={() => (feedbackOpen = false)} />
+	<FeedbackDialog {...feedbackDraft} page="/northport-studio/w/useyard-app/b/brd_v459bzjvmhzvqv2wjtmpy9adew/prototypes/blk_xg1bxvq5q2064274p3dwdbxfxc" onchange={(v) => (feedbackDraft = { ...feedbackDraft, ...v })} onsubmit={() => (feedbackOpen = false)} onclose={() => (feedbackOpen = false)} />
 {/if}
 
 <Demo name="ImageLightbox" note="the pictures of a chat reply, one at a time: ← and → step through them, Escape closes; Open in Files, reference the picture in the next message, or comment on it">

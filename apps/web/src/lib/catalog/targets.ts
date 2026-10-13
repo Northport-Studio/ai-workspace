@@ -255,7 +255,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-runner-list]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-settings]" }],
+		// It has never connected, so the dialog opens on its setup steps; "Settings" shows the rest.
+		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-setup] [data-runner-command]" }, { click: "[role='dialog'] button:has-text('Settings')" }, { waitFor: "[data-runner-settings]" }],
 	},
 	{
 		// A runner's Hosting section: on, its domain waiting for the TXT record, a free subdomain through the tunnel.
@@ -265,7 +266,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		mocks: [{ path: "^/v1/orgs/[^/]+/runners/[^/]+/hosting$", method: "GET", body: DEMO_RUNNER_HOSTING }],
-		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-hosting-settings] [data-dns-records]" }, { hover: "[data-hosting-domain] [data-dns-record='TXT']" }],
+		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-setup] [data-runner-command]" }, { click: "[role='dialog'] button:has-text('Settings')" }, { waitFor: "[data-runner-hosting-settings] [data-dns-records]" }, { hover: "[data-hosting-domain] [data-dns-record='TXT']" }],
 	},
 	{
 		// A runner on a Coolify server: port 443 is coolify-proxy's, and one click gives the proxy 127.0.0.1:8443 and a free subdomain.
@@ -283,7 +284,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-runner-list]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-settings]" }, { click: "[data-runner-settings] button:has-text('Rotate token')" }, { waitFor: "text=Rotate the token of" }],
+		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-setup] [data-runner-command]" }, { click: "[role='dialog'] button:has-text('Settings')" }, { click: "[data-runner-settings] button:has-text('Rotate token')" }, { waitFor: "text=Rotate the token of" }],
 	},
 	{
 		id: "org-runners-rotated",
@@ -293,10 +294,12 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ click: "[data-runner='yard-server-01'] >> text=Settings" },
-			{ waitFor: "[data-runner-settings]" },
+			{ waitFor: "[data-runner-setup] [data-runner-command]" },
+			{ click: "[role='dialog'] button:has-text('Settings')" },
 			{ click: "[data-runner-settings] button:has-text('Rotate token')" },
 			{ click: "[role='dialog']:has-text('Rotate the token of') button:has-text('Rotate token')" },
-			{ waitFor: "[data-runner-rotated='command']" },
+			// Offline it cannot take the new token: the dialog sets it up again, with a new setup token and the CLI command.
+			{ waitFor: "[data-runner-setup] [data-runner-step='command']" },
 		],
 	},
 	{
@@ -1563,6 +1566,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "org-settings-vault", path: "/:org/settings/vault", waitFor: "[data-page='settings-vault'] [data-vault-pending]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/vault$", method: "GET", body: DEMO_VAULT }] },
 	// The same org vault without a key yet: what an admin sees before any runner made it.
 	{ id: "org-settings-vault-none", path: "/:org/settings/vault", waitFor: "[data-page='settings-vault'] button:has-text('Set up vault')", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/vault$", method: "GET", body: { vault: null, holders: [], pending: [], canManage: true } }] },
+	// A runner no machine has connected yet: its settings open on the setup steps, setup token included, until one does.
+	{ id: "org-runners-settings-setup", path: "/:org/runners", waitFor: "[data-runner-list]", needsStack: true, as: "alex", steps: [{ click: "button:has-text('Register runner')" }, { fill: ["[role='dialog'] input", "new-pc-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }, { click: "[role='dialog'] button:has-text('Done')" }, { click: "[data-runner='new-pc-{viewport}'] >> text=Settings" }, { waitFor: "[data-runner-setup] [data-runner-command]" }] },
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */

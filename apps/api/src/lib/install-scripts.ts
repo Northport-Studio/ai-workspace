@@ -91,7 +91,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 # The version, for the first line only: a build without it installs the same.
 VERSION="$(curl -fsSL "$API/v1/runner/releases" 2>/dev/null | grep -o '"version":"[^"]*"' | head -n 1 | cut -d'"' -f4 || true)"
-echo "Downloading yard\${VERSION:+ $VERSION} for $OS-$ARCH…"
+# Braces around every variable that touches text: bash 3.2 (macOS's sh) in a non-UTF-8 locale reads a byte of "…" as
+# part of the name ("ARCH?: unbound variable").
+echo "Downloading yard\${VERSION:+ $VERSION} for \${OS}-\${ARCH}…"
 curl -fsSL "$URL" -o "$TMP/$FILE"
 EXPECTED="$(curl -fsSL "$URL.sha256" 2>/dev/null | cut -d' ' -f1 || true)"
 if [ -n "$EXPECTED" ]; then

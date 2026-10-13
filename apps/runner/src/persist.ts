@@ -87,3 +87,13 @@ export function saveRotatedToken(dataDir: string, previous: string | null, token
 	const replaced = [...(saved?.replacedTokens ?? []), ...(previous ? [tokenHash(previous)] : [])].slice(-20);
 	updatePersistedConfig(dataDir, { token, replacedTokens: [...new Set(replaced)] });
 }
+
+/**
+ * The token to use for `token` given again: a token this data directory replaced (the setup token it was installed
+ * with, or one rotated since) stands for the runner token saved in its place, so running the install command again
+ * updates the runner that is there instead of failing on a token that stopped working.
+ */
+export function currentToken(dataDir: string, token: string): string {
+	const saved = loadPersistedConfig(dataDir);
+	return saved?.token && saved.replacedTokens?.includes(tokenHash(token)) ? saved.token : token;
+}

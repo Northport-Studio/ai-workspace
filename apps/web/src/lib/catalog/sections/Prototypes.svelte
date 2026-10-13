@@ -3,6 +3,7 @@
 	import Demo from "../Demo.svelte";
 
 	let note = $state("nothing yet");
+	let screenDraft = $state("");
 
 	/** A stand-in for the picture of a mocked page: a top bar, a side list and a grid of tiles, with what the screen adds. */
 	function shot(kind: "plain" | "selected" | "bar" | "dialog" | "folder" | "phone"): string {
@@ -238,7 +239,7 @@
 	{/snippet}
 </Demo>
 
-<Demo name="PrototypeScreenView" note="one screen large: All screens, 1 of 3, the strip, arrows, its comments and Kept, and numbered pins; clicking the picture places a pin · {note}">
+<Demo name="PrototypeScreenView" note="one screen large: All screens, 1 of 3, the strip, arrows, its comments and Kept, and numbered pins; a hint and a cursor label say clicking the picture places a pin; a field under it comments on the whole screen · {note}">
 	{#snippet children(theme)}
 		<div class="w-[760px] max-w-full" data-demo="screen-view">
 			<PrototypeScreenView
@@ -260,6 +261,9 @@
 				oncomments={() => {}}
 				onkept={() => {}}
 				popover={pinComment}
+				draft={screenDraft}
+				ondraft={(text) => (screenDraft = text)}
+				oncomment={() => ((note = `comment on the screen: ${screenDraft}`), (screenDraft = ""))}
 			/>
 			{#snippet pinComment(style: string)}
 				<ScreenComments title={`Comment ${PINS.find((pin) => pin.id === pinOpen)?.n ?? 1}`} comments={PAGE_COMMENTS.filter((c) => c.id === pinOpen)} placeholder="Reply, or comment on Comment 1" draft="" {style} ondraft={() => {}} onsubmit={() => {}} onclose={() => (pinOpen = null)} />

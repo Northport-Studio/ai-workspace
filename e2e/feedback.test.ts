@@ -254,6 +254,42 @@ describe("a workspace's feedback", () => {
 	);
 
 	test(
+		"The list sums up its states, and a state filters it: Select all ticks only what it shows",
+		journey("feedback-states", () => [alex], async () => {
+			const ws = e2e.seeded.workspace!.id;
+			const sent: { id: string }[] = [];
+			for (const title of ["Filter by state", "Done by state", "Count by state"]) sent.push(await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/feedback`, { json: { kind: "feature", title } }));
+			// Two done, so one is left in the Done list once the other is marked new.
+			for (const e of sent.slice(0, 2)) await e2e.api("alex", `/v1/feedback-entries/${e.id}`, { method: "PATCH", json: { status: "done" } });
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
+			const view = alex.locator("[data-view='feedback'][data-feedback-loaded='true']");
+			await view.locator("[data-feedback-entry]", { hasText: "Count by state" }).waitFor(T);
+			const { entries } = await e2e.api<{ entries: { status: string }[] }>("alex", `/v1/workspaces/${ws}/feedback?archived=false`);
+			const count = (status: string) => entries.filter((e) => status === "all" || e.status === status).length;
+			const states = view.getByRole("tablist", { name: "Filter by state" });
+			for (const [status, label] of [["all", "All"], ["new", "New"], ["seen", "Seen"], ["in_progress", "In progress"], ["done", "Done"]] as const) await states.getByRole("tab", { name: `${label} ${count(status)}` }).waitFor(T);
+
+			await states.getByRole("tab", { name: /^Done/ }).click();
+			await view.locator("[data-feedback-states='done']").waitFor(T);
+			await view.locator("[data-feedback-entry]", { hasText: "Count by state" }).waitFor({ state: "detached", ...T });
+			expect(await view.locator("[data-feedback-entry]").count()).toBe(count("done"));
+			expect(await view.locator("[data-feedback-entry]:not([data-feedback-entry='done'])").count()).toBe(0);
+			await view.locator("[data-feedback-select-all]").getByRole("checkbox").click();
+			await view.locator(`[data-feedback-selection-bar='${count("done")}']`).waitFor(T);
+
+			// Marked new, it leaves the Done list and the summary follows.
+			const done = view.locator("[data-feedback-entry]", { hasText: "Filter by state" });
+			await done.getByRole("button", { name: "Mark new" }).click();
+			await done.waitFor({ state: "detached", ...T });
+			await states.getByRole("tab", { name: `Done ${count("done") - 1}` }).waitFor(T);
+			await view.locator(`[data-feedback-selection-bar='${count("done") - 1}']`).waitFor(T);
+			await states.getByRole("tab", { name: /^All/ }).click();
+			await view.locator("[data-feedback-entry='new']", { hasText: "Filter by state" }).waitFor(T);
+		}),
+		120_000,
+	);
+
+	test(
 		"Admin, Feedback sends Yard's in-app feedback to a workspace: connect and move with a confirmation, the inbox is brought along, an entry opens in the workspace at its place and shows what was made from it, and the workspace page has no row for it",
 		journey("feedback-admin", () => [admin], async () => {
 			await claimAdmin();

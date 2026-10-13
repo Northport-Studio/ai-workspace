@@ -108,7 +108,7 @@ progress** lists the projects and investigations an agent is working on
 (**Open**). The same field is at the bottom of a board when you select
 blocks there; see [the board](features/canvas.md#the-request-field).
 
-A workspace's board opens on a **doc**, with the board's files by kind in the side nav, a composer floating over the doc, and the chats on the right: see [Boards: docs and files](/docs/features/canvas).
+A workspace's board opens on an overview of its docs and projects; open a doc to get the board's files by kind in the side nav, a composer floating over the doc, and the chats on the right: see [Boards: docs and files](/docs/features/canvas).
 
 ## Finding your way
 
@@ -129,7 +129,7 @@ every page:
 The **Projects** row lists the projects in the sidebar itself, in place of
 the places, and **Projects** at the top of that list opens the Projects
 page: each project is a card under
-**Needs you**, **Ready for review**, **Running** or **Drafts**. The arrow
+**Needs you**, **Ready for review**, **Drafts** or **Running**. The arrow
 at the top left goes back to the places. Opening a project shows this list
 by itself.
 

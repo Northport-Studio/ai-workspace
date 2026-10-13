@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
 import { fragmentToMarkdown, markdownToNode, nodeToMarkdown } from "../doc/markdown.ts";
-import { addDoc, autoNameDoc, deleteDoc, docSlugs, fileBlocks, folderCounts, pageBlockIds, pageFragment, placedIn, placeInDoc, readDocs, renameDoc, reorderDocs, suggestDocNames, uploadsOf } from "./docs.ts";
+import { addDoc, archiveDoc, autoNameDoc, deleteDoc, docSlugs, fileBlocks, folderCounts, pageBlockIds, pageFragment, placedIn, placeInDoc, readDocs, renameDoc, reorderDocs, suggestDocNames, uploadsOf } from "./docs.ts";
 import { addBlock, getBlock } from "./ops.ts";
 
 const board = () => {
@@ -24,6 +24,19 @@ describe("docs", () => {
 		expect(renameDoc(doc, two.id, "  Pricing ")!.title).toBe("Pricing");
 		expect(deleteDoc(doc, one.id)).toBe(true);
 		expect(readDocs(doc).map((d) => d.title)).toEqual(["Pricing"]);
+		// The last doc goes too: a board may have none.
+		expect(deleteDoc(doc, two.id)).toBe(true);
+		expect(readDocs(doc)).toEqual([]);
+	});
+
+	test("an archived doc keeps its page and comes back where it was", () => {
+		const { doc, a } = board();
+		const one = addDoc(doc, { title: "Launch" });
+		placeInDoc(doc, one.id, [a.id]);
+		expect(archiveDoc(doc, one.id, true)!.archived).toBe(true);
+		expect(pageBlockIds(pageFragment(doc, one.id))).toEqual([a.id]);
+		expect(archiveDoc(doc, one.id, false)!.archived).toBeUndefined();
+		expect(archiveDoc(doc, "doc_missing", true)).toBeNull();
 	});
 
 	test("an untitled doc takes its first suggestion once autoNameAt has passed, not before, and never over a name", () => {

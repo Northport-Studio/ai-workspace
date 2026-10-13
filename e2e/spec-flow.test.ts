@@ -513,6 +513,14 @@ describe("a project from selection to merged pull request, then closed, reopened
 			const spec = [...new Glob(`**/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!;
 			const file = join(dirname(spec), ".yard", "progress.md");
 			const before = readFileSync(file, "utf8");
+			// The project changes under the Report card (here its progress): the report shown stays as it is, not read and drawn again.
+			const body = card(alex, "report").locator("[data-report-body]");
+			await body.evaluate((element) => element.setAttribute("data-e2e-kept", ""));
+			let reads = 0;
+			const counted = (request: { method(): string; url(): string }) => {
+				if (request.method() === "GET" && /\/v1\/containers\/[^/]+\/report$/.test(new URL(request.url()).pathname)) reads += 1;
+			};
+			alex.on("request", counted);
 			try {
 				writeFileSync(file, ["---", "state: blocked", "current_phase: 2", "last_action: Which grid gets bulk select?", "---", "", "## Phase 1: Understand", "- [x] 1. Read the spec", "", "## Phase 2: Build", "- [x] 2. Selection state", "- [!] 3. Pick the grid", "- [ ] 4. Run the tests", ""].join("\n"));
 				for (const page of [alex, hannah]) {
@@ -522,6 +530,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 					expect(await item.locator("[data-progress-caption]").innerText()).toBe("Pick the grid");
 					expect(await item.locator("[data-progress-bar][data-blocked]").count()).toBe(1);
 				}
+				expect(await body.getAttribute("data-e2e-kept")).toBe("");
+				expect(reads).toBe(0);
 				// The Progress card marks the step that waits; the plan under the opened spec says where: the step's phase reads Needs input, with a way to answer.
 				await card(alex, "progress").locator("[data-plan-row='blocked']").filter({ hasText: "Pick the grid" }).waitFor(T);
 				expect(await card(alex, "progress").getAttribute("data-plan-steps")).toBe("2/4");
@@ -531,6 +541,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 				expect(await plan.locator("[data-progress-headline]").innerText()).toBe("2 of 4 steps done, paused for your answer.");
 				expect(await plan.locator("[data-progress-phase='2']").getByRole("button", { name: "Answer" }).count()).toBe(1);
 			} finally {
+				alex.off("request", counted);
 				// Put back what the agent wrote, whatever happened: the next journeys read this project.
 				writeFileSync(file, before);
 			}

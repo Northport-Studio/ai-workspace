@@ -8,6 +8,9 @@ export type FeedbackEntry = S["FeedbackEntry"];
 export type FeedbackForm = S["FeedbackForm"];
 export type FeedbackEmailField = S["FeedbackEmailField"];
 export type FeedbackView = "inbox" | "archived";
+export type FeedbackStatus = FeedbackEntry["status"];
+/** Which states the list shows: every entry, or only the new, seen, in progress or done ones. */
+export type FeedbackStateFilter = FeedbackStatus | "all";
 
 interface Host {
 	workspaceId: string;
@@ -35,12 +38,26 @@ export class FeedbackInbox {
 	/** The entry or action in flight. */
 	busy = $state<string | null>(null);
 
-	/** The ticked entries, by id: to make one project or prototype from, or to mark or archive together. Only entries of the list that is shown. */
+	/** The state the list is filtered to; it stays when switching between the inbox and the archive. */
+	state = $state<FeedbackStateFilter>("all");
+	/** How many entries of the list are in each state: the summary above it. */
+	readonly stateCounts = $derived.by(() => {
+		const counts = { all: 0, new: 0, seen: 0, in_progress: 0, done: 0 };
+		for (const e of this.entries ?? []) {
+			counts.all++;
+			counts[e.status]++;
+		}
+		return counts;
+	});
+	/** The entries the list shows: those of the chosen state. */
+	readonly shown = $derived(this.entries && this.state !== "all" ? this.entries.filter((e) => e.status === this.state) : this.entries);
+
+	/** The ticked entries, by id: to make one project or prototype from, or to mark or archive together. Only entries the list shows. */
 	selection = $state.raw<ReadonlySet<string>>(new Set());
 	/** The ticked entries, in the order the list shows them. */
-	readonly selected = $derived(this.entries?.filter((e) => this.selection.has(e.id)) ?? []);
-	/** Every entry of the list is ticked. */
-	readonly allSelected = $derived(!!this.entries?.length && this.selected.length === this.entries.length);
+	readonly selected = $derived(this.shown?.filter((e) => this.selection.has(e.id)) ?? []);
+	/** Every entry the list shows is ticked. */
+	readonly allSelected = $derived(!!this.shown?.length && this.selected.length === this.shown.length);
 
 	form = $state.raw<FeedbackForm | null>(null);
 	settingsLoaded = $state(false);
@@ -102,6 +119,13 @@ export class FeedbackInbox {
 		void this.load();
 	}
 
+	/** Shows only the entries of one state, or all of them; entries it hides are no longer selected. */
+	filter(state: FeedbackStateFilter): void {
+		if (state === this.state) return;
+		this.state = state;
+		this.#keepSelected();
+	}
+
 	toggle(id: string, on: boolean): void {
 		const next = new Set(this.selection);
 		if (on) next.add(id);
@@ -109,19 +133,19 @@ export class FeedbackInbox {
 		this.selection = next;
 	}
 
-	/** "Select all": ticks every entry of the list, or none once all are. */
+	/** "Select all": ticks every entry the list shows, or none once all are. */
 	selectAll(on: boolean): void {
-		this.selection = new Set(on ? this.entries?.map((e) => e.id) : []);
+		this.selection = new Set(on ? this.shown?.map((e) => e.id) : []);
 	}
 
 	clearSelection(): void {
 		if (this.selection.size) this.selection = new Set();
 	}
 
-	/** An entry that left the list (archived, deleted, gone after a reload) is no longer selected. */
+	/** An entry that left the list (archived, deleted, gone after a reload, hidden by the state filter) is no longer selected. */
 	#keepSelected(): void {
 		if (this.selection.size === 0) return;
-		const here = new Set(this.entries?.map((e) => e.id));
+		const here = new Set(this.shown?.map((e) => e.id));
 		this.selection = new Set([...this.selection].filter((id) => here.has(id)));
 	}
 
@@ -143,6 +167,7 @@ export class FeedbackInbox {
 		return this.#run(id, async () => {
 			const next = await unwrap(api.PATCH("/v1/feedback-entries/{id}", { params: { path: { id } }, body: { status } }));
 			this.entries = this.entries?.map((e) => (e.id === id ? (next as FeedbackEntry) : e)) ?? null;
+			this.#keepSelected();
 		});
 	}
 
@@ -164,6 +189,7 @@ export class FeedbackInbox {
 			const { entries } = await unwrap(api.PATCH("/v1/workspaces/{ws}/feedback", { params: { path: { ws: this.#host.workspaceId } }, body: { ids, status } }));
 			const next = new Map((entries as FeedbackEntry[]).map((e) => [e.id, e]));
 			this.entries = this.entries?.map((e) => next.get(e.id) ?? e) ?? null;
+			this.#keepSelected();
 			this.#host.toast(`${ids.length === 1 ? "1 entry" : `${ids.length} entries`} marked ${status}`);
 		});
 	}
