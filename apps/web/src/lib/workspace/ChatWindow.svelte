@@ -54,8 +54,17 @@
 	const expanded = $derived(layout.chat === "expanded");
 	let windowEl = $state<HTMLElement | null>(null);
 
+	/** Collapses the docked column to its rail and opens it again, as ⌘B does the left sidebar. */
+	const COLLAPSE_KEYS = "Mod+Shift+B";
+	const collapseShortcut = formatKeys(COLLAPSE_KEYS);
+	/** The docked column can collapse: a wide window, the chat open, not a page's own column. */
+	const collapsible = $derived(docked && !pin && !minimised && !viewport.phone);
+
 	$effect(() =>
-		hotkeys.register([{ keys: KEYS, label: "Minimise or open the chat", group: "Workspace", whileTyping: true, run: () => layout.toggleChat() }]),
+		hotkeys.register([
+			{ keys: KEYS, label: "Minimise or open the chat", group: "Workspace", whileTyping: true, run: () => layout.toggleChat() },
+			{ keys: COLLAPSE_KEYS, label: "Collapse or show the chat column", group: "Workspace", when: () => collapsible, run: () => layout.toggleChatCollapsed() },
+		]),
 	);
 
 	const margin = CHAT_PANEL.margin;
@@ -208,10 +217,15 @@
 {:else if minimised}
 	<!-- Only the chat button, in the bottom bar. The chat keeps loading and following its agent behind it. -->
 	<ChatSidebar {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} />
+{:else if docked && layout.chatCollapsed}
+	<!-- Collapsed, as the left sidebar collapses: a rail of the chats, each with what its agent is doing. -->
+	<aside bind:this={windowEl} aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-l border-line bg-surface" data-chat-window="collapsed" data-chat-docked>
+		<ChatSidebar {session} {shortcut} {place} collapsed {collapseShortcut} oncollapse={(collapsed) => layout.setChatCollapsed(collapsed)} onminimise={() => layout.setChat("minimised")} />
+	</aside>
 {:else if docked}
 	<!-- A column of the page's row: the page ends where it starts, so nothing is ever under it. -->
 	<aside bind:this={windowEl} aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-l border-line bg-surface" style="width:{width}px" data-chat-window="open" data-chat-docked>
-		<ChatSidebar {session} {shortcut} {place} onminimise={() => layout.setChat("minimised")} />
+		<ChatSidebar {session} {shortcut} {place} {collapseShortcut} oncollapse={(collapsed) => layout.setChatCollapsed(collapsed)} onminimise={() => layout.setChat("minimised")} />
 		{@render edge()}
 	</aside>
 {:else}
