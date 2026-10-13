@@ -9,7 +9,8 @@ export type NotificationDto = components["schemas"]["Notification"];
 /**
  * The signed-in person's notifications: the recent ones from the API, and new
  * ones as they arrive on the person's own channel (each also shown as a
- * toast). `start()` begins listening; the returned function stops it.
+ * toast), and ones that no longer need anyone as they are settled (no toast).
+ * `start()` begins listening; the returned function stops it.
  */
 export class NotificationsState {
 	items = $state.raw<NotificationDto[]>([]);
@@ -30,6 +31,10 @@ export class NotificationsState {
 				`user:${userId}`,
 				(event) => {
 					if (event.name === "notification") this.#arrived(event.payload as NotificationDto);
+					else if (event.name === "notification.settled") {
+						const { ids, settledAt } = event.payload as { ids: string[]; settledAt: string };
+						this.settled(ids, settledAt);
+					}
 				},
 				{
 					onReady: () => {
@@ -80,6 +85,18 @@ export class NotificationsState {
 		this.items = [notification, ...this.items];
 		if (!notification.readAt) this.unread += 1;
 		toasts.show(notification.title);
+	}
+
+	/** What these notifications asked for was done, by anyone: they read as handled, and the unread ones stop counting. Unknown ids are ignored. */
+	settled(ids: string[], settledAt: string): void {
+		const settle = new Set(ids);
+		let unread = 0;
+		this.items = this.items.map((entry) => {
+			if (!settle.has(entry.id) || entry.settledAt) return entry;
+			if (!entry.readAt) unread += 1;
+			return { ...entry, settledAt, readAt: entry.readAt ?? settledAt };
+		});
+		this.unread = Math.max(0, this.unread - unread);
 	}
 
 	async markRead(id: string): Promise<boolean> {

@@ -20454,6 +20454,12 @@
 							"null"
 						]
 					},
+					"settledAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -20465,6 +20471,7 @@
 					"body",
 					"href",
 					"readAt",
+					"settledAt",
 					"createdAt"
 				]
 			},

@@ -20,7 +20,7 @@ import { titleOf } from "./chat/context.ts";
 import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
 import { markStartedFrom } from "./feedback-inbox.ts";
-import { notify } from "./notify.ts";
+import { notify, settle, subjects } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
 import { provisionInput } from "./workspaces.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
@@ -1223,6 +1223,12 @@ export class Containers {
 		return this.refresh(next).catch(() => next);
 	}
 
+	/** The project's "needs your input" and "stopped with an error" notifications no longer need anyone. */
+	private async settleAsks(containerId: string): Promise<void> {
+		await settle(this.deps, subjects.containerInput(containerId));
+		await settle(this.deps, subjects.containerError(containerId));
+	}
+
 	private async onTurnEnd(end: TurnEnd): Promise<void> {
 		if (!end.chat.containerId) return;
 		const row = await this.byId(end.chat.containerId);
@@ -1236,7 +1242,8 @@ export class Containers {
 		}
 		const who = end.mode === "implement" ? (row.startedBy ?? end.userId) : end.userId;
 		const href = await this.href(row);
-		const tell = (kind: "needs_input" | "done" | "error", title: string, body: string) => notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href, email: kind === "needs_input" ? "agent_input" : "agent_result" });
+		const subject = (kind: "needs_input" | "done" | "error") => (kind === "needs_input" ? subjects.containerInput(row.id) : kind === "error" ? subjects.containerError(row.id) : undefined);
+		const tell = (kind: "needs_input" | "done" | "error", title: string, body: string) => notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href, email: kind === "needs_input" ? "agent_input" : "agent_result", subject: subject(kind) });
 
 		// A turn that was cut off and carries on by itself is not an error of the project's.
 		const failed = end.continues ? null : end.error;
@@ -2000,7 +2007,9 @@ export class Containers {
 		row = await this.withoutFrame(row);
 		rooms.drop(docIds.container(ws.id, row.slug));
 		for (const { link, repo: r } of rows) if (link.mode === "worktree" && link.stats) await this.deps.db.update(containerRepo).set({ stats: { ...link.stats, removed: true } }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
-		return this.set(row.id, { closedAt: new Date(), blockId: null, agentState: "idle" });
+		const closed = await this.set(row.id, { closedAt: new Date(), blockId: null, agentState: "idle" });
+		await this.settleAsks(row.id);
+		return closed;
 	}
 
 	/** "Made by this project": the monitors its agent made that are not merged into the workspace yet, and the tab a merge would put them on. */
@@ -2123,6 +2132,7 @@ export class Containers {
 		rooms.drop(docIds.container(ws.id, row.slug));
 		const [gone] = await db.update(container).set({ deletedAt: new Date(), agentState: "idle" }).where(eq(container.id, row.id)).returning();
 		if (gone) this.announce(gone, true);
+		await this.settleAsks(row.id);
 	}
 
 	/**
@@ -2226,9 +2236,16 @@ export class Containers {
 			if (status !== "running" && status !== "idle") return;
 			const current = await this.byId(row.containerId);
 			if (!current) return;
-			if (status === "running" && current.agentState !== "running") await this.set(current.id, { agentState: "running", error: null });
+			if (status === "running" && current.agentState !== "running") {
+				await this.set(current.id, { agentState: "running", error: null });
+				// At work again: its question was answered (here, by someone else or from the CLI) and its error is behind it.
+				await this.settleAsks(current.id);
+			}
 			// A cut-off turn queued to carry on (it may wait for the runner): no longer the project's error.
-			else if (status === "idle" && current.agentState === "error" && (await chats.resuming(row.id))) await this.set(current.id, { agentState: "idle", error: null });
+			else if (status === "idle" && current.agentState === "error" && (await chats.resuming(row.id))) {
+				await this.set(current.id, { agentState: "idle", error: null });
+				await settle(this.deps, subjects.containerError(current.id));
+			}
 		});
 		chats.backgroundChanged.push(async (row) => {
 			if (!row.containerId) return;
