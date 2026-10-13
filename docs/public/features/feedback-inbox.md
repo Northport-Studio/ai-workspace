@@ -97,6 +97,10 @@ like before you confirm.
 
 Your pinned blocks go along, as with every request.
 
+After **Start work** you stay in the inbox, to go on with the next entry:
+a message names the project, with **Open project** to go to it. After
+**Write spec** the project opens, since its spec waits for your review.
+
 The entry then lists what was made from it, with who made it and when:
 **Project: Export over 10 MB**, **Prototype on Board 1**. Each is a link
 to the project or to the block on its board. Something deleted since is

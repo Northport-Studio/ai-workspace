@@ -55,9 +55,9 @@
 	/** What the project dialog's instructions and a prototype's request hold; several entries are shortened evenly to fit. */
 	const INSTRUCTIONS_MAX = 20_000;
 	const PROTOTYPE_MAX = 2000;
-	/** "Write spec" and "Start work": the project dialog, with the entries as its instructions. Nothing is made until it is confirmed there. */
+	/** "Write spec" and "Start work": the project dialog, with the entries as its instructions. Nothing is made until it is confirmed there; after "Start work" the inbox stays open. */
 	function project(entries: FeedbackEntry[], flow: ContainerFlow) {
-		session.specRequest = { blocks: [], from: null, flow, instructions: feedbackRequestsText(entries, INSTRUCTIONS_MAX), feedbackEntryIds: entries.map((e) => e.id) };
+		session.specRequest = { blocks: [], from: null, flow, instructions: feedbackRequestsText(entries, INSTRUCTIONS_MAX), feedbackEntryIds: entries.map((e) => e.id), onlinked: () => void inbox.load() };
 	}
 	/** "Prototype": the context is picked first, with the request to edit above the boards. */
 	let prototyping = $state<{ entries: FeedbackEntry[]; what: string } | null>(null);

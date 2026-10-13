@@ -119,6 +119,8 @@ export interface SpecRequest {
 	idle?: boolean;
 	/** "Write spec" or "Start work" on feedback entries (one, or several selected together): each then lists the project that was made. */
 	feedbackEntryIds?: string[];
+	/** Called once the feedback entries have been told about the project, so a list showing them can load it. */
+	onlinked?: () => void;
 }
 
 /** Where in a chat a project was proposed: a message and the index of its spec action. */
