@@ -503,6 +503,8 @@ export const chatQueue = pgTable(
 		contextDocs: jsonb("context_docs").$type<ChatContextDoc[]>(),
 		/** The composer's prototype mode for this run, told to the agent as one line. */
 		prototypePrefs: jsonb("prototype_prefs").$type<PrototypePrefs>(),
+		/** A project chat: the blocks and repositories linked from the chat since its last message, named to the agent as newly added. */
+		added: jsonb("added").$type<{ blockIds: string[]; repos: string[] }>(),
 		createdAt: createdAt(),
 	},
 	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt), index("chat_queue_held_idx").on(t.heldBy)],

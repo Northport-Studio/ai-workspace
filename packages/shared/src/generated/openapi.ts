@@ -51309,6 +51309,7 @@ export interface components {
             docId?: string;
             contextDocs?: components["schemas"]["ChatContextDoc"][];
             prototypePrefs?: components["schemas"]["PrototypePrefs"];
+            added?: components["schemas"]["ChatAdded"];
             /** @enum {string} */
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;
@@ -51326,6 +51327,12 @@ export interface components {
             /** @enum {string} */
             look?: "wireframe" | "product" | "polished";
             also?: ("empty" | "errors" | "loading" | "dialogs")[];
+        };
+        ChatAdded: {
+            /** @default [] */
+            blockIds: string[];
+            /** @default [] */
+            repos: string[];
         };
         EditQueuedBody: {
             text: string;

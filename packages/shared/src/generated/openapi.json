@@ -11664,6 +11664,9 @@
 					"prototypePrefs": {
 						"$ref": "#/components/schemas/PrototypePrefs"
 					},
+					"added": {
+						"$ref": "#/components/schemas/ChatAdded"
+					},
 					"provider": {
 						"type": "string",
 						"enum": [
@@ -11769,6 +11772,29 @@
 							]
 						},
 						"maxItems": 4
+					}
+				}
+			},
+			"ChatAdded": {
+				"type": "object",
+				"properties": {
+					"blockIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 200
+						},
+						"maxItems": 50,
+						"default": []
+					},
+					"repos": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 200
+						},
+						"maxItems": 20,
+						"default": []
 					}
 				}
 			},

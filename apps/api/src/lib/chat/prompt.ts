@@ -78,6 +78,8 @@ export interface PromptInput {
 	background?: { command: string; startedAt: string }[];
 	/** The project's test runs as Yard reads them: those going, and the last ones that ended. */
 	testRuns?: TestRun[];
+	/** A project turn: the blocks and repositories linked from its chat since the last message, named as newly added. */
+	added?: { blocks: { id: string; title: string }[]; repos: string[] };
 }
 
 export interface PromptBoard {
@@ -687,6 +689,13 @@ function contextSection(context: BuiltContext, attachments: string[], whole: str
 	return parts.join("\n\n");
 }
 
+/** What was linked to the project from its chat since the last message, so the agent acts on it rather than overlook it in the list. */
+export function addedSection(added: PromptInput["added"]): string {
+	const items = [...(added?.blocks ?? []).map((b) => `block “${b.title}” (\`${b.id}\`)`), ...(added?.repos ?? []).map((r) => `repository ${r}`)];
+	if (!items.length) return "";
+	return `<added>\nNewly added to this project since the last message: ${items.join(", ")}. Read ${items.length === 1 ? "it" : "them"} before you answer, and use ${items.length === 1 ? "it" : "them"} in what the message asks.\n</added>`;
+}
+
 /** The background work still running, so a turn sent meanwhile can check on it rather than start it again. */
 function backgroundSection(background: PromptInput["background"], now = Date.now()): string {
 	if (!background?.length) return "";
@@ -1013,7 +1022,7 @@ export function buildPrompt(input: PromptInput): string {
 	const noContext = pinnedProject
 		? "Nothing was selected and no pinned block is linked to this project, so only the spec is given as context. Open canvas/ or run `yard-canvas list` when the message is about something linked to it."
 		: !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
-	const context = contextSection(input.context, input.attachments, whole, noContext);
+	const context = [contextSection(input.context, input.attachments, whole, noContext), input.container ? addedSection(input.added) : ""].filter(Boolean).join("\n\n");
 	const history = [historySection(input.history, input.handover), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.

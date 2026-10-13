@@ -17,7 +17,7 @@ import { runnerKind, visibleSheets, workspaceAccess } from "../workspace-scope.t
 import { containerLimitsOf, limitsOf } from "../workspaces.ts";
 import { describeMonitors, describeStats, existingMonitorLines, monitorLine, monitorRefs, type StatsRead, statsReadLine } from "../monitors/context.ts";
 import { BlockChats } from "./block-chats.ts";
-import { addContext, buildContext, byTab, defaultContext, docContext, type TabBlock, wantedMirrors } from "./context.ts";
+import { addContext, blockName, buildContext, byTab, defaultContext, docContext, type TabBlock, wantedMirrors } from "./context.ts";
 import { Investigations } from "./investigations.ts";
 import { attachmentPaths } from "../container-attachments.ts";
 import { readQuickStart } from "../quick-start.ts";
@@ -309,6 +309,8 @@ export interface SendInput extends AgentChoice {
 	contextDocs?: ChatContextDoc[];
 	/** The composer's prototype mode for this run. */
 	prototypePrefs?: PrototypePrefs;
+	/** A project chat: what was linked to the project from the chat since its last message. */
+	added?: { blockIds: string[]; repos: string[] };
 }
 
 /** A chat bound to a tab and no block: an investigation's own chat. */
@@ -1079,7 +1081,7 @@ export class ChatEngine {
 		if (n >= 20) throw new RequestError(409, "queue_full", "Too many messages are waiting. Let the agent catch up first.");
 		const [item] = await db
 			.insert(chatQueue)
-			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], contextBlocks: row.containerId ? [] : (input.contextBlocks ?? []).map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.blockId })), excludedPins: row.containerId ? [] : (input.excludedPins ?? []), sheetId: row.containerId ? null : row.blockId || isSheetChat(row) ? row.sheetId : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, fromContainerId: input.fromContainerId ?? null, place: row.containerId || row.blockId || isSheetChat(row) ? null : (input.place ?? null), draftMonitors: row.containerId || row.blockId || isSheetChat(row) ? null : (input.draftMonitors ?? null), monitorIds: row.containerId || row.blockId ? [] : (input.monitorIds ?? []), statIds: row.containerId || row.blockId ? [] : (input.statIds ?? []), allStats: row.containerId || row.blockId ? false : !!input.allStats, contextDocs: row.containerId || !input.contextDocs?.length ? null : input.contextDocs, prototypePrefs: input.prototypePrefs && Object.keys(input.prototypePrefs).length ? input.prototypePrefs : null })
+			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], contextBlocks: row.containerId ? [] : (input.contextBlocks ?? []).map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.blockId })), excludedPins: row.containerId ? [] : (input.excludedPins ?? []), sheetId: row.containerId ? null : row.blockId || isSheetChat(row) ? row.sheetId : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, fromContainerId: input.fromContainerId ?? null, place: row.containerId || row.blockId || isSheetChat(row) ? null : (input.place ?? null), draftMonitors: row.containerId || row.blockId || isSheetChat(row) ? null : (input.draftMonitors ?? null), monitorIds: row.containerId || row.blockId ? [] : (input.monitorIds ?? []), statIds: row.containerId || row.blockId ? [] : (input.statIds ?? []), allStats: row.containerId || row.blockId ? false : !!input.allStats, contextDocs: row.containerId || !input.contextDocs?.length ? null : input.contextDocs, prototypePrefs: input.prototypePrefs && Object.keys(input.prototypePrefs).length ? input.prototypePrefs : null, added: row.containerId && (input.added?.blockIds.length || input.added?.repos.length) ? input.added : null })
 			.returning();
 		// A chat started on the board takes the doc its first message was written in.
 		if (!row.containerId && !row.blockId && !isSheetChat(row) && !row.docId && input.docId) {
@@ -1391,10 +1393,12 @@ export class ChatEngine {
 			const board = ctr || investigates ? null : await boardOfTab(db, sender.id, ws.id, place?.sheetId ?? null);
 			let library: PromptBoardLibrary | null = null;
 			const elsewhere = ctr ? [] : await pinnedElsewhere(db, rooms, runnerId, sender.id, ws.id, docId, investigates ? undefined : board);
-			const { context, spec, ownBlock } = await rooms.read(docId, runnerId, (doc) => ({
+			const { context, spec, ownBlock, addedBlocks } = await rooms.read(docId, runnerId, (doc) => ({
 				context: buildContext(doc, picked.own, repoPath, !!ctr, { prefix: place?.prefix ?? "", mirrors, elsewhere, excludedPins: item.excludedPins, all }),
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
 				ownBlock: row.blockId ? getBlock(doc, row.blockId) : null,
+				// Blocks linked from a project's chat since its last message: named to the agent as newly added.
+				addedBlocks: ctr && item.added ? item.added.blockIds.flatMap((id) => { const b = getBlock(doc, id); return b ? [{ id, title: blockName(doc, b) }] : []; }) : [],
 			}));
 			// Each block of another tab is read from that tab's own document; a tab the sender may not open gives nothing.
 			for (const tab of picked.others) {
@@ -1515,6 +1519,7 @@ export class ChatEngine {
 				verification: { depth: ctr?.verificationDepth ?? ws.verificationDepth, from: ctr?.verificationDepth ? "project" : "workspace" },
 				background: runningBackground(row.background).map((p) => ({ command: p.command, startedAt: p.startedAt })),
 				...(ctr ? { testRuns: await this.deps.testRuns.forContainer(ws.id, ctr.id) } : {}),
+				...(ctr && item.added && (addedBlocks.length || item.added.repos.length) ? { added: { blocks: addedBlocks, repos: item.added.repos } } : {}),
 			});
 			// The work it picks up is done with: ended and stopped entries go; anything still running stays followed.
 			if (item.resumesTurnId && item.text) await this.setBackground(row, runningBackground(row.background));

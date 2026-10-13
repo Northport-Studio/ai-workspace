@@ -477,6 +477,13 @@
       "when": 1791893386640,
       "tag": "0067_complex_killmonger",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1791895474027,
+      "tag": "0068_giant_captain_midlands",
+      "breakpoints": true
     }
   ]
 }

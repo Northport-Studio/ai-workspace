@@ -32,6 +32,9 @@
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import ContextPickerDialog from "./ContextPickerDialog.svelte";
+	import type { ContextRef } from "./request.svelte.ts";
+	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -468,6 +471,54 @@
 	const canStartOwn = $derived(canAct && !!chat && !chat.mine && chat.loaded);
 	const canClear = $derived(canAct && !!chat?.mine);
 
+	// ── A project chat adds context: blocks from a board, a repository ──
+	/** "From a board…": the picker is open. */
+	let pickingBlocks = $state(false);
+	/** "Repository…": the paperclip its menu hangs from. */
+	let repoMenuAnchor = $state.raw<HTMLElement | null>(null);
+	const projectSources = $derived(scopeContainer ? sourcesOf(scopeContainer.workspaceId) : null);
+	$effect(() => projectSources?.use());
+	/** The workspace's repositories the project does not have yet. */
+	const addableRepos = $derived(
+		scopeContainer && projectSources ? projectSources.repos.filter((mounted) => mounted.status !== "error" && !scopeContainer.repos.some((repo) => repo.repoId === mounted.repo.id)).map((mounted) => ({ repoId: mounted.repo.id, fullName: mounted.repo.fullName })) : [],
+	);
+	const linkingBlocks = $derived(!!scopeContainer && !!session.containerState?.isBusy(scopeContainer.id, "link"));
+	/** A project chat that can take more context: one this person may write in, of a project past its setting up. */
+	const canAddContext = $derived(!!scopeContainer && canAct && scopeContainer.status !== "creating");
+
+	function addContext(kind: "board" | "repository", anchor: HTMLElement) {
+		if (kind === "board") pickingBlocks = true;
+		else repoMenuAnchor = anchor;
+	}
+
+	/** Links the picked blocks to the project, tab by tab, as the project page does; each is a chip until the next message. */
+	async function linkBlocks(refs: ContextRef[]) {
+		const containers = session.containerState;
+		const current = chat;
+		if (!scopeContainer || !containers || !current || refs.length === 0) return;
+		const bySheet = new Map<string | null, ContextRef[]>();
+		for (const ref of refs) bySheet.set(ref.sheetId, [...(bySheet.get(ref.sheetId) ?? []), ref]);
+		const linked: ContextRef[] = [];
+		for (const [sheetId, group] of bySheet) {
+			if (await containers.link(scopeContainer.id, group.map((ref) => ref.id), sheetId)) linked.push(...group);
+			else session.toast(containers.error ?? "The blocks could not be added.", "error");
+		}
+		if (!linked.length) return;
+		pickingBlocks = false;
+		current.addLinked(linked.map((ref) => ({ kind: "block", id: ref.id, label: ref.title.slice(0, 22) || "Untitled" })));
+		session.toast(linked.length === 1 ? "Added 1 block to the project" : `Added ${linked.length} blocks to the project`);
+	}
+
+	async function attachRepo(repoId: string, fullName: string, mode: "worktree" | "readonly") {
+		const containers = session.containerState;
+		const current = chat;
+		repoMenuAnchor = null;
+		if (!scopeContainer || !containers || !current) return;
+		if (!(await containers.attachRepos(scopeContainer.id, [{ repoId, mode }]))) return session.toast(containers.error ?? "The repository could not be added.", "error");
+		current.addLinked([{ kind: "repository", id: repoId, label: fullName.split("/").pop() ?? fullName, name: fullName }]);
+		session.toast(mode === "worktree" ? "Worktree ready" : "Repository added, read-only");
+	}
+
 	function removeChip(id: string) {
 		if (pin?.chips?.some((chip) => chip.id === id)) return pin.onremovechip?.(id);
 		chat?.removeContext(id);
@@ -616,7 +667,7 @@
 					<IconButton label="Got it" size={24} onclick={dismissContinueNote}><Icon name="close" size={16} /></IconButton>
 				</p>
 			{/if}
-			<ContextChips chips={[...(pin?.chips ?? []), ...chat.monitors, ...chat.context]} emptyText={scope ? projectText : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
+			<ContextChips chips={[...(pin?.chips ?? []), ...chat.monitors, ...chat.context, ...chat.added]} emptyText={scope ? projectText : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
 			{#if pin?.oneditcontext && !blocked}
 				<button type="button" class="flex min-h-8 flex-none items-center gap-1.5 self-start rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:min-h-11" data-chat-edit-context onclick={pin.oneditcontext}><Icon name="sliders" size={16} class="text-fg-muted" />Edit context</button>
 			{/if}
@@ -636,6 +687,7 @@
 			onsend={() => chat.submit(agent.choice)}
 			onstop={() => chat.stop()}
 			onattach={(files) => chat.attach(files)}
+			onaddcontext={canAddContext && blocked === null ? addContext : undefined}
 			onremoveattachment={(id) => chat.removeAttachment(id)}
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
 			onremovequeued={blocked ? undefined : (id) => chat.unqueue(id)}
@@ -658,6 +710,21 @@
 {/if}
 
 <svelte:window onfocus={() => actionsState.refresh()} />
+
+{#if pickingBlocks && scopeContainer}
+	<ContextPickerDialog {session} title="Add from a board" description="Pick the blocks this project should work from. Your next message tells the agent they were added." initial={[]} taken={scopeContainer.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linkingBlocks} onconfirm={(refs) => void linkBlocks(refs)} onclose={() => (pickingBlocks = false)} />
+{/if}
+
+{#if repoMenuAnchor && scopeContainer}
+	<Menu anchor={repoMenuAnchor} placement="top-start" width={340} label="Add a repository" onclose={() => (repoMenuAnchor = null)}>
+		{#each addableRepos as repo (repo.repoId)}
+			<MenuItem onselect={() => void attachRepo(repo.repoId, repo.fullName, "worktree")}><span data-chat-add-repo={repo.fullName}><span class="font-mono">{repo.fullName}</span>, as a worktree</span></MenuItem>
+			<MenuItem onselect={() => void attachRepo(repo.repoId, repo.fullName, "readonly")}><span><span class="font-mono">{repo.fullName}</span>, read-only</span></MenuItem>
+		{:else}
+			<p class="m-0 px-3 py-2 text-small text-fg-muted">Every repository of the workspace is in this project. Connect more from Pinned or a board.</p>
+		{/each}
+	</Menu>
+{/if}
 
 <AgentConnectDialogs state={actionsState} runnersHref={`/${session.orgSlug}/runners`} />
 

@@ -673,6 +673,12 @@ export const CreateChatBody = z
 	.meta({ id: "CreateChatBody" });
 export type CreateChatBody = z.infer<typeof CreateChatBody>;
 
+/** What was linked to a project from its chat since the chat's last message: block ids and repository full names. */
+export const ChatAdded = z
+	.object({ blockIds: z.array(z.string().max(200)).max(50).default([]), repos: z.array(z.string().max(200)).max(20).default([]) })
+	.meta({ id: "ChatAdded" });
+export type ChatAdded = z.infer<typeof ChatAdded>;
+
 export const SendChatBody = z
 	.object({
 		text: z.string().trim().min(1).max(20_000),
@@ -713,6 +719,11 @@ export const SendChatBody = z
 		contextDocs: z.array(ChatContextDoc).max(20).optional(),
 		/** The composer's prototype mode: told to the agent as one line ("For this run: …"). */
 		prototypePrefs: PrototypePrefs.optional(),
+		/**
+		 * A project chat only: the blocks and repositories (full names) linked to the project from the chat since its
+		 * last message. The turn names them as newly added, so the agent acts on them.
+		 */
+		added: ChatAdded.optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "SendChatBody" });

@@ -20,6 +20,12 @@ export const titleOf = (block: Block): string => {
 	return block.title || (block.type === "note" ? "Untitled note" : block.type);
 };
 
+/** What the agent is told a block is called: a note by its first heading or line, as in the context list. */
+export function blockName(doc: Y.Doc, block: Block): string {
+	const noteText = hasNoteText(block) ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(block.id))) : null;
+	return (noteText !== null ? titleFromMarkdown(noteText, "") : "") || titleOf(block);
+}
+
 /**
  * What a mirror on the sheet stands for: its source block, read from the source's own sheet by the caller (and only
  * when the person asking may open that sheet; otherwise the mirror is not in the map and is left out).

@@ -100,6 +100,16 @@ describe("chat context", () => {
 		expect(buildPrompt(base)).not.toContain("# The board of this message");
 	});
 
+	test("a project turn names the blocks and repositories added from its chat since the last message", () => {
+		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], notes: [], repos: [], empty: true }, container: { slug: "bulk", title: "Bulk", status: "ready" as const, instructions: "", spec: "" } };
+		const told = buildPrompt({ ...base, added: { blocks: [{ id: "blk_1", title: "Login flow" }], repos: ["northport/atlas"] } });
+		expect(told).toContain("Newly added to this project since the last message: block “Login flow” (`blk_1`), repository northport/atlas.");
+		expect(buildPrompt(base)).not.toContain("Newly added");
+		// A workspace turn has no project to add to.
+		const { container: _, ...workspace } = base;
+		expect(buildPrompt({ ...workspace, added: { blocks: [{ id: "blk_1", title: "Login flow" }], repos: [] } })).not.toContain("Newly added");
+	});
+
 	test("a board that keeps docs is told how to file things, with its rules, docs and folders, instead of the canvas tools", () => {
 		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], notes: [], repos: [], empty: true } };
 		const library = { docs: [{ id: "doc_abc123", title: "Editors compared", file: "sheets/sht_r/docs/editors-compared.md" }], folders: [{ folder: "Research", count: 0 }, { folder: "Research/editors", count: 3 }], uploads: 2, filingRules: "- Research goes in `Research/<topic>`." };

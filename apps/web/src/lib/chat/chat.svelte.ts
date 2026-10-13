@@ -65,6 +65,8 @@ export interface SendOptions extends AgentChoice {
 	contextDocs?: { docId: string; whole: boolean; sections?: string[] }[];
 	/** The composer's prototype mode: the preferences of this run. */
 	prototypePrefs?: PrototypePrefs;
+	/** A project chat: what was linked to the project from the chat since its last message. */
+	added?: { blockIds: string[]; repos: string[] };
 }
 
 /** The turn in progress, as far as this tab has seen it. */
@@ -116,6 +118,16 @@ export interface ChatContextBlock {
 	label: string;
 	/** Set for a block picked from another tab than the open one ("Edit context"): the tab it is on (null: the first tab). */
 	sheetId?: string | null;
+}
+
+/** A block or repository linked to the project from its chat: a chip until the next message, which names it as newly added. */
+export interface ChatAddedItem {
+	kind: "block" | "repository";
+	/** The block's id, or the repository's id. */
+	id: string;
+	label: string;
+	/** A repository's full name, as the agent is told it. */
+	name?: string;
 }
 
 /** Why the last send was refused. */
@@ -214,6 +226,8 @@ export class ChatController {
 	context = $state.raw<ChatContextBlock[]>([]);
 	/** Monitors the next message carries as context without a board block ("Flow: Sign in"); they go with that one message. */
 	monitors = $state.raw<ChatContextBlock[]>([]);
+	/** A project chat: what was linked to the project from the chat since its last message (`ChatAddedItem`). */
+	added = $state.raw<ChatAddedItem[]>([]);
 	attachments = $state.raw<ChatAttachment[]>([]);
 	/**
 	 * A queued message being edited in the composer: its text is the draft, and what was typed before waits in `put`
@@ -482,7 +496,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.boardId ? { boardId: options.boardId } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.boardId ? { boardId: options.boardId } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -578,13 +592,17 @@ export class ChatController {
 		const text = draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : "");
 		if (!text) return null;
 		const monitors = this.monitors;
+		const added = this.added;
 		this.draft = "";
 		this.attachments = [];
 		this.monitors = [];
-		const item = await this.#send(text, { ...choice, contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
+		this.added = [];
+		const newly = added.length ? { blockIds: added.flatMap((a) => (a.kind === "block" ? [a.id] : [])), repos: added.flatMap((a) => (a.kind === "repository" ? [a.name ?? a.label] : [])) } : undefined;
+		const item = await this.#send(text, { ...choice, ...(newly ? { added: newly } : {}), contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
 		if (!item && this.problem) {
 			if (!this.draft) this.draft = draft;
 			if (!this.monitors.length) this.monitors = monitors;
+			if (!this.added.length) this.added = added;
 			this.attachments = [...files, ...this.attachments];
 		}
 		return item;
@@ -846,6 +864,12 @@ export class ChatController {
 	removeContext(blockId: string): void {
 		this.context = this.context.filter((block) => block.id !== blockId);
 		this.monitors = this.monitors.filter((monitor) => monitor.id !== blockId);
+		this.added = this.added.filter((item) => item.id !== blockId);
+	}
+
+	/** Something was linked to the project from this chat: a chip until the next message, which names it as newly added. */
+	addLinked(items: ChatAddedItem[]): void {
+		this.added = [...this.added, ...items.filter((item) => !this.added.some((have) => have.id === item.id))];
 	}
 
 	/** Uploads files into the workspace as attachments of the next message. */
