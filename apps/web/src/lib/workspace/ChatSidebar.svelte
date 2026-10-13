@@ -18,6 +18,7 @@
 	import MessageActions from "#lib/chat/MessageActions.svelte";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import { FilePeek } from "#lib/chat/file-peek.svelte.ts";
+	import { chatRelativePath } from "#lib/chat/file-refs.ts";
 	import { githubLinksOf } from "#lib/github/links.svelte.ts";
 	import { usePeekLayer } from "#lib/github/peek-layer.ts";
 	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
@@ -333,13 +334,9 @@
 		return (text: string) => {
 			const target = current?.resolve(text) ?? null;
 			if (target) return target.root === "" ? session.fileUrl(target.path, container) : null;
-			// An absolute path inside the box (what an agent passes to its tools): what follows `~/workspace/`, and the project's own directory, is the path here.
-			const home = /^(?:\/home\/[^/]+|~)\/workspace\/(.+)$/.exec(text)?.[1];
-			const local = home && container ? (home.startsWith(`${container}/`) ? home.slice(container.length + 1) : null) : home;
-			if (home && !local) return null;
-			// Not in the lists (ignored by git, or written a moment ago): a plain relative path is still read from the directory.
-			const path = (local ?? text).replace(/^(\.\/)+/, "");
-			return isWorkspacePath(path) && !path.startsWith("/") && !path.startsWith("~") && !path.split("/").includes("..") ? session.fileUrl(path, container) : null;
+			// Not in the lists (ignored by git, or written a moment ago): the path, absolute in the box or relative, is still read from the directory.
+			const path = chatRelativePath(text, container);
+			return path && isWorkspacePath(path) ? session.fileUrl(path, container) : null;
 		};
 	});
 
