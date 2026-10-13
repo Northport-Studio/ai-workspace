@@ -176,7 +176,7 @@ export class RunnersState {
 		}, 250);
 	}
 
-	/** Registers a runner. The token in the result is shown once. */
+	/** Registers a runner. Its setup token is in the result, and `setup` shows it again until a machine has connected. */
 	async register(name: string, personal = false): Promise<CreatedRunner | null> {
 		const org = this.orgId();
 		if (!org) return null;
@@ -191,7 +191,24 @@ export class RunnersState {
 		}
 	}
 
-	/** A new token for one of the organization's runners; the old one stops working. The result is shown once. */
+	/**
+	 * The setup steps of a runner no machine has connected yet, with its setup token. Null when it cannot be read; a
+	 * runner that has connected meanwhile is read again, so its settings show instead.
+	 */
+	async setup(id: string): Promise<CreatedRunner | null> {
+		const org = this.orgId();
+		if (!org) return null;
+		this.error = null;
+		try {
+			return this.#personal(id) ? await unwrap(api.GET("/v1/me/runners/{id}/setup", { params: { path: { id } } })) : await unwrap(api.GET("/v1/orgs/{org}/runners/{id}/setup", { params: { path: { org, id } } }));
+		} catch (err) {
+			this.error = errorText(err);
+			if (err instanceof ApiRequestError && err.status === 409) void this.load();
+			return null;
+		}
+	}
+
+	/** A new token for one of the organization's runners; the old one stops working. A runner that could not take it is set up again: the result carries a new setup token. */
 	async rotateToken(id: string): Promise<RotatedRunnerToken | null> {
 		const org = this.orgId();
 		if (!org) return null;
