@@ -62,6 +62,20 @@
 		return `you and ${names.filter((n) => n !== docState.session.user.name.split(" ")[0]).slice(0, 2).join(" and ")}`;
 	});
 
+	let pageEditor = $state<RichEditor>();
+	let editorBox = $state<HTMLElement>();
+
+	/** A click in the empty space under the text (but inside the column) starts a line there to write in. */
+	function writeBelow(event: MouseEvent) {
+		if (board.readOnly || event.button !== 0 || !editorBox) return;
+		const below = event.target instanceof HTMLElement && (event.target.hasAttribute("data-doc-body") || !!event.target.closest("[data-doc-below]"));
+		if (!below) return;
+		if (event.clientY <= editorBox.getBoundingClientRect().bottom) return;
+		// Text selected by dragging down past the end stays selected.
+		if (window.getSelection()?.isCollapsed === false) return;
+		pageEditor?.writeBelow();
+	}
+
 	function commitTitle() {
 		const value = draftTitle?.trim();
 		draftTitle = null;
@@ -92,7 +106,8 @@
 				<span class="flex items-center gap-2"><Spinner size={14} />{board.migrating ? "Moving this board's tabs into docs…" : "Opening the doc…"}</span>
 			</div>
 		{:else}
-			<div class={["mx-auto flex max-w-[760px] flex-col gap-1 pt-8", phone ? "px-4" : "px-6"]} style="padding-bottom:{composerHeight + 40}px" data-doc-body>
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the keyboard reaches the end of the text from inside it) -->
+			<div class={["mx-auto flex min-h-full max-w-[760px] flex-col gap-1 pt-8", phone ? "px-4" : "px-6"]} style="padding-bottom:{composerHeight + 40}px" data-doc-body onclick={writeBelow}>
 				<div class={phone ? "pl-0" : "pl-[50px]"}>
 					<input
 						bind:this={titleInput}
@@ -138,8 +153,9 @@
 					{/if}
 				</div>
 				{#key meta.id}
-					<div class={phone ? "" : "pl-[50px]"}>
+					<div class={phone ? "" : "pl-[50px]"} bind:this={editorBox}>
 						<RichEditor
+							bind:this={pageEditor}
 							fragment={pageFragment(canvas.doc, meta.id)}
 							provider={canvas.provider}
 							user={canvas.user}
@@ -152,6 +168,7 @@
 						/>
 					</div>
 				{/key}
+				<div class={["min-h-24 flex-1", !board.readOnly && "cursor-text"]} data-doc-below></div>
 			</div>
 		{/if}
 	</div>

@@ -191,6 +191,33 @@
 		});
 	}
 
+	/** In a doc, the empty line the caret is in says what can go there (the placeholder of the empty doc), until something is typed. */
+	const caretPlaceholderKey = new PluginKey("caretPlaceholder");
+	function caretPlaceholder(text: () => string | null | undefined) {
+		return Extension.create({
+			name: "caretPlaceholder",
+			addProseMirrorPlugins() {
+				const editor = this.editor;
+				return [
+					new Plugin({
+						key: caretPlaceholderKey,
+						props: {
+							decorations(state) {
+								const words = text();
+								const { selection, doc } = state;
+								// The empty doc has its own placeholder.
+								if (!words || !editor.isEditable || !editor.isFocused || !selection.empty || (doc.textContent === "" && doc.childCount === 1)) return null;
+								const at = selection.$from;
+								if (at.depth !== 1 || at.parent.type.name !== "paragraph" || at.parent.content.size > 0) return null;
+								return DecorationSet.create(doc, [Decoration.node(at.before(1), at.after(1), { class: "node-placeholder", "data-placeholder": words })]);
+							},
+						},
+					}),
+				];
+			},
+		});
+	}
+
 	const carriesFiles = (event: DragEvent): boolean => [...(event.dataTransfer?.types ?? [])].includes("Files");
 </script>
 
@@ -827,6 +854,7 @@
 						),
 						AtKeys,
 						notePlaceholders(() => placeholders),
+						caretPlaceholder(() => (page ? placeholder : null)),
 						...(untrack(() => criteria) ? [CriteriaNotes] : []),
 						...(live
 							? [
@@ -952,6 +980,23 @@
 			.insertContentAt(blank && last ? { from: end - last.nodeSize, to: end } : end, APPEND[kind])
 			.focus("end")
 			.run();
+	}
+
+	/**
+	 * A click in the empty space under the text: the caret goes into the last line when it is an empty one, or into a
+	 * new empty line added at the end, where the person can write or type "/".
+	 */
+	export function writeBelow(): void {
+		const instance = editor;
+		if (!instance) return;
+		if (editable && !instance.isEditable) instance.setEditable(true, false);
+		if (!instance.isEditable) return;
+		const last = instance.state.doc.lastChild;
+		if (last?.isTextblock && last.content.size === 0) {
+			instance.commands.focus("end");
+			return;
+		}
+		instance.chain().insertContentAt(instance.state.doc.content.size, { type: "paragraph" }).focus("end").scrollIntoView().run();
 	}
 
 	// ── Blocks: the handle, its menu, drag and drop ─────────────────────────

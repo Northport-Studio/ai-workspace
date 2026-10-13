@@ -109,6 +109,50 @@ describe("docs", () => {
 	);
 
 	test(
+		"a click in the empty space under the text starts a line there that says what can go in it, and '/' opens the menu; a second click reuses that line",
+		journey("docs-write-below", () => [alex], async () => {
+			const lines = () => alex.locator(`${DOC_READY} > *`).count();
+			const last = alex.locator(`${DOC_READY} > p:last-child`);
+			const clickBelow = async () => {
+				const below = alex.locator("[data-doc-below]");
+				// Scrolled to the end, the space under the text sits above the composer that floats over the doc's bottom.
+				await below.evaluate((el) => {
+					let box = el.parentElement;
+					while (box && box.scrollHeight <= box.clientHeight) box = box.parentElement;
+					if (box) box.scrollTop = box.scrollHeight;
+				});
+				const box = (await below.boundingBox())!;
+				await alex.mouse.click(box.x + 200, box.y + 20);
+			};
+			const caretInDoc = () => alex.evaluate(() => document.activeElement?.classList.contains("ProseMirror") ?? false);
+			// The caret goes into the doc's last line: the empty one it ends with, or a new one.
+			await clickBelow();
+			await until("the caret is in the doc", caretInDoc, Boolean);
+			expect(await last.getAttribute("data-placeholder")).toBe("Write, or type / for a block");
+			await alex.keyboard.type("Written under the text.");
+			expect(await last.innerText()).toBe("Written under the text.");
+			// The last line has text now: a click under it adds an empty line, which says what can go in it.
+			const before = await lines();
+			await alex.locator("[data-doc-title]").click();
+			await clickBelow();
+			await until("a new empty line", lines, (n) => n === before + 1);
+			await until("the caret is in the new line", caretInDoc, Boolean);
+			expect((await last.innerText()).trim()).toBe("");
+			expect(await last.getAttribute("data-placeholder")).toBe("Write, or type / for a block");
+			await keepShot(alex, "docs-write-below");
+			await alex.keyboard.type("/");
+			await alex.locator("[data-slash-menu]").waitFor(T);
+			await alex.keyboard.press("Escape");
+			await alex.keyboard.press("Backspace");
+			// Clicked again: the empty last line takes the caret, no second one is added.
+			await alex.locator("[data-doc-title]").click();
+			await clickBelow();
+			await until("the caret is back in the doc", caretInDoc, Boolean);
+			expect(await lines()).toBe(before + 1);
+		}),
+	);
+
+	test(
 		"'/car' filters the slash menu to Cards; Enter inserts a Cards block; Esc keeps the text; every Blocks item has its description",
 		journey("docs-slash", () => [alex], async () => {
 			await alex.locator(DOC_READY).click();
