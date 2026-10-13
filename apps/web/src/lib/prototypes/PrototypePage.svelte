@@ -145,6 +145,9 @@
 							oncomments={() => proto.toggleComments(screen.id)}
 							onkept={(kept) => proto.setKept(screen.id, kept)}
 							popover={phone ? undefined : popover}
+							draft={proto.screenDraft}
+							ondraft={(text) => (proto.screenDraft = text)}
+							oncomment={() => proto.commentOnScreen(screen.id)}
 						/>
 						{#snippet popover(style: string)}{@render comments(screen.id, style)}{/snippet}
 					{:else}
