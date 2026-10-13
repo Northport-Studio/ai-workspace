@@ -6078,7 +6078,7 @@
 					},
 					"model": {
 						"type": "string",
-						"maxLength": 80
+						"maxLength": 200
 					},
 					"effort": {
 						"type": "string",
@@ -7303,7 +7303,7 @@
 					},
 					"model": {
 						"type": "string",
-						"maxLength": 80
+						"maxLength": 200
 					},
 					"effort": {
 						"type": "string",
@@ -9077,6 +9077,18 @@
 							]
 						}
 					},
+					"baseUrl": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"model": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"lastUsedAt": {
 						"type": [
 							"string",
@@ -9095,6 +9107,8 @@
 					"auth",
 					"isActive",
 					"workspaces",
+					"baseUrl",
+					"model",
 					"lastUsedAt",
 					"createdAt"
 				]
@@ -9130,11 +9144,47 @@
 						},
 						"minItems": 1,
 						"maxItems": 50
+					},
+					"baseUrl": {
+						"type": "string",
+						"maxLength": 500
+					},
+					"model": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200,
+						"pattern": "^\\S+$"
 					}
 				},
 				"required": [
 					"provider"
 				]
+			},
+			"UpdateAgentAccountBody": {
+				"type": "object",
+				"properties": {
+					"label": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					},
+					"baseUrl": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 500
+					},
+					"model": {
+						"type": [
+							"string",
+							"null"
+						],
+						"minLength": 1,
+						"maxLength": 200,
+						"pattern": "^\\S+$"
+					}
+				}
 			},
 			"AgentLoginState": {
 				"type": "object",
@@ -11658,7 +11708,7 @@
 					},
 					"model": {
 						"type": "string",
-						"maxLength": 80
+						"maxLength": 200
 					},
 					"effort": {
 						"type": "string",
@@ -12041,7 +12091,7 @@
 					},
 					"model": {
 						"type": "string",
-						"maxLength": 80
+						"maxLength": 200
 					},
 					"effort": {
 						"type": "string",
@@ -12356,7 +12406,7 @@
 					},
 					"model": {
 						"type": "string",
-						"maxLength": 80
+						"maxLength": 200
 					},
 					"effort": {
 						"type": "string",
@@ -45209,6 +45259,104 @@
 			}
 		},
 		"/v1/agent-accounts/{id}": {
+			"patch": {
+				"tags": [
+					"agent accounts"
+				],
+				"summary": "Change an account's label, or an API-key account's endpoint and model. Its key is left as it is.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateAgentAccountBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AgentAccount"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
 			"delete": {
 				"tags": [
 					"agent accounts"

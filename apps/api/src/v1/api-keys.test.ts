@@ -78,6 +78,8 @@ describe("API keys", () => {
 			["PUT", `/v1/orgs/${orgId}/storage`, { kind: "managed" }],
 			["POST", `/v1/orgs/${orgId}/storage/buckets`, { name: "x", provider: "r2", bucket: "xxx", accessKeyId: "a", secretAccessKey: "b" }],
 			["DELETE", `/v1/orgs/${orgId}`],
+			// Pointing an agent account at another endpoint would send its key there.
+			["PATCH", "/v1/agent-accounts/agt_whatever", { baseUrl: "https://example.com/v1" }],
 			// Who holds the org vault (decision 22).
 			["POST", `/v1/orgs/${orgId}/vault`, {}],
 			["POST", `/v1/orgs/${orgId}/vault/grants/rnr_whatever`, {}],

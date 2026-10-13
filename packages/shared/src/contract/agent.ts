@@ -5,11 +5,14 @@ import { TestRun } from "./test-runs.ts";
 import { AppName, AppSecretProposal, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
 import { EnvVarName, FlowStep } from "./monitors.ts";
+import { baseUrlProblem } from "../agent-endpoint.ts";
 import { SealedSecretCopy } from "./vault.ts";
 import { VerificationDepth } from "./workspace.ts";
 
 /** `VerificationDepth` where it may be null: a named schema would lose its null in the generated client. */
 const ProjectVerificationDepth = z.enum(VerificationDepth.options).nullable();
+
+export { BASE_URL_PROVIDERS, baseUrlProblem, isPrivateHost } from "../agent-endpoint.ts";
 
 export const AgentLoginKind = z.enum(["code", "device", "key"]);
 export type AgentLoginKind = z.infer<typeof AgentLoginKind>;
@@ -76,6 +79,10 @@ export const AgentAccount = z
 		isActive: z.boolean(),
 		/** Workspaces this account is pinned to. Non-empty: it runs only there, and is never the provider's default. */
 		workspaces: z.array(z.object({ id: z.string(), name: z.string(), orgName: z.string() })),
+		/** An API-key account's own endpoint (OpenAI-compatible; Anthropic-compatible for Claude). Null: the provider's. */
+		baseUrl: z.string().nullable(),
+		/** The one model an API-key account runs, as its endpoint names it. Null: the agent's own models. */
+		model: z.string().nullable(),
 		lastUsedAt: z.string().nullable(),
 		createdAt: z.string(),
 	})
@@ -83,6 +90,16 @@ export const AgentAccount = z
 export type AgentAccount = z.infer<typeof AgentAccount>;
 
 export const AgentAccountWorkspaceParam = z.object({ id: z.string(), ws: z.string() });
+
+const BaseUrl = z
+	.string()
+	.trim()
+	.max(500)
+	.superRefine((value, ctx) => {
+		const problem = baseUrlProblem(value);
+		if (problem) ctx.addIssue({ code: "custom", message: problem });
+	});
+const AccountModel = z.string().trim().min(1).max(200).regex(/^\S+$/, "A model name has no spaces");
 
 export const CreateAgentAccountBody = z
 	.object({
@@ -92,8 +109,21 @@ export const CreateAgentAccountBody = z
 		apiKey: z.string().trim().min(16).max(400).regex(/^\S+$/, "A key has no spaces").optional(),
 		/** The API key sealed in the browser for each vault of the caller's orgs (`GET /v1/me/vaults`, decision 22). */
 		sealedApiKey: z.array(SealedSecretCopy).min(1).max(50).optional(),
+		/** With a key: send the agent's requests here instead of the provider's own API (not for Cursor). */
+		baseUrl: BaseUrl.optional(),
+		/** With a key: run this model, as the endpoint names it (not for Cursor). */
+		model: AccountModel.optional(),
 	})
 	.meta({ id: "CreateAgentAccountBody" });
+
+/** Fields left out stay as they are; `null` clears one. The key is never changed here. */
+export const UpdateAgentAccountBody = z
+	.object({
+		label: z.string().trim().min(1).max(60).optional(),
+		baseUrl: BaseUrl.nullable().optional(),
+		model: AccountModel.nullable().optional(),
+	})
+	.meta({ id: "UpdateAgentAccountBody" });
 
 /** Where a sign-in stands. `none` when no attempt is in progress. */
 export const AgentLoginState = z
@@ -123,7 +153,7 @@ export const StartAgentLoginBody = z
 	.meta({ id: "StartAgentLoginBody" });
 export const AgentLoginCodeBody = z.object({ code: z.string().trim().min(1).max(500) }).meta({ id: "AgentLoginCodeBody" });
 
-export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional() });
+export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(200).optional(), effort: z.string().max(20).optional() });
 export type AgentChoice = z.infer<typeof AgentChoice>;
 
 // ---- chat ----------------------------------------------------------------------------

@@ -113,6 +113,8 @@ const NEVER: Rule[] = [
 	{ path: "/v1/auth/password" },
 	{ path: "/v1/agent-accounts/*/login" },
 	{ path: "/v1/agent-accounts/*/workspaces" },
+	// Pointing an account at another endpoint would send its key there.
+	{ method: "PATCH", path: "/v1/agent-accounts/*", exact: true },
 	{ path: "/v1/github/connect-url" },
 	{ path: "/v1/github/pat" },
 	{ path: "/v1/cli/login" },

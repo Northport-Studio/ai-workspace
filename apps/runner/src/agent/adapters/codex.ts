@@ -26,6 +26,8 @@ export const codex: AgentAdapter = {
 		if (request.apiKey) {
 			env.CODEX_API_KEY = request.apiKey;
 			env.OPENAI_API_KEY = request.apiKey;
+			// The account's own endpoint: it must speak the Responses API, as Codex does.
+			if (request.baseUrl) env.OPENAI_BASE_URL = request.baseUrl;
 		}
 		return env;
 	},

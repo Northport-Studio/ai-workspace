@@ -141,8 +141,9 @@ export async function suggestName(
 	deps: Pick<AppDeps, "links" | "agents">,
 	input: { runnerId: string; workspaceId: string; container: string; userId: string; agent: ResolvedAgent; prompt: string; timeoutMs?: number },
 ): Promise<SuggestedName | null> {
-	const model = CHEAP_MODEL[input.agent.provider];
-	if (!model) return null;
+	// An account on its own endpoint or model has no cheap model of the provider's: it names with what it runs.
+	const model = input.agent.ownModel || input.agent.baseUrl ? (input.agent.model ?? undefined) : CHEAP_MODEL[input.agent.provider];
+	if (!model && !input.agent.baseUrl) return null;
 	const turnId = newId("evc");
 	let agent = input.agent;
 	try {

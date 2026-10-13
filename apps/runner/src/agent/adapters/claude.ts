@@ -177,6 +177,14 @@ export const claude: AgentAdapter = {
 		// A config dir forces file-based credentials instead of a system keychain.
 		if (request.credsDir) env.CLAUDE_CONFIG_DIR = request.credsDir;
 		if (request.apiKey) env.ANTHROPIC_API_KEY = request.apiKey;
+		// An Anthropic-compatible endpoint (DeepSeek's, Kimi's, GLM's, a proxy). With its model named, the aliases the CLI
+		// uses on its own (a cheap model for small jobs, subagents) are that model too: the endpoint knows no other.
+		if (request.apiKey && request.baseUrl) {
+			env.ANTHROPIC_BASE_URL = request.baseUrl;
+			if (request.model) {
+				for (const name of ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"]) env[name] = request.model;
+			}
+		}
 		if (request.effort) env.CLAUDE_CODE_EFFORT_LEVEL = request.effort;
 		return env;
 	},

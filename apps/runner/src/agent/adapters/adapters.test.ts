@@ -257,6 +257,23 @@ describe("agent adapters", () => {
 		expect(JSON.parse(ADAPTERS.opencode.env({ credsDir: null, toolsDir: "/opt/yard", tools: false }).OPENCODE_CONFIG_CONTENT!).permission).toBe("deny");
 	});
 
+	test("an account's own endpoint and model reach each CLI the way it reads them", () => {
+		const base = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard", apiKey: "sk-test-key", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat" };
+		expect(ADAPTERS.codex.env(base).OPENAI_BASE_URL).toBe("https://api.deepseek.com/v1");
+		expect(ADAPTERS.qwen.env(base)).toMatchObject({ OPENAI_API_KEY: "sk-test-key", OPENAI_BASE_URL: "https://api.deepseek.com/v1", OPENAI_MODEL: "deepseek-chat" });
+		expect(ADAPTERS.claude.env({ ...base, baseUrl: "https://api.deepseek.com/anthropic" })).toMatchObject({ ANTHROPIC_API_KEY: "sk-test-key", ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic", ANTHROPIC_DEFAULT_HAIKU_MODEL: "deepseek-chat", CLAUDE_CODE_SUBAGENT_MODEL: "deepseek-chat" });
+		const config = JSON.parse(ADAPTERS.opencode.env(base).OPENCODE_CONFIG_CONTENT!);
+		expect(config.provider.yard).toEqual({ npm: "@ai-sdk/openai-compatible", name: "Your endpoint", options: { baseURL: "https://api.deepseek.com/v1", apiKey: "{env:OPENAI_API_KEY}" }, models: { "deepseek-chat": { name: "deepseek-chat" } } });
+		expect(config.model).toBe("yard/deepseek-chat");
+		expect(ADAPTERS.opencode.argv(base)).toContain("yard/deepseek-chat");
+		// Without one, the provider's own: no base URL anywhere (Qwen Code's own is DashScope).
+		const own = { ...base, baseUrl: undefined };
+		for (const adapter of [ADAPTERS.codex, ADAPTERS.claude]) expect(Object.keys(adapter.env(own)).some((k) => k.endsWith("BASE_URL"))).toBe(false);
+		expect(ADAPTERS.qwen.env(own).OPENAI_BASE_URL).toBe("https://dashscope-intl.aliyuncs.com/compatible-mode/v1");
+		expect(ADAPTERS.qwen.env(own).OPENAI_MODEL).toBeUndefined();
+		expect(JSON.parse(ADAPTERS.opencode.env(own).OPENCODE_CONFIG_CONTENT!).provider).toBeUndefined();
+	});
+
 	test("garbage, partial JSON and unknown events never throw", () => {
 		for (const adapter of Object.values(ADAPTERS)) {
 			const state = newParseState();

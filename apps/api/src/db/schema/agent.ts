@@ -32,6 +32,10 @@ export const agentAccount = pgTable(
 		/** The models the CLI offers this account (Codex), as it last said at sign-in or after a turn; null until it said. */
 		models: jsonb("models").$type<{ id: string; name: string; efforts?: string[] }[]>(),
 		modelsAt: ts("models_at"),
+		/** An API-key account's own endpoint, for its CLI to call instead of the provider's API. Not secret: the key stays in `secret`. */
+		baseUrl: text("base_url"),
+		/** The one model an API-key account runs, as its endpoint names it. */
+		model: text("model"),
 		lastUsedAt: ts("last_used_at"),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),

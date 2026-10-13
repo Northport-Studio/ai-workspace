@@ -708,6 +708,8 @@ export const AgentTurnParams = z.object({
 	credentials: z.string().optional(),
 	/** Instead of `credentials`: the acting person's API key for this provider, handed to the CLI through its environment for this turn only. */
 	apiKey: z.string().optional(),
+	/** The account's own endpoint for that key (OpenAI-compatible; Anthropic-compatible for Claude), instead of the provider's API. */
+	baseUrl: z.string().max(500).optional(),
 	/** `credentials` sealed to the org vault (decision 22): the runner opens them just before the turn. */
 	sealedCredentials: SealedValue.optional(),
 	/** `apiKey` sealed to the org vault. */

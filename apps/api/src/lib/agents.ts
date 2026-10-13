@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { newId, notFound, RequestError } from "@yard/shared";
 import type { AgentAccount, AgentChoice, AgentLoginEvent, AgentLoginState, AgentModelInfo, AgentProvider } from "@yard/shared/contract";
-import { AGENT_CATALOG, modelFor } from "@yard/shared/contract";
+import { AGENT_CATALOG, BASE_URL_PROVIDERS, modelFor } from "@yard/shared/contract";
 import { and, desc, eq, inArray, notExists, or } from "drizzle-orm";
 import { agentAccount, agentAccountWorkspace, org, orgMember, orgVault as orgVaultTable, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -48,6 +48,8 @@ export const toAgentAccount = (row: AgentAccountRow, links: AccountLink[] = []):
 	auth: row.auth,
 	isActive: row.isActive,
 	workspaces: links,
+	baseUrl: row.baseUrl ?? null,
+	model: row.model ?? null,
 	lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
 	createdAt: row.createdAt.toISOString(),
 });
@@ -70,6 +72,21 @@ export interface ResolvedAgent {
 	discoverModels?: boolean;
 	/** The model asked for, which the account does not offer: the turn runs on the CLI's default instead, and the chat says so. */
 	droppedModel?: string;
+	/** An API-key account's own endpoint: the CLI calls it instead of the provider's API. */
+	baseUrl?: string;
+	/** The account names its one model (`agent_account.model`): `model` is that one, whatever was picked. */
+	ownModel?: boolean;
+}
+
+/** An account's own endpoint and model, cleaned: blank is none. Refused for Cursor and for sign-in accounts. */
+function endpointFields(provider: AgentProvider, isKey: boolean, fields: { baseUrl?: string | null; model?: string | null }): { baseUrl?: string | null; model?: string | null } {
+	const out: { baseUrl?: string | null; model?: string | null } = {};
+	if (fields.baseUrl !== undefined) out.baseUrl = fields.baseUrl?.trim().replace(/\/+$/, "") || null;
+	if (fields.model !== undefined) out.model = fields.model?.trim() || null;
+	if (!out.baseUrl && !out.model) return out;
+	if (!BASE_URL_PROVIDERS.includes(provider)) throw new RequestError(400, "endpoint_unsupported", "This agent cannot use another endpoint or model.");
+	if (!isKey) throw new RequestError(400, "endpoint_needs_key", "Only an API-key account can use another endpoint or model.");
+	return out;
 }
 
 /** The digest of the sign-in a turn holds: of its bundle, or (sealed) the one stored with the envelopes. */
@@ -181,19 +198,20 @@ export class Agents {
 	 * Adds an account. An API key comes `sealedKey`, sealed in the browser for each of the person's org vaults
 	 * (decision 22); `apiKey` in plain only from a client older than the vault.
 	 */
-	async create(userId: string, provider: AgentProvider, label?: string, apiKey?: string, sealedKey?: SealedCopy[]): Promise<AgentAccountRow> {
+	async create(userId: string, provider: AgentProvider, label?: string, apiKey?: string, sealedKey?: SealedCopy[], endpoint: { baseUrl?: string; model?: string } = {}): Promise<AgentAccountRow> {
 		if (sealedKey?.length) apiKey = undefined;
 		else if (apiKey && this.deps.env.CUSTOMER_SECRETS_SEALED) throw new RequestError(400, "secret_not_sealed", "Keys are sealed before they are sent: reload the page and add it again.");
 		const isKey = !!apiKey || !!sealedKey?.length;
 		if (provider === "fake" && (isKey || !this.deps.env.YARD_ENABLE_FAKE_AGENT)) throw new RequestError(400, "invalid_provider", "That agent is not available.");
 		if (!isKey && AGENT_CATALOG.find((a) => a.provider === provider)?.login === "key") throw new RequestError(400, "api_key_required", "This agent runs on an API key: add one.");
+		const own = endpointFields(provider, isKey, endpoint);
 		const existing = await this.list(userId);
 		if (existing.length >= 12) throw new RequestError(409, "too_many_accounts", "Remove an agent account before adding another.");
 		const n = existing.filter((a) => a.provider === provider).length;
 		const names: Record<AgentProvider, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", qwen: "Qwen Code", opencode: "opencode", fake: "Scripted agent" };
 		const [row] = await this.deps.db
 			.insert(agentAccount)
-			.values({ userId, provider, label: label || (isKey ? `${names[provider]} API key` : n ? `${names[provider]} ${n + 1}` : names[provider]), ...(isKey ? { auth: "api_key" as const, status: "active" as const } : {}) })
+			.values({ userId, provider, label: label || (isKey ? `${names[provider]} API key` : n ? `${names[provider]} ${n + 1}` : names[provider]), ...own, ...(isKey ? { auth: "api_key" as const, status: "active" as const } : {}) })
 			.returning();
 		if (!isKey) return row!;
 		// A key is ready at once: there is no sign-in. It becomes the one in use when the provider has none yet
@@ -204,6 +222,16 @@ export class Agents {
 		if (inUse) return row!;
 		const [active] = await this.deps.db.update(agentAccount).set({ isActive: true }).where(eq(agentAccount.id, row!.id)).returning();
 		return active!;
+	}
+
+	/** Changes an account's label, endpoint or model; its key or sign-in is left as it is. */
+	async edit(userId: string, accountId: string, body: { label?: string; baseUrl?: string | null; model?: string | null }): Promise<AgentAccountRow> {
+		const row = await this.owned(userId, accountId);
+		const own = endpointFields(row.provider, row.auth === "api_key", body);
+		const set = { ...own, ...(body.label ? { label: body.label } : {}) };
+		if (!Object.keys(set).length) return row;
+		const [updated] = await this.deps.db.update(agentAccount).set(set).where(eq(agentAccount.id, row.id)).returning();
+		return updated!;
 	}
 
 	async setActive(userId: string, accountId: string): Promise<AgentAccountRow> {
@@ -287,18 +315,28 @@ export class Agents {
 		// CLI's own default runs instead. Only the CLIs that say what they offer (Codex) are checked.
 		let model = modelFor(account.provider, pick(choice.model, fallback.model));
 		let droppedModel: string | undefined;
+		// An account that names its model offers exactly that one; one with its own endpoint and no model leaves it to the CLI.
+		const ownModel = account.auth === "api_key" ? account.model : null;
+		const baseUrl = account.auth === "api_key" ? account.baseUrl : null;
 		// Until the CLI said, Codex is held to the models its CLI lists by default (an old default such as gpt-5-codex fails).
-		const offered = account.models?.length ? account.models : account.provider === "codex" ? (AGENT_CATALOG.find((a) => a.provider === "codex")?.models ?? null) : null;
-		if (model && offered?.length && !offered.some((m) => m.id === model)) {
+		const offered = ownModel ? [{ id: ownModel, name: ownModel }] : account.models?.length ? account.models : account.provider === "codex" ? (AGENT_CATALOG.find((a) => a.provider === "codex")?.models ?? null) : null;
+		if (ownModel) {
+			// Only a model picked for this turn is worth saying; an inherited default is simply replaced.
+			if (choice.model && choice.model !== ownModel) droppedModel = choice.model;
+			model = ownModel;
+		} else if (baseUrl) {
+			model = pick(choice.model, fallback.model);
+		} else if (model && offered?.length && !offered.some((m) => m.id === model)) {
 			droppedModel = model;
 			model = modelFor(account.provider, null);
 		}
-		const discoverModels = account.provider === "codex" && (!account.modelsAt || Date.now() - account.modelsAt.getTime() > MODELS_STALE_MS);
+		const own = { ...(baseUrl ? { baseUrl } : {}), ...(ownModel ? { ownModel: true } : {}) };
+		const discoverModels = account.provider === "codex" && !ownModel && !baseUrl && (!account.modelsAt || Date.now() - account.modelsAt.getTime() > MODELS_STALE_MS);
 		const copies = await this.deps.sealed.copies("user", userId, secretName(account.id));
 		if (copies.length) {
 			if (!account.isActive && !pinned.has(account.id)) await this.setActive(userId, account.id).catch(() => {});
 			const kind = account.auth === "api_key" ? ("apiKey" as const) : ("credentials" as const);
-			return { provider: account.provider, model: modelFor(account.provider, pick(choice.model, fallback.model)), effort: pick(choice.effort, fallback.effort), accountId: account.id, credentials: undefined, sealed: { kind, digest: copies[0]!.digest }, ...(discoverModels ? { discoverModels } : {}), ...(droppedModel ? { droppedModel } : {}) };
+			return { provider: account.provider, model, effort: pick(choice.effort, fallback.effort), accountId: account.id, credentials: undefined, sealed: { kind, digest: copies[0]!.digest }, ...own, ...(discoverModels ? { discoverModels } : {}), ...(droppedModel ? { droppedModel } : {}) };
 		}
 		const stored = await secrets.read("user", userId, secretName(account.id));
 		if (stored.state === "missing") {
@@ -315,7 +353,7 @@ export class Agents {
 		// The one in use was not signed in: this one takes its place, so Account → Agents says what turns use.
 		if (!account.isActive && !pinned.has(account.id)) await this.setActive(userId, account.id).catch(() => {});
 		const which = credentials.startsWith(KEY_PREFIX) ? { credentials: undefined, apiKey: credentials.slice(KEY_PREFIX.length) } : { credentials };
-		return { provider: account.provider, model, effort: pick(choice.effort, fallback.effort), accountId: account.id, ...which, ...(discoverModels ? { discoverModels } : {}), ...(droppedModel ? { droppedModel } : {}) };
+		return { provider: account.provider, model, effort: pick(choice.effort, fallback.effort), accountId: account.id, ...which, ...own, ...(discoverModels ? { discoverModels } : {}), ...(droppedModel ? { droppedModel } : {}) };
 	}
 
 	/** What the CLI said it offers the account (at sign-in, or after a turn that asked). */
@@ -329,9 +367,13 @@ export class Agents {
 	 * (signed in, in use first), when it said; otherwise the list known to work for most accounts.
 	 */
 	async catalogFor(userId: string, includeFake: boolean): Promise<typeof AGENT_CATALOG> {
-		const rows = await this.deps.db.select().from(agentAccount).where(and(eq(agentAccount.userId, userId), eq(agentAccount.provider, "codex")));
+		const all = await this.deps.db.select().from(agentAccount).where(eq(agentAccount.userId, userId));
+		const rows = all.filter((r) => r.provider === "codex");
 		const told = rows.filter((r) => r.status === "active" && r.models?.length).sort((a, b) => Number(b.isActive) - Number(a.isActive))[0];
 		return AGENT_CATALOG.filter((a) => a.provider !== "fake" || includeFake).map((entry) => {
+			// The account in use names its own model: that is the one to pick. On its own endpoint, efforts may mean nothing.
+			const own = all.find((r) => r.provider === entry.provider && r.isActive && r.status === "active" && r.auth === "api_key" && r.model);
+			if (own?.model) return { ...entry, models: [{ id: own.model, name: own.model }], defaultModel: own.model, efforts: own.baseUrl ? [] : entry.efforts };
 			if (entry.provider !== "codex" || !told?.models?.length) return entry;
 			const efforts = [...new Set(told.models.flatMap((m) => m.efforts ?? []))];
 			return { ...entry, models: told.models.map((m) => ({ id: m.id, name: m.name })), efforts: efforts.length ? efforts : entry.efforts };
@@ -401,8 +443,9 @@ export class Agents {
 	 * (sealed again from another vault of the person's when it has no copy yet), with the vaults refreshed tokens go
 	 * to; or, for an account from before the vault, its value.
 	 */
-	async turnSecrets(agent: ResolvedAgent, userId: string, orgId: string, runnerId: string): Promise<Pick<AgentTurnParams, "credentials" | "apiKey" | "sealedCredentials" | "sealedApiKey" | "sealTo" | "accountId">> {
-		if (!agent.sealed) return { credentials: agent.credentials, apiKey: agent.apiKey, accountId: agent.credentials ? (agent.accountId ?? undefined) : undefined };
+	async turnSecrets(agent: ResolvedAgent, userId: string, orgId: string, runnerId: string): Promise<Pick<AgentTurnParams, "credentials" | "apiKey" | "sealedCredentials" | "sealedApiKey" | "sealTo" | "accountId" | "baseUrl">> {
+		const endpoint = agent.baseUrl ? { baseUrl: agent.baseUrl } : {};
+		if (!agent.sealed) return { credentials: agent.credentials, apiKey: agent.apiKey, accountId: agent.credentials ? (agent.accountId ?? undefined) : undefined, ...endpoint };
 		const { vaults, sealed, links } = this.deps;
 		const accountId = agent.accountId!;
 		const name = secretName(accountId);
@@ -431,7 +474,7 @@ export class Agents {
 			copy = await sealed.put("user", userId, name, vault.id, made, { digest: others[0]?.digest ?? null });
 		}
 		const value = forRunner(copy);
-		if (agent.sealed.kind === "apiKey") return { sealedApiKey: value };
+		if (agent.sealed.kind === "apiKey") return { sealedApiKey: value, ...endpoint };
 		return { sealedCredentials: value, accountId, sealTo: await vaults.userTargets(userId) };
 	}
 

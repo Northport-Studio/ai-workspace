@@ -26,7 +26,8 @@
     "./tests": "./src/tests/index.ts",
     "./status": "./src/status/index.ts",
     "./vault": "./src/vault/index.ts",
-    "./s3": "./src/s3/index.ts"
+    "./s3": "./src/s3/index.ts",
+    "./agent-endpoint": "./src/agent-endpoint.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

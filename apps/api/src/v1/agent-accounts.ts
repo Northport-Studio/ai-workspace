@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { AgentAccount, AgentAccountWorkspaceParam, AgentLoginCodeBody, AgentLoginKind, AgentLoginState, AgentProvider, CreateAgentAccountBody, Ok, StartAgentLoginBody } from "@yard/shared/contract";
+import { AgentAccount, AgentAccountWorkspaceParam, AgentLoginCodeBody, AgentLoginKind, AgentLoginState, AgentProvider, CreateAgentAccountBody, Ok, StartAgentLoginBody, UpdateAgentAccountBody } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { toAgentAccount } from "../lib/agents.ts";
@@ -14,6 +14,7 @@ const CatalogEntry = z.object({ provider: AgentProvider, name: z.string(), login
 const catalog = createRoute({ method: "get", path: "/agent/catalog", tags, summary: "Agents that can be connected, with their models: for Codex, the ones its CLI offers the caller's account, once it said. An empty defaultModel: the CLI's own default for the account.", responses: { 200: jsonRes(z.object({ agents: z.array(CatalogEntry) })), ...errorResponses } });
 const list = createRoute({ method: "get", path: "/agent-accounts", tags, summary: "The caller's agent accounts", responses: { 200: jsonRes(z.object({ accounts: z.array(AgentAccount) })), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/agent-accounts", tags, summary: "Add an agent account (then sign it in)", request: { body: jsonBody(CreateAgentAccountBody) }, responses: { 200: jsonRes(AgentAccount), ...errorResponses } });
+const update = createRoute({ method: "patch", path: "/agent-accounts/{id}", tags, summary: "Change an account's label, or an API-key account's endpoint and model. Its key is left as it is.", request: { params: IdParam, body: jsonBody(UpdateAgentAccountBody) }, responses: { 200: jsonRes(AgentAccount), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/agent-accounts/{id}", tags, summary: "Remove an agent account and its stored credentials", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const activate = createRoute({ method: "put", path: "/agent-accounts/{id}/active", tags, summary: "Use this account for its agent's turns", request: { params: IdParam }, responses: { 200: jsonRes(AgentAccount), ...errorResponses } });
 const link = createRoute({ method: "put", path: "/agent-accounts/{id}/workspaces/{ws}", tags, summary: "Pin this account to a workspace: it runs only there", request: { params: AgentAccountWorkspaceParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
@@ -42,7 +43,15 @@ export function registerAgentAccountRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireAuth(c);
 		const body = c.req.valid("json");
 		if (body.apiKey || body.sealedApiKey) await limiter.hit(`agent-login:${auth.user.id}`, LIMITS.agentLogin);
-		return c.json(toAgentAccount(await agents.create(auth.user.id, body.provider, body.label, body.apiKey, body.sealedApiKey)), 200);
+		return c.json(toAgentAccount(await agents.create(auth.user.id, body.provider, body.label, body.apiKey, body.sealedApiKey, { baseUrl: body.baseUrl, model: body.model })), 200);
+	});
+
+	v1.openapi(update, async (c) => {
+		const auth = requireAuth(c);
+		const { id } = c.req.valid("param");
+		const row = await agents.edit(auth.user.id, id, c.req.valid("json"));
+		const links = await agents.linksOf(auth.user.id);
+		return c.json(toAgentAccount(row, links.get(row.id)), 200);
 	});
 
 	v1.openapi(remove, async (c) => {
