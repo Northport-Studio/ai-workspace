@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -87,8 +87,12 @@ of memory; agents need at least 4 GB"). With **Agents at once** set higher
 than its memory fits, the setting says how many it fits. Nothing is
 blocked; the runner's load gate still protects the machine.
 
-The command carries the runner's token. It is shown only once, so run it
-now or keep it somewhere safe. The last step follows the machine: it says
+The command carries a **setup token** (`yrs_…`). It works only until the
+machine first connects: Yard then hands the runner a token of its own over
+that connection, saves it on the machine and the setup token stops working.
+Until a machine has connected, the runner's **Settings** open on these setup
+steps again, setup token included, so closing the dialog loses nothing. The
+last step follows the machine: it says
 **Token checked** as soon as the installer has checked the token, and
 **Connected** once the runner is online and new workspaces can use it. When
 the token was checked but the runner is still not online after ten minutes,
@@ -194,7 +198,8 @@ a missing Docker is not installed: the setup stops and says so. The script
 exits with the setup's exit code, so a failed setup fails `curl … | sh`.
 
 Running the script again with the **same** token updates `yard` and
-restarts the runner. With **another** token on a machine that already has a
+restarts the runner; this holds for the setup token too after it has been
+swapped, since the machine recognises it as its own runner. With **another** token on a machine that already has a
 runner, it asks what to do; see the next section. It never takes over a
 runner without asking.
 
@@ -635,7 +640,8 @@ Yard's servers store them sealed and cannot.
 In the runner's **Settings**, **Rotate token** gives it a new token and
 revokes the old one. An online runner receives the new token over its
 connection and stays connected; nothing has to be done on the machine. An
-offline runner is shown the command to reconnect it with the new token.
+offline runner is shown the command to reconnect it with a new setup token,
+and its Settings show that command until the machine has connected.
 
 ## A runner's own address {#own-address}
 
