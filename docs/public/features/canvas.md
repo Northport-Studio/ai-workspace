@@ -36,6 +36,11 @@ there is answered in the **chats** on the right, each kept with the doc it was
 started on. The boards are listed in the sidebar, under **Home**; everyone in
 the workspace sees the same board, live.
 
+On a board the sidebar shows the board's docs and files, with **← workspace**
+at the top to go back to the places. The button beside it (or `⌘B`/`Ctrl+B`)
+collapses the sidebar to its rail, as on every other page, and its right edge
+is dragged to make it wider.
+
 ## Docs {#docs}
 
 A doc is text with the board's blocks placed in it: one block at full width
@@ -122,6 +127,11 @@ history (🕘) lists every chat of the board by doc, the board's own last. Openi
 a doc brings up its chats; a doc's row in the side nav unfolds to them. The
 field under a chat replies in that chat. A turn that could not finish offers
 **Retry**; one you stopped says what it did and offers **Continue**.
+
+Drag the column's left edge to make it wider or narrower, for a file opened
+beside the chats as much as for a chat; double-click the edge for the default
+width again. The width is kept in this browser across reloads. With the edge
+focused, `←` and `→` resize it by 16 pixels and `Home` resets it.
 
 ## Uploads and folders {#uploads}
 

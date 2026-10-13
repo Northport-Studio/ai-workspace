@@ -272,7 +272,7 @@
 {#snippet boardSection()}
 	{#if screen}
 		{@const props = boardNavProps(session, screen, () => level && (level.workspace = true))}
-		<BoardNav {...props} roomy={variant !== "beside"} ondocopen={(id) => (props.ondocopen(id), variant !== "beside" && ontoggle(false))} />
+		<BoardNav {...props} roomy={variant !== "beside"} oncollapse={variant === "beside" ? () => ontoggle(false) : undefined} collapseKeys={toggleKeys} ondocopen={(id) => (props.ondocopen(id), variant !== "beside" && ontoggle(false))} />
 	{/if}
 {/snippet}
 
