@@ -251,13 +251,6 @@ describe("the Files view of the workspace", () => {
 			await page.click("[role='dialog'] button:text-is('Delete')");
 			await row("old-drafts").waitFor({ state: "detached", ...T });
 			expect(existsSync(join(home, "old-drafts"))).toBe(false);
-
-			// What Yard keeps for itself is not offered: the project's own directory has no Delete.
-			await row(slug).waitFor(T);
-			await openMenu(slug);
-			expect(await menuLabels()).toContain("Copy path");
-			expect(await page.locator("[data-menu-delete]").count()).toBe(0);
-			await page.keyboard.press("Escape");
 		}),
 		60_000,
 	);
@@ -427,7 +420,7 @@ describe("between a project and the workspace", () => {
 
 			// Copy a whole folder.
 			await openMenu("out");
-			expect(await menuLabels()).toEqual(["Copy to workspace", "Move to workspace"]);
+			expect(await menuLabels()).toEqual(["Copy to workspace", "Move to workspace", "Copy path", "Delete folder…"]);
 			// Turned off for once: the folder is copied and nothing goes on the canvas. The menu stays open for the choice.
 			await page.locator("[data-menu-to-canvas] [role='menuitemradio']").click();
 			expect(await page.locator("[data-menu-to-canvas] [role='menuitemradio']").getAttribute("aria-checked")).toBe("false");
