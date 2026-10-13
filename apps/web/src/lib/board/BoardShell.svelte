@@ -4,7 +4,7 @@
 	 * them) on the right. The side nav is the workspace sidebar's board level (`WorkspaceNavHost`). On a phone the side
 	 * nav is a drawer behind ☰, the composer a bottom sheet and the chats full screen.
 	 */
-	import { BoardNav, DocComposer, Drawer, Icon, IconButton } from "@yard/shared/ui";
+	import { DocComposer, Drawer, Icon, IconButton } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { BoardState } from "./board.svelte.ts";
@@ -13,7 +13,8 @@
 	import type { DocPageState } from "./doc-page.svelte.ts";
 	import DocChats from "./DocChats.svelte";
 	import DocPage from "./DocPage.svelte";
-	import type { BoardNavProps } from "./nav-props.svelte.ts";
+	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
+	import { NavLevel } from "#lib/workspace/nav-level.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -21,15 +22,22 @@
 		page: DocPageState;
 		chats: DocChatsState;
 		composer: DocComposerState;
-		/** The side nav's props, for a phone's drawer. */
-		nav: () => BoardNavProps;
 	}
 
-	let { session, board, page, chats, composer, nav }: Props = $props();
+	let { session, board, page, chats, composer }: Props = $props();
 
 	let picker = $state<HTMLInputElement>();
 	let drawer = $state(false);
 	let chatsOpen = $state(false);
+	/** The drawer's own level: the board's docs and files, or "← workspace" for the places. */
+	const drawerLevel = new NavLevel();
+	// A file opened from the drawer is shown with the chats, full screen.
+	$effect(() => {
+		if (phone && board.shown) {
+			drawer = false;
+			chatsOpen = true;
+		}
+	});
 	const phone = $derived(viewport.phone);
 	const saved = $derived(board.canvas.sync === "synced" ? (session.dirty.length ? "Saved" : "Saved") : board.canvas.sync === "connecting" ? "Opening…" : "Offline");
 	const chatCount = $derived(chats.chatsOn(board.docId).length);
@@ -45,14 +53,18 @@
 <div class="relative flex min-h-0 min-w-0 flex-1" data-board-shell data-board-doc={board.docId ?? ""}>
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
 		{#if phone}
-			<div class="flex h-14 flex-none items-center gap-1 border-b border-line bg-bg px-2" data-board-phone-head>
+			<header class="frame-stone flex h-14 flex-none items-center gap-1 bg-bg px-1 text-fg" data-board-phone-head data-tap-region>
 				<IconButton label="Docs and files" size={44} onclick={() => (drawer = true)}><Icon name="menu" size={18} /></IconButton>
-				<div class="flex min-w-0 flex-1 flex-col">
-					<span class="truncate text-small text-fg-muted" data-phone-board>{board.host.boardName()}{board.picked.count ? ` · ${board.picked.count} picked` : ""}</span>
-					<span class={["truncate text-body font-semibold", board.current?.naming !== "named" && "italic text-fg-muted"]}>{board.current?.title || "Untitled"}</span>
+				<div class="flex min-w-0 flex-1 flex-col px-1">
+					<span class="truncate text-small text-fg-muted" data-phone-board>{board.host.boardName()}{board.current && board.current.naming !== "named" ? " · naming…" : board.picked.count ? ` · ${board.picked.count} picked` : ""}</span>
+					<span class="truncate text-body font-semibold">{board.current?.title || "Untitled"}</span>
 				</div>
-				<button type="button" class="inline-flex h-11 flex-none items-center gap-1 rounded-control border border-line bg-surface px-3 text-small text-fg" data-phone-chats onclick={() => (chatsOpen = true)}><Icon name="chat" size={14} />{chatCount}</button>
-			</div>
+				<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label={`Chats on this doc: ${chatCount}`} data-phone-chats onclick={() => (chatsOpen = true)}>
+					<Icon name="chat" size={18} />
+					{#if chatCount}<span class="absolute right-0.5 top-0.5 grid min-w-5 place-items-center rounded-full bg-accent px-1 text-small font-semibold leading-5 text-accent-contrast">{chatCount}</span>{/if}
+				</button>
+				<IconButton label="Docs and files" size={44} onclick={() => (drawer = true)}><Icon name="dots" size={18} /></IconButton>
+			</header>
 		{/if}
 		<DocPage {board} docState={page} people={session.everyone} {saved} {phone} picked={{ count: board.picked.count, onclear: () => board.picked.clear() }}>
 			{#snippet composer()}{@render composerView()}{/snippet}
@@ -72,8 +84,7 @@
 
 {#if phone && drawer}
 	<Drawer label="Docs and files" data={{ "data-board-drawer": "" }} onclose={() => (drawer = false)}>
-		{@const props = nav()}
-		<BoardNav {...props} roomy onback={() => ((drawer = false), props.onback())} ondocopen={(id) => ((drawer = false), props.ondocopen(id))} onfileopen={(id) => ((drawer = false), props.onfileopen(id), (chatsOpen = true))} />
+		<WorkspaceNavHost {session} open variant="drawer" base={`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`} place="board" level={drawerLevel} ontoggle={(open) => (drawer = open)} onpeople={() => {}} />
 	</Drawer>
 {/if}
 

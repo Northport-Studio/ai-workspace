@@ -28,7 +28,6 @@
 	import { DocComposerState } from "#lib/board/composer.svelte.ts";
 	import { DocChatsState } from "#lib/board/doc-chats.svelte.ts";
 	import { DocPageState } from "#lib/board/doc-page.svelte.ts";
-	import { boardNavProps } from "#lib/board/nav-props.svelte.ts";
 
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
@@ -356,7 +355,7 @@
 {/if}
 
 {#if boardScreen && !investigationTab}
-	<BoardShell {session} board={boardScreen.board} page={boardScreen.page} chats={boardScreen.chats} composer={boardScreen.composer} nav={() => boardNavProps(session, session.board ?? { board: boardScreen!.board, chats: boardScreen!.chats, uploadsHref: base, onUploads: false }, () => {})} />
+	<BoardShell {session} board={boardScreen.board} page={boardScreen.page} chats={boardScreen.chats} composer={boardScreen.composer} />
 {:else}
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={barWidth} data-view="canvas" data-investigation={investigation?.state} data-board-view={view} data-sheet={session.sheetId ?? "first"}>
 	{#if viewport.phone}

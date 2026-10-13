@@ -220,6 +220,8 @@
 	const chatDocked = $derived(chatDocks(viewport.width));
 	/** A board's page has its chats as a column of its own (`DocChats`): no chat button or panel over it. */
 	const boardOn = $derived((place === "board" || place === "uploads" || place === "prototype") && !!session?.board);
+	/** A phone on a board: the board's own header stands in for the top bar, and its drawer for the places. */
+	const boardPhone = $derived(viewport.phone && boardOn);
 	const cover = $derived(!layout || viewport.phone || chatDocked ? 0 : chatCover(layout.chat, frameWidth, layout.chatSize));
 	/** The row the page shares with the sidebar and the docked chat. */
 	let rowWidth = $state(0);
@@ -365,6 +367,7 @@
 				/>
 			{/if}
 		{:else}
+			{#if !boardPhone}
 			<AppTopBar
 				{nav}
 				onshare={() => (shareOpen = true)}
@@ -403,6 +406,7 @@
 					</a>
 				{/snippet}
 			</AppTopBar>
+			{/if}
 
 			{#if workspace.status === "ready" && !session.runnerOnline}
 				<OfflineBanner runnerName={workspace.runner?.name ?? "none"} lastSynced={relativeTime(workspace.lastSyncedAt) || undefined} storage={workspace.storageConnected && !!workspace.lastSyncedAt} />
@@ -442,7 +446,7 @@
 							{/if}
 						</div>
 						{#if !settingUp}
-							{#if viewport.phone}{@render footer()}{/if}
+							{#if viewport.phone && !boardPhone}{@render footer()}{/if}
 							<!-- A page with its chat as a fixed column has no chat button: the chat is always there. -->
 							{#if !(chatDocked && session.chatPin) && !boardOn}<CanvasDock session={session!} {layout} prompt={place === "pinned" ? "Ask about what is pinned" : place === "project" ? "Ask the project agent" : undefined} />{/if}
 							{#if !chatDocked && !boardOn}
@@ -460,7 +464,9 @@
 					<ChatWindow {session} {layout} docked bounds={{ width: rowWidth, height: rowHeight }} place={chatPlace} pin={session.chatPin} />
 				{/if}
 			</div>
-			{#if viewport.phone && !settingUp}
+			{#if boardPhone}
+				<!-- A board on a phone: its header and its drawer take the places' room. -->
+			{:else if viewport.phone && !settingUp}
 				<PlaceBar items={phonePlaces} onpick={(id, href) => (href ? void goto(href) : (phoneList = id === "boards" ? id : null))} />
 			{:else}
 				{@render footer()}

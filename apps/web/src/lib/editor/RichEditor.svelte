@@ -2063,7 +2063,7 @@
 	}
 	@media (max-width: 640px) {
 		:global(.paper-doc .doc-cards-grid) {
-			grid-template-columns: minmax(0, 1fr);
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 	/* A placed block is only drawn as chosen while the doc is being written in. */

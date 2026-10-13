@@ -185,6 +185,8 @@
 	}: Props = $props();
 
 	let focused = $state(false);
+	/** A phone's mode list, opened from its one-row composer. */
+	let modeList = $state(false);
 	let over = $state(false);
 	let field = $state<HTMLTextAreaElement>();
 	/** Collapsed to one line while nothing is in it and it is not being written in. */
@@ -364,7 +366,7 @@
 			onkeydown={key}
 			onpaste={paste}
 		></textarea>
-		{#if !open && onexpand}<IconButton label="Expand" size={28} onclick={onexpand}><Icon name="expand" size={14} /></IconButton>{/if}
+		{#if !open && onexpand && !phone}<IconButton label="Expand" size={28} onclick={onexpand}><Icon name="expand" size={14} /></IconButton>{/if}
 	</div>
 
 	{#if specify?.open && mode === "prototype"}
@@ -403,6 +405,24 @@
 		</div>
 	{/if}
 
+	{#if phone && !open}
+		<div class="flex items-center gap-1" data-composer-row>
+			<IconButton label="Attach" size={36} onclick={() => onattachopen(true)}><Icon name="paperclip" size={16} /></IconButton>
+			<IconButton label="Add from the board (@)" size={36} onclick={() => onsearch(true)}><span class="text-small">@</span></IconButton>
+			<span class="min-w-0 flex-1">{@render contextChip(true)}</span>
+			<span class="relative flex-none">
+				<button type="button" class="inline-flex h-9 items-center gap-1 rounded-control border border-line bg-bg px-2.5 text-small text-fg" aria-haspopup="listbox" aria-expanded={modeList} data-composer-mode-menu onclick={() => (modeList = !modeList)}><Icon name={MODE_ICON[mode]} size={13} />{MODE_LABEL[mode]}<Icon name="chevron-down" size={12} /></button>
+				{#if modeList}
+					<div role="listbox" aria-label="What to do" class="absolute bottom-full right-0 z-10 mb-1 flex w-[160px] flex-col rounded-panel border border-line-strong bg-surface p-1 shadow-overlay">
+						{#each modes as m (m)}
+							<button type="button" role="option" aria-selected={mode === m} class={["flex h-11 items-center gap-2 rounded-control border-none px-2 text-left text-body", mode === m ? "bg-surface-active" : "bg-transparent"]} data-composer-mode={m} onclick={() => ((modeList = false), onmode(m))}><Icon name={MODE_ICON[m]} size={14} />{MODE_LABEL[m]}</button>
+						{/each}
+					</div>
+				{/if}
+			</span>
+			<IconButton label="Send (⌘↵)" size={36} disabled={!canSend} onclick={onsend}><Icon name="send" size={16} /></IconButton>
+		</div>
+	{:else}
 	<div class={["flex items-center gap-1", open && "border-t border-line pt-2", phone && "flex-wrap"]}>
 		<button type="button" class={[tool, attachOpen && "bg-surface-active text-fg"]} aria-expanded={attachOpen} data-composer-attach onclick={() => onattachopen(!attachOpen)}><Icon name="paperclip" size={14} />Attach<Icon name={attachOpen ? "chevron-up" : "chevron-down"} size={12} /></button>
 		<IconButton label="Add from the board (@)" size={32} onclick={() => onsearch(true)}><span class="text-small">@</span></IconButton>
@@ -423,5 +443,6 @@
 		{/if}
 	</div>
 	{#if phone}<div class="flex items-center gap-2 overflow-x-auto">{@render modeSwitch()}</div>{/if}
+	{/if}
 	{#if sending}<p class="m-0 flex items-center gap-1.5 px-1 text-small text-fg-muted" role="status" data-composer-sending><Spinner size={10} />{sending.line}</p>{/if}
 </div>

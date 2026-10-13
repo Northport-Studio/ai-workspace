@@ -43,7 +43,7 @@
 	});
 
 	/** Minutes until the first suggestion is taken. */
-	const autoIn = $derived(meta?.autoNameAt ? Math.max(0, Math.ceil((Date.parse(meta.autoNameAt) - now) / 60_000)) : 5);
+	const autoIn = $derived(meta?.autoNameAt ? Math.min(5, Math.max(0, Math.ceil((Date.parse(meta.autoNameAt) - now) / 60_000))) : 5);
 	const placed = $derived(meta ? board.placed(meta.id) : []);
 	const sections = $derived.by(() => {
 		if (!meta) return 0;
