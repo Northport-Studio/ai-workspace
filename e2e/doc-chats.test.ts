@@ -71,6 +71,36 @@ describe("chats per doc", () => {
 	);
 
 	test(
+		"a turn that filed things shows the board's rules it followed, and Link it in <doc> places the write-up in the doc, marked New",
+		journey("doc-chats-filed", () => [alex], async () => {
+			await alex.locator("[data-sidebar='left'] [data-board-doc] button").nth(1).click();
+			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
+			await ask(
+				[
+					"@@write research/editors-compared/editors-compared.md",
+					"# Editors compared",
+					"@@end",
+					"@@write .yard/run/canvas/filed-e2e.json",
+					'{"op":"file","target":"research/editors-compared/editors-compared.md","folder":"Research/editors-compared"}',
+					"@@end",
+					"@@run until [ -f .yard/run/canvas/filed-e2e.result.json ]; do sleep 0.2; done",
+					"@@say Everything is in one new folder, Research › editors-compared.",
+				].join("\n"),
+			);
+			const card = alex.locator("[data-doc-chats] [data-filed-card]");
+			await card.waitFor({ timeout: 60_000 });
+			expect(await card.innerText()).toContain("Filed by this board's rules");
+			expect(await card.innerText()).toContain("Research: one folder per topic");
+			await card.locator("[data-filed-link]").click();
+			const embed = alex.locator(`${DOC_READY} [data-doc-embed]`, { hasText: "editors-compared" }).first();
+			await embed.waitFor(T);
+			expect(await embed.innerText()).toContain("New");
+			// Filed under Research in the side nav, as a folder of its own.
+			await alex.locator("[data-file-group='research'] [data-file-group-count]:not(:text-is('0'))").waitFor(T);
+		}),
+	);
+
+	test(
 		"a failed turn says it could not finish and offers Retry; a stopped one says what it did and offers Continue",
 		journey("doc-chats-states", () => [alex], async () => {
 			await ask("@@fail");

@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
@@ -25,6 +28,8 @@ const chats = () => e2e.api<{ chats: Chat[] }>("alex", `/v1/workspaces/${e2e.see
 beforeAll(async () => {
 	e2e = await startE2E();
 	alex = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
+	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
+	await alex.reload();
 	await alex.waitForSelector(DOC_READY, T);
 }, 180_000);
 afterAll(() => e2e?.stop());
@@ -75,10 +80,11 @@ describe("composer", () => {
 			const from = await alex.locator("[data-attach-from]").evaluateAll((els) => els.map((el) => el.textContent?.trim()));
 			expect(from).toEqual(["Your computer", "This board", "A link", "Screenshot", "Repository"]);
 			expect(await alex.locator("[data-composer-attach-menu]").innerText()).toContain("up to 50 MB each");
-			await alex.locator("input[data-composer-files]").setInputFiles([
-				{ name: "walkthrough.mov", mimeType: "video/quicktime", buffer: Buffer.alloc(60 * 1024 * 1024) },
-				{ name: "pricing-tiers.csv", mimeType: "text/csv", buffer: Buffer.from("tier,price\nfree,0\n") },
-			]);
+			// Over 50 MB, Playwright takes a file only by its path.
+			const big = join(mkdtempSync(join(tmpdir(), "yard-composer-")), "walkthrough.mov");
+			writeFileSync(big, Buffer.alloc(60 * 1024 * 1024));
+			await alex.locator("input[data-composer-files]").setInputFiles(big);
+			await alex.locator("input[data-composer-files]").setInputFiles([{ name: "pricing-tiers.csv", mimeType: "text/csv", buffer: Buffer.from("tier,price\nfree,0\n") }]);
 			await alex.locator("[data-attachment-state='too-large']").waitFor(T);
 			expect(await alex.locator("[data-attachment-state='too-large']").innerText()).toContain("Too large");
 			await alex.locator("[data-attachment-state='ready']").waitFor(T);
@@ -130,10 +136,13 @@ describe("composer", () => {
 			await send().click();
 			// The prototype's own chat opens, with the run's preferences in its first message.
 			await until("the prototype's chat has the request", async () => {
-				const block = (await chats()).find((c) => !!c.blockId);
-				if (!block) return "";
-				const chat = await e2e.api<{ messages: Msg[] }>("alex", `/v1/chats/${block.id}`);
-				return chat.messages.find((m) => m.role === "user")?.text ?? "";
+				const { chats: blocks } = await e2e.api<{ chats: { chatId: string }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/block-chats`);
+				for (const block of blocks) {
+					const chat = await e2e.api<{ messages: Msg[] }>("alex", `/v1/chats/${block.chatId}`);
+					const asked = chat.messages.find((m) => m.role === "user")?.text ?? "";
+					if (asked.includes("Make a prototype")) return asked;
+				}
+				return "";
 			}, (t) => t.includes("For this run: Kind: Web app. Directions: two."), 30_000);
 			await text().click();
 			await alex.locator("[data-composer-mode='prototype']").click();

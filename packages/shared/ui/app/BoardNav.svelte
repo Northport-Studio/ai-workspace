@@ -132,19 +132,22 @@
 </script>
 
 {#snippet tick(on: boolean, label: string, ontoggle: () => void, light = false)}
+	<!-- The box is 18px; what a finger can press around it is the row's height. -->
 	<button
 		type="button"
 		role="checkbox"
 		aria-checked={on}
 		aria-label={`Tick ${label} for the composer`}
-		class={["grid size-[18px] flex-none place-items-center rounded-control border p-0", on ? "border-accent bg-accent text-accent-contrast" : light ? "border-accent-contrast bg-transparent" : "border-line-strong bg-bg hover:border-fg-muted"]}
+		class={["-mx-1 grid flex-none place-items-center self-stretch border-none bg-transparent px-1 py-0", roomy ? "min-w-11" : ""]}
 		data-tick={on ? "on" : "off"}
 		onclick={(event) => {
 			event.stopPropagation();
 			ontoggle();
 		}}
 	>
-		{#if on}<Icon name="check" size={12} />{/if}
+		<span class={["grid size-[18px] place-items-center rounded-control border", on ? "border-accent bg-accent text-accent-contrast" : light ? "border-accent-contrast bg-transparent" : "border-line-strong bg-bg"]}>
+			{#if on}<Icon name="check" size={12} />{/if}
+		</span>
 	</button>
 {/snippet}
 

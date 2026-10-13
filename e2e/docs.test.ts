@@ -56,6 +56,26 @@ describe("docs", () => {
 	);
 
 	test(
+		"scrolled to the end, the doc's last line is above the composer, at 1440×900 and at 390×844",
+		journey("docs-clear-of-composer", () => [alex], async () => {
+			const clear = async (page: Page) => {
+				await page.locator("[data-doc-scroll]").evaluate((el) => (el.scrollTop = el.scrollHeight));
+				await page.waitForTimeout(300);
+				const last = await page.locator(`${DOC_READY} > :last-child`).boundingBox();
+				const composer = await page.locator("[data-doc-composer]").boundingBox();
+				return { lastBottom: (last?.y ?? 0) + (last?.height ?? 0), composerTop: composer?.y ?? 0 };
+			};
+			const wide = await clear(alex);
+			expect(wide.lastBottom).toBeLessThanOrEqual(wide.composerTop);
+			const phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 }, { docs: true, touch: true });
+			await phone.waitForSelector(DOC_READY, T);
+			const narrow = await clear(phone);
+			expect(narrow.lastBottom).toBeLessThanOrEqual(narrow.composerTop);
+			await phone.close();
+		}),
+	);
+
+	test(
 		"an old link to a tab opens the doc that tab became",
 		journey("docs-old-link", () => [alex], async () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}?sheet=${pricingSheet}`);
@@ -100,6 +120,8 @@ describe("docs", () => {
 			expect(await menu.count()).toBe(0);
 			expect(await alex.locator(`${DOC_READY} p:has-text('/car')`).count()).toBe(1);
 			// Typed again: Enter takes it.
+			await alex.locator(`${DOC_READY} p:has-text('/car')`).click();
+			await alex.keyboard.press("End");
 			await alex.keyboard.press("Backspace");
 			await alex.keyboard.type("r");
 			await menu.waitFor(T);
@@ -116,6 +138,8 @@ describe("docs", () => {
 			const id = await row.getAttribute("data-board-file");
 			await row.dragTo(alex.locator(`${DOC_READY} > :first-child`));
 			await alex.locator(`${DOC_READY} [data-embed='${id}']`).waitFor(T);
+			// Placed as the block, not typed as its id.
+			expect(await alex.locator(DOC_READY).innerText()).not.toContain(id!);
 		}),
 	);
 
@@ -131,7 +155,7 @@ describe("docs", () => {
 			await alex.locator("[data-file-tick] [role='checkbox']").click();
 			await until("the row is ticked", () => row.locator("[data-tick]").getAttribute("data-tick"), (v) => v === "on");
 			// The doc row's box picks the whole doc.
-			await docRows().first().locator("[data-tick]").click();
+			await alex.locator("[data-sidebar='left'] [data-board-doc][data-open] [data-tick]").click();
 			await alex.locator("[data-doc-whole]").waitFor(T);
 			expect(await alex.locator("[data-picked-count]").innerText()).toBe("2 picked");
 			await alex.locator("[data-picked-clear]").click();

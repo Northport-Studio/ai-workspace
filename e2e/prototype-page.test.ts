@@ -42,7 +42,7 @@ describe("prototype page", () => {
 			await group.locator("[data-board-file] button").nth(1).click();
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor(T);
 			protoUrl = alex.url();
-			expect(await alex.locator("[data-round-switcher]").innerText()).toContain("Round 1");
+			expect(await alex.locator("[data-round-switcher]").innerText()).toMatch(/Round \d+\s+of \d+/);
 			for (const name of ["Insert into", "Start work", "Write spec"]) expect(await alex.locator(`${PAGE} button:has-text('${name}')`).count()).toBeGreaterThan(0);
 			expect(await alex.locator("[data-used-in]").count()).toBe(1);
 			const cards = alex.locator(`${PAGE} [data-screen-card]`);
@@ -107,8 +107,9 @@ describe("prototype page", () => {
 			await alex.locator("[data-composer-mode='refine']").click();
 			await alex.locator("[data-composer-text]").fill("Calmer overall.");
 			await alex.locator("[data-composer-send]").click();
-			await until("round 2 is being made", () => alex.locator(PAGE).getAttribute("data-making"), (v) => v === "2", 20_000);
-			await until("round 2 is in", () => alex.locator("[data-round-switcher]").innerText(), (t) => t.includes("Round 2"), 90_000);
+			const before = Number((await alex.locator(PAGE).getAttribute("data-round-shown")) ?? "1");
+			await until("the next round is being made", () => alex.locator(PAGE).getAttribute("data-making"), (v) => v === String(before + 1), 20_000);
+			await until("the next round is in", () => alex.locator("[data-round-switcher]").innerText(), (t) => t.includes(`Round ${before + 1}`), 90_000);
 			expect(await alex.locator(`${PAGE} [data-screen-card='${dropped}']`).count()).toBe(0);
 		}),
 	);

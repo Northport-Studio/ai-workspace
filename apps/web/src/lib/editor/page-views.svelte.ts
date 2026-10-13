@@ -8,7 +8,7 @@ import type { Node as PmNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
 import { mount, unmount } from "svelte";
-import type { DocEmbedData } from "@yard/shared/ui";
+import { BLOCK_DRAG_TYPE, type DocEmbedData } from "@yard/shared/ui";
 import type { EditorFiles } from "./attachments.svelte.ts";
 import CardsView from "./CardsView.svelte";
 import EmbedView from "./EmbedView.svelte";
@@ -185,6 +185,8 @@ export const placedKeys = () =>
 			return [
 				new Plugin({
 					props: {
+						// A row of the side nav carries its block's id as text too: the page places the block, the editor must not type the id.
+						handleDrop: (_view, event) => [...((event as DragEvent).dataTransfer?.types ?? [])].includes(BLOCK_DRAG_TYPE),
 						handleTextInput: (view, _from, _to, text) => {
 							const at = placedAround(view.state);
 							if (!at) return false;

@@ -58,7 +58,7 @@
 	}
 </script>
 
-<div class="relative flex min-h-0 min-w-0 flex-1" data-board-shell data-board-doc={board.docId ?? ""}>
+<div class="relative flex min-h-0 min-w-0 flex-1" data-board-shell={board.docId ?? ""}>
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
 		{#if phone}
 			<header class="frame-stone flex h-14 flex-none items-center gap-1 bg-bg px-1 text-fg" data-board-phone-head data-tap-region>

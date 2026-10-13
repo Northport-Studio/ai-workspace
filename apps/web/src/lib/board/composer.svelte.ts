@@ -87,6 +87,8 @@ export class DocComposerState {
 	readonly dictation: Dictation;
 	#seq = 0;
 	#stop: () => void;
+	/** The turn of the message sent was seen running or queued. */
+	#started = false;
 
 	constructor(
 		readonly session: WorkspaceSession,
@@ -139,14 +141,28 @@ export class DocComposerState {
 					window.removeEventListener("offline", off);
 				};
 			});
-			// The answer is in: Stop turns back into Send.
+			// The answer is in: Stop turns back into Send. Only once the turn was seen to start (or wait in the queue): right
+			// after Send, the chat may not know of it yet.
 			$effect(() => {
 				const id = this.sendingTo;
 				if (!id) return;
 				const chat = this.session.chats.peek(id);
-				const running = chat?.running ?? false;
-				const queued = (chat?.queue.length ?? 0) > 0;
-				if (!running && !queued && chat?.live === null) untrack(() => this.#settle(id));
+				const busy = (chat?.running ?? false) || (chat?.queue.length ?? 0) > 0 || !!chat?.live;
+				if (busy) {
+					this.#started = true;
+					return;
+				}
+				if (!this.#started) return;
+				// Between leaving the queue and the turn saying it runs, the chat is idle for a moment: only a second of it counts.
+				const timer = setTimeout(() => untrack(() => this.#settle(id)), 1000);
+				return () => clearTimeout(timer);
+			});
+			// A turn that never shows up does not leave Stop on screen for good.
+			$effect(() => {
+				const id = this.sendingTo;
+				if (!id) return;
+				const timer = setTimeout(() => untrack(() => !this.#started && this.#settle(id)), 30_000);
+				return () => clearTimeout(timer);
 			});
 		});
 	}
@@ -551,6 +567,7 @@ export class DocComposerState {
 			if (chat.problem) this.session.toast(chat.problem.message, "error");
 			return false;
 		}
+		this.#started = false;
 		this.sendingTo = chatId;
 		this.#usedIn(chatId);
 		this.#reset();
