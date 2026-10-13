@@ -64,6 +64,7 @@ describe("runner call errors", () => {
 		const err = new RunnerCallError("git_failed", "git push failed: remote: Permission to northport/atlas.git denied to alexkim.");
 		expect(err.status).toBe(422);
 		expect(err.message).toContain("Permission to northport/atlas.git denied");
+		expect(new RunnerCallError("github_workflow_permission", "x").status).toBe(422);
 		expect(new RunnerCallError("upstream_diverged", "x").status).toBe(409);
 		expect(new RunnerCallError("timeout", "x").status).toBe(504);
 		expect(new RunnerCallError("something_broke", "x").status).toBe(502);

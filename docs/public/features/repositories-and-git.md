@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to board
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -63,14 +63,17 @@ Two connections are needed, and Yard asks for each when it is missing:
    owns the repositories. It decides which repositories Yard may see.
 2. **Your own GitHub account, once per person.** Under **Account settings**, **GitHub**,
    choose **Connect GitHub**, or **Use a token instead** to paste a
-   personal access token that can read and write contents and pull requests.
+   personal access token that can read and write contents and pull requests
+   (and workflows, to push changes to files under `.github/workflows/`).
 
 You see only repositories that are both in the organization's installation
 and visible to your own GitHub account. Pushes, pull requests and merges
 always use your own connection, and commits carry your GitHub name and email,
 so work on GitHub is attributed to you. Without a connection those actions
-are refused. If Yard can no longer use your connection, it says it "needs to
-be renewed" with a **Reconnect** button.
+are refused. A push that adds or changes a GitHub Actions workflow
+(`.github/workflows/`) also needs the App's **Workflows** permission; when it
+is missing, Yard says so and names the file. If Yard can no longer use your
+connection, it says it "needs to be renewed" with a **Reconnect** button.
 
 ## Connecting a repository
 

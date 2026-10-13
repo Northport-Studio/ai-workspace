@@ -18,12 +18,32 @@ export interface GitOptions {
 	env?: Record<string, string>;
 }
 
+/**
+ * GitHub refuses a push that adds or changes a file under `.github/workflows/` unless the token may write workflows:
+ * the GitHub App needs the Workflows permission, an OAuth App or classic token the `workflow` scope.
+ */
+const WORKFLOW_REFUSAL = /refusing to allow an? (GitHub App|OAuth App|Personal Access Token) to create or update workflow `([^`]+)` without `workflows?` (?:permission|scope)/;
+
+/** What a refused workflow push needs, said so a person can act on it (docs/github-app.md). */
+export function workflowRefusal(output: string): string | null {
+	const match = WORKFLOW_REFUSAL.exec(output);
+	if (!match) return null;
+	const [, who, file] = match;
+	const fix =
+		who === "GitHub App"
+			? "Yard's GitHub App needs the Workflows permission (Read and write): add it in the App's settings, then accept the new permission on the installation (GitHub → Settings → Applications)."
+			: "The GitHub token needs the `workflow` scope (or, for a fine-grained token, Workflows: Read and write).";
+	return `GitHub refused the push because it changes ${file}. ${fix}`;
+}
+
 export class GitError extends RpcError {
 	constructor(
 		public readonly args: string[],
 		public readonly result: RunResult,
 	) {
-		super("git_failed", `git ${args[0]} failed: ${(result.stderr || result.stdout).trim().split("\n").slice(-3).join(" ").slice(0, 400)}`);
+		const output = (result.stderr || result.stdout).trim();
+		const workflow = workflowRefusal(output);
+		super(workflow ? "github_workflow_permission" : "git_failed", workflow ?? `git ${args[0]} failed: ${output.split("\n").slice(-3).join(" ").slice(0, 400)}`);
 	}
 }
 
