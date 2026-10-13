@@ -17,8 +17,17 @@ export const runner = pgTable(
 		name: text("name").notNull(),
 		/** Official runners marked `pro` are only offered to paid plans. */
 		tier: text("tier", { enum: ["standard", "pro"] }).notNull().default("standard"),
-		/** sha256 of the runner token; the token is shown once at creation. */
+		/**
+		 * sha256 of the runner token, the one it connects with. A new runner's is never shown: the machine gets it over
+		 * its link in exchange for the setup token.
+		 */
 		tokenHash: text("token_hash").notNull().unique(),
+		/**
+		 * sha256 of the setup token (`yrs_…`), set until the runner has connected with it once: that connection is handed
+		 * the runner token and the setup token stops working. The token itself is sealed in `secret` (instance scope,
+		 * `runner-setup-token`), so its settings can show it again until then.
+		 */
+		setupTokenHash: text("setup_token_hash").unique(),
 		capabilities: jsonb("capabilities").$type<RunnerCapabilities>(),
 		version: text("version"),
 		lastSeenAt: ts("last_seen_at"),
