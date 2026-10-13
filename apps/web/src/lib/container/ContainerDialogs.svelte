@@ -41,8 +41,15 @@
 		const fromBlock = !!session.specRequest?.specBlock;
 		// Made from feedback entries: each lists the project.
 		const entryIds = session.specRequest?.feedbackEntryIds ?? [];
-		if (entryIds.length) void recordFeedbackLinks(entryIds, { kind: "project", id: container.id }).then((ok) => ok || session.toast(`The project was made, but the feedback ${entryIds.length > 1 ? "entries" : "entry"} could not be told about it.`, "error"));
+		const onlinked = session.specRequest?.onlinked;
+		if (entryIds.length) void recordFeedbackLinks(entryIds, { kind: "project", id: container.id }).then((ok) => (ok ? onlinked?.() : session.toast(`The project was made, but the feedback ${entryIds.length > 1 ? "entries" : "entry"} could not be told about it.`, "error")));
 		session.specRequest = null;
+		if (entryIds.length && container.flow === "direct") {
+			// "Start work" on feedback: the inbox stays open, to go on with the next entry; the entry links the project.
+			const next = container.unstarted ? "its agent starts with your first message or spec.md edit" : "its agent starts working once it is set up";
+			session.toast(`Project "${container.title}" made: ${next}.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
+			return;
+		}
 		if (fromBlock && container.flow === "direct") {
 			// "Start work" on a spec block: the board stays open, and the block shows the project's status and opens it.
 			session.toast(`Project "${container.title}" made: its agent starts working from the spec.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });

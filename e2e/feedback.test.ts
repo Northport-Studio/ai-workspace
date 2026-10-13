@@ -131,7 +131,10 @@ describe("a workspace's feedback", () => {
 			await dialog.getByRole("button", { name: /^Remove / }).first().waitFor(T);
 			// Set up without starting an agent: the project is the same one either way.
 			await dialog.locator("[data-spec-idle]").click();
-			await alex.waitForURL(/\/c\//, T);
+			// The inbox stays open: the toast offers the project, and the entry links it without a reload.
+			await toast(alex, /made: its agent starts/).getByRole("button", { name: "Open project" }).waitFor(T);
+			expect(alex.url()).toMatch(/\/feedback/);
+			await entry.locator("[data-feedback-made='1']").waitFor(T);
 			const project = (await until("the project is made", containers, (list) => list.length === before + 1)).find((c) => c.instructions.includes("Only for zip exports."))!;
 			expect(project.flow).toBe("direct");
 			expect(project.links).toContain(brief);

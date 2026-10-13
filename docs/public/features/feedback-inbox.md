@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -73,6 +73,10 @@ like before you confirm.
   tab of the first board.
 
 Your pinned blocks go along, as with every request.
+
+After **Start work** you stay in the inbox, to go on with the next entry:
+a message names the project, with **Open project** to go to it. After
+**Write spec** the project opens, since its spec waits for your review.
 
 The entry then lists what was made from it, with who made it and when:
 **Project: Export over 10 MB**, **Prototype on Board 1**. Each is a link
