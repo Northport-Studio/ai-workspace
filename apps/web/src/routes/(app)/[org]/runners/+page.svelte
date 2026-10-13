@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { belowMinimum, RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
-	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerBusyList, RunnerDeviceChange, RunnerRow, RunnerVaultApproval, Segmented, TextField } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerDeviceChange, RunnerUpdateDialog, RunnerRow, RunnerVaultApproval, Segmented, TextField } from "@yard/shared/ui";
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { busyRows, type CreatedRunner, type Runner, runnerComposeNotice, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
+	import { busyRows, type CreatedRunner, type Runner, runnerComposeNotice, runnerSpec, RunnersState, runnerUpdateNotice, type UpdateMode } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { VaultState } from "#lib/state/vault.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -67,6 +67,8 @@
 
 	/** The runner whose update request is on its way. */
 	let updateBusy = $state<string | null>(null);
+	/** Which update choice of the dialog is in flight ("Update when idle" or "Stop and update"). */
+	let updateMode = $state<"idle" | "force" | null>(null);
 
 	/** Guess the person's own machine; they can switch. */
 	let platform = $state<Platform>(typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "windows" : "unix");
@@ -104,14 +106,22 @@
 	const hostingBadge = (runner: Runner): string | undefined =>
 		runner.hosting.enabled ? (runner.hosting.domainStatus === "verified" && runner.hosting.domain ? runner.hosting.domain : runner.hosting.publicSubdomains ? "yrd.sh" : "") : undefined;
 
-	async function update(runner: Runner, force = false) {
+	async function update(runner: Runner, mode: UpdateMode = "now") {
 		updateBusy = runner.id;
-		const started = force ? await runners.update(runner.id, true) : await runners.requestUpdate(runner.id);
+		updateMode = mode === "now" ? null : mode;
+		const started = mode === "now" ? await runners.requestUpdate(runner.id) : await runners.update(runner.id, mode);
 		updateBusy = null;
-		// Something runs on it: the confirmation lists what stops.
+		updateMode = null;
+		// Something runs on it: the confirmation lists it and asks whether to wait or stop it.
 		if (started === "confirm") return;
-		if (started) toasts.show(force ? `${runner.name} is updating to ${started.to}. The stopped agent turns carry on once it is back.` : `${runner.name} is updating to ${started.to}. It goes offline for a moment.`);
-		else toasts.show(runners.error ?? "Could not update the runner", "error");
+		if (!started) toasts.show(runners.error ?? "Could not update the runner", "error");
+		else if ("pending" in started) toasts.show(`${runner.name} updates once nothing runs on it.`);
+		else toasts.show(mode === "force" ? `${runner.name} is updating to ${started.to}. The stopped agent turns carry on once it is back.` : `${runner.name} is updating to ${started.to}. It goes offline for a moment.`);
+	}
+
+	async function cancelUpdate(runner: Runner) {
+		if (await runners.cancelUpdate(runner.id)) toasts.show(`${runner.name} no longer waits to update.`);
+		else toasts.show(runners.error ?? "Could not cancel the update", "error");
 	}
 
 	$effect(() => {
@@ -221,9 +231,10 @@
 				>
 					{#snippet trailing()}
 						{#if manages(runner)}
-							<!-- The app updates organization runners; a personal runner is updated on its machine with yard update. -->
-							{#if runner.kind === "org" && runner.online && !runners.updating[runner.id] && runnerUpdateNotice(runner, latest?.version)}
-								<Button variant="primary" size="sm" loading={updateBusy === runner.id} onclick={() => update(runner)}>Update</Button>
+							{#if runner.updatePending}
+								<Button variant="ghost" size="sm" onclick={() => cancelUpdate(runner)}>Cancel update</Button>
+							{:else if runner.online && !runners.updating[runner.id] && runnerUpdateNotice(runner, latest?.version)}
+								<Button variant="primary" size="sm" loading={updateBusy === runner.id && !updateMode} onclick={() => update(runner)}>Update</Button>
 							{/if}
 							<Button variant="ghost" size="sm" href={runnerSettingsUrl(page.url.href, runner.id)}>Settings</Button>
 						{/if}
@@ -283,16 +294,19 @@
 {#if runners.confirmUpdate}
 	{@const pending = runners.confirmUpdate}
 	{@const target = runners.runners.find((r) => r.id === pending.id)}
-	<ConfirmDialog
-		title={`Update "${target?.name ?? "the runner"}" now?`}
-		body={pending.busy.work.some((item) => item.kind === "turn") ? "This stops what runs on it. These turns resume after the update; terminals and background work do not." : "This stops what runs on it. Terminals and background work do not start again by themselves."}
-		confirmLabel="Stop and update"
-		busy={updateBusy === pending.id}
-		onconfirm={() => target && void update(target, true)}
+	<RunnerUpdateDialog
+		runner={target?.name ?? "the runner"}
+		version={pending.busy.version ?? target?.version}
+		rows={busyRows(pending.busy, Date.now(), page.params.org)}
+		hidden={pending.busy.hidden}
+		listed={pending.busy.listed}
+		whenIdle={pending.busy.whenIdle}
+		turns={pending.busy.work.some((item) => item.kind === "turn")}
+		busy={updateBusy === pending.id ? updateMode : null}
+		onidle={() => target && void update(target, "idle")}
+		onforce={() => target && void update(target, "force")}
 		oncancel={() => (runners.confirmUpdate = null)}
-	>
-		<RunnerBusyList rows={busyRows(pending.busy)} hidden={pending.busy.hidden} />
-	</ConfirmDialog>
+	/>
 {/if}
 
 {#if removing}

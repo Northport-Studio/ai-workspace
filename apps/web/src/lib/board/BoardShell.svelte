@@ -5,7 +5,8 @@
 	 * nav is a drawer behind ☰, the composer a bottom sheet and the chats full screen.
 	 */
 	import { untrack } from "svelte";
-	import { DocComposer, Drawer, Icon, IconButton } from "@yard/shared/ui";
+	import { Drawer, Icon, IconButton } from "@yard/shared/ui";
+	import BoardComposer from "./BoardComposer.svelte";
 	import BoardSpecPanel from "#lib/canvas/BoardSpecPanel.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -178,46 +179,5 @@
 }} />
 
 {#snippet composerView()}
-	<DocComposer
-		text={composer.text}
-		ontext={(value) => (composer.text = value)}
-		placeholder={composer.placeholder}
-		chip={composer.chip}
-		context={composer.context}
-		contextOpen={composer.contextOpen}
-		oncontextopen={(open) => ((composer.contextOpen = open), open && ((composer.attachOpen = false), composer.openSearch(false)))}
-		onremovecontext={(id) => composer.removeContext(id)}
-		notRead={composer.notRead}
-		attachments={composer.attachmentViews}
-		onremoveattachment={(id) => composer.removeAttachment(id)}
-		onretry={(id) => composer.retry(id)}
-		transcribed={composer.transcribed}
-		attachOpen={composer.attachOpen}
-		onattachopen={(open) => ((composer.attachOpen = open), open && (composer.contextOpen = false))}
-		onattach={(kind) => void composer.attachFrom(kind, () => picker?.click())}
-		search={{ open: composer.search.open, query: composer.search.query, items: composer.searchItems, active: composer.search.active }}
-		onsearch={(open) => composer.openSearch(open)}
-		onsearchquery={(query) => (composer.search = { ...composer.search, query, active: 0 })}
-		onsearchpick={(id) => composer.pick(id)}
-		onsearchmove={(by) => composer.moveSearch(by)}
-		modes={composer.modes}
-		mode={composer.mode}
-		onmode={(mode) => (composer.mode = mode)}
-		specify={{ open: composer.specifyOpen, prefs: composer.prefs, summary: composer.specifySummary }}
-		onspecify={(open) => (composer.specifyOpen = open)}
-		onprefs={(prefs) => composer.setPrefs(prefs)}
-		canSend={composer.canSend}
-		sending={composer.sending}
-		onsend={() => void composer.send()}
-		onstop={() => void composer.stop()}
-		offline={!composer.online}
-		queued={composer.queued && composer.online}
-		expanded={composer.expanded}
-		onexpand={() => (composer.expanded = !composer.expanded)}
-		dictating={composer.dictation.listening}
-		ondictate={() => composer.dictate()}
-		onfiles={(files) => composer.addFiles(files)}
-		{phone}
-		disabled={board.readOnly}
-	/>
+	<BoardComposer {composer} onpickfiles={() => picker?.click()} {phone} />
 {/snippet}

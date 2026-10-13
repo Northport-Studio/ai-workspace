@@ -66,22 +66,22 @@ export class DocChatsState {
 	/** Chats whose turn was started from here and has not answered yet: their tab shows a spinner at once. */
 	starting = $state.raw<ReadonlySet<string>>(new Set());
 	busy = $state(false);
+	/** Chats whose tab this person closed on this board: they stay in the history but no longer open by themselves. */
+	dismissed = $state.raw<ReadonlySet<string>>(new Set());
 	#stop: () => void;
+	/** The storage key the tabs were read from: they are saved under it. */
+	#restored: string | null = null;
 
 	constructor(
 		readonly session: WorkspaceSession,
 		readonly board: BoardState,
 	) {
-		const saved = storage.get(this.#key);
-		if (saved) {
-			try {
-				// Files used to open here as tabs: an old saved list may still have them.
-				this.tabs = (JSON.parse(saved) as { kind: string }[]).filter((tab): tab is SideTab => tab.kind !== "file");
-			} catch {
-				// A broken entry: start with no tabs.
-			}
-		}
 		this.#stop = $effect.root(() => {
+			// The board's id may only be known once the boards have loaded: what was saved is read under the real one.
+			$effect(() => {
+				const key = this.#key;
+				untrack(() => this.#restore(key));
+			});
 			$effect(() => {
 				const tabs = this.session.chatTabs;
 				untrack(() => {
@@ -90,7 +90,11 @@ export class DocChatsState {
 			});
 			$effect(() => {
 				const tabs = this.tabs;
-				untrack(() => storage.set(this.#key, JSON.stringify(tabs)));
+				untrack(() => this.#restored && storage.set(this.#restored, JSON.stringify(tabs)));
+			});
+			$effect(() => {
+				const dismissed = this.dismissed;
+				untrack(() => this.#restored && storage.set(`${this.#restored}:closed`, JSON.stringify([...dismissed])));
 			});
 			// Opening a doc brings up its chats: its newest chat is shown, or a new one when it has none.
 			$effect(() => {
@@ -112,6 +116,35 @@ export class DocChatsState {
 
 	get #key(): string {
 		return `yard:board-tabs:${this.session.user.id}:${this.board.host.boardId()}`;
+	}
+
+	/** Reads the tabs and the chats put away saved for this board. */
+	#restore(key: string): void {
+		if (this.#restored === key) return;
+		this.#restored = key;
+		const saved = storage.get(key);
+		let tabs: SideTab[] = [];
+		if (saved) {
+			try {
+				// Files used to open here as tabs: an old saved list may still have them.
+				tabs = (JSON.parse(saved) as { kind: string }[]).filter((tab): tab is SideTab => tab.kind !== "file");
+			} catch {
+				// A broken entry: start with no tabs.
+			}
+		}
+		this.tabs = tabs;
+		let dismissed = new Set<string>();
+		const closed = storage.get(`${key}:closed`);
+		if (closed) {
+			try {
+				dismissed = new Set((JSON.parse(closed) as unknown[]).filter((id): id is string => typeof id === "string"));
+			} catch {
+				// A broken entry: nothing is put away.
+			}
+		}
+		this.dismissed = dismissed;
+		// A chat shown before the board was known may not be one of its tabs: show the doc's chats again.
+		if (!this.activeTab) this.#onDoc(this.board.docId);
 	}
 
 	dispose(): void {
@@ -192,12 +225,27 @@ export class DocChatsState {
 		const tab = this.activeTab;
 		// Already showing one of this doc's chats, a file or work started here: it stays.
 		if (tab && (tab.kind !== "chat" || mine.some((chat) => chat.id === tab.id))) return;
-		const newest = mine[0];
+		const newest = this.#newestOn(docId);
 		if (newest) this.show({ kind: "chat", id: newest.id });
 		else this.active = NEW_CHAT;
 	}
 
+	/** The doc's newest chat whose tab this person has not closed. */
+	#newestOn(docId: string | null): ChatSummaryDto | undefined {
+		return this.chatsOn(docId).find((chat) => !this.dismissed.has(chat.id));
+	}
+
+	#dismiss(chatId: string, on: boolean): void {
+		if (this.dismissed.has(chatId) === on) return;
+		const next = new Set(this.dismissed);
+		if (on) next.add(chatId);
+		else next.delete(chatId);
+		this.dismissed = next;
+	}
+
+	/** Shows a tab. A chat shown again (from the history, or by sending in it) is no longer put away. */
 	show(tab: SideTab): void {
+		if (tab.kind === "chat") this.#dismiss(tab.id, false);
 		if (!this.tabs.some((t) => tabKey(t) === tabKey(tab))) this.tabs = [...this.tabs, tab];
 		this.active = tabKey(tab);
 		this.historyOpen = false;
@@ -206,6 +254,9 @@ export class DocChatsState {
 	close(key: string): void {
 		const at = this.tabs.findIndex((tab) => tabKey(tab) === key);
 		if (at < 0) return;
+		const tab = this.tabs[at]!;
+		// Closing a chat's tab only puts it away: it stays in the history and open on the server.
+		if (tab.kind === "chat") this.#dismiss(tab.id, true);
 		this.tabs = this.tabs.filter((t) => tabKey(t) !== key);
 		if (this.active === key) {
 			const beside = this.tabs[at] ?? this.tabs[at - 1];
@@ -219,9 +270,9 @@ export class DocChatsState {
 		this.historyOpen = false;
 	}
 
-	/** "<doc>'s chats" in the banner: the open doc's newest chat, or a new one. */
+	/** "<doc>'s chats" in the banner: the open doc's newest chat not put away, or a new one. */
 	showDocChats(): void {
-		const newest = this.chatsOn(this.board.docId)[0];
+		const newest = this.#newestOn(this.board.docId);
 		if (newest) this.show({ kind: "chat", id: newest.id });
 		else this.newChat();
 	}
@@ -257,6 +308,8 @@ export class DocChatsState {
 	}
 
 	markStarting(chatId: string, on: boolean): void {
+		// Writing in a chat brings its tab back for good.
+		if (on) this.#dismiss(chatId, false);
 		const next = new Set(this.starting);
 		if (on) next.add(chatId);
 		else next.delete(chatId);

@@ -264,8 +264,8 @@ now** next to it runs your turn right away, on top of what the runner is
 already doing. **Change limit** opens the runner's settings, where **Agents
 at once** says how many turns it runs before the next ones wait; the link
 shows for people who manage the runner (organization admins, or its owner
-for a personal runner). On a runner shared by every organization, turns
-start in order and only an instance admin sees either link.
+for a personal runner). On a runner Yard shares between organizations,
+turns start in order and neither link shows.
 
 ### Steering a queued message
 

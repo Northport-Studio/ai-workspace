@@ -139,9 +139,14 @@ approve and no reject: a screen is right when nobody has a comment left.
 
 On the prototype's own page, a screen shown large says **Click anywhere on
 the screen to pin a comment to that spot**, and a **Click to comment** label
-follows the pointer over the picture. Click a spot to pin a numbered comment
-there. To comment on the whole screen instead, write in **Comment on this
-screen** under the picture and press **Comment** (or Ctrl/⌘+Enter).
+follows the pointer over the picture. Click a spot (without dragging) to pin
+a numbered comment there. To comment on the whole screen instead, write in
+**Comment on this screen** under the picture and press **Comment** (or
+Ctrl/⌘+Enter).
+
+A screen shown large zooms like any picture: the wheel with Ctrl or ⌘, a
+pinch, the **+**, **−** and **0** keys, or the controls under it. Drag to
+move a zoomed screen. Pins stay on their spot at any zoom.
 
 On a phone the review is one column: each screen with its comments under
 it.

@@ -194,6 +194,10 @@ export class Runner {
 	api: ApiChannel = nullChannel;
 	/** Set by the daemon (`yard runner start`): installs the newest build and schedules the restart. Null in tests and checkouts. */
 	selfUpdate: ((force?: boolean) => Promise<{ from: string; to: string; restart: "service" | "container" | "self" }>) | null = null;
+	/** An update asked for "when idle" (`runner.update` with `whenIdle`): installed once nothing holds a box. Kept in memory only. */
+	updatePending = false;
+	/** Told whenever `updatePending` changes (the daemon writes it into its status file). */
+	onUpdatePending?: (pending: boolean) => void;
 
 	constructor(
 		readonly config: RunnerConfig,
@@ -215,6 +219,7 @@ export class Runner {
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 					});
 		this.boxes = new BoxManager(config, this.driver);
+		this.boxes.onIdle = () => void this.installPendingUpdate();
 		if (config.driver === "docker") this.boxes.sidecars = new DockerSidecars(exec, config.dataDir, DOCKER_SIDECAR_IMAGE, ensureOwner(config.dataDir).instanceId);
 		this.hostSampler = new HostSampler(config.homeRoot);
 		this.boxLoad = new BoxLoadSampler({ driver: this.driver, exec, running: () => this.boxes.runningSpecs(), limitsOf: (id) => this.boxes.limitsOf(id) });
@@ -598,9 +603,23 @@ export class Runner {
 			log.info("token_rotated", { note: "saved the new runner token; the old one stops working now" });
 			return { ok: true as const, fromEnv: this.config.tokenFromEnv === true };
 		});
-		r.method("runner.update", (p) => {
+		r.method("runner.update", async (p) => {
 			if (!this.selfUpdate) throw new RpcError("update_unavailable", "This runner cannot update itself (it runs from a checkout). Update the checkout: git pull && bun install.");
+			// "Update when idle": nothing is cut off; it installs once the last hold is released.
+			if (p.whenIdle && !p.force && this.boxes.anyBusy()) {
+				this.setUpdatePending(true);
+				log.info("update_pending", { work: this.boxes.busyWork().length });
+				return { pending: true as const };
+			}
+			// Asked to update now: a waiting update is replaced by this one (which refuses while busy, unless forced).
+			this.setUpdatePending(false);
 			return this.selfUpdate(p.force === true);
+		});
+		r.method("runner.cancelUpdate", () => {
+			const cancelled = this.updatePending;
+			this.setUpdatePending(false);
+			if (cancelled) log.info("update_pending_cancelled", {});
+			return { cancelled };
 		});
 		r.method("runner.busyWork", () => ({ work: this.boxes.busyWork() }));
 
@@ -1642,6 +1661,32 @@ export class Runner {
 		return { ...found, hosting: await this.hosting.capabilities(), vault: true };
 	}
 
+	/** Records whether an update waits for the runner to be idle, and tells the API when that changes. */
+	setUpdatePending(pending: boolean): void {
+		if (this.updatePending === pending) return;
+		this.updatePending = pending;
+		this.api.emit("runner.updatePending", { pending });
+		this.onUpdatePending?.(pending);
+	}
+
+	/**
+	 * Installs the update that waits for the runner to be idle, once nothing holds a box: called when the last hold is
+	 * released, and from the daemon's update check as a fallback. A hold taken meanwhile keeps it waiting.
+	 */
+	async installPendingUpdate(): Promise<void> {
+		if (!this.updatePending || !this.selfUpdate || this.boxes.anyBusy()) return;
+		this.setUpdatePending(false);
+		try {
+			const started = await this.selfUpdate(false);
+			log.info("update_pending_installed", { from: started.from, to: started.to });
+		} catch (err) {
+			const code = (err as { code?: string }).code;
+			// Something started in between: wait for it as well.
+			if (code === "runner_busy") return this.setUpdatePending(true);
+			log.warn("update_pending_failed", { code, error: String(err instanceof Error ? err.message : err) });
+		}
+	}
+
 	/** Connects to the API and serves until stopped. */
 	connect(apiUrl: string, token: string, options: { onFatal?: (reason: string) => void; backoffMinMs?: number; onLink?: (connected: boolean, runnerId: string | null) => void } = {}): Link {
 		const { onLink, ...rest } = options;
@@ -1660,6 +1705,8 @@ export class Runner {
 			onConnected: (runnerId) => {
 				this.api = link;
 				this.credentialReturns.flush();
+				// The API forgets a waiting update whenever the link comes or goes: say it again.
+				if (this.updatePending) link.emit("runner.updatePending", { pending: true });
 				onLink?.(true, runnerId);
 			},
 			onDisconnected: () => {

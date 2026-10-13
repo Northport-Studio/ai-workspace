@@ -8,6 +8,7 @@
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
 	import { Banner, ChatForkConfirm, ChatList, ChatRail, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, ModelPicker, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
+	import { chatCommands } from "#lib/chat/composer-commands.ts";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
@@ -548,16 +549,17 @@
 	const commands = $derived.by((): ComposerCommand[] => {
 		if (!chat) return [];
 		const current = chat;
-		return [
-			...(current.running ? [{ name: "stop", summary: "Stop the agent's turn", run: () => void current.stop() }] : []),
-			{ name: "model", summary: "Choose the agent and model", run: () => (pickerAnchor = composerButton("model")) },
-			{ name: "attach", summary: "Attach files from this device", run: () => composerButton("attach")?.click() },
-			...(session.canEdit ? [{ name: "spec", args: "<what it should do>", summary: "Start a project from this, with the selection as context", run: () => specFromDraft() }] : []),
-			...(canAct ? [{ name: "new", summary: "Start another chat in a new tab", run: () => void tabs.create() }] : []),
-			...(canAct && !current.mine ? [{ name: "fork", summary: "Start my own chat from this one, with this message", run: () => current.startOwn(agent.choice) }] : []),
-			...(clearable ? [{ name: "clear", summary: "Clear this conversation: the agent starts fresh", run: () => clearChat() }] : []),
-			{ name: "discard", summary: "Empty the message, its attachments and context", run: () => clearComposer() },
-		];
+		return chatCommands({
+			running: current.running,
+			stop: () => void current.stop(),
+			model: () => (pickerAnchor = composerButton("model")),
+			attach: () => composerButton("attach")?.click(),
+			spec: session.canEdit ? () => specFromDraft() : undefined,
+			newChat: canAct ? () => void tabs.create() : undefined,
+			fork: canAct && !current.mine ? () => current.startOwn(agent.choice) : undefined,
+			clear: clearable ? () => clearChat() : undefined,
+			discard: () => clearComposer(),
+		});
 	});
 
 	/** `/spec …`: Home's request field set to a spec, with what follows the command as its text and the selection as context. */

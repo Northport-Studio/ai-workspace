@@ -681,6 +681,11 @@ each with the command to run.
 - **"Merged" after a real GitHub merge webhook.** Derived from the pull requests' state and tested with stored state only: merge every pull request of a done project on GitHub and check the sidebar, the toolbar and Settings → Projects turn to "Merged" without a reload; with one of two merged it must read where the other stands ("PR open", "Mergeable"…), not "Merged".
 - **The report block with a real agent's report pictures.** Check that a real agent's first report puts the large report block beside the project on its board and on the project's canvas, that its pictures (`uploads/x.png` from the task directory) load, and that a later report updates the same block.
 
+### Round of 2026-10-13 — updating a busy runner, closed chats, the prototype viewer's zoom
+
+- **Update when idle on a real service.** Tested with a stand-in install (`apps/runner/src/runner-update.test.ts`). By hand: start an agent turn on a 0.30.0 runner run as a service, choose Update → Update when idle on the Runners page; the row says "Updates … when idle"; once the turn ends the runner installs and restarts (`update_pending_installed` in its log). Restart the runner while it waits: the wait is dropped (it is kept in memory only) and the row no longer says so.
+- **A runner older than 0.26.0 while busy.** The dialog should say it can't list what runs and offer only Stop and update.
+
 ### Round of 2026-10-11 — box tools that follow the runner, a prototype's picture to look into
 
 - **Tools copied into a box from an older image, on a Docker host.** Unit-tested with a stand-in Docker (`apps/runner/src/box/docker.test.ts`); `docker cp` itself did not run here (no Docker). With a workspace box running, update the runner (or build `yard-box:latest` from an older checkout and start a box from it), then open a terminal in the workspace: the runner's log has `box_tools_updated`, `yard-canvas` with no arguments lists `spec` and `prototype`, `ls -l /opt/yard` shows the files owned by root with `yard-pty.py` and `askpass.sh` still executable, and `cat /opt/yard/.context` matches the image label a fresh `yard runner setup --rebuild` gives. Check it also on a rootless Docker and on Docker Desktop (Windows paths in `docker cp`).

@@ -480,6 +480,17 @@ export class ChatController {
 		return (await this.#send(text, options)) !== null;
 	}
 
+	/**
+	 * `send`, then straight into the running turn (a board's doc composer, whose text is not this chat's draft). True
+	 * once it is queued: when the turn cannot take it now, it stays queued and runs next.
+	 */
+	async sendAndSteer(text: string, options: SendOptions = {}): Promise<boolean> {
+		const item = await this.#send(text, options);
+		if (!item) return false;
+		await this.steer(item.id);
+		return true;
+	}
+
 	/** `send`, answering with the queued item (null when it was not queued). */
 	async #send(text: string, options: SendOptions): Promise<ChatQueueItemDto | null> {
 		const body = text.trim();
@@ -996,6 +1007,8 @@ export class ChatTabs {
 	/** How many messages of each chat this tab has shown: the rest are unread. A chat is counted from when it was first listed. */
 	#seen = $state<Record<string, number>>({});
 	#load: Promise<boolean> | null = null;
+	/** Chats closed in this view: a list fetched before the close finished must not bring their tabs back. */
+	#closed = new Set<string>();
 	#disposed = false;
 
 	constructor(
@@ -1046,8 +1059,21 @@ export class ChatTabs {
 	}
 
 	load(): Promise<boolean> {
-		this.#load ??= this.#fetch().finally(() => (this.#load = null));
-		return this.#load;
+		return this.#load ?? this.#start(this.#fetch());
+	}
+
+	/** Loads again once the fetch already running is done, so what it lists is the state after a change. */
+	#reload(): Promise<boolean> {
+		const running = this.#load;
+		return this.#start(running ? running.then(() => this.#fetch()) : this.#fetch());
+	}
+
+	#start(fetch: Promise<boolean>): Promise<boolean> {
+		const load = fetch.finally(() => {
+			if (this.#load === load) this.#load = null;
+		});
+		this.#load = load;
+		return load;
 	}
 
 	async #fetch(): Promise<boolean> {
@@ -1059,10 +1085,16 @@ export class ChatTabs {
 				unwrap(api.GET("/v1/workspaces/{ws}/chat", { params: { path: { ws }, query } })),
 			]);
 			if (this.#disposed) return false;
-			this.registry.controller(mine.id, this.containerId).adopt(mine);
-			this.mineId = mine.id;
-			const known = new Map(list.chats.filter((chat) => !chat.blockId).map((chat) => [chat.id, chat]));
-			if (!known.has(mine.id)) known.set(mine.id, summaryOf(mine));
+			const known = new Map(list.chats.filter((chat) => !chat.blockId && !this.#closed.has(chat.id)).map((chat) => [chat.id, chat]));
+			if (this.#closed.has(mine.id)) {
+				// Fetched before the close finished: this person's chat is their newest one still open.
+				const me = this.host.user().id;
+				this.mineId = [...known.values()].filter((chat) => chat.owner?.id === me).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.id ?? null;
+			} else {
+				this.registry.controller(mine.id, this.containerId).adopt(mine);
+				this.mineId = mine.id;
+				if (!known.has(mine.id)) known.set(mine.id, summaryOf(mine));
+			}
 			this.chats = [...known.values()];
 			this.#know(this.chats);
 			if (!this.selectedId || !known.has(this.selectedId)) this.selectedId = this.#preferred();
@@ -1140,11 +1172,13 @@ export class ChatTabs {
 	async close(chatId: string): Promise<boolean> {
 		if (this.working) return false;
 		this.working = true;
+		this.#closed.add(chatId);
 		try {
 			await unwrap(api.DELETE("/v1/chats/{id}", { params: { path: { id: chatId } } }));
 			this.#remove(chatId);
 			return true;
 		} catch (err) {
+			this.#closed.delete(chatId);
 			toasts.show(errorText(err), "error");
 			return false;
 		} finally {
@@ -1160,6 +1194,7 @@ export class ChatTabs {
 		const shown = this.selectedId === chatId;
 		try {
 			const fresh = await unwrap(api.POST("/v1/chats/{id}/clear", { params: { path: { id: chatId } } }));
+			this.#closed.add(chatId);
 			this.add(fresh, shown);
 			this.#remove(chatId);
 			return true;
@@ -1190,13 +1225,14 @@ export class ChatTabs {
 		// Everyone has a chat of their own to write in: the server makes the next one, and it is shown where the closed one was.
 		if (!this.mineId) {
 			const shown = this.selectedId === null;
-			void this.load().then(() => {
+			void this.#reload().then(() => {
 				if (shown && this.mineId) this.selectedId = this.mineId;
 			});
 		}
 	}
 
 	#upsert(summary: ChatSummaryDto): void {
+		if (this.#closed.has(summary.id)) return;
 		// A chat someone else started with messages in it: those are new to this person.
 		if (this.#seen[summary.id] === undefined) this.#seen = { ...this.#seen, [summary.id]: summary.owner?.id === this.host.user().id ? summary.messages : 0 };
 		const at = this.chats.findIndex((chat) => chat.id === summary.id);
@@ -1228,6 +1264,7 @@ export class ChatTabs {
 		}
 		if (!p.chatId) return;
 		if (name === "chat.closed") {
+			this.#closed.add(p.chatId);
 			this.#remove(p.chatId);
 			return;
 		}

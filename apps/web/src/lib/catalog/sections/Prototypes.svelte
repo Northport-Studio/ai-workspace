@@ -239,7 +239,7 @@
 	{/snippet}
 </Demo>
 
-<Demo name="PrototypeScreenView" note="one screen large: All screens, 1 of 3, the strip, arrows, its comments and Kept, and numbered pins; a hint and a cursor label say clicking the picture places a pin; a field under it comments on the whole screen · {note}">
+<Demo name="PrototypeScreenView" note="one screen large: All screens, 1 of 3, the strip, arrows, its comments and Kept, and numbered pins over a ZoomImage (wheel, pinch, + / − / 0 or the controls zoom, a drag moves it; pins stay on their spot at their size, the open pin's comments sit beside it on screen); a hint and a cursor label say clicking the picture without dragging places a pin; under it the zoom controls and a field that comments on the whole screen · {note}">
 	{#snippet children(theme)}
 		<div class="w-[760px] max-w-full" data-demo="screen-view">
 			<PrototypeScreenView
