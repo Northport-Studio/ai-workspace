@@ -25,8 +25,8 @@
 	let { links, signInHref, startHref, startLabel = "Get started", signedIn = false, homeHref = "/", scrolled = false }: Props = $props();
 </script>
 
-<!-- The public pages' bar: the logo, a few links, Sign in and "Join early access" (bordered: the page's own call to action is the one accent button in view). It scrolls with the page. -->
-<header class="border-b border-line bg-bg" data-scrolled={scrolled ? "" : undefined}>
+<!-- The public pages' bar, on stone: the logo, a few links, Sign in and "Join early access" (bordered: the page's own call to action is the one accent button in view). It scrolls with the page. -->
+<header class="frame-stone bg-bg" data-scrolled={scrolled ? "" : undefined}>
 	<nav aria-label="Main" class="mx-auto box-content flex h-16 max-w-[1080px] items-center gap-6 whitespace-nowrap px-4 md:px-8">
 		<Logo href={homeHref} />
 		<div class="hidden min-w-0 gap-1 sm:flex">

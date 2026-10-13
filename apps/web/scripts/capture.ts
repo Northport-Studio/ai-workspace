@@ -127,6 +127,8 @@ for (const target of targets) {
 		if (!target.id.startsWith("workspace-list")) await context.addInitScript(() => localStorage.setItem("yard:board-view-default", "canvas"));
 		// The bare workspace address opens Home for a browser that has not been here; the board's shots open it for the board.
 		if (!target.home) await context.addInitScript(() => localStorage.setItem("yard:first-place", "board"));
+		// Boards open on their docs; the board's old canvas (`?canvas=1`) is what the canvas shots are of.
+		if (!target.docs) await context.addInitScript(() => localStorage.setItem("yard:board-canvas", "1"));
 		const page = await context.newPage();
 		const consoleErrors: string[] = [];
 		page.on("console", (msg) => {
@@ -156,7 +158,20 @@ for (const target of targets) {
 		const shot = `${viewport.id}-${theme}`;
 		try {
 			await page.goto(baseUrl + path, { waitUntil: "networkidle" });
-			for (const step of target.steps ?? []) {
+			type Step = NonNullable<typeof target.steps>[number];
+			// `unless`: its steps only when nothing matches its selector when it is reached (an earlier shot made it already).
+			const run = async (list: readonly Step[]): Promise<void> => {
+				for (const step of list) {
+					if (step.unless) {
+						await page.waitForTimeout(1500);
+						if ((await page.locator(step.unless[0]).count()) === 0) await run(step.unless[1]);
+						continue;
+					}
+					await one(step);
+				}
+			};
+			const one = async (step: Step): Promise<void> => {
+
 				if (step.store) {
 					await page.evaluate(([key, value]) => localStorage.setItem(key, value), step.store);
 					await page.reload({ waitUntil: "networkidle" });
@@ -185,9 +200,10 @@ for (const target of targets) {
 				if (step.press) await page.keyboard.press(step.press);
 				if (step.hover) await page.hover(step.hover);
 				if (step.fill) await page.fill(step.fill[0], step.fill[1].replace("{viewport}", shot).replace("{fixture}", fixture?.url ?? ""));
-				if (step.waitFor) await page.waitForSelector(step.waitFor.replace("{viewport}", shot), { timeout: 15_000 });
+				if (step.waitFor) await page.waitForSelector(step.waitFor.replace("{viewport}", shot), { timeout: step.long ? 90_000 : 15_000 });
 				if (step.gone) await page.waitForSelector(step.gone, { state: "detached", timeout: 15_000 });
-			}
+			};
+			await run(target.steps ?? []);
 			await page.waitForSelector(target.waitFor, { timeout: target.marketing ? 120_000 : 15_000 });
 		} catch (err) {
 			const file = `${target.id}.${viewport.id}.${theme}.png`;
@@ -252,7 +268,8 @@ for (const target of targets) {
 			document.body.append(probe);
 			const accent = getComputedStyle(probe).color;
 			probe.remove();
-			const controls = [...document.querySelectorAll("button, a, [role='button'], summary")].filter(visible);
+			// The current place in navigation is a lichen fill too (`aria-current`, a selected tab): it is where you are, not an action.
+			const controls = [...document.querySelectorAll("button, a, [role='button'], summary")].filter((el) => visible(el) && !el.matches("[aria-current], [aria-selected='true']"));
 			// With a modal dialog open, the view is the topmost dialog: what is behind it does not count towards its one accent.
 			const zOf = (el: Element) => {
 				let z = 0;

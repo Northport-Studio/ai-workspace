@@ -24,7 +24,7 @@
 		aria-valuenow={pct}
 		class={cx("h-1 flex-1 overflow-hidden rounded-full", tone === "paper" ? "bg-surface-active" : "bg-line")}
 	>
-		<div class="h-1 bg-accent" style="width:{pct}%"></div>
+		<div class="h-1 bg-accent-text" style="width:{pct}%"></div>
 	</div>
 	{#if label}<span class="flex-none whitespace-nowrap">{label}</span>{/if}
 </div>

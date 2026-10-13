@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-11
+updated: 2026-10-13
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -107,6 +107,8 @@ Under the field, **Needs you** lists the projects that wait for an answer
 progress** lists the projects and investigations an agent is working on
 (**Open**). The same field is at the bottom of a board when you select
 blocks there; see [the board](features/canvas.md#the-request-field).
+
+A workspace's board opens on a **doc**, with the board's files by kind in the side nav, a composer floating over the doc, and the chats on the right: see [Boards: docs and files](/docs/features/canvas).
 
 ## Finding your way
 

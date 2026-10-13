@@ -7,7 +7,7 @@
 		size?: number;
 		/** Accessible name of the link: where it goes ("Yard home"). */
 		label?: string;
-		/** `accent` draws the mark in the orange accent; `current` in the text colour, where colour is not wanted. */
+		/** `accent` draws the mark in `--logo`: olive on white, lichen on stone and in dark. `current` in the text colour, where colour is not wanted. */
 		tone?: "accent" | "current";
 		/** More classes for the link (a larger tap target on a phone). */
 		class?: string;
@@ -20,7 +20,7 @@
 </script>
 
 {#snippet mark()}
-	<svg viewBox="0 0 24 24" width={size} height={size} class={["flex-none", tone === "accent" ? "text-accent" : "text-current"]} fill="currentColor" aria-hidden="true">
+	<svg viewBox="0 0 24 24" width={size} height={size} class={["flex-none", tone === "accent" ? "text-logo" : "text-current"]} fill="currentColor" aria-hidden="true">
 		{#each LIT as lit, i (i)}
 			<rect x={1.5 + (i % 3) * 7.5} y={1.5 + Math.floor(i / 3) * 7.5} width="6" height="6" rx="1.6" opacity={lit ? undefined : 0.42} />
 		{/each}

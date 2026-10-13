@@ -55,7 +55,7 @@
 	<div class="flex gap-2 text-small text-fg-muted">
 		{#if time}<span class="flex-none tabular-nums">{time}</span>{/if}
 		<span class="min-w-0 break-words {TONES[tone]}">{text}</span>
-		{#if href}<a {href} target="_blank" rel="noopener noreferrer" class="flex-none text-accent-text underline underline-offset-2 transition-colors duration-150 hover:text-accent-hover">{linkLabel ?? "Open"}</a>{/if}
+		{#if href}<a {href} target="_blank" rel="noopener noreferrer" class="flex-none text-accent-text underline underline-offset-2 transition-colors duration-150 hover:underline">{linkLabel ?? "Open"}</a>{/if}
 	</div>
 {:else if html !== undefined}
 	<div class="chat-md min-w-0 break-words text-body text-fg" class:streaming>
@@ -78,7 +78,7 @@
 		margin-left: 2px;
 		vertical-align: -2px;
 		border-radius: var(--radius-control);
-		background: var(--accent);
+		background: var(--accent-text);
 		animation: chat-caret 1s steps(2, start) infinite;
 	}
 
@@ -163,7 +163,7 @@
 	}
 
 	.chat-md :global(a:hover) {
-		color: var(--accent-hover);
+		text-decoration-thickness: 2px;
 	}
 
 	/* A file name that opens the file: it keeps looking like code, in the link colour. */
@@ -177,7 +177,6 @@
 	}
 
 	.chat-md :global(a[data-file-link]:hover code) {
-		color: var(--accent-hover);
 		text-decoration: underline;
 	}
 

@@ -79,7 +79,7 @@
 			<Button size="lg" variant="primary" full loading={invite.busy} onclick={join}>Join {preview.orgName}</Button>
 			<span class="text-center text-small text-fg-muted">
 				Signed in as <span class="break-all text-fg-muted">{auth.user?.email}</span>.
-				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-small text-accent-text hover:text-accent-hover" onclick={switchAccount}>Use another account</button>
+				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-small text-accent-text hover:underline" onclick={switchAccount}>Use another account</button>
 			</span>
 		{/if}
 	{:else}

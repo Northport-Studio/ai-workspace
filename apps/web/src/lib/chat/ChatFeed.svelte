@@ -35,6 +35,8 @@
 		githubPlace?: LinkPlace;
 		/** The cards under an agent message that offers something (`actions`): suggest it, connect what is missing. */
 		actions?: Snippet<[ChatMessageDto]>;
+		/** Under a reply that filed things on a board (`message.filed`): the "Filed by this board's rules" card. */
+		filed?: Snippet<[ChatMessageDto]>;
 		/** The person may start a turn that waits in the runner's queue right away, over the runner's limit. */
 		canStartNow?: boolean;
 		/** Where the runner's limit is changed, for someone who may change it. */
@@ -47,6 +49,8 @@
 		notice?: Snippet;
 		/** The workspace's runner is connected: a resumed turn starts at once rather than when it is back. */
 		runnerOnline?: boolean;
+		/** In a board's chat column: a stopped turn says what it did and offers Continue, a failed one says it could not finish. */
+		board?: boolean;
 		/** The test runs of the project this chat is in: how far each is, in the list of background work. */
 		testRuns?: TestRunDto[];
 		/** The ports the project's box listens on: background work that listens gets an Open button. */
@@ -58,7 +62,7 @@
 		images?: { reference: (path: string) => void; comment: (path: string, text: string) => void; referenced: (path: string) => boolean };
 	}
 
-	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images }: Props = $props();
+	let { chat, me, intro, board = false, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images }: Props = $props();
 
 	/** The pictures of a reply, opened one at a time over the page. */
 	const viewer = new ImageViewer();
@@ -311,7 +315,12 @@
 
 			{#each chat.messages as message (message.id)}
 				{#if message.role === "user"}
-					{#if message.context.length > 0}
+					{#if board && message.context.some((c) => c.type === "doc")}
+						<!-- A board's chat: what the composer sent it with, in a word; the context is the doc and what it places. -->
+						<p class="m-0 flex items-center gap-1.5 text-small text-fg-muted" data-chat-from-composer title={`Context: ${message.context.map(contextName).join(", ")}`}>
+							<Icon name="chat" size={12} />Asked<span class="flex-1"></span>from the composer · {message.context.filter((c) => c.type === "doc").map((c) => c.title).join(", ")}
+						</p>
+					{:else if message.context.length > 0}
 						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="Context: {message.context.map(contextName).join(', ')}" />
 					{/if}
 					<div data-chat-message="user" data-chat-steered={message.steered ? "" : undefined}>
@@ -366,18 +375,31 @@
 							<ChatActivity {steps} running={false} summary={activitySummary(steps)} open={!!expanded[message.id]} ontoggle={() => toggle(message.id)} onopen={openSubagent} />
 						</div>
 					{/if}
+					{#if filed && message.filed?.items.length}
+						{@render filed(message)}
+					{/if}
 					{#if actions && (message.actions?.length ?? 0) > 0}
 						{@render actions(message)}
 					{/if}
 					{#if message.cancelled}
-						<div data-chat-stopped><ChatMessage role="log" time={clockTime(message.createdAt)} text="Stopped" /></div>
+						{#if board}
+							{@const steps = message.activity.filter((step) => !step.parent)}
+							{@const changed = steps.some((step) => step.kind === "edit")}
+							<div class="flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-small text-fg-muted" data-chat-stopped="board">
+								<span class="size-3 flex-none rounded-control border-2 border-fg-muted" aria-hidden="true"></span>
+								<span class="min-w-0 flex-1">You stopped it after {steps.length} step{steps.length === 1 ? "" : "s"}. {changed ? "What it changed so far stays." : "Nothing was changed."}</span>
+								{#if chat.mine && !live}<Button size="sm" variant="ghost" onclick={() => void chat.send("Continue where you stopped.")}><Icon name="play" size={12} />Continue</Button>{/if}
+							</div>
+						{:else}
+							<div data-chat-stopped><ChatMessage role="log" time={clockTime(message.createdAt)} text="Stopped" /></div>
+						{/if}
 					{/if}
 					{#if message.error}
 						{@const resumable = !!message.error.interrupted && canRetry && message.id === lastAgentId}
 						<div data-chat-error={message.error.auth ? "auth" : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
 							<Banner tone="red">
-								{message.error.auth ? "The agent account needs signing in again." : "The agent stopped with an error."}
-								<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>
+								{message.error.auth ? "The agent account needs signing in again." : board ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
+								{#if !board || message.error.auth}<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>{/if}
 								{#if resumable}
 									<span class="mt-[4px] block text-small" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
 								{/if}

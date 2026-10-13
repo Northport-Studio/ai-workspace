@@ -419,7 +419,7 @@
 		<!-- `touch-action` stops at a scrolling element, and blocks have those inside: every descendant says it again, so a finger on a block drags (or pans) instead of being taken by the browser. Up and down on a block's scrolling body (`data-scroll`), gestures.ts scrolls its text. -->
 		<div
 			data-canvas-surface
-			class={[settings.grid && "canvas-dots", "absolute inset-0 touch-none select-none overflow-hidden [&_*]:touch-none", offline ? "[&_*]:cursor-not-allowed!" : moving && "[&_*]:cursor-grabbing!"]}
+			class={[settings.grid && "canvas-dots", "absolute inset-0 bg-canvas touch-none select-none overflow-hidden [&_*]:touch-none", offline ? "[&_*]:cursor-not-allowed!" : moving && "[&_*]:cursor-grabbing!"]}
 			style="cursor:{cursor};background-position:{canvas.viewport.x}px {canvas.viewport.y}px;background-size:{20 * canvas.viewport.zoom}px {20 * canvas.viewport.zoom}px"
 		>
 			<div

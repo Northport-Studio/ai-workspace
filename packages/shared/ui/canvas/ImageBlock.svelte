@@ -35,7 +35,7 @@
 				aria-valuenow={percent}
 				class="absolute inset-x-[8px] bottom-[8px] h-[3px] overflow-hidden rounded-control bg-line-strong"
 			>
-				<div class="h-full rounded-control bg-accent transition-[width] duration-150" style="width:{percent}%"></div>
+				<div class="h-full rounded-control bg-accent-text transition-[width] duration-150" style="width:{percent}%"></div>
 			</div>
 		{/if}
 	</div>

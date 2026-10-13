@@ -15,7 +15,7 @@
 </script>
 
 <div class="min-h-dvh bg-bg text-fg pad-safe">
-	<header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-bg px-4 md:gap-6 md:px-6" data-docs-header>
+	<header class="frame-stone sticky top-0 z-30 flex h-16 items-center gap-3 bg-bg px-4 md:gap-6 md:px-6" data-docs-header>
 		<a href="/docs" class="flex flex-none items-center gap-2 text-fg no-underline" aria-label="Yard docs">
 			<Logo markOnly size={24} />
 			<span class="text-reading font-bold">Yard</span>
@@ -57,7 +57,7 @@
 			</main>
 		</div>
 	</div>
-	<div class="mx-auto max-w-[1080px] px-4 md:px-8"><SiteFooter /></div>
+	<SiteFooter />
 </div>
 
 <style>

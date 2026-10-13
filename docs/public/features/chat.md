@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -130,6 +130,12 @@ and choose **Start my own chat from this one** in the chat's **…** menu (or
 `/fork`). Yard asks first, then your message goes to a new chat of yours
 that quotes theirs as text. Viewers can read chats but not write in them.
 
+On a board that keeps [docs](canvas.md#docs), a chat belongs to the board
+and to the doc it was started from: a doc's composer lists that doc's chats,
+and a chat started on the board takes the doc of its first message. A doc
+(or some of its sections, by heading) can be given as context: the agent
+gets its text and the blocks it shows.
+
 ## Several conversations, and clearing one
 
 You can have several chats of your own, in the workspace and in each
@@ -191,7 +197,10 @@ take a repository and blocks from any board and tab. See
 ## Attachments
 
 Attach files with the **Attach files** button in the composer, by pasting, or by dropping them on the
-composer. They upload into the workspace and the agent can open them.
+composer. They upload into the workspace and the agent can open them. A file
+can be at most 50 MB, or 200 MB when the organization has a storage bucket.
+On a board that keeps [docs](canvas.md#docs), what you attach also lands in
+the board's Uploads.
 Files already in the workspace or a project are attached by typing `@` and
 part of the name (see below); nothing is uploaded, the agent is told where
 they are.

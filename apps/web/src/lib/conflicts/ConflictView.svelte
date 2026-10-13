@@ -106,7 +106,7 @@
 				<label class="flex flex-col gap-[6px]">
 					<span class="text-small font-medium text-fg-muted">Result for the whole file</span>
 					<textarea
-						class="min-h-[320px] w-full resize-y rounded-panel border border-line-strong bg-bg px-[12px] py-[10px] font-mono text-small text-fg outline-none focus:border-accent"
+						class="min-h-[320px] w-full resize-y rounded-panel border border-line-strong bg-bg px-[12px] py-[10px] font-mono text-small text-fg outline-none focus:border-accent-text"
 						bind:value={review.wholeText}
 						disabled={!canEdit || review.busy}
 						spellcheck="false"

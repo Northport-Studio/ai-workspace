@@ -397,8 +397,8 @@
 	}
 
 	.paper-doc ul[data-type="taskList"] input[type="checkbox"]:checked {
-		background: var(--accent);
-		border-color: var(--accent);
+		background: var(--accent-text);
+		border-color: var(--accent-text);
 	}
 
 	.paper-doc ul[data-type="taskList"] input[type="checkbox"]:checked::after {
@@ -406,7 +406,7 @@
 		width: 10px;
 		height: 6px;
 		margin-top: -2px;
-		border: solid var(--accent-contrast);
+		border: solid var(--bg);
 		border-width: 0 0 2px 2px;
 		transform: rotate(-45deg);
 	}

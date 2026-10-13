@@ -31,7 +31,7 @@
 		style="width:{size}px;height:{size}px"
 		class={cx(
 			"box-border inline-grid place-items-center rounded-control border-[1.5px] transition-colors duration-150",
-			checked ? "border-accent bg-accent text-accent-contrast" : "border-gray-9 bg-surface",
+			checked ? "border-accent-text bg-accent-text text-bg" : "border-gray-9 bg-surface",
 		)}
 	>
 		{#if checked}

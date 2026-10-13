@@ -1,7 +1,7 @@
 /*
  * Yard design tokens: docs/design/tokens.md is the contract.
  *
- * Two neutral 12-step scales (light and dark, Radix-style steps), one orange accent and four status
+ * Two stone 12-step scales (light and dark, Radix-style steps), one lichen accent and four status
  * colours. Components use the Tailwind utilities generated from the semantic aliases below
  * (bg-surface, text-fg, text-fg-muted, border-line, bg-accent, text-ok-text, …) and never raw values.
  * `scripts/check-tokens.ts` fails on arbitrary sizes, radii and raw hex in components.
@@ -68,6 +68,8 @@
 	/* Backgrounds */
 	--color-bg: var(--bg);
 	--color-bg-subtle: var(--bg-subtle);
+	/* The board's ground, under the blocks. */
+	--color-canvas: var(--canvas);
 	--color-surface: var(--surface);
 	--color-surface-hover: var(--surface-hover);
 	--color-surface-active: var(--surface-active);
@@ -81,13 +83,15 @@
 	--color-fg: var(--text);
 	--color-fg-muted: var(--text-muted);
 
-	/* The one accent: the primary button, the current place, links and focus. */
+	/* Lichen: the primary button and the current place, as a fill with dark text. Links and focus on light use the olive accent-text. */
 	--color-accent: var(--accent);
 	--color-accent-hover: var(--accent-hover);
 	--color-accent-contrast: var(--accent-contrast);
 	--color-accent-text: var(--accent-text);
 	--color-accent-subtle: var(--accent-subtle);
 	--color-focus: var(--focus);
+	/* The logo mark: olive on white, lichen on stone and dark. */
+	--color-logo: var(--logo);
 
 	/* Status: green running/done, yellow waiting, red failed, blue info. Always with a word or an icon. */
 	--color-ok: var(--ok);
@@ -115,7 +119,7 @@
 	/* Radii: controls and panels. `full` only for avatars and status dots. */
 	--radius-*: initial;
 	--radius-control: 6px;
-	--radius-panel: 10px;
+	--radius-panel: 12px;
 	--radius-full: 9999px;
 
 	/* One shadow, for overlays only (menus, dialogs, the palette, the floating chat). */
@@ -135,23 +139,26 @@
 
 /* Light: the default. */
 :root,
-.theme-light {
+.theme-light,
+.frame-stone :is(.work-surface, .shadow-overlay, dialog) {
 	color-scheme: light;
+	/* Stone: a neutral scale leaning a little toward green, so the white work and the granite frame belong together. */
 	--gray-1: #ffffff;
-	--gray-2: #f7f7f6;
-	--gray-3: #f0f0ef;
-	--gray-4: #e8e8e6;
-	--gray-5: #e2e2e0;
-	--gray-6: #dadad7;
-	--gray-7: #c9c9c6;
-	--gray-8: #b0b0ac;
-	--gray-9: #8a8a86;
-	--gray-10: #777773;
-	--gray-11: #595956;
-	--gray-12: #1a1a19;
+	--gray-2: #eef0ec;
+	--gray-3: #e9ece6;
+	--gray-4: #dfe3dc;
+	--gray-5: #d9ded5;
+	--gray-6: #d0d6cc;
+	--gray-7: #b6bdb1;
+	--gray-8: #9ba398;
+	--gray-9: #7e877e;
+	--gray-10: #676f68;
+	--gray-11: #515953;
+	--gray-12: #1b211e;
 
 	--bg: var(--gray-1);
 	--bg-subtle: var(--gray-2);
+	--canvas: var(--gray-2);
 	--surface: var(--gray-1);
 	--surface-hover: var(--gray-3);
 	--surface-active: var(--gray-4);
@@ -159,14 +166,16 @@
 	--line-strong: var(--gray-7);
 	--text: var(--gray-12);
 	--text-muted: var(--gray-11);
-	--scrim: rgb(26 26 25 / 0.4);
+	--scrim: rgb(27 33 30 / 0.4);
 
-	--accent: #c2410c;
-	--accent-hover: #9a3412;
-	--accent-contrast: #ffffff;
-	--accent-text: #ad3a0b;
-	--accent-subtle: #fdeee4;
-	--focus: #c2410c;
+	/* Lichen: a fill with dark text on it. On white the accent's text, lines and focus are olive. */
+	--accent: #c6dd5e;
+	--accent-hover: #b4cd45;
+	--accent-contrast: #1b2110;
+	--accent-text: #4f630c;
+	--accent-subtle: #f0f6d6;
+	--focus: #4f630c;
+	--logo: #4f630c;
 
 	--ok: #1a7f37;
 	--ok-bg: #e6f4ea;
@@ -197,45 +206,48 @@
 	--code-title: #1a52a6;
 	--code-tag: #8e1f8a;
 
-	--overlay-shadow: 0 8px 24px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08);
-	--grid-dot: var(--gray-5);
+	--overlay-shadow: 0 10px 28px rgb(27 33 30 / 0.16), 0 1px 3px rgb(27 33 30 / 0.1);
+	--grid-dot: var(--gray-6);
 }
 
-/* Dark: neutral, never pure black and never tinted. Applied by choice or by the system when none is chosen. */
+/* Dark: stone, a little green, never pure black. Applied by choice or by the system when none is chosen. */
 @media (prefers-color-scheme: dark) {
-	:root:not([data-theme="light"]) {
+	:root:not([data-theme="light"]),
+	:root:not([data-theme="light"]) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
 		color-scheme: dark;
-		--gray-1: #141414;
-		--gray-2: #191919;
-		--gray-3: #1d1d1d;
-		--gray-4: #252525;
-		--gray-5: #2e2e2e;
-		--gray-6: #363636;
-		--gray-7: #444444;
-		--gray-8: #575757;
-		--gray-9: #6e6e6e;
-		--gray-10: #7c7c7c;
-		--gray-11: #a8a8a8;
-		--gray-12: #ededed;
+		--gray-1: #151a17;
+		--gray-2: #1a201c;
+		--gray-3: #1e2420;
+		--gray-4: #262d29;
+		--gray-5: #2c3430;
+		--gray-6: #37413b;
+		--gray-7: #46514a;
+		--gray-8: #5a665e;
+		--gray-9: #6f7b73;
+		--gray-10: #87928a;
+		--gray-11: #a5afa8;
+		--gray-12: #e7ece8;
 		--bg: var(--gray-1);
 		--bg-subtle: var(--gray-2);
+		--canvas: #181d1a;
 		--surface: var(--gray-3);
 		--surface-hover: var(--gray-4);
-		--surface-active: var(--gray-5);
+		--surface-active: #2e3631;
 		--line: var(--gray-5);
 		--line-strong: var(--gray-7);
 		--text: var(--gray-12);
 		--text-muted: var(--gray-11);
 		--scrim: rgb(0 0 0 / 0.6);
-		--accent: #fb923c;
-		--accent-hover: #fdba74;
-		--accent-contrast: #141414;
-		--accent-text: #fb923c;
-		--accent-subtle: #2e2016;
-		--focus: #fb923c;
-		--ok: #4ade80;
-		--ok-bg: #12261a;
-		--ok-text: #6ee79b;
+		--accent: #c6dd5e;
+		--accent-hover: #d4e87a;
+		--accent-contrast: #1b2110;
+		--accent-text: #cfe36f;
+		--accent-subtle: #262e17;
+		--focus: #c6dd5e;
+		--logo: #c6dd5e;
+		--ok: #5fd6b0;
+		--ok-bg: #10261f;
+		--ok-text: #79e0bf;
 		--warn: #facc15;
 		--warn-bg: #2a2410;
 		--warn-text: #fad84a;
@@ -258,45 +270,49 @@
 		--code-number: #fad84a;
 		--code-title: #9cc5ff;
 		--code-tag: #e7a6f0;
-		--overlay-shadow: 0 8px 24px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
-		--grid-dot: var(--gray-5);
+		--overlay-shadow: 0 12px 32px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
+		--grid-dot: #29312c;
 	}
 }
 
 :root[data-theme="dark"],
+:root[data-theme="dark"] .frame-stone :is(.work-surface, .shadow-overlay, dialog),
+:root .theme-dark .frame-stone :is(.work-surface, .shadow-overlay, dialog),
 .theme-dark {
 	color-scheme: dark;
-	--gray-1: #141414;
-	--gray-2: #191919;
-	--gray-3: #1d1d1d;
-	--gray-4: #252525;
-	--gray-5: #2e2e2e;
-	--gray-6: #363636;
-	--gray-7: #444444;
-	--gray-8: #575757;
-	--gray-9: #6e6e6e;
-	--gray-10: #7c7c7c;
-	--gray-11: #a8a8a8;
-	--gray-12: #ededed;
+	--gray-1: #151a17;
+	--gray-2: #1a201c;
+	--gray-3: #1e2420;
+	--gray-4: #262d29;
+	--gray-5: #2c3430;
+	--gray-6: #37413b;
+	--gray-7: #46514a;
+	--gray-8: #5a665e;
+	--gray-9: #6f7b73;
+	--gray-10: #87928a;
+	--gray-11: #a5afa8;
+	--gray-12: #e7ece8;
 	--bg: var(--gray-1);
 	--bg-subtle: var(--gray-2);
+	--canvas: #181d1a;
 	--surface: var(--gray-3);
 	--surface-hover: var(--gray-4);
-	--surface-active: var(--gray-5);
+	--surface-active: #2e3631;
 	--line: var(--gray-5);
 	--line-strong: var(--gray-7);
 	--text: var(--gray-12);
 	--text-muted: var(--gray-11);
 	--scrim: rgb(0 0 0 / 0.6);
-	--accent: #fb923c;
-	--accent-hover: #fdba74;
-	--accent-contrast: #141414;
-	--accent-text: #fb923c;
-	--accent-subtle: #2e2016;
-	--focus: #fb923c;
-	--ok: #4ade80;
-	--ok-bg: #12261a;
-	--ok-text: #6ee79b;
+	--accent: #c6dd5e;
+	--accent-hover: #d4e87a;
+	--accent-contrast: #1b2110;
+	--accent-text: #cfe36f;
+	--accent-subtle: #262e17;
+	--focus: #c6dd5e;
+	--logo: #c6dd5e;
+	--ok: #5fd6b0;
+	--ok-bg: #10261f;
+	--ok-text: #79e0bf;
 	--warn: #facc15;
 	--warn-bg: #2a2410;
 	--warn-text: #fad84a;
@@ -319,8 +335,107 @@
 	--code-number: #fad84a;
 	--code-title: #9cc5ff;
 	--code-tag: #e7a6f0;
-	--overlay-shadow: 0 8px 24px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
-	--grid-dot: var(--gray-5);
+	--overlay-shadow: 0 12px 32px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
+	--grid-dot: #29312c;
+}
+
+/*
+ * The stone frame: the top bar, the sidebar, the footer bar, the public page's hero band, the sign-in backdrop
+ * and the docs header. Granite is a flat colour; everything inside recolours through the aliases, so `bg-surface`,
+ * `text-fg` and `border-line` need no frame-specific classes. On stone the accent's text and the focus ring are
+ * lichen itself (10.5:1). Statuses take their dark values, so a dot or a "needs you" reads on granite.
+ * What floats out of the frame (a menu, a popover, a dialog: anything with the overlay shadow, or `work-surface`) is
+ * work again, in the page's theme: the first blocks below list it next to the root.
+ */
+.frame-stone {
+	color-scheme: dark;
+	color: var(--text);
+	--gray-1: #1e2421;
+	--gray-2: #1a201d;
+	--gray-3: #29302c;
+	--gray-4: #343c37;
+	--gray-5: #2e3632;
+	--gray-6: #353e39;
+	--gray-7: #3c4540;
+	--gray-8: #4a544e;
+	--gray-9: #6c7770;
+	--gray-10: #8a948d;
+	--gray-11: #a9b2ac;
+	--gray-12: #e9ede9;
+	--bg: var(--gray-1);
+	--bg-subtle: var(--gray-2);
+	--surface: var(--gray-1);
+	--surface-hover: var(--gray-3);
+	--surface-active: var(--gray-4);
+	--line: var(--gray-5);
+	--line-strong: var(--gray-7);
+	--text: var(--gray-12);
+	--text-muted: var(--gray-11);
+	--accent-text: #c6dd5e;
+	--accent-subtle: #2c3520;
+	--focus: #c6dd5e;
+	--logo: #c6dd5e;
+	--ok: #5fd6b0;
+	--ok-bg: #10261f;
+	--ok-text: #79e0bf;
+	--warn: #facc15;
+	--warn-bg: #2a2410;
+	--warn-text: #fad84a;
+	--danger: #fb7190;
+	--danger-bg: #2e1419;
+	--danger-text: #fd8fa8;
+	--info: #7cb3ff;
+	--info-bg: #14213a;
+	--info-text: #9cc5ff;
+	/* Code on stone (the docs' code blocks) takes the dark syntax colours. */
+	--code-comment: #9a9a9a;
+	--code-keyword: #fd8fa8;
+	--code-string: #6ee79b;
+	--code-number: #fad84a;
+	--code-title: #9cc5ff;
+	--code-tag: #e7a6f0;
+}
+
+/* Under the dark theme the frame drops a step, below the work. */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) .frame-stone {
+		--gray-1: #0f1311;
+		--gray-2: #0c0f0d;
+		--gray-3: #1b211e;
+		--gray-4: #232a26;
+		--gray-5: #232a26;
+		--gray-6: #29312c;
+		--gray-7: #2f3833;
+		--gray-12: #e7ece8;
+		--gray-11: #a5afa8;
+	}
+}
+:root[data-theme="dark"] .frame-stone,
+:root .theme-dark .frame-stone {
+	--gray-1: #0f1311;
+	--gray-2: #0c0f0d;
+	--gray-3: #1b211e;
+	--gray-4: #232a26;
+	--gray-5: #232a26;
+	--gray-6: #29312c;
+	--gray-7: #2f3833;
+	--gray-12: #e7ece8;
+	--gray-11: #a5afa8;
+}
+/* A light sample on a dark page (the design system) keeps the light frame. */
+:root .theme-light .frame-stone {
+	--gray-1: #1e2421;
+	--gray-2: #1a201d;
+	--gray-3: #29302c;
+	--gray-4: #343c37;
+	--gray-5: #2e3632;
+	--gray-6: #353e39;
+	--gray-7: #3c4540;
+	--gray-12: #e9ede9;
+	--gray-11: #a9b2ac;
+}
+.frame-stone :is(.work-surface, .shadow-overlay, dialog) {
+	color: var(--text);
 }
 
 /* Font (Appearance): the interface's text, everywhere but code, which keeps the mono font. */

@@ -4,7 +4,7 @@ slug: tutorials/canvas-basics
 description: A five-minute tour of the board: add blocks, select them, group them and move around, with a demo to try on this page.
 section: Tutorials
 order: 1
-updated: 2026-10-11
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
@@ -12,6 +12,7 @@ covers:
   - apps/web/src/lib/canvas/snap.ts
   - apps/web/src/lib/docs/demos/canvas-select.svelte.ts
 ---
+> Boards open on a doc now: start with [Boards: docs and files](/docs/features/canvas). This tutorial is about the canvas a project keeps (and a board's old canvas, at `?canvas=1`).
 
 Every workspace opens on its board. This tutorial covers what you do on it
 most: put things on it, pick some of them, and gather them into a group.

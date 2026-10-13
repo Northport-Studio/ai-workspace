@@ -64,7 +64,7 @@
 			step="1"
 			value={value.mergeReach}
 			aria-label="Merge distance in pixels"
-			class="w-full accent-[var(--accent)]"
+			class="w-full accent-[var(--accent-text)]"
 			oninput={(event) => onchange({ mergeReach: Number(event.currentTarget.value) })}
 		/>
 		<span class="text-small text-fg-muted">How close a dragged block must come to a note before it offers to go into it.</span>

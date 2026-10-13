@@ -5,7 +5,7 @@ description: Write notes made of blocks, attach images, files and links, and mov
 section: How-to
 group: Plan on the board
 order: 2
-updated: 2026-10-09
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -15,6 +15,7 @@ covers:
   - packages/shared/ui/canvas/NoteBlock.svelte
   - packages/shared/ui/canvas/NoteAttachment.svelte
 ---
+> On a board, notes are listed under **Notes** in the side nav and placed in docs (see [Boards: docs and files](/docs/features/canvas#docs)); a doc itself is written like a note, with **/** for Blocks. On a project's canvas, notes are blocks as described here.
 
 A note is a page of text on the [board](canvas.md). It is made of blocks in
 order: paragraphs, headings, lists, to-dos, quotes, code, dividers, and

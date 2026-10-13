@@ -8,6 +8,7 @@ import {
 	pendingComments,
 	prototypeBrief,
 	prototypeRefineMessage,
+	prototypePrefsText,
 	prototypeRequestMessage,
 	prototypeSlug,
 	prototypeSpecMarkdown,
@@ -163,12 +164,40 @@ describe("texts made from a prototype", () => {
 		expect(prototypeRequestMessage({ what: "A banner" })).toBe("Make a prototype: A banner");
 	});
 
+	test("the run's preferences add one line, and nothing when none were chosen", () => {
+		expect(prototypePrefsText({ kind: "web", directions: 2, look: "product", also: ["empty", "errors"] })).toBe("For this run: Kind: Web app. Directions: two. Look: product styles. Also show: empty states, errors.");
+		expect(prototypePrefsText({ look: "wireframe" })).toBe("For this run: Look: wireframe.");
+		expect(prototypePrefsText({})).toBe("");
+		expect(prototypePrefsText({ also: [] })).toBe("");
+		expect(prototypePrefsText(undefined)).toBe("");
+		expect(prototypeRequestMessage({ what: "A banner" }, {})).toBe("Make a prototype: A banner");
+		expect(prototypeRequestMessage({ what: "A banner" }, { kind: "landing", directions: 3 })).toBe("Make a prototype: A banner\n\nFor this run: Kind: Landing page. Directions: three.");
+	});
+
 	test("the refine message lists every comment under its screen and page, and the screens to copy", () => {
 		const text = prototypeRefineMessage({ title: "Bulk select", dir: "prototypes/x", round: 2, screens, comments });
 		expect(text).toContain("make round 3 in prototypes/x/round-3/ from 1 comment on round 2");
 		expect(text).toContain("Screen “Delete” (id delete, page prototypes/x/round-2/delete.html):");
 		expect(text).toContain('- Say how many assets, not "these items". (Alex)');
 		expect(text).toContain("Without a comment, to copy unchanged: The page today, Undo.");
+	});
+
+	test("the refine message takes the overall comment and sketches, nests replies, places pins, and leaves out screens not kept", () => {
+		const kept = [screens[0]!, { ...screens[1]!, kept: true }, { ...screens[2]!, kept: false }];
+		const list = [
+			{ id: "c1", screen: "delete", text: "Say how many.", author: "Alex", x: 0.16, y: 0.3 },
+			{ id: "c2", screen: "delete", text: "Moving the count into the title.", author: "Agent", agent: true, replyTo: "c1" },
+			{ id: "c3", screen: "undo", text: "Undo is gone?", author: "Alex" },
+		];
+		const text = prototypeRefineMessage({ title: "Bulk select", dir: "prototypes/x", round: 2, screens: kept, comments: list, overall: "Lighter overall.\nLess chrome.", attachments: ["uploads/sketch.png"] });
+		expect(text).toContain("from 2 comments and an overall comment on round 2");
+		expect(text).toContain("Overall comment:\n> Lighter overall.\n> Less chrome.");
+		expect(text).toContain("Attached sketch, to look at before you start: uploads/sketch.png.");
+		expect(text).toContain("- Say how many. (Alex) [pin at 16% across, 30% down]\n  - Agent's reply: Moving the count into the title. (Agent)");
+		expect(text).not.toContain("Undo is gone?");
+		expect(text).toContain("Without a comment, to copy unchanged: The page today.");
+		expect(text).toContain("Not kept, so left out of round 3 (do not copy, rework or render it): Undo.");
+		expect(prototypeRefineMessage({ title: "T", dir: "prototypes/x", round: 1, screens: [], comments: [], overall: "More air." })).toContain("from an overall comment on round 1");
 	});
 
 	test("the spec starts with the screens as pictures, each with its open comments, and names the folder", () => {

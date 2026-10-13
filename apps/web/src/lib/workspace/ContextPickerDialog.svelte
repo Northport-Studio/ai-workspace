@@ -160,7 +160,7 @@
 							{#each tabs as sheet (sheet.id ?? "first")}
 								{@const on = sheet.id === view.sheetId}
 								{@const chosen = picker.countOn([sheet.id])}
-								<button type="button" role="tab" aria-selected={on} class={["relative flex flex-none items-center gap-1.5 whitespace-nowrap border-none bg-transparent px-3 text-body", on ? "font-semibold text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent" : "text-fg hover:bg-surface-hover"]} data-picker-tab={sheet.id ?? "first"} onclick={() => (picker.view = { kind: "tab", boardId: view.boardId, sheetId: sheet.id })}>
+								<button type="button" role="tab" aria-selected={on} class={["relative flex flex-none items-center gap-1.5 whitespace-nowrap border-none bg-transparent px-3 text-body", on ? "font-semibold text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent-text" : "text-fg hover:bg-surface-hover"]} data-picker-tab={sheet.id ?? "first"} onclick={() => (picker.view = { kind: "tab", boardId: view.boardId, sheetId: sheet.id })}>
 									{tabName(sheet)}{#if chosen > 0}<span class="text-small font-normal text-fg-muted">{chosen}</span>{/if}
 								</button>
 							{/each}
@@ -175,7 +175,7 @@
 						bind:this={area}
 						bind:clientWidth={board.size.w}
 						bind:clientHeight={board.size.h}
-						class="canvas-dots relative min-h-[200px] min-w-0 flex-1 touch-none select-none overflow-hidden bg-bg-subtle"
+						class="canvas-dots relative min-h-[200px] min-w-0 flex-1 touch-none select-none overflow-hidden bg-canvas"
 						style="background-position:{board.viewport.x}px {board.viewport.y}px;background-size:{20 * board.viewport.zoom}px {20 * board.viewport.zoom}px"
 						data-mini-board
 						onpointerdown={(event) => picker.down(event)}

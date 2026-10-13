@@ -153,9 +153,10 @@ export interface E2E {
 	errors: string[];
 	/** A fresh browser context, signed in as a seeded person (or signed out). `touch`: a phone's (a touch screen, `isMobile`). */
 	/** `places`: as a new browser, where the bare workspace address opens Home and later the place visited last (not the board). */
-	context(who?: Who, viewport?: { width: number; height: number }, options?: { touch?: boolean; places?: boolean }): Promise<BrowserContext>;
+	/** `docs`: boards open on their docs, as for everyone. Without it a board shows its old canvas (`?canvas=1`), which the canvas journeys drive. */
+	context(who?: Who, viewport?: { width: number; height: number }, options?: { touch?: boolean; places?: boolean; docs?: boolean }): Promise<BrowserContext>;
 	/** A page signed in as `who`, already at `path`. `:org`, `:workspace` and `:container` are filled from the seed. */
-	open(who: Who | null, path: string, viewport?: { width: number; height: number }, options?: { touch?: boolean; places?: boolean }): Promise<Page>;
+	open(who: Who | null, path: string, viewport?: { width: number; height: number }, options?: { touch?: boolean; places?: boolean; docs?: boolean }): Promise<Page>;
 	/** Resolves `:org` etc. in a path. */
 	path(path: string): string;
 	/** Calls the API as a seeded person. */
@@ -227,6 +228,14 @@ async function boot(): Promise<E2E> {
 					if (process.env.E2E_TRACE) console.log("E2E_TRACE pageerror", page.url(), err.stack);
 				});
 			});
+			// Every journey but the docs journeys drives a board's old canvas.
+			// The script runs in every frame too; a sandboxed one (a preview, a webview) has no storage.
+			if (!options.docs)
+				await context.addInitScript(() => {
+					try {
+						localStorage.setItem("yard:board-canvas", "1");
+					} catch {}
+				});
 			contexts.push(context);
 			return context;
 		},

@@ -187,7 +187,7 @@
 					Editing is paused until the connection answers again.
 				{:else if source === "limits" || source === "both"}
 					This workspace is using nearly all the CPU or memory it is allowed. Raise its limits in
-					{#if onlimits}<button type="button" class="min-h-6 cursor-pointer border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-accent-hover" data-health-limits-link onclick={onlimits}>Resources settings</button>{:else}Resources settings{/if}, or stop what is running.
+					{#if onlimits}<button type="button" class="min-h-6 cursor-pointer border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:underline" data-health-limits-link onclick={onlimits}>Resources settings</button>{:else}Resources settings{/if}, or stop what is running.
 				{:else if source === "machine"}
 					The runner's machine is busy. Agents, terminals and builds may be slower until it frees up.
 				{:else}

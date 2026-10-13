@@ -12,8 +12,8 @@
 		<main class="legal mx-auto max-w-[72ch] pb-20 pt-10 md:pt-16">
 			{@render children()}
 		</main>
-		<SiteFooter />
 	</div>
+	<SiteFooter />
 </div>
 
 <style>

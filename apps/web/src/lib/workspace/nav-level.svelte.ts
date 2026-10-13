@@ -5,6 +5,8 @@
  */
 export class NavLevel {
 	open = $state(false);
+	/** On a board: its docs and files (the default), or the workspace's places ("← <workspace>"). */
+	workspace = $state(false);
 	/** The project the level was last opened for: Back holds until another project is opened. */
 	#shownFor: string | null = null;
 

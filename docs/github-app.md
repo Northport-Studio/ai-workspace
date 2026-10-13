@@ -27,6 +27,7 @@ Repository permissions:
 | --- | --- | --- |
 | Contents | Read and write | clone, push branches |
 | Pull requests | Read and write | open and merge PRs |
+| Workflows | Read and write | push branches that add or change files under `.github/workflows/`; without it GitHub refuses those pushes |
 | Checks | Read | the merge queue's "wait for CI checks" setting |
 | Commit statuses | Read | the same, for CI services that report statuses |
 | Metadata | Read | list repositories |
@@ -40,6 +41,13 @@ Subscribe to events: Installation, Pull request, Push, Check suite, Status
 again by itself).
 
 After creating it, generate a private key and a client secret.
+
+When you add a permission to an App that is already installed, GitHub asks
+each installation to accept it (the owner of the account gets an email, and
+the request waits under Settings → Applications → Installed GitHub Apps →
+Configure). Until it is accepted, the installation and everyone's connection
+keep the old permissions. A push GitHub refuses for a workflow file answers
+`github_workflow_permission`, naming the file and what is missing.
 
 ## Configure the API
 
@@ -114,8 +122,8 @@ needs no other settings.
 ## Without a GitHub App
 
 For local development or when an App is not an option, a person can paste a
-personal access token (classic: `repo` scope; fine-grained: Contents and
-Pull requests read/write) on their Account page. Repository listing then
+personal access token (classic: `repo` and `workflow` scopes; fine-grained:
+Contents, Pull requests and Workflows read/write) on their Account page. Repository listing then
 comes from that token.
 
 ## Webhooks

@@ -114,14 +114,15 @@ md.core.ruler.push("admonitions", (state) => {
 	}
 });
 
-// A code block gets a head with its language and a "Copy" button (DocsArticle copies the text).
+// A code block gets a head with its language and a "Copy" button (DocsArticle copies the text). Its body is stone, as
+// in the docs design, with the dark syntax colours.
 const LANGUAGES: Record<string, string> = { sh: "Shell", bash: "Shell", shell: "Shell", ts: "TypeScript", typescript: "TypeScript", js: "JavaScript", json: "JSON", yaml: "YAML", yml: "YAML", md: "Markdown", markdown: "Markdown", text: "Text", toml: "TOML", dockerfile: "Dockerfile", svelte: "Svelte", html: "HTML", css: "CSS", sql: "SQL", http: "HTTP" };
 const fence = md.renderer.rules.fence!;
 md.renderer.rules.fence = (tokens, idx, options, env, self) => {
 	const lang = tokens[idx]!.info.trim().split(/\s+/)[0] ?? "";
 	const label = LANGUAGES[lang.toLowerCase()] ?? (lang ? lang : "Code");
 	// The block scrolls sideways when a line is long: it takes focus, so the keyboard can scroll it too.
-	const block = fence(tokens, idx, options, env, self).replace("<pre>", `<pre tabindex="0" aria-label="${md.utils.escapeHtml(label)} code">`);
+	const block = fence(tokens, idx, options, env, self).replace("<pre>", `<pre class="frame-stone" tabindex="0" aria-label="${md.utils.escapeHtml(label)} code">`);
 	return `<div class="code-block"><div class="code-head"><span>${md.utils.escapeHtml(label)}</span><button type="button" class="copy" data-copy>Copy</button></div>${block}</div>`;
 };
 

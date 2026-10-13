@@ -9,7 +9,9 @@
 	];
 </script>
 
-<footer class="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pb-10 pt-7 text-body text-fg-muted">
+<!-- The public pages' footer, on stone across the window: mount it outside the page column. -->
+<footer class="frame-stone bg-bg text-body text-fg-muted">
+	<div class="mx-auto box-content flex max-w-[1080px] flex-wrap items-center gap-x-6 gap-y-3 px-4 pb-10 pt-7 md:px-8">
 	<span>© 2026 Yard</span>
 	<nav aria-label="Footer" class="flex flex-wrap gap-x-1 gap-y-2">
 		{#each FOOTER_LINKS as link (link.href)}
@@ -22,11 +24,12 @@
 		<span aria-hidden="true">Theme</span>
 		<span class="flex rounded-control border border-line-strong p-0.5">
 			{#each THEMES as theme (theme.value)}
-				<label class="flex h-8 cursor-pointer items-center rounded-control px-2.5 text-small font-medium has-[:checked]:bg-surface-active has-[:checked]:text-fg has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus">
+				<label class="flex h-8 cursor-pointer items-center rounded-control px-2.5 text-small font-medium has-[:checked]:bg-accent has-[:checked]:text-accent-contrast has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus">
 					<input type="radio" name="site-theme" value={theme.value} checked={appearance.theme === theme.value} onchange={() => appearance.setTheme(theme.value)} class="sr-only" />
 					{theme.label}
 				</label>
 			{/each}
 		</span>
 	</fieldset>
+	</div>
 </footer>

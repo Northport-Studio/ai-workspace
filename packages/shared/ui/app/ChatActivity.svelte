@@ -112,7 +112,7 @@
 							</summary>
 							<div class="mb-1.5 ml-[22px] mt-1 flex min-w-0 flex-col gap-1">
 								{#if step.href}
-									<a href={step.href} data-file-link class="self-start text-fg-muted underline decoration-line-strong underline-offset-2 [overflow-wrap:anywhere] transition-colors duration-100 hover:text-accent-hover hover:decoration-current">Open {step.detail}</a>
+									<a href={step.href} data-file-link class="self-start text-fg-muted underline decoration-line-strong underline-offset-2 [overflow-wrap:anywhere] transition-colors duration-100 hover:underline hover:decoration-current">Open {step.detail}</a>
 								{/if}
 								{#if step.commands && (step.commands.length > 1 || step.folder)}
 									<ol class="m-0 flex list-none flex-col gap-1 p-0" data-step-commands>
@@ -159,7 +159,7 @@
 						<div class="flex min-h-6 min-w-0 items-center gap-2">
 							<Icon name={ICONS[step.kind]} size={14} class={iconClass} />
 							{#if step.href}
-								<a href={step.href} data-file-link class="min-w-0 shrink truncate text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors duration-100 hover:text-accent-hover hover:decoration-current">{step.label}</a>
+								<a href={step.href} data-file-link class="min-w-0 shrink truncate text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors duration-100 hover:underline hover:decoration-current">{step.label}</a>
 							{:else}
 								<span class="min-w-0 shrink truncate text-fg-muted">{step.label}</span>
 							{/if}

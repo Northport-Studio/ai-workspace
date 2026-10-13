@@ -5,7 +5,7 @@ description: Gather blocks into named frames on the board, nest them, and decide
 section: How-to
 group: Plan on the board
 order: 10
-updated: 2026-10-11
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/canvas/frames.ts
   - apps/web/src/lib/canvas/blocks/Context.svelte
@@ -14,6 +14,7 @@ covers:
   - packages/shared/src/canvas/ops.ts
   - apps/web/src/lib/workspace/ChatSidebar.svelte
 ---
+> **Boards keep docs now.** A board opens on a doc, where a group is a heading followed by a Cards block of what was in it (see [Boards: docs and files](/docs/features/canvas#docs)). Frames and groups as described here are what a project's canvas, and a board's old canvas (`?canvas=1`), still have.
 
 A **frame** gathers blocks that belong together, such as "UI rules" or
 "Customer feedback", on the [board](canvas.md) itself, like a frame in Figma:

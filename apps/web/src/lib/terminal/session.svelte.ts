@@ -12,11 +12,11 @@ function terminalTheme() {
 	const background = themeVar("--surface", "#ffffff");
 	return {
 		background,
-		foreground: themeVar("--text", "#1a1a19"),
-		cursor: themeVar("--accent", "#c2410c"),
+		foreground: themeVar("--text", "#1b211e"),
+		cursor: themeVar("--accent-text", "#4f630c"),
 		cursorAccent: background,
-		selectionBackground: themeVar("--surface-active", "#e8e8e6"),
-		selectionForeground: themeVar("--text", "#1a1a19"),
+		selectionBackground: themeVar("--surface-active", "#dfe3dc"),
+		selectionForeground: themeVar("--text", "#1b211e"),
 		black: themeVar("--gray-12"),
 		red: themeVar("--danger-text"),
 		green: themeVar("--ok-text"),

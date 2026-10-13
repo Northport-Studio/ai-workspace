@@ -48,7 +48,7 @@
 		/** A count after the label ("Runners 2"); `countLabel` says what it counts, for the accessible name. */
 		count?: number;
 		countLabel?: string;
-		/** The trigger is the level you are on: an orange underline and `aria-current`. */
+		/** The trigger is the level you are on: an olive underline (lichen on stone) and `aria-current`. */
 		current?: boolean;
 		/** `switcher` for the organisation and workspace switchers at the left; `menu` for the level's menus. */
 		kind?: "switcher" | "menu";
@@ -154,7 +154,7 @@
 		open ? "bg-surface-active text-fg" : "text-fg hover:bg-surface-hover",
 		// A switcher's name truncates where the bar is narrow, rather than running over what follows.
 		kind === "switcher" ? "flex-initial font-medium" : "flex-none",
-		current && "after:absolute after:inset-x-2.5 after:-bottom-2 after:h-0.5 after:bg-accent",
+		current && "after:absolute after:inset-x-2.5 after:-bottom-2 after:h-0.5 after:bg-accent-text",
 		klass,
 	)}
 	aria-haspopup="true"

@@ -38,7 +38,7 @@ export interface ReferenceOption extends ReferencePickerItem {
 }
 
 /** Which things a picker lists. */
-export type ReferenceScope = "block" | "repo" | "any";
+export type ReferenceScope = "block" | "repo" | "any" | `kind:${string}`;
 
 /** What the editor needs from its host to show, open and add references. */
 export interface EditorReferences {
@@ -87,7 +87,7 @@ export function plainReference(ref: Reference, files: EditorFiles | null): Refer
 
 type CardProps = ReferenceShown & { inline: boolean; compact: boolean; onopen?: () => void };
 
-class ReferenceNodeView implements NodeView {
+export class ReferenceNodeView implements NodeView {
 	readonly dom: HTMLElement;
 	readonly #type: string;
 	#node = $state.raw<PmNode | null>(null);

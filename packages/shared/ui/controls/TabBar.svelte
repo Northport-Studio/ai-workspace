@@ -44,7 +44,7 @@
 				class={cx(
 					// The current tab: an accent underline 2px thick, on the bar's bottom border.
 					"-mb-px flex h-10 flex-none items-center whitespace-nowrap border-b-2 px-2.5 text-small transition-colors duration-150 focus-visible:-outline-offset-2",
-					active ? "border-accent font-medium text-fg" : "border-transparent text-fg-muted hover:text-fg",
+					active ? "border-accent-text font-medium text-fg" : "border-transparent text-fg-muted hover:text-fg",
 				)}
 			>
 				{item.label}

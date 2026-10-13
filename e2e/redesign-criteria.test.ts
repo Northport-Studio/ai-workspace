@@ -160,7 +160,7 @@ async function closeFromSidebar(page: Page, slug: string): Promise<Locator> {
 	return ask;
 }
 
-/** The accent-filled (primary) buttons inside `scope`, by their text. */
+/** The accent-filled (primary) buttons inside `scope`, by their text. The current place (a lichen fill too) is not one. */
 const filled = (scope: Locator) =>
 	scope.evaluate((root) => {
 		const probe = document.createElement("span");
@@ -168,7 +168,7 @@ const filled = (scope: Locator) =>
 		document.body.append(probe);
 		const accent = getComputedStyle(probe).color;
 		probe.remove();
-		return [...root.querySelectorAll("button, a")].filter((el) => getComputedStyle(el).backgroundColor === accent && el.getClientRects().length > 0).map((el) => (el.textContent ?? "").trim());
+		return [...root.querySelectorAll("button, a")].filter((el) => !el.matches("[aria-current], [aria-selected='true']") && getComputedStyle(el).backgroundColor === accent && el.getClientRects().length > 0).map((el) => (el.textContent ?? "").trim());
 	});
 
 /**

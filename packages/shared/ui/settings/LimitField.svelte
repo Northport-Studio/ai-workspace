@@ -73,7 +73,7 @@
 					type="button"
 					aria-pressed={picked}
 					{disabled}
-					class={cx("h-8 rounded-control border px-2.5 text-small transition-colors duration-150 disabled:opacity-55", picked ? "border-accent bg-accent-subtle font-medium text-fg" : "border-line-strong bg-surface text-fg hover:bg-surface-hover")}
+					class={cx("h-8 rounded-control border px-2.5 text-small transition-colors duration-150 disabled:opacity-55", picked ? "border-accent-text bg-accent-subtle font-medium text-fg" : "border-line-strong bg-surface text-fg hover:bg-surface-hover")}
 					onclick={() => onchange(preset.value)}
 				>
 					{preset.label}

@@ -1,0 +1,101 @@
+<script lang="ts" module>
+	/** One screen of a prototype's page, as its card shows it. */
+	export interface PrototypeCard {
+		id: string;
+		name: string;
+		src: string;
+		/** Compared with the round before: "Reworked", "Carried over", "New"; none on a first round. */
+		badge?: "Reworked" | "Carried over" | "New" | null;
+		/** The round is being made and this screen is reworked from this many comments: a placeholder, not its picture. */
+		reworking?: number | null;
+		/** Open comments on it (not replies). */
+		comments: number;
+		kept: boolean;
+	}
+</script>
+
+<script lang="ts">
+	/*
+	 * A screen in a prototype's grid: its picture with a badge saying what the round did to it, its name, its comment
+	 * count (💬 N, or 💬+ to add the first) and Kept / Not kept. A screen that is not kept is dimmed; one being reworked
+	 * shows a placeholder until the round is in. The comments popover hangs off the card (`popover`).
+	 */
+	import type { Snippet } from "svelte";
+	import Icon from "../Icon.svelte";
+	import Spinner from "../Spinner.svelte";
+
+	interface Props {
+		card: PrototypeCard;
+		/** Comments can be written and Kept toggled (the newest round, with the right to edit). */
+		canEdit?: boolean;
+		/** Kept can be toggled (the newest round only). */
+		canKeep?: boolean;
+		/** Its comments popover is open. */
+		commentsOpen?: boolean;
+		/** A phone: a taller picture. */
+		phone?: boolean;
+		onopen: () => void;
+		oncomments: () => void;
+		onkept: (kept: boolean) => void;
+		popover?: Snippet;
+	}
+
+	let { card, canEdit = true, canKeep = true, commentsOpen = false, phone = false, onopen, oncomments, onkept, popover }: Props = $props();
+
+	const reworking = $derived(card.reworking !== undefined && card.reworking !== null);
+</script>
+
+<article
+	class={[
+		"relative flex min-w-0 flex-col gap-2 rounded-panel border bg-surface p-2",
+		commentsOpen ? "border-transparent shadow-selected" : reworking ? "border-accent-text" : "border-line",
+	]}
+	data-screen-card={card.id}
+	data-kept={card.kept ? "true" : "false"}
+	data-badge={reworking ? "Reworking" : (card.badge ?? undefined)}
+>
+	{#if reworking}
+		<div class={["grid w-full place-items-center rounded-control border border-dashed border-line-strong bg-bg-subtle text-small text-fg-muted", phone ? "aspect-[4/3]" : "aspect-[16/10]"]} data-screen-reworking>
+			<span class="flex flex-col items-center gap-2 px-3 text-center"><Spinner size={16} />Reworking from {card.reworking} comment{card.reworking === 1 ? "" : "s"}</span>
+		</div>
+	{:else}
+		<button type="button" class="relative block w-full cursor-pointer border-none bg-transparent p-0" aria-label={`Open ${card.name}`} data-screen-open={card.id} onclick={onopen}>
+			<img src={card.src} alt="" loading="lazy" class={["block w-full rounded-control border border-line object-cover object-left-top", phone ? "aspect-[4/3]" : "aspect-[16/10]", !card.kept && "opacity-50 grayscale"]} />
+			{#if card.badge}
+				<span class={["absolute left-1.5 top-1.5 inline-flex h-6 items-center rounded-control px-1.5 text-small font-medium", card.badge === "Carried over" ? "bg-surface text-fg" : "bg-info-bg text-info-text"]} data-screen-badge>{card.badge}</span>
+			{/if}
+		</button>
+	{/if}
+	<div class={["flex min-w-0 items-center gap-2 px-1", !card.kept && !reworking && "opacity-60"]}>
+		<span class="min-w-0 flex-1 truncate text-body font-medium" title={card.name}>{card.name}</span>
+		{#if !reworking}
+			{#if card.comments || canEdit}
+				<button
+					type="button"
+					aria-expanded={commentsOpen}
+					aria-label={card.comments ? `${card.comments} comment${card.comments === 1 ? "" : "s"} on ${card.name}` : `Comment on ${card.name}`}
+					class={[
+						"inline-flex h-8 flex-none items-center gap-1 rounded-control border px-2 text-small font-medium",
+						commentsOpen ? "border-accent-text bg-accent-subtle text-accent-text" : card.comments ? "border-line bg-transparent text-fg hover:bg-surface-hover" : "border-transparent bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg",
+					]}
+					data-screen-comments-button={card.id}
+					onclick={oncomments}
+				>
+					<Icon name="chat" size={14} />{card.comments || "+"}
+				</button>
+			{/if}
+			<button
+				type="button"
+				aria-pressed={card.kept}
+				disabled={!canKeep}
+				title={card.kept ? "Kept: click to leave it out of the next round" : "Not kept: click to keep it"}
+				class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line bg-transparent px-2 text-small font-medium disabled:cursor-default", card.kept ? "text-fg" : "text-fg-muted", canKeep && "hover:bg-surface-hover"]}
+				data-screen-kept={card.id}
+				onclick={() => onkept(!card.kept)}
+			>
+				{#if card.kept}<Icon name="check" size={14} class="text-ok-text" />Kept{:else}<Icon name="ban" size={14} />Not kept{/if}
+			</button>
+		{/if}
+	</div>
+	{@render popover?.()}
+</article>

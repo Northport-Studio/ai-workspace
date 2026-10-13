@@ -34,5 +34,5 @@
 		<span class={cx("break-words text-body", unread ? "font-medium text-fg" : "text-fg")}>{text}</span>
 		<span class="text-small text-fg-muted">{when}{#if unread}<span class="sr-only">, unread</span>{/if}</span>
 	</span>
-	{#if unread}<span class="mt-2.5 size-2 flex-none rounded-full bg-accent" aria-hidden="true"></span>{/if}
+	{#if unread}<span class="mt-2.5 size-2 flex-none rounded-full bg-accent-text" aria-hidden="true"></span>{/if}
 </button>

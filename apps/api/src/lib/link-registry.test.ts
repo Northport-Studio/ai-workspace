@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { BoxStats, HostStats, RunnerCapabilities } from "@yard/shared/protocol";
-import { type LoadChange, LinkRegistry, type RunnerSocket } from "./link-registry.ts";
+import { type LoadChange, LinkRegistry, RunnerCallError, type RunnerSocket } from "./link-registry.ts";
 
 const GB = 1e9;
 const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box", cpus: 8, memBytes: 16 * GB, docker: "29", gpu: [], display: false, driver: "docker", posixMode: "host" };
@@ -56,5 +56,17 @@ describe("runner load", () => {
 		expect(links.load("run_1", "ws_a")?.level).toBe("normal");
 		expect(links.boxes("run_1", "ws_a")).toBeNull();
 		expect(links.load("run_other", "ws_a")).toBeNull();
+	});
+});
+
+describe("runner call errors", () => {
+	test("git that ran and said no is a 422 with its words, not a 502 a proxy would take for its own", () => {
+		const err = new RunnerCallError("git_failed", "git push failed: remote: Permission to northport/atlas.git denied to alexkim.");
+		expect(err.status).toBe(422);
+		expect(err.message).toContain("Permission to northport/atlas.git denied");
+		expect(new RunnerCallError("github_workflow_permission", "x").status).toBe(422);
+		expect(new RunnerCallError("upstream_diverged", "x").status).toBe(409);
+		expect(new RunnerCallError("timeout", "x").status).toBe(504);
+		expect(new RunnerCallError("something_broke", "x").status).toBe(502);
 	});
 });

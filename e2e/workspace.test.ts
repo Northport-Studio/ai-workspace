@@ -244,7 +244,9 @@ describe("the workspace frame", () => {
 			const handle = (part: "left" | "top" | "corner") => chat.locator(`[data-chat-resize='${part}']`);
 			const pull = async (part: "left" | "top" | "corner", dx: number, dy: number) => {
 				const box = await boxOf(handle(part));
-				const from = { x: box.x + Math.min(2, box.width / 2), y: part === "left" ? box.y + box.height / 2 : box.y + Math.min(2, box.height / 2) };
+				// The corner is grabbed inside the window's rounded corner (12px), where a pointer can reach it.
+				const inset = part === "corner" ? 6 : 2;
+				const from = { x: box.x + Math.min(inset, box.width / 2), y: part === "left" ? box.y + box.height / 2 : box.y + Math.min(inset, box.height / 2) };
 				if (part === "top") from.x = box.x + box.width / 2;
 				await alex.mouse.move(from.x, from.y);
 				await alex.mouse.down();

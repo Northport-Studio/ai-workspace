@@ -23,7 +23,7 @@
 							<a
 								href={docHref(page.slug)}
 								aria-current={active ? "page" : undefined}
-								class="flex min-h-9 items-center rounded-control px-3 text-body no-underline {active ? 'bg-surface-active font-bold text-fg' : 'text-fg-muted hover:bg-surface-hover hover:text-fg'}"
+								class="flex min-h-9 items-center rounded-control px-3 text-body no-underline {active ? 'bg-accent font-bold text-accent-contrast' : 'text-fg-muted hover:bg-surface-hover hover:text-fg'}"
 							>
 								{page.title}
 							</a>

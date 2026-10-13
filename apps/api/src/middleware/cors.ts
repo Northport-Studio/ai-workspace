@@ -1,3 +1,4 @@
+import { KEEPALIVE_HEADER } from "@yard/shared/client";
 import { cors } from "hono/cors";
 import type { MiddlewareHandler } from "hono";
 import type { Env } from "../env.ts";
@@ -9,7 +10,7 @@ export function corsMiddleware(env: Env): MiddlewareHandler {
 		origin: (origin) => (allowed.has(origin) ? origin : null),
 		credentials: true,
 		allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-		allowHeaders: ["Content-Type", "Authorization"],
+		allowHeaders: ["Content-Type", "Authorization", KEEPALIVE_HEADER],
 		maxAge: 600,
 	});
 }

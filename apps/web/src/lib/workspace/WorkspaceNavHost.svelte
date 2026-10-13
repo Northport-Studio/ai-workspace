@@ -21,6 +21,8 @@
 	import type { NavLevel } from "./nav-level.svelte.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
 	import ProjectsList from "./ProjectsList.svelte";
+	import { BoardNav } from "@yard/shared/ui";
+	import { boardNavProps } from "#lib/board/nav-props.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -175,6 +177,14 @@
 		}
 	}
 
+	// ── A board as docs: its own side nav, until "← <workspace>" ─────────
+	const screen = $derived(place === "board" || place === "uploads" || place === "prototype" ? session.board : null);
+	$effect(() => {
+		void screen?.board;
+		if (level) level.workspace = false;
+	});
+	const showBoard = $derived(!!screen && !level?.workspace && !only);
+
 	// ── On this tab ─────────────────────────────────────────────────────
 	const tab = $derived(place === "board" ? session.openTab : null);
 	const outline = $derived<ListItem[]>(tab ? outlineItems(tab.blocks(), { titleOf: (block) => tab.titleOf(block), stateOf: (block) => tab.stateOf?.(block) }) : []);
@@ -254,9 +264,17 @@
 	{resize}
 	{toggleKeys}
 	{header}
-	outline={tab && !only ? outlineSection : undefined}
+	outline={tab && !only && !screen ? outlineSection : undefined}
+	board={showBoard ? boardSection : undefined}
 	{outlineCount}
 />
+
+{#snippet boardSection()}
+	{#if screen}
+		{@const props = boardNavProps(session, screen, () => level && (level.workspace = true))}
+		<BoardNav {...props} roomy={variant !== "beside"} ondocopen={(id) => (props.ondocopen(id), variant !== "beside" && ontoggle(false))} />
+	{/if}
+{/snippet}
 
 {#snippet projects()}
 	<ProjectsList {session} in="sidebar" />

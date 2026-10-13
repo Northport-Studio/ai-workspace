@@ -1,9 +1,10 @@
 # Design
 
-Yard is a calm power tool. The interface stays neutral and quiet so the
-work on it stands out: one orange accent for the primary action, the current
-place and focus, status colours for status, and everything else in greys.
-Hierarchy comes from type size and space, not from decoration.
+Yard is a calm power tool, in **Lichen and stone**: a flat granite frame
+(the top bar, the sidebar, the footer bar, the public page's hero band, the
+sign-in backdrop, the docs header) around a light, green-tinted working
+surface, with one bright lichen accent. The work stays the brightest thing on
+screen. Hierarchy comes from type size and space, not from decoration.
 
 This folder is the visual contract for `apps/web` and `packages/shared/ui`.
 
@@ -19,27 +20,37 @@ keeps components on the tokens.
 
 ## Principles
 
-1. **Neutral first, one orange accent.** The accent marks the one primary
-   button per view, the current item in navigation and tabs, links in
-   running text, the focus ring and the logo. Never a background wash, a
-   gradient or a glow, and never on more than one button in a view. Status
+1. **Lichen is a fill with dark text on it**: the one primary button per
+   view, the current place in navigation (sidebar, settings tabs, the docs
+   list), the logo on stone. Never on more than one button in a view.
+2. **Never lichen text or lichen lines on white** (1.5:1). On light surfaces
+   accent text, links, the selected tab's underline, selection outlines,
+   toggles and the focus ring are olive (`--accent-text`, `#4F630C`). On
+   stone they are lichen itself.
+3. **The frame is stone, the work is light.** The board, chat and dialogs
+   stay the brightest thing on screen; a menu or dialog opened from the frame
+   is light work again.
+4. **No lichen in charts, statuses or tags** (one "New" tag at most). Status
    has its own colours: green running or done, yellow waiting or needs
    input, red failed or conflict, blue info. Status is never shown by colour
    alone: it always has a word, and often an icon.
-2. **Hierarchy from size and space.** No eyebrows, no all caps, no mono for
+5. **12px panels around 6px controls, flat**; one shadow, for things that
+   float.
+6. **No gradients, glows or stone textures**: granite is a flat colour.
+7. **Hierarchy from size and space.** No eyebrows, no all caps, no mono for
    labels. Mono is for code, paths, hashes, branches and terminal output.
-3. **One look for chrome.** Flat surfaces separated by a 1px border. One
+8. **One look for chrome.** Flat surfaces separated by a 1px border. One
    shadow, only on overlays (menus, dialogs, the palette, the floating chat,
    the request field over the board). Inside a menu,
    items are filled tiles, not bordered boxes. Nothing marks state with a
-   coloured stripe on one side. Radii: 6px for controls, 10px for panels and
+   coloured stripe on one side. Radii: 6px for controls, 12px for panels and
    dialogs.
-4. **Labels over icons.** Main actions show text. An icon-only button is
+9. **Labels over icons.** Main actions show text. An icon-only button is
    allowed in dense toolbars only; it has an accessible name, a tooltip with
    its shortcut, and is at least 32px (24px inline in a row).
-5. **Plain copy.** Buttons start with a verb ("Write spec", "Start work",
+10. **Plain copy.** Buttons start with a verb ("Write spec", "Start work",
    "Push branch"). Sentence case everywhere. An empty value reads "None".
-6. **Motion only when it means something.** 120 to 160ms colour and opacity
+11. **Motion only when it means something.** 120 to 160ms colour and opacity
    transitions on controls. No entrance animation, hover lift or pulse; a
    running state is a still icon with text. Everything is off under
    `prefers-reduced-motion`.
@@ -51,10 +62,11 @@ keeps components on the tokens.
   zoom and font settings work; Appearance → Text size → Large scales it to
   112.5%.
 - Text meets WCAG 2.2 AA: 4.5:1 for text, muted text included, in both
-  themes. There is no fainter text colour than `text-fg-muted`.
+  themes and on stone (the checked pairs are in [tokens.md](tokens.md)). There is no fainter text colour than `text-fg-muted`.
 - Primary actions are 44px tall; every other target is at least 24px.
 - Everything is reachable by keyboard, and focus is always visible: a 2px
-  ring in the accent, 2px away from the element.
+  ring, 2px away from the element: olive on light, lichen on stone and in
+  dark (at least 3:1 everywhere).
 - Dialogs trap focus, close on Escape and are named by their title. Menus
   open on click, Enter or Space (never on hover), move with the arrow keys
   and return focus to their trigger.

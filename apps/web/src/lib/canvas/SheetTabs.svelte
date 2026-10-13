@@ -93,14 +93,14 @@
 	}
 </script>
 
-<!-- The tabs of the open board, first in the row at the top of the board; the open one has an orange line under it. -->
+<!-- The tabs of the open board, first in the row at the top of the board; the open one has an olive line under it. -->
 <!-- The tab list holds only the tabs: "New tab" and "Find" sit beside it. Each tab's menu button is for the pointer; the keyboard opens the same menu with the menu key or Shift+F10. -->
 <div class="flex h-full flex-none items-stretch gap-0.5" data-sheet-tabs>
 	<div class="flex flex-none items-stretch gap-0.5" role="tablist" aria-label="Tabs of this board">
 		{#each tabs as tab (tab.id ?? "first")}
 			{@const selected = tab.id === active}
 			<div
-				class={["group relative flex flex-none items-center gap-1.5 pl-3 text-body transition-colors duration-150", selected ? "font-semibold text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent" : "text-fg hover:bg-surface-hover", hasMenu(tab) ? "pr-1" : "pr-3"]}
+				class={["group relative flex flex-none items-center gap-1.5 pl-3 text-body transition-colors duration-150", selected ? "font-semibold text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent-text" : "text-fg hover:bg-surface-hover", hasMenu(tab) ? "pr-1" : "pr-3"]}
 				data-sheet-tab={tab.id ?? "first"}
 				data-active={selected ? "" : undefined}
 			>
