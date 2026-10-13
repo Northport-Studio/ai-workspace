@@ -78,19 +78,25 @@
 
 	// Several at once, and the merge queue.
 	const selection = new ProjectSelection();
-	const order = $derived(containers.map((container) => container.id));
-	$effect(() => selection.prune(order));
-	const picked = $derived(selection.ordered(order).map((id) => containers.find((container) => container.id === id)!));
+	/** The rows as they are shown (by group, newest first), which a Shift-click range follows. */
+	const order = $derived(groups.flatMap((entry) => entry.items.map((container) => container.id)));
+	const all = $derived(groupProjects(containers).flatMap((entry) => entry.items.map((container) => container.id)));
+	$effect(() => selection.prune(all));
+	const picked = $derived(selection.ordered(all).map((id) => containers.find((container) => container.id === id)!));
 	/** What "Queue for merge" takes from a selection: Done projects that are not in the queue yet (a failed one is retried). */
 	const queueable = (container: ContainerDto) => container.status === "done" && (!container.mergeQueue || container.mergeQueue.state === "failed");
 	const pickedDone = $derived(picked.filter(queueable));
 	/** The projects waiting for the confirm, in queue order, and how many of the selection were left out. */
 	let queueing = $state.raw<{ items: ContainerDto[]; skipped: number } | null>(null);
 
-	/** A plain click opens the project; with ⌘/Ctrl it is added to (or taken from) the selection, with Shift the rows between. */
+	/**
+	 * A plain click opens the project; with ⌘/Ctrl it is added to (or taken from) the selection, with Shift the rows
+	 * between. The open project is where a selection starts: it is selected along with the first row picked.
+	 */
 	function rowClick(container: ContainerDto, event: MouseEvent) {
-		if (event.metaKey || event.ctrlKey) selection.toggle(container.id);
-		else if (event.shiftKey) selection.range(order, container.id, session.openContainerDto?.id ?? null);
+		const open = session.openContainerDto?.id ?? null;
+		if (event.metaKey || event.ctrlKey) selection.toggle(container.id, order, open);
+		else if (event.shiftKey) selection.range(order, container.id, open);
 		else {
 			selection.clear();
 			session.openContainer(container.id, container.slug);
