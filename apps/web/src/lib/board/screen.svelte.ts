@@ -37,6 +37,8 @@ export function openBoardScreen(
 		onUploads?: boolean;
 		/** Not the board's doc page: a doc opened from the side nav goes there. */
 		away?: boolean;
+		/** On a prototype's page: the prototype the side nav shows as open. */
+		prototypeId?: string;
 		refine?: ConstructorParameters<typeof DocComposerState>[3];
 	},
 ): { parts: BoardParts; dispose: () => void } {
@@ -61,6 +63,7 @@ export function openBoardScreen(
 		},
 		onUploads: !!opts.onUploads,
 		away: !!opts.away || !!opts.onUploads,
+		prototypeId: opts.prototypeId,
 		prototypeHref: (blockId) => `${opts.base}/b/${encodeURIComponent(boardId())}/prototypes/${encodeURIComponent(blockId)}`,
 	};
 	session.board = screen;
