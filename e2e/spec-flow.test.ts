@@ -1307,7 +1307,7 @@ describe("the other ways a project can go", () => {
 			await fit(hannah);
 			await row(hannah, slugB).hover();
 			expect(await row(hannah, slugB).getByRole("button", { name: /^(Actions for|Close project|Stop agent)/ }).count()).toBe(0);
-			await note(hannah, "Open questions").first().click({ position: { x: 120, y: 10 } });
+			await note(hannah, "Open questions").first().click({ position: { x: 30, y: 6 } });
 			const actions = hannah.locator("[aria-label='Block actions']");
 			await actions.waitFor(T);
 			expect(await blockActionNames(actions)).toEqual(["Expand", "Ask the agent"]);
@@ -1364,7 +1364,7 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 			// One block pinned: with nothing selected it is all a new project starts from.
 			const pinned = note(alex, "Open questions").first();
 			const pinnedId = (await pinned.getAttribute("data-bid"))!;
-			await pinned.click({ position: { x: 120, y: 10 } });
+			await pinned.click({ position: { x: 30, y: 6 } });
 			await selectionAction(alex, "pin");
 			await byId(alex, pinnedId).locator("[data-pin-marker]").waitFor(T);
 			await alex.keyboard.press("Escape");
@@ -1417,7 +1417,7 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 			try {
 				await canvasPage.waitForSelector(CANVAS_READY, T);
 				await fit(canvasPage);
-				await byId(canvasPage, pinnedId).click({ position: { x: 120, y: 10 } });
+				await byId(canvasPage, pinnedId).click({ position: { x: 30, y: 6 } });
 				await selectionAction(canvasPage, "pin");
 				await until("unpinned", () => byId(canvasPage, pinnedId).locator("[data-pin-marker]").count(), (n) => n === 0);
 			} finally {

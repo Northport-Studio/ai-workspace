@@ -1967,8 +1967,9 @@ export class Containers {
 	/**
 	 * Puts a report block on the board the project came from (`sourceSheetId`) and on the project's own canvas. The
 	 * block holds only the project: it reads the report from the API, so a later report shows in the same block.
-	 * Once per document: a board that already has one for this project keeps it. On a board with docs, it is placed
-	 * in the first doc that places the project's spec block or a block it links, else it is only in the library.
+	 * Once per document: a board that already has one for this project keeps it. On the board it goes beside the
+	 * project's block (its spec block, its chat log) or a block it was made from, or on a board with docs in the first doc that places the spec
+	 * block or a block it links; a board with neither gets none (a block dropped in an empty spot would only pile up).
 	 */
 	async placeReport(row: ContainerRow): Promise<string[]> {
 		const { rooms } = this.deps;
@@ -1976,28 +1977,29 @@ export class Containers {
 		const runnerId = this.runnerOf(ws);
 		const W = DEFAULT_WIDTH.report;
 		const H = DEFAULT_HEIGHT.report ?? 560;
-		const place = (doc: Y.Doc, beside: Block | undefined): string | null => {
+		/** `beside`: the block it goes next to; `board`: on a board, where a report with no place there is left out. */
+		const place = (doc: Y.Doc, beside: Block | undefined, board: boolean): string | null => {
 			const blocks = readBlocks(doc);
 			if (blocks.some((b) => b.type === "report" && b.containerId === row.id)) return null;
+			const near = [row.specBlockId, ...row.links].filter((b): b is string => !!b);
+			const target = boardHasDocs(doc) ? readDocs(doc).find((meta) => pageBlockIds(pageFragment(doc, meta.id)).some((b) => near.includes(b))) : undefined;
+			if (board && !beside && !target) return null;
 			const spot = beside ? { x: beside.x + beside.w + 24, y: beside.y } : null;
 			const free = spot && !blocks.some((b) => !b.parent && b.x < spot.x + W && b.x + b.w > spot.x && b.y < spot.y + H && b.y + (b.h ?? 120) > spot.y);
 			const at = spot && free ? spot : emptySpot(blocks, W, H);
 			const id = addBlock(doc, { type: "report", x: at.x, y: at.y, w: W, h: H, containerId: row.id, slug: row.slug, title: row.title, by: "Agent" }).id;
-			if (boardHasDocs(doc)) {
-				const near = [row.specBlockId, ...row.links].filter((b): b is string => !!b);
-				const target = readDocs(doc).find((meta) => pageBlockIds(pageFragment(doc, meta.id)).some((b) => near.includes(b)));
-				if (target) placeInDoc(doc, target.id, [id], "end");
-			}
+			if (target) placeInDoc(doc, target.id, [id], "end");
 			return id;
 		};
 		const added: string[] = [];
 		const board = await rooms.edit(docIds.sheet(ws.id, row.sourceSheetId), runnerId, (doc) => {
 			const blocks = readBlocks(doc);
-			const beside = blocks.find((b) => (row.blockId && b.id === row.blockId) || (row.specBlockId && b.id === row.specBlockId) || (b.type === "chatlog" && b.containerId === row.id));
-			return place(doc, beside);
+			// Beside the project's own block, else a block it was made from.
+			const beside = blocks.find((b) => (row.blockId && b.id === row.blockId) || (row.specBlockId && b.id === row.specBlockId) || (b.type === "chatlog" && b.containerId === row.id)) ?? blocks.find((b) => !b.parent && row.links.includes(b.id));
+			return place(doc, beside, true);
 		});
 		if (board) added.push(board);
-		const own = await rooms.edit(docIds.container(ws.id, row.slug), runnerId, (doc) => place(doc, undefined));
+		const own = await rooms.edit(docIds.container(ws.id, row.slug), runnerId, (doc) => place(doc, undefined, false));
 		if (own) added.push(own);
 		return added;
 	}

@@ -551,6 +551,8 @@ describe("between a project and the workspace", () => {
 			// And it is on the board.
 			await page.goto(`${wsUrl}?sheet=`, { waitUntil: "domcontentloaded" });
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			// The whole board in view: the project's report may stand beside it and push the new block out of the first view.
+			await page.locator("[data-view='canvas']").getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 			await page.locator(`${TOP}[data-bid="${madeId}"]`).waitFor(T);
 		}),
 		90_000,

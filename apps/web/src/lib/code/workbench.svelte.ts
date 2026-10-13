@@ -97,8 +97,10 @@ export class WorkbenchState {
 
 	start(): () => void {
 		const off = hub.subscribe(`ws:${this.options.workspaceId}`, (event) => {
-			// A report arriving means the agent wrote `.yard/report.md`, which no fs event announces.
-			const report = event.name === "container.report" && (this.options.root.scope === "container" || this.options.root.scope === "worktree") && (event.payload as { container?: string } | null)?.container === this.options.root.container;
+			// A report arriving means the agent wrote `.yard/report.md`, which no fs event announces. One removed (the
+			// project closing, its directory going to the archive) leaves nothing here to list.
+			const payload = event.payload as { container?: string; reportAt?: string | null } | null;
+			const report = event.name === "container.report" && (this.options.root.scope === "container" || this.options.root.scope === "worktree") && payload?.container === this.options.root.container && !!payload?.reportAt;
 			if (!report && ((event.name !== "fs.changed" && event.name !== "git.changed") || !eventTouches(this.options.root, event.payload))) return;
 			this.#timer ??= setTimeout(() => {
 				this.#timer = null;
