@@ -28,4 +28,9 @@ describe("runner capabilities", () => {
 		const noRuntime = await detectCapabilities(config, machine({ "docker version": "27.1.1", "docker info": '{"runc":{}}', "nvidia-smi --query-gpu=name": "NVIDIA RTX 4090" }));
 		expect(noRuntime.gpu).toEqual([]);
 	});
+
+	test("reports the compose file version it was deployed from, null when there is none", async () => {
+		expect((await detectCapabilities({ ...config, composeFile: 2 }, machine({}))).composeFile).toBe(2);
+		expect((await detectCapabilities(config, machine({}))).composeFile).toBeNull();
+	});
 });

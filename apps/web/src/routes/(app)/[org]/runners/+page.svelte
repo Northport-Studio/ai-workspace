@@ -6,7 +6,7 @@
 	import { page } from "$app/state";
 	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { busyRows, type CreatedRunner, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
+	import { busyRows, type CreatedRunner, type Runner, runnerComposeNotice, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { VaultState } from "#lib/state/vault.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -110,6 +110,12 @@
 	async function copyLine(text: string) {
 		if (await copyText(text)) toasts.show("Command copied");
 		else toasts.show("Copy failed. Select the command and copy it by hand.", "error");
+	}
+
+	/** A runner deployed from an older compose file than the one served: redeployed by hand, so the row says so and links the file. */
+	function composeNotice(runner: Runner): { text: string; href?: string } | undefined {
+		const text = manages(runner) ? runnerComposeNotice(runner, runners.releases?.composeVersion) : null;
+		return text ? { text, href: runners.releases?.composeFile || undefined } : undefined;
 	}
 
 	/** Where a runner's apps get addresses, for the badge on its row. */
@@ -223,6 +229,7 @@
 					online={runner.online}
 					lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt, now) || undefined}
 					notice={manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? undefined) : undefined}
+					compose={composeNotice(runner)}
 					problem={runner.capabilities?.dataDirProblem ?? undefined}
 					warning={runner.online && runner.capabilities ? (belowMinimum(runner.capabilities) ?? undefined) : undefined}
 					hosting={hostingBadge(runner)}

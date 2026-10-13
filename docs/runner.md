@@ -570,6 +570,17 @@ outright: it degrades with a clear message until the runner is updated.
 Pushing a `vX.Y.Z` tag for a minor or patch is optional; a major version
 always gets one.
 
+The compose file a container runner is deployed from (`GET
+/runner-compose.yml`, `deploy/runner-compose.yml`) has a version of its own,
+`RUNNER_COMPOSE_VERSION` in `apps/api/src/lib/install-scripts.ts`. A runner
+update does not change that file, so a change to it reaches a runner only
+when a person redeploys it. **Bump the version by hand in a change to the
+file that a running deployment should pick up** (a new mount, variable or
+setting), in both copies. The runner reports the version it was deployed from
+(`capabilities.composeFile`; files from before it existed count as 1),
+`/v1/runner/releases` serves the current one as `composeVersion`, and the
+Runners page asks the person to redeploy a runner whose file is older.
+
 ## Personal runners
 
 A **personal runner** is a runner that belongs to one person, for the PC under

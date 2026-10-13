@@ -1682,6 +1682,13 @@
 							},
 							"vault": {
 								"type": "boolean"
+							},
+							"composeFile": {
+								"type": [
+									"integer",
+									"null"
+								],
+								"minimum": 0
 							}
 						},
 						"required": [
@@ -3572,12 +3579,16 @@
 					},
 					"composeFile": {
 						"type": "string"
+					},
+					"composeVersion": {
+						"type": "integer"
 					}
 				},
 				"required": [
 					"latest",
 					"installScript",
-					"composeFile"
+					"composeFile",
+					"composeVersion"
 				]
 			},
 			"RunnerReleaseFile": {
@@ -21892,6 +21903,13 @@
 							},
 							"vault": {
 								"type": "boolean"
+							},
+							"composeFile": {
+								"type": [
+									"integer",
+									"null"
+								],
+								"minimum": 0
 							}
 						},
 						"required": [
