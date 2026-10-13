@@ -59,17 +59,9 @@ class EmbedNodeView implements NodeView {
 		this.dom = document.createElement("div");
 		this.dom.className = inCards ? "doc-card" : "doc-embed";
 		this.dom.contentEditable = "false";
-		// A card is dragged to another place among its cards (or out of them) as the block it shows.
-		if (inCards) {
-			this.dom.draggable = true;
-			this.dom.addEventListener("dragstart", (event) => {
-				const id = String(this.#node!.attrs.target);
-				event.dataTransfer?.setData(BLOCK_DRAG_TYPE, id);
-				event.dataTransfer?.setData("text/plain", id);
-				if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-			});
-		}
-		this.#props.size = inCards ? "card" : "full";
+		// A card is dragged to another place among its cards with the pointer (the browser's own drag does not start
+		// inside the editable page, and does not exist on touch screens).
+		if (inCards) this.#dragCards(view, getPos, host);
 		const draw = () => {
 			const id = String(this.#node!.attrs.target);
 			const page = host();
@@ -85,6 +77,52 @@ class EmbedNodeView implements NodeView {
 		});
 	}
 
+	#dragCards(view: EditorView, getPos: () => number | undefined, host: () => EditorPage | null): void {
+		const dom = this.dom;
+		dom.addEventListener("pointerdown", (down) => {
+			if (down.button !== 0 || (down.target as HTMLElement).closest("button, a, input")) return;
+			const start = { x: down.clientX, y: down.clientY };
+			let dragging = false;
+			let target: { card: HTMLElement; after: boolean } | null = null;
+			const cards = dom.closest(".doc-cards");
+			const mark = (next: typeof target) => {
+				target?.card.classList.remove("doc-card-drop-before", "doc-card-drop-after");
+				target = next;
+				target?.card.classList.add(target.after ? "doc-card-drop-after" : "doc-card-drop-before");
+			};
+			const move = (event: PointerEvent) => {
+				if (!dragging && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6) return;
+				if (!dragging) {
+					dragging = true;
+					dom.classList.add("doc-card-dragging");
+				}
+				event.preventDefault();
+				const over = (document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null)?.closest<HTMLElement>(".doc-card");
+				if (!over || over === dom || over.closest(".doc-cards") !== cards) return mark(null);
+				const rect = over.getBoundingClientRect();
+				mark({ card: over, after: event.clientX > rect.left + rect.width / 2 });
+			};
+			const up = () => {
+				window.removeEventListener("pointermove", move);
+				window.removeEventListener("pointerup", up);
+				window.removeEventListener("pointercancel", up);
+				dom.classList.remove("doc-card-dragging");
+				const at = target;
+				mark(null);
+				if (!dragging || !at || !cards) return;
+				const items = [...cards.querySelectorAll<HTMLElement>(":scope > .doc-cards-grid > .doc-card")];
+				const index = items.indexOf(at.card) + (at.after ? 1 : 0);
+				const pos = getPos();
+				const page = host();
+				if (pos === undefined || !page?.placeInCards) return;
+				page.placeInCards([String(this.#node!.attrs.target)], view.state.doc.resolve(pos).index(0), index);
+			};
+			window.addEventListener("pointermove", move);
+			window.addEventListener("pointerup", up);
+			window.addEventListener("pointercancel", up);
+		});
+	}
+
 	update(node: PmNode): boolean {
 		if (!isEmbed(node)) return false;
 		this.#node = node;
@@ -92,7 +130,7 @@ class EmbedNodeView implements NodeView {
 	}
 
 	stopEvent(event: Event): boolean {
-		return event.type === "click" || event.type === "mousedown" || event.type === "dragstart";
+		return event.type === "click" || event.type === "mousedown" || event.type === "pointerdown" || event.type === "dragstart";
 	}
 
 	ignoreMutation(): boolean {

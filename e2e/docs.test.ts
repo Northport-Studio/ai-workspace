@@ -152,7 +152,14 @@ describe("docs", () => {
 			const order = () => cards.locator(".doc-card").evaluateAll((els) => els.map((el) => el.getAttribute("data-embed")));
 			const before = await order();
 			expect(before.length).toBeGreaterThan(1);
-			await cards.locator(".doc-card").last().dragTo(cards.locator(".doc-card").first(), { targetPosition: { x: 4, y: 20 } });
+			// With the pointer, as on a touch screen: a press on the last card, then over the first card's left half.
+			const from = (await cards.locator(".doc-card").last().boundingBox())!;
+			const to = (await cards.locator(".doc-card").first().boundingBox())!;
+			await alex.mouse.move(from.x + 20, from.y + 20);
+			await alex.mouse.down();
+			await alex.mouse.move(from.x + 40, from.y + 30, { steps: 3 });
+			await alex.mouse.move(to.x + 10, to.y + 30, { steps: 8 });
+			await alex.mouse.up();
 			await until("the last card is first", order, (ids) => ids[0] === before.at(-1) && ids.length === before.length);
 		}),
 	);

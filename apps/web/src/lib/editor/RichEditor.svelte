@@ -2056,6 +2056,31 @@
 		border: 1px dashed var(--color-line-strong);
 		border-radius: var(--radius-panel);
 	}
+	:global(.paper-doc .doc-card) {
+		position: relative;
+		cursor: grab;
+	}
+	:global(.paper-doc .doc-card.doc-card-dragging) {
+		opacity: 0.5;
+		cursor: grabbing;
+	}
+	/* Where a dragged card goes: a line before or after the card under the pointer. */
+	:global(.paper-doc .doc-card-drop-before)::before,
+	:global(.paper-doc .doc-card-drop-after)::after {
+		content: "";
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		width: 3px;
+		border-radius: 9999px;
+		background: var(--color-accent-text);
+	}
+	:global(.paper-doc .doc-card-drop-before)::before {
+		left: -6px;
+	}
+	:global(.paper-doc .doc-card-drop-after)::after {
+		right: -6px;
+	}
 	:global(.paper-doc .doc-cards-grid) {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
