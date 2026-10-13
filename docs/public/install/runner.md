@@ -463,14 +463,24 @@ checks it, replaces `yard` and restarts every runner service on the
 machine. `yard update --check`
 only says whether there is one.
 
-Organization admins can also choose **Update** next to an online runner on
-the Runners page. If something is running on it (an agent turn, a terminal,
-work the agent left in the background), Yard first lists what will stop: the
-project or chat, what runs, and for how long. **Stop and update** updates it
-anyway. The agent turns it stopped carry on by themselves once the runner is
-back, whatever the workspace's **Carry on interrupted work when the runner is back** setting says;
-terminals and background work are not started again. Runners too old for that
-button need one `yard update` on the machine first.
+You can also choose **Update** next to an online runner on the Runners page:
+organization admins for the organization's runners, and you for your own
+personal runners. If something is running on it (an agent turn, a terminal,
+work the agent left in the background), Yard first lists it: each project or
+workspace, what runs there, and for how long, with a link to its chat when
+there is one. Then you choose:
+
+- **Update when idle** (the default) waits for that work to end. The runner
+  shows **Updates when idle** and installs the update once nothing runs on
+  it. **Cancel update** next to it drops the wait.
+- **Stop and update** updates it now. The agent turns it stopped carry on by
+  themselves once the runner is back, whatever the workspace's **Carry on
+  interrupted work when the runner is back** setting says; terminals and
+  background work are not started again.
+
+A runner older than 0.29.0 can't wait, and one older than 0.26.0 can't say
+what is running: Yard says so and offers only **Stop and update**. Runners
+too old for the Update button need one `yard update` on the machine first.
 
 To have a runner install new builds by itself, between jobs, set
 `RUNNER_AUTO_UPDATE=1` in its environment before installing the service.

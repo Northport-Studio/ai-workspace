@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, RunnerUpdateDialog, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -434,6 +434,8 @@
 		},
 		{ note: "error, no runner", state: { phase: "error", url: null, userCode: null, error: "Signing in needs a runner, and none of yours is online." }, runnersHref: "#AgentLoginPanel" },
 	];
+	/** Which RunnerUpdateDialog demo is open. */
+	let updateDialog = $state<"busy" | "old" | null>(null);
 </script>
 
 <Demo name="TopNav" note="the one top bar: logo, organisation and workspace switchers, the level's menus, then search, notifications and the account; under 768px the menus fold into a Menu panel ({topEvent})" column>
@@ -1266,6 +1268,28 @@
 		/>
 	</div>
 </Demo>
+
+<Demo name="RunnerUpdateDialog" note="updating a busy runner: what runs, with links to its chat, and Update when idle (the default), Stop and update or Cancel; a runner too old to list its work offers only Stop and update">
+	<Button variant="secondary" size="sm" onclick={() => (updateDialog = "busy")}>Busy runner</Button>
+	<Button variant="secondary" size="sm" onclick={() => (updateDialog = "old")}>Older runner</Button>
+</Demo>
+
+{#if updateDialog === "busy"}
+	<RunnerUpdateDialog
+		runner="northport-gpu-01"
+		rows={[
+			{ title: "Bulk select in the asset library", what: "Agent turn", since: "for 4 min", href: "#RunnerUpdateDialog" },
+			{ title: "Billing portal", what: "Terminal", since: "for 1 h 12 min" },
+		]}
+		hidden={1}
+		turns
+		onidle={() => (updateDialog = null)}
+		onforce={() => (updateDialog = null)}
+		oncancel={() => (updateDialog = null)}
+	/>
+{:else if updateDialog === "old"}
+	<RunnerUpdateDialog runner="old-nuc" version="0.26.0" rows={[]} listed={false} whenIdle={false} onidle={() => (updateDialog = null)} onforce={() => (updateDialog = null)} oncancel={() => (updateDialog = null)} />
+{/if}
 
 <Demo name="RunnerRow" note="official, pro, org, personal; below the minimum size; offline; a data directory problem; trailing actions; hosting on a domain, hosting-only, a free subdomain, the public edge" column>
 	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU, 16 GB, included in plan" workspaces={1} online />

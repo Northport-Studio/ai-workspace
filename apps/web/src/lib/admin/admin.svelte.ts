@@ -3,6 +3,7 @@ import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
+import { busyOf, type UpdateMode } from "#lib/state/runners.svelte.ts";
 
 type S = components["schemas"];
 export type AdminClaimState = S["AdminClaimState"];
@@ -221,13 +222,39 @@ export class AdminState {
 	}
 
 	/** Asks an online runner to install the newest build. It drops off for a moment; the list is read again as it comes back. */
-	async updateRunner(runner: AdminRunner): Promise<S["RunnerUpdateStarted"] | null> {
-		let started: S["RunnerUpdateStarted"] | null = null;
+	/** A runner whose update waits for a yes: what runs on it, from the 409 `runner_busy`. */
+	confirmUpdate = $state.raw<{ id: string; busy: S["RunnerBusy"] } | null>(null);
+
+	/**
+	 * Asks a runner to update: `now` (a busy one opens the confirmation, answering "confirm"), `idle` (it installs once
+	 * its work ends, answering `{ pending: true }`) or `force` (what runs stops).
+	 */
+	async updateRunner(runner: AdminRunner, mode: UpdateMode = "now"): Promise<S["RunnerUpdateResult"] | "confirm" | null> {
+		let result: S["RunnerUpdateResult"] | "confirm" | null = null;
 		await this.#run(`update:${runner.id}`, async () => {
-			started = await unwrap(api.POST("/v1/admin/runners/{id}/update", { params: { path: { id: runner.id } } }));
+			try {
+				result = await unwrap(api.POST("/v1/admin/runners/{id}/update", { params: { path: { id: runner.id } }, body: { force: mode === "force", whenIdle: mode === "idle" } }));
+			} catch (err) {
+				const busy = mode === "now" ? busyOf(err) : null;
+				if (!busy) throw err;
+				this.confirmUpdate = { id: runner.id, busy };
+				result = "confirm";
+			}
 		});
-		if (started) for (const ms of [15_000, 60_000]) setTimeout(() => void this.loadRunners(), ms);
-		return started;
+		if (result && result !== "confirm") {
+			this.confirmUpdate = null;
+			if ("pending" in result) this.runners = this.runners?.map((r) => (r.id === runner.id ? { ...r, updatePending: true } : r)) ?? null;
+			else for (const ms of [15_000, 60_000]) setTimeout(() => void this.loadRunners(), ms);
+		}
+		return result;
+	}
+
+	/** Drops an update that waits for the runner to be idle. */
+	async cancelRunnerUpdate(runner: AdminRunner): Promise<boolean> {
+		return this.#run(`update:${runner.id}`, async () => {
+			const updated = await unwrap(api.POST("/v1/admin/runners/{id}/cancel-update", { params: { path: { id: runner.id } } }));
+			this.runners = this.runners?.map((r) => (r.id === runner.id ? { ...r, ...updated } : r)) ?? null;
+		});
 	}
 
 	async registerOfficial(name: string, tier: "standard" | "pro"): Promise<S["CreatedRunner"] | null> {
