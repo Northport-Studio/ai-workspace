@@ -154,4 +154,18 @@ describe("runner update", () => {
 		const busy = await body(await owner.get(`/v1/orgs/${orgId}/runners/${created.runner.id}/busy`));
 		expect(busy).toEqual({ work: [], hidden: 0, listed: false, whenIdle: false, version: "0.9.0" });
 	});
+
+	test("the owner of a personal runner updates it and reads what runs on it; anyone else gets 404", async () => {
+		const mine = (await body(await owner.post("/v1/me/runners", { name: "alex-laptop" }))).runner;
+		let asked = 0;
+		fakeRunner(mine.id, () => (asked++, { from: "0.9.0", to: "0.29.0", restart: "service" }), "runner.update");
+		const res = await owner.post(`/v1/me/runners/${mine.id}/update`, {});
+		expect(res.status).toBe(200);
+		expect(await body(res)).toEqual({ from: "0.9.0", to: "0.29.0", restart: "service" });
+		expect(asked).toBe(1);
+		const stranger = await t.signUp("stranger@elsewhere.dev");
+		expect((await stranger.post(`/v1/me/runners/${mine.id}/update`, {})).status).toBe(404);
+		expect((await stranger.get(`/v1/me/runners/${mine.id}/busy`)).status).toBe(404);
+		expect(asked).toBe(1);
+	});
 });
