@@ -103,16 +103,16 @@ not read by the composer until you tick it. Its box ticks it. A doc's box picks
 the **whole doc**; the doc then says so, and a box in the doc's margin picks a
 single section instead. The bar shows **N picked · Clear**.
 
-**The open doc is ticked by itself.** When nothing else is ticked, opening a doc
-ticks it, and opening another doc moves that tick to the new one, so the
-composer reads the doc you are on. Once you tick something else (a file, a
-section, another doc), switching docs leaves what is ticked as it is. A box in
-the open doc's margin narrows its own tick to that section.
+**The page you are on is read without a tick.** The open doc (or the prototype
+whose page you are on) is never ticked by itself, yet the composer reads it as
+long as you are on it. Opening another doc swaps it for the new one; nothing
+stays ticked from the page before. What you tick goes with it, and stays ticked
+when you switch pages. A box in the open doc's margin narrows it to that section.
 
 ## The composer {#composer}
 
-The composer reads what is ticked, or, with only the open doc ticked by itself
-(or nothing ticked), the open doc and every block placed in it. Its chip says what that is ("Launch and its 4
+The composer reads the page you are on and what is ticked; with nothing ticked,
+it reads the open doc and every block placed in it. Its chip says what that is ("Launch and its 4
 references"); open it for the list, with what is **not read**. **@** (or
 **Add**) searches the board's docs and files to tick more. What the chip lists
 is exactly what is sent.
