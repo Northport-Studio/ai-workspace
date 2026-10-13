@@ -664,6 +664,16 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-10-13 — sixteen feedback entries: docs, chat, projects, agents and the canvas
+
+- **Provider identity with the real agent CLIs.** The email an account is signed in as was read from fixtures only: Claude's `.claude.json` (`oauthAccount`) and Codex's `auth.json` (the id token). Sign in with real Claude Code and Codex accounts and check the email under each account in Account settings → Agents and in the chat's usage popover ("Claude 2 · x@example.com").
+- **The wrong-account refusal with real providers.** Sign an existing account in again as a different Claude or Codex account: it must be refused with "Signed in as x@…, but this account is y@…. Add it as a new account instead.", and the old credentials must still run turns afterwards.
+- **Reference images for a prototype with a real agent.** Only the prompt and the scripted questions were tested. With Claude Code, start a prototype with no context, choose "Find reference images for me to approve", and check that candidates land in `uploads/refs/`, the approval question shows them as picture options, the block reads "Needs your answers" with Answer opening its chat, and the build starts only after approving.
+- **Homepage pictures in both themes on the deployed site.** The hero (the doc view) and the "How it works" steps (spec, report, git) were captured locally; look at them on the deployed site in light and dark, at desktop and phone widths.
+- **The bottom tab strip on a canvas** (`?canvas=1`, investigation tabs) with a floating chat panel at narrow widths (the strip must stop short of it) and with many tabs (overflow, menus opening upwards near the bottom edge).
+- **"Merged" after a real GitHub merge webhook.** Derived from the pull requests' state and tested with stored state only: merge every pull request of a done project on GitHub and check the sidebar, the toolbar and Settings → Projects turn to "Merged" without a reload; with one of two merged it must still read "Done".
+- **The report block with a real agent's report pictures.** Check that a real agent's first report puts the large report block beside the project on its board and on the project's canvas, that its pictures (`uploads/x.png` from the task directory) load, and that a later report updates the same block.
+
 ### Round of 2026-10-11 — box tools that follow the runner, a prototype's picture to look into
 
 - **Tools copied into a box from an older image, on a Docker host.** Unit-tested with a stand-in Docker (`apps/runner/src/box/docker.test.ts`); `docker cp` itself did not run here (no Docker). With a workspace box running, update the runner (or build `yard-box:latest` from an older checkout and start a box from it), then open a terminal in the workspace: the runner's log has `box_tools_updated`, `yard-canvas` with no arguments lists `spec` and `prototype`, `ls -l /opt/yard` shows the files owned by root with `yard-pty.py` and `askpass.sh` still executable, and `cat /opt/yard/.context` matches the image label a fresh `yard runner setup --rebuild` gives. Check it also on a rootless Docker and on Docker Desktop (Windows paths in `docker cp`).

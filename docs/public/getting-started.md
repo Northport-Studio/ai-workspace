@@ -67,7 +67,9 @@ can use it. [Connect a runner](install/runner.md) has the details.
 
 ## Open a workspace
 
-From the workspace switcher in the top bar, choose **Create workspace**, give it a
+The workspace switcher in the top bar lists each workspace with how many
+open projects it has ("3 active projects") and its repositories. From it,
+choose **Create workspace**, give it a
 name, pick the runner it lives on (and whether it may use the runner's GPU)
 and, when the organization has several, the storage bucket.
 

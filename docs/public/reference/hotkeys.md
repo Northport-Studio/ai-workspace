@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, in a workspace, on the board, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-10-11
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
@@ -97,7 +97,7 @@ Notes and specs use the same editor. Besides the usual text keys:
 
 | Keys | What they do |
 | --- | --- |
-| `/` | Open the block menu: text, headings, lists, a checklist, a quote, code, a divider, an image or file; in a project's spec also a reference to a block and a mention of a repository. |
+| `/` | On an otherwise empty line, open the block menu: text, headings, lists, a checklist, a quote, code, a divider, an image or file; in a project's spec also a reference to a block and a mention of a repository. In a spec or a doc, after a space in a line of text ("See /repo"), it offers only **Mention a repository…**, put in the line. Inside a word (`a/b`) it opens nothing. |
 | `@` | In a project's spec: mention a block, a file or a repository. |
 | `↑` `↓`, then `Enter` or `Tab` | Choose in the `/` or `@` menu; `Esc` closes it. |
 | `⌘/Ctrl+/` | Open the menu of the block the caret is in (turn it into another kind, move or delete it). |
