@@ -152,12 +152,13 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const container = containerOf(body.container);
 		const id = newId("upl");
 		const name = safeFileName(body.name);
-		const dir = body.purpose === "attachments" ? ".yard/attachments" : "uploads";
+		// A composer's attachment that goes to the board's Uploads is kept where canvas files are.
+		const dir = body.purpose === "attachments" && body.place !== "uploads" ? ".yard/attachments" : "uploads";
 		const path = `${dir}/${id.slice(4, 12)}-${name}`;
 		const key = keys.upload(scope.org.id, id, name);
 		const signed = await storage.sign({ orgId: scope.org.id, workspaceId: scope.workspace.id }, "PUT", key, 3600);
 		if (!signed && body.size > UPLOAD_RELAY_MAX_BYTES) {
-			throw new RequestError(413, "too_large", "Without a storage bucket, files can be at most 25 MB. Connect a bucket in Settings → Storage for larger files.");
+			throw new RequestError(413, "too_large", "Without a storage bucket, files can be at most 50 MB. Connect a bucket in Settings → Storage for larger files.");
 		}
 		uploads.set(id, { workspaceId: scope.workspace.id, orgId: scope.org.id, userId: scope.auth.user.id, root: rootFor(scope.workspace.id, container), path, key: signed ? key : null, bucketId: scope.workspace.storageBucketId, size: body.size, expiresAt: Date.now() + 3600_000 });
 		return c.json(
@@ -173,9 +174,9 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		if (!upload || upload.workspaceId !== scope.workspace.id || upload.userId !== scope.auth.user.id || upload.key) throw new RequestError(404, "upload_not_found");
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		const declared = Number(c.req.header("content-length") ?? 0);
-		if (declared > UPLOAD_RELAY_MAX_BYTES) throw new RequestError(413, "too_large", "Files relayed through the API can be at most 25 MB.");
+		if (declared > UPLOAD_RELAY_MAX_BYTES) throw new RequestError(413, "too_large", "Files relayed through the API can be at most 50 MB.");
 		const bytes = Buffer.from(await c.req.arrayBuffer());
-		if (bytes.length > UPLOAD_RELAY_MAX_BYTES) throw new RequestError(413, "too_large", "Files relayed through the API can be at most 25 MB.");
+		if (bytes.length > UPLOAD_RELAY_MAX_BYTES) throw new RequestError(413, "too_large", "Files relayed through the API can be at most 50 MB.");
 		const written = await links.call(runnerId, "fs.write", { root: upload.root, path: upload.path, content: bytes.toString("base64"), encoding: "base64" }, { timeoutMs: 120_000 });
 		uploads.delete(c.req.param("id"));
 		return c.json({ path: upload.path, size: written.size });

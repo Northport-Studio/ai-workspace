@@ -5,7 +5,7 @@ description: Add, select, move and arrange blocks on a workspace's board, and wh
 section: How-to
 group: Plan on the board
 order: 1
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
@@ -352,6 +352,30 @@ click selects that block and brings it into view.
 
 Deleting a tab or a board removes it for everyone; its files stay in the
 workspace's [history](history.md).
+
+## Docs and the library {#docs}
+
+A board can keep **docs** instead of a canvas: pages that grow downwards,
+with the board's blocks shown in them by id, one at full width or several as
+cards. Moving a board to docs is done once for everyone: each tab becomes a
+doc named after it (the first board's first tab is **Main**), and every
+block joins the board's **library**, filed by kind and by folder. What
+people drop onto the board and nobody filed yet waits in **Uploads**. The
+runner keeps each doc as `docs/<slug>.md`, and a filed picture or file under
+`files/<folder>/`.
+
+An untitled doc is offered three short names, suggested by your own agent
+account from its first words; the first one is applied after five minutes
+if nobody picks one.
+
+Agents file things by the board's **filing rules** (Markdown in the board's
+settings; a default set applies until someone edits them): `yard-canvas
+file <path|block> --folder <folder>` files a block (a file the agent wrote
+becomes a block first), `yard-canvas place <block> --doc <doc> [--after
+"<heading>"]` shows it in a doc, and `yard-canvas docs` lists the docs and
+folders. On a board that keeps docs, `yard-canvas size`, `move`, `connect`
+and `layout` answer that boards have no canvas; a project's canvas keeps
+them. A reply whose turn filed something lists what went where.
 
 ## Working together
 

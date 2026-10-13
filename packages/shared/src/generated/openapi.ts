@@ -16195,6 +16195,213 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{ws}/boards/{board}/migrate-docs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move a board's tabs into docs, once: each tab becomes a doc, its blocks the board's library */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    board: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MigrateDocsResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/docs/name-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Up to three short titles for a doc, from its first words (a one-shot question to the caller's agent, not stored) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DocNameSuggestionsBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DocNameSuggestions"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description The agent gave no answer */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description The agent did not answer in time */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{ws}/investigations": {
         parameters: {
             query?: never;
@@ -21987,11 +22194,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Everyone's chats in the workspace, or in one of its projects */
+        /** Everyone's chats in the workspace, or in one of its projects; of one board, and of one doc of it */
         get: {
             parameters: {
                 query?: {
                     container?: string;
+                    board?: string;
+                    doc?: "none" | string;
                 };
                 header?: never;
                 path: {
@@ -22069,11 +22278,13 @@ export interface paths {
             };
         };
         put?: never;
-        /** Start another chat of your own in the workspace, or in one of its projects: a new tab */
+        /** Start another chat of your own in the workspace, or in one of its projects: a new tab (stored with the board and doc it was started from) */
         post: {
             parameters: {
                 query?: {
                     container?: string;
+                    board?: string;
+                    doc?: string;
                 };
                 header?: never;
                 path: {
@@ -22081,7 +22292,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CreateChatBody"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -49528,6 +49743,8 @@ export interface components {
              * @enum {string}
              */
             purpose: "uploads" | "attachments";
+            /** @enum {string} */
+            place?: "uploads";
         };
         UploadResult: {
             path: string;
@@ -49716,6 +49933,15 @@ export interface components {
         SetBoardMemberBody: {
             /** @enum {string} */
             role: "editor" | "viewer";
+        };
+        MigrateDocsResult: {
+            made: number;
+        };
+        DocNameSuggestions: {
+            suggestions: string[];
+        };
+        DocNameSuggestionsBody: {
+            text: string;
         };
         Investigation: {
             sheetId: string;
@@ -50457,6 +50683,8 @@ export interface components {
             blockId: string | null;
             sheetId: string | null;
             blockTitle: string | null;
+            boardId: string | null;
+            docId: string | null;
             /** @enum {string} */
             status: "idle" | "running" | "awaiting_input" | "error" | "background";
             messages: components["schemas"]["ChatMessage"][];
@@ -50680,6 +50908,7 @@ export interface components {
             fromProject?: components["schemas"]["ChatProjectRef"];
             sentTo?: components["schemas"]["ChatProjectRef"];
             turnUsage: components["schemas"]["ChatTurnUsage"];
+            filed?: components["schemas"]["ChatFiledAction"];
             createdAt: string;
         };
         ChatActivity: {
@@ -50873,6 +51102,16 @@ export interface components {
             cacheWriteTokens: number;
             costUsd: number | null;
         } | null;
+        ChatFiledAction: {
+            /** @enum {string} */
+            kind: "filed";
+            items: {
+                blockId: string;
+                title: string;
+                folder: string;
+            }[];
+            docId?: string;
+        };
         ChatQueueItem: {
             id: string;
             chatId: string;
@@ -50918,12 +51157,19 @@ export interface components {
             blockId: string | null;
             sheetId: string | null;
             blockTitle: string | null;
+            boardId: string | null;
+            docId: string | null;
             title: string | null;
             /** @enum {string} */
             status: "idle" | "running" | "awaiting_input" | "error" | "background";
             messages: number;
             lastActivityAt: string;
             createdAt: string;
+        };
+        CreateChatBody: {
+            boardId?: string;
+            docId?: string;
+            title?: string;
         };
         OpenBlockChatBody: {
             blockId: string;
@@ -50972,10 +51218,27 @@ export interface components {
                 kinds: ("flow" | "cron" | "environment")[];
                 note?: string;
             };
+            boardId?: string;
+            docId?: string;
+            contextDocs?: components["schemas"]["ChatContextDoc"][];
+            prototypePrefs?: components["schemas"]["PrototypePrefs"];
             /** @enum {string} */
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;
             effort?: string;
+        };
+        ChatContextDoc: {
+            docId: string;
+            whole: boolean;
+            sections?: string[];
+        };
+        PrototypePrefs: {
+            /** @enum {string} */
+            kind?: "web" | "mobile" | "tablet" | "dashboard" | "desktop" | "landing" | "email" | "slides";
+            directions?: 1 | 2 | 3;
+            /** @enum {string} */
+            look?: "wireframe" | "product" | "polished";
+            also?: ("empty" | "errors" | "loading" | "dialogs")[];
         };
         EditQueuedBody: {
             text: string;

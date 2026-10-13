@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan on the board
 order: 23
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/canvas/prototype-blocks.svelte.ts
   - apps/web/src/lib/canvas/BoardPrototypes.svelte
@@ -120,6 +120,12 @@ approve and no reject: a screen is right when nobody has a comment left.
 On a phone the review is one column: each screen with its comments under
 it.
 
+A prototype asked for from the composer can say what it is for that run:
+the kind of thing (web app, mobile app, dashboard, landing page, email,
+slides…), how many directions, how finished it looks (wireframe, product
+styles or polished), and which states to show too (empty states, errors,
+loading, dialogs). The agent is told them as one line with the request.
+
 ## Refine
 
 **Refine with N comments** sends every open comment to the agent in one
@@ -129,6 +135,7 @@ next round in `round-<n+1>/`:
 - A screen with a comment is reworked.
 - A screen without a comment is copied unchanged.
 - A new screen is added when a comment asks for one.
+- A screen marked **Not kept** is dropped from the next round.
 
 The block says **Working** meanwhile, and the round you were looking at
 stays until the new one is in. A comment you write while the agent works is

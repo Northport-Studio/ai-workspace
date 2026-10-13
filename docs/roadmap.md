@@ -225,6 +225,15 @@ The sidebar of places, Home with the request field, the context picker, investig
 - **A prototype in a project** shows Working only while comments wait for a round; the first round there has no
   placeholder block (the project's chat shows the work).
 
+### Board docs and filing, the rest
+
+- **What a turn filed is a diff.** `ChatFiledAction` lists the blocks whose folder changed between the start and the end
+  of a turn on the board (`filedBy` in `apps/api/src/lib/chat/engine.ts`): a person filing in Uploads while the agent
+  works is counted as the agent's. The runner could record its own `file` requests per turn instead.
+- **50 MB through the API relay.** `UPLOAD_RELAY_MAX_BYTES` is 50 MB, carried to the runner as one base64 `fs.write`
+  over the link (about 67 MB). Reading a file back through the API is still capped at 25 MB (`GET …/file`,
+  `MAX_BINARY_READ` on the runner), so a 25–50 MB upload is kept but not previewed without a bucket.
+
 ### Pictures in chat replies, the rest
 
 - **Pictures in a project's worktree** are named but not drawn: a reply's pictures load only from the chat's own
