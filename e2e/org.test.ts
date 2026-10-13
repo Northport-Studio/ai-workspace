@@ -362,6 +362,9 @@ describe("organization", () => {
 			await dialog.locator("[data-runner-busy-hidden]").waitFor(T);
 			expect(await dialog.innerText()).not.toContain("Try again when it is idle");
 			await keepShot(page, "runner-update-dialog");
+			await page.setViewportSize({ width: 390, height: 844 });
+			await keepShot(page, "runner-update-dialog-phone");
+			await page.setViewportSize({ width: 1440, height: 900 });
 
 			// Update when idle answers at once; the runner waits, and the wait can be cancelled.
 			await dialog.locator("button:has-text('Update when idle')").click();
