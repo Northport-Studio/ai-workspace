@@ -5,12 +5,22 @@
 		kind: "doc" | "spec" | "project";
 		label: string;
 	}
+
+	/** Where the prototype stands: "In review", "Making round 4", "Spec written", "In a project", "Done". */
+	export interface PrototypeStage {
+		label: string;
+		tone: "ok" | "warn" | "danger" | "info" | "neutral";
+		/** Said beside it: "Board rethink · PR #12 merged", "2 comments to send with Refine". */
+		detail?: string;
+		/** A `usedIn` id it opens when pressed (the project). */
+		target?: string;
+	}
 </script>
 
 <script lang="ts">
 	/*
-	 * The head of a prototype's page: its name, "Prototype · 4 of 6 screens kept · made from Launch and 3 images", the
-	 * round switcher "‹ Round 24 of 24 ▾ ›", where it is used, and Insert into a doc, Start work and Write spec. On a
+	 * The head of a prototype's page: its name, "Prototype · 4 of 6 screens kept · made from Launch and 3 images", where
+	 * it stands ("In a project · Board rethink · Working"), the round switcher "‹ Round 24 of 24 ▾ ›", where it is used, and Insert into a doc, Start work and Write spec. On a
 	 * phone the name is in the page's own header: one row with the round, what is kept, and the actions as icons.
 	 */
 	import Button from "../Button.svelte";
@@ -18,6 +28,7 @@
 	import IconButton from "../IconButton.svelte";
 	import Menu from "../controls/Menu.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
+	import Status from "../Status.svelte";
 
 	interface Props {
 		title: string;
@@ -31,6 +42,8 @@
 		rounds: number[];
 		/** The round being made, if one is. */
 		making?: number | null;
+		/** Where it stands. */
+		stage?: PrototypeStage | null;
 		usedIn: PrototypeUsedIn[];
 		/** "Insert into Launch". */
 		insertLabel?: string;
@@ -43,7 +56,7 @@
 		onspec?: () => void;
 	}
 
-	let { title, subtitle, short, round, rounds, making = null, usedIn, insertLabel = "Insert into a doc", canEdit = true, phone = false, onround, onused, oninsert, onstart, onspec }: Props = $props();
+	let { title, subtitle, short, round, rounds, making = null, stage = null, usedIn, insertLabel = "Insert into a doc", canEdit = true, phone = false, onround, onused, oninsert, onstart, onspec }: Props = $props();
 
 	let menu = $state<HTMLElement | null>(null);
 	const at = $derived(rounds.indexOf(round));
@@ -62,9 +75,21 @@
 	</div>
 {/snippet}
 
+{#snippet stageDetail()}
+	{#if stage?.detail}
+		{#if stage.target && onused}
+			{@const target = stage.target}
+			<button type="button" class="min-w-0 truncate border-none bg-transparent p-0 text-left text-small text-fg hover:underline" title={stage.detail} data-stage-open onclick={() => onused(target)}>{stage.detail}</button>
+		{:else}
+			<span class="min-w-0 truncate text-small text-fg-muted" title={stage.detail}>{stage.detail}</span>
+		{/if}
+	{/if}
+{/snippet}
+
 {#if phone}
 	<div class="flex items-center gap-2 px-3 py-2" data-prototype-header>
 		{@render switcher()}
+		{#if stage}<span class="flex flex-none" data-prototype-stage={stage.label}><Status label={stage.label} tone={stage.tone} title={stage.detail} /></span>{/if}
 		<span class="min-w-0 flex-1 truncate text-small text-fg-muted">{short ?? subtitle}</span>
 		{#if canEdit && oninsert}<IconButton label={insertLabel} size={36} onclick={oninsert}><Icon name="plus" size={16} /></IconButton>{/if}
 		{#if canEdit && onstart}<IconButton label="Start work" size={36} onclick={onstart}><Icon name="play" size={16} /></IconButton>{/if}
@@ -74,8 +99,12 @@
 		<div class="flex min-w-0 items-center gap-3">
 			<span class="grid size-9 flex-none place-items-center rounded-control border border-line bg-surface"><Icon name="grid" size={18} class="text-accent-text" /></span>
 			<span class="flex min-w-0 flex-1 flex-col">
-				<h1 class="m-0 truncate text-h3 font-bold" data-prototype-title>{title}</h1>
+				<span class="flex min-w-0 items-center gap-2">
+					<h1 class="m-0 min-w-0 truncate text-h3 font-bold" data-prototype-title>{title}</h1>
+					{#if stage}<span class="flex flex-none" data-prototype-stage={stage.label}><Status label={stage.label} tone={stage.tone} title={stage.detail} /></span>{/if}
+				</span>
 				<span class="truncate text-small text-fg-muted" data-prototype-subtitle title={subtitle}>{subtitle}</span>
+				{#if stage?.detail}<span class="flex min-w-0" data-prototype-stage-detail>{@render stageDetail()}</span>{/if}
 			</span>
 			{@render switcher()}
 		</div>
