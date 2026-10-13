@@ -329,6 +329,16 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ click: "[data-runner='northport-gpu-01'] >> text=Settings" }, { waitFor: "[data-runner-settings-tab='general'] [data-runner-glance]" }, { click: `#runner-settings-tab-${tab}` }, { waitFor: `[data-runner-settings-tab='${tab}'] [data-settings-panel='${tab}'] > *` }],
 	})),
 	{
+		// A runner behind the newest build: General offers Update now.
+		id: "org-runners-tab-general-update",
+		path: "/:org/runners",
+		waitFor: "[data-runner-list]",
+		needsStack: true,
+		as: "alex",
+		mocks: [{ path: "^/v1/runner/releases$", method: "GET", body: { latest: { version: "99.0.0", builtAt: "2026-10-12T00:00:00.000Z", files: [] }, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 2 } }],
+		steps: [{ click: "[data-runner='northport-gpu-01'] >> text=Settings" }, { waitFor: "[data-runner-settings-tab='general'] [data-runner-update]" }, { hover: "[data-runner-update] button" }],
+	},
+	{
 		id: "org-runners-readonly",
 		// `:runner` is the live runner.
 		path: "/:org?runner=:runner",

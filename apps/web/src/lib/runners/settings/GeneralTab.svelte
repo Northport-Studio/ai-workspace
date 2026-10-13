@@ -42,7 +42,7 @@
 		<div data-runner-settings-problem><Banner tone="red">{runner.capabilities.dataDirProblem}</Banner></div>
 	{/if}
 	<div class="grid grid-cols-3 gap-[8px] max-sm:grid-cols-1" data-runner-glance>
-		<StatTile label="Agents" value={host ? `${host.runningTurns} of ${limit}` : `– of ${limit}`} detail={host ? "running now" : "not reported while it is offline"} stale={!host} />
+		<StatTile label="Agents" value={host ? `${host.runningTurns} of ${limit}` : `– of ${limit}`} detail={host ? "running now" : runner.online ? "not reported yet" : "not reported while it is offline"} stale={!host} />
 		<StatTile label="Waiting" value={String(waiting)} stale={!queue}>
 			{#if onqueue}
 				<button type="button" class="w-fit cursor-pointer border-0 bg-transparent p-0 text-left text-small underline-offset-2 hover:underline {waiting > 0 ? 'text-accent-text' : 'text-fg-muted'}" onclick={onqueue}>in the queue</button>
