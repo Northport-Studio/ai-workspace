@@ -46,7 +46,7 @@ export type PlanList = z.infer<typeof PlanList>;
 const StripePriceId = z
 	.string()
 	.trim()
-	.regex(/^price_[A-Za-z0-9]+$/, "A Stripe price id starts with price_")
+	.regex(/^price_\w+$/, "A Stripe price id starts with price_")
 	.nullable();
 
 export const AdminPlanVersion = z

@@ -27,7 +27,19 @@ export const AdminOverview = z
 	.meta({ id: "AdminOverview" });
 
 export const AdminOrg = z
-	.object({ id: z.string(), name: z.string(), slug: z.string(), members: z.number().int(), workspaces: z.number().int(), runners: z.number().int(), createdAt: z.string() })
+	.object({
+		id: z.string(),
+		name: z.string(),
+		slug: z.string(),
+		members: z.number().int(),
+		workspaces: z.number().int(),
+		runners: z.number().int(),
+		/** The plan's id and name, and the version the org bought. */
+		plan: z.object({ id: z.string(), name: z.string(), version: z.number().int().nullable() }),
+		/** On earlier terms of its plan: keeps its price and the better limits. */
+		grandfathered: z.boolean(),
+		createdAt: z.string(),
+	})
 	.meta({ id: "AdminOrg" });
 
 export const AdminUser = z

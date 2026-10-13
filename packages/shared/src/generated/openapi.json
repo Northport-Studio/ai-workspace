@@ -1790,6 +1790,421 @@
 					"updatedAt"
 				]
 			},
+			"AdminPlans": {
+				"type": "object",
+				"properties": {
+					"plans": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AdminPlan"
+						}
+					},
+					"paymentsReady": {
+						"type": "boolean"
+					},
+					"stripeDashboardUrl": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"plans",
+					"paymentsReady",
+					"stripeDashboardUrl"
+				]
+			},
+			"AdminPlan": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 40,
+						"pattern": "^[a-z0-9][a-z0-9-]*$"
+					},
+					"name": {
+						"type": "string"
+					},
+					"summary": {
+						"type": "string"
+					},
+					"sortOrder": {
+						"type": "integer"
+					},
+					"public": {
+						"type": "boolean"
+					},
+					"isDefault": {
+						"type": "boolean"
+					},
+					"archivedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"stripeProductId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"updatedAt": {
+						"type": "string"
+					},
+					"versions": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AdminPlanVersion"
+						}
+					},
+					"orgs": {
+						"type": "integer"
+					},
+					"grandfathered": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"summary",
+					"sortOrder",
+					"public",
+					"isDefault",
+					"archivedAt",
+					"stripeProductId",
+					"updatedAt",
+					"versions",
+					"orgs",
+					"grandfathered"
+				]
+			},
+			"AdminPlanVersion": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"version": {
+						"type": "integer"
+					},
+					"monthlyCents": {
+						"type": "integer"
+					},
+					"yearlyCents": {
+						"type": "integer"
+					},
+					"currency": {
+						"type": "string"
+					},
+					"limits": {
+						"$ref": "#/components/schemas/PlanLimits"
+					},
+					"stripePriceMonth": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"stripePriceYear": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"buyable": {
+						"type": "boolean"
+					},
+					"orgs": {
+						"type": "integer"
+					},
+					"subscribers": {
+						"type": "integer"
+					},
+					"createdBy": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"version",
+					"monthlyCents",
+					"yearlyCents",
+					"currency",
+					"limits",
+					"stripePriceMonth",
+					"stripePriceYear",
+					"buyable",
+					"orgs",
+					"subscribers",
+					"createdBy",
+					"createdAt"
+				]
+			},
+			"CreateAdminPlanBody": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 40,
+						"pattern": "^[a-z0-9][a-z0-9-]*$"
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					},
+					"summary": {
+						"type": "string",
+						"maxLength": 200,
+						"default": ""
+					},
+					"public": {
+						"type": "boolean",
+						"default": true
+					},
+					"stripeProductId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 100
+					},
+					"monthlyCents": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 10000000
+					},
+					"yearlyCents": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 100000000
+					},
+					"limits": {
+						"$ref": "#/components/schemas/PlanLimits"
+					},
+					"stripePriceMonth": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^price_\\w+$"
+					},
+					"stripePriceYear": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^price_\\w+$"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"monthlyCents",
+					"yearlyCents",
+					"limits"
+				]
+			},
+			"ReorderAdminPlansBody": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40,
+							"pattern": "^[a-z0-9][a-z0-9-]*$"
+						},
+						"minItems": 1,
+						"maxItems": 200
+					}
+				},
+				"required": [
+					"ids"
+				]
+			},
+			"UpdateAdminPlanBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					},
+					"summary": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"public": {
+						"type": "boolean"
+					},
+					"isDefault": {
+						"type": "boolean",
+						"enum": [
+							true
+						]
+					},
+					"archived": {
+						"type": "boolean"
+					},
+					"stripeProductId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 100
+					}
+				}
+			},
+			"PlanVersionPreview": {
+				"type": "object",
+				"properties": {
+					"orgs": {
+						"type": "integer"
+					},
+					"keepPrice": {
+						"type": "integer"
+					},
+					"gains": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"text": {
+									"type": "string"
+								},
+								"orgs": {
+									"type": "integer"
+								}
+							},
+							"required": [
+								"text",
+								"orgs"
+							]
+						}
+					},
+					"grandfathered": {
+						"type": "integer"
+					},
+					"summary": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"orgs",
+					"keepPrice",
+					"gains",
+					"grandfathered",
+					"summary"
+				]
+			},
+			"CreatePlanVersionBody": {
+				"type": "object",
+				"properties": {
+					"monthlyCents": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 10000000
+					},
+					"yearlyCents": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 100000000
+					},
+					"limits": {
+						"$ref": "#/components/schemas/PlanLimits"
+					},
+					"stripePriceMonth": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^price_\\w+$"
+					},
+					"stripePriceYear": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^price_\\w+$"
+					}
+				},
+				"required": [
+					"monthlyCents",
+					"yearlyCents",
+					"limits"
+				]
+			},
+			"UpdatePlanVersionStripeBody": {
+				"type": "object",
+				"properties": {
+					"stripePriceMonth": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^price_\\w+$"
+					},
+					"stripePriceYear": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^price_\\w+$"
+					}
+				}
+			},
+			"StripePriceCheck": {
+				"type": "object",
+				"properties": {
+					"interval": {
+						"type": "string",
+						"enum": [
+							"month",
+							"year"
+						]
+					},
+					"priceId": {
+						"type": "string"
+					},
+					"ok": {
+						"type": "boolean"
+					},
+					"problem": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"interval",
+					"priceId",
+					"ok",
+					"problem"
+				]
+			},
 			"Runner": {
 				"type": "object",
 				"properties": {
@@ -21933,6 +22348,31 @@
 					"runners": {
 						"type": "integer"
 					},
+					"plan": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"version": {
+								"type": [
+									"integer",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"version"
+						]
+					},
+					"grandfathered": {
+						"type": "boolean"
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -21944,6 +22384,8 @@
 					"members",
 					"workspaces",
 					"runners",
+					"plan",
+					"grandfathered",
 					"createdAt"
 				]
 			},
@@ -26929,6 +27371,881 @@
 					},
 					"304": {
 						"description": "Unchanged since the ETag sent"
+					}
+				}
+			}
+		},
+		"/v1/admin/plans": {
+			"get": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Every plan with every version and the orgs on each (instance admins)",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AdminPlans"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Create a plan, with its first version (instance admins)",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateAdminPlanBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AdminPlan"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/plans/order": {
+			"put": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Set the order plans are shown in (instance admins)",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ReorderAdminPlansBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AdminPlans"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/plans/{id}": {
+			"patch": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Rename, describe, hide, archive a plan or make it the default: no new version (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateAdminPlanBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AdminPlan"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Delete a plan nobody is on (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/plans/{id}/versions/preview": {
+			"post": {
+				"tags": [
+					"admin"
+				],
+				"summary": "What a new version would do to the orgs on the plan, before saving it (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreatePlanVersionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PlanVersionPreview"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/plans/{id}/versions": {
+			"post": {
+				"tags": [
+					"admin"
+				],
+				"summary": "New prices or limits: a new version; orgs on older ones keep their price and the better limits (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreatePlanVersionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"plan": {
+											"$ref": "#/components/schemas/AdminPlan"
+										},
+										"preview": {
+											"$ref": "#/components/schemas/PlanVersionPreview"
+										}
+									},
+									"required": [
+										"plan",
+										"preview"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/plans/{id}/versions/{version}/stripe": {
+			"patch": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Fill in or correct the Stripe price ids of a version nobody pays through yet (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "integer",
+							"minimum": 1
+						},
+						"required": true,
+						"name": "version",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdatePlanVersionStripeBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AdminPlan"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"get": {
+				"tags": [
+					"admin"
+				],
+				"summary": "What Stripe says about a version's price ids (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "integer",
+							"minimum": 1
+						},
+						"required": true,
+						"name": "version",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"checks": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/StripePriceCheck"
+											}
+										}
+									},
+									"required": [
+										"checks"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
 					}
 				}
 			}
