@@ -732,7 +732,11 @@ needs no open port. A runner's own address and hosting cannot both use port
 each project's network by itself. On a server where another proxy already
 holds ports 80 and 443 (Coolify's `coolify-proxy`, Caddy, nginx), the runner
 says so by name ("port 443 is taken by coolify-proxy") and the proxy needs
-another address. Set it in the runner's environment and restart the runner:
+another address. Type it in **Listen address** in the runner's Hosting
+settings (or choose **Use 127.0.0.1:8443** there) and save: the runner moves
+the proxy without a restart. [Run a runner on Coolify](coolify.md) walks
+through it. `RUNNER_HOSTING_LISTEN` in the runner's environment does the same
+from the machine, and wins over the field:
 
 ```yaml
 # docker-compose.runner.yml, or the service's environment in Coolify

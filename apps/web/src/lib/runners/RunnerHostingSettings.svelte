@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Banner, Button, DnsRecordList, DomainStatus, Segmented, Select, SettingRow, Status, TextField, Toggle } from "@yard/shared/ui";
-	import { type HostingForm, hostingStateLines, type RunnerHosting, TLS_OPTIONS } from "#lib/state/runner-hosting.svelte.ts";
+	import { BEHIND_PROXY_LISTEN, type HostingForm, hostingStateLines, listenHint, portTaken, type RunnerHosting, TLS_OPTIONS } from "#lib/state/runner-hosting.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {
@@ -45,6 +45,7 @@
 	/** The typed domain is the one saved: its status and records apply. */
 	const domainShown = $derived(!!hosting.domain && form.domain.trim().toLowerCase() === savedDomain);
 	const lines = $derived(hostingStateLines(hosting));
+	const taken = $derived(portTaken(hosting));
 	const edgeName = $derived(hosting.edgeDomain ?? "yrd.sh");
 	const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null);
 </script>
@@ -132,7 +133,26 @@
 			{#if !official}
 				<TextField size="sm" label="Max apps" placeholder="20" value={form.maxApps} error={form.errors.maxApps} hint="Empty: what the machine offers" oninput={(v) => (form.maxApps = v)} />
 			{/if}
+			<div class="col-span-2 max-[480px]:col-span-1" data-hosting-listen={hosting.state?.listenFrom ?? ""}>
+				<TextField size="sm" mono label="Listen address" placeholder="0.0.0.0:443" value={form.listen} error={form.errors.listen} hint={listenHint(hosting)} disabled={busy !== null} oninput={(v) => (form.listen = v)} />
+			</div>
 		</div>
+
+		{#if taken && !official}
+			<!-- Another proxy holds the port (Coolify's coolify-proxy, Caddy, nginx): one click moves this one off it. -->
+			<div data-hosting-port-taken={taken.holder}>
+				<Banner tone="amber">
+					<span class="flex flex-col items-start gap-[8px]">
+						<span>Port {taken.port} on this machine belongs to <span class="font-mono">{taken.holder}</span>, so the proxy cannot start. Give it a free address such as <span class="font-mono">{BEHIND_PROXY_LISTEN}</span>{hosting.edgeDomain && !form.domain.trim() ? ` and reach it through a free subdomain on ${edgeName} (tunnel, no open port)` : ", and let the other proxy pass your domain on to it with TLS off"}.</span>
+						{#if form.listen.trim() !== BEHIND_PROXY_LISTEN}
+							<Button variant="secondary" size="sm" disabled={busy !== null} onclick={() => form.moveOffTakenPort(!!hosting.edgeDomain)}>Use {BEHIND_PROXY_LISTEN}</Button>
+						{:else if form.dirty}
+							<span>Save hosting to apply it; the runner picks it up without a restart.</span>
+						{/if}
+					</span>
+				</Banner>
+			</div>
+		{/if}
 
 		{#if !official && (hosting.edgeDomain || form.publicSubdomains)}
 			<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-hosting-public>

@@ -49193,6 +49193,7 @@ export interface components {
             /** @enum {string} */
             tls: "off" | "manual" | "http01" | "dns01";
             maxApps: number | null;
+            listen: string | null;
             publicSubdomains: boolean;
             /** @enum {string} */
             publicMode: "proxy" | "tunnel";
@@ -49240,6 +49241,9 @@ export interface components {
             tunnels: number | null;
             maxApps: number;
             lastError: string | null;
+            listen?: string | null;
+            /** @enum {string|null} */
+            listenFrom?: "env" | "machine" | "yard" | "default" | null;
         } | null;
         RunnerHostingBody: {
             enabled: boolean;
@@ -49250,6 +49254,7 @@ export interface components {
              */
             tls: "off" | "manual" | "http01" | "dns01";
             maxApps?: number | null;
+            listen?: string | null;
             /** @default false */
             publicSubdomains: boolean;
             /**

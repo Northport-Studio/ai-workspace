@@ -193,3 +193,11 @@ export function summarizeProgress(progress: ProjectProgress): ProgressSummary {
 	const current = working[0] ?? steps.find((step) => step.status !== "done") ?? null;
 	return { ...tally, working, current, stuck: progress.state === "blocked" || tally.blocked > 0 };
 }
+
+/**
+ * The progress file says the work is finished: `state: done` and every step it lists done. The agent's own word that
+ * it is done, next to its CLI's to-do list: either one ends the work.
+ */
+export function progressFinished(progress: ProjectProgress | null | undefined): boolean {
+	return progress?.state === "done" && progress.phases.every((phase) => phase.steps.every((step) => step.status === "done"));
+}

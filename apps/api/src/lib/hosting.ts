@@ -167,6 +167,7 @@ export class Hosting {
 			domains: isEdge ? [] : await this.usableDomains(row),
 			tls: row.hostingTls,
 			maxApps: row.hostingMaxApps,
+			listen: row.hostingListen,
 			webUrl: this.deps.env.PUBLIC_WEB_URL,
 			public: edgeDomain ? { edgeDomain, mode: row.hostingPublicMode, edgeKey } : null,
 			edge: isEdge && domain ? { domain, limits: await this.limits() } : null,

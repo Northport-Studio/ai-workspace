@@ -1,4 +1,4 @@
-import { containerBranch, criterionKey, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
+import { containerBranch, criterionKey, isValidContainerSlug, progressFinished, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { listAttachments } from "./container-attachments.ts";
 import { boardOfTab, pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheets.ts";
 import { addBlock, Block, CanvasSettings, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
@@ -1249,8 +1249,10 @@ export class Containers {
 			next = { ...next, status: "draft" };
 		} else if (end.mode === "implement" && row.status === "ready") {
 			if (end.cancelled) next = { ...next, status: "draft", agentState: "idle" };
-			else if (end.ok && !end.questions.length && !inBackground && end.todos.every((t) => t.status === "completed")) {
-				// Done is decided by the to-do list: the work finished. Criteria still unticked change what is said, not the stage.
+			else if (end.ok && !end.questions.length && !inBackground && (end.todos.every((t) => t.status === "completed") || progressFinished(row.progress))) {
+				// Done is decided by the to-do list, or by the progress file the team sees (`state: done`, every step done): a
+				// to-do left open from an earlier part of the turn does not leave finished work "stopped". Criteria still
+				// unticked change what is said, not the stage.
 				next = { ...next, status: "done" };
 				const criteria = await this.criteriaNow(row);
 				const open = criteria.total - criteria.done;
