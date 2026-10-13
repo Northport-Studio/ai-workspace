@@ -870,6 +870,7 @@ export class Runner {
 		r.method("history.save", async (p) => ({ sha: await this.docs.save(p, p.message ?? "", p.author) }));
 		r.method("history.restore", async (p) => ({ sha: await this.docs.restore(p, p.sha, p.author) }));
 		r.method("history.status", (p) => this.docs.status(p));
+		r.method("doc.migrateDocs", async (p) => ({ made: await this.docs.migrateDocs(p, p.tabs) }));
 		r.method("doc.archive", async (p) => {
 			await this.archiveSheet(p.workspaceId, p.sheet, p.author);
 			return { ok: true as const };

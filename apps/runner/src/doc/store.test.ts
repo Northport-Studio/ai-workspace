@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings, setExcludedPins, updateBlock as updateBlockIn } from "@yard/shared/canvas";
+import { addBlock, addDoc, fileBlocks, pageBlockIds, pageFragment, placeInDoc, readDocs, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings, setExcludedPins, updateBlock as updateBlockIn } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { createTestRunner, type TestRunner } from "../testing/harness.ts";
@@ -113,6 +113,30 @@ describe("canvas document on the runner", () => {
 		expect(fragmentToMarkdown(replica.getXmlFragment(noteFragmentName(note.id)))).toBe("# Bulk select\n\n- [ ] Shift-click selects a range\n");
 		const log = await t.call("git.log", { root, limit: 2 });
 		expect(log.commits[0]!.message).toStartWith("Revert to");
+	});
+
+	test("a board's doc is docs/<slug>.md with its embeds as block references, and editing the file changes the doc", async () => {
+		const note = readBlocks(replica).find((b) => b.type === "note")!;
+		const meta = addDoc(replica, { title: "Launch plan" });
+		placeInDoc(replica, meta.id, [note.id]);
+		const file = join(home, "docs", "launch-plan.md");
+		await until(() => existsSync(file), 4000, "doc file");
+		expect(readFileSync(file, "utf8")).toBe(`# Launch plan\n\n[[block:${note.id}]](Bulk select)\n`);
+		expect(JSON.parse(readFileSync(join(home, ".yard", "docs.json"), "utf8"))).toMatchObject([{ id: meta.id, title: "Launch plan", file: "docs/launch-plan.md" }]);
+		writeFileSync(file, `# Launch\n\nWhat ships first.\n\n[[block:${note.id}]](Bulk select)\n`);
+		await until(() => readDocs(replica)[0]?.title === "Launch" && fragmentToMarkdown(pageFragment(replica, meta.id)).includes("What ships first."), 4000, "file → doc");
+		// The new title is a new file name; the old file goes.
+		await until(() => existsSync(join(home, "docs", "launch.md")) && !existsSync(file), 4000, "renamed file");
+		expect(pageBlockIds(pageFragment(replica, meta.id))).toEqual([note.id]);
+	});
+
+	test("filing an upload into a folder moves its file there and keeps its id", async () => {
+		writeFileSync(join(home, "uploads-test.png"), "png");
+		const image = addBlock(replica, { type: "image", title: "hero.png", file: "uploads-test.png", x: 0, y: 0, filed: false });
+		fileBlocks(replica, [image.id], "Research/heroes");
+		await until(() => (getBlock(replica, image.id) as { file: string }).file === "files/Research/heroes/uploads-test.png", 4000, "moved file");
+		expect(readFileSync(join(home, "files", "Research", "heroes", "uploads-test.png"), "utf8")).toBe("png");
+		expect(existsSync(join(home, "uploads-test.png"))).toBe(false);
 	});
 
 	test("after a restart the document comes back from its saved state, not as new content", async () => {

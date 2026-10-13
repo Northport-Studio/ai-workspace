@@ -71,3 +71,36 @@ describe("board outline", () => {
 		expect(ids.filter((id) => id === "b")).toHaveLength(1);
 	});
 });
+
+describe("files by kind", () => {
+	test("uploads first, then each kind, Research for what is filed under it; specs and monitors only when there are some", () => {
+		const { filesByKind } = require("./board-outline.ts") as typeof import("./board-outline.ts");
+		const groups = filesByKind(
+			[
+				block({ id: "up", type: "image", title: "new.png", file: "uploads/new.png", filed: false, createdAt: "2026-10-13T10:00:00Z" }),
+				block({ id: "old", type: "file", title: "old.pdf", file: "uploads/old.pdf", filed: false, createdAt: "2026-10-01T10:00:00Z" }),
+				block({ id: "img", type: "image", title: "hero.png", file: "uploads/hero.png" }),
+				block({ id: "res", type: "note", title: "Editors", folder: "Research/editors" }),
+				block({ id: "n", type: "note", title: "Plain" }),
+				block({ id: "spec", type: "spec", title: "Spec" }),
+				block({ id: "gone", type: "note", title: "Gone", archived: { at: "2026-01-01T00:00:00Z" } }),
+			],
+			"2026-10-05T00:00:00Z",
+		);
+		expect(groups.map((g) => [g.id, g.count])).toEqual([
+			["uploads", 2],
+			["images", 1],
+			["files", 0],
+			["notes", 1],
+			["links", 0],
+			["code", 0],
+			["research", 1],
+			["prototypes", 0],
+			["repos", 0],
+			["projects", 0],
+			["specs", 1],
+		]);
+		expect(groups[0]!.blocks.map((b) => b.id)).toEqual(["up", "old"]);
+		expect(groups[0]!.fresh).toBe(1);
+	});
+});

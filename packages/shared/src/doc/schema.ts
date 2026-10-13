@@ -83,6 +83,20 @@ import { BlockId, BlockPath } from "../canvas/model.ts";
  * text. A paragraph that is nothing but one mention reads back as a card;
  * the parser never produces that paragraph, so text → document → text is
  * the identity here too.
+ *
+ * Pages (a board's docs) place blocks of the board's library by id:
+ *
+ *   embed       A `reference` card of kind `block`: one block, shown whole.
+ *   cards       Several of them as one group that wraps, three to a row,
+ *               written as a fenced block whose lines are references:
+ *
+ *               ```cards
+ *               [[block:blk_a]](Pricing notes)
+ *               [[block:blk_b]](interviews-sept.docx)
+ *               ```
+ *
+ *               A fence named `cards` with any other line in it stays a
+ *               code block.
  */
 export const ATTACHMENT_TYPES = ["noteImage", "noteFile", "noteLink"] as const;
 export type AttachmentType = (typeof ATTACHMENT_TYPES)[number];
@@ -265,6 +279,18 @@ const Mention = Node.create({
 	renderText: ({ node }) => referenceLabel(node.attrs),
 });
 
+/** Blocks of a board placed together on a page (see above): only embeds inside, in their order. */
+const Cards = Node.create({
+	name: "cards",
+	group: "attachment",
+	content: "reference*",
+	selectable: true,
+	draggable: false,
+	isolating: true,
+	parseHTML: () => [{ tag: "div[data-cards]" }],
+	renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-cards": "" }), 0],
+});
+
 /** Text blocks anywhere; attachments only as blocks of the document itself. */
 const Doc = Node.create({ name: "doc", topNode: true, content: "(block | attachment)+" });
 
@@ -370,6 +396,7 @@ export const docExtensions = (): Extensions => [
 	NoteLink,
 	ReferenceCard,
 	Mention,
+	Cards,
 ];
 
 export const docSchema = getSchema(docExtensions());
