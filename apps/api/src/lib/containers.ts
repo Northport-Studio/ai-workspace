@@ -1550,7 +1550,7 @@ export class Containers {
 	}
 
 	private publishReport(row: ContainerRow): void {
-		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.report", { workspaceId: row.workspaceId, containerId: row.id, reportAt: row.report ? (row.reportAt?.toISOString() ?? null) : null });
+		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.report", { workspaceId: row.workspaceId, containerId: row.id, container: row.slug, reportAt: row.report ? (row.reportAt?.toISOString() ?? null) : null });
 	}
 
 	/** The project's report, as the agent wrote it. Read from the project's row: a closed project still has it. */

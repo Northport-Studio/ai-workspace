@@ -1,9 +1,10 @@
 <script lang="ts">
 	/*
-	 * A board on screen: the open doc with the composer floating over it, and the chats (and files opened beside
-	 * them) on the right. The side nav is the workspace sidebar's board level (`WorkspaceNavHost`). On a phone the side
+	 * A board on screen: the open doc with the composer floating over it (or a file opened over it), and the chats on
+	 * the right. The side nav is the workspace sidebar's board level (`WorkspaceNavHost`). On a phone the side
 	 * nav is a drawer behind ☰, the composer a bottom sheet and the chats full screen.
 	 */
+	import { untrack } from "svelte";
 	import { DocComposer, Drawer, Icon, IconButton } from "@yard/shared/ui";
 	import BoardSpecPanel from "#lib/canvas/BoardSpecPanel.svelte";
 	import SpecDraftHost from "./SpecDraftHost.svelte";
@@ -14,6 +15,7 @@
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";
 	import DocChats from "./DocChats.svelte";
+	import FileMainPane from "./FileMainPane.svelte";
 	import DocPage from "./DocPage.svelte";
 	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
 	import { NavLevel } from "#lib/workspace/nav-level.svelte.ts";
@@ -33,18 +35,21 @@
 	let chatsOpen = $state(false);
 	/** The drawer's own level: the board's docs and files, or "← workspace" for the places. */
 	const drawerLevel = new NavLevel();
-	// A file opened from the drawer is shown with the chats, full screen.
+	// A file opened from the drawer or a chat is shown full screen, in the main pane: the drawer and the chats give way.
 	$effect(() => {
 		if (phone && board.shown) {
 			drawer = false;
-			chatsOpen = true;
+			chatsOpen = false;
 		}
 	});
 	// Another doc (one opened, or a new one) is shown behind the drawer: the drawer gives way to it.
 	let lastDoc: string | null | undefined;
 	$effect(() => {
 		const id = board.docId;
-		if (lastDoc !== undefined && id !== lastDoc) drawer = false;
+		if (lastDoc !== undefined && id !== lastDoc) {
+			drawer = false;
+			untrack(() => board.closeFile());
+		}
 		lastDoc = id;
 	});
 	const phone = $derived(viewport.phone);
@@ -87,18 +92,21 @@
 				<BoardSpecPanel canvas={board.canvas} block={openSpec} variant="full" />
 			</div>
 		{/if}
+		{#if board.shown}
+			<FileMainPane {board} fileUrl={(path) => session.fileUrl(path)} me={session.user.id} back={board.current?.title || "Untitled"} oninsert={(id) => page.insert(id)} />
+		{/if}
 		<DocPage {board} docState={page} people={session.everyone} {saved} {phone} picked={{ count: board.picked.count, onclear: () => board.picked.clear() }}>
 			{#snippet composer()}{@render composerView()}{/snippet}
 		</DocPage>
 	</div>
 
 	{#if !phone}
-		<div class={["flex min-h-0 flex-none", chats.activeTab?.kind === "file" ? "w-[460px]" : "w-[420px]"]} style="max-width:40vw">
-			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => page.insert(id)} />
+		<div class="flex min-h-0 w-[420px] flex-none" style="max-width:40vw">
+			<DocChats {session} {board} {chats} onask={ask} />
 		</div>
 	{:else if chatsOpen}
 		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
-			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => page.insert(id)} onclose={() => (chatsOpen = false)} />
+			<DocChats {session} {board} {chats} onask={ask} onclose={() => (chatsOpen = false)} />
 		</div>
 	{/if}
 </div>

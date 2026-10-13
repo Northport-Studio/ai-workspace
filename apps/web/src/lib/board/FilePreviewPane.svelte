@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * A file of the board opened beside the chats: the file itself (a PDF paged, a picture, a note's text), what it is
+	 * A file of the board opened in the main pane (`FileMainPane`): the file itself (a PDF paged, a picture, a note's text), what it is
 	 * and where it is used, and that opening it did not tick it. Insert places it in the open doc.
 	 */
 	import type { Block } from "@yard/shared/canvas";

@@ -417,6 +417,31 @@ describe("between a project and the workspace", () => {
 	);
 
 	test(
+		"a project's report is listed in its Files tab (nothing else of .yard/ is), and its pictures and links are read from the project's directory",
+		journey("files-project-report", pages, async () => {
+			mkdirSync(join(project, ".yard"), { recursive: true });
+			mkdirSync(join(project, "uploads"), { recursive: true });
+			writeFileSync(join(project, "uploads", "report-shot.png"), PNG);
+			writeFileSync(join(project, ".yard", "progress.md"), "---\nstate: done\n---\n");
+			writeFileSync(join(project, ".yard", "report.md"), "# The report\n\n![The shot](uploads/report-shot.png)\n\nSee [the spec](spec.md).\n");
+			await openFiles(`c/${slug}?tab=files`);
+			await row(".yard").locator("[role='treeitem']").click();
+			await row(".yard/report.md").waitFor(T);
+			expect((await rowPaths()).filter((path) => path.startsWith(".yard/"))).toEqual([".yard/report.md"]);
+
+			await row(".yard/report.md").locator("[role='treeitem']").click();
+			const md = page.locator("[data-workbench-md-preview]");
+			const picture = md.locator("img[alt='The shot']");
+			await until("the picture loads from uploads/ of the project", () => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (width) => width === 1);
+			// A relative link opens that file here, in Files.
+			await md.getByRole("link", { name: "the spec" }).click();
+			await until("the spec is open in Files", () => page.url(), (url) => url.includes(`path=spec.md`) && url.includes(`/c/${slug}`));
+			await page.locator("[data-workbench-md-preview]").getByText(/./).first().waitFor(T);
+		}),
+		60_000,
+	);
+
+	test(
 		"workspace files are copied and moved into the project from the Files view, and Show opens the file where it went",
 		journey("files-workspace-transfer", pages, async () => {
 			await put("scope=workspace", "brief.md", "The brief for the project.\n");

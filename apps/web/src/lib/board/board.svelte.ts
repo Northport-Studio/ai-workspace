@@ -1,6 +1,6 @@
 /**
  * A board on screen: its docs, the doc that is open, its library grouped by kind for the side nav, what is ticked
- * for the composer and the files opened beside the chats. Built on the board's canvas state (`CanvasState`), which
+ * for the composer and the file opened in the main pane. Built on the board's canvas state (`CanvasState`), which
  * holds the board's one document (its first tab's), keeps it in sync and uploads files; the board adds the docs and
  * the filing the canvas had no use for (`@yard/shared/canvas` docs.ts).
  */
@@ -141,9 +141,7 @@ export class BoardState {
 	docId = $state<string | null>(null);
 	/** Bumped whenever a page changes: what reads pages (counts, placed in) reads it. */
 	revision = $state(0);
-	/** Files opened beside the chats, as tabs, by block id. */
-	opened = $state.raw<string[]>([]);
-	/** The tab shown in the right column: a chat (`null`) or an opened file. */
+	/** The file shown in the main pane over the page (a doc, Uploads, a prototype), by block id; `null` for the page itself. */
 	shown = $state<string | null>(null);
 	query = $state("");
 	folded = $state.raw<ReadonlySet<string>>(new Set());
@@ -452,7 +450,7 @@ export class BoardState {
 			icon: blockIcon(b),
 			thumb: b.type === "image" && b.file ? this.host.fileUrl(b.file) : undefined,
 			meta: this.metaOf(b),
-			open: this.opened.includes(b.id) && this.shown === b.id,
+			open: this.shown === b.id,
 			ticked: this.picked.isBlock(b.id),
 			depth,
 			fresh,
@@ -478,16 +476,16 @@ export class BoardState {
 		return out;
 	}
 
-	// ── Opening files beside the chats ────────────────────────────────────
+	// ── Opening a file in the main pane ───────────────────────────────────
 
+	/** Shows a file in the main pane, over the page; the chats beside it do not change. */
 	openFile(blockId: string): void {
-		if (!this.opened.includes(blockId)) this.opened = [...this.opened, blockId];
 		this.shown = blockId;
 	}
 
-	closeFile(blockId: string): void {
-		this.opened = this.opened.filter((id) => id !== blockId);
-		if (this.shown === blockId) this.shown = null;
+	/** Back to the page under the file. */
+	closeFile(): void {
+		this.shown = null;
 	}
 
 	// ── Placing and filing ────────────────────────────────────────────────

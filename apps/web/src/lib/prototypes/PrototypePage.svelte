@@ -10,6 +10,7 @@
 	import { AvatarStack, DocComposer, Drawer, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
 	import type { BoardParts } from "#lib/board/screen.svelte.ts";
 	import DocChats from "#lib/board/DocChats.svelte";
+	import FileMainPane from "#lib/board/FileMainPane.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
@@ -40,7 +41,7 @@
 	$effect(() => {
 		if (phone && board.shown) {
 			drawer = false;
-			chatsOpen = true;
+			chatsOpen = false;
 		}
 	});
 
@@ -84,6 +85,9 @@
 
 <div class="relative flex min-h-0 min-w-0 flex-1" data-prototype-page={proto.blockId} data-round-shown={proto.shown || undefined} data-making={proto.making ?? undefined}>
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
+		{#if board.shown}
+			<FileMainPane {board} fileUrl={(path) => session.fileUrl(path)} me={session.user.id} back={block ? board.titleOf(block) : "Prototype"} oninsert={(id) => parts.page.insert(id)} />
+		{/if}
 		{#if phone}
 			<header class="frame-stone flex h-14 flex-none items-center gap-1 bg-bg px-1 text-fg" data-board-phone-head data-tap-region>
 				<IconButton label={screen ? "All screens" : `Back to ${board.current?.title || "the board"}`} size={44} onclick={back}><Icon name="arrow-left" size={18} /></IconButton>
@@ -186,12 +190,12 @@
 	</div>
 
 	{#if !phone}
-		<div class={["flex min-h-0 flex-none", chats.activeTab?.kind === "file" ? "w-[460px]" : "w-[420px]"]} style="max-width:40vw">
-			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => parts.page.insert(id)} />
+		<div class="flex min-h-0 w-[420px] flex-none" style="max-width:40vw">
+			<DocChats {session} {board} {chats} onask={ask} />
 		</div>
 	{:else if chatsOpen}
 		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
-			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => parts.page.insert(id)} onclose={() => (chatsOpen = false)} />
+			<DocChats {session} {board} {chats} onask={ask} onclose={() => (chatsOpen = false)} />
 		</div>
 	{/if}
 </div>

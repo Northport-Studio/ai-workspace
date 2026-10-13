@@ -1,6 +1,6 @@
 /**
- * The right column of a board: tabs for the chats on its docs, the work started from them (a project, a prototype)
- * and the files opened beside them. A chat belongs to the doc it was started on: opening a doc brings up its chats,
+ * The right column of a board: tabs for the chats on its docs, the work started from them (a project, a prototype).
+ * A chat belongs to the doc it was started on: opening a doc brings up its chats,
  * a tab of another doc's chat says which doc, and the history lists every chat of the board by doc.
  */
 import { untrack } from "svelte";
@@ -19,9 +19,7 @@ export type SideTab =
 	/** A project started from the composer (Work): its own chat, with its progress. */
 	| { kind: "project"; id: string }
 	/** A prototype's own chat (Prototype, Refine). */
-	| { kind: "block"; id: string; chatId: string | null }
-	/** A file opened from the side nav or a doc, beside the chats. */
-	| { kind: "file"; id: string };
+	| { kind: "block"; id: string; chatId: string | null };
 
 export const tabKey = (tab: SideTab): string => `${tab.kind}:${tab.id}`;
 
@@ -77,7 +75,8 @@ export class DocChatsState {
 		const saved = storage.get(this.#key);
 		if (saved) {
 			try {
-				this.tabs = (JSON.parse(saved) as SideTab[]).filter((tab) => tab.kind !== "file");
+				// Files used to open here as tabs: an old saved list may still have them.
+				this.tabs = (JSON.parse(saved) as { kind: string }[]).filter((tab): tab is SideTab => tab.kind !== "file");
 			} catch {
 				// A broken entry: start with no tabs.
 			}
@@ -91,25 +90,13 @@ export class DocChatsState {
 			});
 			$effect(() => {
 				const tabs = this.tabs;
-				untrack(() => storage.set(this.#key, JSON.stringify(tabs.filter((tab) => tab.kind !== "file"))));
+				untrack(() => storage.set(this.#key, JSON.stringify(tabs)));
 			});
 			// Opening a doc brings up its chats: its newest chat is shown, or a new one when it has none.
 			$effect(() => {
 				const docId = this.board.docId;
 				void this.session.chatTabs.loaded;
 				untrack(() => this.#onDoc(docId));
-			});
-			// A file opened from the side nav or a doc becomes a tab and is shown.
-			$effect(() => {
-				const opened = this.board.opened;
-				const shown = this.board.shown;
-				untrack(() => {
-					const files = opened.map((id) => ({ kind: "file" as const, id }));
-					const others = this.tabs.filter((tab) => tab.kind !== "file");
-					const next = [...others, ...files];
-					if (next.length !== this.tabs.length || next.some((tab, i) => tabKey(tab) !== tabKey(this.tabs[i]!))) this.tabs = next;
-					if (shown) this.active = `file:${shown}`;
-				});
 			});
 			// The tab shown is read: what arrives while it is shown counts as seen.
 			$effect(() => {
@@ -213,28 +200,22 @@ export class DocChatsState {
 	show(tab: SideTab): void {
 		if (!this.tabs.some((t) => tabKey(t) === tabKey(tab))) this.tabs = [...this.tabs, tab];
 		this.active = tabKey(tab);
-		if (tab.kind === "file") this.board.shown = tab.id;
-		else this.board.shown = null;
 		this.historyOpen = false;
 	}
 
 	close(key: string): void {
 		const at = this.tabs.findIndex((tab) => tabKey(tab) === key);
 		if (at < 0) return;
-		const tab = this.tabs[at]!;
-		if (tab.kind === "file") this.board.closeFile(tab.id);
 		this.tabs = this.tabs.filter((t) => tabKey(t) !== key);
 		if (this.active === key) {
 			const beside = this.tabs[at] ?? this.tabs[at - 1];
 			this.active = beside ? tabKey(beside) : NEW_CHAT;
-			this.board.shown = beside?.kind === "file" ? beside.id : null;
 		}
 	}
 
 	/** "+": a new chat on the open doc. It is made when its first message is sent. */
 	newChat(): void {
 		this.active = NEW_CHAT;
-		this.board.shown = null;
 		this.historyOpen = false;
 	}
 

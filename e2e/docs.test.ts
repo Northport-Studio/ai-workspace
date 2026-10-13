@@ -165,12 +165,20 @@ describe("docs", () => {
 	);
 
 	test(
-		"opening a file shows it beside the chats without ticking it; Tick for the composer ticks it; ticking a doc picks it whole, and Clear unticks everything",
+		"opening a file shows it in the main pane without ticking it, with the chats unchanged; Tick for the composer ticks it; ticking a doc picks it whole, and Clear unticks everything",
 		journey("docs-preview-tick", () => [alex], async () => {
 			await alex.locator("[data-file-group='notes'] > button").click().catch(() => {});
 			const row = alex.locator("[data-file-group='notes'] [data-board-file]").first();
+			const tabs = () => alex.locator("[data-side-body]").getAttribute("data-side-body");
+			const before = await tabs();
 			await row.locator("button").nth(1).click();
-			await alex.locator("[data-file-preview]").waitFor(T);
+			await alex.locator("[data-file-main] [data-file-preview]").waitFor(T);
+			expect(await tabs()).toBe(before);
+			// Back to the doc, and open again.
+			await alex.locator("[data-file-main] [data-file-back]").click();
+			await until("the file is closed", () => alex.locator("[data-file-main]").count(), (n) => n === 0);
+			await row.locator("button").nth(1).click();
+			await alex.locator("[data-file-main] [data-file-preview]").waitFor(T);
 			expect(await row.locator("[data-tick]").getAttribute("data-tick")).toBe("off");
 			expect(await alex.locator("[data-file-not-ticked]").count()).toBe(1);
 			await alex.locator("[data-file-tick] [role='checkbox']").click();
@@ -179,6 +187,8 @@ describe("docs", () => {
 			await alex.locator("[data-sidebar='left'] [data-board-doc][data-open] [data-tick]").click();
 			await alex.locator("[data-doc-whole]").waitFor(T);
 			expect(await alex.locator("[data-picked-count]").innerText()).toBe("2 picked");
+			// The doc's picked bar is under the file: back to the doc to clear it.
+			await alex.locator("[data-file-main] [data-file-back]").click();
 			await alex.locator("[data-picked-clear]").click();
 			await until("nothing is picked", () => alex.locator("[data-picked-count]").count(), (n) => n === 0);
 			expect(await alex.locator("[data-doc-whole]").count()).toBe(0);

@@ -18,7 +18,7 @@ import { hub } from "#lib/realtime/hub.ts";
 import type { WorkspaceFiles } from "./files.svelte.ts";
 import { isTextual, mayBeText, previewKind, workspaceUrlFor, type PreviewKind } from "./preview-kind.ts";
 import { githubFileUrl, repoKey, repoName, repoNodes, splitRepoKey, type RepoListing, type RepoRoot } from "./repo-nodes.ts";
-import { fileView } from "./view-options.svelte.ts";
+import { fileView, INTERNAL } from "./view-options.svelte.ts";
 
 type WorkspaceRepo = components["schemas"]["WorkspaceRepo"];
 
@@ -39,8 +39,6 @@ export interface OpenRepoFile {
 const RELOAD_MS = 300;
 /** At most this many hits of one place in the "Find a file" list. */
 const HITS_PER_PLACE = 12;
-/** The runner's own bookkeeping is never listed. */
-const INTERNAL = /^\.yard(\/|$)/;
 const WORKSPACE_HIT = "ws:";
 const REPO_HIT = "repo:";
 
