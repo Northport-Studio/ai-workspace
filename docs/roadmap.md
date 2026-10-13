@@ -43,8 +43,12 @@ below (the number in brackets is how those checks refer to it).
 - **Comments** (141)
 - **Scale-out API, first part** (142)
 - **Legal pages from Markdown** (143)
+- **Qwen Code and opencode agents, and an API-key account's own base URL and model (any OpenAI-compatible endpoint)** (187)
 
 ### Planned
+
+- **(188)** Gemini CLI as an agent provider: an adapter for its headless JSON output, a recorded fixture, and a key (or headless sign-in) account like Qwen Code's. Left out of the round that added Qwen Code and opencode.
+- More agents, the rest: a headless sign-in for Qwen Code (Qwen OAuth) and opencode (`opencode auth login` is interactive) if either gets one that works in a box; listing a custom endpoint's models (`/v1/models`) instead of typing the model.
 
 ### Handling blocks on the canvas
 
@@ -663,6 +667,14 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-10-13 — Qwen Code, opencode and an account's own endpoint (187)
+
+- **One real Qwen Code turn.** The fixture and the stub test ran the real CLI (Qwen Code 0.25.1) against a local OpenAI-compatible stub, not DashScope. Add a Qwen Code account with a real DashScope key under Account → Agents, then in a workspace chat ask it to run `ls` and write a file: the chat shows the tool calls start and end, the reply, and the turn's tokens in the usage indicator. A wrong key marks the account "Key rejected".
+- **One real opencode turn.** The same with an opencode account on an OpenAI key (opencode 1.19.0), and once with a model set (`gpt-5.5`, say).
+- **One turn against a hosted OpenAI-compatible provider.** A Qwen Code or opencode account with base URL `https://api.deepseek.com/v1` and model `deepseek-chat` (or Kimi, GLM, Mistral): the row shows `api.deepseek.com · deepseek-chat`, the model picker offers only that model, and a turn runs on it. Also a Codex account on the same endpoint, and a Claude Code account on `https://api.deepseek.com/anthropic`.
+- **A model on the runner's own network.** An Ollama on the runner's LAN (`http://<host>:11434/v1`) with a coding model: the turn reaches it from the box. Note how far a small model gets before it stops.
+- **The box image.** `docker build docker/box` installs both CLIs at the pinned versions (`qwen --version`, `opencode --version` in a box).
 
 ### Round of 2026-10-11 — box tools that follow the runner, a prototype's picture to look into
 

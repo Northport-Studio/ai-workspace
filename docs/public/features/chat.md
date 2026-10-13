@@ -330,7 +330,7 @@ They update while a turn runs, and are as of the last turn: Yard does not
 ask the provider between turns. The ring turns yellow above 80% and red
 when a window is used up. Only you see your plan limits; someone reading
 your chat sees its tokens and cost, and an empty ring. Accounts on an API
-key, Codex and Cursor show tokens (and cost when reported) only. See
+key, Codex, Cursor, Qwen Code and opencode show tokens (and cost when reported) only. See
 [agents](agents.md#plan-limits).
 
 ## Replies

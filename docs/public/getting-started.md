@@ -54,7 +54,7 @@ them can be changed later in **Settings**.
    **Settings**, **Storage & git**.
 4. **Models**: connect an agent. Agents run with each person's own account,
    inside containers: sign in to the one you use (Claude Code, Codex or
-   Cursor); teammates connect theirs under **Account settings**, **Agents**.
+   Cursor) or add an API key (those, Qwen Code or opencode); teammates connect theirs under **Account settings**, **Agents**.
 5. **Invite team**: send invitations by email or copy an invite link.
 
 ## Connect a runner

@@ -1,11 +1,11 @@
 ---
 title: Agents
 slug: features/agents
-description: Connect Claude Code, Codex or Cursor with your own account, pick a model, and know what an agent sees and where it runs.
+description: Connect Claude Code, Codex, Cursor, Qwen Code or opencode with your own account or API key, point a key at another provider or your own model, and know what an agent sees and where it runs.
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -14,6 +14,8 @@ covers:
   - packages/shared/ui/app/AgentAddPanel.svelte
   - packages/shared/ui/app/AgentLoginPanel.svelte
   - packages/shared/ui/app/AgentAccountRow.svelte
+  - packages/shared/ui/app/AgentEndpointFields.svelte
+  - packages/shared/src/agent-endpoint.ts
   - packages/shared/ui/app/ModelPicker.svelte
   - packages/shared/src/contract/agent.ts
   - apps/api/src/lib/chat/prompt.ts
@@ -27,9 +29,12 @@ covers:
   - packages/shared/ui/app/BackgroundWorkList.svelte
 ---
 
-Yard works with three coding agents: **Claude Code**, **Codex** and
-**Cursor**. They do the writing in [chats](chat.md) and the building in
-[projects](projects-and-specs.md).
+Yard works with five coding agents: **Claude Code**, **Codex**,
+**Cursor**, **Qwen Code** and **opencode**. They do the writing in
+[chats](chat.md) and the building in [projects](projects-and-specs.md).
+With an API key, Claude Code, Codex, Qwen Code and opencode can also run on
+another provider's API or on a model you host yourself (see
+[Use another provider or your own model](#use-another-provider-or-your-own-model)).
 
 ## Your own account
 
@@ -41,8 +46,11 @@ message until you are connected.
 
 ## Connect an agent
 
-Under **Account settings**, **Agents**, choose **Add agent**. For each agent you can
-**Sign in** with your account or **Use an API key**.
+Under **Account settings**, **Agents**, choose **Add agent**. Claude Code,
+Codex and Cursor can **Sign in** with your account or **Use an API key**.
+Qwen Code and opencode take an API key only: paste it and choose **Add key**.
+Qwen Code expects a DashScope (Alibaba Cloud Model Studio) key unless you
+give another base URL; opencode expects an OpenAI key unless you do.
 
 Signing in runs the agent's own sign-in on one of your organization's
 runners, so a runner must be online. Started from a workspace's chat, it
@@ -78,6 +86,11 @@ in the Write spec dialog:
 | Claude Code | Fable, **Opus**, Sonnet, Haiku | low, medium, high |
 | Codex | **Default**, then the models its CLI offers your account | what the CLI offers (low to xhigh) |
 | Cursor | **Auto** | none |
+| Qwen Code | **Qwen3-Coder-Plus**, Qwen3-Coder-Flash, Qwen3.8-Max, Qwen3.7-Plus | none |
+| opencode | the model of the account; without one, the CLI's own default | none |
+
+An account with its own model (see below) offers only that model, whatever
+the agent's list says.
 
 When a person has not picked one, the workspace's default applies
 (in the workspace settings under **General**, **Agents**), then the
@@ -91,6 +104,47 @@ and again after a turn once a day. **Default** passes no model, so Codex runs
 the default of your plan; the reply then names the model it ran. A model your
 account is not offered (one picked before, or a workspace default) gives way
 to the default, and the chat says so.
+
+## Use another provider or your own model
+
+An API-key account of Claude Code, Codex, Qwen Code or opencode can talk to
+any endpoint that speaks the same API: a self-hosted model, or another
+provider. When you add the key, open **Other provider or self-hosted** and
+fill in:
+
+- **Base URL**: the endpoint's address, usually ending in `/v1`. It must
+  start with `https://`; `http://` is accepted only for a server on your own
+  network (`localhost`, a private address such as `192.168.1.20`, a Tailscale
+  address, or a name without dots such as `ollama`).
+- **Model**: the model as that endpoint names it. The account then offers
+  only this model, and every turn on it runs with it.
+
+| Where | Base URL | Model, for example |
+| --- | --- | --- |
+| Ollama | `http://<host>:11434/v1` | `qwen3-coder:30b` |
+| vLLM | `http://<host>:8000/v1` | the name you served it under |
+| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` |
+| Kimi (Moonshot) | `https://api.moonshot.ai/v1` | `kimi-k2-turbo-preview` |
+| GLM (Z.ai) | `https://api.z.ai/api/paas/v4` | `glm-4.6` |
+| Mistral | `https://api.mistral.ai/v1` | `devstral-medium-latest` |
+| Qwen (DashScope) | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | `qwen3-coder-plus` |
+
+Codex, Qwen Code and opencode need an **OpenAI-compatible** endpoint.
+Claude Code speaks Anthropic's API, so its base URL must be an
+**Anthropic-compatible** endpoint (some providers have one, such as
+`https://api.deepseek.com/anthropic`). Cursor always talks to Cursor and
+takes no base URL. A signed-in account has no base URL either: add the
+provider's key as its own account.
+
+The account's row shows the endpoint's host and the model, for example
+`api.deepseek.com · deepseek-chat`. **Edit** changes the name, base URL and
+model; the key stays as it is. Leave the base URL empty to go back to the
+provider's own API.
+
+The model must handle long, tool-using turns. Small local models often stop
+half way, or answer without running the commands the turn needs. The runner
+that runs the turn must be able to reach the address: a model on your own
+network works from a runner on that network.
 
 ## Agents run only in containers
 
@@ -311,6 +365,8 @@ What each agent tells Yard about its account's limits, shown in the chat's
 | Claude Code with an API key | yes | yes | none |
 | Codex | yes | no | none (not reported by `codex exec`) |
 | Cursor | no | no | none |
+| Qwen Code | yes | no | none |
+| opencode | yes | when the provider reports it | none |
 
 Limits are what the agent CLI reports during a turn, kept with the time they
 were seen. When a window is used up, its reset time is when waiting turns

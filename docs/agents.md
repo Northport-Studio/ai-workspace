@@ -4,7 +4,8 @@ How an AI agent gets to work on a workspace, and what keeps that safe.
 
 ## The rule
 
-An agent is a command-line program (Claude Code, Codex, Cursor) that runs
+An agent is a command-line program (Claude Code, Codex, Cursor, Qwen Code,
+opencode) that runs
 **inside a box on a runner**: the workspace's box for the workspace chat, a
 project's box for that task. It never runs on the API and never on
 the runner host. The API builds a prompt, the runner starts the CLI in the
@@ -80,6 +81,60 @@ says so, and works again once the right key is back. The account in use for
 an agent that is signed out gives way to one of the same agent that is
 signed in, and a fresh sign-in becomes the one in use unless another
 signed-in account already is. The chat then shows a "sign in again" prompt.
+
+### Providers, API keys and an account's own endpoint
+
+The providers are `AgentProvider` in
+`packages/shared/src/contract/agent-events.ts` (`claude`, `codex`, `cursor`,
+`qwen`, `opencode`, and `fake` for tests); the protocol's `AgentTurnParams`
+and `agent.login` use that same enum, and `PROVIDERS` in
+`apps/api/src/db/schema/agent.ts` lists it again for the column (plain text,
+so a new provider needs no migration). `AGENT_CATALOG` in
+`packages/shared/src/contract/agent.ts` gives each one a `login` kind:
+`code` (paste a code: Claude Code, Cursor), `device` (a device page: Codex)
+or `key` (no sign-in at all, an API key only: Qwen Code and opencode).
+`opencode auth login` and Qwen's OAuth need an interactive browser on the
+box, so those two are key only.
+
+An API key is sealed in the browser for the vaults of the person's
+organizations and kept as a user secret (`agent:<account id>`), like a
+signed-in bundle. No route ever returns it.
+
+An API-key account of `claude`, `codex`, `qwen` or `opencode` may also name
+its own endpoint (`BASE_URL_PROVIDERS` in `packages/shared/src/agent-endpoint.ts`):
+`agent_account.base_url` and `agent_account.model`, plain text, set on
+`POST /v1/agent-accounts` or changed with `PATCH /v1/agent-accounts/{id}`
+(label, base URL, model; the key is not touched). `baseUrlProblem` in the
+same file is the one check both the form and the API run: `https:`, or
+`http:` only for a private, loopback, CGNAT or single-label host; no
+credentials in the URL; at most 500 characters. Cursor accounts and
+signed-in accounts refuse both fields.
+
+From there:
+
+1. With `model` set, the account offers exactly that model
+   (`models = [{ id: model, name: model }]`): the catalog's model picker shows
+   only it, and any other model asked for falls back to it (said as a dropped
+   model, like any model an account does not offer).
+2. The resolver puts `baseUrl` on `ResolvedAgent`, and `turnSecrets()` sends it
+   with the key as `AgentTurnParams.baseUrl`.
+3. The runner copies it into `TurnRequest.baseUrl` (only with a key), and each
+   adapter maps it into the CLI's environment:
+   - Codex: `OPENAI_BASE_URL`.
+   - Qwen Code: `OPENAI_BASE_URL` and `OPENAI_MODEL` (without a base URL:
+     DashScope's international endpoint).
+   - opencode: a provider `yard` with `npm: "@ai-sdk/openai-compatible"` and
+     that `baseURL` in `OPENCODE_CONFIG_CONTENT`, since opencode does not read
+     `OPENAI_BASE_URL`; the model is passed as `yard/<model>`. The key stays in
+     `OPENAI_API_KEY`, which the config references.
+   - Claude Code: `ANTHROPIC_BASE_URL` (an Anthropic-compatible endpoint
+     only), with the model also set as its Haiku and subagent model.
+
+`apps/runner/src/agent/openai-stub.ts` is a small OpenAI-compatible server
+(`/v1/chat/completions` and `/v1/responses`, streaming one tool call and a
+reply); `openai-stub.test.ts` runs a real Qwen Code and opencode turn
+against it when the CLIs are installed (`QWEN_BIN`, `OPENCODE_BIN`, or on
+the PATH), and is skipped otherwise.
 
 ### Pinning an account to a workspace
 
@@ -370,4 +425,7 @@ the screenshot stack use it.
 ## Not verified against the real services yet
 
 Listed with commands under "Needs a manual check" in the [roadmap](roadmap.md): signing in to real Claude,
-Codex and Cursor accounts, and one real turn with each.
+Codex and Cursor accounts, and one real turn with each. Qwen Code and
+opencode were recorded against a local stub server, not their providers: one
+real turn with each on a real key, and one turn against a hosted
+OpenAI-compatible provider (DeepSeek, for example), are still open.

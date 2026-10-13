@@ -4,7 +4,7 @@ slug: index
 description: Yard is a shared board for a product team, with coding agents that work in their own containers and leave pull requests to review.
 section: Start
 order: 0
-updated: 2026-10-11
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/marketing/content.ts
   - docs/architecture.md
@@ -35,8 +35,10 @@ answers a question on a board tab.
   desktop with a GPU you register, or one Yard provides. Files, containers,
   terminals and agents live on the runner; the website and the API never run
   your code.
-- **Agents** are Claude Code, Codex and Cursor. Each person signs in with
-  their own account, and agents only ever run inside containers.
+- **Agents** are Claude Code, Codex, Cursor, Qwen Code and opencode. Each
+  person connects their own account or API key (on any OpenAI-compatible
+  endpoint, their own model included), and agents only ever run inside
+  containers.
 
 ## What makes it different
 
