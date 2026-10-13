@@ -320,3 +320,10 @@ export async function keepShot(page: Page, name: string): Promise<void> {
 	}
 	await page.emulateMedia({ colorScheme: "light" });
 }
+
+/** A board opens on its overview, no doc on screen: opens a doc from there (the first, or the one with that title) and waits for its page. */
+export async function openDoc(page: Page, title?: string): Promise<void> {
+	const cards = page.locator("[data-overview-doc]:not([data-archived])", title ? { hasText: title } : undefined);
+	await cards.first().locator("button").first().click({ timeout: 20_000 });
+	await page.waitForSelector("[data-doc-page] [data-doc-body] .paper-doc", { timeout: 20_000 });
+}

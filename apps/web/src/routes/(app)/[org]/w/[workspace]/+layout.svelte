@@ -6,6 +6,7 @@
 	import { Button, Drawer, Icon, OfflineBanner, PlaceBar, Sheet, Spinner, type PlaceBarItem, type PresencePerson } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
+	import DocDeleteDialog from "#lib/board/DocDeleteDialog.svelte";
 	import MonitorHost from "#lib/monitors/MonitorHost.svelte";
 	import { closeConnectRepos, CONNECT_REPOS_PARAM, connectReposReturn, openConnectRepos } from "#lib/repos/connect.ts";
 	import ConnectReposDialog from "#lib/repos/ConnectReposDialog.svelte";
@@ -544,6 +545,7 @@
 				</svelte:boundary>
 			{/if}
 			<ContainerDialogs {session} />
+			<DocDeleteDialog {session} />
 			<MonitorHost {session} />
 			{#if connectReposOpen && org.org}
 				<ConnectReposDialog

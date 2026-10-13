@@ -15,6 +15,7 @@
 	import type { DocPageState } from "./doc-page.svelte.ts";
 	import DocChats from "./DocChats.svelte";
 	import DocPage from "./DocPage.svelte";
+	import BoardOverview from "./BoardOverview.svelte";
 	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
 	import { NavLevel } from "#lib/workspace/nav-level.svelte.ts";
 
@@ -72,7 +73,7 @@
 				<IconButton label="Docs and files" size={44} onclick={() => (drawer = true)}><Icon name="menu" size={18} /></IconButton>
 				<div class="flex min-w-0 flex-1 flex-col px-1">
 					<span class="truncate text-small text-fg-muted" data-phone-board>{board.host.boardName()}{board.current && board.current.naming !== "named" ? " · naming…" : board.picked.count ? ` · ${board.picked.count} picked` : ""}</span>
-					<span class="truncate text-body font-semibold">{board.current?.title || "Untitled"}</span>
+					<span class="truncate text-body font-semibold">{board.current ? board.current.title || "Untitled" : "All docs and projects"}</span>
 				</div>
 				<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label={`Chats on this doc: ${chatCount}`} data-phone-chats onclick={() => (chatsOpen = true)}>
 					<Icon name="chat" size={18} />
@@ -87,9 +88,13 @@
 				<BoardSpecPanel canvas={board.canvas} block={openSpec} variant="full" />
 			</div>
 		{/if}
-		<DocPage {board} docState={page} people={session.everyone} {saved} {phone} picked={{ count: board.picked.count, onclear: () => board.picked.clear() }}>
-			{#snippet composer()}{@render composerView()}{/snippet}
-		</DocPage>
+		{#if board.docId}
+			<DocPage {board} docState={page} people={session.everyone} {saved} {phone} picked={{ count: board.picked.count, onclear: () => board.picked.clear() }}>
+				{#snippet composer()}{@render composerView()}{/snippet}
+			</DocPage>
+		{:else}
+			<BoardOverview {session} {board} {chats} {phone} />
+		{/if}
 	</div>
 
 	{#if !phone}

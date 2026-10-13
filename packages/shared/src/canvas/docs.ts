@@ -99,6 +99,11 @@ export function reorderDocs(doc: Y.Doc, ids: readonly string[], origin?: unknown
 	}, origin);
 }
 
+/** Archives a doc (it leaves the board's list of docs, its page kept) or brings it back. */
+export function archiveDoc(doc: Y.Doc, id: string, archived: boolean, origin?: unknown): DocMeta | null {
+	return patchDoc(doc, id, { archived: archived || undefined }, origin);
+}
+
 /** Deletes a doc and its page. The blocks it placed stay in the library. */
 export function deleteDoc(doc: Y.Doc, id: string, origin?: unknown): boolean {
 	if (!docsMap(doc).has(id)) return false;

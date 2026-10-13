@@ -137,13 +137,18 @@
 			boardScreen = null;
 		};
 	});
-	// The doc in the address; an old tab's link opens the doc that tab became.
+	// The doc in the address, or none (the board's overview); an old tab's link opens the doc that tab became.
 	$effect(() => {
 		const screen = boardScreen;
 		const wantedDoc = page.url.searchParams.get("doc");
 		const docs = screen?.board.docs;
-		if (!screen || !docs?.length) return;
+		if (!screen || !docs) return;
 		untrack(() => {
+			if (!wantedDoc && !legacySheet) {
+				screen.board.docId = null;
+				return;
+			}
+			if (!docs.length) return;
 			if (legacySheet) {
 				const migrated = screen.board.docOfSheet(legacySheet);
 				legacySheet = null;

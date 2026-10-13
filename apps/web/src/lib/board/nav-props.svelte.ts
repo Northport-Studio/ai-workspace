@@ -18,6 +18,11 @@ export interface BoardNavProps {
 	onadddoc?: () => void;
 	ondocopen: (id: string) => void;
 	ondoctick: (id: string) => void;
+	onoverview: () => void;
+	overview: boolean;
+	ondocrename?: (id: string, title: string) => void;
+	ondocarchive?: (id: string, archived: boolean) => void;
+	ondocdelete?: (id: string) => void;
 	ondocexpand: (id: string) => void;
 	onchatopen: (docId: string, chatId: string) => void;
 	uploads: { count: number; fresh: number; href: string; current?: boolean };
@@ -65,6 +70,15 @@ export function boardNavProps(session: WorkspaceSession, screen: BoardScreen, on
 			else board.open(id);
 		},
 		ondoctick: (id) => board.picked.toggleDoc(id),
+		onoverview: () => board.overview(),
+		overview: !board.docId && !screen.onUploads && !screen.away,
+		ondocrename: board.readOnly ? undefined : (id, title) => board.rename(id, title),
+		ondocarchive: board.readOnly ? undefined : (id, archived) => board.archive(id, archived),
+		ondocdelete: board.readOnly
+			? undefined
+			: (id) => {
+					board.deleting = board.docs.find((d) => d.id === id) ?? null;
+				},
 		ondocexpand: (id) => board.toggleDocChats(id),
 		onchatopen: (_docId, chatId) => chats.show({ kind: "chat", id: chatId }),
 		uploads: { count: board.uploads.count, fresh: board.uploads.fresh, href: screen.uploadsHref, current: screen.onUploads },
