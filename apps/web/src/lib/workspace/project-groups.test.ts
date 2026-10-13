@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { nextProject } from "./project-groups.ts";
+import { GroupOrder, groupProjects, nextProject } from "./project-groups.ts";
 
 type Row = Pick<ContainerDto, "id" | "status" | "agentState" | "flow" | "criteria" | "updatedAt">;
 
@@ -28,5 +28,32 @@ describe("nextProject", () => {
 	test("is null when no other project is open", () => {
 		expect(nextProject([list[0]!], "draft")).toBeNull();
 		expect(nextProject([], "draft")).toBeNull();
+	});
+});
+
+describe("groupProjects with a GroupOrder", () => {
+	const ids = (groups: { items: Row[] }[]) => groups.map((g) => g.items.map((item) => item.id));
+
+	test("keeps projects where they are while they stay in their group", () => {
+		const order = new GroupOrder();
+		const a = row("a", "ready", "running", "2026-01-02");
+		const b = row("b", "ready", "running", "2026-01-01");
+		expect(ids(groupProjects([a, b], order))).toEqual([["a", "b"]]);
+		// "b" is written to again (its progress, a test run): it stays below "a".
+		expect(ids(groupProjects([a, { ...b, updatedAt: "2026-01-05" }], order))).toEqual([["a", "b"]]);
+	});
+
+	test("puts a project that moves into a group at its top", () => {
+		const order = new GroupOrder();
+		const a = row("a", "ready", "running", "2026-01-02");
+		const b = row("b", "ready", "awaiting_input", "2026-01-01");
+		expect(ids(groupProjects([a, b], order))).toEqual([["b"], ["a"]]);
+		expect(ids(groupProjects([a, { ...b, agentState: "running" }], order))).toEqual([["b", "a"]]);
+	});
+
+	test("orders by updatedAt without one", () => {
+		const a = row("a", "ready", "running", "2026-01-02");
+		const b = row("b", "ready", "running", "2026-01-03");
+		expect(ids(groupProjects([a, b]))).toEqual([["b", "a"]]);
 	});
 });

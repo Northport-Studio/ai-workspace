@@ -49,7 +49,7 @@
 
 	let query = $state("");
 	const found = $derived(containers.filter((c) => !query.trim() || `${c.title} ${c.slug} ${c.repos.map((r) => r.branch).join(" ")}`.toLowerCase().includes(query.trim().toLowerCase())));
-	const groups = $derived(groupProjects(found));
+	const groups = $derived(groupProjects(found, session.projectOrder));
 
 	function toggleClosed() {
 		closedOpen = !closedOpen;
