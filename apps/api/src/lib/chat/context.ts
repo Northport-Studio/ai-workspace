@@ -11,7 +11,7 @@ const MISSING = "not checked out in this task (it is not one of the repositories
 /** Nodes of a tree block told to the agent; past this many the rest is counted. */
 const TREE_LIMIT = 80;
 
-const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP", mirror: "MIRROR", tree: "TREE", flow: "FLOW", cron: "CRON MONITOR", insight: "INSIGHT BOARD", environment: "ENVIRONMENT", spec: "SPEC", prototype: "PROTOTYPE", stat: "STAT" };
+const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP", mirror: "MIRROR", tree: "TREE", flow: "FLOW", cron: "CRON MONITOR", insight: "INSIGHT BOARD", environment: "ENVIRONMENT", spec: "SPEC", prototype: "PROTOTYPE", stat: "STAT", report: "REPORT" };
 
 export const titleOf = (block: Block): string => {
 	if (block.type === "code") return `${block.path}${block.from ? `:${block.from}-${block.to ?? block.from}` : ""}`;

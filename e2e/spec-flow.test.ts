@@ -485,6 +485,18 @@ describe("a project from selection to merged pull request, then closed, reopened
 				if (process.env.REPORT_SHOTS) await alex.screenshot({ path: join(process.env.REPORT_SHOTS, "report-lightbox.png") });
 				await alex.keyboard.press("Escape");
 				await until("the lightbox is closed", () => alex.getByRole("dialog").count(), (n) => n === 0);
+				// The first report went up large beside the project on its board; the rewrite updated that block, it added none.
+				const board = await alex.context().newPage();
+				await board.goto(wsUrl, { waitUntil: "domcontentloaded" });
+				const block = board.locator("[data-report-block]");
+				await until("the report block shows the rewritten report", () => block.locator("h3").innerText().catch(() => ""), (title) => title === "Bulk select in the asset grid");
+				expect(await block.count()).toBe(1);
+				await until("its picture loads", () => block.locator("a[data-chat-image='uploads/report-bulk-bar.png'] img").evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (width) => width === 2);
+				if (process.env.REPORT_SHOTS) {
+					await board.locator("[data-canvas-topbar]").getByRole("button", { name: "Fit" }).click();
+					await board.screenshot({ path: join(process.env.REPORT_SHOTS, "report-block.png") });
+				}
+				await board.close();
 			}
 			// The other person sees it finished too.
 			expect(await projectFrames(hannah).count()).toBe(0);
