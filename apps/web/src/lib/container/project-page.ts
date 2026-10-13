@@ -260,3 +260,50 @@ export function planWindow(rows: PlanRow[], shown = PLAN_SHOWN): { rows: PlanRow
 	const kept = rows.filter((_, i) => keep.has(i));
 	return { rows: kept, more: rows.length - kept.length };
 }
+
+export interface CriterionRow {
+	text: string;
+	/** `met` ticked; `open` not yet; `blocked` failing on the base branch too, so not this project's to fix. */
+	state: "met" | "open" | "blocked";
+	/** The agent's "Open: why", or for a blocked one the base branch it fails on. */
+	reason: string | null;
+	/** When it was ticked through `yard criteria tick`, and on which commits. */
+	tick: { at: string; commits: Record<string, string> } | null;
+}
+
+const sameText = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * The Criteria card's rows: every criterion of the spec in its order (`specOutline`), with the agent's reason for an
+ * open one and the commits a ticked one was verified on. Before the spec has been read, what the project reports: its
+ * stored ticks, then its open criteria.
+ */
+export function criteriaRows(outline: SpecOutline["criteria"], criteria: Pick<ContainerDto["criteria"], "open" | "ticks">): CriterionRow[] {
+	const open = new Map(criteria.open.map((item) => [sameText(item.text), item]));
+	const ticks = new Map(criteria.ticks.map((tick) => [sameText(tick.text), tick]));
+	const row = (text: string, done: boolean): CriterionRow => {
+		const item = done ? undefined : open.get(sameText(text));
+		const tick = done ? ticks.get(sameText(text)) : undefined;
+		const blocked = item?.blocked;
+		return {
+			text,
+			state: done ? "met" : blocked ? "blocked" : "open",
+			reason: item?.reason ?? (blocked ? `Also fails on ${baseName(blocked.branch)}` : null),
+			tick: tick ? { at: tick.tickedAt, commits: tick.commits } : null,
+		};
+	};
+	if (outline.length > 0) return outline.map((item) => row(item.text, item.done));
+	return [...criteria.ticks.map((tick) => row(tick.text, true)), ...criteria.open.map((item) => row(item.text, false))];
+}
+
+/** How many criteria the Criteria card lists before "Show N more criteria". */
+export const CRITERIA_SHOWN = 6;
+
+/** Which criteria the Criteria card shows while folded: the ones still open first, filled up with met ones. In the spec's order. */
+export function criteriaWindow(rows: CriterionRow[], shown = CRITERIA_SHOWN): { rows: CriterionRow[]; more: number } {
+	if (rows.length <= shown) return { rows, more: 0 };
+	const keep = new Set(rows.flatMap((row, i) => (row.state === "met" ? [] : [i])).slice(0, shown));
+	for (let i = 0; i < rows.length && keep.size < shown; i++) keep.add(i);
+	const kept = rows.filter((_, i) => keep.has(i));
+	return { rows: kept, more: rows.length - kept.length };
+}

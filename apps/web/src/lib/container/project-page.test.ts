@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { components } from "@yard/shared/client";
-import { contextCount, criteriaCount, gitLadder, moreLine, pinnedLine, planRows, planSteps, planWindow, projectStage, specOutline, startedLine, startSentence, stepsDone, worktreeLine, worktreesCount } from "./project-page.ts";
+import { contextCount, criteriaCount, criteriaRows, criteriaWindow, gitLadder, moreLine, pinnedLine, planRows, planSteps, planWindow, projectStage, specOutline, startedLine, startSentence, stepsDone, worktreeLine, worktreesCount } from "./project-page.ts";
 
 type Repo = components["schemas"]["ContainerRepo"];
 
@@ -187,5 +187,40 @@ describe("the Git card's steps", () => {
 		expect(states([repo({ commits: 3 })], false)).toEqual(["push:later", "pr:later", "merge:later"]);
 		// New commits on a branch whose pull request is open: push is the step again.
 		expect(states([repo({ commits: 3, pushed: true, unpushed: 1, pr: open })])).toEqual(["push:current", "pr:later", "merge:later"]);
+	});
+});
+
+describe("the Criteria card", () => {
+	const criteria = {
+		open: [
+			{ text: "Delete asks once and offers Undo", reason: "waiting for the design", blocked: null },
+			{ text: "Works with  design rules", reason: null, blocked: { repo: "atlas", branch: "origin/main", baseSha: "a1b2c3d", count: 3 } },
+		],
+		ticks: [{ text: "Shift-click selects a range of assets", tickedAt: "2026-10-01T10:00:00Z", commits: { atlas: "3f2a1c9e0b7d" } }],
+	} as unknown as Parameters<typeof criteriaRows>[1];
+
+	test("every criterion of the spec in its order, with its reason or its tick", () => {
+		const rows = criteriaRows(specOutline(SPEC).criteria, criteria);
+		expect(rows.map((row) => row.state)).toEqual(["met", "open", "blocked"]);
+		expect(rows[0]!.tick).toEqual({ at: "2026-10-01T10:00:00Z", commits: { atlas: "3f2a1c9e0b7d" } });
+		expect(rows[1]!.reason).toBe("waiting for the design");
+		expect(rows[2]!.reason).toBe("Also fails on main");
+	});
+
+	test("before the spec is read, what the project reports", () => {
+		const rows = criteriaRows([], criteria);
+		expect(rows.map((row) => [row.text, row.state])).toEqual([
+			["Shift-click selects a range of assets", "met"],
+			["Delete asks once and offers Undo", "open"],
+			["Works with  design rules", "blocked"],
+		]);
+	});
+
+	test("folded, the open ones first, filled up with met ones, in the spec's order", () => {
+		const rows = ["met", "met", "open", "met", "open", "met"].map((state, i) => ({ text: `c${i}`, state, reason: null, tick: null }) as ReturnType<typeof criteriaRows>[number]);
+		expect(criteriaWindow(rows, 6)).toEqual({ rows, more: 0 });
+		const folded = criteriaWindow(rows, 3);
+		expect(folded.rows.map((row) => row.text)).toEqual(["c0", "c2", "c4"]);
+		expect(folded.more).toBe(3);
 	});
 });
