@@ -47,6 +47,8 @@
 		notice?: Snippet;
 		/** The workspace's runner is connected: a resumed turn starts at once rather than when it is back. */
 		runnerOnline?: boolean;
+		/** In a board's chat column: a stopped turn says what it did and offers Continue, a failed one says it could not finish. */
+		board?: boolean;
 		/** The test runs of the project this chat is in: how far each is, in the list of background work. */
 		testRuns?: TestRunDto[];
 		/** The ports the project's box listens on: background work that listens gets an Open button. */
@@ -58,7 +60,7 @@
 		images?: { reference: (path: string) => void; comment: (path: string, text: string) => void; referenced: (path: string) => boolean };
 	}
 
-	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images }: Props = $props();
+	let { chat, me, intro, board = false, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images }: Props = $props();
 
 	/** The pictures of a reply, opened one at a time over the page. */
 	const viewer = new ImageViewer();
@@ -370,14 +372,24 @@
 						{@render actions(message)}
 					{/if}
 					{#if message.cancelled}
-						<div data-chat-stopped><ChatMessage role="log" time={clockTime(message.createdAt)} text="Stopped" /></div>
+						{#if board}
+							{@const steps = message.activity.filter((step) => !step.parent)}
+							{@const changed = steps.some((step) => step.kind === "edit")}
+							<div class="flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-small text-fg-muted" data-chat-stopped="board">
+								<span class="size-3 flex-none rounded-[2px] border-2 border-fg-muted" aria-hidden="true"></span>
+								<span class="min-w-0 flex-1">You stopped it after {steps.length} step{steps.length === 1 ? "" : "s"}. {changed ? "What it changed so far stays." : "Nothing was changed."}</span>
+								{#if chat.mine && !live}<Button size="sm" variant="ghost" onclick={() => void chat.send("Continue where you stopped.")}><Icon name="play" size={12} />Continue</Button>{/if}
+							</div>
+						{:else}
+							<div data-chat-stopped><ChatMessage role="log" time={clockTime(message.createdAt)} text="Stopped" /></div>
+						{/if}
 					{/if}
 					{#if message.error}
 						{@const resumable = !!message.error.interrupted && canRetry && message.id === lastAgentId}
 						<div data-chat-error={message.error.auth ? "auth" : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
 							<Banner tone="red">
-								{message.error.auth ? "The agent account needs signing in again." : "The agent stopped with an error."}
-								<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>
+								{message.error.auth ? "The agent account needs signing in again." : board ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
+								{#if !board || message.error.auth}<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>{/if}
 								{#if resumable}
 									<span class="mt-[4px] block text-small" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
 								{/if}

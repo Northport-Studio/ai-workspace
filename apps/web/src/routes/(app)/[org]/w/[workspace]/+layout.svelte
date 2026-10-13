@@ -218,6 +218,8 @@
 	 */
 	/** A wide window has the chat as a column at the right of the page, so it covers nothing. */
 	const chatDocked = $derived(chatDocks(viewport.width));
+	/** A board's page has its chats as a column of its own (`DocChats`): no chat button or panel over it. */
+	const boardOn = $derived((place === "board" || place === "uploads" || place === "prototype") && !!session?.board);
 	const cover = $derived(!layout || viewport.phone || chatDocked ? 0 : chatCover(layout.chat, frameWidth, layout.chatSize));
 	/** The row the page shares with the sidebar and the docked chat. */
 	let rowWidth = $state(0);
@@ -442,8 +444,8 @@
 						{#if !settingUp}
 							{#if viewport.phone}{@render footer()}{/if}
 							<!-- A page with its chat as a fixed column has no chat button: the chat is always there. -->
-							{#if !(chatDocked && session.chatPin)}<CanvasDock session={session!} {layout} prompt={place === "pinned" ? "Ask about what is pinned" : place === "project" ? "Ask the project agent" : undefined} />{/if}
-							{#if !chatDocked}
+							{#if !(chatDocked && session.chatPin) && !boardOn}<CanvasDock session={session!} {layout} prompt={place === "pinned" ? "Ask about what is pinned" : place === "project" ? "Ask the project agent" : undefined} />{/if}
+							{#if !chatDocked && !boardOn}
 								<ChatWindow {session} {layout} bounds={{ width: frameWidth, height: frameHeight }} frame={frameEl} place={chatPlace} pin={session.chatPin} />
 							{/if}
 						{/if}
@@ -454,7 +456,7 @@
 					{/if}
 				</div>
 
-				{#if chatDocked && !settingUp}
+				{#if chatDocked && !settingUp && !boardOn}
 					<ChatWindow {session} {layout} docked bounds={{ width: rowWidth, height: rowHeight }} place={chatPlace} pin={session.chatPin} />
 				{/if}
 			</div>

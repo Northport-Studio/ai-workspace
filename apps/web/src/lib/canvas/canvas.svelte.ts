@@ -2373,7 +2373,19 @@ export class CanvasState {
 	 * once the runner has the file. All the files of one drop (or one pick) are one undo step: Undo takes their blocks
 	 * away (the files that were uploaded stay where they are), Redo brings them back, with their file once it arrived.
 	 */
-	async addFiles(files: Iterable<File>, at?: Point): Promise<void> {
+	/**
+	 * A board: runs a change to its docs or its library (`docs.ts`) as one undo step, with who makes it. False when
+	 * the board is read-only.
+	 */
+	editBoard(change: (doc: Y.Doc, origin: unknown, author: { by: string; byId: string }) => void, label = "change"): boolean {
+		return this.#edit((doc) => change(doc, this.#origin, this.#author), label);
+	}
+
+	/**
+	 * Uploads files as image and file blocks. On a board they land in Uploads (`board.filed: false`, with where they
+	 * came from); `onadded` gets the new blocks' ids as soon as they exist, before the uploads are done.
+	 */
+	async addFiles(files: Iterable<File>, at?: Point, board?: { cameFrom: NonNullable<Block["cameFrom"]>; onadded?: (ids: string[]) => void }): Promise<void> {
 		if (this.readOnly) return this.refused();
 		const list = [...files];
 		if (list.length === 0) return;
@@ -2389,7 +2401,10 @@ export class CanvasState {
 				const title = file.name || (image ? "image.png" : "file");
 				const block = addBlock(
 					doc,
-					image ? { type: "image", x: spot.x, y: spot.y, title, file: "", uploading: true, by, byId } : { type: "file", x: spot.x, y: spot.y, title, file: "", size: file.size, mime: file.type || undefined, uploading: true, by, byId },
+					{
+						...(image ? { type: "image" as const, x: spot.x, y: spot.y, title, file: "", uploading: true, by, byId } : { type: "file" as const, x: spot.x, y: spot.y, title, file: "", size: file.size, mime: file.type || undefined, uploading: true, by, byId }),
+						...(board ? { filed: false, cameFrom: board.cameFrom } : {}),
+					},
 					this.#origin,
 				);
 				// Taken up by the next free place: several files do not land on each other.
@@ -2398,6 +2413,7 @@ export class CanvasState {
 			}
 		}, list.length === 1 ? "upload" : `upload of ${list.length} files`);
 		if (made.length === 0) return;
+		board?.onadded?.(made.map((entry) => entry.id));
 		// The step knows its uploads, so a finished one can join it (see `#finishUpload`).
 		this.#undo?.undoStack.at(-1)?.meta.set("uploads", made.map((entry) => entry.id));
 		for (const entry of made) this.uploads.set(entry.id, 0);

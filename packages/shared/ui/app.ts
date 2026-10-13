@@ -67,6 +67,8 @@ export { default as DomainOptionRow } from "./app/DomainOptionRow.svelte";
 export { default as EnvEditor, envProblem, type EnvRow } from "./app/EnvEditor.svelte";
 export { default as LogView, type LogLine } from "./app/LogView.svelte";
 export { default as ViewTabs, type ViewTab } from "./app/ViewTabs.svelte";
+export { default as DocComposer, MODE_LABEL, PREF_ALSO, PREF_DIRECTIONS, PREF_KINDS, PREF_LOOKS, type DocComposerAttachKind, type DocComposerAttachment, type DocComposerContextItem, type DocComposerMode, type DocComposerPrefs, type DocComposerSearchItem } from "./app/DocComposer.svelte";
+export { default as BoardNav, BLOCK_DRAG_TYPE, type BoardNavChat, type BoardNavDoc, type BoardNavFile, type BoardNavGroup } from "./app/BoardNav.svelte";
 export { default as WorkspaceNav, type NavBoard, type NavBoardRow, type NavFootRow, type NavPlace } from "./app/WorkspaceNav.svelte";
 export { default as PlaceBar, type PlaceBarItem } from "./app/PlaceBar.svelte";
 export { default as QuickStartRow } from "./app/QuickStartRow.svelte";

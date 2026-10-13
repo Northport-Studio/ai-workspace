@@ -32,6 +32,7 @@ export { default as NoteAttachment } from "./canvas/NoteAttachment.svelte";
 export { default as NoteBlock, type NotePreviewLine } from "./canvas/NoteBlock.svelte";
 export { default as OrganizeDialog, type OrganizeDistanceChoice, type OrganizePreviewRect } from "./canvas/OrganizeDialog.svelte";
 export { default as PresenceCursor } from "./canvas/PresenceCursor.svelte";
+export { default as DocEmbed, type DocEmbedData, type DocEmbedScreen } from "./canvas/DocEmbed.svelte";
 export { default as ReferenceCard, type ReferenceCardKind } from "./canvas/ReferenceCard.svelte";
 export { default as ReferencePicker, type ReferencePickerItem } from "./canvas/ReferencePicker.svelte";
 export { default as RepoBlock, type RepoBlockProject, type RepoBlockRow } from "./canvas/RepoBlock.svelte";

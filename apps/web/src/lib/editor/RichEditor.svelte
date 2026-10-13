@@ -248,6 +248,8 @@
 	import { githubLinkViews } from "./github-links.svelte.ts";
 	import { blockIdChips } from "./block-ids.ts";
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
+	import { pageNodes, pageViews, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
+	import { BLOCK_DRAG_TYPE } from "@yard/shared/ui";
 
 	interface Props {
 		/** The collaborative text this editor shows and edits. */
@@ -288,6 +290,11 @@
 		references?: EditorReferences | null;
 		/** Shared by the editors a block can be dragged between (see `block-dnd.svelte.ts`). */
 		dnd?: BlockDnd | null;
+		/**
+		 * A doc of a board: blocks placed in it are drawn as the blocks themselves, each top-level block has a tick box
+		 * in the margin, "/" offers Blocks, and files and side-nav rows dropped in are placed by the board.
+		 */
+		page?: EditorPage | null;
 		/** A spec's open acceptance criteria: each unticked one shows its `Open:` reason, or its base-branch block, beside it (`criteria-notes.ts`). */
 		criteria?: readonly NoteCriterion[] | null;
 		/** A block was changed through its handle while `editable` was off: the host should start editing here. */
@@ -298,14 +305,16 @@
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, dnd = null, criteria = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, criteria = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
 
 	const canWrite = $derived(writable ?? editable);
 	const showBlocks = $derived(blocks && canWrite);
 	const canAttach = $derived(canWrite && !!files);
 	const canReference = $derived(canWrite && !!references);
 	/** Room left of the text for the handle (and the "+"): the editor reaches that far into its container's padding. */
-	const gutter = $derived(compact ? 14 : plus ? 42 : 22);
+	const gutter = $derived(compact ? 14 : page ? 50 : plus ? 42 : 22);
+	/** A doc's tick box sits between the handle and the text. */
+	const TICK = 24;
 	const gripSize = $derived(compact ? { w: 14, h: 20, icon: 12 } : { w: 18, h: 24, icon: 14 });
 	const ownDnd = new BlockDnd();
 	const drags = $derived(dnd ?? ownDnd);
@@ -340,10 +349,25 @@
 	// ── "/" at the start of an empty line: pick what the block becomes ──────
 
 	interface SlashOption {
-		id: TextKind | "divider" | "attach" | "ref-block" | "ref-repo";
+		id: TextKind | "divider" | "attach" | "ref-block" | "ref-repo" | `blocks:${BlockItem}`;
 		label: string;
 		glyph: string;
+		/** A doc's Blocks: a line saying what it is. */
+		description?: string;
+		section?: "Blocks";
 	}
+
+	/** What "/" offers in a doc, under Blocks. */
+	type BlockItem = "cards" | "image" | "file" | "code" | "link" | "project" | "table";
+	const BLOCK_ITEMS: { id: BlockItem; label: string; glyph: string; description: string }[] = [
+		{ id: "cards", label: "Cards", glyph: "▦", description: "A group of files and notes that wraps, three to a row" },
+		{ id: "image", label: "Image or video", glyph: "▣", description: "From Images, or upload" },
+		{ id: "file", label: "File", glyph: "▤", description: "A PDF, doc or sheet, with a preview" },
+		{ id: "code", label: "Code from a repository", glyph: "</>", description: "A file or some lines of it" },
+		{ id: "link", label: "Link", glyph: "↗", description: "A web page as a card" },
+		{ id: "project", label: "Project", glyph: "◫", description: "Its progress, from Projects" },
+		{ id: "table", label: "Table", glyph: "⊞", description: "Rows and columns" },
+	];
 
 	/** The open slash menu: the paragraph it is for, what was typed after the "/", and where the caret is on screen. */
 	let slash = $state.raw<{ pos: number; query: string; left: number; top: number } | null>(null);
@@ -355,6 +379,7 @@
 	const slashOptions = $derived.by((): SlashOption[] => {
 		const query = slash?.query.trim().toLowerCase() ?? "";
 		const all: SlashOption[] = [
+			...(page && canReference ? BLOCK_ITEMS.map((item) => ({ id: `blocks:${item.id}` as const, label: item.label, glyph: item.glyph, description: item.description, section: "Blocks" as const })) : []),
 			...TEXT_KINDS.map((kind) => ({ id: kind, label: KIND_LABEL[kind], glyph: KIND_GLYPH[kind] })),
 			{ id: "divider", label: "Divider", glyph: "—" },
 			...(canAttach ? [{ id: "attach" as const, label: "Image or file", glyph: "+" }] : []),
@@ -365,7 +390,9 @@
 					]
 				: []),
 		];
-		return query ? all.filter((option) => option.label.toLowerCase().includes(query)) : all;
+		// A doc's own picker covers images and files: "Image or file" would only upload around the library.
+		const shown = page ? all.filter((option) => option.id !== "attach" && option.id !== "ref-block") : all;
+		return query ? shown.filter((option) => option.label.toLowerCase().includes(query)) : shown;
 	});
 
 	// The arrows can walk past what fits: the chosen row stays in view.
@@ -407,6 +434,25 @@
 		if (option.id === "divider") {
 			tr.replaceWith(open.pos, open.pos + 2, [instance.schema.nodes.horizontalRule!.create(), instance.schema.nodes.paragraph!.create()]);
 			pos = open.pos + 1;
+		} else if (option.id.startsWith("blocks:")) {
+			const item = option.id.slice(7) as BlockItem;
+			const schema = instance.schema;
+			if (item === "cards" || item === "table") {
+				const made =
+					item === "cards"
+						? schema.nodes.cards!.create()
+						: schema.nodes.table!.create(null, [
+								schema.nodes.tableRow!.create(null, [schema.nodes.tableHeader!.create(null, schema.nodes.paragraph!.create()), schema.nodes.tableHeader!.create(null, schema.nodes.paragraph!.create())]),
+								schema.nodes.tableRow!.create(null, [schema.nodes.tableCell!.create(null, schema.nodes.paragraph!.create()), schema.nodes.tableCell!.create(null, schema.nodes.paragraph!.create())]),
+							]);
+				tr.replaceWith(open.pos, open.pos + 2, [made, schema.nodes.paragraph!.create()]);
+				apply({ tr, pos: item === "table" ? open.pos + 3 : open.pos + made.nodeSize });
+				return;
+			}
+			if (!apply({ tr, pos }, false)) return;
+			const line = instance.state.doc.nodeAt(open.pos);
+			if (line) openPicker(`kind:${item}`, { kind: "replace", pos: open.pos, node: line, inline: false }, { left: open.left, top: open.top });
+			return;
 		} else if (option.id === "ref-block" || option.id === "ref-repo") {
 			// The line is emptied now; what is picked takes its place.
 			if (!apply({ tr, pos }, false)) return;
@@ -414,7 +460,7 @@
 			if (line) openPicker(option.id === "ref-block" ? "block" : "repo", { kind: "replace", pos: open.pos, node: line, inline: option.id === "ref-repo" }, { left: open.left, top: open.top });
 			return;
 		} else if (option.id !== "attach" && option.id !== "paragraph") {
-			const turned = turnInto(tr.doc, open.pos, option.id);
+			const turned = turnInto(tr.doc, open.pos, option.id as TextKind);
 			if (turned) {
 				for (const step of turned.tr.steps) tr.step(step);
 				pos = turned.pos;
@@ -495,9 +541,13 @@
 							const data = event.clipboardData;
 							const list = [...(data?.files ?? [])];
 							// Text copied from an office document comes with a picture of itself; the text is what was meant.
-							if (!data || list.length === 0 || !canAttach || data.getData("text/plain") || data.getData("text/html")) return false;
+							if (!data || list.length === 0 || !(canAttach || page?.files) || data.getData("text/plain") || data.getData("text/html")) return false;
 							event.preventDefault();
 							const block = blockAround(view.state.doc, view.state.selection.from);
+							if (page?.files) {
+								page.files(list, indexAt(block ? gapAfter(view.state.doc, block.pos) : view.state.doc.content.size));
+								return true;
+							}
 							void addFiles(list, block ? gapAfter(view.state.doc, block.pos) : view.state.doc.content.size);
 							return true;
 						},
@@ -706,6 +756,7 @@
 	function refresh(instance: Editor) {
 		empty = instance.isEmpty;
 		follow(instance);
+		measureTicks(instance);
 		slash = slashAt(instance);
 		at = atAt(instance);
 		if (!instance.isEditable) {
@@ -752,6 +803,15 @@
 						linkClicks(() => files),
 						githubLinkViews(() => files),
 						blockIdChips(() => references),
+						...(untrack(() => page)
+							? [
+									pageViews(
+										() => page,
+										() => references,
+										() => files,
+									),
+								]
+							: []),
 						referenceViews(
 							() => references,
 							() => files,
@@ -926,7 +986,7 @@
 		if (!frame) return;
 		const first = firstLineHeight(instance.view, box);
 		// Blocks of the document and the items of its lists share the margin; a nested item's handle sits beside the item.
-		const left = box.depth > 1 ? Math.max(0, (box.rect.left - frame.left) / frame.scale - gripSize.w - (compact ? 0 : 18)) : gutter - gripSize.w;
+		const left = box.depth > 1 ? Math.max(0, (box.rect.left - frame.left) / frame.scale - gripSize.w - (compact ? 0 : 18)) : gutter - gripSize.w - (page ? TICK : 0);
 		handle = { pos: box.pos, node: box.node, top: (box.rect.top - frame.top + first / 2) / frame.scale - gripSize.h / 2, left };
 	}
 
@@ -1046,6 +1106,80 @@
 	function unhover(): void {
 		pointer = null;
 		if (!held && !touch) handle = null;
+	}
+
+	// ── A doc: a tick box beside each top-level block, and what is dragged in from the side ──
+
+	let tickRows = $state.raw<{ index: number; pos: number; top: number; info: PageNodeInfo; section: string }[]>([]);
+	let tickFrame = 0;
+	function measureTicks(instance: Editor): void {
+		if (!page) return;
+		cancelAnimationFrame(tickFrame);
+		tickFrame = requestAnimationFrame(() => {
+			const frame = frameOf();
+			if (instance.isDestroyed || !frame) return;
+			const rows: typeof tickRows = [];
+			for (const entry of pageNodes(instance.state.doc)) {
+				const dom = instance.view.nodeDOM(entry.pos);
+				const node = instance.state.doc.nodeAt(entry.pos);
+				if (!(dom instanceof HTMLElement) || !node) continue;
+				const rect = dom.getBoundingClientRect();
+				if (!rect.height) continue;
+				const first = node.isAtom || node.type.name === "cards" ? 28 : firstLineHeight(instance.view, { pos: entry.pos, node, depth: 0, rect });
+				rows.push({ ...entry, top: (rect.top - frame.top + first / 2) / frame.scale - 9 });
+			}
+			tickRows = rows;
+		});
+	}
+	$effect(() => {
+		const el = wrapper;
+		if (!el || !page) return;
+		const observer = new ResizeObserver(() => editor && measureTicks(editor));
+		observer.observe(el);
+		return () => observer.disconnect();
+	});
+
+	/** The top-level index a gap (a document position between blocks) is at. */
+	function indexAt(gap: number): number {
+		let index = 0;
+		editor?.state.doc.forEach((_node, offset, i) => {
+			if (offset < gap) index = i + 1;
+		});
+		return index;
+	}
+
+	const carriesBlocks = (event: DragEvent): boolean => [...(event.dataTransfer?.types ?? [])].includes(BLOCK_DRAG_TYPE);
+	/** Where a card dragged over a Cards block goes: before which card, and the line drawn there (px in the wrapper). */
+	let cardLine = $state.raw<{ left: number; top: number; height: number } | null>(null);
+	function cardsTarget(event: DragEvent): { cards: HTMLElement; index: number; at: number } | null {
+		const cards = (event.target as HTMLElement | null)?.closest<HTMLElement>(".doc-cards");
+		const instance = editor;
+		if (!cards || !instance || !wrapper?.contains(cards)) return null;
+		const frame = frameOf();
+		const items = [...cards.querySelectorAll<HTMLElement>(":scope > .doc-cards-grid > .doc-card")];
+		let at = items.length;
+		for (const [i, item] of items.entries()) {
+			const r = item.getBoundingClientRect();
+			if (event.clientY < r.bottom && event.clientX < r.left + r.width / 2) {
+				at = i;
+				break;
+			}
+			if (event.clientY < r.top) {
+				at = i;
+				break;
+			}
+		}
+		const before = items[at] ?? items.at(-1);
+		if (frame && before) {
+			const r = before.getBoundingClientRect();
+			const x = items[at] ? r.left - 5 : r.right + 4;
+			cardLine = { left: (x - frame.left) / frame.scale, top: (r.top - frame.top) / frame.scale, height: r.height / frame.scale };
+		} else cardLine = null;
+		let index = -1;
+		instance.state.doc.forEach((node, offset, i) => {
+			if (node.type.name === "cards" && instance.view.nodeDOM(offset) === cards) index = i;
+		});
+		return index < 0 ? null : { cards, index, at };
 	}
 
 	const zone: BlockZone = {
@@ -1288,7 +1422,18 @@
 	}
 
 	function filesOver(event: DragEvent): void {
-		if (!carriesFiles(event) || !canAttach || !editor) return;
+		if (page && canWrite && editor && carriesBlocks(event)) {
+			event.preventDefault();
+			event.stopPropagation();
+			if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+			if (cardsTarget(event)) line = null;
+			else {
+				cardLine = null;
+				zone.aim({ x: event.clientX, y: event.clientY });
+			}
+			return;
+		}
+		if (!carriesFiles(event) || !(canAttach || (page?.files && canWrite)) || !editor) return;
 		// Taken here: whatever is around the editor (the canvas) does not also take them.
 		event.preventDefault();
 		event.stopPropagation();
@@ -1300,15 +1445,34 @@
 	function filesLeft(event: DragEvent): void {
 		if (event.relatedTarget instanceof Node && wrapper?.contains(event.relatedTarget)) return;
 		line = null;
+		cardLine = null;
 	}
 
 	function filesDropped(event: DragEvent): void {
-		if (!carriesFiles(event) || !canAttach || !editor) return;
+		if (page && canWrite && editor && carriesBlocks(event)) {
+			event.preventDefault();
+			event.stopPropagation();
+			const ids = (event.dataTransfer?.getData(BLOCK_DRAG_TYPE) ?? "").split(/\s+/).filter(Boolean);
+			const into = cardsTarget(event);
+			cardLine = null;
+			if (into && page.placeInCards) page.placeInCards(ids, into.index, into.at);
+			else {
+				const gap = zone.aim({ x: event.clientX, y: event.clientY });
+				line = null;
+				page.place?.(ids, indexAt(gap ?? editor.state.doc.content.size));
+			}
+			return;
+		}
+		if (!carriesFiles(event) || !(canAttach || (page?.files && canWrite)) || !editor) return;
 		event.preventDefault();
 		event.stopPropagation();
 		const gap = zone.aim({ x: event.clientX, y: event.clientY });
 		line = null;
 		const list = [...(event.dataTransfer?.files ?? [])];
+		if (page?.files) {
+			if (list.length) page.files(list, indexAt(gap ?? editor.state.doc.content.size));
+			return;
+		}
 		if (list.length) void addFiles(list, gap ?? editor.state.doc.content.size);
 	}
 
@@ -1336,7 +1500,7 @@
 	});
 	const refShown = $derived(refOptions.some((option) => option.id === refActive) ? refActive : (refOptions[0]?.id ?? null));
 
-	function openPicker(scope: "block" | "repo", into: PickerPlace, where: { left: number; top: number }): void {
+	function openPicker(scope: ReferenceScope, into: PickerPlace, where: { left: number; top: number }): void {
 		if (!canReference) return;
 		refQuery = "";
 		refActive = null;
@@ -1555,6 +1719,36 @@
 		</button>
 	{/if}
 
+	{#if page}
+		{#each tickRows as row (row.pos)}
+			{@const on = page.ticked(row.info, row.section)}
+			<button
+				type="button"
+				role="checkbox"
+				aria-checked={on}
+				aria-label={row.info.heading ? `Tick the section ${row.info.heading}` : row.info.blockIds ? "Tick what is placed here" : "Tick this section"}
+				tabindex="-1"
+				data-nodrag="1"
+				data-page-tick={row.index}
+				data-ticked={on ? "" : undefined}
+				class={cx(
+					"absolute z-[2] grid size-[18px] place-items-center rounded-[4px] border p-0 transition-opacity duration-100",
+					on ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-bg hover:border-fg-muted",
+					on || touch || handle?.pos === row.pos ? "opacity-100" : "opacity-0 hover:opacity-100 focus-visible:opacity-100",
+				)}
+				style="left:{gutter - TICK + 1}px;top:{row.top}px"
+				onpointerdown={(event) => event.preventDefault()}
+				onclick={() => page.tick(row.info, row.section)}
+			>
+				{#if on}<Icon name="check" size={12} />{/if}
+			</button>
+		{/each}
+	{/if}
+
+	{#if cardLine}
+		<span data-card-drop-line class="pointer-events-none absolute z-[3] w-[3px] rounded-full bg-accent-text" style="left:{cardLine.left}px;top:{cardLine.top}px;height:{cardLine.height}px" aria-hidden="true"></span>
+	{/if}
+
 	{#if line}
 		<span data-drop-line class="pointer-events-none absolute right-0 z-[2] h-[2px] rounded-full bg-accent-text" style="left:{showBlocks ? gutter : 0}px;top:{line.top - 1}px" aria-hidden="true"></span>
 	{/if}
@@ -1609,23 +1803,31 @@
 		data-nodrag="1"
 		data-slash-menu
 		bind:this={slashPanel}
-		class="fixed z-[60] flex max-h-[min(392px,calc(100dvh-24px))] w-[208px] flex-col overflow-y-auto rounded-panel border border-line-strong bg-surface p-[5px] text-fg shadow-overlay"
+		class="fixed z-[60] flex max-h-[min(392px,calc(100dvh-24px))] {page ? 'w-[300px]' : 'w-[208px]'} flex-col overflow-y-auto rounded-panel border border-line-strong bg-surface p-[5px] text-fg shadow-overlay"
 		style="left:{Math.max(8, Math.min(slash.left, window.innerWidth - 216))}px;{slash.top + 400 > window.innerHeight && slash.top > 420 ? `bottom:${window.innerHeight - slash.top + 28}px` : `top:${slash.top + 6}px`}"
 		onmousedown={(event) => event.preventDefault()}
 	>
 		{#each slashOptions as option, i (option.id)}
+			{#if page && i === 0 && option.section}<span class="px-[7px] pb-[2px] pt-[4px] text-small font-semibold text-fg-muted" role="presentation" data-slash-section="blocks">Blocks</span>{/if}
+			{#if page && i > 0 && !option.section && slashOptions[i - 1]?.section}<span class="px-[7px] pb-[2px] pt-[8px] text-small font-semibold text-fg-muted" role="presentation" data-slash-section="text">Text</span>{/if}
 			<button
 				type="button"
 				role="option"
 				aria-selected={i === slashIndex}
 				tabindex="-1"
 				class={cx("flex items-center gap-[9px] rounded-control border-none p-[7px] text-left text-small text-fg hover:bg-surface-hover", i === slashIndex ? "bg-surface-active" : "bg-transparent")}
+				data-slash-option={option.id}
 				onclick={() => chooseSlash(option)}
 			>
 				<span class={cx("grid h-[20px] w-[24px] flex-none place-items-center rounded-control bg-surface-active text-fg-muted", /^[\w.<>/]+$/.test(option.glyph) ? "font-mono text-small" : "text-small leading-none")} aria-hidden="true">{option.glyph}</span>
-				<span class="min-w-0 flex-1 truncate">{option.label}</span>
+				{#if option.description}
+					<span class="flex min-w-0 flex-1 flex-col"><span class="truncate font-medium">{option.label}</span><span class="text-small leading-4 text-fg-muted">{option.description}</span></span>
+				{:else}
+					<span class="min-w-0 flex-1 truncate">{option.label}</span>
+				{/if}
 			</button>
 		{/each}
+		{#if page}<span class="mt-[4px] border-t border-line px-[7px] pb-[2px] pt-[6px] text-small text-fg-muted" role="presentation" data-slash-foot>↵ insert · Esc keep it as text</span>{/if}
 	</div>
 {/if}
 
@@ -1840,6 +2042,42 @@
 	}
 
 	/* A mention is one piece, and its own text is not selected with the line. */
+	/* A doc's placed blocks: an embed full width, Cards as a dashed frame of cards that wraps three to a row. */
+	:global(.paper-doc > .doc-embed) {
+		margin: 8px 0;
+	}
+	:global(.paper-doc > .doc-cards) {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		margin: 8px 0;
+		padding: 8px;
+		border: 1px dashed var(--color-line-strong);
+		border-radius: var(--radius-panel);
+	}
+	:global(.paper-doc .doc-cards-grid) {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 8px;
+		min-height: 32px;
+	}
+	@media (max-width: 640px) {
+		:global(.paper-doc .doc-cards-grid) {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	/* A placed block is only drawn as chosen while the doc is being written in. */
+	:global(.paper-doc:not(.ProseMirror-focused) .doc-card.ProseMirror-selectednode),
+	:global(.paper-doc:not(.ProseMirror-focused) .doc-embed.ProseMirror-selectednode),
+	:global(.paper-doc:not(.ProseMirror-focused) .doc-cards.ProseMirror-selectednode) {
+		outline: none;
+	}
+	:global(.ProseMirror-focused.paper-doc .doc-cards.ProseMirror-selectednode),
+	:global(.ProseMirror-focused.paper-doc .doc-embed.ProseMirror-selectednode > *),
+	:global(.ProseMirror-focused.paper-doc .doc-card.ProseMirror-selectednode > *) {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 2px;
+	}
 	:global(.paper-doc .note-mention) {
 		user-select: none;
 	}
