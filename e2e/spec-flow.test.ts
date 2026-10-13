@@ -463,6 +463,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await card(alex, "report").locator("[data-report-title]").waitFor(T);
 			expect(await card(alex, "report").locator("[data-report-body]").innerText()).toMatch(/Summary[\s\S]*What changed[\s\S]*atlas[\s\S]*Checks[\s\S]*For the reviewer/);
 			expect(await card(alex, "report").boundingBox().then((box) => box!.y)).toBeLessThan((await card(alex, "spec").boundingBox())!.y);
+			// Git, where the review is pushed and merged, comes up with it: above the Spec card, not under the others.
+			expect(await card(alex, "git").boundingBox().then((box) => box!.y)).toBeLessThan((await card(alex, "spec").boundingBox())!.y);
 			// Rewritten with a picture of the project's own (the agent updates it after a later turn): the card follows, and the picture opens in the lightbox.
 			{
 				const home = dirname([...new Glob(`**/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!);
