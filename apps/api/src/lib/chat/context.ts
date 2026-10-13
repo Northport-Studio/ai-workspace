@@ -444,13 +444,17 @@ export function buildContext(doc: Y.Doc, picked: string[], repoPath: (slug: stri
 				}
 				const only = pickedScreens.get(id);
 				const some = only ? block.screens.filter((screen) => only.has(screen.id)) : [];
-				const screens = some.length ? some : block.screens;
-				const shown = some.length ? `; only ${some.length === 1 ? "this screen was" : "these screens were"} selected` : "";
+				// Used whole, a prototype is its kept screens: the ones not kept are named once, as left out.
+				const kept = block.screens.filter((screen) => screen.kept !== false);
+				const dropped = some.length ? [] : block.screens.filter((screen) => screen.kept === false);
+				const screens = some.length ? some : kept;
+				const shown = some.length ? `; only ${some.length === 1 ? "this screen was" : "these screens were"} selected` : dropped.length ? `; used whole: its ${kept.length} kept ${kept.length === 1 ? "screen" : "screens"}` : "";
 				out.lines.push(`- ${KIND.prototype} “${title}” — ${roundDir(block.dir, block.round)}/ (round ${block.round}, ${block.screens.length} ${block.screens.length === 1 ? "screen" : "screens"}; static pages with the product's own styles; manifest ${block.dir}/${PROTOTYPE_MANIFEST}${shown})${inside}${tag}`);
 				for (const screen of screens) {
 					out.lines.push(`  - screen “${screen.name}” [${screen.id}]${screen.capture ? " (a capture of the page as it is today)" : ""}${screen.kept === false ? " (not kept: drop it from the next round)" : ""} — ${screen.page ? `page ${screen.page}, ` : ""}picture ${screen.image}${screen.phone ? `, at phone size ${screen.phone}` : ""}`);
 					for (const comment of pendingComments(block.comments, screen.id)) out.lines.push(`    - open comment${comment.author ? ` (${comment.author})` : ""}: ${comment.text.replace(/\s+/g, " ").slice(0, 600)}`);
 				}
+				if (dropped.length) out.lines.push(`  - not kept, left out (and dropped from the next round): ${dropped.map((screen) => `“${screen.name}” [${screen.id}]`).join(", ")}`);
 				if (block.sources.length) out.lines.push(`  - made from: ${block.sources.slice(0, 30).join(", ")}`);
 				break;
 			}
