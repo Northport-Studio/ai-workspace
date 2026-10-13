@@ -57,6 +57,8 @@ describe("prototype page", () => {
 			await until("the prototype is open in the side nav", () => alex.locator(`[data-board-file="${id}"]`).getAttribute("data-open"), (open) => open === "");
 			expect(await alex.locator("[data-board-doc][data-open]").count()).toBe(0);
 			expect(await alex.locator("[data-round-switcher]").innerText()).toMatch(/Round \d+\s+of \d+/);
+			// Where it stands, beside its name: nothing made from it yet (while the agent's turn ends, the round after is in the making).
+			expect(await alex.locator(`${PAGE} [data-prototype-stage]`).first().getAttribute("data-prototype-stage")).toMatch(/^(In review|Making round \d+)$/);
 			for (const name of ["Insert into", "Start work", "Write spec"]) expect(await alex.locator(`${PAGE} button:has-text('${name}')`).count()).toBeGreaterThan(0);
 			expect(await alex.locator("[data-used-in]").count()).toBe(1);
 			const cards = alex.locator(`${PAGE} [data-screen-card]`);
@@ -163,6 +165,9 @@ describe("prototype page", () => {
 			expect(Number(await specs())).toBe(before);
 			await create.getByRole("button", { name: "Write spec", exact: true }).click();
 			await alex.waitForURL(/\/c\/[^/?]+$/, { timeout: 30_000 });
+			// Back on the prototype, it says a project was made from it.
+			await alex.goto(protoUrl.split("?")[0]!);
+			await until("the prototype says it is in a project", () => alex.locator(`${PAGE} [data-prototype-stage]`).first().getAttribute("data-prototype-stage").catch(() => null), (s) => s === "In a project", 30_000);
 		}),
 	);
 });
