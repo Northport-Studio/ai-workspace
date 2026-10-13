@@ -564,7 +564,7 @@
 				<button type="button" class="inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-bg px-3 text-small font-medium text-fg hover:bg-surface-hover disabled:opacity-60" disabled={!canSend} title="Save the queued message; it keeps its place" data-composer-save onclick={onsend}>Save</button>
 			{:else if canSend}
 				{#if onsteer}<button type="button" class="inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-bg px-3 text-small font-medium text-fg hover:bg-surface-hover" title="Push into the running turn: the agent reads it at its next step" data-composer-steer onclick={onsteer}><Icon name="steer" size={14} />Steer</button>{/if}
-				<button type="button" class="inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-bg px-3 text-small font-medium text-fg hover:bg-surface-hover" title="Queue this message to send when the turn ends (⌘↵)" data-composer-queue onclick={onsend}><Icon name="send" size={14} />Queue</button>
+				<button type="button" class="inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-bg px-3 text-small font-medium text-fg hover:bg-surface-hover" title="Queue this message to send when the turn ends (⌘↵)" data-composer-send data-composer-queue onclick={onsend}><Icon name="send" size={14} />Queue</button>
 			{/if}
 			<button type="button" class="inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-bg px-3 text-small font-medium text-fg hover:bg-surface-hover" data-composer-stop onclick={onstop}><span class="size-3 rounded-control border-2 border-current"></span>Stop</button>
 		{:else if open}
