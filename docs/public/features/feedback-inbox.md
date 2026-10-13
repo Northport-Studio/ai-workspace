@@ -104,12 +104,24 @@ a message names the project, with **Open project** to go to it. After
 The entry then lists what was made from it, with who made it and when:
 **Project: Export over 10 MB**, **Prototype on Board 1**. Each is a link
 to the project or to the block on its board. Something deleted since is
-listed as removed. An entry that was **New** becomes **Seen**. Once a
-project made from it is started and its worktrees are set up, the entry
-becomes **Done**, marked by whoever started it (**Write spec** and
-**Start work** start it at once; a project created without starting is
-started by its first message or spec edit). It is never archived for you. The buttons stay, so an entry can
-lead to a prototype first and a project after.
+listed as removed. An entry that was **New** becomes **Seen**.
+
+A project made from an entry shows its state next to its link, as the
+sidebar reads it: **Working**, **Needs input**, **Needs push**,
+**Needs PR**, **Mergeable**, **Merged**. The entry follows the project:
+
+- Once the project is started and its worktrees are set up, the entry
+  becomes **In progress**, marked by whoever started it (**Write spec**
+  and **Start work** start it at once; a project created without starting
+  is started by its first message or spec edit).
+- Once every pull request of the project is merged, the entry becomes
+  **Done** and is archived. Moving it back afterwards sticks.
+
+While an entry is not done, the buttons stay, so it can lead to a
+prototype first and a project after. A **Done** entry no longer shows
+**Prototype**, **Write spec** and **Start work**; mark it new or seen to
+get them back. The selection bar hides them too when every selected entry
+is done.
 
 ## Make one thing from several entries {#several}
 

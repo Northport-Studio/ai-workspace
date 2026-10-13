@@ -48,7 +48,7 @@ export const SHIP_STATUS: Record<ContainerShip, { label: string; tone: Container
 	needs_pr: { label: "Needs PR", tone: "warn" },
 	conflicts: { label: "PR conflicts", tone: "danger" },
 	checking: { label: "PR open", tone: "info" },
-	mergeable: { label: "Mergeable", tone: "info" },
+	mergeable: { label: "Mergeable", tone: "ok" },
 	merged: { label: "Merged", tone: "ok" },
 };
 

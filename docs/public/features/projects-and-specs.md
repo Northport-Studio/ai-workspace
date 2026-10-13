@@ -478,6 +478,14 @@ the next step, as its filled button:
    keep the project open, choose **Merge PRs only** from the menu beside it.
 4. **Close project** finishes it without merging.
 
+Until then, a project whose agent is done reads where its branches stand,
+in the sidebar, on the Projects page and in the **Projects** tab of the
+workspace settings, rather than a plain **Done**: **Needs push** (work
+not committed or not on GitHub yet), **Needs PR**, **PR conflicts**,
+**PR open** (GitHub is still checking it), **Mergeable**, and **Merged**
+once every pull request is in. A project that changed nothing reads
+**Done**.
+
 Or let Yard do steps 1 to 3 for you: **Queue for merge**, in the menu
 beside the main button, puts the project in the workspace's
 [merge queue](#merge-queue).
