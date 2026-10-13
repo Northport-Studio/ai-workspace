@@ -221,8 +221,8 @@ monthly and a yearly price per paid plan in the Stripe dashboard (Stripe Tax
 on, tax behaviour inclusive), paste the price ids into the plan in Admin →
 Plans, and point a Stripe webhook at `<api>/v1/webhooks/stripe` for
 `checkout.session.completed`, `customer.subscription.created`,
-`customer.subscription.updated`, `customer.subscription.deleted` and
-`invoice.payment_failed`. Yard never creates Stripe products or prices. Until
+`customer.subscription.updated`, `customer.subscription.deleted`,
+`subscription_schedule.released` and `invoice.payment_failed`. Yard never creates Stripe products or prices. Until
 then Settings → Billing shows the plans with "Payments are not set up yet"
 instead of a buy button. See [Plans and billing](public/features/billing.md).
 

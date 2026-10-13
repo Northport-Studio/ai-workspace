@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* Organization settings, Members: who is in, their roles, invitations and the email domains that may join. */
 	import { goto } from "$app/navigation";
-	import { planById, smallestPlanFor, takesSeat, type OrgRole, type PlanId } from "@yard/shared";
+	import { smallestPlanFor, takesSeat, type OrgRole, type PlanId } from "@yard/shared";
 	import { Banner, Button, ChipListField, ConfirmDialog, Select, SettingRow, SettingsHeading, SettingsPanel, Tag, TextField, type SelectOption } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { copyText, LAST_ORG_KEY, ROLE_LABEL } from "#lib/state/nav.ts";
@@ -18,8 +18,8 @@
 	const billing = $derived(orgState.billing.billing);
 	/** Billing is on: people who can edit take a seat, so the role switch says so. */
 	const seats = $derived(!!billing?.enabled);
-	/** Solo is one person: viewers are free, but only a team plan has them. */
-	const noViewers = $derived(!!billing?.enabled && !planById(billing.plan).viewers);
+	/** A plan without viewers (Solo): they are free, but only a team plan has them. */
+	const noViewers = $derived(!!billing?.enabled && !billing.limits.viewers);
 	const viewerLabel = $derived(noViewers ? "Viewer (free, on a team plan)" : "Viewer (free)");
 	const INVITE_ROLES = $derived<SelectOption[]>([
 		{ value: "member", label: "Member" },
@@ -40,16 +40,16 @@
 	const seatLabel = (role: OrgRole) => (takesSeat(role) ? "Editor" : "Viewer (free)");
 
 	/** Set when an invite or a role change needs a bigger plan (402 plan_required): the plan that fits. */
-	let upgrade = $state<{ plan: PlanId; what: string } | null>(null);
-	const upgradePlan = (): PlanId => (billing?.overSeats ? billing.fits : (billing?.upgradeTo ?? "team2")) as PlanId;
+	let upgrade = $state<{ plan: PlanId | null; what: string } | null>(null);
+	const upgradePlan = (): PlanId | null => (billing?.overSeats ? billing.fits : (billing?.upgradeTo ?? null));
 	/** What a refused invite or role change needs: on Solo a viewer needs a team plan, anywhere else an editor needs a seat. */
-	const needsPlan = (role: OrgRole | InviteRole, what: string): { plan: PlanId; what: string } => {
+	const needsPlan = (role: OrgRole | InviteRole, what: string): { plan: PlanId | null; what: string } => {
 		if (role !== "viewer" || !billing || !noViewers) return { plan: upgradePlan(), what };
 		const demoted = what !== "invite more people";
-		return { plan: smallestPlanFor(billing.seats.used - (demoted ? 1 : 0), billing.viewers.length + 1).id, what: demoted ? "make people viewers" : "invite people who only read" };
+		return { plan: smallestPlanFor(billing.plans, billing.seats.used - (demoted ? 1 : 0), billing.viewers.length + 1)?.id ?? null, what: demoted ? "make people viewers" : "invite people who only read" };
 	};
 	async function startUpgrade() {
-		if (!org || !upgrade) return;
+		if (!org || !upgrade?.plan) return;
 		if (!(await orgState.billing.upgrade(org.id, upgrade.plan))) toasts.show(orgState.billing.error ?? "Could not open checkout", "error");
 	}
 
@@ -219,7 +219,7 @@
 		{#if upgrade}
 			<div data-plan-required>
 				<Banner tone="amber">
-					{upgradeText(upgrade.plan, upgrade.what)}{billing?.canManage ? "." : noViewers ? ". Ask an owner to upgrade." : ". Ask an owner to upgrade, or invite them as viewers: viewers are free."}
+					{upgradeText(billing, upgrade.plan, upgrade.what)}{billing?.canManage ? "." : noViewers ? ". Ask an owner to upgrade." : ". Ask an owner to upgrade, or invite them as viewers: viewers are free."}
 					{#snippet action()}
 						{#if billing?.canManage}<Button variant="secondary" size="sm" loading={orgState.billing.busy !== null} onclick={startUpgrade}>Upgrade</Button>{/if}
 					{/snippet}

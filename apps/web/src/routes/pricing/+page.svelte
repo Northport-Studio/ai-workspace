@@ -1,29 +1,35 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { euros, PLANS, RECOMMENDED, SIZES, SIZING_DOCS, SIZING_NOTE, VAT_NOTE } from "@yard/shared";
+	import { RECOMMENDED, SIZES, SIZING_DOCS, SIZING_NOTE, VAT_NOTE } from "@yard/shared";
 	import { Button, Icon, PlanTable, SizingTable } from "@yard/shared/ui";
 	import { ACCESS_CTA, PRICING, SITE } from "#lib/marketing/content.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
 	import SiteHeader from "#lib/marketing/SiteHeader.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
+	import { planRows, PublicPlans, updatedText } from "#lib/state/public-plans.svelte.ts";
 
-	const plans = PLANS.map((p) => ({ id: p.id, name: p.name, summary: p.summary, monthly: euros(p.monthlyCents), yearly: euros(p.yearlyCents), free: p.monthlyCents === 0 }));
+	let { data } = $props();
+	// Built with the plans of the day, then asked again: a change in Admin → Plans shows without a redeploy.
+	// svelte-ignore state_referenced_locally
+	const catalog = new PublicPlans(data.plans);
+	const plans = $derived(planRows(catalog.list));
 	const sizes = SIZES.map((s) => ({ id: s.id, label: s.id === "minimum" ? "Minimum, 1 agent at a time" : `${s.label}, ${s.agentsAtOnce} agents`, cpus: s.cpus, memoryGb: s.memoryGb, diskGb: s.diskGb, strong: s.id === RECOMMENDED.id }));
 
-	const schema = [
+	const schema = $derived([
 		{
 			"@context": "https://schema.org",
 			"@type": "Product",
 			name: SITE.name,
 			description: PRICING.description,
-			offers: PLANS.map((p) => ({ "@type": "Offer", name: p.name, price: (p.monthlyCents / 100).toFixed(2), priceCurrency: "EUR" })),
+			offers: (catalog.list?.plans ?? []).map((p) => ({ "@type": "Offer", name: p.name, price: (p.monthlyCents / 100).toFixed(2), priceCurrency: "EUR" })),
 		},
 		{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: PRICING.faq.map((item) => ({ "@type": "Question", name: item.q, acceptedAnswer: { "@type": "Answer", text: item.a } })) },
-	];
+	]);
 
 	let signedIn = $state(false);
 	onMount(async () => {
+		void catalog.load();
 		await auth.ensureIfSeen();
 		signedIn = auth.status === "authed";
 	});
@@ -38,7 +44,7 @@
 			<section class="flex flex-col gap-6 pb-12 pt-12 md:pt-16" aria-labelledby="pricing">
 				<h1 id="pricing" class="m-0 text-h1 font-bold md:text-display">Pricing</h1>
 				<p class="m-0 max-w-[64ch] text-reading text-fg-muted">{PRICING.lead}</p>
-				<PlanTable {plans} note="{VAT_NOTE} Pending invites don't count; only people who joined and can edit do. Viewers are free on every team plan; Solo is for one person." />
+				<PlanTable {plans} updated={updatedText(catalog.list)} empty={catalog.failed ? "The plans could not be loaded. Try again in a moment." : "Loading the plans…"} note="{VAT_NOTE} Pending invites don't count; only people who joined and can edit do. Viewers are free on every team plan." />
 				<div class="flex flex-wrap gap-3">
 					<Button variant="primary" size="lg" href={signedIn ? "/app" : ACCESS_CTA.href}>{signedIn ? "Open the app" : ACCESS_CTA.label}</Button>
 					<Button variant="secondary" size="lg" href="/docs/features/billing">Read how plans work</Button>
@@ -60,7 +66,7 @@
 			<section class="grid gap-6 border-t border-line py-12 md:grid-cols-[1fr_2fr] md:gap-12" aria-labelledby="features">
 				<div class="flex flex-col gap-2">
 					<h2 id="features" class="m-0 text-h2 font-bold">Every feature on every plan</h2>
-					<p class="m-0 text-fg-muted">A plan only sets how many people can edit together. Monitors, workspaces, agents and the runners you bring are never counted or limited.</p>
+					<p class="m-0 text-fg-muted">A plan only sets how many people can edit together, and whether people who only read can join. Monitors, workspaces, projects, agents and the runners you bring are never counted or limited.</p>
 				</div>
 				<dl class="m-0 grid gap-x-6 gap-y-4 sm:grid-cols-[200px_1fr]">
 					{#each PRICING.features as item (item.title)}

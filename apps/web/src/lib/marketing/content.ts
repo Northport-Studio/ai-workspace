@@ -153,15 +153,16 @@ export const FOOTER_LINKS: NavLink[] = [
 	{ label: "Sign in", href: "/signin" },
 ];
 
-/** The pricing page (`/pricing`). Plans and prices come from packages/shared/src/plans.ts, sizes from sizing.ts. */
+/** The pricing page (`/pricing`). Plans and prices come from the API (`GET /v1/plans`, Admin → Plans), sizes from sizing.ts: nothing here names a price. */
 export const PRICING = {
 	title: "Pricing: Yard is free for one person, with every feature",
 	description: "Yard runs on your own servers, so working alone is free with every feature. A team pays one flat price for the whole organization, never per seat, and people who only read are free on every team plan.",
 	lead: "Yard runs on your own servers, so working alone is free, with every feature, for as long as you use it. When you work as a team you pay one flat price for the whole organization, never per seat.",
 	/** What the plans promise, one line each under the table. */
 	promises: [
-		{ title: "One price for the whole team, not per seat", body: "A flat price per organization. Moving between plans applies at once, charged or credited for the rest of the period." },
-		{ title: "Read-only members are free on every team plan", body: "Viewers see workspaces, canvases, monitors and status pages and get alerts, as many as you like, from Team 2 up. Only people who can edit count. Solo is for one person and has no viewers." },
+		{ title: "One price for the whole team, not per seat", body: "A flat price per organization. An upgrade applies at once, charged for the rest of the period; a smaller plan starts when the period you paid for ends, and you can undo it until then." },
+		{ title: "What you bought stays yours", body: "When a plan changes, organizations on it keep their price and every limit they had, and get any limit that got better at once. You move to the new terms only when you choose to." },
+		{ title: "Read-only members are free on every team plan", body: "Viewers see workspaces, canvases, monitors and status pages and get alerts, as many as you like, on every team plan. Only people who can edit count. The free plan is for one person and has no viewers." },
 	],
 	features: [
 		{ title: "Projects and agents", body: "Specs, plans and agents that write the code, on your own connected agent accounts." },
@@ -177,13 +178,13 @@ export const PRICING = {
 	},
 	hosting: {
 		heading: "Hosting is separate",
-		body: "The plans never include servers. Bring your own, or run on Yard's hosted runners, a separate service billed on its own.",
+		body: "The plans never include servers, and your own runners, agents and monitors are never counted. Yard's hosted runners are not offered yet; when they are, they will be billed separately, outside these plans.",
 		coming: "Bring your own server: DigitalOcean and Hetzner setup coming. Connect a provider's API key and Yard creates a server of the right size for your plan and installs itself on it. You pay your provider directly.",
 	},
 	faq: [
-		{ q: "Why is Solo free?", a: "Your agents and monitors run on your hardware, and you bring your own agent accounts. We don't pay for your usage, so we don't charge for it. We charge for working together." },
+		{ q: "Why is working alone free?", a: "Your agents and monitors run on your hardware, and you bring your own agent accounts. We don't pay for your usage, so we don't charge for it. We charge for working together." },
 		{ q: "What happens if my team grows past its plan?", a: "Inviting another person who can edit asks for the next plan; on a team plan viewers can always join. Nobody is removed and nothing is deleted: an organization with more editors than its plan includes stays readable for everyone, and its owner keeps full access until a plan fits." },
-		{ q: "Can I switch between monthly and yearly?", a: "Yes, any time, in Settings → Billing. A change applies at once and Stripe charges or credits the difference. Yearly is ten months' price for twelve." },
+		{ q: "Can I switch between monthly and yearly?", a: "Yes, any time, in Settings → Billing. Going to yearly applies at once and Stripe charges the difference; going to monthly starts when the paid year ends." },
 		{ q: "Do monitors stop if a payment fails?", a: "No. Stripe retries a failed payment and you keep full access meanwhile. Even if a subscription ends, monitors keep running and alerting: an outage is never hidden because of billing." },
 	],
 };

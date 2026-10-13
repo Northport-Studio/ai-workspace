@@ -112,14 +112,16 @@
 	let cpus = $state<number | null>(2);
 	let memory = $state<number | null>(null);
 	// Billing: what the pricing page, Settings → Billing and the over-seats strip are made of.
-	import { euros, PLANS, SIZES } from "@yard/shared";
-	const PLAN_ROWS = PLANS.map((p) => ({ id: p.id, name: p.name, summary: p.summary, monthly: euros(p.monthlyCents), yearly: euros(p.yearlyCents), free: p.monthlyCents === 0 }));
+	import { SIZES } from "@yard/shared";
+	import { demoPlanCatalog } from "../billing-demo.ts";
+	import { planRows } from "#lib/state/public-plans.svelte.ts";
+	const PLAN_ROWS = planRows({ plans: demoPlanCatalog, updatedAt: "2026-10-01T09:00:00.000Z" });
 	const PLAN_CHOICES = [
 		{ id: "free", name: "Solo", description: "1 person, no viewers: remove 3 people first.", price: "€0", per: "", current: true, tooSmall: "1 person, no viewers: remove 3 people first." },
 		{ id: "team2", name: "Team 2", description: "Up to 2 people: remove 1 or make them a viewer first.", price: "€99.90", per: "/ year", perMonth: "€8.32 a month", tooSmall: "Up to 2 people: remove 1 or make them a viewer first." },
 		{ id: "team5", name: "Team 5", description: "Up to 5 people. Fits your 3.", price: "€199.90", per: "/ year", perMonth: "€16.65 a month" },
 		{ id: "team10", name: "Team 10", description: "Up to 10 people.", price: "€299.90", per: "/ year", perMonth: "€24.99 a month" },
-		{ id: "business", name: "Business", description: "11 people and more, no upper limit.", price: "€499.90", per: "/ year", perMonth: "€41.65 a month" },
+		{ id: "business", name: "Business", description: "Any number of people.", price: "€499.90", per: "/ year", perMonth: "€41.65 a month", unavailable: "Payments are not set up yet" },
 	];
 	let planChoice = $state("team5");
 	const SIZE_ROWS = SIZES.map((s) => ({ id: s.id, label: `${s.label}, ${s.agentsAtOnce} ${s.agentsAtOnce === 1 ? "agent" : "agents"}`, cpus: s.cpus, memoryGb: s.memoryGb, diskGb: s.diskGb, strong: s.id === "solo" }));
@@ -333,8 +335,9 @@
 	<OverSeatsStrip headline="Northport has 3 people who can edit, and the Solo plan includes 1." detail="Until a plan fits, only Henrik can change things; you can view everything. Monitors keep running and alerting." />
 </Demo>
 
-<Demo name="PlanTable" note="the pricing page's plans: one table, Solo first" column>
-	<PlanTable plans={PLAN_ROWS} note="Prices include VAT where it applies." />
+<Demo name="PlanTable" note="the pricing page's plans, from the API: one table, the free plan first; while they load" column>
+	<PlanTable plans={PLAN_ROWS} updated="Prices updated 1 Oct 2026" note="Prices include VAT where it applies." />
+	<PlanTable plans={[]} empty="Loading the plans…" />
 </Demo>
 
 <Demo name="PlanPicker" note="Settings → Billing: yearly prices, the current plan too small for the editors there are, Team 5 chosen" column>

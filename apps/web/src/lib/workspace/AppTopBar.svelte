@@ -9,7 +9,6 @@
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { planById } from "@yard/shared";
 	import { AccountPanel, Button, ContextSwitcher, Icon, OverSeatsStrip, PresenceStack, RunnerChip, TopNav, type AccountPanelLink, type ContextOrg, type NavMenuAction, type PresencePerson } from "@yard/shared/ui";
 	import { overSeatsText } from "#lib/state/billing.svelte.ts";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
@@ -91,7 +90,7 @@
 	const orgActions = $derived(nav.orgActions(admin, orgSettingsUrl(page.url.href, "general")));
 
 	// ── The account: you, your organisation with its plan and seats, and your own settings ──
-	const plan = $derived(billing ? planById(billing.plan) : null);
+	const plan = $derived(billing?.terms ?? null);
 	const accountOrg = $derived(
 		org
 			? {

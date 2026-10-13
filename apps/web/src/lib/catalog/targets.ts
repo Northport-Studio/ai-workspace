@@ -4,7 +4,7 @@
  * a valid invite token.
  * Plain data so bun scripts can import it.
  */
-import { DEMO_BILLING_OVER_SEATS, DEMO_BILLING_TEAM5 } from "./billing-demo.ts";
+import { DEMO_ADMIN_PLANS, DEMO_BILLING_GRANDFATHERED, DEMO_PLAN_PREVIEW, DEMO_BILLING_NO_PAYMENTS, DEMO_BILLING_OVER_SEATS, DEMO_BILLING_PENDING, DEMO_BILLING_TEAM5 } from "./billing-demo.ts";
 import { DEMO_ADMIN_RUNNERS, DEMO_COOLIFY_HOSTING, DEMO_EDGE_HOSTING, DEMO_PUBLIC_HOSTING, DEMO_RUNNER_HOSTING } from "./hosting-demo.ts";
 import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts";
 import { DEMO_MONITORS_MOCKS } from "./monitors-demo.ts";
@@ -363,6 +363,9 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// Admin, Feedback: in-app feedback sent to a workspace as well (each item opens there and shows what was made from it), and before one is chosen.
 	{ id: "admin-feedback", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace='ws_demo_product'] [role='combobox']", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, ...demoAdminFeedbackMocks(true)], steps: [{ waitFor: "[data-feedback-open-in-workspace]" }] },
 	{ id: "admin-feedback-off", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace=''] [role='combobox']", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, ...demoAdminFeedbackMocks(false)], steps: [{ waitFor: "[data-admin-feedback] article" }] },
+	// Admin → Plans (docs/public/features/billing.md): the seeded plans, and Team 5's editor with a preview of a new version.
+	{ id: "admin-plans", path: "/admin/plans", waitFor: "[data-admin-plan='team5']", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, { path: "^/v1/admin/plans$", method: "GET", body: DEMO_ADMIN_PLANS }] },
+	{ id: "admin-plans-editor", path: "/admin/plans", waitFor: "[data-admin-plan='team5']", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, { path: "^/v1/admin/plans$", method: "GET", body: DEMO_ADMIN_PLANS }, { path: "^/v1/admin/plans/team5/versions/preview$", method: "POST", body: DEMO_PLAN_PREVIEW }], steps: [{ click: "[data-admin-plan='team5'] button:has-text('Edit')" }, { waitFor: "[data-admin-plan-editor]" }, { click: "[data-admin-plan-editor] button:has-text('Preview')" }, { waitFor: "[data-admin-plan-preview]" }] },
 	{ id: "admin-usage", path: "/admin/usage", waitFor: "[data-page='admin']", needsStack: true, as: "alex" },
 	{ id: "account-totp-setup", path: "/account/security", waitFor: "[data-page='account'] [data-totp-setup] [data-qr]", needsStack: true, as: "sam", steps: [{ waitFor: "[data-page='account'] [data-totp='off']" }, { click: "[data-totp] >> text=Set up" }] },
 	{ id: "org-settings-usage", path: "/:org/settings/usage", waitFor: "[data-page='settings-usage'] [data-usage-table]", needsStack: true, as: "alex" },
@@ -1428,8 +1431,13 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "org-workspaces-mobile", only: "mobile", path: "/:org", waitFor: "[data-workspace-grid='cards'] [data-workspace]", needsStack: true, as: "alex" },
 	// Plans and billing (docs/public/features/billing.md): the demo stack does not bill, so the plan is answered from demo data.
 	{ id: "pricing", path: "/pricing", waitFor: "[data-plan-table]" },
+	{ id: "pricing-live", path: "/pricing", waitFor: "[data-plan-table-updated]", needsStack: true },
+	{ id: "docs-billing", path: "/docs/features/billing", waitFor: "[data-docs-plans] [data-plan-table-updated]", needsStack: true },
 	{ id: "org-settings-billing-over-seats", path: "/:org/settings/billing", waitFor: "[data-billing-summary]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_OVER_SEATS }] },
 	{ id: "org-settings-billing", path: "/:org/settings/billing", waitFor: "[data-billing-summary]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_TEAM5 }] },
+	{ id: "org-settings-billing-grandfathered", path: "/:org/settings/billing", waitFor: "[data-billing-grandfathered]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_GRANDFATHERED }], steps: [{ hover: "[data-billing-grandfathered]" }] },
+	{ id: "org-settings-billing-pending", path: "/:org/settings/billing", waitFor: "[data-billing-pending]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_PENDING }], steps: [{ hover: "[data-billing-pending]" }] },
+	{ id: "org-settings-billing-no-payments", path: "/:org/settings/billing", waitFor: "[data-billing-payments-off]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_NO_PAYMENTS }], steps: [{ hover: "[data-billing-payments-off]" }] },
 	{ id: "org-settings-members-billing", path: "/:org/settings/members", waitFor: "[data-page='settings-members'] [data-member-seat]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_OVER_SEATS }] },
 	{ id: "org-over-seats", path: "/:org", waitFor: "[data-over-seats]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_OVER_SEATS }] },
 	{ id: "workspace-over-seats", path: "/:org/w/:workspace", waitFor: "[data-over-seats]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_OVER_SEATS }], steps: [{ waitFor: "[data-bid]" }] },	// Monitors (docs/public/features/monitors.md): the view on a workspace with none yet, and the catalog section.

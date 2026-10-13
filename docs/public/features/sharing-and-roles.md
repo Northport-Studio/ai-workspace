@@ -5,7 +5,7 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-10-11
+updated: 2026-10-13
 covers:
   - packages/shared/src/roles.ts
   - apps/web/src/lib/workspace/BoardAccessDialog.svelte
@@ -26,7 +26,7 @@ your role on each **workspace**.
 
 | Role | What it adds |
 | --- | --- |
-| **Viewer** | Opens every workspace they can see, its board, files, monitors and status pages, and gets alerts, read only, whatever a workspace's own settings say. Free on every team plan; Solo has none. |
+| **Viewer** | Opens every workspace they can see, its board, files, monitors and status pages, and gets alerts, read only, whatever a workspace's own settings say. Free on every team plan; the free plan has none. |
 | **Member** | Opens the workspaces shared with them and creates new ones. |
 | **Admin** | Manages members and invites, runners, repositories, storage, usage and organization API keys. Owns every workspace. |
 | **Owner** | Everything an admin can, plus making people owners, changing an owner's role, removing admins, and deleting the organization. |

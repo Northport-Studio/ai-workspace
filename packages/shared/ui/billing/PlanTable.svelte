@@ -20,9 +20,13 @@
 		plans: PlanTableRow[];
 		/** Under the table: what the prices include. */
 		note?: string;
+		/** When the plans last changed: "Prices updated 13 Oct 2026". */
+		updated?: string | null;
+		/** Shown in place of the rows while there are none (loading, or the API could not be reached). */
+		empty?: string;
 	}
 
-	let { plans, note }: Props = $props();
+	let { plans, note, updated, empty = "Loading the plans…" }: Props = $props();
 </script>
 
 <div class="flex flex-col gap-3" data-plan-table>
@@ -37,6 +41,9 @@
 				</tr>
 			</thead>
 			<tbody>
+				{#if plans.length === 0}
+					<tr class="border-b border-line"><td colspan="4" class="px-3 py-4 text-body text-fg-muted" data-plan-table-empty>{empty}</td></tr>
+				{/if}
 				{#each plans as plan, i (plan.id)}
 					<tr class={cx("border-b border-line align-top", i === 0 && "bg-bg-subtle")} data-plan={plan.id}>
 						<th scope="row" class="px-3 py-4 text-body font-semibold text-fg"><span class="whitespace-nowrap">{plan.name}</span><span class="block text-small font-normal text-fg-muted sm:hidden">{plan.summary}</span></th>
@@ -48,5 +55,5 @@
 			</tbody>
 		</table>
 	</div>
-	{#if note}<p class="m-0 text-small text-fg-muted">{note}</p>{/if}
+	{#if note || updated}<p class="m-0 text-small text-fg-muted">{#if updated}<span data-plan-table-updated>{updated}.</span>{/if}{#if note && updated}{" "}{/if}{note ?? ""}</p>{/if}
 </div>

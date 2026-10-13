@@ -5,7 +5,7 @@ description: Create, rotate and revoke personal and organization API keys, choos
 section: How-to
 group: Connect and configure
 order: 14
-updated: 2026-10-11
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/settings/ApiKeysPanel.svelte
   - apps/web/src/lib/state/api-keys.svelte.ts
@@ -34,8 +34,8 @@ without a browser. How to use one in a request is in the
 
 No key, whatever its scopes, can manage API keys, sessions, passwords,
 passkeys or two-step sign-in, sign in to agents, connect GitHub,
-approve a CLI sign-in, or start a payment or change the plan (reading it
-works).
+approve a CLI sign-in, start a payment or change the plan (reading it
+works), or change the plans an instance sells in Admin → Plans.
 
 ## Scopes
 
