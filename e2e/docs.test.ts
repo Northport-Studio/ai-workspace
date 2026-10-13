@@ -131,6 +131,37 @@ describe("docs", () => {
 	);
 
 	test(
+		"'/repo' after text on a line mentions a repository there, keeping the text around it; '/' inside a word opens nothing",
+		journey("docs-slash-inline", () => [alex], async () => {
+			await alex.locator(DOC_READY).click();
+			await alex.keyboard.press("Control+End");
+			await alex.keyboard.press("Enter");
+			await alex.keyboard.type("See for the code");
+			// Back to just after "See ", by the caret API: the doc's own keys are not under test here.
+			await alex.locator(DOC_READY).evaluate(() => {
+				const text = [...document.querySelectorAll("[contenteditable] p")].map((p) => p.firstChild).find((node) => node?.textContent === "See for the code");
+				if (text) getSelection()?.setBaseAndExtent(text, 4, text, 4);
+			});
+			await alex.keyboard.type("/repo ");
+			await alex.keyboard.press("Backspace");
+			const menu = alex.locator("[data-slash-menu]");
+			await menu.waitFor(T);
+			// After other text only the mention is offered: no Blocks, no headings.
+			expect(await menu.locator("[role='option']").evaluateAll((els) => els.map((el) => el.getAttribute("data-slash-option")))).toEqual(["ref-repo"]);
+			await alex.keyboard.press("Enter");
+			await alex.locator("[data-reference-option='northport/atlas']").click();
+			const line = alex.locator(`${DOC_READY} p:has-text('for the code')`).last();
+			await until("the chip is between the words", async () => (await line.innerText()).replace(/\s+/g, " ").trim(), (text) => text === "See northport/atlas for the code");
+			// A "/" inside a word is just text.
+			await alex.keyboard.press("End");
+			await alex.keyboard.type(" a/b");
+			await alex.waitForTimeout(300);
+			expect(await menu.count()).toBe(0);
+			await keepShot(alex, "docs-slash-inline");
+		}),
+	);
+
+	test(
 		"a row dragged from the side nav is placed in the doc where it is dropped",
 		journey("docs-drag-in", () => [alex], async () => {
 			await alex.locator("[data-file-group='links'] > button").click();
