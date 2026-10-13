@@ -26,11 +26,11 @@ const sample = (id: string, name: string, summary: string, monthlyCents: number,
 
 /** The sample plans the demos choose from. */
 export const demoPlanCatalog = [
-	sample("free", "Solo", "One person. Every feature, on your own hardware.", 0, 1, false, true),
-	sample("team2", "Team 2", "Up to 2 people working together in shared workspaces.", 999, 2, true),
-	sample("team5", "Team 5", "Up to 5 people.", 1999, 5, true),
-	sample("team10", "Team 10", "Up to 10 people.", 2999, 10, true),
-	sample("business", "Business", "11 people and more, with no upper limit.", 4999, null, true),
+	sample("free", "Solo", "Every feature, on your own hardware.", 0, 1, false, true),
+	sample("team2", "Team 2", "Working together in shared workspaces.", 999, 2, true),
+	sample("team5", "Team 5", "A growing team.", 1999, 5, true),
+	sample("team10", "Team 10", "A larger team.", 2999, 10, true),
+	sample("business", "Business", "The whole company.", 4999, null, true),
 ];
 const terms = (id: string) => {
 	const { isDefault: _d, buyable: _b, updatedAt: _u, ...t } = demoPlanCatalog.find((p) => p.id === id)!;

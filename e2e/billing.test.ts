@@ -59,7 +59,7 @@ describe("plans from the database", () => {
 			const editor = team5.locator("[data-admin-plan-editor]");
 			await editor.getByLabel("People who can edit").fill("6");
 			await editor.getByRole("button", { name: "Preview" }).click();
-			await expect(editor.locator("[data-admin-plan-preview]").textContent(T)).resolves.toContain("nobody loses anything");
+			await expect(editor.locator("[data-admin-plan-preview]").textContent(T)).resolves.toContain("No organization is on this plan yet");
 			await editor.getByRole("button", { name: "Save version 2" }).click();
 			await team5.getByText("version 2", { exact: false }).first().waitFor(T);
 

@@ -43,11 +43,11 @@ ALTER TABLE "org" ADD CONSTRAINT "org_pending_plan_version_id_plan_version_id_fk
 -- The plans that were hard-coded in packages/shared/src/plans.ts, as version 1 (prices in euro cents). Their Stripe
 -- price ids come from the STRIPE_PRICE_* variables once, when the API starts (lib/plans.ts, importLegacyStripePrices).
 INSERT INTO "plan" ("id", "name", "summary", "sort_order", "public", "is_default") VALUES
-	('free', 'Solo', 'One person. Every feature, on your own hardware.', 0, true, true),
-	('team2', 'Team 2', 'Up to 2 people working together in shared workspaces.', 1, true, false),
-	('team5', 'Team 5', 'Up to 5 people.', 2, true, false),
-	('team10', 'Team 10', 'Up to 10 people.', 3, true, false),
-	('business', 'Business', '11 people and more, with no upper limit.', 4, true, false)
+	('free', 'Solo', 'Every feature, on your own hardware.', 0, true, true),
+	('team2', 'Team 2', 'Working together in shared workspaces.', 1, true, false),
+	('team5', 'Team 5', 'A growing team.', 2, true, false),
+	('team10', 'Team 10', 'A larger team.', 3, true, false),
+	('business', 'Business', 'The whole company.', 4, true, false)
 ON CONFLICT ("id") DO NOTHING;--> statement-breakpoint
 INSERT INTO "plan_version" ("id", "plan_id", "version", "monthly_cents", "yearly_cents", "limits") VALUES
 	('plv_free_1', 'free', 1, 0, 0, '{"editorSeats":1,"viewers":false}'),

@@ -31,8 +31,8 @@ export function planRows(list: PlanList | null): PlanTableRow[] {
 	return (list?.plans ?? []).map((p) => ({
 		id: p.id,
 		name: p.name,
-		// The plan's own words, then whether viewers come free (the seats are in the summary an admin writes, or here when there is none).
-		summary: p.summary ? `${p.summary} ${p.limits.viewers ? "Viewers free." : "No viewers."}` : `${seatsText(p.limits)}${p.limits.viewers ? ", viewers free" : ", no viewers"}.`,
+		// What the limits allow, always from the limits (so a change in Admin → Plans shows), then the plan's own words.
+		summary: [`${seatsText(p.limits)}${p.limits.viewers ? ", viewers free" : ", no viewers"}.`, p.summary].filter(Boolean).join(" "),
 		monthly: euros(p.monthlyCents),
 		yearly: euros(p.yearlyCents),
 		free: isFree(p),
