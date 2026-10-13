@@ -223,6 +223,40 @@ describe("agent adapters", () => {
 		expect(ADAPTERS.qwen.argv({ credsDir: null, toolsDir: "/opt/yard", tools: false }).join(" ")).toContain("--core-tools none --max-tool-calls 0");
 	});
 
+	test("opencode: the session, a shell call, a file write, the reply and each step's tokens", () => {
+		// Recorded from opencode 1.19.0 against the OpenAI-compatible stub (`openai-stub.ts`).
+		const state = newParseState();
+		const events = parseFixture("opencode", "opencode", state);
+		expect(events.filter((e) => e.type === "session")).toEqual([{ type: "session", id: "ses_ecabc2605ffeFLU4HrARQ7ow2c" }]);
+		expect(events).toContainEqual({ type: "tool", id: "call_stub_1", phase: "start", kind: "run", label: "Ran echo hello from the stub", detail: "echo hello from the stub", input: `{\n  "command": "echo hello from the stub"\n}` });
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "call_stub_1", phase: "end", kind: "run", ok: true, output: "hello from the stub\n" }));
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "call_stub_2", phase: "start", kind: "edit", label: "Wrote hello.txt", detail: "/home/yws-1/hello-repo/hello.txt" }));
+		expect(events).toContainEqual(expect.objectContaining({ type: "tool", id: "call_stub_2", phase: "end", ok: true, output: "Wrote file successfully." }));
+		expect(events.filter((e) => e.type === "message")).toEqual([{ type: "message", text: "Done: ran a command and wrote hello.txt." }]);
+		expect(events.filter((e) => e.type === "usage")).toEqual(Array(3).fill({ type: "usage", inputTokens: 1200, outputTokens: 40 }));
+		expect(state.sawResult).toBe(true);
+	});
+
+	test("opencode: an error line, as the real CLI printed it for a rejected key, is a sign-in error", () => {
+		const line = '{"type":"error","timestamp":1791895022878,"sessionID":"ses_1","error":{"name":"APIError","data":{"message":"Incorrect API key provided: sk-test.","statusCode":401,"isRetryable":false}}}';
+		expect(ADAPTERS.opencode.parse(line, newParseState())).toEqual([{ type: "error", message: "Incorrect API key provided: sk-test.", auth: true }]);
+		const unknown = '{"type":"error","sessionID":"ses_1","error":{"name":"UnknownError","data":{"message":"fetch failed"}}}';
+		expect(ADAPTERS.opencode.parse(unknown, newParseState())).toEqual([{ type: "error", message: "fetch failed", auth: false }]);
+	});
+
+	test("opencode: everything allowed, its directories in the account's, the key referenced from the env", () => {
+		const request = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard", model: "gpt-5.1", resume: "ses_1", apiKey: "sk-test-key" };
+		expect(ADAPTERS.opencode.argv(request)).toEqual(["opencode", "run", "--format", "json", "--model", "openai/gpt-5.1", "--session", "ses_1"]);
+		const env = ADAPTERS.opencode.env(request);
+		expect(env).toMatchObject({ OPENAI_API_KEY: "sk-test-key", XDG_CONFIG_HOME: "/run/yard/creds/t1/config", XDG_DATA_HOME: "/run/yard/creds/t1/data" });
+		expect(JSON.parse(env.OPENCODE_CONFIG_CONTENT!)).toEqual({ $schema: "https://opencode.ai/config.json", permission: "allow", autoupdate: false, share: "disabled", model: "openai/gpt-5.1" });
+		expect(env.OPENCODE_CONFIG_CONTENT).not.toContain("sk-test-key");
+		// A provider/model as typed is kept; no model lets the CLI pick; no tools denies every permission.
+		expect(ADAPTERS.opencode.argv({ ...request, model: "anthropic/claude-sonnet-4-5" })).toContain("anthropic/claude-sonnet-4-5");
+		expect(ADAPTERS.opencode.argv({ credsDir: null, toolsDir: "/opt/yard" })).toEqual(["opencode", "run", "--format", "json"]);
+		expect(JSON.parse(ADAPTERS.opencode.env({ credsDir: null, toolsDir: "/opt/yard", tools: false }).OPENCODE_CONFIG_CONTENT!).permission).toBe("deny");
+	});
+
 	test("garbage, partial JSON and unknown events never throw", () => {
 		for (const adapter of Object.values(ADAPTERS)) {
 			const state = newParseState();
@@ -249,8 +283,9 @@ describe("agent adapters", () => {
 		expect(ADAPTERS.codex.env(request)).toMatchObject({ CODEX_API_KEY: "sk-test-key", OPENAI_API_KEY: "sk-test-key" });
 		expect(ADAPTERS.cursor.env(request).CURSOR_API_KEY).toBe("sk-test-key");
 		expect(ADAPTERS.qwen.env(request).OPENAI_API_KEY).toBe("sk-test-key");
+		expect(ADAPTERS.opencode.env(request).OPENAI_API_KEY).toBe("sk-test-key");
 		const without = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard" };
-		for (const adapter of [ADAPTERS.claude, ADAPTERS.codex, ADAPTERS.cursor, ADAPTERS.qwen]) expect(Object.keys(adapter.env(without)).some((k) => k.endsWith("API_KEY"))).toBe(false);
+		for (const adapter of [ADAPTERS.claude, ADAPTERS.codex, ADAPTERS.cursor, ADAPTERS.qwen, ADAPTERS.opencode]) expect(Object.keys(adapter.env(without)).some((k) => k.endsWith("API_KEY"))).toBe(false);
 	});
 
 	test("sign-in problems are recognised", () => {
