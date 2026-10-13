@@ -17,7 +17,7 @@ import { ConnectionHealth } from "#lib/realtime/health.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import type { ChatPin } from "#lib/workspace/chat-pin.ts";
-import { nextProject } from "#lib/workspace/project-groups.ts";
+import { GroupOrder, nextProject } from "#lib/workspace/project-groups.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { ContainersState } from "./containers.svelte.ts";
 import { SheetsState, tabName } from "./sheets.svelte.ts";
@@ -187,6 +187,8 @@ export class WorkspaceSession {
 	blockCount = $state(0);
 	/** The workspace's containers, kept live. Set once the row is known. */
 	containerState = $state.raw<ContainersState | null>(null);
+	/** Where each project sits in its sidebar group, steady while its status settles; shared by the sidebar and the Projects page. */
+	readonly projectOrder = new GroupOrder();
 	/** "Create spec →" was pressed: the dialog is open with these blocks as context (none when nothing was selected: the pinned ones still go in). */
 	specRequest = $state.raw<SpecRequest | null>(null);
 	/** A container whose deletion is waiting to be confirmed. */
@@ -374,7 +376,7 @@ export class WorkspaceSession {
 	};
 	/** The project to open once this one is closed (`nextProject`); read it before closing, while the project is still listed. */
 	nextAfterClose(containerId: string): string | null {
-		return nextProject(this.containers, containerId)?.slug ?? null;
+		return nextProject(this.containers, containerId, this.projectOrder)?.slug ?? null;
 	}
 	/**
 	 * A project was just closed from this tab: whoever had it open goes on to `next` (from `nextAfterClose`), the next

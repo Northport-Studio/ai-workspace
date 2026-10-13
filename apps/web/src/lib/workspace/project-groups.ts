@@ -54,11 +54,39 @@ export function nextStep(container: ProjectLike): string {
 	}
 }
 
-/** Projects in the order of their groups (drafts above the running ones, so a draft waiting to start is not buried), then newest first within one. */
-export function groupProjects<T extends ProjectLike & { updatedAt: string }>(list: T[]): { group: ProjectGroup; items: T[] }[] {
+/**
+ * Keeps each project's place in its group while it stays there. `updatedAt` moves on every write to a project (its
+ * progress, report, diff, test runs), so ordering by it reshuffles a group each time one of them settles. This
+ * remembers when a project was first seen in its group (its `updatedAt` then) and orders by that; a project that
+ * moves into a group is newer than what is there and goes to its top. One per list that must keep its order.
+ */
+export class GroupOrder {
+	#seen = new Map<string, { group: ProjectGroup; since: string }>();
+
+	/** When `item` came into the group it is in now, as an ISO time; the newest are listed first. */
+	since(item: ProjectLike & { id: string; updatedAt: string }): string {
+		const group = projectGroup(item);
+		const seen = this.#seen.get(item.id);
+		if (seen?.group === group) return seen.since;
+		// First seen: its own time, so a fresh page lists as before. Moved: now, ahead of what was already there.
+		const now = new Date().toISOString();
+		const since = !seen || item.updatedAt > now ? item.updatedAt : now;
+		this.#seen.set(item.id, { group, since });
+		return since;
+	}
+}
+
+/**
+ * Projects in the order of their groups (drafts above the running ones, so a draft waiting to start is not buried), then
+ * newest first within one (newest into the group, with `order`).
+ */
+export function groupProjects<T extends ProjectLike & { id: string; updatedAt: string }>(list: T[], order?: GroupOrder): { group: ProjectGroup; items: T[] }[] {
+	// Every project is seen on every call, alone in its group too, so the one that moves in later is known to be new.
+	const keys = new Map(list.map((item) => [item.id, order ? order.since(item) : item.updatedAt]));
+	const key = (item: T) => keys.get(item.id)!;
 	return GROUP_ORDER.map((group) => ({
 		group,
-		items: list.filter((item) => projectGroup(item) === group).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+		items: list.filter((item) => projectGroup(item) === group).sort((a, b) => key(b).localeCompare(key(a)) || a.id.localeCompare(b.id)),
 	})).filter((entry) => entry.items.length > 0);
 }
 
@@ -66,8 +94,8 @@ export function groupProjects<T extends ProjectLike & { updatedAt: string }>(lis
  * Where to go once `closing` is closed: the project after it in the order the sidebar lists them, or the one before
  * when it was the last. Null when no other project is open (back to the board).
  */
-export function nextProject<T extends ProjectLike & { id: string; updatedAt: string }>(list: T[], closing: string): T | null {
-	const order = groupProjects(list).flatMap((entry) => entry.items);
+export function nextProject<T extends ProjectLike & { id: string; updatedAt: string }>(list: T[], closing: string, groupOrder?: GroupOrder): T | null {
+	const order = groupProjects(list, groupOrder).flatMap((entry) => entry.items);
 	const at = order.findIndex((item) => item.id === closing);
 	if (at < 0) return order[0] ?? null;
 	return order[at + 1] ?? order[at - 1] ?? null;
