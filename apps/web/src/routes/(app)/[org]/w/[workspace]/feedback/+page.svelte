@@ -69,14 +69,16 @@
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 	/** What the project dialog's instructions and a prototype's request hold; several entries are shortened evenly to fit. */
 	const INSTRUCTIONS_MAX = 20_000;
+	/** The entries as requests take them: Yard's own feedback names its page by path, so this site's domain goes in front. */
+	const requests = (entries: FeedbackEntry[]) => entries.map((e) => ({ ...e, host: e.source === "yard" ? page.url.host : null }));
 	const PROTOTYPE_MAX = 2000;
 	/** "Write spec" and "Start work": the project dialog, with the entries as its instructions. Nothing is made until it is confirmed there; after "Start work" the inbox stays open. */
 	function project(entries: FeedbackEntry[], flow: ContainerFlow) {
-		session.specRequest = { blocks: [], from: null, flow, instructions: feedbackRequestsText(entries, INSTRUCTIONS_MAX), feedbackEntryIds: entries.map((e) => e.id), onlinked: () => void inbox.load() };
+		session.specRequest = { blocks: [], from: null, flow, instructions: feedbackRequestsText(requests(entries), INSTRUCTIONS_MAX), feedbackEntryIds: entries.map((e) => e.id), onlinked: () => void inbox.load() };
 	}
 	/** "Prototype": the context is picked first, with the request to edit above the boards. */
 	let prototyping = $state<{ entries: FeedbackEntry[]; what: string } | null>(null);
-	const askPrototype = (entries: FeedbackEntry[]) => (prototyping = { entries, what: feedbackRequestsText(entries, PROTOTYPE_MAX) });
+	const askPrototype = (entries: FeedbackEntry[]) => (prototyping = { entries, what: feedbackRequestsText(requests(entries), PROTOTYPE_MAX) });
 	const picked = $derived(inbox.selected);
 	async function prototype(refs: ContextRef[]) {
 		const asked = prototyping;

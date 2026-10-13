@@ -42,8 +42,8 @@ see
 [Finding your way](../getting-started.md#finding-your-way).
 
 - The projects are grouped by what they need: **Needs you** (the agent
-  asked a question, or something failed), **Ready for review**, **Running**
-  and **Drafts**. Within a group the one that arrived last is first, and a
+  asked a question, or something failed), **Drafts**, **Ready for review**
+  and **Running**. Within a group the one that arrived last is first, and a
   project keeps its place while it stays in its group.
 - A row shows the project's status, how far its steps or criteria are and
   `+N −N`, the lines its branch adds and removes. A draft's row has **Start

@@ -89,7 +89,11 @@ what the agent should read.
 
 The request is filled in from the entry: its title, its text, then one
 line saying who sent it, its kind and the page it was sent from. The
-sender's email address is only put in when they gave no name. A report
+sender is named by their first name and initials ("Henrik S."), never
+their last name, with the domain of their email address, so the agent
+knows which organisation or product it came from. Their email address
+itself is never put in: without a name, only its domain is. Yard's own
+feedback names its page with Yard's domain in front ("useyard.app/…"). A report
 about the environment adds the runner's details. Change the text as you
 like before you confirm.
 

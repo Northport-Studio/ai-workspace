@@ -94,7 +94,7 @@ export function runnerChip(input: {
 }
 
 /** A notification as a row of the list: its title, where it happened (from its link), one line of what happened. */
-export function notificationRow(item: { id: string; kind: NotificationRow["kind"]; title: string; body: string; href: string; readAt: string | null; createdAt: string }, now = Date.now()): NotificationRow {
+export function notificationRow(item: { id: string; kind: NotificationRow["kind"]; title: string; body: string; href: string; readAt: string | null; settledAt?: string | null; createdAt: string }, now = Date.now()): NotificationRow {
 	const at = Date.parse(item.createdAt);
 	const midnight = new Date(now);
 	midnight.setHours(0, 0, 0, 0);
@@ -106,6 +106,7 @@ export function notificationRow(item: { id: string; kind: NotificationRow["kind"
 		text: item.body.split("\n")[0]?.trim() || undefined,
 		when: relativeTime(item.createdAt, now),
 		unread: !item.readAt,
+		handled: !!item.settledAt,
 		today: !Number.isNaN(at) && at >= midnight.getTime(),
 	};
 }

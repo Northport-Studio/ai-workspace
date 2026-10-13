@@ -548,9 +548,13 @@ export const notification = pgTable(
 		body: text("body").notNull(),
 		href: text("href").notNull(),
 		readAt: ts("read_at"),
+		/** What it is about (`container-input:<id>`, `conflict:<id>`, …; see `subjects` in lib/notify.ts); null for informational ones. */
+		subject: text("subject"),
+		/** When the thing it asked for was done, by anyone: read and shown as handled from then on. */
+		settledAt: ts("settled_at"),
 		createdAt: createdAt(),
 	},
-	(t) => [index("notification_user_idx").on(t.userId, t.createdAt)],
+	(t) => [index("notification_user_idx").on(t.userId, t.createdAt), index("notification_subject_idx").on(t.subject).where(sql`${t.settledAt} is null`)],
 );
 
 /** What people asked the Yard team for, mostly from an agent's "suggest this" card. */

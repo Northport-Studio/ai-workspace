@@ -10,7 +10,7 @@ import { statusShip } from "#lib/container/progress.ts";
  */
 export type ProjectGroup = "needs_you" | "review" | "running" | "drafts";
 
-export const GROUP_ORDER: ProjectGroup[] = ["needs_you", "review", "drafts", "running"];
+export const GROUP_ORDER: ProjectGroup[] = ["needs_you", "drafts", "review", "running"];
 export const GROUP_HEADING: Record<ProjectGroup, string> = { needs_you: "Needs you", review: "Ready for review", running: "Running", drafts: "Drafts" };
 
 type ProjectLike = Pick<ContainerDto, "status" | "agentState" | "flow" | "criteria"> & { repos?: ContainerDto["repos"] };
@@ -79,7 +79,7 @@ export class GroupOrder {
 }
 
 /**
- * Projects in the order of their groups (drafts above the running ones, so a draft waiting to start is not buried), then
+ * Projects in the order of their groups (drafts above the ones ready for review and the running ones, so a draft waiting to start is not buried), then
  * newest first within one (newest into the group, with `order`).
  */
 export function groupProjects<T extends ProjectLike & { id: string; updatedAt: string }>(list: T[], order?: GroupOrder): { group: ProjectGroup; items: T[] }[] {

@@ -37,6 +37,22 @@ panel, under its header: the open one is outlined, a dot shows a chat whose
 agent is working, and **+** starts a new chat of your own. One chat is open
 at a time.
 
+The **list** button at the end of the tabs shows every chat as a list in
+place of the conversation: whose it is, when it was last active, the
+messages you have not read, and **Working**, **Needs you** or **Failed**
+while its agent works, waits for your answer or stopped on an error. Its
+heading counts the chats that are working and the ones that need you, and a
+dot on the button shows that an agent is working while the list is closed.
+Pick a chat to open it; press the button again to go back.
+
+As a column, the chat collapses the way the left sidebar does: the
+**Collapse the chat** button in its header (or `⇧⌘B`, `Ctrl+Shift+B`
+elsewhere) folds it to a narrow rail. The rail holds the button that opens
+the column again, **+** for a new chat, and one avatar per chat with a dot
+while its agent works (blue), needs you (amber) or failed (red). Pick an
+avatar to open the column on that chat. Whether it is collapsed is kept per
+browser.
+
 The header has two buttons. **Expand** (a square) makes the panel 640px
 wide, from just under the toolbar row to the bottom; **Shrink** (two
 squares) brings it back. The **×** minimises the panel (so does `⇧⌘J`,
