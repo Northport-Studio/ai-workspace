@@ -59,6 +59,11 @@ export const Runner = z
 		lastSeenAt: z.string().nullable(),
 		workspaceCount: z.number().int(),
 		createdAt: z.string(),
+		/**
+		 * Not set up yet: no machine has connected with its setup token. Its settings show the setup steps (and the
+		 * token) again until one does. Always false for runners the caller does not manage.
+		 */
+		setupPending: z.boolean(),
 		/** Device pinning; null for runners the caller does not manage (official runners in an org's list). */
 		device: RunnerDevice.nullable(),
 		/** Direct runner domain: where browsers can reach this runner without the relay; null when it has none (or the caller does not manage it). */
@@ -145,7 +150,11 @@ export const RetryFailedResult = z.object({ chats: z.number().int(), projects: z
 export const CreatedRunner = z
 	.object({
 		runner: Runner,
-		/** Shown once; only its hash is stored. */
+		/**
+		 * The setup token (`yrs_…`): it connects the machine once, which then gets its own runner token over the link and
+		 * the setup token stops working. Until then the runner's settings can show it again. After a rotation the runner
+		 * took over its link, the new runner token itself (shown only then).
+		 */
 		token: z.string(),
 		/** Ready-to-paste enrolment command for a machine that already has the runner. */
 		command: z.string(),

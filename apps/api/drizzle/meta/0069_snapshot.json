@@ -1,5 +1,5 @@
 {
-  "id": "d26c3f12-edea-49a4-891b-d751d1a668df",
+  "id": "ca56473b-a8cc-47df-9dd5-9ba7a08a3971",
   "prevId": "2c66d6be-8fc0-4580-a650-7e7459e3c0f6",
   "version": "7",
   "dialect": "postgresql",
@@ -1157,6 +1157,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "setup_token_hash": {
+          "name": "setup_token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "capabilities": {
           "name": "capabilities",
           "type": "jsonb",
@@ -1485,6 +1491,13 @@
           "nullsNotDistinct": false,
           "columns": [
             "token_hash"
+          ]
+        },
+        "runner_setup_token_hash_unique": {
+          "name": "runner_setup_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "setup_token_hash"
           ]
         }
       },
@@ -5434,18 +5447,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "subject": {
-          "name": "subject",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "settled_at": {
-          "name": "settled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5472,22 +5473,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "notification_subject_idx": {
-          "name": "notification_subject_idx",
-          "columns": [
-            {
-              "expression": "subject",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"notification\".\"settled_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

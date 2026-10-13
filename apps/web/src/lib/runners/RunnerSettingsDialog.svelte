@@ -2,20 +2,21 @@
 	/*
 	 * A runner's settings: its limits, load, queue, machine, own address, hosting, token and removal. A dialog over the page
 	 * on screen, opened by `?runner=<id>` (the Runners menu, the Runners page, the chat's "Change limit" link).
-	 * Someone who does not manage the runner sees its status only.
+	 * Someone who does not manage the runner sees its status only. Until a machine has connected with its setup token, it
+	 * opens on the setup steps, token included, as the Register runner dialog showed them.
 	 */
 	import { agentsAtOnceNote } from "@yard/shared";
-	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Icon, Modal, SettingRow, TextField, Toggle } from "@yard/shared/ui";
-	import { DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, runnerSpec, type RunnersState } from "#lib/state/runners.svelte.ts";
+	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal, SettingRow, TextField, Toggle } from "@yard/shared/ui";
+	import { type CreatedRunner, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, runnerSpec, type RunnersState } from "#lib/state/runners.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
 	import { RunnerHostingState } from "#lib/state/runner-hosting.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { LoadForm, retriedText, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "./load.svelte.ts";
 	import type { Platform } from "./register-steps.ts";
-	import RunnerCommand from "./RunnerCommand.svelte";
 	import RunnerHostingSettings from "./RunnerHostingSettings.svelte";
 	import RunnerLoadSettings from "./RunnerLoadSettings.svelte";
 	import RunnerQueueList from "./RunnerQueueList.svelte";
+	import RunnerSetupSteps from "./RunnerSetupSteps.svelte";
 
 	interface Props {
 		runners: RunnersState;
@@ -53,10 +54,31 @@
 	let accessBusy = $state(false);
 	let confirmRotate = $state(false);
 	let rotating = $state(false);
-	/** Set once the token is rotated: the new one is shown this one time. */
+	/** Set once the token is rotated and the runner took it over its connection. */
 	let rotated = $state<RotatedRunnerToken | null>(null);
-	/** The machine already has the CLI: the enrol command is what reconnects it. */
-	let platform = $state<Platform>("installed");
+	/** Not set up yet (new, or rotated while offline): the setup steps show instead of the settings until "Settings". */
+	// svelte-ignore state_referenced_locally
+	let setupView = $state(canManage && runner.setupPending);
+	/** The setup steps with the setup token, once read. */
+	let setup = $state<CreatedRunner | null>(null);
+	/** Set up again after a rotation: the machine already has the CLI, so the enrol command is what reconnects it. */
+	let reconnect = $state(false);
+	let platform = $state<Platform>(typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "windows" : "unix");
+	$effect(() => {
+		if (!setupView || setup) return;
+		void runners.setup(runner.id).then((result) => {
+			if (result) setup = result;
+			// It has connected meanwhile (or the token cannot be read): its settings are what is left to show.
+			else setupView = false;
+		});
+	});
+	// "Still not online?" moves on by itself.
+	let now = $state(Date.now());
+	$effect(() => {
+		if (!setupView) return;
+		const timer = setInterval(() => (now = Date.now()), 30_000);
+		return () => clearInterval(timer);
+	});
 	let confirmReset = $state(false);
 	let resetBusy = $state(false);
 	let confirmRemove = $state(false);
@@ -150,8 +172,14 @@
 		const result = await runners.rotateToken(runner.id);
 		rotating = false;
 		confirmRotate = false;
-		if (result) rotated = result;
-		else toasts.show(runners.error ?? "Could not rotate the token", "error");
+		if (!result) toasts.show(runners.error ?? "Could not rotate the token", "error");
+		else if (result.delivered) rotated = result;
+		else {
+			setup = result;
+			reconnect = true;
+			platform = "installed";
+			setupView = true;
+		}
 	}
 
 	async function resetDevice() {
@@ -175,7 +203,28 @@
 </script>
 
 <Modal label="Runner settings" width={600} onclose={() => !rotating && onclose()}>
-	{#if !rotated}
+	{#if setupView}
+		<DialogHeader
+			title="{reconnect ? 'Reconnect' : 'Set up'} {runner.name}"
+			description={reconnect
+				? "The old token no longer works. Run this on the machine to connect it again with a new setup token."
+				: "No machine has connected to this runner yet. Follow these steps on the machine."}
+		/>
+		<DialogBody>
+			<div class="flex flex-col gap-[10px]" data-runner-setup={runner.id}>
+				{#if setup}
+					<RunnerSetupSteps result={setup} {runner} {now} bind:platform />
+					<p class="m-0 text-small text-fg-muted">The setup token in these commands connects the machine once; the machine then gets a token of its own. Until it has connected, these steps show here again.</p>
+				{:else}
+					<p class="m-0 text-small text-fg-muted">Loading the setup steps…</p>
+				{/if}
+			</div>
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="ghost" size="sm" onclick={() => (setupView = false)}>Settings</Button>
+			<Button variant="primary" size="sm" onclick={onclose}>Done</Button>
+		</DialogFooter>
+	{:else if !rotated}
 		<DialogHeader title={runner.name} description={runner.kind === "personal" ? "Your personal runner. Only you can put workspaces on it." : "An organization runner. Its token connects the machine to Yard."} />
 		<DialogBody>
 			<div class="flex flex-col gap-[10px]" data-runner-settings={runner.id}>
@@ -237,8 +286,16 @@
 							onremovedomain={(domain) => void hosting.removeDomain(domain)}
 						/>
 					{/if}
-					<SettingRow label="Token" description="Rotate it when it may have leaked, or when someone who had it leaves. The old token stops working.">
-						<Button variant="secondary" size="sm" onclick={() => (confirmRotate = true)}>Rotate token</Button>
+					<SettingRow
+						label="Token"
+						description={runner.setupPending
+							? "Not set up yet: no machine has connected with its setup token. The setup steps show the token again."
+							: "Rotate it when it may have leaked, or when someone who had it leaves. The old token stops working."}
+					>
+						<div class="flex flex-wrap items-center gap-[6px]">
+							{#if runner.setupPending}<Button variant="secondary" size="sm" onclick={() => (setupView = true)}>Setup steps</Button>{/if}
+							<Button variant="secondary" size="sm" onclick={() => (confirmRotate = true)}>Rotate token</Button>
+						</div>
 					</SettingRow>
 					<SettingRow label="Remove runner" description="Disconnects the machine and revokes its token. Files on the machine are not deleted." tone="danger">
 						<Button variant="ghost" size="sm" class="text-danger-text" onclick={() => (confirmRemove = true)}>Remove</Button>
@@ -249,7 +306,7 @@
 		<DialogFooter>
 			<Button variant="primary" size="sm" onclick={onclose}>Done</Button>
 		</DialogFooter>
-	{:else if rotated.delivered}
+	{:else}
 		<DialogHeader title="Token rotated" description="The old token no longer works." />
 		<DialogBody>
 			<div class="flex flex-col gap-[10px]" data-runner-rotated="delivered">
@@ -260,20 +317,6 @@
 					</p>
 					<code class="select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{rotated.compose.env}</code>
 				{/if}
-			</div>
-		</DialogBody>
-		<DialogFooter>
-			<Button variant="primary" size="sm" onclick={onclose}>Done</Button>
-		</DialogFooter>
-	{:else}
-		<DialogHeader title="Reconnect {runner.name}" description="The old token no longer works. Run this on the machine to connect it with the new one. The token is shown only now." />
-		<DialogBody>
-			<div class="flex flex-col gap-[10px]" data-runner-rotated="command">
-				<RunnerCommand result={rotated} bind:platform />
-			</div>
-			<div class="flex items-center gap-[9px] rounded-panel bg-bg px-[12px] py-[10px] text-small" data-runner-wait>
-				<span class="flex-none {runner.online ? 'text-ok-text' : 'text-warn-text'}"><Icon name={runner.online ? "check-circle" : "clock"} size={16} /></span>
-				<span class={runner.online ? "text-fg" : "text-fg-muted"}>{runner.online ? "Connected with the new token." : "Waiting for the runner to connect…"}</span>
 			</div>
 		</DialogBody>
 		<DialogFooter>

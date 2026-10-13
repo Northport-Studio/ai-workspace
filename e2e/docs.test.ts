@@ -1,15 +1,17 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot } from "./helpers.ts";
+import { journey, keepShot, openDoc } from "./helpers.ts";
 
 /**
  * A board as docs: opening it moves its tabs into docs once (a group becomes a heading and a Cards block of its
- * members) and shows a doc, never the canvas; an old tab's link opens the doc that tab became. The side nav lists the
+ * members; a tab with nothing on it makes none) and shows the board's overview, its docs and the workspace's projects,
+ * never the canvas and no doc of its own accord; an old tab's link opens the doc that tab became. The side nav lists the
  * docs and the board's files by kind. A new doc is Untitled and names itself from what is written in it. "/" offers
  * Blocks; a row dragged from the side is placed where it is dropped; the doc is a Markdown file on the runner, and
  * editing that file changes the doc. Opening a file shows it beside the chats without ticking it; ticking a doc picks
- * it whole.
+ * it whole. The open doc is never ticked by itself: the composer reads it anyway, and the next doc opened takes its place.
+ * A doc row's ⋯ menu archives a doc or deletes it, the last one too.
  */
 let e2e: E2E;
 let alex: Page;
@@ -24,23 +26,27 @@ const docTitles = () => docRows().evaluateAll((els) => els.map((el) => el.queryS
 
 beforeAll(async () => {
 	e2e = await startE2E();
-	// A second tab on the first board, made before the board is ever opened as docs: it becomes a doc of its own.
+	// A second tab on the first board, made before the board is ever opened as docs: with nothing on it, it makes no doc.
 	const sheet = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws()}/sheets`, { json: { name: "Pricing" } });
 	pricingSheet = sheet.id;
 	alex = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 	await alex.reload();
-	await alex.waitForSelector(DOC_READY, T);
+	await alex.locator("[data-board-overview-page] [data-overview-doc]").first().waitFor(T);
 }, 180_000);
 afterAll(() => e2e?.stop());
 
 describe("docs", () => {
 	test(
-		"opening the board shows a doc, not the canvas; its two tabs are two docs; a group is a heading and Cards of its members; the files are listed by kind",
+		"opening the board shows its overview, not the canvas nor a doc; the tab with blocks is a doc, the empty one none; a group is a heading and Cards of its members; the files are listed by kind",
 		journey("docs-open", () => [alex], async () => {
 			expect(await alex.locator("[data-canvas]").count()).toBe(0);
-			await until("two docs in the side nav", docTitles, (titles) => titles.length === 2);
-			expect(await docTitles()).toEqual(["Main", "Pricing"]);
+			expect(await alex.locator("[data-doc-page]").count()).toBe(0);
+			expect(await alex.locator("[data-overview-projects]").count()).toBe(1);
+			await until("one doc in the side nav", docTitles, (titles) => titles.length === 1);
+			expect(await docTitles()).toEqual(["Main"]);
+			await keepShot(alex, "docs-overview");
+			await openDoc(alex, "Main");
 			// The seeded group "UI rules" became a heading with its members as cards.
 			await alex.locator(`${DOC_READY} h2:has-text('UI rules')`).waitFor(T);
 			expect(await alex.locator(`${DOC_READY} > .doc-cards`).count()).toBeGreaterThanOrEqual(1);
@@ -68,7 +74,7 @@ describe("docs", () => {
 			const wide = await clear(alex);
 			expect(wide.lastBottom).toBeLessThanOrEqual(wide.composerTop);
 			const phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 }, { docs: true, touch: true });
-			await phone.waitForSelector(DOC_READY, T);
+			await openDoc(phone);
 			const narrow = await clear(phone);
 			expect(narrow.lastBottom).toBeLessThanOrEqual(narrow.composerTop);
 			await phone.close();
@@ -76,12 +82,12 @@ describe("docs", () => {
 	);
 
 	test(
-		"an old link to a tab opens the doc that tab became",
+		"an old link to a tab that made no doc opens the overview, not the canvas",
 		journey("docs-old-link", () => [alex], async () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}?sheet=${pricingSheet}`);
-			await alex.waitForSelector(DOC_READY, T);
-			await until("Pricing is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Pricing");
+			await alex.locator("[data-board-overview-page]").waitFor(T);
 			expect(await alex.locator("[data-canvas]").count()).toBe(0);
+			expect(await alex.locator("[data-doc-page]").count()).toBe(0);
 		}),
 	);
 
@@ -99,6 +105,50 @@ describe("docs", () => {
 			await alex.locator("[data-doc-suggestion='0']").click();
 			await until("the doc is named", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === name);
 			expect(await alex.locator("[data-doc-naming]").count()).toBe(0);
+		}),
+	);
+
+	test(
+		"a click in the empty space under the text starts a line there that says what can go in it, and '/' opens the menu; a second click reuses that line",
+		journey("docs-write-below", () => [alex], async () => {
+			const lines = () => alex.locator(`${DOC_READY} > *`).count();
+			const last = alex.locator(`${DOC_READY} > p:last-child`);
+			const clickBelow = async () => {
+				const below = alex.locator("[data-doc-below]");
+				// Scrolled to the end, the space under the text sits above the composer that floats over the doc's bottom.
+				await below.evaluate((el) => {
+					let box = el.parentElement;
+					while (box && box.scrollHeight <= box.clientHeight) box = box.parentElement;
+					if (box) box.scrollTop = box.scrollHeight;
+				});
+				const box = (await below.boundingBox())!;
+				await alex.mouse.click(box.x + 200, box.y + 20);
+			};
+			const caretInDoc = () => alex.evaluate(() => document.activeElement?.classList.contains("ProseMirror") ?? false);
+			// The caret goes into the doc's last line: the empty one it ends with, or a new one.
+			await clickBelow();
+			await until("the caret is in the doc", caretInDoc, Boolean);
+			expect(await last.getAttribute("data-placeholder")).toBe("Write, or type / for a block");
+			await alex.keyboard.type("Written under the text.");
+			expect(await last.innerText()).toBe("Written under the text.");
+			// The last line has text now: a click under it adds an empty line, which says what can go in it.
+			const before = await lines();
+			await alex.locator("[data-doc-title]").click();
+			await clickBelow();
+			await until("a new empty line", lines, (n) => n === before + 1);
+			await until("the caret is in the new line", caretInDoc, Boolean);
+			expect((await last.innerText()).trim()).toBe("");
+			expect(await last.getAttribute("data-placeholder")).toBe("Write, or type / for a block");
+			await keepShot(alex, "docs-write-below");
+			await alex.keyboard.type("/");
+			await alex.locator("[data-slash-menu]").waitFor(T);
+			await alex.keyboard.press("Escape");
+			await alex.keyboard.press("Backspace");
+			// Clicked again: the empty last line takes the caret, no second one is added.
+			await alex.locator("[data-doc-title]").click();
+			await clickBelow();
+			await until("the caret is back in the doc", caretInDoc, Boolean);
+			expect(await lines()).toBe(before + 1);
 		}),
 	);
 
@@ -205,8 +255,25 @@ describe("docs", () => {
 	);
 
 	test(
-		"opening a file shows it beside the chats without ticking it; Tick for the composer ticks it; ticking a doc picks it whole, and Clear unticks everything",
+		"the open doc is not ticked but the composer reads it, and the next doc opened takes its place; opening a file shows it beside the chats without ticking it; Tick for the composer ticks it; then switching docs leaves what is ticked; ticking a doc picks it whole, and Clear unticks everything",
 		journey("docs-preview-tick", () => [alex], async () => {
+			const docRow = (title: string) => alex.locator("[data-sidebar='left'] [data-board-doc]").filter({ hasText: title }).first();
+			const tickOf = (title: string) => docRow(title).locator("[data-tick]").first().getAttribute("data-tick");
+			await alex.locator("[data-composer-text]").first().click();
+			const chip = () => alex.locator("[data-composer-context]").first().innerText();
+			// Main is open and not ticked, nothing is picked, yet the composer reads it; opening another doc swaps it.
+			await until("the composer reads Main", chip, (t) => t.startsWith("Main"));
+			expect(await tickOf("Main")).toBe("off");
+			expect(await alex.locator("[data-picked-count]").count()).toBe(0);
+			expect(await alex.locator("[data-doc-whole]").count()).toBe(0);
+			const other = (await alex.locator("[data-sidebar='left'] [data-board-doc]:not([data-open])").first().innerText()).split("\n")[0]!.trim();
+			await docRow(other).locator("button").nth(1).click();
+			await until("the composer reads the other doc", chip, (t) => t.startsWith(other));
+			expect(await tickOf(other)).toBe("off");
+			expect(await tickOf("Main")).toBe("off");
+			expect(await alex.locator("[data-picked-count]").count()).toBe(0);
+			await docRow("Main").locator("button").nth(1).click();
+			await until("the composer reads Main again", chip, (t) => t.startsWith("Main"));
 			await alex.locator("[data-file-group='notes'] > button").click().catch(() => {});
 			const row = alex.locator("[data-file-group='notes'] [data-board-file]").first();
 			await row.locator("button").nth(1).click();
@@ -215,8 +282,18 @@ describe("docs", () => {
 			expect(await alex.locator("[data-file-not-ticked]").count()).toBe(1);
 			await alex.locator("[data-file-tick] [role='checkbox']").click();
 			await until("the row is ticked", () => row.locator("[data-tick]").getAttribute("data-tick"), (v) => v === "on");
-			// The doc row's box picks the whole doc.
-			await alex.locator("[data-sidebar='left'] [data-board-doc][data-open] [data-tick]").click();
+			expect(await alex.locator("[data-picked-count]").innerText()).toBe("1 picked");
+			// Something is ticked: opening another doc leaves it ticked, and the composer reads the new doc with it.
+			await docRow(other).locator("button").nth(1).click();
+			await until("the other doc is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === other);
+			await until("the composer reads the other doc and the file", chip, (t) => t.startsWith(`${other}, `));
+			expect(await tickOf(other)).toBe("off");
+			expect(await tickOf("Main")).toBe("off");
+			expect(await row.locator("[data-tick]").getAttribute("data-tick")).toBe("on");
+			await docRow("Main").locator("button").nth(1).click();
+			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
+			// The doc row's box ticks it by hand: the whole doc is picked.
+			await docRow("Main").locator("[data-tick]").first().click();
 			await alex.locator("[data-doc-whole]").waitFor(T);
 			expect(await alex.locator("[data-picked-count]").innerText()).toBe("2 picked");
 			await alex.locator("[data-picked-clear]").click();
@@ -233,6 +310,45 @@ describe("docs", () => {
 			const { content } = await file("docs/main.md");
 			await e2e.api("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent("docs/main.md")}`, { method: "PUT", json: { content: content.replace(/\n\n/, "\n\nWritten in the file.\n\n") } });
 			await alex.locator(`${DOC_READY} p:has-text('Written in the file.')`).waitFor({ timeout: 30_000 });
+		}),
+	);
+
+	test(
+		"a doc row's ⋯ menu archives a doc and deletes it; the last doc can go too, and the overview stays",
+		journey("docs-archive-delete", () => [alex], async () => {
+			const menuOf = async (title: string) => {
+				const row = alex.locator("[data-sidebar='left'] [data-board-doc]", { hasText: title }).first();
+				await row.hover();
+				await row.locator("[data-doc-menu]").click();
+			};
+			const confirmDelete = async () => {
+				await alex.getByRole("menuitem", { name: "Delete…" }).click();
+				await alex.getByRole("button", { name: "Delete doc", exact: true }).click();
+			};
+			const named = (await docTitles()).find((title) => title !== "Main")!;
+			// Archived: out of the docs, listed under Archived.
+			await menuOf(named);
+			await keepShot(alex, "docs-row-menu");
+			await alex.getByRole("menuitem", { name: "Archive" }).click();
+			await until("only Main is left with the docs", docTitles, (titles) => titles.length === 1 && titles[0] === "Main");
+			await alex.locator("[data-board-archived-toggle]").click();
+			await alex.locator("[data-board-archived] [data-board-doc]", { hasText: named }).waitFor(T);
+			// Deleted from there, then Main, the last doc.
+			await menuOf(named);
+			await confirmDelete();
+			await until("no archived doc", () => alex.locator("[data-board-archived-toggle]").count(), (n) => n === 0);
+			await alex.locator("[data-sidebar='left'] [data-board-doc]", { hasText: "Main" }).locator("button").nth(1).click();
+			await alex.waitForSelector(DOC_READY, T);
+			await menuOf("Main");
+			await confirmDelete();
+			await alex.locator("[data-board-overview-page] [data-overview-empty]").waitFor(T);
+			expect(await docRows().count()).toBe(0);
+			expect(await alex.locator("[data-overview-projects]").count()).toBe(1);
+			await keepShot(alex, "docs-none-left");
+			// It stays gone: the board does not make a new one on the way back in.
+			await alex.reload();
+			await alex.locator("[data-board-overview-page] [data-overview-empty]").waitFor(T);
+			expect(await docRows().count()).toBe(0);
 		}),
 	);
 });

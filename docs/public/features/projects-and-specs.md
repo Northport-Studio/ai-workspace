@@ -42,8 +42,8 @@ see
 [Finding your way](../getting-started.md#finding-your-way).
 
 - The projects are grouped by what they need: **Needs you** (the agent
-  asked a question, or something failed), **Ready for review**, **Running**
-  and **Drafts**. Within a group the one that arrived last is first, and a
+  asked a question, or something failed), **Drafts**, **Ready for review**
+  and **Running**. Within a group the one that arrived last is first, and a
   project keeps its place while it stays in its group.
 - A row shows the project's status, how far its steps or criteria are and
   `+N −N`, the lines its branch adds and removes. A draft's row has **Start
@@ -601,7 +601,10 @@ were queued, on the server: it carries on with every page closed.
 
 - **Queue several at once.** On the Projects page, **⌘-click** (Ctrl-click on
   Windows and Linux) rows to pick them, or **Shift-click** to pick every row
-  between the last one and this one. A plain click still opens a project. A
+  between the last one and this one. When a project is open, it is picked
+  too: Shift-click another row to pick both and every row between, or
+  ⌘-click one to pick it alongside the open one. A plain click still opens a
+  project. A
   bar under the projects says how many are selected and offers **Queue for
   merge**. Only **Done** projects are queued; the bar says how many of the
   selection are not.

@@ -2,8 +2,9 @@
  * The composer of a board's doc: one message, the mode it is sent in (Ask, Work, Spec, Prototype, and Refine on a
  * prototype's page), what it reads and the files that go with it.
  *
- * - **What it reads** is what is ticked (`Picked`). With nothing ticked it reads the open doc and every block placed
- *   in it. What the chip lists is exactly what is sent: the docs as `contextDocs`, the blocks as `contextBlockIds`.
+ * - **What it reads** is the page on screen (the open doc, or the prototype whose page this is), without a tick, and
+ *   what is ticked (`Picked`) besides. Opening another page swaps it; ticks stay. With nothing ticked, the blocks
+ *   placed in the open doc are read too; with sections of it ticked in its margin, only those sections are. What the chip lists is exactly what is sent: the docs as `contextDocs`, the blocks as `contextBlockIds`.
  * - **Files** attached, pasted or dropped are uploaded into the board's Uploads as they are added (they stay for the
  *   doc and later questions), with where they came from.
  * - **Modes** map onto the request kinds: Ask answers in the chat on the doc, Work starts a project, Prototype makes a
@@ -125,6 +126,7 @@ export class DocComposerState {
 			$effect(() => {
 				void this.board.picked.count;
 				void this.board.docId;
+				void this.refine?.blockId();
 				untrack(() => (this.excluded = new Set()));
 			});
 			// Back online: a kept draft goes.
@@ -183,45 +185,56 @@ export class DocComposerState {
 
 	// ── What it reads ────────────────────────────────────────────────────
 
-	/** Nothing is ticked: the open doc and what is placed in it are read. */
+	/** The page on screen: the open doc, or the prototype whose page this is. It is read without being ticked. */
+	get #page(): { kind: "doc" | "block"; id: string } | null {
+		const proto = this.refine?.blockId();
+		if (proto) return { kind: "block", id: proto };
+		return this.board.docId ? { kind: "doc", id: this.board.docId } : null;
+	}
+
+	/** Nothing is ticked: the page on screen and what is placed in it are read. */
 	get #byDefault(): boolean {
 		return this.board.picked.empty;
 	}
 
 	get context(): DocComposerContextItem[] {
 		const board = this.board;
+		const picked = board.picked;
 		const items: DocComposerContextItem[] = [];
+		const seen = new Set<string>();
+		const push = (item: DocComposerContextItem) => {
+			if (seen.has(item.id)) return;
+			seen.add(item.id);
+			items.push(item);
+		};
 		const doc = (id: string, note: string) => {
 			const meta = board.docs.find((d) => d.id === id);
-			if (meta) items.push({ id: `doc:${id}`, icon: "file-text", title: meta.title || "Untitled", note });
+			if (meta) push({ id: `doc:${id}`, icon: "file-text", title: meta.title || "Untitled", note });
 		};
 		const block = (id: string, note: string) => {
 			const b = board.canvas.byId.get(id);
 			if (!b) return;
 			if (b.type === "prototype") {
 				const kept = b.screens.filter((s) => isKept(s) && !s.capture).length;
-				items.push({ id: `block:${id}`, icon: "grid", title: `${board.titleOf(b)} · ${kept} kept screen${kept === 1 ? "" : "s"}`, note });
-			} else items.push({ id: `block:${id}`, icon: blockIcon(b), thumb: b.type === "image" && b.file ? this.session.fileUrl(b.file) : undefined, title: board.titleOf(b), note });
+				push({ id: `block:${id}`, icon: "grid", title: `${board.titleOf(b)} · ${kept} kept screen${kept === 1 ? "" : "s"}`, note });
+			} else push({ id: `block:${id}`, icon: blockIcon(b), thumb: b.type === "image" && b.file ? this.session.fileUrl(b.file) : undefined, title: board.titleOf(b), note });
 		};
-		if (this.#byDefault) {
-			const current = board.docId;
-			if (current) {
-				const text = pageText(board.canvas.doc, current, 100_000);
-				const sections = Math.max(1, (text.match(/^#{1,6} /gm) ?? []).length + (text && !/^#{1,6} /.test(text) ? 1 : 0));
-				doc(current, `this doc · ${sections} section${sections === 1 ? "" : "s"}`);
-				for (const id of board.placed(current)) block(id, "placed in it");
-			}
-		} else {
-			for (const id of board.picked.docs) doc(id, "whole doc");
-			for (const [docId, sections] of board.picked.sections) {
-				if (board.picked.docs.has(docId)) continue;
-				const meta = board.docs.find((d) => d.id === docId);
-				for (const heading of sections) items.push({ id: `section:${docId}:${heading}`, icon: "file-text", title: heading || meta?.title || "Untitled", note: `section of ${meta?.title || "Untitled"}` });
-			}
-			for (const id of board.picked.blocks) {
-				const b = board.canvas.byId.get(id);
-				if (b) block(id, board.groups.find((g) => g.blocks.some((x) => x.id === id))?.label ?? "");
-			}
+		// The page on screen comes first, unticked. A doc narrowed to sections in its margin is read by those instead.
+		const page = this.#page;
+		if (page?.kind === "doc" && !picked.sections.has(page.id)) {
+			const text = pageText(board.canvas.doc, page.id, 100_000);
+			const sections = Math.max(1, (text.match(/^#{1,6} /gm) ?? []).length + (text && !/^#{1,6} /.test(text) ? 1 : 0));
+			doc(page.id, `this doc · ${sections} section${sections === 1 ? "" : "s"}`);
+			if (this.#byDefault) for (const id of board.placed(page.id)) block(id, "placed in it");
+		} else if (page?.kind === "block") block(page.id, "this page");
+		for (const id of picked.docs) doc(id, "whole doc");
+		for (const [docId, sections] of picked.sections) {
+			if (picked.docs.has(docId)) continue;
+			const meta = board.docs.find((d) => d.id === docId);
+			for (const heading of sections) push({ id: `section:${docId}:${heading}`, icon: "file-text", title: heading || meta?.title || "Untitled", note: `section of ${meta?.title || "Untitled"}` });
+		}
+		for (const id of picked.blocks) {
+			if (board.canvas.byId.has(id)) block(id, board.groups.find((g) => g.blocks.some((x) => x.id === id))?.label ?? "");
 		}
 		return items.filter((item) => !this.excluded.has(item.id));
 	}
@@ -229,7 +242,7 @@ export class DocComposerState {
 	get chip(): string {
 		const items = this.context;
 		if (!items.length) return "Nothing picked: only your message";
-		if (this.#byDefault && items[0]?.id.startsWith("doc:")) {
+		if (this.#byDefault && this.#page?.kind === "doc" && items[0]?.id.startsWith("doc:")) {
 			const refs = items.length - 1;
 			return refs ? `${items[0].title} and its ${refs} reference${refs === 1 ? "" : "s"}` : items[0].title;
 		}

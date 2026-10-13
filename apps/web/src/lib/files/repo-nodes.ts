@@ -81,8 +81,8 @@ export function repoNodes(repos: readonly RepoRoot[], listing: (slug: string) =>
 	return nodes;
 }
 
-/** Where a file of a repository is on GitHub, at a branch. */
-export function githubFileUrl(fullName: string, branch: string, path: string): string {
+/** Where a file of a repository is on GitHub, at a branch; with `dir`, a folder (or the repository itself, at no path). */
+export function githubFileUrl(fullName: string, branch: string, path: string, dir = false): string {
 	const parts = (text: string) => text.split("/").map(encodeURIComponent).join("/");
-	return `https://github.com/${parts(fullName)}/blob/${parts(branch)}/${parts(path)}`;
+	return `https://github.com/${parts(fullName)}/${dir ? "tree" : "blob"}/${parts(branch)}${path ? `/${parts(path)}` : ""}`;
 }

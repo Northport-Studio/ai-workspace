@@ -335,8 +335,15 @@ describe("organization", () => {
 			await page.click("[role='dialog'] button:has-text('Done')");
 			await page.waitForSelector("[data-runner='build-box-02']", T);
 
-			const rotate = async (runner: string) => {
+			// Until a machine has connected, its settings open on the setup steps again, setup token included.
+			await page.click("[data-runner='build-box-02'] >> text=Settings");
+			await page.waitForSelector("[role='dialog']:has([data-runner-setup]) >> text=Set up build-box-02", T);
+			expect(await page.locator("[data-runner-setup] [data-runner-step='install'] code").first().innerText()).toMatch(/--token yrs_\S+/);
+			await page.click("[role='dialog'] button:has-text('Done')");
+
+			const rotate = async (runner: string, setUp = false) => {
 				await page.click(`[data-runner='${runner}'] >> text=Settings`);
+				if (setUp) await page.click("[role='dialog']:has([data-runner-setup]) button:has-text('Settings')");
 				await page.click("[data-runner-settings] button:has-text('Rotate token')");
 				const confirm = page.locator("[role='dialog']:has-text('Rotate the token of')");
 				await confirm.waitFor(T);
@@ -345,10 +352,11 @@ describe("organization", () => {
 				return text;
 			};
 
-			// Offline: the old token stops working, and the dialog gives the command that reconnects the machine.
-			expect(await rotate("yard-server-01")).toContain("is offline");
-			const command = await page.locator("[data-runner-rotated='command'] code").first().innerText();
-			expect(command).toMatch(/^yard runner up --api \S+ --token yrn_\S+$/);
+			// Offline: the old token stops working, and the dialog sets the machine up again with a new setup token.
+			expect(await rotate("yard-server-01", true)).toContain("is offline");
+			await page.waitForSelector("[role='dialog']:has([data-runner-setup]) >> text=Reconnect yard-server-01", T);
+			const command = await page.locator("[data-runner-setup] [data-runner-step='command'] code").first().innerText();
+			expect(command).toMatch(/^yard runner up --api \S+ --token yrs_\S+$/);
 			await page.click("[role='dialog'] button:has-text('Done')");
 
 			// Online: the runner saves the new token over its link and stays connected.

@@ -91,6 +91,7 @@ const runner = (over: Record<string, unknown>) => ({
 	version: "0.20.0",
 	lastSeenAt: new Date(T0 - MIN).toISOString(),
 	workspaceCount: 0,
+	setupPending: false,
 	createdAt: new Date(T0 - 60 * DAY).toISOString(),
 	device: { state: "pinned", hostname: "edge-01", os: "linux", pinnedAt: new Date(T0 - 60 * DAY).toISOString(), change: null },
 	direct: null,

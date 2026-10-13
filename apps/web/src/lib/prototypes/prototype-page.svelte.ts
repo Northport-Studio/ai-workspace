@@ -42,6 +42,8 @@ export class PrototypePageState {
 	newPin = $state.raw<{ x: number; y: number } | null>(null);
 	/** The text in the comments field. */
 	draft = $state("");
+	/** The text in the field under a screen shown large: a comment on the whole screen. */
+	screenDraft = $state("");
 	/** The comment "Reply" was pressed on. */
 	replyTo = $state<string | null>(null);
 
@@ -383,6 +385,13 @@ export class PrototypePageState {
 		}
 	}
 
+	/** Saves the field under the screen shown large: a comment on the whole screen, without a pin. */
+	commentOnScreen(screenId: string): void {
+		const text = this.screenDraft.trim();
+		if (!text || !this.canComment) return;
+		if (this.canvas.prototypes.addComment(this.blockId, { screen: screenId, text })) this.screenDraft = "";
+	}
+
 	/** Who the field answers, for "Reply to Henrik". */
 	get replyingTo(): { id: string; author: string } | null {
 		const id = this.replyTo;
@@ -408,6 +417,8 @@ export class PrototypePageState {
 
 	openScreen(screenId: string | null): void {
 		this.closePopovers();
+		// A comment written for one screen does not follow to the next.
+		this.screenDraft = "";
 		this.nav.show(screenId);
 	}
 
