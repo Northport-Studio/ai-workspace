@@ -169,7 +169,7 @@
 						{#if l.badge}<span class="flex-none rounded-control border border-line px-1 text-small font-normal text-fg-muted" data-tab-doc-badge>{l.badge}</span>{/if}
 						{#if l.dot}<span class="size-1.5 flex-none rounded-full bg-accent-text" data-tab-new aria-label="New answer"></span>{/if}
 					</button>
-					<button type="button" class="mr-1 grid size-5 flex-none place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted opacity-0 hover:bg-surface-hover group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Close ${l.text}`} onclick={() => chats.close(tabKey(t))}><Icon name="close" size={10} /></button>
+					<button type="button" class="mr-1 grid size-5 flex-none place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted opacity-0 hover:bg-surface-hover group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Close tab: ${l.text}`} title="Close tab" onclick={() => chats.close(tabKey(t))}><Icon name="close" size={10} /></button>
 					{#if on}<span class="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent-text"></span>{/if}
 				</div>
 			{/each}

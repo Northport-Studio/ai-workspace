@@ -114,4 +114,36 @@ describe("chats per doc", () => {
 			expect(await alex.locator("[data-doc-chats] [data-chat-stopped='board'] button:has-text('Continue')").count()).toBe(1);
 		}),
 	);
+
+	test(
+		"a chat tab closed with × stays closed after a reload and a trip to another doc, and opens again from All chats by doc",
+		journey("doc-chats-closed", () => [alex], async () => {
+			const main = alex.locator("[data-sidebar='left'] [data-board-doc] button").nth(1);
+			const other = alex.locator("[data-sidebar='left'] [data-board-doc] button").nth(0);
+			await alex.locator("[aria-label='New chat on this doc']").click();
+			await ask("@@say Put this one away.");
+			const chat = await until("the chat", () => chats().then((list) => list.find((c) => !!c.title?.includes("Put this one away"))), (c) => !!c, 30_000);
+			const tab = alex.locator(`[data-side-tab='chat:${chat!.id}']`);
+			await tab.waitFor(T);
+			await tab.hover();
+			await tab.locator("button[aria-label^='Close tab']").click();
+			await tab.waitFor({ state: "detached", ...T });
+
+			await alex.reload();
+			await alex.waitForSelector(DOC_READY, T);
+			await alex.waitForTimeout(500);
+			expect(await tab.count()).toBe(0);
+			await other.click();
+			await alex.waitForTimeout(300);
+			await main.click();
+			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
+			await alex.waitForTimeout(500);
+			expect(await tab.count()).toBe(0);
+
+			// Still in the history, and it opens from there.
+			await alex.locator("[aria-label='All chats by doc']").click();
+			await alex.locator(`[data-chat-history] [data-history-chat='${chat!.id}']`).click();
+			await tab.waitFor(T);
+		}),
+	);
 });

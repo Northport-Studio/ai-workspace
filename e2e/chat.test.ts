@@ -1017,6 +1017,64 @@ describe("the workspace chat", () => {
 	);
 });
 
+describe("closing a chat", () => {
+	test(
+		"a closed chat stays closed, also when a list of the chats was being fetched while it closed",
+		journey("chat-closed-stays", pages, async () => {
+			const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
+			await alex.goto(base, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+			await alex.click(`${SIDEBAR} [aria-label='New chat']`);
+			await send(alex, "@@say A chat to close.");
+			await until("the reply arrives", () => lastAgent(alex), (text) => text.includes("A chat to close."), 20_000);
+			const { chats } = await e2e.api<{ chats: { id: string; title: string | null; messages: number }[] }>("alex", `/v1/workspaces/${workspaceId}/chats`);
+			const closing = chats.find((chat) => !!chat.title?.includes("A chat to close"))!;
+			const tab = `${SIDEBAR} [data-chat-tab='${closing.id}']`;
+			await alex.waitForSelector(tab, T);
+
+			// A list fetch that starts now answers only after the chat is closed, with the chat still in it.
+			const waiting: (() => void)[] = [];
+			let released = false;
+			const release = () => {
+				released = true;
+				waiting.splice(0).forEach((go) => go());
+			};
+			const hold = async (route: Route) => {
+				if (route.request().method() !== "GET") return route.fallback();
+				const response = await route.fetch();
+				if (!released) await new Promise<void>((resolve) => waiting.push(resolve));
+				await route.fulfill({ response });
+			};
+			await alex.route("**/v1/workspaces/*/chats?*", hold);
+			await alex.route("**/v1/workspaces/*/chats", hold);
+			try {
+				// Someone else's chat starting to work is news to Alex's tabs: they fetch the list again.
+				await setRole(e2e, "hannah", "editor");
+				const hers = await e2e.api<{ id: string }>("hannah", `/v1/workspaces/${workspaceId}/chats`, { method: "POST", json: {} });
+				await e2e.api("hannah", `/v1/chats/${hers.id}/messages`, { json: { text: "@@say Busy elsewhere.", provider: "fake" } });
+				await until("a list fetch is held", () => Promise.resolve(waiting.length), (n) => n > 0, 20_000);
+
+				await alex.locator(tab).hover();
+				await alex.click(`${SIDEBAR} [data-chat-tab-close='${closing.id}']`);
+				await alex.click("button:text-is('Close chat')");
+				await until("the chat is closed", () => e2e.api<{ chats: { id: string }[] }>("alex", `/v1/workspaces/${workspaceId}/chats`), (r) => !r.chats.some((chat) => chat.id === closing.id));
+				release();
+				await alex.waitForTimeout(500);
+				expect(await alex.locator(tab).count()).toBe(0);
+			} finally {
+				release();
+				await alex.unroute("**/v1/workspaces/*/chats?*", hold);
+				await alex.unroute("**/v1/workspaces/*/chats", hold);
+			}
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+			await alex.waitForTimeout(500);
+			expect(await alex.locator(tab).count()).toBe(0);
+		}),
+		60_000,
+	);
+});
+
 describe("memory kills in the chat", () => {
 	test(
 		"a command the box's memory limit ended is named in one line, and Raise memory limit opens Settings → Resources",
