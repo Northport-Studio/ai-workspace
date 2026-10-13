@@ -91,7 +91,7 @@ describe("agent accounts", () => {
 
 	test("signing in runs on a runner: the URL comes out, the code goes in, the credentials are sealed", async () => {
 		const { agents } = await alex.json<{ agents: { provider: string }[] }>("/v1/agent/catalog");
-		expect(agents.map((a) => a.provider)).toEqual(["claude", "codex", "cursor", "fake"]);
+		expect(agents.map((a) => a.provider)).toEqual(["claude", "codex", "cursor", "qwen", "opencode", "fake"]);
 
 		const account = await alex.json<AgentAccount>("/v1/agent-accounts", { json: { provider: "fake" } });
 		expect(account).toMatchObject({ provider: "fake", status: "pending", isActive: false });
