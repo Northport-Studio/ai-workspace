@@ -656,18 +656,21 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-dialog='share'] [data-share-org-access]",
 		needsStack: true,
 		as: "alex",
-		// "Invite" in the top bar; on a phone it is in the "Menu" panel.
-		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "[data-top-nav-menu]" }, { click: "[data-invite] button:visible, [data-top-nav-share]:visible" }],
+		// "Invite" in the top bar; on a phone it is at the foot of "Here now", behind the faces.
+		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "button[data-presence]" }, { click: "[data-invite] button:visible, [data-presence-sheet] button:has-text('Invite people')" }],
 	},
 	{
 		id: "workspace-settings",
+		only: "desktop",
 		path: "/:org/w/:workspace",
 		waitFor: "[data-dialog='workspace-settings'] input[name='workspace-name']",
 		needsStack: true,
 		as: "alex",
-		// "Settings" at the foot of the sidebar; on a phone "Workspace settings" in the "Menu" panel.
-		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "[data-top-nav-menu]" }, { click: "[data-sidebar='left'] [data-sidebar-foot='settings']:visible, [data-menu-settings]:visible" }],
+		// "Settings" at the foot of the sidebar.
+		steps: [{ waitFor: "[data-bid]" }, { click: "[data-sidebar='left'] [data-sidebar-foot='settings']:visible" }],
 	},
+	// On a phone, "Settings" at the foot of the switcher's sheet.
+	{ id: "workspace-settings", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-dialog='workspace-settings'] input[name='workspace-name']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-context-switcher]" }, { click: "[data-nav-panel='context'] [data-nav-action='workspace-settings']" }] },
 	// General, scrolled to "How far agents verify their work".
 	{ id: "workspace-settings-verification", path: "/:org/w/:workspace?settings=general", waitFor: "[data-dialog='workspace-settings'] [data-verification-depth]", needsStack: true, as: "alex", steps: [{ hover: "[data-verification-depth] button" }] },
 	// The other tabs, each by its address (`?settings=<tab>`). The test stack's runner works in direct mode: Resources shows the disk and says why the rest is missing.
@@ -848,7 +851,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[role='dialog'][aria-label='Notifications']",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "[data-top-nav-menu]" }, { click: "[data-notifications] button:visible, button[data-notifications='menu']:visible" }],
+		steps: [{ waitFor: "[data-bid]" }, { click: "[data-notifications] button:visible" }],
 	},
 
 	// ── Parity sweep: states the design shows that had no shot of their own ──
@@ -856,10 +859,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{
 		id: "org-menu",
 		path: "/:org",
-		waitFor: "[data-nav-panel='org'] [data-nav-item]",
+		waitFor: "[data-nav-panel='context'] [data-nav-org]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-page='workspaces'] h1" }, { click: "[data-nav-menu='org']" }],
+		steps: [{ waitFor: "[data-page='workspaces'] h1" }, { click: "[data-context-switcher]" }],
 	},
 	{
 		id: "setup-storage",
@@ -1229,26 +1232,19 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [...closedWithoutRepo("Onboarding copy"), ...TO_PROJECTS, { click: "[data-closed-section='folded']" }, { click: "[data-closed-row]:visible >> nth=0 >> button >> nth=0" }, { waitFor: "[data-project-header] button:has-text('Reopen')" }],
 	},
 
-	// The header's switchers: the workspace crumb and the organization crumb are menu buttons.
+	// The top bar's one switcher: the organisations at the left, their workspaces at the right; a phone's is a sheet.
 	{
 		id: "workspace-nav-workspaces",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-nav-panel] [data-nav-item]",
+		waitFor: "[data-nav-panel='context'] [data-nav-item]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-bid]" }, { click: "[data-nav-menu='workspace']" }],
+		steps: [{ waitFor: "[data-bid]" }, { click: "[data-context-switcher]" }],
 	},
-	{
-		id: "workspace-nav-orgs",
-		only: "desktop",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-nav-panel] [data-nav-item]",
-		needsStack: true,
-		as: "alex",
-		steps: [{ waitFor: "[data-bid]" }, { click: "[data-nav-menu='org']" }],
-	},
-	// A phone's top bar has room for the workspace switcher only: the organization is a row of its "Menu" panel.
-	{ id: "workspace-nav-orgs", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-top-nav] nav [data-drawer-org]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-top-nav-menu]" }] },
+	// The account: you, the organisation with its plan and seats, your settings and the theme.
+	{ id: "workspace-account", path: "/:org/w/:workspace", waitFor: "[data-account-panel] [data-account-who]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-account-menu]" }] },
+	// Who is here: on a phone a pill that opens a sheet with Invite at its foot.
+	{ id: "workspace-presence", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-presence-sheet]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-presence]" }] },
 	// A project's row with the pointer on it: its quick actions (start or stop, close, the menu).
 	{
 		id: "workspace-sidebar-row-actions",

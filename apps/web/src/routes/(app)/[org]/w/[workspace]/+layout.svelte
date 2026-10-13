@@ -3,7 +3,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
-	import { AvatarStack, Button, Drawer, Icon, OfflineBanner, PlaceBar, Sheet, Spinner, type PlaceBarItem } from "@yard/shared/ui";
+	import { Button, Drawer, Icon, OfflineBanner, PlaceBar, Sheet, Spinner, type PlaceBarItem, type PresencePerson } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import MonitorHost from "#lib/monitors/MonitorHost.svelte";
@@ -41,6 +41,8 @@
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
 	import { provideShell } from "#lib/workspace/shell.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { presenceWhere, runnerChip } from "#lib/workspace/top-bar.ts";
+	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
 	import ArchivedWorkspace from "#lib/archived/ArchivedWorkspace.svelte";
 	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
@@ -262,6 +264,43 @@
 		{ id: "pinned", label: "Pinned", icon: "pin" as const, href: `${viewBase}/pinned` },
 		{ id: "files", label: "Files", icon: "folder" as const, href: `${viewBase}/files` },
 	]);
+	/** Who is here, for the top bar's faces: the others first, then this person. */
+	const here = $derived<PresencePerson[]>(
+		session
+			? [
+					...[...new Map(session.people.map((person) => [person.userId, person])).values()].map((person) => ({ id: person.userId, name: person.name, ...presenceWhere(person.view, viewBase, boardHref) })),
+					{ id: session.user.id, name: session.user.name, you: true },
+				]
+			: [],
+	);
+	/** The runner in the top bar, only while it is offline or near a limit. */
+	let checkingRunner = $state(false);
+	const runnerState = $derived.by(() => {
+		if (!session || !workspace) return null;
+		const chip = runnerChip({
+			runner: workspace.runner,
+			ready: workspace.status === "ready",
+			online: session.runnerOnline,
+			load: session.health.load,
+			lastSyncedAt: session.lastSyncedAt ?? workspace.lastSyncedAt,
+			storage: workspace.storageConnected,
+		});
+		if (!chip) return null;
+		return {
+			...chip,
+			retrying: checkingRunner,
+			onretry: async () => {
+				checkingRunner = true;
+				try {
+					await session?.refresh();
+				} finally {
+					checkingRunner = false;
+				}
+			},
+			onmove: chip.kind === "offline" && workspace.storageConnected && workspace.role === "owner" ? () => void openSettings("runner") : undefined,
+			settingsHref: workspace.runner ? runnerSettingsUrl(page.url.href, workspace.runner.id) : undefined,
+		};
+	});
 	// A page asked for the share dialog (the guide's "Invite").
 	$effect(() => {
 		if (!shareRequest.open) return;
@@ -375,40 +414,34 @@
 				{orgSlug}
 				org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null}
 				{workspace}
-				workspaceActions={!settingUp && workspace.status === "ready" && !session.quickStart ? [{ id: "quick-start", label: "Show the quick start", icon: "check-circle" }] : []}
-				onworkspaceaction={(id) => id === "quick-start" && void showQuickStart()}
+				workspaceActions={[
+					{ id: "workspace-settings", label: "Workspace settings", short: "Settings", icon: "gear" },
+					{ id: "repositories", label: "Repositories", icon: "repo" },
+					...(!settingUp && workspace.status === "ready" && !session.quickStart ? [{ id: "quick-start", label: "Show the quick start", icon: "check-circle" as const }] : []),
+				]}
+				onworkspaceaction={(id) => (id === "quick-start" ? void showQuickStart() : id === "workspace-settings" ? void openSettings("general") : id === "repositories" ? void openSettings("repositories") : undefined)}
 				admin={orgAdmin}
-				links={[]}
 				onsearch={() => palette.show()}
 				projects={drawerMode && !viewport.phone && !settingUp ? { count: session.containers.length, needsYou, open: layout.drawer, onopen: () => (layout.drawer = true) } : undefined}
+				people={here}
+				runner={runnerState}
 			>
-				{#snippet extra()}
-					<span class="hidden md:flex" data-presence><AvatarStack people={session!.everyone} /></span>
-					<span class="contents max-sm:hidden" data-invite><Button variant="secondary" size="md" onclick={() => (shareOpen = true)}><Icon name="users" size={16} />Invite</Button></span>
-				{/snippet}
-				{#snippet menuRows(close)}
-					{#each morePlaces as item (item.id)}
-						<a href={item.href} class="flex min-h-11 items-center gap-2 rounded-control px-3 text-body text-fg no-underline hover:bg-surface-hover" data-menu-place={item.id} onclick={() => close()}>
-							<Icon name={item.icon} size={16} class="text-fg-muted" />{item.label}
-						</a>
-					{/each}
-					<button type="button" class="flex min-h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover" data-menu-repositories onclick={() => (close(), openSettings("repositories"))}>
-						<Icon name="repo" size={16} class="text-fg-muted" />Repositories
-					</button>
-					<button type="button" class="flex min-h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover" data-menu-settings onclick={() => (close(), openSettings("general"))}>
-						<Icon name="gear" size={16} class="text-fg-muted" />Workspace settings
-					</button>
-					<!-- A phone's top bar has room for the workspace switcher only: the organization is here. -->
-					<a href="/{orgSlug}" class="flex min-h-11 min-w-0 items-center gap-2 rounded-control px-3 text-body text-fg no-underline hover:bg-surface-hover" data-drawer-org onclick={() => close()}>
-						<Icon name="users" size={16} class="flex-none text-fg-muted" />
-						<span class="min-w-0 flex-1 truncate"><span class="text-fg-muted">Organisation</span> {org.org?.name ?? orgSlug}</span>
-						<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />
-					</a>
+				{#snippet places(close)}
+					<!-- The places a phone's bottom bar has no room for. -->
+					<div class="mt-2 flex flex-col border-t border-line p-1 pt-2" data-switcher-places>
+						<h3 class="m-0 px-3 pb-1 text-small font-medium text-fg-muted">In {workspace.name}</h3>
+						{#each morePlaces as item (item.id)}
+							<a href={item.href} class="flex min-h-11 items-center gap-2 rounded-control px-3 text-body text-fg no-underline hover:bg-surface-hover" data-menu-place={item.id} onclick={() => close()}>
+								<Icon name={item.icon} size={16} class="text-fg-muted" />{item.label}
+							</a>
+						{/each}
+					</div>
 				{/snippet}
 			</AppTopBar>
 			{/if}
 
-			{#if workspace.status === "ready" && !session.runnerOnline}
+			{#if boardPhone && workspace.status === "ready" && !session.runnerOnline}
+				<!-- A board on a phone has no top bar for the runner's strip: the banner says it instead. -->
 				<OfflineBanner runnerName={workspace.runner?.name ?? "none"} lastSynced={relativeTime(workspace.lastSyncedAt) || undefined} storage={workspace.storageConnected && !!workspace.lastSyncedAt} />
 			{/if}
 

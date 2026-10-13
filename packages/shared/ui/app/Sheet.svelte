@@ -24,9 +24,14 @@
 		/** No header of its own: the content brings one, with its own close button (the chat). */
 		bare?: boolean;
 		data?: Record<string, string>;
+		/** `bottom`: a short sheet over a dimmed page, as tall as its content (the runner, who is here); the page is closed by tapping above it. */
+		placement?: "full" | "bottom";
+		/** A footer under the scrolling content (Invite people, New workspace). */
+		footer?: Snippet;
 	}
 
-	let { title, onclose, header, actions, children, inline = false, bare = false, data = {} }: Props = $props();
+	let { title, onclose, header, actions, children, inline = false, bare = false, data = {}, placement = "full", footer }: Props = $props();
+	const bottom = $derived(placement === "bottom");
 
 	let panel = $state<HTMLDivElement>();
 	let z = $state(50);
@@ -65,6 +70,10 @@
 	const mount = (node: HTMLElement) => (inline ? undefined : portal(node));
 </script>
 
+{#if bottom && !inline}
+	<!-- The page above a bottom sheet: dimmed, and a tap on it closes the sheet. -->
+	<div use:mount class="fixed inset-0 bg-[color-mix(in_srgb,var(--gray-12)_40%,transparent)]" style="z-index:{z}" aria-hidden="true" onclick={onclose} data-sheet-scrim></div>
+{/if}
 <div
 	use:mount
 	bind:this={panel}
@@ -73,14 +82,20 @@
 	aria-labelledby={bare ? undefined : `${uid}-title`}
 	aria-label={bare ? title : undefined}
 	tabindex="-1"
-	class={[inline ? "relative h-full" : "fixed inset-x-0 top-0", "flex flex-col bg-surface pl-[var(--safe-left)] pr-[var(--safe-right)] pt-[var(--safe-top)] text-fg outline-none", visible ? "" : "bottom-0 pb-[var(--safe-bottom)]"]}
-	style="z-index:{z}{visible ? `;height:${visible}px` : ''}"
+	class={[
+		inline ? "relative h-full" : bottom ? "fixed inset-x-0 bottom-0 max-h-[85dvh] rounded-t-panel shadow-overlay" : "fixed inset-x-0 top-0",
+		"flex flex-col bg-surface pl-[var(--safe-left)] pr-[var(--safe-right)] text-fg outline-none",
+		!bottom && "pt-[var(--safe-top)]",
+		visible && !bottom ? "" : "bottom-0 pb-[var(--safe-bottom)]",
+	]}
+	style="z-index:{z}{visible && !bottom ? `;height:${visible}px` : ''}"
 	data-sheet-panel
 	data-tap-region={title}
 	{...data}
 >
+	{#if bottom}<span class="mx-auto mt-2 h-1 w-9 flex-none rounded-full bg-line-strong" aria-hidden="true"></span>{/if}
 	{#if !bare}
-	<div class="flex min-h-14 flex-none items-center gap-1 border-b border-line pl-4 pr-1">
+	<div class={["flex min-h-14 flex-none items-center gap-1 pl-4 pr-1", !bottom && "border-b border-line"]}>
 		<h2 id="{uid}-title" class="m-0 min-w-0 truncate text-body font-semibold">{title}</h2>
 		<div class="flex min-w-0 flex-1 items-center gap-1">{@render header?.()}</div>
 		{@render actions?.()}
@@ -89,7 +104,8 @@
 		</button>
 	</div>
 	{/if}
-	<div class="flex min-h-0 flex-1 flex-col overflow-hidden">
+	<div class={["flex min-h-0 flex-1 flex-col", bottom ? "overflow-y-auto" : "overflow-hidden"]}>
 		{@render children()}
 	</div>
+	{#if footer}<div class="flex flex-none gap-2 border-t border-line p-3">{@render footer()}</div>{/if}
 </div>

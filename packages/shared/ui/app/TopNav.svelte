@@ -7,17 +7,21 @@
 	interface Props {
 		/** Where the logo goes: the organisation's home. */
 		homeHref: string;
-		/** Organisation / workspace: two `NavMenu` switchers. */
+		/** Organisation / workspace: the `ContextSwitcher`. */
 		switchers: Snippet;
+		/** After the switcher: the runner, only when it matters (`RunnerChip`). */
+		status?: Snippet;
+		/** Search, wide and in the middle of the bar. */
+		search?: Snippet;
 		/** The menus of the level you are on (`NavMenu`s): Runners, Settings. A workspace has none: its places are in its sidebar. */
 		menus?: Snippet;
-		/** The same places as plain links, for the "Menu" panel on a phone. */
-		links: { label: string; href: string; count?: number; current?: boolean }[];
+		/** The same places as plain links, for the "Menu" panel on a narrow window. Without links or menus (a workspace) there is no "Menu". */
+		links?: { label: string; href: string; count?: number; current?: boolean }[];
 		/** Search, notifications, the account; on workspace pages also who is here and Share. */
 		actions: Snippet;
-		/** The phone's "Menu" panel is open. */
-		menuOpen: boolean;
-		onmenu: (open: boolean) => void;
+		/** The narrow window's "Menu" panel is open. */
+		menuOpen?: boolean;
+		onmenu?: (open: boolean) => void;
 		/** Search, first in the phone's "Menu" panel (the bar has no room for it there). */
 		onsearch?: () => void;
 		/** Share, in the phone's "Menu" panel on workspace pages (the bar hides its Share button there). */
@@ -30,16 +34,18 @@
 		menuDot?: boolean;
 	}
 
-	let { homeHref, switchers, menus, links, actions, menuOpen, onmenu, onsearch, onshare, onfeedback, rows, menuDot = false }: Props = $props();
+	let { homeHref, switchers, status, search, menus, links = [], actions, menuOpen = false, onmenu = () => {}, onsearch, onshare, onfeedback, rows, menuDot = false }: Props = $props();
 	const uid = $props.id();
+	const hasMenu = $derived(links.length > 0 || !!menus);
 </script>
 
 <!-- Its own width decides when the menus fold into "Menu" (48rem, the md breakpoint in the app), so a narrow bar never crowds them. -->
-<header class="frame-stone @container relative z-40 flex h-14 flex-none items-center gap-1 bg-bg px-2 text-fg sm:px-3" data-top-nav data-no-clip="top bar" data-tap-region="top bar">
-	<Logo href={homeHref} markOnly size={24} label="Yard home" class="max-sm:size-11 max-sm:justify-center" />
+<header class="frame-stone @container relative z-40 flex h-14 flex-none items-center gap-1 bg-bg px-2 text-fg sm:gap-2 sm:px-3" data-top-nav data-no-clip="top bar" data-tap-region="top bar">
+	<Logo href={homeHref} markOnly size={24} label="Yard home" class="max-sm:hidden" />
 	<nav aria-label="Organisation and workspace" class="flex min-w-0 flex-[0_1_auto] items-center gap-0.5">
 		{@render switchers()}
 	</nav>
+	{@render status?.()}
 	{#if menus}
 		<span class="mx-1 hidden h-6 w-px flex-none bg-line @3xl:block" aria-hidden="true"></span>
 		<!-- The menus keep their width; where the bar is narrow the switchers' names truncate instead, so nothing lies over search. -->
@@ -47,9 +53,15 @@
 			{@render menus()}
 		</nav>
 		<div class="flex-1 @3xl:hidden"></div>
+	{:else if search}
+		<!-- Search in the middle: equal room on both sides of it, shrinking before anything else does. -->
+		<div class="flex-1"></div>
+		{@render search()}
+		<div class="flex-1"></div>
 	{:else}
 		<div class="flex-1"></div>
 	{/if}
+	{#if hasMenu}
 	<button
 		type="button"
 		class={cx("relative inline-flex h-10 flex-none items-center gap-2 rounded-control border border-line-strong px-3 text-body text-fg max-sm:h-11 max-sm:px-2.5 @3xl:hidden", menuOpen ? "bg-surface-active" : "bg-surface hover:bg-surface-hover")}
@@ -61,10 +73,12 @@
 		<Icon name="menu" size={16} />Menu
 		{#if menuDot}<span class="absolute right-[3px] top-[3px] size-2 rounded-full bg-accent sm:hidden" aria-label="Unread notifications" data-menu-dot></span>{/if}
 	</button>
-	<div class="flex flex-none items-center gap-1">
+	{/if}
+	{#if search && menus}{@render search()}{/if}
+	<div class="flex flex-none items-center gap-1 sm:gap-2">
 		{@render actions()}
 	</div>
-	{#if menuOpen}
+	{#if menuOpen && hasMenu}
 		<nav id="{uid}-menu" aria-label="Sections" class="absolute inset-x-0 top-full z-50 flex flex-col gap-1 border-b border-line bg-surface p-2 shadow-overlay @3xl:hidden">
 			{#if onsearch}
 				<button type="button" class="flex h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover sm:hidden" onclick={() => (onmenu(false), onsearch())}>

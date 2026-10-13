@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, ContextSwitcher, RunnerChip, type RunnerChipKind, PresenceStack, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -102,6 +102,38 @@
 			],
 		},
 	];
+	// ContextSwitcher, RunnerChip, PresenceStack, NotificationsPanel, AccountPanel: the new top bar's parts.
+	const CONTEXT_ORGS = [
+		{ id: "o1", name: "Northport Studio", href: "#ContextSwitcher", detail: "Admin · 6 workspaces", current: true },
+		{ id: "o2", name: "Harbor Labs", href: "#ContextSwitcher", detail: "Member" },
+		{ id: "o3", name: "Henrik's sandbox", href: "#ContextSwitcher", detail: "Owner" },
+	];
+	const CONTEXT_ACTIONS: NavMenuAction[] = [
+		{ id: "new", label: "New workspace", icon: "plus" },
+		{ id: "workspace-settings", label: "Workspace settings", short: "Settings", icon: "gear" },
+		{ id: "repositories", label: "Repositories", icon: "repo" },
+	];
+	const contextWorkspaces = $derived(WORKSPACE_GROUPS.flatMap((group) => group.items).filter((item) => !topQueryOf("ctx").trim() || item.name.toLowerCase().includes(topQueryOf("ctx").trim().toLowerCase())));
+	let runnerOpen = $state<RunnerChipKind | null>(null);
+	let presenceOpen = $state(false);
+	const PRESENCE: PresencePerson[] = [
+		{ id: "u2", name: "Maja Lindqvist", role: "Editor", where: "On the board", href: "#PresenceStack" },
+		{ id: "u3", name: "Tomás Ortega", role: "Editor", where: "In project rethinking-the-board", href: "#PresenceStack" },
+		{ id: "u4", name: "Aiko Mori", role: "Viewer", where: "On Home", href: "#PresenceStack" },
+		{ id: "u5", name: "Sam Okafor", role: "Editor", where: "In Files", href: "#PresenceStack" },
+		{ id: "u1", name: "Hannah Lee", you: true },
+	];
+	let notificationFilter = $state<NotificationFilter>("unread");
+	let notificationEvent = $state("None");
+	const NOTIFICATION_ROWS: NotificationRow[] = [
+		{ id: "n1", kind: "needs_input", title: "Needs your input", where: "rethinking-the-board", text: "The agent asks which tab the docked chat should open on.", when: "2m ago", unread: true, today: true },
+		{ id: "n2", kind: "error", title: "Stopped with an error", where: "merge-queue-api-rate-limits", text: "bun test failed: 3 tests in apps/api/merge.test.ts", when: "18m ago", unread: true, today: true },
+		{ id: "n3", kind: "done", title: "Done, ready to review", where: "projects-nav-item-should", text: "Show project count on projects nav item", when: "1h ago", unread: false, today: true },
+		{ id: "n4", kind: "monitor", title: "Monitor failing", where: "Checkout API", text: "Health returned 502 three times in a row", when: "yesterday", unread: false, today: false },
+	];
+	let accountOpen = $state(false);
+	let accountTheme = $state<AccountTheme>("system");
+	let accountEvent = $state("None");
 	const TOP_LINKS = [
 		{ label: "Board", href: "#TopNav", current: true },
 		{ label: "Projects", href: "#TopNav", count: 3 },
@@ -436,27 +468,103 @@
 	];
 </script>
 
-<Demo name="TopNav" note="the one top bar: logo, organisation and workspace switchers, the level's menus, then search, notifications and the account; under 768px the menus fold into a Menu panel ({topEvent})" column>
+<Demo name="TopNav" note="the one top bar: the logo, one organisation / workspace switcher, the runner only when it matters, Search in the middle, then who is here, Invite, notifications and the account; an organisation's pages add their menus, which fold into a Menu panel on a narrow bar ({topEvent})" column>
 	{#snippet children(theme)}
-		<div class="relative overflow-visible rounded-panel border border-line">
-			<TopNav homeHref="#TopNav" links={TOP_LINKS} menuOpen={topMobile && theme === "light"} onmenu={(open) => (topMobile = open)} onsearch={() => (paletteOpen = true)}>
-				{#snippet switchers()}
-					<NavMenu id="demo-top-org" kind="switcher" label="Northport" class="max-w-[180px]" open={topMenu === "top-org" && theme === "light"} ontoggle={(open) => toggleTop("top-org", open)} groups={filterGroups(ORG_GROUPS, topQueryOf("top-org"))} actions={ORG_ACTIONS} description="Organisations hold your workspaces, runners and members." searchLabel="Find an organisation" query={topQueryOf("top-org")} onquery={(q) => setTopQuery("top-org", q)} onselect={(item) => (topEvent = item.name)} onaction={(action) => (topEvent = action.label)} />
-					<span class="flex-none text-fg-muted" aria-hidden="true">/</span>
-					<NavMenu id="demo-top-workspace" kind="switcher" label="Asset library" class="max-w-[240px]" open={topMenu === "top-ws" && theme === "light"} ontoggle={(open) => toggleTop("top-ws", open)} groups={filterGroups(WORKSPACE_GROUPS, topQueryOf("top-ws"))} actions={WORKSPACE_ACTIONS} description="A workspace is one board, its repositories and the projects agents work on." searchLabel="Find a workspace" query={topQueryOf("top-ws")} onquery={(q) => setTopQuery("top-ws", q)} onselect={(item) => (topEvent = item.name)} onaction={(action) => (topEvent = action.label)} />
-				{/snippet}
-				{#snippet menus()}
-					<NavMenu id="demo-top-board" label="Board" current open={false} ontoggle={() => (topEvent = "Board")} groups={[]} query="" onquery={() => {}} />
-					<NavMenu id="demo-top-projects" label="Projects" count={3} countLabel="open projects" open={topMenu === "top-projects" && theme === "light"} ontoggle={(open) => toggleTop("top-projects", open)} groups={filterGroups(PROJECT_GROUPS, topQueryOf("top-projects"))} actions={PROJECT_ACTIONS} description="Each project is one task: a spec, its branches and the agent working on it." searchLabel="Find a project" query={topQueryOf("top-projects")} onquery={(q) => setTopQuery("top-projects", q)} onselect={(item) => (topEvent = item.name)} onaction={(action) => (topEvent = action.label)} />
-					<NavMenu id="demo-top-files" label="Files" open={false} ontoggle={() => (topEvent = "Files")} groups={[]} query="" onquery={() => {}} />
-				{/snippet}
-				{#snippet actions()}
-					<IconButton label="Search" shortcut="⌘K" variant="outline" size={40} onclick={() => (paletteOpen = true)}><Icon name="search" size={16} /></IconButton>
-					<IconButton label="Notifications" size={40}><Icon name="bell" size={20} /></IconButton>
-					<span class="grid size-10 place-items-center"><Avatar name="Hannah Lee" seed="u1" size={28} /></span>
-				{/snippet}
-			</TopNav>
+		<div class="relative flex flex-col gap-3 overflow-visible">
+			<div class="rounded-panel border border-line">
+				<TopNav homeHref="#TopNav" onsearch={() => (paletteOpen = true)}>
+					{#snippet switchers()}
+						<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="Asset library" open={topMenu === "top-ctx" && theme === "light"} ontoggle={(open) => toggleTop("top-ctx", open)} orgs={CONTEXT_ORGS} workspaces={contextWorkspaces} allHref="#TopNav" actions={CONTEXT_ACTIONS} query={topQueryOf("ctx")} onquery={(q) => setTopQuery("ctx", q)} onaction={(action) => (topEvent = action.label)} class="max-w-[440px]" />
+					{/snippet}
+					{#snippet search()}
+						<button type="button" class="inline-flex h-10 w-[300px] min-w-10 shrink items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-body text-fg-muted" onclick={() => (paletteOpen = true)}><Icon name="search" size={16} /><span class="min-w-0 flex-1 truncate text-left">Search or jump to…</span><kbd class="rounded-control border border-line px-1.5 text-small">⌘K</kbd></button>
+					{/snippet}
+					{#snippet actions()}
+						<PresenceStack people={PRESENCE} open={false} ontoggle={() => (topEvent = "Here now")} />
+						<Button variant="secondary" size="md"><Icon name="users" size={16} />Invite</Button>
+						<IconButton label="Notifications" size={40}><Icon name="bell" size={20} /></IconButton>
+						<span class="grid size-10 place-items-center"><Avatar name="Hannah Lee" seed="u1" size={28} /></span>
+					{/snippet}
+				</TopNav>
+			</div>
+			<div class="rounded-panel border border-line">
+				<TopNav homeHref="#TopNav" links={TOP_LINKS} menuOpen={topMobile && theme === "light"} onmenu={(open) => (topMobile = open)} onsearch={() => (paletteOpen = true)}>
+					{#snippet switchers()}
+						<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="All workspaces" current open={false} ontoggle={() => (topEvent = "Switcher")} orgs={CONTEXT_ORGS} workspaces={[]} allHref="#TopNav" query="" onquery={() => {}} class="max-w-[440px]" />
+					{/snippet}
+					{#snippet menus()}
+						<NavMenu id="demo-top-runners" label="Runners" count={2} countLabel="runners" open={topMenu === "top-runners" && theme === "light"} ontoggle={(open) => toggleTop("top-runners", open)} groups={filterGroups(RUNNER_GROUPS, topQueryOf("top-runners"))} description="Runners are the machines that host workspaces." searchLabel="Find a runner" query={topQueryOf("top-runners")} onquery={(q) => setTopQuery("top-runners", q)} />
+						<NavMenu id="demo-top-settings" label="Settings" open={false} ontoggle={() => (topEvent = "Settings")} groups={[]} query="" onquery={() => {}} />
+					{/snippet}
+					{#snippet actions()}
+						<IconButton label="Search" shortcut="⌘K" variant="outline" size={40} onclick={() => (paletteOpen = true)}><Icon name="search" size={16} /></IconButton>
+						<IconButton label="Notifications" size={40}><Icon name="bell" size={20} /></IconButton>
+						<span class="grid size-10 place-items-center"><Avatar name="Hannah Lee" seed="u1" size={28} /></span>
+					{/snippet}
+				</TopNav>
+			</div>
 		</div>
+	{/snippet}
+</Demo>
+
+<Demo name="ContextSwitcher" note="one button for the organisation and the workspace; its panel has the organisations at the left and the chosen one's workspaces at the right, each with its status and runner, a search over both, and New workspace, Settings and Repositories; on a phone the button has two lines and the panel is a sheet ({topEvent})" surface="deep">
+	{#snippet children(theme)}
+		<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="Asset library" open={topMenu === "ctx" && theme === "light"} ontoggle={(open) => toggleTop("ctx", open)} orgs={CONTEXT_ORGS} workspaces={contextWorkspaces} allHref="#ContextSwitcher" actions={CONTEXT_ACTIONS} orgActions={[{ id: "new-org", label: "New organisation", icon: "plus" }]} query={topQueryOf("ctx")} onquery={(q) => setTopQuery("ctx", q)} onaction={(action) => (topEvent = action.label)} />
+		<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="Asset library" phone open={false} ontoggle={() => (topEvent = "Phone switcher")} orgs={CONTEXT_ORGS} workspaces={[]} allHref="#ContextSwitcher" query="" onquery={() => {}} />
+	{/snippet}
+</Demo>
+
+<Demo name="RunnerChip" note="the runner in the top bar only when it matters: offline (red), near a limit (yellow), or not the organisation's default (blue); the chip opens a card with what it means and what to do; a phone shows a strip under the bar that opens a sheet" surface="deep" column>
+	{#snippet children(theme)}
+		<div class="flex flex-wrap items-center gap-2">
+			<RunnerChip kind="offline" name="debian-runner-hel-1" detail="4 min" since="Offline since 10:42, 4m ago" explanation="This workspace is read-only until it is back: agents, apps and saving wait for it. Your changes are kept." facts={[{ label: "Last seen", value: "10:42" }, { label: "Storage", value: "Synced 6m ago" }]} onretry={() => {}} onmove={() => {}} settingsHref="#RunnerChip" open={runnerOpen === "offline" && theme === "light"} ontoggle={(open) => (runnerOpen = open ? "offline" : null)} />
+			<RunnerChip kind="busy" name="debian-runner-hel-1" detail="CPU" since="Under load" explanation="CPU is over 90%. Everything keeps working, but agents and apps may be slow." open={runnerOpen === "busy" && theme === "light"} ontoggle={(open) => (runnerOpen = open ? "busy" : null)} />
+			<RunnerChip kind="elsewhere" name="gpu-box-2" detail="not the default" open={false} ontoggle={() => {}} />
+		</div>
+		<div class="w-[390px] max-w-full overflow-hidden rounded-panel border border-line">
+			<RunnerChip kind="offline" name="debian-runner-hel-1" detail="4 min" phone open={false} ontoggle={() => {}} />
+		</div>
+	{/snippet}
+</Demo>
+
+<Demo name="PresenceStack" note="who is here: 28px faces with an online dot; resting on one opens who they are and where they are, with Go to; +N lists everyone; on a phone one face and the count in a pill that opens Here now, with Invite people at its foot" surface="deep">
+	{#snippet children(theme)}
+		<PresenceStack people={PRESENCE} max={3} open={presenceOpen && theme === "light"} ontoggle={(open) => (presenceOpen = open)} />
+		<PresenceStack people={PRESENCE} phone open={false} ontoggle={() => {}} oninvite={() => {}} />
+	{/snippet}
+</Demo>
+
+<Demo name="NotificationsPanel" note="the bell's panel: Unread, All and Needs you; Today and Earlier; each with what happened, where and one line of it; Mark all as read and the settings gear; on a phone it fills a sheet ({notificationEvent})" surface="deep">
+	<div class="flex h-[460px] w-[440px] max-w-full flex-col overflow-hidden rounded-panel border border-line bg-surface">
+		<NotificationsPanel items={NOTIFICATION_ROWS} unread={2} filter={notificationFilter} onfilter={(f) => (notificationFilter = f)} onselect={(id) => (notificationEvent = id)} onmarkall={() => (notificationEvent = "Mark all as read")} onclear={() => (notificationEvent = "Clear all")} settingsHref="#NotificationsPanel" />
+	</div>
+</Demo>
+
+<Demo name="AccountPanel" note="the account, last in the bar: your face with your organisation's tile; the panel has you, your organisation with its role, plan and seats and its four links, your own settings, the theme in place, Docs, shortcuts, feedback and Sign out ({accountEvent}, theme {accountTheme})" surface="deep">
+	{#snippet children(theme)}
+		<AccountPanel
+			user={{ id: "u1", name: "Hannah Lee", email: "hannah@northport.dev" }}
+			org={{ id: "o1", name: "Northport Studio", detail: "Admin · Team plan", seats: { used: 7, included: 10 } }}
+			onswitch={() => (accountEvent = "Switch")}
+			orgLinks={[
+				{ id: "members", label: "Members", icon: "users", href: "#AccountPanel" },
+				{ id: "runners", label: "Runners · 2", icon: "server", href: "#AccountPanel" },
+				{ id: "billing", label: "Billing", icon: "key", href: "#AccountPanel" },
+				{ id: "settings", label: "Settings", icon: "gear", href: "#AccountPanel" },
+			]}
+			links={[
+				{ id: "profile", label: "Profile and account", icon: "user", href: "#AccountPanel" },
+				{ id: "email", label: "Notification settings", icon: "bell", href: "#AccountPanel" },
+				{ id: "docs", label: "Docs", icon: "help", href: "#AccountPanel", external: true, divider: true },
+				{ id: "feedback", label: "Send feedback", icon: "megaphone" },
+			]}
+			theme={accountTheme}
+			ontheme={(t) => (accountTheme = t)}
+			onselect={(id) => (accountEvent = id)}
+			onsignout={() => (accountEvent = "Sign out")}
+			open={accountOpen && theme === "light"}
+			ontoggle={(open) => (accountOpen = open)}
+		/>
 	{/snippet}
 </Demo>
 
@@ -1212,12 +1320,12 @@
 	</div>
 </Demo>
 
-<Demo name="NotificationItem" note="needs input, done, error; unread and read">
+<Demo name="NotificationItem" note="what happened, where (mono) and one line of it; needs input, done, error, monitor; unread is a bar at the left and a bold title, not a fill">
 	<div class="flex w-[340px] flex-col gap-[2px] rounded-panel border border-line-strong bg-surface p-[5px] shadow-overlay">
-		<NotificationItem kind="needs_input" unread text="Upload retry with backoff needs your input: 2 questions about retry limits" when="2m ago" onselect={() => (notified = "needs_input")} />
-		<NotificationItem kind="done" unread text="Undo for bulk delete is done, 2 PRs ready to open" when="18m ago" onselect={() => (notified = "done")} />
-		<NotificationItem kind="error" unread={false} text="pnpm test failed in northport/atlas" when="1h ago" onselect={() => (notified = "error")} />
-		<NotificationItem kind="done" unread={false} text="Billing banner copy is done" when="Yesterday" onselect={() => (notified = "done")} />
+		<NotificationItem kind="needs_input" unread title="Needs your input" where="upload-retry-with-backoff" text="2 questions about retry limits" when="2m ago" onselect={() => (notified = "needs_input")} />
+		<NotificationItem kind="done" unread title="Done, ready to review" where="undo-for-bulk-delete" text="2 PRs ready to open" when="18m ago" onselect={() => (notified = "done")} />
+		<NotificationItem kind="error" unread={false} title="Stopped with an error" where="northport/atlas" text="pnpm test failed" when="1h ago" onselect={() => (notified = "error")} />
+		<NotificationItem kind="monitor" unread={false} title="Monitor failing" where="Checkout API" text="Health returned 502 three times in a row" when="Yesterday" onselect={() => (notified = "monitor")} />
 	</div>
 	<span class="text-small text-fg-muted">Selected: {notified}</span>
 </Demo>

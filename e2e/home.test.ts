@@ -169,9 +169,9 @@ describe("the guide on Home", () => {
 			expect(await page.locator("[data-home-ask]").count()).toBe(0);
 			expect(new URL(page.url()).pathname.endsWith("/home")).toBe(true);
 			expect((await guide()).hiddenAt).not.toBeNull();
-			// "Show the quick start" in the workspace menu.
-			await page.locator("[data-nav-menu='workspace']").click();
-			await page.locator("[data-nav-panel='workspace'] [data-nav-action='quick-start']").click();
+			// "Show the quick start" in the switcher, under the workspaces.
+			await page.locator("[data-context-switcher]").click();
+			await page.locator("[data-nav-panel='context'] [data-nav-action='quick-start']").click();
 			await page.locator("[data-view='home'] [data-getting-started]").waitFor(T);
 			await until("the guide is shown again", async () => (await guide()).hiddenAt, (at) => at === null);
 			// Hidden for the journeys that follow.

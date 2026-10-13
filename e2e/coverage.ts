@@ -181,7 +181,7 @@ export const RULES: readonly Rule[] = [
 	// --- the top bar of organisation and workspace pages, its menus and the command palette -------------------------
 	{
 		why: "the top bar (switchers, rich menus, search, account) and the project grouping its menus and the home page use",
-		paths: ["packages/shared/ui/app/TopNav.svelte", "packages/shared/ui/app/NavMenu.svelte", "packages/shared/ui/app/CommandPalette.svelte", "apps/web/src/lib/workspace/AppTopBar.svelte", "apps/web/src/lib/workspace/nav.svelte.ts", "apps/web/src/lib/workspace/project-groups.ts"],
+		paths: ["packages/shared/ui/app/TopNav.svelte", "packages/shared/ui/app/NavMenu.svelte", "packages/shared/ui/app/CommandPalette.svelte", "apps/web/src/lib/workspace/AppTopBar.svelte", "packages/shared/ui/app/ContextSwitcher.svelte", "packages/shared/ui/app/AccountPanel.svelte", "packages/shared/ui/app/PresenceStack.svelte", "packages/shared/ui/app/RunnerChip.svelte", "apps/web/src/lib/workspace/top-bar.ts", "apps/web/src/lib/workspace/nav.svelte.ts", "apps/web/src/lib/workspace/project-groups.ts"],
 		run: ["org", "workspace", "frame", "smoke", "keyboard"],
 	},
 
@@ -535,7 +535,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "notifications",
-		paths: ["apps/web/src/lib/workspace/NotificationsMenu.svelte", "apps/web/src/lib/state/notifications.svelte.ts", "packages/shared/ui/app/NotificationItem.svelte", "apps/api/src/v1/notifications.ts", "apps/api/src/lib/notify.ts"],
+		paths: ["apps/web/src/lib/workspace/NotificationsMenu.svelte", "apps/web/src/lib/state/notifications.svelte.ts", "packages/shared/ui/app/NotificationItem.svelte", "packages/shared/ui/app/NotificationsPanel.svelte", "apps/api/src/v1/notifications.ts", "apps/api/src/lib/notify.ts"],
 		run: ["chat", "chat-people", "frame"],
 	},
 	{

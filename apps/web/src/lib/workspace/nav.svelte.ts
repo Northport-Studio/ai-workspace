@@ -134,7 +134,7 @@ export class WorkspaceNav {
 
 	/** `settingsHref` opens the organisation's settings dialog over the page on screen. */
 	orgActions(admin: boolean, settingsHref: string): NavMenuAction[] {
-		return [...(admin ? [{ id: "settings", label: "Organisation settings", href: settingsHref, icon: "gear" as const }] : []), { id: "new-org", label: "Create organisation", href: "/setup", icon: "plus" as const }];
+		return [...(admin ? [{ id: "settings", label: "Organisation settings", href: settingsHref, icon: "gear" as const }] : []), { id: "new-org", label: "New organisation", href: "/setup", icon: "plus" as const }];
 	}
 
 	/** A workspace as a card: its status, projects and repository, its runner. */
@@ -171,7 +171,7 @@ export class WorkspaceNav {
 	}
 
 	workspaceMenuActions(canCreate: boolean): NavMenuAction[] {
-		return [...(canCreate ? [{ id: "new", label: "Create workspace", icon: "plus" as const }] : []), { id: "all", label: "All workspaces", href: `/${this.orgSlug()}`, icon: "grid" as const }];
+		return [...(canCreate ? [{ id: "new", label: "New workspace", icon: "plus" as const }] : []), { id: "all", label: "All workspaces", href: `/${this.orgSlug()}`, icon: "grid" as const }];
 	}
 
 	/** Projects that need you across the organisation: the count on "All workspaces". */

@@ -1,0 +1,313 @@
+<script lang="ts" module>
+	import type { NavMenuAction, NavMenuItem } from "./NavMenu.svelte";
+
+	/** One organisation in the switcher's left column. */
+	export interface ContextOrg {
+		id: string;
+		name: string;
+		href: string;
+		/** "Admin · 6 workspaces". */
+		detail?: string;
+		current?: boolean;
+	}
+
+	export type { NavMenuAction as ContextAction, NavMenuItem as ContextWorkspace };
+</script>
+
+<script lang="ts">
+	import type { Snippet } from "svelte";
+	import { tick } from "svelte";
+	import { portal } from "../anchor.ts";
+	import Avatar from "../Avatar.svelte";
+	import { floating } from "../controls/floating.ts";
+	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
+	import Spinner from "../Spinner.svelte";
+	import Status from "../Status.svelte";
+	import Sheet from "./Sheet.svelte";
+
+	interface Props {
+		/** The organisation you are in; its tile leads the button. */
+		org: { id: string; name: string };
+		/** The open workspace's name; "All workspaces" on the organisation's own pages. */
+		workspace: string;
+		/** The organisation's home is the page shown: an olive underline and `aria-current`. */
+		current?: boolean;
+		open: boolean;
+		ontoggle: (open: boolean) => void;
+		orgs: ContextOrg[];
+		/** Under the organisations: New organisation, Organisation settings. */
+		orgActions?: NavMenuAction[];
+		workspaces: NavMenuItem[];
+		/** Where "All workspaces" goes. */
+		allHref: string;
+		/** Under the workspaces: New workspace, Workspace settings, Repositories. A phone has the first two as buttons at the foot of its sheet, the rest as rows. */
+		actions?: NavMenuAction[];
+		query: string;
+		onquery: (query: string) => void;
+		onaction?: (action: NavMenuAction) => void;
+		loading?: boolean;
+		/** A phone: a two-line button and a full-screen sheet instead of the panel. */
+		phone?: boolean;
+		/** More of the phone's sheet, under the workspaces (the places of the open workspace). */
+		more?: Snippet<[close: () => void]>;
+		class?: string;
+	}
+
+	let { org, workspace, current = false, open, ontoggle, orgs, orgActions = [], workspaces, allHref, actions = [], query, onquery, onaction, loading = false, phone = false, more, class: klass = "" }: Props = $props();
+
+	const uid = $props.id();
+	let trigger = $state<HTMLButtonElement | null>(null);
+	let panel = $state<HTMLDivElement | null>(null);
+	let search = $state<HTMLInputElement | null>(null);
+
+	$effect(() => {
+		if (!open || phone) return;
+		void tick().then(() => search?.focus());
+	});
+
+	function close(focusTrigger = true) {
+		ontoggle(false);
+		if (focusTrigger) trigger?.focus();
+	}
+
+	/** Where each stop comes in the arrow keys' order: the search field, the workspaces, their actions, then the organisations. */
+	const rank = (el: HTMLElement) => (el.tagName === "INPUT" ? 0 : el.hasAttribute("data-nav-item") ? 1 : el.closest("[data-context-orgs]") ? 3 : 2);
+
+	/** Arrow keys, Home and End move through the panel; `/` goes back to the search field. */
+	function keydown(event: KeyboardEvent) {
+		if (!panel) return;
+		const stops = [...panel.querySelectorAll<HTMLElement>("[data-nav-stop]")].map((el, i) => ({ el, i })).sort((a, b) => rank(a.el) - rank(b.el) || a.i - b.i).map(({ el }) => el);
+		const at = stops.indexOf(document.activeElement as HTMLElement);
+		const step = (delta: number) => {
+			event.preventDefault();
+			const next = at === -1 ? (delta > 0 ? 0 : stops.length - 1) : Math.min(stops.length - 1, Math.max(0, at + delta));
+			stops[next]?.focus();
+		};
+		if (event.key === "ArrowDown") step(1);
+		else if (event.key === "ArrowUp") step(-1);
+		else if (event.key === "Home" && at > 0) step(-at);
+		else if (event.key === "End" && at > -1) step(stops.length - 1 - at);
+		else if (event.key === "/" && document.activeElement !== search) {
+			event.preventDefault();
+			search?.focus();
+		}
+	}
+
+	function act(action: NavMenuAction) {
+		onaction?.(action);
+		close(false);
+	}
+
+	const currentOrg = $derived(orgs.find((o) => o.current));
+</script>
+
+<button
+	bind:this={trigger}
+	type="button"
+	class={cx(
+		"relative inline-flex min-w-0 items-center gap-2 rounded-control border text-body transition-colors duration-150",
+		phone ? "h-11 px-1.5" : "h-10 px-2",
+		open ? "border-line-strong bg-surface-active" : "border-transparent hover:bg-surface-hover",
+		current && "after:absolute after:inset-x-2 after:-bottom-2 after:h-0.5 after:bg-accent-text",
+		klass,
+	)}
+	aria-haspopup="dialog"
+	aria-expanded={open}
+	aria-controls={open && !phone ? `${uid}-panel` : undefined}
+	aria-current={current ? "page" : undefined}
+	aria-label="{org.name} / {workspace}, switch organisation or workspace"
+	data-context-switcher
+	onclick={() => ontoggle(!open)}
+>
+	<Avatar name={org.name} seed={org.id} size={phone ? 28 : 24} square letters={1} />
+	{#if phone}
+		<span class="flex min-w-0 flex-col items-start text-left leading-tight">
+			<span class="max-w-full truncate text-small text-fg-muted">{org.name}</span>
+			<span class="max-w-full truncate font-semibold text-fg">{workspace}</span>
+		</span>
+	{:else}
+		<span class="min-w-0 truncate text-fg-muted">{org.name}</span>
+		<span class="flex-none text-fg-muted" aria-hidden="true">/</span>
+		<span class="min-w-0 truncate font-medium text-fg">{workspace}</span>
+	{/if}
+	<Icon name="chevron-down" size={16} class="flex-none text-fg-muted" />
+</button>
+
+{#snippet searchField()}
+	<label data-field="box" class="flex h-10 items-center gap-2 rounded-control border border-gray-9 bg-surface px-3">
+		<Icon name="search" size={16} class="flex-none text-fg-muted" />
+		<span class="sr-only">Find a workspace or organisation</span>
+		<input
+			bind:this={search}
+			type="search"
+			class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none! placeholder:text-fg-muted"
+			placeholder="Find a workspace or organisation"
+			value={query}
+			oninput={(e) => onquery(e.currentTarget.value)}
+			data-nav-stop
+		/>
+		{#if !phone}<kbd class="flex-none rounded-control border border-line-strong px-1.5 text-small text-fg-muted" aria-hidden="true">/</kbd>{/if}
+	</label>
+{/snippet}
+
+{#snippet workspaceCard(item: NavMenuItem)}
+	<a
+		href={item.href}
+		class={cx(
+			"flex min-h-14 min-w-0 flex-col justify-center gap-0.5 rounded-control px-3 py-2 text-body text-fg no-underline transition-colors duration-150",
+			item.current ? "bg-surface-active" : phone ? "hover:bg-surface-hover" : "bg-bg-subtle hover:bg-surface-hover",
+		)}
+		aria-current={item.current ? "page" : undefined}
+		data-nav-stop
+		data-nav-item={item.id}
+		onclick={() => close(false)}
+	>
+		<span class="flex min-w-0 items-center gap-2">
+			<span class="min-w-0 flex-1 truncate font-medium">{item.name}</span>
+			{#if item.current}
+				{#if phone}<Icon name="check" size={16} class="flex-none text-fg" />{:else}<span class="flex-none text-small font-medium text-fg">Open</span>{/if}
+			{:else if item.status}<Status label={item.status.label} tone={item.status.tone} />{/if}
+		</span>
+		{#if item.detail}<span class="min-w-0 truncate text-small text-fg-muted">{item.detail}</span>{/if}
+		{#if item.meta}<span class={cx("flex min-w-0 items-center gap-1.5 text-small text-fg-muted", item.mono && "font-mono")}><Icon name="server" size={14} class="flex-none" /><span class="truncate">{item.meta}</span></span>{/if}
+	</a>
+{/snippet}
+
+{#snippet workspaceList()}
+	{#if loading && workspaces.length === 0}
+		<div class="flex items-center gap-2 px-2 py-4 text-small text-fg-muted"><Spinner size={14} />Loading</div>
+	{:else if workspaces.length === 0}
+		<p class="m-0 px-2 py-4 text-small text-fg-muted" data-nav-empty>{query ? "No workspaces match." : "No workspaces yet."}</p>
+	{:else}
+		<ul class={cx("m-0 grid list-none gap-1 p-0", phone ? "grid-cols-1" : "grid-cols-1 min-[560px]:grid-cols-2")} aria-labelledby="{uid}-ws">
+			{#each workspaces as item (item.id)}
+				<li class="min-w-0">{@render workspaceCard(item)}</li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
+
+{#snippet actionLink(action: NavMenuAction, klass: string, short = false)}
+	{#if action.href}
+		<a href={action.href} class={klass} data-nav-stop data-nav-action={action.id} onclick={() => act(action)}>
+			{#if action.icon}<Icon name={action.icon} size={16} class="flex-none text-fg-muted" />{/if}<span class="truncate">{short ? (action.short ?? action.label) : action.label}</span>
+		</a>
+	{:else}
+		<button type="button" class={cx(klass, "border-none bg-transparent text-left")} data-nav-stop data-nav-action={action.id} onclick={() => act(action)}>
+			{#if action.icon}<Icon name={action.icon} size={16} class="flex-none text-fg-muted" />{/if}<span class="truncate">{short ? (action.short ?? action.label) : action.label}</span>
+		</button>
+	{/if}
+{/snippet}
+
+{#if open && !phone}
+	<div
+		bind:this={panel}
+		use:portal
+		use:floating={{ anchor: trigger, placement: "bottom-start", gap: 8, onoutside: () => close(false), onescape: () => close() }}
+		id="{uid}-panel"
+		role="dialog"
+		aria-label="Switch organisation or workspace"
+		tabindex="-1"
+		class="z-[70] flex max-h-[min(600px,calc(100dvh-80px))] w-[min(760px,calc(100vw-16px))] flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay"
+		data-nav-panel="context"
+		onkeydown={keydown}
+	>
+		<div class="flex-none p-3 pb-2">{@render searchField()}</div>
+		<div class="flex min-h-0 flex-1 border-t border-line max-[560px]:flex-col">
+			<div class="flex w-[240px] flex-none flex-col gap-1 overflow-y-auto bg-bg-subtle p-3 max-[560px]:w-full" data-context-orgs>
+				<h3 class="m-0 px-2 pb-1 text-small font-medium text-fg-muted">Organisations</h3>
+				{#each orgs as item (item.id)}
+					<a
+						href={item.href}
+						class={cx("flex items-center gap-2.5 rounded-control px-2 py-2 text-fg no-underline transition-colors duration-150", item.current ? "bg-surface-active" : "hover:bg-surface-hover")}
+						aria-current={item.current ? "page" : undefined}
+						data-nav-stop
+						data-nav-org={item.id}
+						onclick={() => close(false)}
+					>
+						<Avatar name={item.name} seed={item.id} size={28} square letters={1} />
+						<span class="flex min-w-0 flex-1 flex-col">
+							<span class="truncate font-medium">{item.name}</span>
+							{#if item.detail}<span class="truncate text-small text-fg-muted">{item.detail}</span>{/if}
+						</span>
+						{#if item.current}<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />{/if}
+					</a>
+				{/each}
+				{#if orgActions.length}
+					<span class="my-1 h-px flex-none bg-line" aria-hidden="true"></span>
+					{#each orgActions as action (action.id)}
+						{@render actionLink(action, "flex h-9 items-center gap-2 rounded-control px-2 text-body text-fg no-underline transition-colors duration-150 hover:bg-surface-hover")}
+					{/each}
+				{/if}
+			</div>
+			<div class="flex min-h-0 min-w-0 flex-1 flex-col p-3">
+				<div class="flex flex-none items-center gap-2 px-2 pb-2">
+					<h3 id="{uid}-ws" class="m-0 min-w-0 flex-1 truncate text-small font-medium text-fg-muted">Workspaces in {currentOrg?.name ?? org.name}</h3>
+					<a href={allHref} class="flex-none text-small font-medium text-accent-text no-underline hover:underline" data-nav-stop data-nav-action="all" onclick={() => close(false)}>All workspaces</a>
+				</div>
+				<div class="min-h-0 flex-1 overflow-y-auto" aria-busy={loading || undefined}>{@render workspaceList()}</div>
+				{#if actions.length}
+					<div class="mt-3 flex flex-none flex-wrap items-center gap-1 border-t border-line px-1 pt-3">
+						{#each actions as action (action.id)}
+							{@render actionLink(action, "flex h-9 items-center gap-2 rounded-control px-2 text-body text-fg no-underline transition-colors duration-150 hover:bg-surface-hover")}
+						{/each}
+					</div>
+				{/if}
+			</div>
+		</div>
+	</div>
+{/if}
+
+{#if open && phone}
+	<Sheet title="Switch workspace" onclose={() => close()} data={{ "data-nav-panel": "context" }}>
+		<div bind:this={panel} class="flex min-h-0 flex-1 flex-col overflow-y-auto" role="presentation" onkeydown={keydown}>
+			<div class="flex flex-col gap-3 px-3 pt-3">
+				{@render searchField()}
+				<div class="flex flex-col gap-1.5">
+					<h3 class="m-0 px-1 text-small font-medium text-fg-muted">Organisation</h3>
+					<div class="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1" data-context-orgs>
+						{#each orgs as item (item.id)}
+							<a
+								href={item.href}
+								class={cx("flex h-12 max-w-[220px] flex-none items-center gap-2 rounded-control border px-2 text-fg no-underline", item.current ? "border-line-strong bg-surface-active" : "border-line hover:bg-surface-hover")}
+								aria-current={item.current ? "page" : undefined}
+								data-nav-stop
+								data-nav-org={item.id}
+								onclick={() => close(false)}
+							>
+								<Avatar name={item.name} seed={item.id} size={28} square letters={1} />
+								<span class="flex min-w-0 flex-col leading-tight">
+									<span class="truncate font-medium">{item.name}</span>
+									{#if item.detail}<span class="truncate text-small text-fg-muted">{item.detail.split(" · ")[0]}</span>{/if}
+								</span>
+							</a>
+						{/each}
+					</div>
+				</div>
+			</div>
+			<div class="mt-2 flex flex-col border-t border-line px-1 pt-2">
+				<div class="flex items-center gap-2 px-3 pb-1">
+					<h3 id="{uid}-ws" class="m-0 min-w-0 flex-1 truncate text-small font-medium text-fg-muted">Workspaces in {currentOrg?.name ?? org.name}</h3>
+					<a href={allHref} class="flex min-h-11 flex-none items-center text-small font-medium text-accent-text no-underline" data-nav-action="all" onclick={() => close(false)}>All</a>
+				</div>
+				<div aria-busy={loading || undefined}>{@render workspaceList()}</div>
+			</div>
+			{@render more?.(() => close(false))}
+			{#if orgActions.length || actions.length > 2}
+				<div class="mt-2 flex flex-col border-t border-line p-1 pt-2">
+					{#each [...actions.slice(2), ...orgActions] as action (action.id)}
+						{@render actionLink(action, "flex min-h-11 items-center gap-2 rounded-control px-3 text-body text-fg no-underline hover:bg-surface-hover")}
+					{/each}
+				</div>
+			{/if}
+		</div>
+		{#if actions.length}
+			<div class="flex flex-none gap-2 border-t border-line p-3">
+				{#each actions.slice(0, 2) as action (action.id)}
+					{@render actionLink(action, "flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-body font-medium text-fg no-underline hover:bg-surface-hover", true)}
+				{/each}
+			</div>
+		{/if}
+	</Sheet>
+{/if}
