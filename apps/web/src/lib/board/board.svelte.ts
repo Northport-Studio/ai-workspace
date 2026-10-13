@@ -32,7 +32,7 @@ import {
 	suggestDocNames,
 } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import type { BoardNavDoc, BoardNavGroup, IconName } from "@yard/shared/ui";
+import type { BoardNavDoc, BoardNavFile, BoardNavGroup, IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -437,16 +437,42 @@ export class BoardState {
 				count: g.count,
 				// Until this person folds something themselves, an empty group stays folded.
 				folded: this.folded.has(g.id) || (!this.#savedFolds && g.count === 0),
-				files: g.blocks.map((b) => ({
-					id: b.id,
-					title: this.titleOf(b),
-					icon: blockIcon(b),
-					thumb: b.type === "image" && b.file ? this.host.fileUrl(b.file) : undefined,
-					meta: this.metaOf(b),
-					open: this.opened.includes(b.id) && this.shown === b.id,
-					ticked: this.picked.isBlock(b.id),
-				})),
+				files: g.id === "research" ? this.#tree(g.blocks) : g.blocks.map((b) => this.#navFile(b, 0)),
 			}));
+	}
+
+	#navFile(b: Block, depth: number): BoardNavFile {
+		const fresh = b.by === "Agent" && !!b.createdAt && Date.now() - Date.parse(b.createdAt) < 24 * 3600_000;
+		return {
+			id: b.id,
+			title: this.titleOf(b),
+			icon: blockIcon(b),
+			thumb: b.type === "image" && b.file ? this.host.fileUrl(b.file) : undefined,
+			meta: this.metaOf(b),
+			open: this.opened.includes(b.id) && this.shown === b.id,
+			ticked: this.picked.isBlock(b.id),
+			depth,
+			fresh,
+		};
+	}
+
+	/** Research as its folders: each topic, the folders in it, then its files. */
+	#tree(blocks: readonly Block[]): BoardNavFile[] {
+		const out: BoardNavFile[] = [];
+		const walk = (path: string, depth: number) => {
+			const inside = blocks.filter((b) => b.folder === path);
+			const below = blocks.filter((b) => b.folder?.startsWith(`${path}/`));
+			const children = [...new Set(below.map((b) => b.folder!.slice(path.length + 1).split("/")[0]!))].sort();
+			for (const name of children) {
+				const sub = `${path}/${name}`;
+				const all = blocks.filter((b) => b.folder === sub || b.folder?.startsWith(`${sub}/`));
+				out.push({ id: `folder:${sub}`, title: name, icon: "folder", depth, folder: { count: all.length }, fresh: all.some((b) => b.by === "Agent" && !!b.createdAt && Date.now() - Date.parse(b.createdAt) < 24 * 3600_000) });
+				walk(sub, depth + 1);
+			}
+			for (const b of inside) out.push(this.#navFile(b, depth));
+		};
+		walk("Research", 0);
+		return out;
 	}
 
 	// ── Opening files beside the chats ────────────────────────────────────

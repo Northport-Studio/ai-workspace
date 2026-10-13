@@ -5,7 +5,8 @@
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
-	import { Icon, IconButton, Spinner } from "@yard/shared/ui";
+	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
+	import { FiledCard, FilingRulesDialog, Icon, IconButton, Spinner } from "@yard/shared/ui";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import type { ChatController } from "#lib/chat/chat.svelte.ts";
 	import { api, unwrap } from "#lib/api.ts";
@@ -31,6 +32,15 @@
 	const tab = $derived(chats.activeTab);
 	const docTitle = $derived(board.current?.title || "Untitled");
 	let reply = $state("");
+	let rulesOpen = $state(false);
+	/** Linked from a "Filed" card in this page's life, by message. */
+	let linked = $state.raw<ReadonlySet<string>>(new Set());
+	const ruleLines = $derived(
+		board.filingRules
+			.split("\n")
+			.map((line) => line.replace(/^\s*[-*]\s*/, "").replace(/`/g, "").trim())
+			.filter(Boolean),
+	);
 	let historyAnchor = $state<HTMLElement>();
 
 	/** A block's chat (a prototype's) is found when its tab has none yet. */
@@ -120,6 +130,25 @@
 	const project = $derived(tab?.kind === "project" ? chats.projectOf(tab.id) : null);
 	const fileBlock = $derived(tab?.kind === "file" ? board.canvas.byId.get(tab.id) : undefined);
 </script>
+
+{#snippet filed(message: import("#lib/chat/chat.svelte.ts").ChatMessageDto)}
+	{@const items = (message.filed?.items ?? []).map((item) => ({ id: item.blockId, title: item.title, folder: item.folder }))}
+	<FiledCard
+		rules={ruleLines}
+		{items}
+		doc={board.current?.title || null}
+		linked={linked.has(message.id)}
+		onrules={() => (rulesOpen = true)}
+		onopen={(id) => board.openFile(id)}
+		onlink={board.readOnly ? undefined : (ids) => {
+			if (board.place(ids, "end")) linked = new Set([...linked, message.id]);
+		}}
+	/>
+{/snippet}
+
+{#if rulesOpen}
+	<FilingRulesDialog rules={board.filingRules} defaults={DEFAULT_FILING_RULES} board={board.host.boardName()} readOnly={board.readOnly} onsave={(text) => (board.setFilingRules(text), (rulesOpen = false))} onclose={() => (rulesOpen = false)} />
+{/if}
 
 <aside class="relative flex h-full min-h-0 w-full flex-col border-l border-line bg-surface" aria-label="Chats" data-doc-chats>
 	<div class="flex h-12 flex-none items-stretch border-b border-line" data-doc-chat-tabs>
@@ -220,7 +249,7 @@
 			{#if controller}
 				{#key controller.chat}
 					<div class="flex min-h-0 flex-1 flex-col">
-						<ChatFeed chat={controller.chat} {me} intro="" board onanswer={() => controller?.chat.openQuestions && void controller.chat.answer(controller.chat.openQuestions.questions)} fileSrc={(path) => session.fileUrl(path)} runnerOnline={session.runnerOnline} />
+						<ChatFeed chat={controller.chat} {me} intro="" board {filed} onanswer={() => controller?.chat.openQuestions && void controller.chat.answer(controller.chat.openQuestions.questions)} fileSrc={(path) => session.fileUrl(path)} runnerOnline={session.runnerOnline} />
 					</div>
 				{/key}
 			{:else}

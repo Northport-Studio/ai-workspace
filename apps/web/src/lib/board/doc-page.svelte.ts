@@ -53,7 +53,9 @@ export class DocPageState {
 	embed(blockId: string): DocEmbedData {
 		const block = this.canvas.byId.get(blockId);
 		if (!block) return { id: blockId, kind: "missing", icon: "file", label: "Block", title: "Not on this board any more" };
-		const base = { id: block.id, icon: blockIcon(block), label: KIND_LABEL[block.type] ?? "Block", title: this.board.titleOf(block), by: this.byOf(block), age: relativeTime(block.createdAt) || undefined, fresh: false };
+		// Something the agent filed in the last day is new to the people reading the doc.
+		const fresh = block.by === "Agent" && !!block.createdAt && Date.now() - Date.parse(block.createdAt) < 24 * 3600_000;
+		const base = { id: block.id, icon: blockIcon(block), label: KIND_LABEL[block.type] ?? "Block", title: this.board.titleOf(block), by: this.byOf(block), age: relativeTime(block.createdAt) || undefined, fresh };
 		const from = block.folder ? `in ${block.folder}` : undefined;
 		switch (block.type) {
 			case "note": {
@@ -132,6 +134,12 @@ export class DocPageState {
 		if (block.type === "container") {
 			const project = this.session.containers.find((c) => c.id === block.containerId);
 			if (project) void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/c/${project.slug}`);
+			return;
+		}
+		// A prototype is a page of its own: its screens, comments and rounds.
+		if (block.type === "prototype") {
+			const sheet = this.session.sheetId;
+			void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/b/${encodeURIComponent(this.board.host.boardId())}/prototypes/${encodeURIComponent(blockId)}${sheet ? `?sheet=${encodeURIComponent(sheet)}` : ""}`);
 			return;
 		}
 		if (block.type === "link" && block.view !== "web") {

@@ -68,6 +68,10 @@ export { default as EnvEditor, envProblem, type EnvRow } from "./app/EnvEditor.s
 export { default as LogView, type LogLine } from "./app/LogView.svelte";
 export { default as ViewTabs, type ViewTab } from "./app/ViewTabs.svelte";
 export { default as DocComposer, MODE_LABEL, PREF_ALSO, PREF_DIRECTIONS, PREF_KINDS, PREF_LOOKS, type DocComposerAttachKind, type DocComposerAttachment, type DocComposerContextItem, type DocComposerMode, type DocComposerPrefs, type DocComposerSearchItem } from "./app/DocComposer.svelte";
+export { default as UploadsTable, type UploadRow } from "./app/UploadsTable.svelte";
+export { default as MoveToPopover, type MoveToOption } from "./app/MoveToPopover.svelte";
+export { default as FilingRulesDialog } from "./app/FilingRulesDialog.svelte";
+export { default as FiledCard } from "./app/FiledCard.svelte";
 export { default as BoardNav, BLOCK_DRAG_TYPE, type BoardNavChat, type BoardNavDoc, type BoardNavFile, type BoardNavGroup } from "./app/BoardNav.svelte";
 export { default as WorkspaceNav, type NavBoard, type NavBoardRow, type NavFootRow, type NavPlace } from "./app/WorkspaceNav.svelte";
 export { default as PlaceBar, type PlaceBarItem } from "./app/PlaceBar.svelte";

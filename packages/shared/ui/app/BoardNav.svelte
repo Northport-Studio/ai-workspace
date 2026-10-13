@@ -40,8 +40,12 @@
 		meta?: string;
 		open?: boolean;
 		ticked?: boolean;
-		/** New in Uploads since the person last looked. */
+		/** New in Uploads since the person last looked; or filed by the agent a moment ago. */
 		fresh?: boolean;
+		/** How deep in its group's folders it is (Research › topic › screenshots). */
+		depth?: number;
+		/** A folder of the group, not a file: its name and how many it holds. */
+		folder?: { count: number };
 	}
 
 	export interface BoardNavGroup {
@@ -223,9 +227,17 @@
 					{#if !group.folded}
 						<ul class="m-0 flex list-none flex-col gap-px p-0">
 							{#each group.files as file (file.id)}
+								{#if file.folder}
+									<li class={["flex items-center gap-2 rounded-control pr-2 text-small", row]} style="padding-left:{26 + (file.depth ?? 0) * 16}px" data-board-folder={file.id}>
+										<Icon name="folder" size={14} class="flex-none text-fg-muted" />
+										<span class="min-w-0 flex-1 truncate text-fg">{file.title}</span>
+										{#if file.fresh}<span class="flex-none rounded-control bg-accent-subtle px-1.5 text-small font-medium text-accent-text">New</span>{/if}
+										<span class="flex-none text-small text-fg-muted">{file.folder.count}</span>
+									</li>
+								{:else}
 								<li
 									class={["group flex items-center gap-2 rounded-control pr-2 text-small", row, file.open ? "bg-accent-subtle" : "hover:bg-surface-hover"]}
-									style="padding-left:26px"
+									style="padding-left:{26 + (file.depth ?? 0) * 16}px"
 									draggable={draggable ? "true" : undefined}
 									ondragstart={(event) => dragRow(event, file.id)}
 									data-board-file={file.id}
@@ -248,6 +260,7 @@
 										<span class="flex-none text-small text-fg-muted">{file.meta}</span>
 									{/if}
 								</li>
+								{/if}
 							{/each}
 						</ul>
 					{/if}

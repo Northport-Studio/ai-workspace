@@ -528,8 +528,21 @@ export class DocComposerState {
 			return false;
 		}
 		this.sendingTo = chatId;
+		this.#usedIn(chatId);
 		this.#reset();
 		return true;
+	}
+
+	/** The files that went with a message say which chat used them (the Uploads page's "Used in"). */
+	#usedIn(chatId: string): void {
+		const ids = this.attachments.flatMap((a) => (a.state === "ready" && a.blockId ? [a.blockId] : []));
+		if (!ids.length) return;
+		this.board.canvas.editBoard((doc, origin) => {
+			for (const id of ids) {
+				const block = this.board.canvas.byId.get(id);
+				if (block?.cameFrom) updateBlock(doc, id, { cameFrom: { ...block.cameFrom, chatId } } as Partial<Block>, origin);
+			}
+		}, "used in a chat");
 	}
 
 	/** Work (a project that starts at once) or Spec (a project that writes its spec first): its tab shows how it goes. */

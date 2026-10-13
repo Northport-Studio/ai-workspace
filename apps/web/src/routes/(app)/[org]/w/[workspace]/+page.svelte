@@ -23,11 +23,8 @@
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
-	import { BoardState } from "#lib/board/board.svelte.ts";
 	import BoardShell from "#lib/board/BoardShell.svelte";
-	import { DocComposerState } from "#lib/board/composer.svelte.ts";
-	import { DocChatsState } from "#lib/board/doc-chats.svelte.ts";
-	import { DocPageState } from "#lib/board/doc-page.svelte.ts";
+	import { openBoardScreen, type BoardParts } from "#lib/board/screen.svelte.ts";
 
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
@@ -99,19 +96,13 @@
 
 	// ── The board as docs (every tab but an investigation's) ──────────────
 	const investigationTab = $derived(session.sheet?.kind === "investigation");
-	let boardScreen = $state.raw<{ board: BoardState; page: DocPageState; chats: DocChatsState; composer: DocComposerState } | null>(null);
+	let boardScreen = $state.raw<BoardParts | null>(null);
 	$effect(() => {
 		const state = canvas;
 		if (!state || investigationTab) return;
-		const made = untrack(() => {
-			const boardOf = () => session.sheets?.boardOf(session.sheetId);
-			const board = new BoardState(state, {
-				workspaceId: session.workspace!.id,
-				userId: session.user.id,
-				boardId: () => boardOf()?.id ?? session.sheets?.firstBoard?.id ?? "first",
-				boardName: () => boardOf()?.name ?? "Board",
-				fileUrl: (path) => session.fileUrl(path),
-				toast: (text, tone) => session.toast(text, tone),
+		const opened = untrack(() =>
+			openBoardScreen(session, state, {
+				base,
 				href: (params) => {
 					const url = new URL(page.url.href);
 					url.searchParams.delete("sheet");
@@ -122,20 +113,11 @@
 					}
 					return `${url.pathname}${url.search}`;
 				},
-			});
-			const chats = new DocChatsState(session, board);
-			return { board, page: new DocPageState(board, session), chats, composer: new DocComposerState(session, board, chats) };
-		});
-		boardScreen = made;
-		const screen = { board: made.board, chats: made.chats, get uploadsHref() {
-			return `${base}/b/${made.board.host.boardId()}/uploads${session.sheetId ? `?sheet=${encodeURIComponent(session.sheetId)}` : ""}`;
-		}, onUploads: false };
-		untrack(() => (session.board = screen));
+			}),
+		);
+		boardScreen = opened.parts;
 		return () => {
-			if (session.board === screen) session.board = null;
-			made.composer.dispose();
-			made.chats.dispose();
-			made.board.dispose();
+			opened.dispose();
 			boardScreen = null;
 		};
 	});

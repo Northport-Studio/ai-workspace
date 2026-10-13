@@ -35,6 +35,8 @@
 		githubPlace?: LinkPlace;
 		/** The cards under an agent message that offers something (`actions`): suggest it, connect what is missing. */
 		actions?: Snippet<[ChatMessageDto]>;
+		/** Under a reply that filed things on a board (`message.filed`): the "Filed by this board's rules" card. */
+		filed?: Snippet<[ChatMessageDto]>;
 		/** The person may start a turn that waits in the runner's queue right away, over the runner's limit. */
 		canStartNow?: boolean;
 		/** Where the runner's limit is changed, for someone who may change it. */
@@ -60,7 +62,7 @@
 		images?: { reference: (path: string) => void; comment: (path: string, text: string) => void; referenced: (path: string) => boolean };
 	}
 
-	let { chat, me, intro, board = false, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images }: Props = $props();
+	let { chat, me, intro, board = false, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images }: Props = $props();
 
 	/** The pictures of a reply, opened one at a time over the page. */
 	const viewer = new ImageViewer();
@@ -367,6 +369,9 @@
 						<div data-chat-activity>
 							<ChatActivity {steps} running={false} summary={activitySummary(steps)} open={!!expanded[message.id]} ontoggle={() => toggle(message.id)} onopen={openSubagent} />
 						</div>
+					{/if}
+					{#if filed && message.filed?.items.length}
+						{@render filed(message)}
 					{/if}
 					{#if actions && (message.actions?.length ?? 0) > 0}
 						{@render actions(message)}

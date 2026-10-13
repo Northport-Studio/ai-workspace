@@ -88,7 +88,7 @@
 	</Drawer>
 {/if}
 
-<input bind:this={picker} type="file" multiple hidden onchange={(event) => {
+<input bind:this={picker} type="file" multiple hidden data-composer-files onchange={(event) => {
 	const input = event.currentTarget as HTMLInputElement;
 	composer.addFiles([...(input.files ?? [])]);
 	input.value = "";
