@@ -1,8 +1,10 @@
 <script lang="ts">
 	/*
 	 * A board with no doc open: its docs (and the archived ones) and the workspace's projects, so nothing is opened for
-	 * the person on the way in. A doc or a project is one click away; "New doc" starts one.
+	 * the person on the way in. A doc or a project is one click away; "New doc" starts one. The composer floats over the
+	 * bottom, as on a doc: tick docs here (or anything in the side nav, or with @) and start creating without opening one.
 	 */
+	import type { Snippet } from "svelte";
 	import { Button, Icon, IconButton, Menu, MenuDivider, MenuItem, Spinner, Status } from "@yard/shared/ui";
 	import type { DocMeta } from "@yard/shared/canvas";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -16,9 +18,12 @@
 		board: BoardState;
 		chats: DocChatsState;
 		phone?: boolean;
+		/** The composer, floating over the bottom of the page. */
+		composer?: Snippet;
 	}
 
-	let { session, board, chats, phone = false }: Props = $props();
+	let { session, board, chats, phone = false, composer }: Props = $props();
+	let composerHeight = $state(0);
 
 	const base = $derived(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`);
 	const ready = $derived(board.canvas.sync === "synced" || board.canvas.showingSnapshot);
@@ -43,15 +48,20 @@
 			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
 				<span class="truncate">{board.host.boardName()}</span><span aria-hidden="true">/</span><span class="font-medium text-fg">All docs and projects</span>
 			</nav>
+			<span class="flex-1"></span>
+			{#if board.picked.count}
+				<span class="text-small font-medium text-accent-text" data-picked-count>{board.picked.count} picked</span>
+				<button type="button" class="border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-picked-clear onclick={() => board.picked.clear()}>Clear</button>
+			{/if}
 		</div>
 	{/if}
 
 	<div class="min-h-0 flex-1 overflow-y-auto" data-doc-scroll>
-		<div class={["mx-auto flex max-w-[860px] flex-col gap-8 pb-16 pt-8", phone ? "px-4" : "px-8"]}>
+		<div class={["mx-auto flex max-w-[860px] flex-col gap-8 pt-8", phone ? "px-4" : "px-8"]} style="padding-bottom:{composer ? composerHeight + 40 : 64}px">
 			<header class="flex flex-wrap items-start gap-x-6 gap-y-3">
 				<div class="flex min-w-0 flex-1 basis-[280px] flex-col gap-1">
 					<h1 class="m-0 text-h2 font-bold">{board.host.boardName()}</h1>
-					<p class="m-0 text-body text-fg-muted">Docs of this board and the workspace's projects. Open one, or start something new.</p>
+					<p class="m-0 text-body text-fg-muted">Docs of this board and the workspace's projects. Open one, or tick what to start from and write below.</p>
 				</div>
 				{#if !board.readOnly && ready}
 					<span class="flex flex-none" data-overview-new-doc><Button variant="primary" onclick={() => void board.addDoc()}><Icon name="plus" size={14} />New doc</Button></span>
@@ -65,13 +75,28 @@
 				{:else if docs.length}
 					<ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3 p-0">
 						{#each docs as doc (doc.id)}
-							<li class="group relative flex min-w-0 flex-col rounded-panel border border-line bg-surface hover:border-line-strong" data-overview-doc={doc.id}>
-								<button type="button" class="flex min-w-0 flex-1 flex-col items-start gap-1.5 border-none bg-transparent p-4 pr-10 text-left" onclick={() => board.open(doc.id)}>
+							{@const ticked = board.picked.isDoc(doc.id)}
+							<li class={["group relative flex min-w-0 flex-col rounded-panel border bg-surface", ticked ? "border-accent" : "border-line hover:border-line-strong"]} data-overview-doc={doc.id}>
+								<button type="button" class="flex min-w-0 flex-1 flex-col items-start gap-1.5 border-none bg-transparent p-4 pl-11 pr-10 text-left" onclick={() => board.open(doc.id)}>
 									<span class="flex min-w-0 max-w-full items-center gap-2">
 										<Icon name="file-text" size={16} class="flex-none text-fg-muted" />
 										<span class={["min-w-0 truncate text-body font-semibold text-fg", doc.naming !== "named" && "italic"]}>{doc.title || "Untitled"}</span>
 									</span>
 									<span class="min-w-0 max-w-full truncate text-small text-fg-muted">{docLine(doc) || "Empty"}</span>
+								</button>
+								<!-- The box ticks the whole doc for the composer; the card itself opens it. -->
+								<button
+									type="button"
+									role="checkbox"
+									aria-checked={ticked}
+									aria-label={`Tick ${doc.title || "Untitled"} for the composer`}
+									class="absolute left-2 top-2 grid size-7 place-items-center rounded-control border-none bg-transparent p-0"
+									data-tick={ticked ? "on" : "off"}
+									onclick={() => board.picked.toggleDoc(doc.id)}
+								>
+									<span class={["grid size-[18px] place-items-center rounded-control border", ticked ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-bg"]}>
+										{#if ticked}<Icon name="check" size={12} />{/if}
+									</span>
 								</button>
 								{#if !board.readOnly}
 									<span class="absolute right-2 top-2"><IconButton label={`More for ${doc.title || "Untitled"}`} size={28} onclick={(event: MouseEvent) => ((menuDoc = doc), (menu = event.currentTarget as HTMLElement))}><Icon name="dots" size={16} /></IconButton></span>
@@ -140,12 +165,19 @@
 			</section>
 		</div>
 	</div>
+
+	{#if composer && ready}
+		<div class={["pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center", phone ? "px-2 pb-2" : "px-6 pb-5"]} data-overview-composer-dock>
+			<div class="pointer-events-auto w-full max-w-[720px]" bind:clientHeight={composerHeight}>{@render composer()}</div>
+		</div>
+	{/if}
 </section>
 
 {#if menu && menuDoc}
 	{@const doc = menuDoc}
 	<Menu anchor={menu} placement="bottom-end" width={200} label={`Doc ${doc.title || "Untitled"}`} onclose={() => (menu = null)}>
 		<MenuItem onselect={() => ((menu = null), board.open(doc.id))}>Open</MenuItem>
+		<MenuItem onselect={() => ((menu = null), board.picked.toggleDoc(doc.id))}>{board.picked.isDoc(doc.id) ? "Untick for the composer" : "Tick for the composer"}</MenuItem>
 		<MenuItem onselect={() => ((menu = null), board.archive(doc.id))}>Archive</MenuItem>
 		<MenuDivider />
 		<MenuItem tone="danger" onselect={() => ((menu = null), (board.deleting = doc))}>Delete…</MenuItem>

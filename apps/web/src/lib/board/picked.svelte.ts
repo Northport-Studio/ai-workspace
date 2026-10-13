@@ -6,8 +6,8 @@
  * - A box in a doc's margin picks a **section** of it: a heading's box the part under that heading, a line of text
  *   the section it is in (`""` is the part before the first heading). An embed's box picks that block.
  * - A file row's box picks that block of the library.
- * - The doc on screen is ticked by itself when nothing else is (`auto`). Opening another doc moves that tick to it,
- *   unless something else was ticked meanwhile: then what is ticked stays as it is.
+ * - The page on screen (a doc, a prototype) is never ticked by itself: the composer reads it anyway, as long as it is
+ *   open (`DocComposerState.context`). What is ticked here is what goes with it.
  */
 
 /** The part of a doc before its first heading. */
@@ -27,8 +27,6 @@ export class Picked {
 	blocks = $state.raw<ReadonlySet<string>>(new Set());
 	/** Sections of docs, by doc id: the heading texts. */
 	sections = $state.raw<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
-	/** The doc ticked because it was opened, while that tick is still the only one of it. */
-	auto = $state<string | null>(null);
 
 	/** How many things are ticked, as the header counts them. */
 	get count(): number {
@@ -55,7 +53,6 @@ export class Picked {
 	}
 
 	toggleDoc(docId: string, on = !this.docs.has(docId)): void {
-		if (docId === this.auto) this.auto = null;
 		const next = new Set(this.docs);
 		if (on) next.add(docId);
 		else next.delete(docId);
@@ -87,33 +84,17 @@ export class Picked {
 		this.sections = sections;
 	}
 
-	/**
-	 * The doc on screen changed. With nothing ticked but the doc opened before, the tick follows to the new one; with
-	 * anything else ticked, what is ticked is left alone.
-	 */
-	follow(docId: string | null): void {
-		const prev = this.auto;
-		if (prev === docId) return;
-		if (prev && this.count === 1 && this.docs.has(prev)) this.docs = new Set();
-		this.auto = null;
-		if (!docId || !this.empty) return;
-		this.toggleDoc(docId, true);
-		this.auto = docId;
-	}
-
 	/** Forgets what no longer exists (a deleted doc or block). */
 	prune(docIds: ReadonlySet<string>, blockIds: ReadonlySet<string>): void {
 		if ([...this.docs].some((id) => !docIds.has(id))) this.docs = new Set([...this.docs].filter((id) => docIds.has(id)));
 		if ([...this.blocks].some((id) => !blockIds.has(id))) this.blocks = new Set([...this.blocks].filter((id) => blockIds.has(id)));
 		if ([...this.sections.keys()].some((id) => !docIds.has(id))) this.sections = new Map([...this.sections].filter(([id]) => docIds.has(id)));
-		if (this.auto && !docIds.has(this.auto)) this.auto = null;
 	}
 
 	clear(): void {
 		this.docs = new Set();
 		this.blocks = new Set();
 		this.sections = new Map();
-		this.auto = null;
 	}
 
 	/** The docs as the composer sends them (`contextDocs`). */

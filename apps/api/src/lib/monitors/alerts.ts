@@ -6,7 +6,7 @@ import { monitorAlert, monitorAlertChannel, orgMember, runner, workspace, worksp
 import type { AlertState } from "../../db/schema/monitors.ts";
 import type { AppDeps } from "../../deps.ts";
 import { renderEmail } from "../email-layout.ts";
-import { notify } from "../notify.ts";
+import { notify, settle, subjects } from "../notify.ts";
 import { customerSecretForRunner } from "../vault.ts";
 
 /** How long an alert for a sealed webhook waits for a runner of its org to come online. */
@@ -140,8 +140,12 @@ export class MonitorAlerts {
 	async send(input: AlertInput): Promise<void> {
 		const { db } = this.deps;
 		await db.insert(monitorAlert).values({ workspaceId: input.workspaceId, monitorKind: input.monitorKind, monitorId: input.monitorId, monitorName: input.monitorName, event: input.event, message: input.message });
+		// A problem is about its monitor until it recovers; the recovery settles it and is itself only informational.
+		const subject = subjects.monitor(input.monitorKind, input.monitorId);
+		const recovery = TONE[input.event] === "good";
+		if (recovery) await settle(this.deps, subject);
 		for (const userId of await workspaceAudience(this.deps, input.workspaceId)) {
-			await notify(this.deps, { userId, workspaceId: input.workspaceId, kind: "monitor", title: input.title, body: input.message, href: input.href, email: "monitors" });
+			await notify(this.deps, { userId, workspaceId: input.workspaceId, kind: "monitor", title: input.title, body: input.message, href: input.href, email: "monitors", ...(recovery ? {} : { subject }) });
 		}
 		const channels = await db.select().from(monitorAlertChannel).where(and(eq(monitorAlertChannel.workspaceId, input.workspaceId), eq(monitorAlertChannel.enabled, true)));
 		for (const channel of channels) await this.deliver(channel, input).catch((err) => console.error(JSON.stringify({ tag: "monitor_alert_channel_failed", channelId: channel.id, error: String(err) })));

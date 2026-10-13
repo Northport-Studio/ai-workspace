@@ -16,7 +16,6 @@ covers:
   - packages/shared/ui/app/MoveToPopover.svelte
   - packages/shared/ui/app/FilingRulesDialog.svelte
   - packages/shared/ui/app/FiledCard.svelte
-  - packages/shared/ui/app/WriteSpecDialog.svelte
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
   - packages/shared/src/canvas/**
@@ -33,9 +32,11 @@ they are today, the code it touches. It opens on **All docs and projects**, an
 overview of its docs and the workspace's projects, and nothing is opened for
 you until you pick one. A **doc** is a page of text and blocks that grows
 downwards; the board keeps everything else in its **side nav**,
-grouped by kind. A **composer** floats at the bottom of the doc; what you ask
-there is answered in the **chats** on the right, each kept with the doc it was
-started on. The boards are listed in the sidebar, under **Home**; everyone in
+grouped by kind. A **composer** floats at the bottom of the doc, and of the
+overview too: there, tick docs on their cards (or anything in the side nav, or
+add it with @) and start creating without opening a doc first. What you ask is
+answered in the **chats** on the right, each kept with the doc it was started
+on, or with the board when no doc was open. The boards are listed in the sidebar, under **Home**; everyone in
 the workspace sees the same board, live.
 
 On a board the sidebar shows the board's docs and files, with **← workspace**
@@ -103,18 +104,18 @@ not read by the composer until you tick it. Its box ticks it. A doc's box picks
 the **whole doc**; the doc then says so, and a box in the doc's margin picks a
 single section instead. The bar shows **N picked · Clear**.
 
-**The open doc is ticked by itself.** When nothing else is ticked, opening a doc
-ticks it, and opening another doc moves that tick to the new one, so the
-composer reads the doc you are on. Once you tick something else (a file, a
-section, another doc), switching docs leaves what is ticked as it is. A box in
-the open doc's margin narrows its own tick to that section.
+**The page you are on is read without a tick.** The open doc (or the prototype
+whose page you are on) is never ticked by itself, yet the composer reads it as
+long as you are on it. Opening another doc swaps it for the new one; nothing
+stays ticked from the page before. What you tick goes with it, and stays ticked
+when you switch pages. A box in the open doc's margin narrows it to that section.
 
 ## The composer {#composer}
 
-The composer reads what is ticked, or, with only the open doc ticked by itself
-(or nothing ticked), the open doc and every block placed or mentioned in it (a
-repository named in its text with **@** counts as its repository block, the same as
-one dragged in). Its chip says what that is ("Launch and its 4
+The composer reads the page you are on and what is ticked; with nothing ticked,
+it reads the open doc and every block placed or mentioned in it (a repository
+named in its text with **@** counts as its repository block, the same as one
+dragged in). Its chip says what that is ("Launch and its 4
 references"); open it for the list, with what is **not read**. **@** (or
 **Add**) searches the board's docs and files to tick more. What the chip lists
 is exactly what is sent.
@@ -124,11 +125,9 @@ Pick what should happen, then **Send** (`⌘↵`):
 - **Ask** answers in the chat tab shown (a new chat on the doc when it shows
   another doc's chat).
 - **Work** starts a project with what is picked; its tab follows its progress.
-- **Spec** opens **Write a spec from what is picked**: it lists what the spec
-  reads (a prototype comes in whole, its kept screens as pictures and their
-  comments as notes; open it to leave single screens out), saves the spec under
-  **Specs** at once, and the agent writes it out while you watch. **Edit spec**
-  opens it; **Create project** makes the project from it.
+- **Spec** starts a project that writes its spec first, from what is picked
+  (a prototype comes in whole, its pages copied in). The spec lives in that
+  project, not on the board; its tab follows the project.
 - **Prototype** makes a prototype. **Specify** sets this run's Kind,
   Directions, Look and Also show (empty states, errors, loading, dialogs); the
   next run starts from "Nothing set" again.

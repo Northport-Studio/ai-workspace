@@ -9,7 +9,7 @@ export type FeedbackForm = S["FeedbackForm"];
 export type FeedbackEmailField = S["FeedbackEmailField"];
 export type FeedbackView = "inbox" | "archived";
 export type FeedbackStatus = FeedbackEntry["status"];
-/** Which states the list shows: every entry, or only the new, seen or done ones. */
+/** Which states the list shows: every entry, or only the new, seen, in progress or done ones. */
 export type FeedbackStateFilter = FeedbackStatus | "all";
 
 interface Host {
@@ -42,7 +42,7 @@ export class FeedbackInbox {
 	state = $state<FeedbackStateFilter>("all");
 	/** How many entries of the list are in each state: the summary above it. */
 	readonly stateCounts = $derived.by(() => {
-		const counts = { all: 0, new: 0, seen: 0, done: 0 };
+		const counts = { all: 0, new: 0, seen: 0, in_progress: 0, done: 0 };
 		for (const e of this.entries ?? []) {
 			counts.all++;
 			counts[e.status]++;

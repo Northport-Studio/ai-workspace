@@ -7,6 +7,8 @@ group: Plan on the board
 order: 23
 updated: 2026-10-13
 covers:
+  - apps/web/src/lib/prototypes/stage.ts
+  - packages/shared/ui/canvas/PrototypeHeader.svelte
   - apps/web/src/lib/canvas/prototype-blocks.svelte.ts
   - apps/web/src/lib/canvas/BoardPrototypes.svelte
   - apps/web/src/lib/canvas/PrototypeReviewHost.svelte
@@ -155,11 +157,11 @@ rounds, read-only, each with the comments it was made from.
 
 ## Make a spec or a project from it
 
-**Create spec** adds a [spec block](canvas.md#specs-on-the-board) joined to
-the prototype and to the blocks the prototype was made from. Its text
-starts with the screens of the current round as pictures, each with its
-open comments, and names the folder. Edit it like any spec, then press
-**Write spec**.
+**Create spec** (**Write spec** on the prototype's page) makes a project that
+writes its spec first: the new-project dialog opens with the prototype as
+context, and the agent writes the spec in that project. A board keeps
+prototypes and docs; specs live in projects. To keep going on the board,
+refine the prototype instead.
 
 **Start work** makes a project straight from the prototype and asks only
 for one line.
@@ -169,6 +171,26 @@ round's folder is copied into the project's directory at the same path, and
 the prototype is listed in the project's context. Comments that are still
 open go with it: the project's first instructions list them per screen, as
 changes still to make. Comments a round already used are not sent.
+
+## Where it stands
+
+A prototype's page says where it stands next to its name, so you do not
+have to work it out from the round number:
+
+- **Making round N**: the agent is making the first round, or the next one
+  after **Refine**.
+- **In review**: the round is in. Beside it, how many comments wait for
+  **Refine**.
+- **Spec written**: a spec block is joined to it, but no project was made
+  from it yet.
+- **In a project**: a project was made from it (or from its spec), or links
+  it. Beside it, the project's name and status; press it to open the
+  project. Several open ones say **In N projects**.
+- **Done**: every project made from it is closed or has its pull requests
+  merged or closed.
+
+A project decides over everything else: once there is one, more comments
+or a new round do not change the stage.
 
 ## As chat context
 

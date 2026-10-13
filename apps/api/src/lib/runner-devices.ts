@@ -2,7 +2,7 @@ import { deviceProofMessage, type LinkDevice } from "@yard/shared/protocol";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { org, orgMember, runner, runnerDeviceChange, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { notify } from "./notify.ts";
+import { notify, settle, subjects } from "./notify.ts";
 
 export type RunnerRow = typeof runner.$inferSelect;
 
@@ -122,12 +122,15 @@ export class RunnerDevices {
 		await db.update(runner).set({ devicePublicKey: change.publicKey, deviceMachineIdHash: change.machineIdHash, deviceHostname: change.hostname, deviceOs: change.os, devicePinnedAt: new Date() }).where(eq(runner.id, row.id));
 		await db.update(runnerDeviceChange).set({ decision: "approved", decidedAt: new Date(), decidedBy: by }).where(eq(runnerDeviceChange.id, change.id));
 		await this.#decided(row.id, change.id, true);
+		// Decided by one admin: every admin's notification about it is settled (a reset admits it through here too).
+		await settle(this.deps, subjects.deviceChange(change.id));
 	}
 
 	/** Refuses the change's machine: its connection is closed and it is refused from now on. */
 	async reject(row: RunnerRow, change: DeviceChangeRow, by: string): Promise<void> {
 		await this.deps.db.update(runnerDeviceChange).set({ decision: "rejected", decidedAt: new Date(), decidedBy: by }).where(eq(runnerDeviceChange.id, change.id));
 		await this.#decided(row.id, change.id, false);
+		await settle(this.deps, subjects.deviceChange(change.id));
 		// Someone else has this runner's token: whatever it was granted is taken back (decision 22). An admin rotates the
 		// vault if the refused machine may have held it.
 		await this.deps.vaults.revokeRunner(row.id);
@@ -166,6 +169,7 @@ export class RunnerDevices {
 				body: `${change.hostname} (${change.os}${change.ip ? `, ${change.ip}` : ""}) is using ${row.name}'s token. It gets no work until an admin approves or rejects it on the Runners page.`,
 				href,
 				email: "security",
+				subject: subjects.deviceChange(change.id),
 			}).catch((err) => console.error(JSON.stringify({ tag: "device_change_notify_failed", error: String(err) })));
 		}
 	}

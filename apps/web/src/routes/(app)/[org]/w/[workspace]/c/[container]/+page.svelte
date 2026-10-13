@@ -5,7 +5,8 @@
 	 * While its spec is written or waits for a review (`creating` or `draft`, flow `spec`) the page is the spec: the
 	 * request, the spec in the block editor, "Context N" as a tab of the chat, and "Start work" at its foot.
 	 * Once started it is the project page: its name, where it is (Spec, Work, Review, Merged), and the cards Spec,
-	 * Progress, App, Context, Changes and Git, with Worktrees and what it made as sections under them. The next step is
+	 * Progress, App, Context, Changes and Git (beside the report once the work is done, for the review), with Worktrees and
+	 * what it made as sections under them. The next step is
 	 * the page's one primary button (`SpecActions`). Files, Git and Apps are views the header links to
 	 * (`?tab=files|git|apps|ports`); the spec opens over the project page (`?open=spec`). A finished project shows its
 	 * sections read-only (`ClosedProject`).
@@ -475,6 +476,8 @@
 	const TWO_COLUMNS = 720;
 	const twoColumns = $derived(pageWidth >= TWO_COLUMNS);
 	const worktrees = $derived(repos.filter((repo) => repo.mode === "worktree"));
+	/** A done project is reviewed: its Git card and its changes come up beside the report. */
+	const reviewing = $derived(container?.status === "done");
 	const ladder = $derived(container ? gitLadder(container.repos, container.status === "done" && !agentAtWork(container)) : []);
 
 	// The files the worktrees changed, read again whenever a worktree's numbers move (a commit, an edit by the agent).
@@ -813,6 +816,11 @@
 	{/if}
 {/snippet}
 
+{#snippet reviewCards()}
+	{@render gitCard()}
+	{#if container && worktrees.length > 0}<ChangesCard {container} {changes} gitHref={hrefFor("git")} />{/if}
+{/snippet}
+
 {#snippet gitCard()}
 	{#if container && (worktrees.length > 0 || container.status === "done")}
 		<PageCard title="Git" flush data={{ "data-project-card": "git" }}>
@@ -863,8 +871,23 @@
 								<SpecActions {session} {view} {container} ongit={(repo) => void showGit(repo)} />
 							</div>
 						{/if}
-						<!-- What the agent wrote up when the work was done: the overview, before the cards it is made from. -->
-						<ReportCard {session} {container} {base} />
+						{#if reviewing}
+							<!-- The work is done: what the agent wrote up, with Git (push, pull request, merge) and the changes beside it, where the review happens. -->
+							{@const besideReport = !!container.reportAt && twoColumns}
+							<div class={["grid min-w-0 items-start gap-4", besideReport ? "grid-cols-[minmax(0,1fr)_minmax(320px,400px)]" : twoColumns ? "grid-cols-2" : "grid-cols-1"]} data-project-review={besideReport ? "beside" : "above"}>
+								{#if besideReport}
+									<ReportCard {session} {container} {base} />
+									<div class="flex min-w-0 flex-col gap-4">{@render reviewCards()}</div>
+								{:else}
+									{@render reviewCards()}
+								{/if}
+							</div>
+							<!-- One column: the report under Git, so pushing and merging stay at the top. -->
+							{#if !besideReport}<ReportCard {session} {container} {base} />{/if}
+						{:else}
+							<!-- What the agent wrote up when the work was done: the overview, before the cards it is made from. -->
+							<ReportCard {session} {container} {base} />
+						{/if}
 						<div class={["grid min-w-0 items-start gap-4", twoColumns ? "grid-cols-2" : "grid-cols-1"]} data-project-cards={twoColumns ? "2" : "1"}>
 							<div class="flex min-w-0 flex-col gap-4">
 								{@render specCard()}
@@ -880,8 +903,10 @@
 									{/each}
 									<p class="m-0 px-4 pb-2 pt-1 text-small text-fg-muted">The agent reads what you add at its next step.</p>
 								</PageCard>
-								{#if worktrees.length > 0 && container.status !== "creating"}<ChangesCard {container} {changes} gitHref={hrefFor("git")} />{/if}
-								{@render gitCard()}
+								{#if !reviewing}
+									{#if worktrees.length > 0 && container.status !== "creating"}<ChangesCard {container} {changes} gitHref={hrefFor("git")} />{/if}
+									{@render gitCard()}
+								{/if}
 							</div>
 						</div>
 						{#if repos.length > 0 || canEdit}{@render worktreesSection()}{/if}

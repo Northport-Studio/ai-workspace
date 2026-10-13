@@ -9,7 +9,8 @@ import { FeedbackContext, FeedbackLink } from "./agent.ts";
 
 export const FeedbackKind = z.enum(["feature", "bug", "other"]).meta({ id: "FeedbackKind" });
 export type FeedbackKind = z.infer<typeof FeedbackKind>;
-export const FeedbackStatus = z.enum(["new", "seen", "done"]).meta({ id: "FeedbackStatus" });
+/** `in_progress`: a project made from it was started; it becomes `done` (and is archived) once that project is merged. */
+export const FeedbackStatus = z.enum(["new", "seen", "in_progress", "done"]).meta({ id: "FeedbackStatus" });
 export type FeedbackStatus = z.infer<typeof FeedbackStatus>;
 /** `form`: the hosted form. `api`: sent with an API key or to the form's address. `yard`: Yard's in-app feedback, connected by an instance admin. */
 export const FeedbackSource = z.enum(["form", "api", "yard"]).meta({ id: "FeedbackSource" });
@@ -35,7 +36,7 @@ export const FeedbackEntry = z
 		/** The page it is about or was sent from. */
 		page: z.string().nullable(),
 		status: FeedbackStatus,
-		/** Who marked it so, and when: a person, or the project started from it (`project`). Null while nobody has. */
+		/** Who marked it so, and when: a person, or the project made from it (`project`: started, then merged). Null while nobody has. */
 		statusBy: z.object({ id: z.string().nullable(), name: z.string(), project: z.object({ id: z.string(), title: z.string() }).nullable() }).nullable(),
 		statusAt: z.string().nullable(),
 		/** Put away; null while it is in the inbox. */
