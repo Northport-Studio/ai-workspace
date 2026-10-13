@@ -601,7 +601,10 @@ were queued, on the server: it carries on with every page closed.
 
 - **Queue several at once.** On the Projects page, **⌘-click** (Ctrl-click on
   Windows and Linux) rows to pick them, or **Shift-click** to pick every row
-  between the last one and this one. A plain click still opens a project. A
+  between the last one and this one. When a project is open, it is picked
+  too: Shift-click another row to pick both and every row between, or
+  ⌘-click one to pick it alongside the open one. A plain click still opens a
+  project. A
   bar under the projects says how many are selected and offers **Queue for
   merge**. Only **Done** projects are queued; the bar says how many of the
   selection are not.
