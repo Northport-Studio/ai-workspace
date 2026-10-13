@@ -494,7 +494,9 @@ describe("a project from selection to merged pull request, then closed, reopened
 				await until("its picture loads", () => block.locator("a[data-chat-image='uploads/report-bulk-bar.png'] img").evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (width) => width === 2);
 				if (process.env.REPORT_SHOTS) {
 					await board.locator("[data-canvas-topbar]").getByRole("button", { name: "Fit" }).click();
+					await board.waitForTimeout(400);
 					await board.screenshot({ path: join(process.env.REPORT_SHOTS, "report-block.png") });
+					await block.screenshot({ path: join(process.env.REPORT_SHOTS, "report-block-close.png") });
 				}
 				await board.close();
 			}

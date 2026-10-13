@@ -19,7 +19,7 @@
 	const view = $derived(canvas.host.report?.(block.containerId, block.title) ?? null);
 </script>
 
-<div class="flex h-full min-h-0 flex-col gap-2 overflow-hidden p-3" data-report-block data-report-state={view?.state ?? "none"}>
+<div class="flex h-full min-h-0 flex-col gap-2 overflow-hidden rounded-panel border border-line bg-surface p-3" data-report-block data-report-state={view?.state ?? "none"}>
 	<span class="flex min-w-0 items-center gap-2 text-small text-fg-muted">
 		<Icon name="file-text" size={14} class="flex-none" />
 		<span class="min-w-0 flex-1 truncate">Report{view?.at ? ` · ${relativeTime(view.at)}` : ""}</span>
