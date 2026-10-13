@@ -67,6 +67,10 @@
 		board: string;
 		/** "← <workspace>": the workspace's places, in the same sidebar. */
 		onback: () => void;
+		/** Collapses the sidebar to its rail; absent where it does not collapse (a drawer). */
+		oncollapse?: () => void;
+		/** The keys that collapse it, for the button's tooltip. */
+		collapseKeys?: string;
 		onboardmenu?: (anchor: HTMLElement) => void;
 		query: string;
 		onquery: (value: string) => void;
@@ -92,7 +96,7 @@
 		roomy?: boolean;
 	}
 
-	let { workspace, board, onback, onboardmenu, query, onquery, docs, onadddoc, ondocopen, ondoctick, ondocexpand, onchatopen, uploads, onuploads, groups, onfold, onfileopen, onfiletick, onfiles, draggable = false, roomy = false }: Props = $props();
+	let { workspace, board, onback, oncollapse, collapseKeys, onboardmenu, query, onquery, docs, onadddoc, ondocopen, ondoctick, ondocexpand, onchatopen, uploads, onuploads, groups, onfold, onfileopen, onfiletick, onfiles, draggable = false, roomy = false }: Props = $props();
 
 	let over = $state(false);
 	const row = $derived(roomy ? "min-h-11" : "h-8");
@@ -154,9 +158,12 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="flex min-h-0 flex-1 flex-col" data-board-nav ondragover={dragOver} ondragleave={() => (over = false)} ondrop={drop} onpaste={paste}>
 	<div class="flex flex-none flex-col gap-1 border-b border-line p-2">
-		<button type="button" class={["flex min-w-0 items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small text-fg-muted hover:bg-surface-hover", roomy ? "min-h-11" : "min-h-8"]} data-board-nav-back onclick={onback}>
-			<Icon name="arrow-left" size={14} class="flex-none" /><span class="min-w-0 truncate">{workspace}</span>
-		</button>
+		<div class="flex items-center gap-1">
+			<button type="button" class={["flex min-w-0 flex-1 items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small text-fg-muted hover:bg-surface-hover", roomy ? "min-h-11" : "min-h-8"]} data-board-nav-back onclick={onback}>
+				<Icon name="arrow-left" size={14} class="flex-none" /><span class="min-w-0 truncate">{workspace}</span>
+			</button>
+			{#if oncollapse}<span class="flex" data-board-nav-collapse><IconButton label="Collapse the sidebar" shortcut={collapseKeys} onclick={oncollapse}><Icon name="panel-left" size={16} /></IconButton></span>{/if}
+		</div>
 		<div class="flex items-center gap-2 px-2 pt-1">
 			<Icon name="board" size={16} class="flex-none text-fg-muted" />
 			<h2 class="m-0 min-w-0 flex-1 truncate text-body font-semibold" data-board-nav-name>{board}</h2>
