@@ -549,6 +549,18 @@ Use:
 When you make something worth keeping (a write-up, a picture, an excerpt), file it by the rules above and place it in the doc it belongs to; say in your reply what you filed where.`;
 }
 
+/**
+ * Before the first round: a request with nothing to go on is asked about first, with a References choice, and
+ * reference images are approved before anything is built from them.
+ */
+const PROTOTYPE_ASK_FIRST = `Before the first round, check what you have to go on. When the request says "No context was given" (no linked blocks, no page to start from, no attachments) or is too short to build from (a few words that do not say what the page is or does), do not build anything yet. End your reply with a \`chat-questions\` block that asks:
+
+- what the page is for and who uses it (\`text\`);
+- the platform (web, phone, tablet, desktop), unless "For this run" already says it (\`choice\`);
+- **References** (\`choice\`, always asked): "Research similar products and designs", "Find reference images for me to approve", or "No references, just start".
+
+Then build from the answers. With "Research similar products and designs", look at how comparable products solve it first and say in two or three lines what you take from them. With "Find reference images for me to approve", save a few candidates to \`uploads/refs/\` and ask again with a \`multi\` question whose options each carry an \`image\` (\`{ "value": "Linear's board", "image": "uploads/refs/linear-board.png" }\`); build only from the ones approved, and list them in the manifest's \`sources.files\`. A request with context, or one clear enough to build from, starts at step 1 at once.`;
+
 /** How a prototype is made, wherever one is asked for: the workspace chat, a project's chat, or the block's own chat. */
 const PROTOTYPE_STEPS = (phone: boolean): string => `1. Capture the page as it is today: \`yard-shot url <address> -o <dir>/round-1/shots/today.png --viewport 1440x900\`, on the project's hosted app (\`yard app list\`) or the public address you were given. It is the first screen, marked \`"capture": true\`. When no address can be reached, say so and go on without it.
 2. Read the page's source in the repository (the read-only clone under repos/ in the workspace, the checkout in a project): its route, its components, and the stylesheets and design tokens it uses.
@@ -575,6 +587,8 @@ const PROTOTYPE_REFINE = `To refine (a message lists comments per screen): make 
 const PROTOTYPES = `# Prototypes
 
 A prototype shows a change on the product's own pages before it is specified: static pages people review screen by screen on a prototype block, comment on, and refine. Asked to prototype or mock something up, make one. \`<dir>\` is \`prototypes/<slug>\` in your working directory (a short lowercase slug of the title).
+
+${PROTOTYPE_ASK_FIRST}
 
 ${PROTOTYPE_STEPS(false)}
 
@@ -888,7 +902,11 @@ export function prototypeInstructions(input: { blockId: string; sheetId: string 
 
 The block is a prototype: a gallery of screens mocked on the product's own pages, kept as static pages in the workspace so people can review them before anything is specified. People comment on single screens and press "Refine"; there is no approve or reject. ${where} Work in the workspace home, whatever tab the block is on.
 
-The first message says what to mock and, when given, the page to start from (an address of a running app, or a path in a repository). For that first round:
+The first message says what to mock and, when given, the page to start from (an address of a running app, or a path in a repository).
+
+${PROTOTYPE_ASK_FIRST} The block shows "Needs your answers" while your questions wait.
+
+For that first round:
 
 ${PROTOTYPE_STEPS(input.phone)}
 

@@ -270,7 +270,7 @@ export class PrototypeBlocks {
 		this.form = null;
 		canvas.select([id]);
 		canvas.revealBlock(id);
-		const text = prototypeRequestMessage({ what, from, phone: form.phone, blocks: links.map((block) => canvas.titleOf(block) || "Untitled") }, run?.prefs);
+		const text = prototypeRequestMessage({ what, from, phone: form.phone, blocks: links.map((block) => canvas.titleOf(block) || "Untitled"), attachments: (run?.attachments?.length ?? 0) + (run?.contextDocs?.length ?? 0) }, run?.prefs);
 		await this.#ask(made, text, links.map((block) => block.id), run);
 		return { id, title };
 	}
