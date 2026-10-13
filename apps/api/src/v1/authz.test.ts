@@ -473,6 +473,7 @@ const ROUTES: Record<string, Route> = {
 	// A workspace's feedback (docs/public/features/feedback-inbox.md): viewers read, editors write; a published form is public.
 	"GET /v1/workspaces/{ws}/feedback": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/feedback": { policy: "ws.edit", body: { title: "Export to CSV" } },
+	"PATCH /v1/workspaces/{ws}/feedback": { policy: "ws.edit", body: { ids: ["fbe_none"], status: "done" } },
 	"PATCH /v1/feedback-entries/{id}": { policy: "ws.edit", body: { status: "seen" } },
 	"POST /v1/feedback-entries/{id}/links": { policy: "ws.edit", body: { kind: "prototype", id: "blk_prototype", title: "Bulk download" } },
 	"DELETE /v1/feedback-entries/{id}": { policy: "ws.edit", skipAllowed: true },

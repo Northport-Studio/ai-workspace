@@ -19,6 +19,7 @@ import { containerStatusInfo, criteriaSentence } from "@yard/shared/ui/app/conta
 import { titleOf } from "./chat/context.ts";
 import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
+import { markStartedFrom } from "./feedback-inbox.ts";
 import { notify } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
 import { provisionInput } from "./workspaces.ts";
@@ -588,11 +589,14 @@ export class Containers {
 			// Named before the agent's first turn, so its first commit is on the branch's final name already.
 			if (input.naming) await this.autoName(row, ws, creator, { ...input.naming, choice: input.choice });
 			const chatRow = await chats.ensure(ws.id, row.id, creator.id);
+			// Started and its worktrees are there: the feedback it was made from is done.
+			if (input.start !== false) await markStartedFrom(this.deps, row, creator);
 			if (input.start === false) {
 				// Set up and left alone: the first chat message or spec edit starts the agent (`begin`). Someone may have
 				// written to it while it was set up: then that has started it already.
 				const now = await this.byId(row.id);
 				if (now?.unstarted && now.status === "creating") await this.set(row.id, { status: "draft", agentState: "idle", error: null });
+				else if (now && !now.unstarted) await markStartedFrom(this.deps, row, creator);
 				return;
 			}
 			if (row.flow === "direct") {
@@ -710,6 +714,8 @@ export class Containers {
 	async begin(row: ContainerRow, actor: UserRef): Promise<void> {
 		const [claimed] = await this.deps.db.update(container).set({ unstarted: false }).where(and(eq(container.id, row.id), eq(container.unstarted, true))).returning();
 		if (!claimed) return;
+		// Still being set up: `provision` marks its feedback once the worktrees are there.
+		if (claimed.status !== "creating") await markStartedFrom(this.deps, claimed, actor);
 		if (claimed.flow === "direct" && claimed.status !== "ready") {
 			const next = await this.set(claimed.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: actor.id });
 			await this.syncBlock(next);

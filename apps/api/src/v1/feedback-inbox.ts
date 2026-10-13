@@ -1,14 +1,14 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
-import { AddFeedbackLinkBody, CreateFeedbackEntryBody, FeedbackConnection, FeedbackEntry, FeedbackEntryList, FeedbackForm, FeedbackKind, FeedbackSettings, Ok, PatchFeedbackEntryBody, PublicFeedbackForm, SaveFeedbackFormBody, SetFeedbackConnectionBody, SubmitFeedbackBody } from "@yard/shared/contract";
-import { eq } from "drizzle-orm";
+import { AddFeedbackLinkBody, BulkFeedbackEntriesBody, BulkFeedbackEntriesResult, CreateFeedbackEntryBody, FeedbackConnection, FeedbackEntry, FeedbackEntryList, FeedbackForm, FeedbackKind, FeedbackSettings, Ok, PatchFeedbackEntryBody, PublicFeedbackForm, SaveFeedbackFormBody, SetFeedbackConnectionBody, SubmitFeedbackBody } from "@yard/shared/contract";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import { feedbackEntry } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
 import { type FeedbackDraft, feedbackPageCsp, renderFeedbackForm, renderFeedbackMessage } from "../lib/feedback-form-page.ts";
-import { addEntry, addEntryLink, connectedWorkspace, connectionDto, connectWorkspace, entryDto, formDto, formOf, listEntries, publicFormDto, publishedForm, requireEntry, saveForm, updateEntry, type FormRow } from "../lib/feedback-inbox.ts";
+import { addEntry, addEntryLink, connectedWorkspace, connectionDto, connectWorkspace, entryDto, entryDtos, formDto, formOf, listEntries, publicFormDto, publishedForm, requireEntry, saveForm, updateEntries, updateEntry, type FormRow } from "../lib/feedback-inbox.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
 import { clientIp, requireInstanceAdmin } from "../middleware/auth.ts";
@@ -28,6 +28,7 @@ const SlugParam = z.object({ slug: z.string().min(1).max(64) });
 
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/feedback", tags, summary: "The workspace's feedback: the inbox, or what is archived", request: { params: WsParam, query: z.object({ archived: z.enum(["true", "false"]).default("false") }) }, responses: { 200: jsonRes(FeedbackEntryList), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/workspaces/{ws}/feedback", tags, summary: "Add an entry to the workspace's feedback, for example from your own product with an API key", request: { params: WsParam, body: jsonBody(CreateFeedbackEntryBody) }, responses: { 200: jsonRes(FeedbackEntry), ...errorResponses } });
+const bulk = createRoute({ method: "patch", path: "/workspaces/{ws}/feedback", tags, summary: "Mark several entries new, seen or done, or archive them, at once", request: { params: WsParam, body: jsonBody(BulkFeedbackEntriesBody) }, responses: { 200: jsonRes(BulkFeedbackEntriesResult), ...errorResponses } });
 const patch = createRoute({ method: "patch", path: "/feedback-entries/{id}", tags, summary: "Mark an entry new, seen or done, or archive it", request: { params: IdParam, body: jsonBody(PatchFeedbackEntryBody) }, responses: { 200: jsonRes(FeedbackEntry), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/feedback-entries/{id}", tags, summary: "Delete an entry", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const addLink = createRoute({ method: "post", path: "/feedback-entries/{id}/links", tags, summary: "Record a project or a prototype block made from an entry; a new entry becomes seen", request: { params: IdParam, body: jsonBody(AddFeedbackLinkBody) }, responses: { 200: jsonRes(FeedbackEntry), ...errorResponses } });
@@ -68,8 +69,16 @@ export function registerFeedbackInboxRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(patch, async (c) => {
-		const { entry } = await requireEntry(c, c.req.valid("param").id, "edit");
-		return c.json(await entryDto(deps, await updateEntry(deps, entry, c.req.valid("json"))), 200);
+		const { entry, scope } = await requireEntry(c, c.req.valid("param").id, "edit");
+		return c.json(await entryDto(deps, await updateEntry(deps, entry, c.req.valid("json"), { id: scope.auth.user.id, name: scope.auth.user.name })), 200);
+	});
+
+	v1.openapi(bulk, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		const { ids, ...change } = c.req.valid("json");
+		// Only this workspace's entries; an id of another one (or of none) is left out of the answer.
+		const rows = await db.select().from(feedbackEntry).where(and(eq(feedbackEntry.workspaceId, scope.workspace.id), inArray(feedbackEntry.id, [...new Set(ids)])));
+		return c.json({ entries: await entryDtos(deps, await updateEntries(deps, rows, change, { id: scope.auth.user.id, name: scope.auth.user.name })) }, 200);
 	});
 
 	v1.openapi(addLink, async (c) => {

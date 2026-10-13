@@ -44815,7 +44815,87 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Mark several entries new, seen or done, or archive them, at once */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BulkFeedbackEntriesBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BulkFeedbackEntriesResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/v1/feedback-entries/{id}": {
@@ -53341,6 +53421,15 @@ export interface components {
             email: string | null;
             page: string | null;
             status: components["schemas"]["FeedbackStatus"];
+            statusBy: {
+                id: string | null;
+                name: string;
+                project: {
+                    id: string;
+                    title: string;
+                } | null;
+            } | null;
+            statusAt: string | null;
             archivedAt: string | null;
             context: components["schemas"]["FeedbackContext"] & (Record<string, never> | null);
             made: components["schemas"]["FeedbackLink"][];
@@ -53364,6 +53453,14 @@ export interface components {
             page?: string;
         };
         PatchFeedbackEntryBody: {
+            status?: components["schemas"]["FeedbackStatus"];
+            archived?: boolean;
+        };
+        BulkFeedbackEntriesResult: {
+            entries: components["schemas"]["FeedbackEntry"][];
+        };
+        BulkFeedbackEntriesBody: {
+            ids: string[];
             status?: components["schemas"]["FeedbackStatus"];
             archived?: boolean;
         };

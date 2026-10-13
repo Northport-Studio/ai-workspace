@@ -35,10 +35,12 @@ export class FeedbackInbox {
 	/** The entry or action in flight. */
 	busy = $state<string | null>(null);
 
-	/** The entries ticked to make one project or prototype from, by id. Only entries of the list that is shown. */
+	/** The ticked entries, by id: to make one project or prototype from, or to mark or archive together. Only entries of the list that is shown. */
 	selection = $state.raw<ReadonlySet<string>>(new Set());
 	/** The ticked entries, in the order the list shows them. */
 	readonly selected = $derived(this.entries?.filter((e) => this.selection.has(e.id)) ?? []);
+	/** Every entry of the list is ticked. */
+	readonly allSelected = $derived(!!this.entries?.length && this.selected.length === this.entries.length);
 
 	form = $state.raw<FeedbackForm | null>(null);
 	settingsLoaded = $state(false);
@@ -107,6 +109,11 @@ export class FeedbackInbox {
 		this.selection = next;
 	}
 
+	/** "Select all": ticks every entry of the list, or none once all are. */
+	selectAll(on: boolean): void {
+		this.selection = new Set(on ? this.entries?.map((e) => e.id) : []);
+	}
+
 	clearSelection(): void {
 		if (this.selection.size) this.selection = new Set();
 	}
@@ -146,6 +153,33 @@ export class FeedbackInbox {
 			this.#keepSelected();
 			this.counts = { inbox: this.counts.inbox + (archived ? -1 : 1), archived: this.counts.archived + (archived ? 1 : -1) };
 			this.#host.toast(archived ? "Archived" : "Moved back to the inbox");
+		});
+	}
+
+	/** The selected entries marked new, seen or done together; the selection stays, to do more with it. */
+	markSelected(status: FeedbackEntry["status"]): Promise<boolean> {
+		const ids = this.selected.filter((e) => e.status !== status).map((e) => e.id);
+		if (ids.length === 0) return Promise.resolve(true);
+		return this.#run("selection", async () => {
+			const { entries } = await unwrap(api.PATCH("/v1/workspaces/{ws}/feedback", { params: { path: { ws: this.#host.workspaceId } }, body: { ids, status } }));
+			const next = new Map((entries as FeedbackEntry[]).map((e) => [e.id, e]));
+			this.entries = this.entries?.map((e) => next.get(e.id) ?? e) ?? null;
+			this.#host.toast(`${ids.length === 1 ? "1 entry" : `${ids.length} entries`} marked ${status}`);
+		});
+	}
+
+	/** The selected entries archived (or, in the archive, moved back to the inbox) together: they leave the list. */
+	archiveSelected(archived: boolean): Promise<boolean> {
+		const ids = this.selected.map((e) => e.id);
+		if (ids.length === 0) return Promise.resolve(true);
+		return this.#run("selection", async () => {
+			const { entries } = await unwrap(api.PATCH("/v1/workspaces/{ws}/feedback", { params: { path: { ws: this.#host.workspaceId } }, body: { ids, archived } }));
+			const moved = new Set(entries.map((e) => e.id));
+			this.entries = this.entries?.filter((e) => !moved.has(e.id)) ?? null;
+			this.#keepSelected();
+			const n = moved.size;
+			this.counts = { inbox: this.counts.inbox + (archived ? -n : n), archived: this.counts.archived + (archived ? n : -n) };
+			this.#host.toast(`${n === 1 ? "1 entry" : `${n} entries`} ${archived ? "archived" : "moved back to the inbox"}`);
 		});
 	}
 

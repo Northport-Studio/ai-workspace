@@ -35,6 +35,9 @@ export const FeedbackEntry = z
 		/** The page it is about or was sent from. */
 		page: z.string().nullable(),
 		status: FeedbackStatus,
+		/** Who marked it so, and when: a person, or the project started from it (`project`). Null while nobody has. */
+		statusBy: z.object({ id: z.string().nullable(), name: z.string(), project: z.object({ id: z.string(), title: z.string() }).nullable() }).nullable(),
+		statusAt: z.string().nullable(),
 		/** Put away; null while it is in the inbox. */
 		archivedAt: z.string().nullable(),
 		/** In-app feedback only: the app version, window size, and for environment reports the runner. */
@@ -66,6 +69,14 @@ export const PatchFeedbackEntryBody = z
 	.object({ status: FeedbackStatus.optional(), archived: z.boolean().optional() })
 	.refine((body) => body.status !== undefined || body.archived !== undefined, { message: "Give a status, archived, or both." })
 	.meta({ id: "PatchFeedbackEntryBody" });
+
+/** What `PATCH /v1/workspaces/{ws}/feedback` takes: the same change for several entries of the workspace at once. */
+export const BulkFeedbackEntriesBody = z
+	.object({ ids: z.array(z.string().max(64)).min(1).max(500), status: FeedbackStatus.optional(), archived: z.boolean().optional() })
+	.refine((body) => body.status !== undefined || body.archived !== undefined, { message: "Give a status, archived, or both." })
+	.meta({ id: "BulkFeedbackEntriesBody" });
+export type BulkFeedbackEntriesBody = z.infer<typeof BulkFeedbackEntriesBody>;
+export const BulkFeedbackEntriesResult = z.object({ entries: z.array(FeedbackEntry) }).meta({ id: "BulkFeedbackEntriesResult" });
 
 /**
  * What `POST /v1/feedback-entries/{id}/links` takes, after something was made from the entry: a project of the
