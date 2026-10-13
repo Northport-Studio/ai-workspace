@@ -85,7 +85,9 @@ class EmbedNodeView implements NodeView {
 	/** A card of a Cards block, or a block on its own: as the page has it now. */
 	#place(): void {
 		const inCards = !!this.dom.parentElement?.closest(".doc-cards-grid");
-		this.dom.className = inCards ? "doc-card" : "doc-embed";
+		// Toggled, not set: ProseMirror marks the chosen block with a class of its own.
+		this.dom.classList.toggle("doc-card", inCards);
+		this.dom.classList.toggle("doc-embed", !inCards);
 		this.#props.size = inCards ? "card" : "full";
 	}
 
@@ -258,11 +260,11 @@ function placedAround(state: EditorState): { pos: number; node: PmNode } | null 
  */
 export function cardsAround(state: EditorState): { index: number; at: number } | null {
 	const sel = state.selection;
-	const $from = sel.$from;
-	if (sel instanceof NodeSelection && $from.depth === 0 && sel.node.type.name === "cards") return { index: $from.index(0), at: sel.node.childCount };
-	if (sel instanceof NodeSelection && $from.depth === 1 && $from.parent.type.name === "cards") return { index: $from.index(0), at: $from.index(1) + 1 };
-	for (let depth = $from.depth; depth >= 1; depth--) {
-		if ($from.node(depth).type.name === "cards") return { index: $from.index(0), at: $from.node(depth).childCount };
+	const from = sel.$from;
+	if (sel instanceof NodeSelection && from.depth === 0 && sel.node.type.name === "cards") return { index: from.index(0), at: sel.node.childCount };
+	if (sel instanceof NodeSelection && from.depth === 1 && from.parent.type.name === "cards") return { index: from.index(0), at: from.index(1) + 1 };
+	for (let depth = from.depth; depth >= 1; depth--) {
+		if (from.node(depth).type.name === "cards") return { index: from.index(0), at: from.node(depth).childCount };
 	}
 	return null;
 }
