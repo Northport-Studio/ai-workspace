@@ -48141,7 +48141,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        status?: "new" | "seen" | "done";
+                        status?: "new" | "seen" | "in_progress" | "done";
                         archived?: boolean;
                     };
                 };
@@ -48156,7 +48156,7 @@ export interface paths {
                         "application/json": {
                             id: string;
                             /** @enum {string} */
-                            status: "new" | "seen" | "done";
+                            status: "new" | "seen" | "in_progress" | "done";
                             archivedAt: string | null;
                         };
                     };
@@ -53384,7 +53384,7 @@ export interface components {
             chatId: string | null;
             messageId: string | null;
             /** @enum {string} */
-            status: "new" | "seen" | "done";
+            status: "new" | "seen" | "in_progress" | "done";
             archivedAt: string | null;
             context: components["schemas"]["FeedbackContext"] & (Record<string, never> | null);
             entry: {
@@ -53442,7 +53442,7 @@ export interface components {
         /** @enum {string} */
         FeedbackKind: "feature" | "bug" | "other";
         /** @enum {string} */
-        FeedbackStatus: "new" | "seen" | "done";
+        FeedbackStatus: "new" | "seen" | "in_progress" | "done";
         CreateFeedbackEntryBody: {
             kind?: components["schemas"]["FeedbackKind"];
             /** @default  */

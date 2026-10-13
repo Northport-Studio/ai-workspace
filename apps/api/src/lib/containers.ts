@@ -19,7 +19,7 @@ import { containerStatusInfo, criteriaSentence } from "@yard/shared/ui/app/conta
 import { titleOf } from "./chat/context.ts";
 import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
-import { markStartedFrom } from "./feedback-inbox.ts";
+import { markMergedFrom, markStartedFrom } from "./feedback-inbox.ts";
 import { notify } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
 import { provisionInput } from "./workspaces.ts";
@@ -1877,6 +1877,16 @@ export class Containers {
 		}
 		// Conflicts are noticed, not done by anyone.
 		if (found.conflict.notice) await this.gitEvent(row, { ...event("pr_conflicting"), by: null, onGitHub: false });
+		if (pr.state === "merged" && (!samePr || before.prState !== "merged")) await this.afterMerge(row, by.name);
+	}
+
+	/**
+	 * A pull request of the project was merged: once every branch with work on it is merged, the feedback the project
+	 * was made from is done and archived.
+	 */
+	private async afterMerge(row: ContainerRow, byName: string | null): Promise<void> {
+		const shipped = (await this.repoRows(row.id)).filter(({ link }) => link.mode === "worktree" && (link.prNumber || (link.stats?.commits ?? 0) > 0));
+		if (shipped.length && shipped.every(({ link }) => link.prState === "merged")) await markMergedFrom(this.deps, row, byName ? { id: null, name: byName } : null);
 	}
 
 	/**
