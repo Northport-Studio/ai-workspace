@@ -37,6 +37,10 @@ export interface BoardScreen {
 	/** The board's Uploads page. */
 	uploadsHref: string;
 	onUploads: boolean;
+	/** On another page of the board than its doc page (Uploads, a prototype): opening a doc goes to the doc page. */
+	away?: boolean;
+	/** Where a prototype opens: its own page. */
+	prototypeHref?: (blockId: string) => string;
 }
 
 export function boardNavProps(session: WorkspaceSession, screen: BoardScreen, onback: () => void): BoardNavProps {
@@ -57,7 +61,7 @@ export function boardNavProps(session: WorkspaceSession, screen: BoardScreen, on
 		),
 		onadddoc: board.readOnly ? undefined : () => void board.addDoc(),
 		ondocopen: (id) => {
-			if (screen.onUploads) void goto(board.host.href({ doc: id }));
+			if (screen.onUploads || screen.away) void goto(board.host.href({ doc: id }));
 			else board.open(id);
 		},
 		ondoctick: (id) => board.picked.toggleDoc(id),
@@ -67,7 +71,12 @@ export function boardNavProps(session: WorkspaceSession, screen: BoardScreen, on
 		onuploads: () => board.markUploadsSeen(),
 		groups: board.navGroups(),
 		onfold: (id) => board.fold(id),
-		onfileopen: (id) => board.openFile(id),
+		onfileopen: (id) => {
+			// A prototype is a page of its own; anything else opens beside the chats.
+			const href = board.canvas.byId.get(id)?.type === "prototype" ? screen.prototypeHref?.(id) : undefined;
+			if (href) void goto(href);
+			else board.openFile(id);
+		},
 		onfiletick: (id) => board.picked.toggleBlock(id),
 		onfiles: board.readOnly ? undefined : (files) => board.addFiles(files, "side"),
 		draggable: !board.readOnly,

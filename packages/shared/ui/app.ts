@@ -72,6 +72,7 @@ export { default as UploadsTable, type UploadRow } from "./app/UploadsTable.svel
 export { default as MoveToPopover, type MoveToOption } from "./app/MoveToPopover.svelte";
 export { default as FilingRulesDialog } from "./app/FilingRulesDialog.svelte";
 export { default as FiledCard } from "./app/FiledCard.svelte";
+export { default as WriteSpecDialog, type SpecSource } from "./app/WriteSpecDialog.svelte";
 export { default as BoardNav, BLOCK_DRAG_TYPE, type BoardNavChat, type BoardNavDoc, type BoardNavFile, type BoardNavGroup } from "./app/BoardNav.svelte";
 export { default as WorkspaceNav, type NavBoard, type NavBoardRow, type NavFootRow, type NavPlace } from "./app/WorkspaceNav.svelte";
 export { default as PlaceBar, type PlaceBarItem } from "./app/PlaceBar.svelte";

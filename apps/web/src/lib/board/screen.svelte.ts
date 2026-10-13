@@ -35,6 +35,8 @@ export function openBoardScreen(
 		/** The page's own address with these params (the doc page keeps its place; other pages go to it). */
 		href?: (params: Record<string, string | null>) => string;
 		onUploads?: boolean;
+		/** Not the board's doc page: a doc opened from the side nav goes there. */
+		away?: boolean;
 		refine?: ConstructorParameters<typeof DocComposerState>[3];
 	},
 ): { parts: BoardParts; dispose: () => void } {
@@ -58,6 +60,8 @@ export function openBoardScreen(
 			return `${opts.base}/b/${boardId()}/uploads`;
 		},
 		onUploads: !!opts.onUploads,
+		away: !!opts.away || !!opts.onUploads,
+		prototypeHref: (blockId) => `${opts.base}/b/${encodeURIComponent(boardId())}/prototypes/${encodeURIComponent(blockId)}`,
 	};
 	session.board = screen;
 	return {

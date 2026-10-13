@@ -22,6 +22,7 @@ import { errorText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { blockIcon, formatBytes, pageText, type BoardState } from "./board.svelte.ts";
 import type { DocChatsState } from "./doc-chats.svelte.ts";
+import { SpecDraftState, type SpecDraftFrom } from "./spec-draft.svelte.ts";
 
 export const MAX_ATTACHMENT = 50 * 1024 * 1024;
 
@@ -81,6 +82,8 @@ export class DocComposerState {
 	online = $state(typeof navigator === "undefined" ? true : navigator.onLine);
 	/** A draft kept while offline, waiting to go. */
 	queued = $state(false);
+	/** "Write a spec from what is picked", open. */
+	specDraft = $state.raw<SpecDraftState | null>(null);
 	readonly dictation: Dictation;
 	#seq = 0;
 	#stop: () => void;
@@ -151,6 +154,7 @@ export class DocComposerState {
 	dispose(): void {
 		this.#stop();
 		this.dictation.stop();
+		this.specDraft?.dispose();
 	}
 
 	get #draftKey(): string {
@@ -437,7 +441,7 @@ export class DocComposerState {
 	get canSend(): boolean {
 		if (this.board.readOnly || this.busy || this.uploading) return false;
 		const files = this.attachments.some((a) => a.state === "ready");
-		return !!this.text.trim() || files || (this.mode === "refine" && !!this.refine);
+		return !!this.text.trim() || files || (this.mode === "refine" && !!this.refine) || (this.mode === "spec" && this.context.length > 0);
 	}
 
 	/** While an answer is on its way: Stop, and where it answers. */
@@ -495,8 +499,9 @@ export class DocComposerState {
 				case "ask":
 					return await this.#ask(text);
 				case "work":
-				case "spec":
 					return await this.#project(text, this.mode);
+				case "spec":
+					return this.openSpec({ ask: text, docs: this.contextDocs, blockIds: this.contextBlockIds });
 				case "prototype":
 					return await this.#prototype(text);
 				case "refine":
@@ -513,6 +518,25 @@ export class DocComposerState {
 		} finally {
 			this.busy = false;
 		}
+	}
+
+	/** Spec mode's Send, or a prototype's Write spec: the dialog that writes a spec from what is picked. */
+	openSpec(from: SpecDraftFrom): boolean {
+		if (this.board.readOnly) {
+			this.board.canvas.refused();
+			return false;
+		}
+		this.specDraft?.dispose();
+		const draft = new SpecDraftState(this.session, this.board, from);
+		this.specDraft = draft;
+		void draft.start();
+		this.#reset();
+		return true;
+	}
+
+	closeSpec(): void {
+		this.specDraft?.dispose();
+		this.specDraft = null;
 	}
 
 	async #ask(text: string): Promise<boolean> {

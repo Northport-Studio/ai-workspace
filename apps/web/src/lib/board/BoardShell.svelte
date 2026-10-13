@@ -5,6 +5,8 @@
 	 * nav is a drawer behind ☰, the composer a bottom sheet and the chats full screen.
 	 */
 	import { DocComposer, Drawer, Icon, IconButton } from "@yard/shared/ui";
+	import BoardSpecPanel from "#lib/canvas/BoardSpecPanel.svelte";
+	import SpecDraftHost from "./SpecDraftHost.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { BoardState } from "./board.svelte.ts";
@@ -42,6 +44,12 @@
 	const saved = $derived(board.canvas.sync === "synced" ? (session.dirty.length ? "Saved" : "Saved") : board.canvas.sync === "connecting" ? "Opening…" : "Offline");
 	const chatCount = $derived(chats.chatsOn(board.docId).length);
 
+	const openSpec = $derived.by(() => {
+		const id = board.canvas.specs.openId;
+		const block = id ? board.canvas.byId.get(id) : undefined;
+		return block?.type === "spec" ? block : null;
+	});
+
 	function ask(text: string) {
 		composer.mode = "ask";
 		composer.text = text;
@@ -65,6 +73,12 @@
 				</button>
 				<IconButton label="Docs and files" size={44} onclick={() => (drawer = true)}><Icon name="dots" size={18} /></IconButton>
 			</header>
+		{/if}
+		{#if openSpec}
+			<!-- "Edit spec": the spec as a page over the doc, with the spec editor. -->
+			<div class="absolute inset-0 z-20 flex flex-col bg-bg" data-spec-page>
+				<BoardSpecPanel canvas={board.canvas} block={openSpec} variant="full" />
+			</div>
 		{/if}
 		<DocPage {board} docState={page} people={session.everyone} {saved} {phone} picked={{ count: board.picked.count, onclear: () => board.picked.clear() }}>
 			{#snippet composer()}{@render composerView()}{/snippet}
@@ -138,3 +152,5 @@
 		disabled={board.readOnly}
 	/>
 {/snippet}
+
+<SpecDraftHost {session} {board} {composer} files={page.files} />

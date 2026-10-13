@@ -5,6 +5,7 @@
 	 * board's chats are on the right with the prototype's own chat shown. On a phone the grid is one column, the
 	 * comments a sheet and the chats full screen.
 	 */
+	import SpecDraftHost from "#lib/board/SpecDraftHost.svelte";
 	import { goto } from "$app/navigation";
 	import { AvatarStack, DocComposer, Drawer, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
 	import type { BoardParts } from "#lib/board/screen.svelte.ts";
@@ -278,3 +279,5 @@
 		disabled={board.readOnly}
 	/>
 {/snippet}
+
+<SpecDraftHost {session} board={parts.board} {composer} files={parts.page.files} />

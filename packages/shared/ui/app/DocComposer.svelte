@@ -185,6 +185,15 @@
 	}: Props = $props();
 
 	let focused = $state(false);
+	let root = $state<HTMLDivElement>();
+	// A press anywhere else lets it fold back to one line (when nothing is written in it).
+	$effect(() => {
+		const away = (event: PointerEvent) => {
+			if (root && !root.contains(event.target as Node)) focused = false;
+		};
+		document.addEventListener("pointerdown", away, true);
+		return () => document.removeEventListener("pointerdown", away, true);
+	});
 	/** A phone's mode list, opened from its one-row composer. */
 	let modeList = $state(false);
 	let over = $state(false);
@@ -260,8 +269,16 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
+	bind:this={root}
 	class={["relative flex flex-col gap-2 rounded-panel border bg-surface p-2.5 shadow-overlay", over ? "border-accent" : "border-line-strong", phone && "rounded-b-none"]}
 	data-doc-composer={open ? "open" : "closed"}
+	onfocusin={() => (focused = true)}
+	onfocusout={(event) => {
+		// Focus moving to another of its own controls (a mode, Attach) keeps it open.
+		const to = event.relatedTarget as Node | null;
+		if (!to || !(event.currentTarget as HTMLElement).contains(to)) focused = false;
+	}}
+	onpointerdown={() => (focused = true)}
 	data-composer-mode-now={mode}
 	ondragover={(event) => {
 		if (![...(event.dataTransfer?.types ?? [])].includes("Files")) return;
@@ -361,8 +378,6 @@
 			disabled={disabled}
 			data-composer-text
 			oninput={(event) => ontext((event.currentTarget as HTMLTextAreaElement).value)}
-			onfocus={() => (focused = true)}
-			onblur={() => (focused = false)}
 			onkeydown={key}
 			onpaste={paste}
 		></textarea>
@@ -431,7 +446,7 @@
 		{#if !open && !phone}{@render contextChip(true)}{/if}
 		{#if !phone}{@render modeSwitch()}{/if}
 		<span class="min-w-0 flex-1"></span>
-		{#if mode === "prototype" && onspecify}
+		{#if mode === "prototype" && onspecify && open}
 			<button type="button" class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border px-2.5 text-small", specify?.open ? "border-line-strong bg-surface-active text-fg" : "border-line bg-bg text-fg hover:bg-surface-hover"]} aria-expanded={!!specify?.open} data-composer-specify-toggle onclick={() => onspecify(!specify?.open)}><Icon name="sliders" size={14} />Specify<Icon name={specify?.open ? "chevron-up" : "chevron-down"} size={12} /></button>
 		{/if}
 		{#if sending}

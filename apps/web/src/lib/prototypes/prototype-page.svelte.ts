@@ -297,15 +297,11 @@ export class PrototypePageState {
 		if (block) this.canvas.prototypes.startWork(block);
 	}
 
-	/**
-	 * "Write spec". For now the spec block made from the prototype (`createSpec`); the dialog "Write a spec from what is
-	 * picked" replaces this (Phase 8): the page calls `writeSpec`, whatever it does.
-	 */
+	/** "Write spec": the dialog "Write a spec from what is picked", reading this prototype whole and whatever else is ticked. */
 	writeSpec(): void {
-		const block = this.block;
-		if (!block) return;
-		this.canvas.prototypes.createSpec(block);
-		this.session.toast(`A spec was started from ${this.title}. It is under Specs.`);
+		if (!this.block) return;
+		const composer = this.parts.composer;
+		composer.openSpec({ ask: composer.text.trim(), docs: this.board.picked.contextDocs, blockIds: [...new Set([this.blockId, ...this.board.picked.blocks])] });
 	}
 
 	/**

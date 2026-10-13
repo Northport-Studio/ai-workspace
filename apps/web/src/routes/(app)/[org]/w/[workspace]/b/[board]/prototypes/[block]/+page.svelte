@@ -57,6 +57,7 @@
 			let pageState: PrototypePageState | null = null;
 			const opened = openBoardScreen(session, state, {
 				base,
+				away: true,
 				refine: { blockId: () => id, send: (overall, attachments) => pageState?.refine(overall, attachments) ?? Promise.resolve(false) },
 			});
 			pageState = new PrototypePageState(opened.parts, session, id, {
