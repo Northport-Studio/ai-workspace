@@ -590,6 +590,10 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/billing/checkout": { policy: "org.owner", body: { plan: "team5", interval: "month" } },
 	"POST /v1/orgs/{org}/billing/portal": { policy: "org.owner" },
 	"POST /v1/orgs/{org}/billing/plan": { policy: "org.owner", body: { plan: "team5", interval: "month" } },
+	"DELETE /v1/orgs/{org}/billing/pending": { policy: "org.owner" },
+	"POST /v1/orgs/{org}/billing/current-terms": { policy: "org.owner" },
+	// The plans people can choose: public, like the pricing page that shows them.
+	"GET /v1/plans": { policy: "public" },
 	// Status pages (docs/public/features/status-pages.md): viewers read, editors write; ids resolve through the page's workspace.
 	"GET /v1/workspaces/{ws}/status-pages": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/status-pages": { policy: "ws.edit", body: { title: "Another status page" } },

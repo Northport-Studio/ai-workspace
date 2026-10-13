@@ -3967,7 +3967,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change plan at once, with proration (owners) */
+        /** Change plan: an upgrade at once with proration, a downgrade at the end of the paid period (owners) */
         post: {
             parameters: {
                 query?: never;
@@ -4058,6 +4058,253 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org}/billing/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancel a change scheduled for the end of the paid period (owners) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Organization id or slug */
+                    org: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Billing"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description A plan is needed */
+                402: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org}/billing/current-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave earlier terms for the plan's current ones (owners) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Organization id or slug */
+                    org: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Billing"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description A plan is needed */
+                402: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The plans people can choose, with prices, limits and when they last changed (no sign-in; honours If-None-Match) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanList"];
+                    };
+                };
+                /** @description Unchanged since the ETag sent */
+                304: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -49000,10 +49247,21 @@ export interface components {
         Billing: {
             enabled: boolean;
             paymentsReady: boolean;
-            /** @enum {string} */
-            plan: "free" | "team2" | "team5" | "team10" | "business";
+            plan: string;
             /** @enum {string|null} */
             interval: "month" | "year" | null;
+            terms: components["schemas"]["PlanTerms"];
+            limits: components["schemas"]["PlanLimits"];
+            grandfathered: boolean;
+            currentTerms: components["schemas"]["PlanTerms"] & (Record<string, never> | null);
+            pending: {
+                plan: string;
+                name: string;
+                /** @enum {string|null} */
+                interval: "month" | "year" | null;
+                at: string;
+            } | null;
+            plans: components["schemas"]["Plan"][];
             /** @enum {string} */
             status: "none" | "active" | "past_due" | "ended";
             seats: {
@@ -49029,21 +49287,48 @@ export interface components {
                 name: string;
             } | null;
             readOnly: boolean;
-            /** @enum {string} */
-            fits: "free" | "team2" | "team5" | "team10" | "business";
-            /** @enum {string|null} */
-            upgradeTo: "free" | "team2" | "team5" | "team10" | "business" | null;
+            fits: string | null;
+            upgradeTo: string | null;
             renewsAt: string | null;
             nextChargeCents: number | null;
             canManage: boolean;
             hasCustomer: boolean;
         };
+        PlanTerms: {
+            id: string;
+            name: string;
+            summary: string;
+            version: number;
+            monthlyCents: number;
+            yearlyCents: number;
+            currency: string;
+            limits: components["schemas"]["PlanLimits"];
+        };
+        PlanLimits: {
+            editorSeats: number | null;
+            viewers: boolean;
+        };
+        Plan: {
+            id: string;
+            name: string;
+            summary: string;
+            version: number;
+            monthlyCents: number;
+            yearlyCents: number;
+            currency: string;
+            limits: components["schemas"]["PlanLimits"];
+            isDefault: boolean;
+            buyable: {
+                month: boolean;
+                year: boolean;
+            };
+            updatedAt: string;
+        };
         BillingRedirect: {
             url: string;
         };
         BillingCheckoutBody: {
-            /** @enum {string} */
-            plan: "team2" | "team5" | "team10" | "business";
+            plan: string;
             /**
              * @default month
              * @enum {string}
@@ -49051,13 +49336,16 @@ export interface components {
             interval: "month" | "year";
         };
         BillingPlanBody: {
-            /** @enum {string} */
-            plan: "free" | "team2" | "team5" | "team10" | "business";
+            plan: string;
             /**
              * @default month
              * @enum {string}
              */
             interval: "month" | "year";
+        };
+        PlanList: {
+            plans: components["schemas"]["Plan"][];
+            updatedAt: string | null;
         };
         Runner: {
             id: string;

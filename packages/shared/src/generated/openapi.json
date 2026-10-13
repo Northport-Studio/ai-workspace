@@ -1331,13 +1331,9 @@
 					},
 					"plan": {
 						"type": "string",
-						"enum": [
-							"free",
-							"team2",
-							"team5",
-							"team10",
-							"business"
-						]
+						"minLength": 1,
+						"maxLength": 40,
+						"pattern": "^[a-z0-9][a-z0-9-]*$"
 					},
 					"interval": {
 						"type": [
@@ -1349,6 +1345,71 @@
 							"year",
 							null
 						]
+					},
+					"terms": {
+						"$ref": "#/components/schemas/PlanTerms"
+					},
+					"limits": {
+						"$ref": "#/components/schemas/PlanLimits"
+					},
+					"grandfathered": {
+						"type": "boolean"
+					},
+					"currentTerms": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/PlanTerms"
+							},
+							{
+								"type": [
+									"object",
+									"null"
+								]
+							}
+						]
+					},
+					"pending": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"plan": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 40,
+								"pattern": "^[a-z0-9][a-z0-9-]*$"
+							},
+							"name": {
+								"type": "string"
+							},
+							"interval": {
+								"type": [
+									"string",
+									"null"
+								],
+								"enum": [
+									"month",
+									"year",
+									null
+								]
+							},
+							"at": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"plan",
+							"name",
+							"interval",
+							"at"
+						]
+					},
+					"plans": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Plan"
+						}
 					},
 					"status": {
 						"type": "string",
@@ -1461,28 +1522,22 @@
 						"type": "boolean"
 					},
 					"fits": {
-						"type": "string",
-						"enum": [
-							"free",
-							"team2",
-							"team5",
-							"team10",
-							"business"
-						]
+						"type": [
+							"string",
+							"null"
+						],
+						"minLength": 1,
+						"maxLength": 40,
+						"pattern": "^[a-z0-9][a-z0-9-]*$"
 					},
 					"upgradeTo": {
 						"type": [
 							"string",
 							"null"
 						],
-						"enum": [
-							"free",
-							"team2",
-							"team5",
-							"team10",
-							"business",
-							null
-						]
+						"minLength": 1,
+						"maxLength": 40,
+						"pattern": "^[a-z0-9][a-z0-9-]*$"
 					},
 					"renewsAt": {
 						"type": [
@@ -1508,6 +1563,12 @@
 					"paymentsReady",
 					"plan",
 					"interval",
+					"terms",
+					"limits",
+					"grandfathered",
+					"currentTerms",
+					"pending",
+					"plans",
 					"status",
 					"seats",
 					"editors",
@@ -1522,6 +1583,135 @@
 					"nextChargeCents",
 					"canManage",
 					"hasCustomer"
+				]
+			},
+			"PlanTerms": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 40,
+						"pattern": "^[a-z0-9][a-z0-9-]*$"
+					},
+					"name": {
+						"type": "string"
+					},
+					"summary": {
+						"type": "string"
+					},
+					"version": {
+						"type": "integer"
+					},
+					"monthlyCents": {
+						"type": "integer"
+					},
+					"yearlyCents": {
+						"type": "integer"
+					},
+					"currency": {
+						"type": "string"
+					},
+					"limits": {
+						"$ref": "#/components/schemas/PlanLimits"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"summary",
+					"version",
+					"monthlyCents",
+					"yearlyCents",
+					"currency",
+					"limits"
+				]
+			},
+			"PlanLimits": {
+				"type": "object",
+				"properties": {
+					"editorSeats": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 1,
+						"maximum": 1000000
+					},
+					"viewers": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"editorSeats",
+					"viewers"
+				],
+				"additionalProperties": false
+			},
+			"Plan": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 40,
+						"pattern": "^[a-z0-9][a-z0-9-]*$"
+					},
+					"name": {
+						"type": "string"
+					},
+					"summary": {
+						"type": "string"
+					},
+					"version": {
+						"type": "integer"
+					},
+					"monthlyCents": {
+						"type": "integer"
+					},
+					"yearlyCents": {
+						"type": "integer"
+					},
+					"currency": {
+						"type": "string"
+					},
+					"limits": {
+						"$ref": "#/components/schemas/PlanLimits"
+					},
+					"isDefault": {
+						"type": "boolean"
+					},
+					"buyable": {
+						"type": "object",
+						"properties": {
+							"month": {
+								"type": "boolean"
+							},
+							"year": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"month",
+							"year"
+						]
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"summary",
+					"version",
+					"monthlyCents",
+					"yearlyCents",
+					"currency",
+					"limits",
+					"isDefault",
+					"buyable",
+					"updatedAt"
 				]
 			},
 			"BillingRedirect": {
@@ -1540,12 +1730,9 @@
 				"properties": {
 					"plan": {
 						"type": "string",
-						"enum": [
-							"team2",
-							"team5",
-							"team10",
-							"business"
-						]
+						"minLength": 1,
+						"maxLength": 40,
+						"pattern": "^[a-z0-9][a-z0-9-]*$"
 					},
 					"interval": {
 						"type": "string",
@@ -1565,13 +1752,9 @@
 				"properties": {
 					"plan": {
 						"type": "string",
-						"enum": [
-							"free",
-							"team2",
-							"team5",
-							"team10",
-							"business"
-						]
+						"minLength": 1,
+						"maxLength": 40,
+						"pattern": "^[a-z0-9][a-z0-9-]*$"
 					},
 					"interval": {
 						"type": "string",
@@ -1584,6 +1767,27 @@
 				},
 				"required": [
 					"plan"
+				]
+			},
+			"PlanList": {
+				"type": "object",
+				"properties": {
+					"plans": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Plan"
+						}
+					},
+					"updatedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"plans",
+					"updatedAt"
 				]
 			},
 			"Runner": {
@@ -26395,7 +26599,7 @@
 				"tags": [
 					"billing"
 				],
-				"summary": "Change plan at once, with proration (owners)",
+				"summary": "Change plan: an upgrade at once with proration, a downgrade at the end of the paid period (owners)",
 				"parameters": [
 					{
 						"schema": {
@@ -26498,6 +26702,233 @@
 								}
 							}
 						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/billing/pending": {
+			"delete": {
+				"tags": [
+					"billing"
+				],
+				"summary": "Cancel a change scheduled for the end of the paid period (owners)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"description": "Organization id or slug"
+						},
+						"required": true,
+						"description": "Organization id or slug",
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Billing"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"402": {
+						"description": "A plan is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/billing/current-terms": {
+			"post": {
+				"tags": [
+					"billing"
+				],
+				"summary": "Leave earlier terms for the plan's current ones (owners)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"description": "Organization id or slug"
+						},
+						"required": true,
+						"description": "Organization id or slug",
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Billing"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"402": {
+						"description": "A plan is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/plans": {
+			"get": {
+				"tags": [
+					"billing"
+				],
+				"summary": "The plans people can choose, with prices, limits and when they last changed (no sign-in; honours If-None-Match)",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PlanList"
+								}
+							}
+						}
+					},
+					"304": {
+						"description": "Unchanged since the ETag sent"
 					}
 				}
 			}

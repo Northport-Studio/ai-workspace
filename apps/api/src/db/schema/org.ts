@@ -1,13 +1,27 @@
+import type { PlanLimits } from "@yard/shared";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
 import { createdAt, id, ts } from "./_columns.ts";
 import { user } from "./auth.ts";
+import { planVersion } from "./billing.ts";
 
 export const org = pgTable("org", {
 	id: id("org"),
 	slug: text("slug").notNull().unique(),
 	name: text("name").notNull(),
-	/** `free` (Solo), `team2`, `team5`, `team10` or `business` (`packages/shared/src/plans.ts`). Set by the Stripe webhook. */
+	/** The plan's id (`plan.id`, managed in Admin → Plans). Set by checkout and the Stripe webhook. */
 	plan: text("plan").notNull().default("free"),
+	/** The version of the plan the org bought; null only on a row made before it got one (the default plan's current). */
+	planVersionId: text("plan_version_id").references(() => planVersion.id, { onDelete: "set null" }),
+	/** What is enforced: the limits of the version bought, raised wherever a later version of the plan is better. */
+	limits: jsonb("limits").$type<PlanLimits>(),
+	/** On an older version of its plan than the current one (kept for listing; `planVersionId` decides). */
+	grandfathered: boolean("grandfathered").notNull().default(false),
+	/** A change scheduled for the end of the paid period (a downgrade): the version, interval and when it applies. */
+	pendingPlanVersionId: text("pending_plan_version_id").references(() => planVersion.id, { onDelete: "set null" }),
+	pendingPlanInterval: text("pending_plan_interval", { enum: ["month", "year"] }),
+	pendingAt: ts("pending_at"),
+	/** The Stripe subscription schedule that carries the pending change, released when it is cancelled. */
+	stripeScheduleId: text("stripe_schedule_id"),
 	planInterval: text("plan_interval", { enum: ["month", "year"] }),
 	/** `none`: never subscribed; `past_due` keeps full access while Stripe retries; `ended`: the subscription is over. */
 	billingStatus: text("billing_status", { enum: ["none", "active", "past_due", "ended"] }).notNull().default("none"),

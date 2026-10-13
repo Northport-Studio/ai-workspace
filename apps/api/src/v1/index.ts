@@ -50,6 +50,7 @@ import { registerStatusPageRoutes } from "./status-pages.ts";
 import { registerIncidentRoutes } from "./incidents.ts";
 import { registerStatusPublicRoutes } from "./status-public.ts";
 import { registerBillingRoutes } from "./billing.ts";
+import { registerPlanRoutes } from "./plans.ts";
 import { registerInsightRoutes } from "./insights.ts";
 import { registerMonitorProposalRoutes } from "./monitor-proposals.ts";
 
@@ -62,6 +63,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerCliLoginRoutes(v1, deps);
 	registerInviteRoutes(v1, deps);
 	registerBillingRoutes(v1, deps);
+	registerPlanRoutes(v1, deps);
 	registerRunnerRoutes(v1, deps);
 	registerVaultRoutes(v1, deps);
 	registerPublicHostingRoutes(v1, deps);

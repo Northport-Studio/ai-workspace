@@ -9,6 +9,7 @@ import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import { chat, flow, flowRun, org, orgMember, user, workspace } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
+import { importLegacyStripePrices, plansOf } from "../lib/plans.ts";
 import { body, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 const SECRET = "whsec_test_secret";
@@ -25,7 +26,10 @@ const PRICES = {
 
 /** A stand-in Stripe: records what it was asked and answers like the real one, as far as billing.ts reads it. */
 const calls: { method: string; path: string; form: URLSearchParams }[] = [];
-const subscriptions = new Map<string, { id: string; customer: string; status: string; current_period_end: number; metadata: Record<string, string>; items: { data: { id: string; price: { id: string } }[] } }>();
+type Sub = { id: string; customer: string; status: string; current_period_end: number; cancel_at_period_end?: boolean; schedule?: string | null; metadata: Record<string, string>; items: { data: { id: string; price: { id: string } }[] } };
+const subscriptions = new Map<string, Sub>();
+const schedules = new Map<string, { id: string; subscription: string; released: boolean; phases: { start_date: number; end_date: number | null; items: { price: string }[] }[] }>();
+const stripePrices = new Map<string, { id: string; active: boolean; currency: string; unit_amount: number | null; recurring: { interval: string } | null }>();
 const stripe = Bun.serve({
 	port: 0,
 	async fetch(req) {
@@ -40,9 +44,34 @@ const stripe = Bun.serve({
 		if (sub) {
 			const found = subscriptions.get(sub[1]!);
 			if (!found) return Response.json({ error: { message: "no such subscription" } }, { status: 404 });
-			if (req.method === "POST") found.items.data[0]!.price.id = form.get("items[0][price]")!;
+			if (req.method === "POST" && form.get("items[0][price]")) found.items.data[0]!.price.id = form.get("items[0][price]")!;
+			if (req.method === "POST" && form.get("cancel_at_period_end")) found.cancel_at_period_end = form.get("cancel_at_period_end") === "true";
 			if (req.method === "DELETE") found.status = "canceled";
 			return Response.json(found);
+		}
+		if (url.pathname === "/v1/subscription_schedules" && req.method === "POST") {
+			const from = subscriptions.get(form.get("from_subscription")!)!;
+			const id = `sub_sched_${calls.length}`;
+			schedules.set(id, { id, subscription: from.id, released: false, phases: [{ start_date: from.current_period_end - 30 * 86400, end_date: from.current_period_end, items: [{ price: from.items.data[0]!.price.id }] }] });
+			from.schedule = id;
+			return Response.json(schedules.get(id));
+		}
+		const sched = url.pathname.match(/^\/v1\/subscription_schedules\/(\w+?)(\/release)?$/);
+		if (sched) {
+			const found = schedules.get(sched[1]!);
+			if (!found || found.released) return Response.json({ error: { message: "no such schedule" } }, { status: 404 });
+			if (sched[2]) {
+				found.released = true;
+				subscriptions.get(found.subscription)!.schedule = null;
+			} else if (req.method === "POST") {
+				found.phases = [0, 1].map((i) => ({ start_date: Number(form.get(`phases[${i}][start_date]`) ?? 0), end_date: form.get(`phases[${i}][end_date]`) ? Number(form.get(`phases[${i}][end_date]`)) : null, items: [{ price: form.get(`phases[${i}][items][0][price]`)! }] }));
+			}
+			return Response.json(found);
+		}
+		const price = url.pathname.match(/^\/v1\/prices\/(\w+)$/);
+		if (price) {
+			const found = stripePrices.get(price[1]!);
+			return found ? Response.json(found) : Response.json({ error: { message: "No such price" } }, { status: 404 });
 		}
 		return Response.json({ error: { message: "unknown" } }, { status: 404 });
 	},
@@ -56,6 +85,9 @@ beforeAll(async () => {
 	const stripeEnv = { STRIPE_API_URL: `http://127.0.0.1:${stripe.port}`, STRIPE_SECRET_KEY: "sk_test_key", STRIPE_WEBHOOK_SECRET: SECRET, ...PRICES };
 	t = await createTestApp({ BILLING: "1", ...stripeEnv });
 	off = await createTestApp(stripeEnv);
+	// The prices the instance had in its STRIPE_PRICE_* variables before plans were data: copied in once.
+	expect(await importLegacyStripePrices(t.deps.db, PRICES)).toBe(4);
+	expect(await importLegacyStripePrices(t.deps.db, PRICES)).toBe(0);
 });
 afterAll(async () => {
 	await t.close();
@@ -90,8 +122,18 @@ async function filler(app: TestApp, orgId: string, count: number, role: "member"
 	}
 }
 
-async function setPlan(app: TestApp, orgId: string, plan: string, billingStatus: "none" | "active" | "past_due" | "ended" = "active") {
-	await app.deps.db.update(org).set({ plan, billingStatus }).where(eq(org.id, orgId));
+/** Puts an org on a plan's current terms, as checkout would (without Stripe). */
+async function setPlan(app: TestApp, orgId: string, plan: string, billingStatus: "none" | "active" | "past_due" | "ended" = "active", extra: Partial<typeof org.$inferInsert> = {}) {
+	const v = (await plansOf(app.deps.db)).byId.get(plan)!.current;
+	await app.deps.db.update(org).set({ plan, planVersionId: v.id, limits: v.limits, grandfathered: false, billingStatus, ...extra }).where(eq(org.id, orgId));
+}
+
+/** An org paying monthly for a plan through Stripe, with a subscription the stand-in knows (`sub_<key>`). */
+async function subscribed(orgId: string, key: string, plan: string) {
+	const price = PRICES[`STRIPE_PRICE_${plan.toUpperCase()}_MONTH` as keyof typeof PRICES];
+	const end = Math.floor(Date.now() / 1000) + 86400;
+	subscriptions.set(`sub_${key}`, { id: `sub_${key}`, customer: `cus_${key}`, status: "active", current_period_end: end, metadata: { orgId }, items: { data: [{ id: `si_${key}`, price: { id: price } }] } });
+	await setPlan(t, orgId, plan, "active", { planInterval: "month", stripeCustomerId: `cus_${key}`, stripeSubscriptionId: `sub_${key}`, planRenewsAt: new Date(end * 1000) });
 }
 
 /** A ready workspace (no runner) with a chat and a scheduled flow that is due. */
@@ -158,7 +200,7 @@ describe("seats and viewers", () => {
 			expect(res.status).toBe(402);
 			const err = await body(res);
 			expect(err).toMatchObject({ code: "plan_required", plan: "team2" });
-			expect(err.error).toContain("Solo is for one person and has no viewers");
+			expect(err.error).toContain("Solo has no viewers");
 			expect(err.error).toContain("Team 2 (€9.99/month)");
 		}
 		expect((await body(await owner.get(`/v1/orgs/${orgId}/billing`))).pendingInvites).toBe(0);
@@ -366,6 +408,42 @@ describe("over seats", () => {
 	}, 60_000);
 });
 
+describe("plans from the database", () => {
+	test("GET /v1/plans needs no sign-in, lists the seeded plans with prices, limits and updatedAt, and honours If-None-Match", async () => {
+		const res = await t.request("/v1/plans", { origin: null });
+		expect(res.status).toBe(200);
+		const list = await body(res);
+		expect(list.plans.map((p: { id: string; name: string; monthlyCents: number; yearlyCents: number; limits: unknown }) => [p.id, p.name, p.monthlyCents, p.yearlyCents, p.limits])).toEqual([
+			["free", "Solo", 0, 0, { editorSeats: 1, viewers: false }],
+			["team2", "Team 2", 999, 9990, { editorSeats: 2, viewers: true }],
+			["team5", "Team 5", 1999, 19990, { editorSeats: 5, viewers: true }],
+			["team10", "Team 10", 2999, 29990, { editorSeats: 10, viewers: true }],
+			["business", "Business", 4999, 49990, { editorSeats: null, viewers: true }],
+		]);
+		expect(list.plans[0]).toMatchObject({ isDefault: true, version: 1 });
+		expect(list.plans[1].buyable).toEqual({ month: true, year: true });
+		expect(typeof list.updatedAt).toBe("string");
+		const etag = res.headers.get("etag")!;
+		expect(etag).toMatch(/^".+"$/);
+		expect((await t.request("/v1/plans", { origin: null, headers: { "if-none-match": etag } })).status).toBe(304);
+		expect((await t.request("/v1/plans", { origin: null, headers: { "if-none-match": '"other"' } })).status).toBe(200);
+	});
+
+	test("a new org starts on the default plan's current version, with its limits on the row", async () => {
+		const { orgId } = await newOrg(t);
+		const [row] = await t.deps.db.select().from(org).where(eq(org.id, orgId));
+		expect(row).toMatchObject({ plan: "free", planVersionId: "plv_free_1", limits: { editorSeats: 1, viewers: false }, grandfathered: false });
+	});
+
+	test("an existing subscription's webhook still maps its price to the plan, through the imported prices", async () => {
+		const { orgId } = await newOrg(t);
+		const sub = { id: `sub_legacy`, customer: `cus_legacy`, status: "active", current_period_end: Math.floor(Date.now() / 1000) + 86400, metadata: { orgId }, items: { data: [{ id: "si_l", price: { id: PRICES.STRIPE_PRICE_TEAM10_YEAR } }] } };
+		const payload = JSON.stringify({ type: "customer.subscription.updated", data: { object: sub } });
+		expect((await t.request("/v1/webhooks/stripe", { method: "POST", body: payload, headers: { "stripe-signature": sign(payload) }, origin: null })).status).toBe(200);
+		expect((await t.deps.db.select().from(org).where(eq(org.id, orgId)))[0]).toMatchObject({ plan: "team10", planInterval: "year", planVersionId: "plv_team10_1", limits: { editorSeats: 10, viewers: true } });
+	});
+});
+
 describe("Stripe", () => {
 	test("checkout makes a customer and a subscription session with Stripe Tax; the portal opens for owners only", async () => {
 		const { owner, orgId } = await newOrg(t);
@@ -393,11 +471,10 @@ describe("Stripe", () => {
 		expect((await t.deps.db.select().from(org).where(eq(org.id, orgId)))[0]).toMatchObject({ plan: "business", billingStatus: "active", stripeCustomerId: "cus_done" });
 	});
 
-	test("a plan with fewer seats than editors is refused with how many to remove; viewers only count for Solo; a change is prorated at once", async () => {
+	test("a plan with fewer seats than editors is refused with how many to remove; viewers only count for Solo; a downgrade waits for the period's end", async () => {
 		const { owner, orgId } = await newOrg(t);
 		const { db } = t.deps;
-		await db.update(org).set({ plan: "team10", planInterval: "month", billingStatus: "active", stripeCustomerId: "cus_change", stripeSubscriptionId: "sub_change" }).where(eq(org.id, orgId));
-		subscriptions.set("sub_change", { id: "sub_change", customer: "cus_change", status: "active", current_period_end: Math.floor(Date.now() / 1000) + 86400, metadata: { orgId }, items: { data: [{ id: "si_change", price: { id: PRICES.STRIPE_PRICE_TEAM10_MONTH } }] } });
+		await subscribed(orgId, "change", "team10");
 		await filler(t, orgId, 5); // six editors
 		await filler(t, orgId, 8, "viewer");
 
@@ -413,13 +490,94 @@ describe("Stripe", () => {
 		calls.length = 0;
 		const moved = await owner.post(`/v1/orgs/${orgId}/billing/plan`, { plan: "team5", interval: "month" });
 		expect(moved.status).toBe(200);
-		expect(await body(moved)).toMatchObject({ plan: "team5", seats: { used: 5, included: 5 }, overSeats: false });
-		const update = calls.find((c) => c.method === "POST" && c.path === "/v1/subscriptions/sub_change")!;
-		expect(update.form.get("items[0][id]")).toBe("si_change");
-		expect(update.form.get("items[0][price]")).toBe(PRICES.STRIPE_PRICE_TEAM5_MONTH);
-		expect(update.form.get("proration_behavior")).toBe("always_invoice");
+		// Team 10 until the paid period ends: limits unchanged, the change waiting, and nothing invoiced.
+		const waiting = await body(moved);
+		expect(waiting).toMatchObject({ plan: "team10", seats: { used: 5, included: 10 }, overSeats: false, pending: { plan: "team5", name: "Team 5", interval: "month" } });
+		expect(new Date(waiting.pending.at).getTime()).toBe(subscriptions.get("sub_change")!.current_period_end * 1000);
+		expect(calls.some((c) => c.path === "/v1/subscriptions/sub_change" && c.form.get("proration_behavior") === "always_invoice")).toBe(false);
+		const schedule = schedules.get(subscriptions.get("sub_change")!.schedule!)!;
+		expect(schedule.phases.map((p) => p.items[0]!.price)).toEqual([PRICES.STRIPE_PRICE_TEAM10_MONTH, PRICES.STRIPE_PRICE_TEAM5_MONTH]);
 		expect((await body(await owner.get(`/v1/orgs/${orgId}/billing`))).viewers).toHaveLength(9);
 	});
+
+	test("an upgrade applies at once with a prorated invoice", async () => {
+		const { owner, orgId } = await newOrg(t);
+		await subscribed(orgId, "up", "team5");
+		calls.length = 0;
+		const moved = await owner.post(`/v1/orgs/${orgId}/billing/plan`, { plan: "team10", interval: "month" });
+		expect(moved.status).toBe(200);
+		expect(await body(moved)).toMatchObject({ plan: "team10", seats: { included: 10 }, pending: null, nextChargeCents: 2999 });
+		const update = calls.find((c) => c.method === "POST" && c.path === "/v1/subscriptions/sub_up")!;
+		expect(update.form.get("items[0][id]")).toBe("si_up");
+		expect(update.form.get("items[0][price]")).toBe(PRICES.STRIPE_PRICE_TEAM10_MONTH);
+		expect(update.form.get("proration_behavior")).toBe("always_invoice");
+		const [row] = await t.deps.db.select().from(org).where(eq(org.id, orgId));
+		expect(row).toMatchObject({ plan: "team10", limits: { editorSeats: 10, viewers: true }, grandfathered: false });
+	});
+
+	test("a downgrade can be cancelled, and writes its limits when Stripe moves the price (or the hourly fallback does)", async () => {
+		const { owner, orgId } = await newOrg(t);
+		await subscribed(orgId, "down", "team10");
+		expect((await owner.post(`/v1/orgs/${orgId}/billing/plan`, { plan: "team2", interval: "month" })).status).toBe(200);
+		const scheduleId = subscriptions.get("sub_down")!.schedule!;
+		// "Keep Team 10": the schedule is released and nothing waits any more.
+		const kept = await owner.delete(`/v1/orgs/${orgId}/billing/pending`);
+		expect(kept.status).toBe(200);
+		expect(await body(kept)).toMatchObject({ plan: "team10", pending: null });
+		expect(schedules.get(scheduleId)!.released).toBe(true);
+		expect((await owner.delete(`/v1/orgs/${orgId}/billing/pending`)).status).toBe(409);
+
+		// Again, and this time the period ends: Stripe moves the subscription to Team 2's price.
+		expect((await owner.post(`/v1/orgs/${orgId}/billing/plan`, { plan: "team2", interval: "month" })).status).toBe(200);
+		expect((await t.deps.db.select().from(org).where(eq(org.id, orgId)))[0]!.limits).toEqual({ editorSeats: 10, viewers: true });
+		const sub = subscriptions.get("sub_down")!;
+		const moved = JSON.stringify({ type: "customer.subscription.updated", data: { object: { ...sub, schedule: null, items: { data: [{ id: "si_down", price: { id: PRICES.STRIPE_PRICE_TEAM2_MONTH } }] } } } });
+		expect((await t.request("/v1/webhooks/stripe", { method: "POST", body: moved, headers: { "stripe-signature": sign(moved) }, origin: null })).status).toBe(200);
+		expect((await t.deps.db.select().from(org).where(eq(org.id, orgId)))[0]).toMatchObject({ plan: "team2", limits: { editorSeats: 2, viewers: true }, pendingPlanVersionId: null, pendingAt: null });
+
+		// Without the webhook, the hourly job applies a change whose time has come.
+		const late = await newOrg(t);
+		await subscribed(late.orgId, "late", "team10");
+		expect((await late.owner.post(`/v1/orgs/${late.orgId}/billing/plan`, { plan: "team5", interval: "year" })).status).toBe(200);
+		expect(await t.deps.billing.applyDuePending(new Date(Date.now() + 2 * 86400_000))).toBeGreaterThanOrEqual(1);
+		expect((await t.deps.db.select().from(org).where(eq(org.id, late.orgId)))[0]).toMatchObject({ plan: "team5", planInterval: "year", limits: { editorSeats: 5, viewers: true }, pendingPlanVersionId: null });
+	});
+
+	test("going to the free plan ends the subscription at the period's end, not at once", async () => {
+		const { owner, orgId } = await newOrg(t);
+		await subscribed(orgId, "free", "team2");
+		const res = await owner.post(`/v1/orgs/${orgId}/billing/plan`, { plan: "free" });
+		expect(res.status).toBe(200);
+		expect(await body(res)).toMatchObject({ plan: "team2", pending: { plan: "free", name: "Solo" } });
+		expect(subscriptions.get("sub_free")!).toMatchObject({ status: "active", cancel_at_period_end: true });
+		const ended = JSON.stringify({ type: "customer.subscription.deleted", data: { object: { ...subscriptions.get("sub_free")!, status: "canceled" } } });
+		await t.request("/v1/webhooks/stripe", { method: "POST", body: ended, headers: { "stripe-signature": sign(ended) }, origin: null });
+		expect((await t.deps.db.select().from(org).where(eq(org.id, orgId)))[0]).toMatchObject({ plan: "free", limits: { editorSeats: 1, viewers: false }, billingStatus: "ended", pendingPlanVersionId: null });
+	});
+
+	test("an org that no longer fits when its downgrade takes effect follows the over-seats rules: keeper keeps access, one email, monitors run", async () => {
+		const { owner, orgId } = await newOrg(t);
+		await subscribed(orgId, "shrink", "team10");
+		await filler(t, orgId, 4); // five editors: Team 5 fits now
+		expect((await owner.post(`/v1/orgs/${orgId}/billing/plan`, { plan: "team5", interval: "month" })).status).toBe(200);
+		const sam = await join(t, owner, orgId, "member"); // the sixth, while Team 10 still applies
+		const w = await workspaceOf(t, orgId, owner.id);
+		expect((await tryWrites(sam, w)).turn).not.toBe(402);
+		await t.deps.billing.applyDuePending(new Date(Date.now() + 2 * 86400_000));
+		expect(await body(await owner.get(`/v1/orgs/${orgId}/billing`))).toMatchObject({ plan: "team5", overSeats: true, keeper: { userId: owner.id }, fits: "team10" });
+		expect(await tryWrites(sam, w)).toEqual({ write: 402, run: 402, turn: 402 });
+		const own = await tryWrites(owner, w);
+		expect([own.write, own.run, own.turn].some(refused)).toBe(false);
+		const before = t.deps.mailer.list(owner.email).length;
+		await t.deps.billing.notifyOverSeats();
+		await t.deps.billing.notifyOverSeats();
+		expect(t.deps.mailer.list(owner.email).length).toBe(before + 1);
+		// Nobody was removed, and the flow still runs.
+		expect((await t.deps.db.select().from(orgMember).where(eq(orgMember.orgId, orgId))).length).toBe(6);
+		await Promise.all(await t.deps.monitors.flows.tick());
+		await Promise.all([...t.deps.monitors.flows.pending]);
+		expect((await t.deps.db.select().from(flowRun).where(eq(flowRun.flowId, w.flowId))).length).toBeGreaterThanOrEqual(1);
+	}, 60_000);
 
 	test("API keys cannot start payments or change the plan", async () => {
 		const { owner, orgId } = await newOrg(t);

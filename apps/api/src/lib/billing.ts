@@ -10,18 +10,19 @@
  *
  * Stripe is called over plain `fetch` (no SDK): Checkout for a first subscription, the customer portal for payment
  * and invoices, and a subscription update with proration for a change of plan. The webhook is the only thing that
- * sets `org.plan` from Stripe. With `BILLING` unset (self-hosted Yard, development) nothing is limited.
+ * sets `org.plan` from Stripe. With `BILLING=0` (a self-hosted instance that wants no limits) nothing is limited.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { type OrgRole, type Plan, type PlanId, type PlanInterval, PAID_PLANS, planById, planFits, planLabel, priceCents, RequestError, smallestPlanFor, takesSeat } from "@yard/shared";
+import { type OrgRole, type PlanInterval, type PlanLimits, euros, isFree, isUpgrade, limitsFit, planLabel, priceCents, RequestError, takesSeat } from "@yard/shared";
 import type { Billing as BillingDto } from "@yard/shared/contract";
-import { and, asc, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
 import type { Db } from "../db/client.ts";
 import { org, orgInvite, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { renderEmail } from "./email-layout.ts";
+import { type Catalog, type CatalogPlan, type VersionRow, choosable, defaultTerms, invalidatePlans, limitsOf, planDto, plansOf, smallestPlanFor, stripePrice, termsDto, versionForPrice, versionOf } from "./plans.ts";
 import { type OrgRow, type OrgScope, requireOrgMember } from "./scope.ts";
 
 const SEAT_ROLES = ["owner", "admin", "member"] as const;
@@ -36,19 +37,23 @@ const billingOn = new WeakMap<Db, boolean>();
 export const setBillingFor = (db: Db, on: boolean): void => void (typeof db === "object" && db !== null && billingOn.set(db, on));
 export const billingEnabled = (db: Db): boolean => (typeof db === "object" && db !== null && billingOn.get(db)) || false;
 
-/** The plan that applies: an ended subscription is Solo again, whatever plan it was. `past_due` keeps its plan. */
-export const effectivePlan = (row: Pick<OrgRow, "plan" | "billingStatus">): Plan => (row.billingStatus === "ended" ? planById("free") : planById(row.plan));
+/** What the org's plan is called, for messages: its plan's name, or the id of a plan that is gone. */
+const planName = (cat: Catalog, row: Pick<OrgRow, "plan">): string => cat.byId.get(row.plan)?.name ?? row.plan;
 
 export interface SeatState {
-	plan: Plan;
+	/** What is enforced: the org's own limits (never the plan's definition). */
+	limits: PlanLimits;
+	/** The org's plan, by name. */
+	planName: string;
 	/** People who can edit, oldest member first. */
 	editors: { userId: string; role: OrgRole; createdAt: Date }[];
 	used: number;
-	/** People who only read. They count only on a plan without viewers (Solo). */
+	/** People who only read. They count only where the limits allow no viewers. */
 	viewers: number;
 	overSeats: boolean;
 	/** The oldest owner: keeps full access while the org is over seats. */
 	keeperId: string | null;
+	catalog: Catalog;
 }
 
 async function editorsOf(db: Db, orgId: string) {
@@ -67,60 +72,71 @@ async function viewerCount(db: Db, orgId: string): Promise<number> {
 const keeperOf = (editors: { userId: string; role: OrgRole }[]): string | null => editors.find((e) => e.role === "owner")?.userId ?? null;
 
 export async function seatState(db: Db, row: OrgRow): Promise<SeatState> {
-	const plan = effectivePlan(row);
+	const catalog = await plansOf(db);
+	const limits = limitsOf(catalog, row);
 	const editors = await editorsOf(db, row.id);
 	const viewers = await viewerCount(db, row.id);
-	return { plan, editors, used: editors.length, viewers, overSeats: billingEnabled(db) && !planFits(plan, editors.length, viewers), keeperId: keeperOf(editors) };
+	return { limits, planName: planName(catalog, row), editors, used: editors.length, viewers, overSeats: billingEnabled(db) && !limitsFit(limits, editors.length, viewers), keeperId: keeperOf(editors), catalog };
 }
 
 /**
  * True when this person is read-only because their org is over its seats: billing is on, they hold a seat, the org
- * has more editors than its plan includes, and they are not its keeper. What `workspaceAccess` passes as `readOnly`.
+ * has more editors than its limits allow, and they are not its keeper. What `workspaceAccess` passes as `readOnly`.
  */
 export async function seatLimited(db: Db, row: OrgRow, userId: string, orgRole: OrgRole): Promise<boolean> {
 	if (!billingEnabled(db) || !takesSeat(orgRole)) return false;
-	const plan = effectivePlan(row);
-	if (plan.seats === null) return false;
+	const limits = row.limits ?? limitsOf(await plansOf(db), row);
+	if (limits.editorSeats === null) return false;
 	const editors = await editorsOf(db, row.id);
-	if (planFits(plan, editors.length)) return false;
+	if (limitsFit(limits, editors.length)) return false;
 	return keeperOf(editors) !== userId;
 }
 
-/** `402 plan_required`, naming the plan that fits in the body (`plan`) and the message. */
-export const planRequired = (plan: Plan, message: string): RequestError => new RequestError(402, "plan_required", message, { plan: plan.id });
+/** "Team 5 (€19.99/month)", or a plain "a bigger plan" when no public plan fits. */
+const labelOf = (p: CatalogPlan | null): string => (p ? planLabel(p) : "a bigger plan");
+
+/** `402 plan_required`, naming the plan that fits in the body (`plan`, when one does) and the message. */
+export const planRequired = (plan: CatalogPlan | null, message: string): RequestError => new RequestError(402, "plan_required", message, plan ? { plan: plan.id } : undefined);
 
 /** The refusal for a write by someone who is read-only because of seats. */
-export function overSeatsRefusal(row: Pick<OrgRow, "name">, fits: Plan): RequestError {
-	return planRequired(fits, `${row.name} has more people who can edit than its plan includes, so you can view but not change anything or run agents until a plan fits. ${planLabel(fits)} fits. Monitors keep running.`);
+export function overSeatsRefusal(row: Pick<OrgRow, "name">, fits: CatalogPlan | null): RequestError {
+	return planRequired(fits, `${row.name} has more people who can edit than its plan includes, so you can view but not change anything or run agents until a plan fits. ${fits ? `${labelOf(fits)} fits. ` : ""}Monitors keep running.`);
 }
 
+/** `overSeatsRefusal` with the plan that fits the org's editors now. */
+export async function overSeatsRefusalFor(db: Db, row: OrgRow): Promise<RequestError> {
+	return overSeatsRefusal(row, smallestPlanFor(await plansOf(db), (await editorsOf(db, row.id)).length));
+}
+
+const seatsWord = (n: number | null) => (n === 1 ? "seat" : "seats");
+
 /**
- * Refuses one more editor (an invite, accepting one, or making a viewer an editor) when the plan has no room for
+ * Refuses one more editor (an invite, accepting one, or making a viewer an editor) when the limits have no room for
  * them, or the org is already over seats. Viewers never reach this: see `assertViewersAllowed`.
  */
 export async function assertRoomForEditor(db: Db, row: OrgRow, what: "invite" | "accept" | "promote"): Promise<void> {
 	if (!billingEnabled(db)) return;
 	const state = await seatState(db, row);
-	if (planFits(state.plan, state.used + 1)) return;
-	const next = smallestPlanFor(state.used + 1);
-	const head = state.overSeats ? `${row.name} has more people who can edit than ${state.plan.name} includes.` : `${row.name} uses all ${state.plan.seats} ${state.plan.seats === 1 ? "seat" : "seats"} of ${state.plan.name}.`;
-	// Solo has no viewers, so there is nothing free to offer instead.
-	const tail = what === "accept" ? (state.plan.viewers ? "Ask an owner to upgrade, or to invite you as a viewer (free)." : "Ask an owner to upgrade.") : state.plan.viewers ? "Viewers are free and always welcome." : "Viewers are free on every team plan.";
-	throw planRequired(next, `${head} Upgrade to ${planLabel(next)} to ${what === "promote" ? "make more people editors" : "invite more people"}. ${tail}`);
+	if (limitsFit(state.limits, state.used + 1)) return;
+	const next = smallestPlanFor(state.catalog, state.used + 1, state.limits.viewers ? 0 : state.viewers);
+	const head = state.overSeats ? `${row.name} has more people who can edit than ${state.planName} includes.` : `${row.name} uses all ${state.limits.editorSeats} ${seatsWord(state.limits.editorSeats)} of ${state.planName}.`;
+	// Without viewers there is nothing free to offer instead.
+	const tail = what === "accept" ? (state.limits.viewers ? "Ask an owner to upgrade, or to invite you as a viewer (free)." : "Ask an owner to upgrade.") : state.limits.viewers ? "Viewers are free and always welcome." : "Viewers are free on every team plan.";
+	throw planRequired(next, `${head} Upgrade to ${labelOf(next)} to ${what === "promote" ? "make more people editors" : "invite more people"}. ${tail}`);
 }
 
 /**
- * Refuses one more viewer (an invite, accepting one, or making an editor a viewer) on a plan that has none: Solo is
- * one person, and only team plans have people who only read.
+ * Refuses one more viewer (an invite, accepting one, or making an editor a viewer) where the limits allow none (Solo
+ * is one person, and only team plans have people who only read).
  */
 export async function assertViewersAllowed(db: Db, row: OrgRow, what: "invite" | "accept" | "demote"): Promise<void> {
 	if (!billingEnabled(db)) return;
 	const state = await seatState(db, row);
-	if (state.plan.viewers) return;
+	if (state.limits.viewers) return;
 	// Someone who stops editing frees a seat and becomes a viewer; anyone else is one more viewer.
-	const next = what === "demote" ? smallestPlanFor(state.used - 1, state.viewers + 1) : smallestPlanFor(state.used, state.viewers + 1);
-	const head = `${state.plan.name} is for one person and has no viewers.`;
-	const tail = what === "accept" ? "Ask an owner to upgrade." : what === "demote" ? `Upgrade to ${planLabel(next)} to make people viewers, or remove them.` : `Upgrade to ${planLabel(next)} to invite people who only read.`;
+	const next = what === "demote" ? smallestPlanFor(state.catalog, state.used - 1, state.viewers + 1) : smallestPlanFor(state.catalog, state.used, state.viewers + 1);
+	const head = `${state.planName} has no viewers.`;
+	const tail = what === "accept" ? "Ask an owner to upgrade." : what === "demote" ? `Upgrade to ${labelOf(next)} to make people viewers, or remove them.` : `Upgrade to ${labelOf(next)} to invite people who only read.`;
 	throw planRequired(next, `${head} ${tail}`);
 }
 
@@ -129,9 +145,9 @@ export async function assertNotOverSeats(db: Db, row: OrgRow): Promise<void> {
 	if (!billingEnabled(db)) return;
 	const state = await seatState(db, row);
 	if (!state.overSeats) return;
-	const fits = smallestPlanFor(state.used, state.viewers);
-	if (!state.plan.viewers) throw planRequired(fits, `${state.plan.name} is for one person and ${row.name} has more, so it takes no invites until a plan fits. Upgrade to ${planLabel(fits)}, or remove people.`);
-	throw planRequired(fits, `${row.name} has more people who can edit than ${state.plan.name} includes, so it takes no invites until a plan fits. Upgrade to ${planLabel(fits)}, or make people viewers.`);
+	const fits = smallestPlanFor(state.catalog, state.used, state.viewers);
+	if (!state.limits.viewers) throw planRequired(fits, `${state.planName} has no viewers and room for ${state.limits.editorSeats === 1 ? "one person" : `${state.limits.editorSeats} people`}, and ${row.name} has more, so it takes no invites until a plan fits. Upgrade to ${labelOf(fits)}, or remove people.`);
+	throw planRequired(fits, `${row.name} has more people who can edit than ${state.planName} includes, so it takes no invites until a plan fits. Upgrade to ${labelOf(fits)}, or make people viewers.`);
 }
 
 /**
@@ -142,7 +158,7 @@ export async function requireOrgEditor(c: Context<AppEnv>, orgRef: string): Prom
 	const scope = await requireOrgMember(c, orgRef);
 	if (scope.role === "viewer") throw new RequestError(403, "forbidden", "Viewers can look at everything but not change it.");
 	const db = c.get("deps").db;
-	if (await seatLimited(db, scope.org, scope.auth.user.id, scope.role)) throw overSeatsRefusal(scope.org, smallestPlanFor((await editorsOf(db, scope.org.id)).length));
+	if (await seatLimited(db, scope.org, scope.auth.user.id, scope.role)) throw await overSeatsRefusalFor(db, scope.org);
 	return scope;
 }
 
@@ -169,8 +185,24 @@ interface StripeSubscription {
 	customer: string;
 	status: string;
 	current_period_end?: number;
+	cancel_at_period_end?: boolean;
+	schedule?: string | null;
 	metadata?: Record<string, string>;
 	items: { data: { id: string; price: { id: string }; current_period_end?: number }[] };
+}
+
+interface StripeSchedule {
+	id: string;
+	phases: { start_date: number; end_date: number | null; items: { price: string | { id: string } }[] }[];
+}
+
+/** What Stripe says about a price, as far as the check of a pasted id reads it. */
+interface StripePrice {
+	id: string;
+	active: boolean;
+	currency: string;
+	unit_amount: number | null;
+	recurring: { interval: string; interval_count?: number } | null;
 }
 
 /** `409 payments_not_configured`: billing is on, but this instance cannot take payments (no Stripe key, or no price for the plan). */
@@ -179,11 +211,28 @@ export const paymentsNotConfigured = (message = "Payments are not set up on this
 /** How long a webhook signature stays good (Stripe's own default). */
 const SIGNATURE_TOLERANCE_S = 300;
 
+const subscribed = (row: Pick<OrgRow, "stripeSubscriptionId" | "billingStatus">): boolean => !!row.stripeSubscriptionId && (row.billingStatus === "active" || row.billingStatus === "past_due");
+
+/** The columns that put an org on a version, exactly as it is sold: no grandfathering, nothing pending. */
+const onVersion = (v: VersionRow, interval: PlanInterval | null) => ({
+	plan: v.planId,
+	planVersionId: v.id,
+	limits: v.limits,
+	grandfathered: false,
+	planInterval: isFree(v) ? null : interval,
+	...NO_PENDING,
+});
+const NO_PENDING = { pendingPlanVersionId: null, pendingPlanInterval: null, pendingAt: null, stripeScheduleId: null } as const;
+
+const priceIdOf = (p: string | { id: string }): string => (typeof p === "string" ? p : p.id);
+
 export class Billing {
 	#timer: ReturnType<typeof setInterval> | null = null;
 
 	constructor(private readonly deps: AppDeps) {
 		setBillingFor(deps.db, deps.env.BILLING);
+		// Another API process saved a plan: drop the cached ones here too.
+		deps.cluster?.on?.("plans.changed", () => invalidatePlans(deps.db));
 	}
 
 	get enabled(): boolean {
@@ -195,26 +244,10 @@ export class Billing {
 		return !!this.deps.env.STRIPE_SECRET_KEY;
 	}
 
-	/** The Stripe price for a plan and interval, from config. */
-	priceFor(plan: PlanId, interval: PlanInterval): string | undefined {
-		const env = this.deps.env;
-		const prices: Record<string, string | undefined> = {
-			"team2:month": env.STRIPE_PRICE_TEAM2_MONTH,
-			"team2:year": env.STRIPE_PRICE_TEAM2_YEAR,
-			"team5:month": env.STRIPE_PRICE_TEAM5_MONTH,
-			"team5:year": env.STRIPE_PRICE_TEAM5_YEAR,
-			"team10:month": env.STRIPE_PRICE_TEAM10_MONTH,
-			"team10:year": env.STRIPE_PRICE_TEAM10_YEAR,
-			"business:month": env.STRIPE_PRICE_BUSINESS_MONTH,
-			"business:year": env.STRIPE_PRICE_BUSINESS_YEAR,
-		};
-		return prices[`${plan}:${interval}`];
-	}
-
-	/** Which plan a Stripe price is, or null for a price this instance does not know. */
-	planForPrice(priceId: string): { plan: PlanId; interval: PlanInterval } | null {
-		for (const p of PAID_PLANS) for (const interval of ["month", "year"] as const) if (this.priceFor(p.id, interval) === priceId) return { plan: p.id, interval };
-		return null;
+	/** Plans changed (Admin → Plans): every API process reads them again. */
+	async plansChanged(): Promise<void> {
+		invalidatePlans(this.deps.db);
+		await this.deps.cluster?.publish?.("plans.changed", {}).catch(() => undefined);
 	}
 
 	async #stripe<T>(method: "GET" | "POST" | "DELETE", path: string, params?: StripeParams): Promise<T> {
@@ -231,7 +264,7 @@ export class Billing {
 		const json = (await res.json().catch(() => ({}))) as T & { error?: { message?: string } };
 		if (!res.ok) {
 			console.error(JSON.stringify({ tag: "stripe_error", path, status: res.status, error: json.error?.message ?? null }));
-			throw new RequestError(502, "stripe_error", json.error?.message ?? "Stripe refused the request.");
+			throw new RequestError(res.status === 404 ? 404 : 502, res.status === 404 ? "stripe_not_found" : "stripe_error", json.error?.message ?? "Stripe refused the request.");
 		}
 		return json;
 	}
@@ -252,16 +285,31 @@ export class Billing {
 		return `${this.deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "")}/${row.slug}/settings/billing${query}`;
 	}
 
+	/** A plan people can move to: one that exists and is not archived (the org's own plan stays open to it). */
+	#target(cat: Catalog, row: Pick<OrgRow, "plan">, planId: string): CatalogPlan {
+		const p = cat.byId.get(planId);
+		if (!p || (p.row.archivedAt && p.id !== row.plan)) throw new RequestError(404, "plan_not_found", "There is no such plan to choose.");
+		return p;
+	}
+
+	/** The Stripe price for a version and interval, or `409 payments_not_configured` saying what is missing. */
+	#priceOf(version: VersionRow, name: string, interval: PlanInterval): string {
+		if (!this.paymentsReady) throw paymentsNotConfigured();
+		const price = stripePrice(version, interval);
+		if (!price) throw paymentsNotConfigured(`${planLabel({ name, ...version }, interval)} cannot be bought on this instance yet: payments for it are not set up.`);
+		return price;
+	}
+
 	/** A Checkout page for a first subscription (or one after the last ended). Stripe Tax adds VAT. */
-	async checkout(row: OrgRow, plan: PlanId, interval: PlanInterval, owner: { email: string }): Promise<string> {
+	async checkout(row: OrgRow, planId: string, interval: PlanInterval, owner: { email: string }): Promise<string> {
 		this.#requireOn();
-		if (row.stripeSubscriptionId && (row.billingStatus === "active" || row.billingStatus === "past_due")) {
-			throw new RequestError(409, "already_subscribed", "This organization already has a subscription: change its plan instead.");
-		}
+		if (subscribed(row)) throw new RequestError(409, "already_subscribed", "This organization already has a subscription: change its plan instead.");
+		const cat = await plansOf(this.deps.db);
+		const target = this.#target(cat, row, planId);
+		if (isFree(target.current)) throw new RequestError(409, "free_plan", `${target.name} is free: there is nothing to pay for.`);
 		const state = await seatState(this.deps.db, row);
-		this.#assertFits(row, planById(plan), state);
-		const price = this.priceFor(plan, interval);
-		if (!price) throw paymentsNotConfigured(`${planLabel(plan, interval)} cannot be bought on this instance yet: payments for it are not set up.`);
+		this.#assertFits(row, target, state);
+		const price = this.#priceOf(target.current, target.name, interval);
 		const customer = await this.#customer(row, owner.email);
 		const session = await this.#stripe<{ url: string }>("POST", "/v1/checkout/sessions", {
 			mode: "subscription",
@@ -271,8 +319,8 @@ export class Billing {
 			automatic_tax: { enabled: true },
 			customer_update: { address: "auto", name: "auto" },
 			tax_id_collection: { enabled: true },
-			subscription_data: { metadata: { orgId: row.id } },
-			metadata: { orgId: row.id },
+			subscription_data: { metadata: { orgId: row.id, planVersionId: target.current.id } },
+			metadata: { orgId: row.id, planVersionId: target.current.id },
 			success_url: this.#return(row, "?checkout=done"),
 			cancel_url: this.#return(row),
 		});
@@ -287,49 +335,180 @@ export class Billing {
 		return session.url;
 	}
 
-	#assertFits(row: Pick<OrgRow, "name">, plan: Plan, state: Pick<SeatState, "used" | "viewers">): void {
+	#assertFits(row: Pick<OrgRow, "name">, plan: Pick<CatalogPlan, "name" | "limits">, state: Pick<SeatState, "used" | "viewers">): void {
 		const { used, viewers } = state;
-		if (planFits(plan, used, viewers)) return;
+		const { limits } = plan;
+		if (limitsFit(limits, used, viewers)) return;
+		const seats = limits.editorSeats ?? used;
 		const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
-		// A plan without viewers (Solo) is one person: everyone else has to go, and nobody can be made a viewer.
-		if (!plan.viewers) {
-			const extra = used - plan.seats! + viewers;
-			const has = viewers === 0 ? `${used} who can edit` : used <= plan.seats! ? `${viewers === 1 ? "1 viewer" : `${viewers} viewers`}` : `${used} who can edit and ${viewers === 1 ? "1 viewer" : `${viewers} viewers`}`;
-			throw new RequestError(409, "plan_too_small", `${plan.name} is for ${people(plan.seats!)} and has no viewers, and ${row.name} has ${has}. Remove ${people(extra)} first.`);
+		// A plan without viewers: everyone over its seats has to go, and nobody can be made a viewer.
+		if (!limits.viewers) {
+			const extra = Math.max(0, used - seats) + viewers;
+			const has = viewers === 0 ? `${used} who can edit` : used <= seats ? `${viewers === 1 ? "1 viewer" : `${viewers} viewers`}` : `${used} who can edit and ${viewers === 1 ? "1 viewer" : `${viewers} viewers`}`;
+			throw new RequestError(409, "plan_too_small", `${plan.name} is for ${people(seats)} and has no viewers, and ${row.name} has ${has}. Remove ${people(extra)} first.`);
 		}
-		const extra = used - plan.seats!;
-		throw new RequestError(
-			409,
-			"plan_too_small",
-			`${plan.name} includes ${people(plan.seats!)} who can edit, and ${row.name} has ${used}. Remove ${people(extra)} or make ${extra === 1 ? "them a viewer" : "them viewers"} first.`,
-		);
+		const extra = used - seats;
+		throw new RequestError(409, "plan_too_small", `${plan.name} includes ${people(seats)} who can edit, and ${row.name} has ${used}. Remove ${people(extra)} or make ${extra === 1 ? "them a viewer" : "them viewers"} first.`);
 	}
 
 	/**
-	 * Moves an org with a subscription to another plan at once, with proration both ways (Stripe invoices the
-	 * difference now). Solo ends the subscription. Fewer seats than editors is refused; viewers only count for Solo, which has none.
+	 * Moves an org to another plan (docs/public/features/billing.md → Changing plans). An upgrade (nothing gets
+	 * worse, and something gets better or the charge is no less) applies at once with proration; anything else is a
+	 * downgrade, scheduled for the end of the paid period through a Stripe subscription schedule (or
+	 * `cancel_at_period_end` for the free plan), so the org keeps what it paid for until then. Either way the org
+	 * ends up on the plan's current version: a change of plan ends grandfathering.
 	 */
-	async changePlan(row: OrgRow, plan: PlanId, interval: PlanInterval): Promise<void> {
+	async changePlan(row: OrgRow, planId: string, interval: PlanInterval): Promise<void> {
 		this.#requireOn();
-		const state = await seatState(this.deps.db, row);
-		const target = planById(plan);
-		this.#assertFits(row, target, state);
-		const subscribed = !!row.stripeSubscriptionId && (row.billingStatus === "active" || row.billingStatus === "past_due");
-		if (target.id === "free") {
-			if (subscribed) await this.#stripe("DELETE", `/v1/subscriptions/${row.stripeSubscriptionId}`, { prorate: true, invoice_now: true });
-			await this.deps.db.update(org).set({ plan: "free", planInterval: null, billingStatus: subscribed ? "ended" : row.billingStatus, stripeSubscriptionId: null, planRenewsAt: null }).where(eq(org.id, row.id));
+		const cat = await plansOf(this.deps.db);
+		const target = this.#target(cat, row, planId);
+		await this.#moveTo(row, cat, target.current, interval, "auto");
+	}
+
+	/**
+	 * A grandfathered org takes its plan's current terms (Settings → Billing, "Switch to current terms"): at once
+	 * when they cost no less, else at the end of the paid period, like any downgrade.
+	 */
+	async currentTerms(row: OrgRow): Promise<void> {
+		this.#requireOn();
+		const cat = await plansOf(this.deps.db);
+		const p = cat.byId.get(row.plan);
+		if (!p || p.current.id === row.planVersionId) throw new RequestError(409, "already_current", "This organization is already on the current terms of its plan.");
+		const from = versionOf(cat, row);
+		const interval = row.planInterval ?? "month";
+		await this.#moveTo(row, cat, p.current, interval, priceCents(p.current, interval) >= priceCents(from, interval) ? "now" : "later");
+	}
+
+	async #moveTo(row: OrgRow, cat: Catalog, to: VersionRow, interval: PlanInterval, when: "auto" | "now" | "later"): Promise<void> {
+		const db = this.deps.db;
+		const name = cat.byId.get(to.planId)?.name ?? to.planId;
+		const state = await seatState(db, row);
+		// A scheduled downgrade is refused only when the org would not fit now; it is checked the same way.
+		this.#assertFits(row, { name, limits: to.limits }, state);
+		const fromVersion = versionOf(cat, row);
+		const fromInterval = row.planInterval ?? "month";
+		if (to.id === row.planVersionId && (isFree(to) || fromInterval === interval)) {
+			// Back to what it has: a scheduled change is dropped, nothing else moves.
+			if (row.pendingPlanVersionId) await this.cancelPending(row);
 			return;
 		}
-		if (!subscribed) throw new RequestError(409, "checkout_required", "Choose a plan through checkout first.");
-		if (row.plan === target.id && row.planInterval === interval) return;
-		const price = this.priceFor(target.id, interval);
-		if (!price) throw paymentsNotConfigured(`${planLabel(target, interval)} cannot be bought on this instance yet: payments for it are not set up.`);
-		const current = await this.#stripe<StripeSubscription>("GET", `/v1/subscriptions/${row.stripeSubscriptionId}`);
-		const item = current.items.data[0];
-		if (!item) throw new RequestError(502, "stripe_error", "The subscription has no item to change.");
-		// Only the owner's change touches the subscription's price: until then it keeps the price it was bought at.
-		const updated = await this.#stripe<StripeSubscription>("POST", `/v1/subscriptions/${row.stripeSubscriptionId}`, { items: [{ id: item.id, price }], proration_behavior: "always_invoice" });
-		await this.applySubscription(updated);
+		const has = subscribed(row);
+		if (!has) {
+			if (!isFree(to)) throw new RequestError(409, "checkout_required", "Choose a plan through checkout first.");
+			// From one free version to another: nothing to pay, nothing to wait for.
+			await db.update(org).set(onVersion(to, null)).where(eq(org.id, row.id));
+			return;
+		}
+		const now = when === "now" || (when === "auto" && isUpgrade({ ...fromVersion, name: "", limits: state.limits }, fromInterval, { ...to, name }, interval));
+		if (isFree(to)) {
+			// Ending a subscription is never at once: it runs to the end of what was paid for.
+			await this.#releaseSchedule(row);
+			const sub = await this.#stripe<StripeSubscription>("POST", `/v1/subscriptions/${row.stripeSubscriptionId}`, { cancel_at_period_end: true });
+			const at = sub.current_period_end ?? sub.items.data[0]?.current_period_end;
+			await db
+				.update(org)
+				.set({ pendingPlanVersionId: to.id, pendingPlanInterval: null, pendingAt: at ? new Date(at * 1000) : (row.planRenewsAt ?? new Date()), stripeScheduleId: null })
+				.where(eq(org.id, row.id));
+			return;
+		}
+		const price = this.#priceOf(to, name, interval);
+		if (now) {
+			await this.#releaseSchedule(row);
+			const current = await this.#stripe<StripeSubscription>("GET", `/v1/subscriptions/${row.stripeSubscriptionId}`);
+			const item = current.items.data[0];
+			if (!item) throw new RequestError(502, "stripe_error", "The subscription has no item to change.");
+			const updated = await this.#stripe<StripeSubscription>("POST", `/v1/subscriptions/${row.stripeSubscriptionId}`, {
+				items: [{ id: item.id, price }],
+				proration_behavior: "always_invoice",
+				cancel_at_period_end: current.cancel_at_period_end ? false : undefined,
+				metadata: { orgId: row.id, planVersionId: to.id },
+			});
+			await db.update(org).set(onVersion(to, interval)).where(eq(org.id, row.id));
+			await this.applySubscription(updated);
+			return;
+		}
+		// A downgrade: the current phase runs to its end at the current price, then the new price takes over.
+		const sub = await this.#stripe<StripeSubscription>("GET", `/v1/subscriptions/${row.stripeSubscriptionId}`);
+		if (sub.cancel_at_period_end) await this.#stripe("POST", `/v1/subscriptions/${sub.id}`, { cancel_at_period_end: false });
+		const scheduleId = row.stripeScheduleId ?? sub.schedule ?? (await this.#stripe<StripeSchedule>("POST", "/v1/subscription_schedules", { from_subscription: sub.id })).id;
+		const schedule = await this.#stripe<StripeSchedule>("GET", `/v1/subscription_schedules/${scheduleId}`);
+		const phase = schedule.phases.find((p) => p.end_date && p.end_date * 1000 > Date.now()) ?? schedule.phases[0];
+		const end = phase?.end_date ?? sub.current_period_end ?? sub.items.data[0]?.current_period_end;
+		if (!phase || !end) throw new RequestError(502, "stripe_error", "Stripe did not say when the paid period ends.");
+		await this.#stripe("POST", `/v1/subscription_schedules/${scheduleId}`, {
+			end_behavior: "release",
+			phases: [
+				{ items: phase.items.map((i) => ({ price: priceIdOf(i.price), quantity: 1 })), start_date: phase.start_date, end_date: end, proration_behavior: "none" },
+				{ items: [{ price, quantity: 1 }], iterations: 1, metadata: { orgId: row.id, planVersionId: to.id }, proration_behavior: "none" },
+			],
+		});
+		await db.update(org).set({ pendingPlanVersionId: to.id, pendingPlanInterval: interval, pendingAt: new Date(end * 1000), stripeScheduleId: scheduleId }).where(eq(org.id, row.id));
+	}
+
+	/** Lets go of a schedule that carried a pending change: the subscription goes on as it is. */
+	async #releaseSchedule(row: Pick<OrgRow, "stripeScheduleId">): Promise<void> {
+		if (!row.stripeScheduleId) return;
+		await this.#stripe("POST", `/v1/subscription_schedules/${row.stripeScheduleId}/release`, {}).catch((err) => {
+			// Already released or finished: nothing is left to undo.
+			if (!(err instanceof RequestError && err.status === 404)) throw err;
+		});
+	}
+
+	/** Cancels a scheduled change ("Keep Team 5"): the org stays on what it has, and renews as before. */
+	async cancelPending(row: OrgRow): Promise<void> {
+		this.#requireOn();
+		if (!row.pendingPlanVersionId) throw new RequestError(409, "nothing_pending", "There is no change waiting to happen.");
+		if (row.stripeScheduleId) await this.#releaseSchedule(row);
+		else if (subscribed(row)) await this.#stripe("POST", `/v1/subscriptions/${row.stripeSubscriptionId}`, { cancel_at_period_end: false });
+		await this.deps.db.update(org).set(NO_PENDING).where(eq(org.id, row.id));
+	}
+
+	/**
+	 * Applies every scheduled change whose time has come and that Stripe's webhook has not brought in yet (the
+	 * hourly fallback). Returns how many.
+	 */
+	async applyDuePending(now = new Date()): Promise<number> {
+		const db = this.deps.db;
+		const cat = await plansOf(db);
+		const due = await db.select().from(org).where(and(isNotNull(org.pendingPlanVersionId), isNotNull(org.pendingAt), lte(org.pendingAt, now)));
+		let applied = 0;
+		for (const row of due) {
+			const to = row.pendingPlanVersionId ? cat.versions.get(row.pendingPlanVersionId) : undefined;
+			if (!to) {
+				await db.update(org).set(NO_PENDING).where(eq(org.id, row.id));
+				continue;
+			}
+			const ending = isFree(to) ? { billingStatus: "ended" as const, stripeSubscriptionId: null, planRenewsAt: null } : {};
+			await db.update(org).set({ ...onVersion(to, (row.pendingPlanInterval as PlanInterval | null) ?? row.planInterval), ...ending }).where(and(eq(org.id, row.id), eq(org.pendingPlanVersionId, to.id)));
+			applied++;
+		}
+		return applied;
+	}
+
+	/* ---------------------------------------------------------------------------------------------------------
+	 * Prices pasted in Admin → Plans
+	 * ------------------------------------------------------------------------------------------------------- */
+
+	/**
+	 * Checks a pasted Stripe price against what the version sells: it exists, is active, in euros, recurring each
+	 * month or year as the field says, at the version's amount. Null when it matches; else what does not. Yard never
+	 * creates or changes a price.
+	 */
+	async checkPrice(priceId: string, interval: PlanInterval, cents: number, currency = "eur"): Promise<string | null> {
+		let price: StripePrice;
+		try {
+			price = await this.#stripe<StripePrice>("GET", `/v1/prices/${encodeURIComponent(priceId)}`);
+		} catch (err) {
+			if (err instanceof RequestError && err.status === 404) return `${priceId} does not exist in this Stripe account.`;
+			throw err;
+		}
+		const problems: string[] = [];
+		if (!price.active) problems.push("it is archived (inactive)");
+		if (price.currency?.toLowerCase() !== currency) problems.push(`its currency is ${price.currency?.toUpperCase()}, not ${currency.toUpperCase()}`);
+		if (!price.recurring) problems.push("it is a one-time price, not a recurring one");
+		else if (price.recurring.interval !== interval || (price.recurring.interval_count ?? 1) !== 1) problems.push(`it bills every ${price.recurring.interval_count && price.recurring.interval_count > 1 ? `${price.recurring.interval_count} ` : ""}${price.recurring.interval}, not every ${interval}`);
+		if (price.unit_amount !== cents) problems.push(`its amount is ${price.unit_amount === null ? "not fixed" : euros(price.unit_amount)}, not ${euros(cents)}`);
+		return problems.length ? `${priceId}: ${problems.join("; ")}.` : null;
 	}
 
 	/* ---------------------------------------------------------------------------------------------------------
@@ -364,7 +543,10 @@ export class Billing {
 		return rows.find((r) => r.stripeCustomerId === customer) ?? rows[0] ?? null;
 	}
 
-	/** Sets the org's plan from a subscription as Stripe sees it. */
+	/**
+	 * Sets the org's plan from a subscription as Stripe sees it. A price the org already has (its own version, also a
+	 * grandfathered one) changes nothing about its limits; another price puts it on exactly that version's terms.
+	 */
 	async applySubscription(sub: StripeSubscription): Promise<void> {
 		const row = await this.#orgFor(sub.customer, sub.metadata?.orgId);
 		if (!row) {
@@ -374,16 +556,24 @@ export class Billing {
 		// Another subscription than the one we track (an old one ending): only the current one decides.
 		if (row.stripeSubscriptionId && row.stripeSubscriptionId !== sub.id && !["active", "trialing", "past_due"].includes(sub.status)) return;
 		const item = sub.items?.data?.[0];
-		const known = item ? this.planForPrice(item.price.id) : null;
+		const cat = await plansOf(this.deps.db);
+		const own = versionOf(cat, row);
+		const ownInterval = item && own.stripePriceMonth === item.price.id ? "month" : item && own.stripePriceYear === item.price.id ? "year" : null;
+		const known = ownInterval ? { version: own, interval: ownInterval as PlanInterval } : item ? versionForPrice(cat, item.price.id) : null;
 		const periodEnd = sub.current_period_end ?? item?.current_period_end;
 		const base = { stripeCustomerId: sub.customer, stripeSubscriptionId: sub.id };
 		if (sub.status === "active" || sub.status === "trialing" || sub.status === "past_due") {
 			if (!known) console.warn(JSON.stringify({ tag: "stripe_unknown_price", price: item?.price.id ?? null }));
+			const terms = !known ? {} : ownInterval && row.planVersionId ? { planInterval: known.interval } : onVersion(known.version, known.interval);
+			// The pending change came in (or the subscription no longer ends): nothing waits any more.
+			const pending = row.pendingPlanVersionId;
+			const pendingDone = pending && ((known && known.version.id === pending) || (isFreeVersion(cat, pending) ? !sub.cancel_at_period_end : !row.stripeScheduleId && !sub.schedule)) ? NO_PENDING : {};
 			await this.deps.db
 				.update(org)
 				.set({
 					...base,
-					...(known ? { plan: known.plan, planInterval: known.interval } : {}),
+					...pendingDone,
+					...terms,
 					billingStatus: sub.status === "past_due" ? "past_due" : "active",
 					planRenewsAt: periodEnd ? new Date(periodEnd * 1000) : null,
 					// A plan that fits now: should it end later, the owner hears about it again.
@@ -400,8 +590,13 @@ export class Billing {
 		await this.deps.db.update(org).set({ stripeCustomerId: sub.customer }).where(eq(org.id, row.id));
 	}
 
+	/** The subscription is over: the default plan's current terms, nothing pending. */
 	async #ended(orgId: string, customer: string): Promise<void> {
-		await this.deps.db.update(org).set({ stripeCustomerId: customer, plan: "free", planInterval: null, billingStatus: "ended", stripeSubscriptionId: null, planRenewsAt: null }).where(eq(org.id, orgId));
+		const cat = await plansOf(this.deps.db);
+		await this.deps.db
+			.update(org)
+			.set({ stripeCustomerId: customer, ...defaultTerms(cat), ...NO_PENDING, planInterval: null, billingStatus: "ended", stripeSubscriptionId: null, planRenewsAt: null })
+			.where(eq(org.id, orgId));
 	}
 
 	async handleEvent(event: { type: string; data: { object: Record<string, unknown> } }): Promise<void> {
@@ -427,6 +622,13 @@ export class Billing {
 				if (row && (!row.stripeSubscriptionId || row.stripeSubscriptionId === sub.id)) await this.#ended(row.id, sub.customer);
 				return;
 			}
+			case "subscription_schedule.released":
+			case "subscription_schedule.canceled": {
+				// Released by hand in Stripe's dashboard: the change it carried will not happen.
+				const id = object.id as string | undefined;
+				if (id) await this.deps.db.update(org).set(NO_PENDING).where(and(eq(org.stripeScheduleId, id), isNotNull(org.pendingAt), gt(org.pendingAt, new Date())));
+				return;
+			}
 			case "invoice.payment_failed": {
 				const row = await this.#orgFor(object.customer as string | undefined, null);
 				// Full access while Stripe retries; only an ended subscription makes the org over seats.
@@ -442,6 +644,7 @@ export class Billing {
 
 	async summary(row: OrgRow, caller: { userId: string; role: OrgRole }): Promise<BillingDto> {
 		const db = this.deps.db;
+		const cat = await plansOf(db);
 		const people = await db
 			.select({ userId: orgMember.userId, name: user.name, role: orgMember.role })
 			.from(orgMember)
@@ -450,33 +653,43 @@ export class Billing {
 			.orderBy(asc(orgMember.createdAt), asc(orgMember.userId));
 		const editors = people.filter((p) => takesSeat(p.role));
 		const viewers = people.filter((p) => !takesSeat(p.role));
-		const plan = effectivePlan(row);
+		const version = versionOf(cat, row);
+		const limits = limitsOf(cat, row);
 		const on = this.enabled;
-		const overSeats = on && !planFits(plan, editors.length, viewers.length);
+		const overSeats = on && !limitsFit(limits, editors.length, viewers.length);
 		const keeperId = keeperOf(editors);
 		const keeper = editors.find((e) => e.userId === keeperId);
-		const [pending] = await db
+		const [invites] = await db
 			.select({ n: count() })
 			.from(orgInvite)
 			.where(and(eq(orgInvite.orgId, row.id), isNull(orgInvite.revokedAt), gt(orgInvite.expiresAt, new Date())));
 		const paying = row.billingStatus === "active" || row.billingStatus === "past_due";
+		const current = cat.byId.get(version.planId)?.current;
+		const pendingVersion = row.pendingPlanVersionId ? cat.versions.get(row.pendingPlanVersionId) : undefined;
+		const free = isFree(version);
 		return {
 			enabled: on,
 			paymentsReady: on && this.paymentsReady,
-			plan: plan.id,
-			interval: plan.id === "free" ? null : (row.planInterval ?? null),
+			plan: version.planId,
+			interval: free ? null : (row.planInterval ?? null),
+			terms: termsDto(cat, version),
+			limits,
+			grandfathered: !!current && current.id !== version.id,
+			currentTerms: current && current.id !== version.id ? termsDto(cat, current) : null,
+			pending: pendingVersion && row.pendingAt ? { plan: pendingVersion.planId, name: cat.byId.get(pendingVersion.planId)?.name ?? pendingVersion.planId, interval: (row.pendingPlanInterval as PlanInterval | null) ?? null, at: row.pendingAt.toISOString() } : null,
+			plans: choosable(cat).map((p) => planDto(cat, p)),
 			status: row.billingStatus,
-			seats: { used: editors.length, included: plan.seats },
+			seats: { used: editors.length, included: limits.editorSeats },
 			editors,
 			viewers,
-			pendingInvites: pending?.n ?? 0,
+			pendingInvites: invites?.n ?? 0,
 			overSeats,
 			keeper: keeper ? { userId: keeper.userId, name: keeper.name } : null,
 			readOnly: overSeats && takesSeat(caller.role) && caller.userId !== keeperId,
-			fits: smallestPlanFor(editors.length, viewers.length).id,
-			upgradeTo: on && !planFits(plan, editors.length + 1) ? smallestPlanFor(editors.length + 1).id : null,
+			fits: smallestPlanFor(cat, editors.length, viewers.length)?.id ?? null,
+			upgradeTo: on && !limitsFit(limits, editors.length + 1) ? (smallestPlanFor(cat, editors.length + 1, limits.viewers ? 0 : viewers.length)?.id ?? null) : null,
 			renewsAt: paying ? (row.planRenewsAt?.toISOString() ?? null) : null,
-			nextChargeCents: paying && plan.id !== "free" ? priceCents(plan, row.planInterval ?? "month") : null,
+			nextChargeCents: paying && !free ? priceCents(version, row.planInterval ?? "month") : null,
 			canManage: caller.role === "owner",
 			hasCustomer: !!row.stripeCustomerId,
 		};
@@ -493,6 +706,7 @@ export class Billing {
 	async notifyOverSeats(): Promise<number> {
 		if (!this.enabled) return 0;
 		const db = this.deps.db;
+		const cat = await plansOf(db);
 		const counts = await db.select({ orgId: orgMember.orgId, role: orgMember.role, n: count() }).from(orgMember).groupBy(orgMember.orgId, orgMember.role);
 		const used = new Map<string, number>();
 		const viewers = new Map<string, number>();
@@ -502,7 +716,7 @@ export class Billing {
 		}
 		let sent = 0;
 		for (const row of await db.select().from(org)) {
-			const over = !planFits(effectivePlan(row), used.get(row.id) ?? 0, viewers.get(row.id) ?? 0);
+			const over = !limitsFit(limitsOf(cat, row), used.get(row.id) ?? 0, viewers.get(row.id) ?? 0);
 			if (!over) {
 				if (row.overSeatsNotifiedAt) await db.update(org).set({ overSeatsNotifiedAt: null }).where(eq(org.id, row.id));
 				continue;
@@ -513,16 +727,22 @@ export class Billing {
 			// Claim it first, so two processes never send it twice.
 			const [claimed] = await db.update(org).set({ overSeatsNotifiedAt: new Date() }).where(and(eq(org.id, row.id), isNull(org.overSeatsNotifiedAt))).returning({ id: org.id });
 			if (!claimed || !keeper) continue;
-			await this.deps.mailer.send({ to: keeper.email, kind: "notify", ...overSeatsEmail(this.deps, { orgName: row.name, slug: row.slug, plan: state.plan, used: state.used, viewers: state.viewers }) });
+			await this.deps.mailer.send({ to: keeper.email, kind: "notify", ...overSeatsEmail(this.deps, { orgName: row.name, slug: row.slug, planName: state.planName, limits: state.limits, used: state.used, viewers: state.viewers, fits: smallestPlanFor(cat, state.used, state.viewers) }) });
 			sent++;
 		}
 		return sent;
 	}
 
-	/** Checks now and then hourly, on one API process (`cluster.leader`). Only with BILLING on. */
+	/** Applies scheduled changes that are due, then checks seats: now and hourly, on one API process (`cluster.leader`). Only with BILLING on. */
 	start(): void {
 		if (!this.enabled || this.#timer) return;
-		const run = () => void this.deps.cluster.leader("billing-over-seats", async () => void (await this.notifyOverSeats())).catch((err) => console.error(JSON.stringify({ tag: "billing_over_seats_failed", error: String(err) })));
+		const run = () =>
+			void this.deps.cluster
+				.leader("billing-over-seats", async () => {
+					await this.applyDuePending();
+					await this.notifyOverSeats();
+				})
+				.catch((err) => console.error(JSON.stringify({ tag: "billing_over_seats_failed", error: String(err) })));
 		this.#timer = setInterval(run, 3600_000);
 		this.#timer.unref?.();
 		setTimeout(run, 10_000).unref?.();
@@ -534,29 +754,36 @@ export class Billing {
 	}
 }
 
-function overSeatsEmail(deps: Pick<AppDeps, "env">, input: { orgName: string; slug: string; plan: Plan; used: number; viewers: number }) {
-	const fits = smallestPlanFor(input.used, input.viewers);
+const isFreeVersion = (cat: Catalog, versionId: string): boolean => {
+	const v = cat.versions.get(versionId);
+	return !!v && isFree(v);
+};
+
+function overSeatsEmail(deps: Pick<AppDeps, "env">, input: { orgName: string; slug: string; planName: string; limits: PlanLimits; used: number; viewers: number; fits: CatalogPlan | null }) {
+	const { limits, planName } = input;
+	const fits = labelOf(input.fits);
 	const web = deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "");
-	// Only viewers too many: a plan without them (Solo) that still fits its editors. Nobody loses anything then.
-	const onlyViewers = planFits(input.plan, input.used);
-	const total = input.used + (input.plan.viewers ? 0 : input.viewers);
+	// Only viewers too many: a plan without them that still fits its editors. Nobody loses anything then.
+	const onlyViewers = limitsFit(limits, input.used);
+	const total = input.used + (limits.viewers ? 0 : input.viewers);
 	const viewers = input.viewers === 1 ? "1 viewer" : `${input.viewers} viewers`;
+	const forWhom = limits.editorSeats === 1 ? "one person" : `${limits.editorSeats} people`;
 	return {
 		subject: `${input.orgName} needs a plan for ${total} people`,
 		...renderEmail({
 			baseUrl: web,
-			preheader: onlyViewers ? `${input.orgName} has ${viewers}; ${input.plan.name} is for one person.` : `${input.orgName} has ${input.used} people who can edit; ${input.plan.name} includes ${input.plan.seats ?? "any number"}.`,
+			preheader: onlyViewers ? `${input.orgName} has ${viewers}; ${planName} is for ${forWhom}.` : `${input.orgName} has ${input.used} people who can edit; ${planName} includes ${limits.editorSeats ?? "any number"}.`,
 			heading: `${input.orgName} needs a plan`,
 			paragraphs: onlyViewers
 				? [
-						`${input.orgName} has ${viewers}, and the ${input.plan.name} plan is for one person, with no viewers. They can still read everything, but ${input.orgName} takes no invites until a plan fits.`,
-						`${planLabel(fits)} fits: viewers are free on every team plan. Or remove them. Nothing is deleted, and monitors keep running and alerting.`,
+						`${input.orgName} has ${viewers}, and the ${planName} plan is for ${forWhom}, with no viewers. They can still read everything, but ${input.orgName} takes no invites until a plan fits.`,
+						`${fits} fits: viewers are free on every team plan. Or remove them. Nothing is deleted, and monitors keep running and alerting.`,
 					]
 				: [
-						`${input.orgName} has ${input.used} people who can edit, and the ${input.plan.name} plan includes ${input.plan.seats === 1 ? "1" : input.plan.seats}. You keep full access; everyone else can view but not change anything or run agents until a plan fits.`,
-						input.plan.viewers
-							? `${planLabel(fits)} fits. Or make people viewers: people who only read are free on every team plan. Nobody is removed, nothing is deleted, and monitors keep running and alerting.`
-							: `${planLabel(fits)} fits, and people who only read are free on every team plan. Nobody is removed, nothing is deleted, and monitors keep running and alerting.`,
+						`${input.orgName} has ${input.used} people who can edit, and the ${planName} plan includes ${limits.editorSeats}. You keep full access; everyone else can view but not change anything or run agents until a plan fits.`,
+						limits.viewers
+							? `${fits} fits. Or make people viewers: people who only read are free on every team plan. Nobody is removed, nothing is deleted, and monitors keep running and alerting.`
+							: `${fits} fits, and people who only read are free on every team plan. Nobody is removed, nothing is deleted, and monitors keep running and alerting.`,
 					],
 			action: { label: "Choose a plan", url: `${web}/${input.slug}/settings/billing` },
 			footer: { reason: `You got this because you are the owner of ${input.orgName} on Yard.` },

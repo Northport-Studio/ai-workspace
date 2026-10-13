@@ -10,6 +10,7 @@ import { assertRoomForEditor, assertViewersAllowed } from "../lib/billing.ts";
 import { toMember, toOrg } from "../lib/dto.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember, requireOrgOwner } from "../lib/scope.ts";
+import { defaultTerms, plansOf } from "../lib/plans.ts";
 import { requireAuth } from "../middleware/auth.ts";
 
 const tags = ["orgs"];
@@ -73,7 +74,7 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 		} else {
 			slug = await freeSlug(db, body.name);
 		}
-		const [row] = await db.insert(org).values({ name: body.name, slug, createdBy: auth.user.id }).returning();
+		const [row] = await db.insert(org).values({ name: body.name, slug, createdBy: auth.user.id, ...defaultTerms(await plansOf(db)) }).returning();
 		await db.insert(orgMember).values({ orgId: row!.id, userId: auth.user.id, role: "owner" });
 		return c.json(toOrg(row!, "owner", 1), 200);
 	});
