@@ -225,11 +225,13 @@
 	}
 
 	async function remove() {
+		// Gone from the list, the runner is no longer passed in: its name is read before.
+		const { id, name } = runner;
 		removeBusy = true;
-		const ok = await runners.remove(runner.id);
+		const ok = await runners.remove(id);
 		removeBusy = false;
 		if (!ok) return toasts.show(runners.error ?? "Could not remove the runner", "error");
-		toasts.show(`Removed ${runner.name}`);
+		toasts.show(`Removed ${name}`);
 		confirmRemove = false;
 		onclose();
 	}

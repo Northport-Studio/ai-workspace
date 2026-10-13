@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, setRole } from "./helpers.ts";
+import { journey, setRole, toast } from "./helpers.ts";
 
 /**
  * A runner's settings are a dialog with a tab per subject, the tab in the address (`?runner=<id>&runner-tab=<tab>`).
@@ -53,6 +53,65 @@ describe("runner settings", () => {
 			expect(params(alex).has("runner-tab")).toBe(false);
 		}),
 		90_000,
+	);
+
+	test(
+		"every setting changes from its tab, with its toast and confirmation: load, retry failed, let others edit, own address, reset device, remove",
+		journey("runner-settings-changes", pages, async () => {
+			const id = e2e.seeded.runners.online.id;
+			const ws = e2e.seeded.workspace!.id;
+			const open = async (runner: string, tab: string) => {
+				await alex.goto(`${e2e.baseUrl}${e2e.path("/:org")}?runner=${runner}&runner-tab=${tab}`, { waitUntil: "domcontentloaded" });
+				await alex.locator(`${DIALOG}[data-runner-settings-tab='${tab}']`).waitFor(T);
+			};
+			const dialog = alex.locator(DIALOG);
+			const confirm = (title: string, label: string) => alex.locator(`[role='dialog']:has-text('${title}') button:text-is('${label}')`);
+
+			// Load, on Agents and load.
+			await open(id, "agents");
+			await dialog.getByLabel("CPU threshold %").fill("80");
+			await dialog.locator("button:text-is('Save load settings')").click();
+			await toast(alex, "new agent turns wait above 80% CPU").waitFor(T);
+
+			// Retry all failed, on the Queue: a turn that failed is queued again.
+			const chat = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/chat`);
+			await e2e.api("alex", `/v1/chats/${chat.id}/messages`, { json: { text: "@@fail The build exploded.", provider: "fake" } });
+			await until("the turn fails", () => e2e.api<{ counts: { failed: number } }>("alex", `/v1/orgs/:org/runners/${id}/queue`), (q) => q.counts.failed >= 1);
+			await open(id, "queue");
+			const retry = dialog.locator("[data-runner-retry-all] button");
+			await until("Retry counts the failed turn", () => retry.innerText(), (t) => /Retry all failed \(\d+\)/.test(t));
+			await retry.click();
+			await toast(alex, /Queued again: \d+ chat/).waitFor(T);
+
+			// Own address, on Network: saved (it does not answer here, and says so), then removed.
+			await open(id, "network");
+			await dialog.locator("[data-runner-direct] input").fill("https://runner-1.invalid");
+			await dialog.locator("[data-runner-direct] button:text-is('Save')").click();
+			await toast(alex, /address did not answer/).waitFor(T);
+			await dialog.locator("[data-runner-direct-status]").waitFor(T);
+			await dialog.locator("[data-runner-direct] button:text-is('Remove')").click();
+			await toast(alex, "is reached through the API again").waitFor(T);
+
+			// Let others edit, on a personal runner's General (it opens on its setup steps until a machine connects).
+			const personal = await e2e.api<{ runner: { id: string; name: string } }>("alex", "/v1/me/runners", { json: { name: "alex-laptop" } });
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org")}?runner=${personal.runner.id}`, { waitUntil: "domcontentloaded" });
+			await alex.locator("[role='dialog']:has([data-runner-setup]) button:text-is('Settings')").click();
+			await dialog.locator("[role='switch']").first().click();
+			await toast(alex, "Others can now edit workspaces on alex-laptop").waitFor(T);
+
+			// Remove runner, on General: asks first, then closes the dialog.
+			await dialog.locator("button:text-is('Remove')").click();
+			await confirm("Remove runner \"alex-laptop\"?", "Remove runner").click();
+			await toast(alex, "Removed alex-laptop").waitFor(T);
+			await alex.locator(DIALOG).waitFor({ state: "detached", ...T });
+
+			// Reset device, on Machine and token: asks first. Last, as the runner is pinned again when it reconnects.
+			await open(id, "security");
+			await dialog.locator("button:text-is('Reset device')").click();
+			await confirm("Reset the machine of", "Reset device").click();
+			await toast(alex, "will be pinned to the next machine it connects from").waitFor(T);
+		}),
+		120_000,
 	);
 
 	test(
