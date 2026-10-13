@@ -186,10 +186,11 @@ export class Agents {
 		else if (apiKey && this.deps.env.CUSTOMER_SECRETS_SEALED) throw new RequestError(400, "secret_not_sealed", "Keys are sealed before they are sent: reload the page and add it again.");
 		const isKey = !!apiKey || !!sealedKey?.length;
 		if (provider === "fake" && (isKey || !this.deps.env.YARD_ENABLE_FAKE_AGENT)) throw new RequestError(400, "invalid_provider", "That agent is not available.");
+		if (!isKey && AGENT_CATALOG.find((a) => a.provider === provider)?.login === "key") throw new RequestError(400, "api_key_required", "This agent runs on an API key: add one.");
 		const existing = await this.list(userId);
 		if (existing.length >= 12) throw new RequestError(409, "too_many_accounts", "Remove an agent account before adding another.");
 		const n = existing.filter((a) => a.provider === provider).length;
-		const names: Record<AgentProvider, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", fake: "Scripted agent" };
+		const names: Record<AgentProvider, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", qwen: "Qwen Code", opencode: "opencode", fake: "Scripted agent" };
 		const [row] = await this.deps.db
 			.insert(agentAccount)
 			.values({ userId, provider, label: label || (isKey ? `${names[provider]} API key` : n ? `${names[provider]} ${n + 1}` : names[provider]), ...(isKey ? { auth: "api_key" as const, status: "active" as const } : {}) })

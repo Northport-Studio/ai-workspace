@@ -31,7 +31,7 @@
 					{ id: "dismiss", label: "Not now" },
 					{ id: "send", label: "Send it now", primary: true, disabled: !draft.trim() },
 				]
-			: [...state.agentChoices.map((agent, i) => ({ id: `agent:${agent.provider}`, label: agent.name, primary: i === 0, title: `Sign in to ${agent.name}` })), { id: "agent-key", label: "Use an API key", menu: true }],
+			: [...state.agentChoices.map((agent, i) => ({ id: `agent:${agent.provider}`, label: agent.name, primary: i === 0, title: agent.title })), { id: "agent-key", label: "Use an API key", menu: true }],
 	);
 
 	function act(id: string, anchor: HTMLElement) {

@@ -98,6 +98,11 @@ export class LoginManager {
 			sink.emit({ type: "error", message: "The fake agent is not enabled on this runner." });
 			return sink.end();
 		}
+		// Qwen Code and opencode run on an API key: there is no sign-in to run.
+		if (provider === "qwen" || provider === "opencode") {
+			sink.emit({ type: "error", message: "This agent runs on an API key; it has no sign-in." });
+			return sink.end();
+		}
 		// The same id again is the API starting over: the old attempt goes.
 		this.cancel(loginId);
 		const spec = await this.deps.sandbox();

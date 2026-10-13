@@ -4,7 +4,7 @@ import type { AgentChoice, AgentProvider } from "./chat.svelte.ts";
 
 const KEY = "yard:chat-agent:";
 /** How the model pill names each agent: shorter than the product names in the picker. */
-const SHORT: Record<string, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", fake: "Scripted agent" };
+const SHORT: Record<string, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", qwen: "Qwen Code", opencode: "opencode", fake: "Scripted agent" };
 
 interface Defaults {
 	provider: string | null;

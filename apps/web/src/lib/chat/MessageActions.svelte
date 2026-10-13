@@ -98,7 +98,7 @@
 	}
 
 	function agentButtons(): ChatActionButton[] {
-		return [...state.agentChoices.map((agent, i) => ({ id: `agent:${agent.provider}`, label: agent.name, primary: i === 0, title: `Sign in to ${agent.name}` })), { id: "agent-key", label: "Use an API key", menu: true }];
+		return [...state.agentChoices.map((agent, i) => ({ id: `agent:${agent.provider}`, label: agent.name, primary: i === 0, title: agent.title })), { id: "agent-key", label: "Use an API key", menu: true }];
 	}
 
 	function connectAction(action: ConnectAction, id: string, anchor: HTMLElement) {

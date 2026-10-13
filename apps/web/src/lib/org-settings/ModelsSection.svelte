@@ -26,7 +26,7 @@
 		savingDefault = false;
 	}
 
-	const LOGIN_HINT = { code: "Sign in by pasting a code", device: "Sign in with a device code" };
+	const LOGIN_HINT = { code: "Sign in by pasting a code", device: "Sign in with a device code", key: "Runs on an API key" };
 </script>
 
 {#if org}

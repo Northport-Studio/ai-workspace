@@ -13,8 +13,11 @@ export type AgentProvider = AgentAccount["provider"];
 export interface CatalogAgent {
 	provider: AgentProvider;
 	name: string;
-	/** `code`: open a URL, paste the code back. `device`: type a shown code on the provider's page. */
-	login: "code" | "device";
+	/**
+	 * `code`: open a URL, paste the code back. `device`: type a shown code on the provider's page. `key`: there is no
+	 * sign-in; the agent runs on an API key only.
+	 */
+	login: "code" | "device" | "key";
 	models: { id: string; name: string }[];
 	/** What a turn runs with when no model is picked. */
 	defaultModel: string;
@@ -38,6 +41,8 @@ export const API_KEY_HINT: Partial<Record<AgentProvider, string>> = {
 	claude: "An Anthropic API key (sk-ant-…). Usage is billed to that key's account.",
 	codex: "An OpenAI API key.",
 	cursor: "A Cursor API key.",
+	qwen: "A DashScope (Alibaba Cloud Model Studio) API key, or the key of any OpenAI-compatible provider.",
+	opencode: "An OpenAI API key, or the key of any OpenAI-compatible provider.",
 };
 
 /** Why a typed key cannot be one, or null. The API checks the same; the key itself is never part of the message. */
@@ -109,6 +114,11 @@ export class AgentAccountsState {
 		return (account && this.agentName(account.provider)) || "the agent";
 	}
 
+	/** The agent runs on an API key only: adding it asks for the key, with no sign-in beside it. */
+	keyOnly(provider: string): boolean {
+		return this.catalog.find((a) => a.provider === provider)?.login === "key";
+	}
+
 	agentName(provider: string): string {
 		return this.catalog.find((a) => a.provider === provider)?.name ?? provider;
 	}
@@ -148,11 +158,17 @@ export class AgentAccountsState {
 	}
 
 	/**
-	 * Creates an account for `provider` (or reuses one that was never signed in) and starts its sign-in. With
+	 * Creates an account for `provider` (or reuses one that was never signed in) and starts its sign-in; an agent that
+	 * runs on a key only opens the add dialog instead. With
 	 * `reuseSignedOut`, an account of that agent that is signed out (the one in use first) is signed in again instead.
 	 */
 	async add(provider: AgentProvider, options: { reuseSignedOut?: boolean; workspaceId?: string } = {}): Promise<boolean> {
 		if (this.busy) return false;
+		// Nothing to sign in to: ask for the key.
+		if (this.keyOnly(provider)) {
+			this.startAdd(provider, options.workspaceId);
+			return true;
+		}
 		const signedOut = options.reuseSignedOut ? this.accounts.filter((a) => a.provider === provider && a.status === "expired" && a.auth === "login").sort((a, b) => Number(b.isActive) - Number(a.isActive))[0] : undefined;
 		let account = signedOut ?? this.accounts.find((a) => a.provider === provider && a.status === "pending");
 		if (!account) {
@@ -199,7 +215,7 @@ export class AgentAccountsState {
 	async signInInstead(): Promise<boolean> {
 		const provider = this.adding?.provider;
 		const workspaceId = this.adding?.workspaceId;
-		if (!provider || this.busy) return false;
+		if (!provider || this.busy || this.keyOnly(provider)) return false;
 		this.cancelAdd();
 		return this.add(provider, { workspaceId });
 	}

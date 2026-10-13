@@ -91,7 +91,7 @@
 		</div>
 	{:else if agents.accounts.length === 0}
 		<div data-agent-list>
-			<EmptyState title="No agents connected">Add Claude Code, Codex or Cursor: sign in once, or paste an API key. Chats and projects then run with your account.</EmptyState>
+			<EmptyState title="No agents connected">Add Claude Code, Codex, Cursor, Qwen Code or opencode: sign in once, or paste an API key. Chats and projects then run with your account.</EmptyState>
 		</div>
 	{:else}
 		<ul class="m-0 flex list-none flex-col rounded-panel border border-line bg-surface px-[13px] py-[2px]" data-agent-list>
@@ -143,9 +143,10 @@
 {#if agents.adding}
 	{@const adding = agents.adding}
 	{@const agentName = agents.agentName(adding.provider)}
+	{@const keyOnly = agents.keyOnly(adding.provider)}
 	{@const title = adding.replace ? `Replace the key of ${adding.replace.label}` : `Add ${agentName}`}
-	<Modal label={title} width={adding.replace ? 440 : 580} onclose={() => agents.cancelAdd()}>
-		<DialogHeader {title} description={adding.replace ? "The new key takes the old one's place. The old key is deleted from Yard." : "Sign in with your account, or let it run on an API key."} />
+	<Modal label={title} width={adding.replace || keyOnly ? 440 : 580} onclose={() => agents.cancelAdd()}>
+		<DialogHeader {title} description={adding.replace ? "The new key takes the old one's place. The old key is deleted from Yard." : keyOnly ? `${agentName} runs on an API key.` : "Sign in with your account, or let it run on an API key."} />
 		<DialogBody>
 			<div class="pb-[8px] pt-[6px]">
 				<AgentAddPanel
@@ -156,7 +157,8 @@
 					busy={agents.busy}
 					oninput={(v) => agents.setApiKey(v)}
 					onsubmit={submitKey}
-					onsignin={adding.replace ? undefined : () => agents.signInInstead()}
+					onsignin={adding.replace || keyOnly ? undefined : () => agents.signInInstead()}
+					submitLabel={adding.replace ? "Replace key" : "Add key"}
 					oncancel={() => agents.cancelAdd()}
 				/>
 			</div>

@@ -21131,10 +21131,10 @@ export interface paths {
                         "application/json": {
                             agents: {
                                 /** @enum {string} */
-                                provider: "claude" | "codex" | "cursor" | "fake";
+                                provider: "claude" | "codex" | "cursor" | "qwen" | "opencode" | "fake";
                                 name: string;
                                 /** @enum {string} */
-                                login: "code" | "device";
+                                login: "code" | "device" | "key";
                                 models: {
                                     id: string;
                                     name: string;
@@ -49977,7 +49977,7 @@ export interface components {
             monitorIds?: string[];
             excludedPins?: string[];
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "qwen" | "opencode" | "fake";
             model?: string;
             effort?: string;
         };
@@ -50043,7 +50043,7 @@ export interface components {
             unstarted: boolean;
             agent: {
                 /** @enum {string|null} */
-                provider: "claude" | "codex" | "cursor" | "fake" | null;
+                provider: "claude" | "codex" | "cursor" | "qwen" | "opencode" | "fake" | null;
                 model: string | null;
                 effort: string | null;
             };
@@ -50231,7 +50231,7 @@ export interface components {
             text?: string;
             suggestion?: string;
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "qwen" | "opencode" | "fake";
             model?: string;
             effort?: string;
         };
@@ -50626,7 +50626,7 @@ export interface components {
         AgentAccount: {
             id: string;
             /** @enum {string} */
-            provider: "claude" | "codex" | "cursor" | "fake";
+            provider: "claude" | "codex" | "cursor" | "qwen" | "opencode" | "fake";
             label: string;
             /** @enum {string} */
             status: "pending" | "active" | "expired";
@@ -50643,7 +50643,7 @@ export interface components {
         };
         CreateAgentAccountBody: {
             /** @enum {string} */
-            provider: "claude" | "codex" | "cursor" | "fake";
+            provider: "claude" | "codex" | "cursor" | "qwen" | "opencode" | "fake";
             label?: string;
             apiKey?: string;
             sealedApiKey?: components["schemas"]["SealedSecretCopy"][];
@@ -50893,7 +50893,7 @@ export interface components {
             cancelled: boolean;
             agent: {
                 /** @enum {string} */
-                provider: "claude" | "codex" | "cursor" | "fake";
+                provider: "claude" | "codex" | "cursor" | "qwen" | "opencode" | "fake";
                 model: string | null;
             } | null;
             git: components["schemas"]["ChatGitEvent"];
@@ -51223,7 +51223,7 @@ export interface components {
             contextDocs?: components["schemas"]["ChatContextDoc"][];
             prototypePrefs?: components["schemas"]["PrototypePrefs"];
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "qwen" | "opencode" | "fake";
             model?: string;
             effort?: string;
         };
@@ -51257,7 +51257,7 @@ export interface components {
         };
         AgentLimits: {
             /** @enum {string} */
-            provider: "claude" | "codex" | "cursor" | "fake";
+            provider: "claude" | "codex" | "cursor" | "qwen" | "opencode" | "fake";
             accountId: string | null;
             windows: components["schemas"]["AgentLimitWindow"][];
             observedAt: string;
@@ -51308,7 +51308,7 @@ export interface components {
                 index: number;
             };
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "qwen" | "opencode" | "fake";
             model?: string;
             effort?: string;
         };
@@ -51378,7 +51378,7 @@ export interface components {
         };
         StartContainerBody: {
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "qwen" | "opencode" | "fake";
             model?: string;
             effort?: string;
             /** @enum {string} */
@@ -53076,7 +53076,7 @@ export interface components {
             question: string;
             viz?: components["schemas"]["InsightViz"];
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "qwen" | "opencode" | "fake";
             model?: string;
             effort?: string;
         };
@@ -53089,13 +53089,13 @@ export interface components {
         AskStatBody: {
             question: string;
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "qwen" | "opencode" | "fake";
             model?: string;
             effort?: string;
         };
         FixStatBody: {
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "qwen" | "opencode" | "fake";
             model?: string;
             effort?: string;
         };

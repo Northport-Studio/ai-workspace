@@ -11,13 +11,18 @@ import { VerificationDepth } from "./workspace.ts";
 /** `VerificationDepth` where it may be null: a named schema would lose its null in the generated client. */
 const ProjectVerificationDepth = z.enum(VerificationDepth.options).nullable();
 
+export const AgentLoginKind = z.enum(["code", "device", "key"]);
+export type AgentLoginKind = z.infer<typeof AgentLoginKind>;
+
 /**
  * The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked
  * one; empty (Codex): none is passed, and the CLI runs the default of the account's plan. Codex's models here are the
  * ones its CLI lists by default (`codex debug models`); the API replaces them with what the CLI offers the person's
- * account once it said (`agent_account.models`).
+ * account once it said (`agent_account.models`). `login`: how an account signs in, by pasting a code (`code`), on a
+ * device page (`device`), or not at all (`key`: an API key only). opencode routes to many providers, so its model
+ * comes from the account (`agent_account.model`); empty lets the CLI pick.
  */
-export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
+export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: AgentLoginKind; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
 	{ provider: "claude", name: "Claude Code", login: "code", models: [{ id: "fable", name: "Fable" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], defaultModel: "opus", efforts: ["low", "medium", "high"] },
 	{
 		provider: "codex",
@@ -37,6 +42,20 @@ export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "cod
 		efforts: ["low", "medium", "high", "xhigh"],
 	},
 	{ provider: "cursor", name: "Cursor", login: "code", models: [{ id: "auto", name: "Auto" }], defaultModel: "auto", efforts: [] },
+	{
+		provider: "qwen",
+		name: "Qwen Code",
+		login: "key",
+		models: [
+			{ id: "qwen3-coder-plus", name: "Qwen3-Coder-Plus" },
+			{ id: "qwen3-coder-flash", name: "Qwen3-Coder-Flash" },
+			{ id: "qwen3.8-max", name: "Qwen3.8-Max" },
+			{ id: "qwen3.7-plus", name: "Qwen3.7-Plus" },
+		],
+		defaultModel: "qwen3-coder-plus",
+		efforts: [],
+	},
+	{ provider: "opencode", name: "opencode", login: "key", models: [], defaultModel: "", efforts: [] },
 	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "scripted", name: "Scripted" }], defaultModel: "scripted", efforts: [] },
 ];
 

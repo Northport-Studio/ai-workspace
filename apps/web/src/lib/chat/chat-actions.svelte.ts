@@ -71,7 +71,7 @@ export interface FeedbackDraft {
 
 const SENT_KEY = "yard:feedback-sent";
 /** Agents in the order the connect card offers them; any other agent the catalog has comes after. */
-const AGENT_ORDER = ["claude", "codex", "cursor"];
+const AGENT_ORDER = ["claude", "codex", "cursor", "qwen", "opencode"];
 
 /** The key of one action of one message: `<message id>:<index>`. */
 export const actionKey = (messageId: string, index: number) => `${messageId}:${index}`;
@@ -165,10 +165,15 @@ export class ChatActionsState {
 		return this.host.accounts;
 	}
 
-	/** The agents the connect card offers: Claude Code, Codex, Cursor, then whatever else this instance has. */
-	get agentChoices(): { provider: AgentProvider; name: string }[] {
+	/**
+	 * The agents the connect card offers: Claude Code, Codex, Cursor, Qwen Code, opencode, then whatever else this
+	 * instance has. `title` is what its button does: a sign-in, or (an agent that runs on a key only) the key dialog.
+	 */
+	get agentChoices(): { provider: AgentProvider; name: string; title: string }[] {
 		const rank = (provider: string) => (AGENT_ORDER.includes(provider) ? AGENT_ORDER.indexOf(provider) : AGENT_ORDER.length);
-		return [...this.accounts.catalog].sort((a, b) => rank(a.provider) - rank(b.provider)).map((agent) => ({ provider: agent.provider, name: agent.name }));
+		return [...this.accounts.catalog]
+			.sort((a, b) => rank(a.provider) - rank(b.provider))
+			.map((agent) => ({ provider: agent.provider, name: agent.name, title: agent.login === "key" ? `Add an API key for ${agent.name}` : `Sign in to ${agent.name}` }));
 	}
 
 	/** Some agent account of this person is signed in. */

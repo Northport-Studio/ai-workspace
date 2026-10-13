@@ -6071,6 +6071,8 @@
 							"claude",
 							"codex",
 							"cursor",
+							"qwen",
+							"opencode",
 							"fake"
 						]
 					},
@@ -6366,6 +6368,8 @@
 									"claude",
 									"codex",
 									"cursor",
+									"qwen",
+									"opencode",
 									"fake",
 									null
 								]
@@ -7292,6 +7296,8 @@
 							"claude",
 							"codex",
 							"cursor",
+							"qwen",
+							"opencode",
 							"fake"
 						]
 					},
@@ -9023,6 +9029,8 @@
 							"claude",
 							"codex",
 							"cursor",
+							"qwen",
+							"opencode",
 							"fake"
 						]
 					},
@@ -9100,6 +9108,8 @@
 							"claude",
 							"codex",
 							"cursor",
+							"qwen",
+							"opencode",
 							"fake"
 						]
 					},
@@ -10189,6 +10199,8 @@
 									"claude",
 									"codex",
 									"cursor",
+									"qwen",
+									"opencode",
 									"fake"
 								]
 							},
@@ -11639,6 +11651,8 @@
 							"claude",
 							"codex",
 							"cursor",
+							"qwen",
+							"opencode",
 							"fake"
 						]
 					},
@@ -11816,6 +11830,8 @@
 							"claude",
 							"codex",
 							"cursor",
+							"qwen",
+							"opencode",
 							"fake"
 						]
 					},
@@ -12018,6 +12034,8 @@
 							"claude",
 							"codex",
 							"cursor",
+							"qwen",
+							"opencode",
 							"fake"
 						]
 					},
@@ -12331,6 +12349,8 @@
 							"claude",
 							"codex",
 							"cursor",
+							"qwen",
+							"opencode",
 							"fake"
 						]
 					},
@@ -19657,6 +19677,8 @@
 							"claude",
 							"codex",
 							"cursor",
+							"qwen",
+							"opencode",
 							"fake"
 						]
 					},
@@ -19710,6 +19732,8 @@
 							"claude",
 							"codex",
 							"cursor",
+							"qwen",
+							"opencode",
 							"fake"
 						]
 					},
@@ -19735,6 +19759,8 @@
 							"claude",
 							"codex",
 							"cursor",
+							"qwen",
+							"opencode",
 							"fake"
 						]
 					},
@@ -44878,6 +44904,8 @@
 															"claude",
 															"codex",
 															"cursor",
+															"qwen",
+															"opencode",
 															"fake"
 														]
 													},
@@ -44888,7 +44916,8 @@
 														"type": "string",
 														"enum": [
 															"code",
-															"device"
+															"device",
+															"key"
 														]
 													},
 													"models": {

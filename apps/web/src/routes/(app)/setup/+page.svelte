@@ -2,8 +2,8 @@
 	import { onMount, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AgentLoginPanel, AuthShell, Banner, Button, Checkbox, Field, OptionCard, Select, Skeleton, Spinner, Status, TextField } from "@yard/shared/ui";
-	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
+	import { AgentAddPanel, AgentLoginPanel, AuthShell, Banner, Button, Checkbox, Field, OptionCard, Select, Skeleton, Spinner, Status, TextField } from "@yard/shared/ui";
+	import { API_KEY_HINT, type AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import { githubResultText } from "#lib/state/github.svelte.ts";
 	import { copyText, ROLE_LABEL } from "#lib/state/nav.ts";
 	import { RETENTION_OPTIONS, SETUP_STEPS, SetupWizard, STORAGE_OPTIONS } from "#lib/state/setup.svelte.ts";
@@ -22,7 +22,7 @@
 		{ value: "admin", label: "Admin" },
 	];
 
-	const LOGIN_HINT = { code: "Sign in with a pasted code", device: "Sign in with a device code" };
+	const LOGIN_HINT = { code: "Sign in with a pasted code", device: "Sign in with a device code", key: "Runs on an API key" };
 
 	onMount(() => {
 		// GitHub sends the browser back here with `?github=…`: return to the step it left from.
@@ -41,6 +41,12 @@
 		if (!me) return;
 		untrack(() => (me.connected && me.usable !== false ? void repos.loadAvailable() : repos.markUnconnected()));
 	});
+
+	/** An agent that runs on a key only: the key is sent and forgotten. */
+	async function submitKey() {
+		const account = await agents.submitKey();
+		if (account) toasts.show(`${agents.agentName(account.provider)} now has an API key`);
+	}
 
 	async function copyUserCode(text: string) {
 		if (await copyText(text)) toasts.show("Code copied");
@@ -182,7 +188,7 @@
 						<OptionCard
 							title={agent.name}
 							description={signedIn ? "Signed in" : LOGIN_HINT[agent.login]}
-							selected={signedIn || agents.loginAccount?.provider === agent.provider}
+							selected={signedIn || agents.loginAccount?.provider === agent.provider || agents.adding?.provider === agent.provider}
 							onselect={() => wizard.connectAgent(agent.provider as AgentProvider)}
 						/>
 					{/each}
@@ -202,6 +208,22 @@
 							onrestart={(runnerId) => agents.login && agents.signIn(agents.login.accountId, runnerId)}
 							oncancel={() => agents.cancel()}
 							oncopy={copyUserCode}
+						/>
+					</div>
+				{:else if agents.adding}
+					{@const agentName = agents.agentName(agents.adding.provider)}
+					<div class="flex flex-col gap-[12px] rounded-panel border border-line bg-bg p-[14px]">
+						<span class="text-body font-semibold">Add {agentName}</span>
+						<AgentAddPanel
+							{agentName}
+							keyHint={API_KEY_HINT[agents.adding.provider] ?? ""}
+							apiKey={agents.apiKey}
+							error={agents.keyError}
+							busy={agents.busy}
+							submitLabel="Add key"
+							oninput={(v) => agents.setApiKey(v)}
+							onsubmit={submitKey}
+							oncancel={() => agents.cancelAdd()}
 						/>
 					</div>
 				{:else if agents.error}

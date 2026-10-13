@@ -73,8 +73,9 @@
 {#if agents.adding}
 	{@const adding = agents.adding}
 	{@const agentName = agents.agentName(adding.provider)}
-	<Modal label="Add {agentName}" width={580} onclose={() => agents.cancelAdd()}>
-		<DialogHeader title="Add {agentName}" description="Sign in with your account, or let it run on an API key." />
+	{@const keyOnly = agents.keyOnly(adding.provider)}
+	<Modal label="Add {agentName}" width={keyOnly ? 440 : 580} onclose={() => agents.cancelAdd()}>
+		<DialogHeader title="Add {agentName}" description={keyOnly ? `${agentName} runs on an API key.` : "Sign in with your account, or let it run on an API key."} />
 		<DialogBody>
 			<div class="pb-[8px] pt-[6px]">
 				<AgentAddPanel
@@ -85,7 +86,8 @@
 					busy={agents.busy}
 					oninput={(value) => agents.setApiKey(value)}
 					onsubmit={submitKey}
-					onsignin={() => agents.signInInstead()}
+					onsignin={keyOnly ? undefined : () => agents.signInInstead()}
+					submitLabel="Add key"
 					oncancel={() => agents.cancelAdd()}
 				/>
 			</div>

@@ -197,6 +197,7 @@ export class SetupWizard {
 		if (this.agents.activeFor(provider)) return true;
 		this.error = null;
 		if (this.agents.login) await this.agents.cancel();
+		this.agents.cancelAdd();
 		return this.agents.add(provider);
 	}
 
