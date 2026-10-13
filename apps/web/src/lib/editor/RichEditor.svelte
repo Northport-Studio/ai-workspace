@@ -1569,8 +1569,10 @@
 		if (into.kind === "range") {
 			// When the text moved meanwhile (someone else wrote above it), the mention goes where the caret is.
 			const { from, to } = into.to <= doc.content.size && doc.resolve(into.from).parent.isTextblock ? into : instance.state.selection;
-			const tr = instance.state.tr.replaceWith(from, to, [node, schema.text(" ")]);
-			instance.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + node.nodeSize + 1)).scrollIntoView());
+			// A space after the mention, unless the text after it starts with one.
+			const spaced = !/^\s/.test(doc.textBetween(to, Math.min(to + 1, doc.resolve(to).end()), undefined, "\ufffc"));
+			const tr = instance.state.tr.replaceWith(from, to, spaced ? [node, schema.text(" ")] : [node]);
+			instance.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + node.nodeSize + (spaced ? 1 : 0))).scrollIntoView());
 			instance.view.focus();
 			return;
 		}

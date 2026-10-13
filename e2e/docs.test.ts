@@ -142,8 +142,7 @@ describe("docs", () => {
 				const text = [...document.querySelectorAll("[contenteditable] p")].map((p) => p.firstChild).find((node) => node?.textContent === "See for the code");
 				if (text) getSelection()?.setBaseAndExtent(text, 4, text, 4);
 			});
-			await alex.keyboard.type("/repo ");
-			await alex.keyboard.press("Backspace");
+			await alex.keyboard.type("/repo");
 			const menu = alex.locator("[data-slash-menu]");
 			await menu.waitFor(T);
 			// After other text only the mention is offered: no Blocks, no headings.
