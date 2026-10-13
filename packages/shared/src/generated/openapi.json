@@ -20699,6 +20699,7 @@
 						"enum": [
 							"new",
 							"seen",
+							"in_progress",
 							"done"
 						]
 					},
@@ -21008,6 +21009,7 @@
 				"enum": [
 					"new",
 					"seen",
+					"in_progress",
 					"done"
 				]
 			},
@@ -74572,6 +74574,7 @@
 										"enum": [
 											"new",
 											"seen",
+											"in_progress",
 											"done"
 										]
 									},
@@ -74599,6 +74602,7 @@
 											"enum": [
 												"new",
 												"seen",
+												"in_progress",
 												"done"
 											]
 										},

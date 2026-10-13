@@ -660,7 +660,7 @@
 
 <Demo
 	name="SidebarContainerRow"
-	note="creating, draft, working in the background (Working in background, the command and how long it has run under it), working (the agent's progress file, else its task list: one bar with what is done in green, what is in progress in blue and the rest left, the same numbers on a line under the status, then what the agent is on, several steps at once named in one line with the full text on hover; no commands), blocked (bar and caption in yellow), needs input, stopped short (Stopped), stopped with an error (Error, the reason on hover), setup failed, done (criteria counted), done with a criterion open (2/3, 1 open, yellow bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
+	note="creating, draft, working in the background (Working in background, the command and how long it has run under it), working (the agent's progress file, else its task list: one bar with what is done in green, what is in progress in blue and the rest left, the same numbers on a line under the status, then what the agent is on, several steps at once named in one line with the full text on hover; no commands), blocked (bar and caption in yellow), needs input, stopped short (Stopped), stopped with an error (Error, the reason on hover), setup failed, done (criteria counted), done reading where its branches stand (Needs push, Needs PR, PR conflicts, Mergeable, Merged), done with a criterion open (2/3, 1 open, yellow bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
 	surface="deep"
 >
 	<div class="flex w-[230px] flex-col gap-[6px]">
@@ -695,6 +695,11 @@
 		<SidebarContainerRow title="Done, and the agent is at it again" status="done" agentState="running" additions={212} deletions={38} active={false} progress={{ done: 6, total: 6, source: "criteria" }} caption="Editing done-bar.ts" onselect={() => {}} />
 		<SidebarContainerRow title="Progress file, three steps at once" status="ready" agentState="running" additions={148} deletions={12} active={false} progress={{ done: 5, active: 3, total: 12, source: "file" }} caption="Stored width, per browser, Journeys for the docked panel, Update the design docs" onselect={() => {}} />
 		<SidebarContainerRow title="Blocked on a question" status="ready" agentState="awaiting_input" additions={64} deletions={3} active={false} progress={{ done: 4, active: 1, total: 9, source: "file" }} blocked caption="Migration: which column type?" onselect={() => {}} />
+		<div class="h-[26px]"></div>
+		<!-- A done project reads where its branches stand (shipState), not plain "Done". -->
+		{#each [["needs_push", "Done: needs push"], ["needs_pr", "Done: needs PR"], ["conflicts", "Done: PR conflicts"], ["mergeable", "Done: mergeable"], ["merged", "Done: merged"]] as const as [ship, title] (ship)}
+			<SidebarContainerRow {title} status="done" agentState="idle" {ship} additions={40} deletions={6} active={false} progress={{ done: 6, total: 6, source: "criteria" }} onselect={() => {}} />
+		{/each}
 		<div class="h-[26px]"></div>
 		<!-- Selected with ⌘/Ctrl- or Shift-click, and the merge queue's states. -->
 		<SidebarContainerRow title="Selected (⌘-click)" status="done" agentState="idle" additions={40} deletions={6} active={false} selected onselect={() => {}} />

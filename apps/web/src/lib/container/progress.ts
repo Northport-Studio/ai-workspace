@@ -5,7 +5,7 @@
 import { tallySteps, type ProgressStepStatus, type StepTally } from "@yard/shared";
 import { isTestCommand, testRunLabel, testRunsCaption, testRunsFailing, unwrapCommand } from "@yard/shared/tests";
 import type { components } from "@yard/shared/client";
-import { openCriteriaCount } from "@yard/shared/ui/app/container-status.ts";
+import { openCriteriaCount, shipState, type ContainerShip } from "@yard/shared/ui/app/container-status.ts";
 import { progressText } from "@yard/shared/ui/container/plan-bar.ts";
 import { stepText, workingLine } from "./working-steps.ts";
 
@@ -190,6 +190,11 @@ export function agentLine(container: ContainerDto): string | null {
 /** What the status label needs of a project's criteria (`containerStatusInfo`): N/M · K OPEN until they are ticked or accepted. */
 export function statusCriteria(container: ContainerDto): { done: number; total: number; accepted: boolean } {
 	return { done: container.criteria.done, total: container.criteria.total, accepted: !!container.criteria.acceptedAt };
+}
+
+/** Where a done project's branches stand (Needs push, Needs PR, Mergeable, Merged…) for its status label; null before done. */
+export function statusShip(container: Pick<ContainerDto, "status" | "repos">): ContainerShip | null {
+	return container.status === "done" ? shipState(container.repos) : null;
 }
 
 /** Criteria a done project still has open that nobody accepted: what holds its merge back. 0 otherwise. */

@@ -142,7 +142,7 @@ export class AdminState {
 		});
 	}
 
-	async setFeedbackStatus(id: string, status: "new" | "seen" | "done"): Promise<boolean> {
+	async setFeedbackStatus(id: string, status: "new" | "seen" | "in_progress" | "done"): Promise<boolean> {
 		return this.#run(`feedback:${id}`, async () => {
 			await unwrap(api.PATCH("/v1/admin/feedback/{id}", { params: { path: { id } }, body: { status } }));
 			this.feedback = this.feedback?.map((f) => (f.id === id ? { ...f, status } : f)) ?? null;
