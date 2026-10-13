@@ -47,6 +47,12 @@ export class WorkspaceNav {
 	/** Open projects of every workspace, read when the "All workspaces" menu or the home page needs them. */
 	projects = $state.raw<Record<string, ContainerDto[]>>({});
 	projectsLoaded = $state(false);
+	/** The organisation hovered in the switcher: its workspaces show at the right until the panel closes. Null shows this organisation's. */
+	preview = $state<{ id: string; slug: string } | null>(null);
+	/** Workspaces of the organisations previewed, by organisation id. */
+	previewWorkspaces = $state.raw<Record<string, WorkspaceDto[]>>({});
+	previewError = $state<string | null>(null);
+	#previewSeq = 0;
 
 	readonly workspaces: WorkspacesState;
 	readonly runners: RunnersState;
@@ -54,7 +60,7 @@ export class WorkspaceNav {
 	readonly buckets: BucketsState;
 
 	constructor(
-		orgId: () => string | undefined,
+		private readonly orgId: () => string | undefined,
 		private readonly orgSlug: () => string,
 	) {
 		this.workspaces = new WorkspacesState(orgId);
@@ -66,6 +72,7 @@ export class WorkspaceNav {
 	}
 
 	toggle(menu: MenuName, open: boolean): void {
+		if (menu === "workspace") this.preview = null;
 		if (!open) {
 			if (this.menu === menu) this.menu = null;
 			return;
@@ -122,6 +129,32 @@ export class WorkspaceNav {
 		return (this.projects[workspaceId] ?? []).filter((p) => projectGroup(p) === "needs_you").length;
 	}
 
+	/**
+	 * Shows another organisation's workspaces in the switcher without going there; null (or this organisation) goes
+	 * back to its own. Each organisation's list is read again on every preview, and shown at once when it was read before.
+	 */
+	async previewOrg(org: { id: string; slug: string } | null): Promise<void> {
+		if (!org || org.id === this.orgId()) {
+			this.preview = null;
+			return;
+		}
+		if (this.preview?.id === org.id) return;
+		this.preview = org;
+		this.previewError = null;
+		const seq = ++this.#previewSeq;
+		try {
+			const { workspaces } = await unwrap(api.GET("/v1/orgs/{org}/workspaces", { params: { path: { org: org.id } } }));
+			this.previewWorkspaces = { ...this.previewWorkspaces, [org.id]: workspaces };
+		} catch (err) {
+			if (seq === this.#previewSeq) this.previewError = errorText(err);
+		}
+	}
+
+	/** The previewed organisation's workspaces have been read. */
+	get previewLoaded(): boolean {
+		return !this.preview || this.preview.id in this.previewWorkspaces || this.previewError !== null;
+	}
+
 	// ── The switchers ──────────────────────────────────────────────────────
 
 	orgGroups(orgs: OrgSummary[], current: { id: string; name: string } | null): NavMenuGroup[] {
@@ -138,7 +171,7 @@ export class WorkspaceNav {
 	}
 
 	/** A workspace as a card: its status, projects and repository, its runner. */
-	workspaceItem(ws: WorkspaceDto, currentId: string | null): NavMenuItem {
+	workspaceItem(ws: WorkspaceDto, currentId: string | null, orgSlug = this.orgSlug()): NavMenuItem {
 		const needs = this.needsYouIn(ws.id);
 		const status =
 			ws.status === "provisioning"
@@ -155,7 +188,7 @@ export class WorkspaceNav {
 		return {
 			id: ws.id,
 			name: ws.name,
-			href: `/${this.orgSlug()}/w/${ws.slug}`,
+			href: `/${orgSlug}/w/${ws.slug}`,
 			status,
 			detail: `${plural(ws.containerCount, "project")}, ${plural(ws.repoCount, "repository", "repositories")}`,
 			meta: ws.runner ? `Runner ${ws.runner.name}` : "No runner",
@@ -165,6 +198,11 @@ export class WorkspaceNav {
 
 	workspaceGroups(currentId: string | null, current?: WorkspaceDto): NavMenuGroup[] {
 		const query = this.queries.workspace;
+		const preview = this.preview;
+		if (preview) {
+			const items = (this.previewWorkspaces[preview.id] ?? []).filter((ws) => matches(query, ws.name, ws.slug, ws.runner?.name)).map((ws) => this.workspaceItem(ws, null, preview.slug));
+			return [{ items }];
+		}
 		const list = current && !this.workspaces.workspaces.some((ws) => ws.id === current.id) ? [current, ...this.workspaces.workspaces] : this.workspaces.workspaces;
 		const items = list.filter((ws) => matches(query, ws.name, ws.slug, ws.runner?.name)).map((ws) => this.workspaceItem(ws.id === current?.id ? current : ws, currentId));
 		return [{ items }];
