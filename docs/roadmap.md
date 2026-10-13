@@ -678,6 +678,11 @@ each with the command to run.
 - **`yard-canvas prototype` without `--block` and several empty prototype blocks.** With exactly one block waiting, the command fills it; with two or more it still adds a block, and the waiting ones stay on "Working" until their own chat answers.
 - **The zoomable picture in a browser.** `bun run capture --target design-system-prototypes` at 1440×900 and 390×844 and the `prototypes` journey cover the buttons and the double click. By hand: a pinch on a trackpad and on a phone, Ctrl or ⌘ with the wheel, dragging a zoomed picture, and that a plain wheel over a fitted picture still scrolls the review.
 
+### Round of 2026-10-13 — row menus on the Files page: delete, copy path, remove a repository
+
+- **Not built.** Rename is not in a row's menu yet, nor a multi-select delete in the tree (the store already deletes several paths at once). Deleting has no Undo: the workspace history keeps saved versions of the workspace's own files, a project's files have only git.
+- **Remove from workspace…** on a repository's row goes through the same `DELETE /v1/workspaces/{ws}/repos/{id}` as before; the blocks of the repository stay on the boards and add it back when someone opens them. By hand: remove a repository a project works in (the toast must carry the refusal), and with the Files page open in a second browser (the row must go there too, on `git.changed`).
+
 ### Round of 2026-10-11 — repository files on the workspace's Files page
 
 - **Repositories in the Files tree, read-only.** Not run here: `bun run capture --stack --target workspace-files,workspace-files-repo` at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/repo-files.png`, and the journeys (`code` has the new one, `code-files-repositories`; `files`, `chat`, `workspace` and `prototypes` use the same tree). By hand: unfold a large repository (the list is one request for the whole repository, cut off by the runner at its cap, which the tree says), read a Markdown file with relative pictures, a picture, a binary file and a file over 2 MB; "Add to canvas" with the repository's block on a second board tab (the block must land beside it there and "Show on canvas" must open that tab), and with two people adding the same file at once.

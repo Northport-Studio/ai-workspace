@@ -259,11 +259,25 @@ describe("the file workbench", () => {
 			expect(head).toContain("main");
 			expect(head).toContain("Read-only");
 			expect(await file.getByRole("link", { name: "Open on GitHub" }).getAttribute("href")).toBe("https://github.com/northport/atlas/blob/main/README.md");
-			// Nothing of a repository is edited, renamed or deleted here: no editor, no Save, no menu on its rows.
+			// Nothing of a repository is edited, renamed or deleted here: no editor, no Save, and its rows' menu only reads.
 			expect(await page.locator("[data-file-workbench] [data-code-editor]").count()).toBe(0);
 			expect(await page.locator("[data-file-workbench] button:text-is('Save')").count()).toBe(0);
-			expect(await repos.locator("button[aria-label^='More for']").count()).toBe(0);
 			expect(await repoRow("atlas/README.md").getAttribute("aria-selected")).toBe("true");
+			const menuLabels = () => page.locator("[role='menu'] [role='menuitem']").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()));
+			await repoRow("atlas/README.md").click({ button: "right" });
+			await page.waitForSelector("[role='menu'] [role='menuitem']", T);
+			expect(await menuLabels()).toEqual(["Add to canvas", "Open on GitHub", "Copy path"]);
+			await page.keyboard.press("Escape");
+			await page.waitForSelector("[role='menu']", { state: "detached", ...T });
+			// The repository's own row can also leave the workspace, asked first.
+			await repoRow("atlas").click({ button: "right" });
+			await page.waitForSelector("[role='menu'] [role='menuitem']", T);
+			expect(await menuLabels()).toEqual(["Open on GitHub", "Copy path", "Remove from workspace…"]);
+			await page.locator("[data-menu-remove-repo] [role='menuitem']").click();
+			await page.waitForSelector("[role='dialog'] >> text=Remove atlas from the workspace?", T);
+			await page.click("[role='dialog'] >> text=Cancel");
+			await page.waitForSelector("[role='dialog']", { state: "detached", ...T });
+			expect(await repoRow("atlas").count()).toBe(1);
 
 			// "Add to canvas" makes a read-only block of the file, linked to the repository; asking again adds no second one.
 			// (A file no journey above has put on the canvas: README.md is there since the explorer's "Extract this file".)

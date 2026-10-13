@@ -226,6 +226,43 @@ describe("the Files view of the workspace", () => {
 	);
 
 	test(
+		"a row's menu deletes a file, after asking, and closes its tab; a folder goes with what is in it",
+		journey("files-view-delete", pages, async () => {
+			await put("scope=workspace", "scratch.md", "To be deleted.\n");
+			await put("scope=workspace", "old-drafts/one.md", "One.\n");
+			await put("scope=workspace", "old-drafts/two.md", "Two.\n");
+			await openFiles("files?path=scratch.md");
+			await row("scratch.md").waitFor(T);
+			await page.locator("[data-file-workbench] [role='tab']", { hasText: "scratch.md" }).first().waitFor(T);
+
+			await openMenu("scratch.md");
+			expect((await menuLabels()).slice(-2)).toEqual(["Copy path", "Delete…"]);
+			await page.locator("[data-menu-delete] [role='menuitem']").click();
+			await page.waitForSelector("[role='dialog'] >> text=Delete scratch.md?", T);
+			await page.click("[role='dialog'] button:text-is('Delete')");
+			await toast(page, /Deleted scratch\.md/).waitFor(T);
+			await row("scratch.md").waitFor({ state: "detached", ...T });
+			expect(existsSync(join(home, "scratch.md"))).toBe(false);
+			expect(await page.locator("[data-file-workbench] [role='tab']", { hasText: "scratch.md" }).count()).toBe(0);
+
+			await openMenu("old-drafts");
+			await menuItem("Delete folder…").click();
+			await page.waitForSelector("[role='dialog'] >> text=A folder is deleted with everything in it.", T);
+			await page.click("[role='dialog'] button:text-is('Delete')");
+			await row("old-drafts").waitFor({ state: "detached", ...T });
+			expect(existsSync(join(home, "old-drafts"))).toBe(false);
+
+			// What Yard keeps for itself is not offered: the project's own directory has no Delete.
+			await row(slug).waitFor(T);
+			await openMenu(slug);
+			expect(await menuLabels()).toContain("Copy path");
+			expect(await page.locator("[data-menu-delete]").count()).toBe(0);
+			await page.keyboard.press("Escape");
+		}),
+		60_000,
+	);
+
+	test(
 		"an image file becomes an image block that shows the picture",
 		journey("files-view-image", pages, async () => {
 			await openFiles();

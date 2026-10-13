@@ -146,6 +146,8 @@ export class Repos {
 			await links.call(ws.runnerId, "repo.remove", { workspaceId: ws.id, slug: row.slug }).catch(() => {});
 		}
 		await db.delete(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, row.id)));
+		// Open Files pages and repository lists drop it.
+		this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: null, repo: row.slug });
 	}
 
 	/**
@@ -154,7 +156,7 @@ export class Repos {
 	 * shows the repository as much as its block does. The runner has to be online for that.
 	 */
 	async release(ws: { id: string; runnerId: string | null }, row: RepoRow): Promise<{ released: boolean; kept: "in_use" | "on_board" | null; message: string | null }> {
-		const { db, rooms, links, broker } = this.deps;
+		const { db, rooms, links } = this.deps;
 		if (!ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so its boards cannot be read.");
 		const sheets = await db.select({ id: canvasSheet.id }).from(canvasSheet).where(eq(canvasSheet.workspaceId, ws.id));
 		for (const docId of [docIds.workspace(ws.id), ...sheets.map((sheet) => docIds.sheet(ws.id, sheet.id))]) {
@@ -167,7 +169,6 @@ export class Repos {
 			if (err instanceof RequestError && err.code === "repo_in_use") return { released: false, kept: "in_use", message: err.message };
 			throw err;
 		}
-		broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: null, repo: row.slug });
 		return { released: true, kept: null, message: null };
 	}
 
