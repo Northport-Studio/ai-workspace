@@ -466,6 +466,17 @@ export class ChatController {
 		return (await this.#send(text, options)) !== null;
 	}
 
+	/**
+	 * `send`, then straight into the running turn (a board's doc composer, whose text is not this chat's draft). True
+	 * once it is queued: when the turn cannot take it now, it stays queued and runs next.
+	 */
+	async sendAndSteer(text: string, options: SendOptions = {}): Promise<boolean> {
+		const item = await this.#send(text, options);
+		if (!item) return false;
+		await this.steer(item.id);
+		return true;
+	}
+
 	/** `send`, answering with the queued item (null when it was not queued). */
 	async #send(text: string, options: SendOptions): Promise<ChatQueueItemDto | null> {
 		const body = text.trim();

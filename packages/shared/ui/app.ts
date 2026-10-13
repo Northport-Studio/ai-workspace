@@ -16,6 +16,7 @@ export { default as WorkRow } from "./app/WorkRow.svelte";
 export { default as RequestField, REQUEST_KINDS, type RequestBranchLine, type RequestChip, type RequestKind } from "./app/RequestField.svelte";
 export { default as CommandPalette, type CommandPaletteItem, type CommandPaletteSection } from "./app/CommandPalette.svelte";
 export { default as ComposerSuggest } from "./app/ComposerSuggest.svelte";
+export { default as QueuedMessages } from "./app/QueuedMessages.svelte";
 export { applySuggestion, currentCommand, currentMention, filterFiles, suggestionsFor, type ComposerCommand, type ComposerSuggestion } from "./app/composer-assist.ts";
 export { default as ConnectionCard } from "./app/ConnectionCard.svelte";
 export { default as ContextChips, type ContextChip } from "./app/ContextChips.svelte";

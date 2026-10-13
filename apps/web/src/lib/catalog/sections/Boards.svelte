@@ -120,7 +120,7 @@
 	{/snippet}
 </Demo>
 
-<Demo name="DocComposer" note="the composer floating over a doc: ready with context and files (one uploading, one too large), the context list open, Attach open, Prototype with Specify, sending, offline, and a phone's one row" surface="deep" column>
+<Demo name="DocComposer" note="the composer floating over a doc: ready with context and files (one uploading, one too large), the agent and model pill, / commands, the context list open, Attach open, Prototype with Specify; while the agent answers, its queue (edit, steer, take back, clear), Steer, Queue and Stop; offline, and a phone's one row" surface="deep" column>
 	{#snippet children(theme)}
 		<div class="flex w-full max-w-[720px] flex-col gap-6">
 			<DocComposer
@@ -153,8 +153,52 @@
 				canSend
 				onsend={() => (note = "send")}
 				onfiles={(files) => (note = `${files.length} files`)}
+				modelLabel="Claude Opus, High"
+				onpickmodel={() => (note = "pick the agent and model")}
+				commands={[
+					{ name: "model", summary: "Choose the agent and model", run: () => (note = "/model") },
+					{ name: "attach", summary: "Attach files from this device", run: () => (note = "/attach") },
+					{ name: "discard", summary: "Empty the message, its attachments and context", run: () => (note = "/discard") },
+				]}
 			/>
-			<DocComposer text="Sum up what people told us" ontext={noop} placeholder="" chip="Launch and its 4 references" context={CONTEXT} contextOpen={false} oncontextopen={noop} notRead="" attachments={[]} onremoveattachment={noop} attachOpen={false} onattachopen={noop} onattach={noop} search={null} onsearch={noop} onsearchquery={noop} onsearchpick={noop} modes={["ask", "work", "spec", "prototype"]} mode="ask" onmode={noop} canSend sending={{ line: "Answering in the chat · Questions" }} onsend={noop} onstop={() => (note = "stop")} onfiles={noop} />
+			<DocComposer
+				text="Also check the empty state"
+				ontext={noop}
+				placeholder=""
+				chip="Launch and its 4 references"
+				context={CONTEXT}
+				contextOpen={false}
+				oncontextopen={noop}
+				notRead=""
+				attachments={[]}
+				onremoveattachment={noop}
+				attachOpen={false}
+				onattachopen={noop}
+				onattach={noop}
+				search={null}
+				onsearch={noop}
+				onsearchquery={noop}
+				onsearchpick={noop}
+				modes={["ask", "work", "spec", "prototype"]}
+				mode="ask"
+				onmode={noop}
+				canSend
+				sending={{ line: "Answering in the chat · Questions" }}
+				onsend={() => (note = "queue")}
+				onstop={() => (note = "stop")}
+				onsteer={() => (note = "steer")}
+				onfiles={noop}
+				modelLabel="Claude Sonnet"
+				onpickmodel={noop}
+				waiting={[
+					{ id: "q1", text: "Then list the open questions", steerable: true, editable: true },
+					{ id: "q2", text: "Sam: and who asked them", removable: false, editable: false, steerable: false },
+				]}
+				onremovequeued={(id) => (note = `took back ${id}`)}
+				onclearqueued={() => (note = "clear the queue")}
+				onsteerqueued={(id) => (note = `steer ${id}`)}
+				oneditqueued={(id) => (note = `edit ${id}`)}
+			/>
 			<DocComposer text="Which screens does this touch?" ontext={noop} placeholder="" chip="Launch and its 4 references" context={CONTEXT} contextOpen={false} oncontextopen={noop} notRead="" attachments={[]} onremoveattachment={noop} attachOpen={false} onattachopen={noop} onattach={noop} search={null} onsearch={noop} onsearchquery={noop} onsearchpick={noop} modes={["ask", "work", "spec", "prototype"]} mode="ask" onmode={noop} canSend offline onsend={noop} onfiles={noop} />
 			<div class="w-[374px]"><DocComposer text="" ontext={noop} placeholder="Ask, or start work…" chip="Nothing picked: only your message" context={[]} contextOpen={false} oncontextopen={noop} notRead="" attachments={[]} onremoveattachment={noop} attachOpen={false} onattachopen={noop} onattach={noop} search={null} onsearch={noop} onsearchquery={noop} onsearchpick={noop} modes={["ask", "work", "spec", "prototype"]} mode="ask" onmode={noop} canSend={false} onsend={noop} onfiles={noop} phone /></div>
 		</div>

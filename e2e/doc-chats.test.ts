@@ -116,6 +116,86 @@ describe("chats per doc", () => {
 	);
 
 	test(
+		"the doc chat's composer picks the agent and model the turn runs with; while the agent works it queues (edit, steer, take back), steers the draft and offers / commands",
+		journey("doc-chats-composer", () => [alex], async () => {
+			const composer = alex.locator("[data-doc-composer]");
+			const field = composer.locator("[data-composer-text]");
+			await alex.locator("[aria-label='New chat on this doc']").click();
+			// The agent and model: the same picker as the main chat's.
+			await composer.locator("[data-composer-model]").click();
+			const picker = alex.locator("[data-chat-picker]");
+			await picker.locator("[role='radiogroup'][aria-label='Scripted agent (tests) models'] [data-model-row]").click();
+			await picker.waitFor({ state: "detached", ...T });
+			await until("the pill names the pick", async () => (await composer.locator("[data-composer-model]").innerText()).trim(), (t) => t === "Scripted agent Scripted");
+			const sent: Record<string, unknown>[] = [];
+			const track = (request: import("@playwright/test").Request) => {
+				if (request.method() === "POST" && /\/v1\/chats\/[^/]+\/messages$/.test(request.url())) sent.push(request.postDataJSON());
+			};
+			alex.on("request", track);
+			try {
+				await ask("@@say working\n@@sleep 12000\n@@say end");
+				await until("the message went with the pick", () => Promise.resolve(sent), (list) => list.length === 1);
+				expect(sent[0]).toMatchObject({ provider: "fake", model: "scripted" });
+				await composer.locator("[data-composer-stop]").waitFor(T);
+				await alex.waitForSelector("[data-doc-chats] [data-chat-streaming] >> text=working", T);
+
+				// Queue: the chat's queue shows over the composer.
+				await field.fill("@@say queued one");
+				await composer.locator("[data-composer-queue]").click();
+				const strip = composer.locator("[data-composer-queued]");
+				await strip.locator("[data-queued-message] >> text=@@say queued one").waitFor(T);
+				expect(await field.inputValue()).toBe("");
+				// Edit: its words come into the box, and Save puts them back in its place.
+				await strip.locator("[aria-label='Edit queued message']").click();
+				await composer.locator("[data-composer-editing]").waitFor(T);
+				expect(await field.inputValue()).toBe("@@say queued one");
+				await field.fill("@@say edited one");
+				await composer.locator("[data-composer-save]").click();
+				await strip.locator("[data-queued-message] >> text=@@say edited one").waitFor(T);
+				await composer.locator("[data-composer-editing]").waitFor({ state: "detached", ...T });
+				expect(await field.inputValue()).toBe("");
+				// Steer a queued message into the running turn.
+				await strip.locator("[aria-label='Send now without stopping']").click();
+				await strip.waitFor({ state: "detached", ...T });
+				await alex.waitForSelector("[data-doc-chats] [data-chat-steered] >> text=@@say edited one", T);
+				// Steer the draft, past the queue.
+				await field.fill("and this one too");
+				await composer.locator("[data-composer-steer]").click();
+				await alex.waitForSelector("[data-doc-chats] [data-chat-steered] >> text=and this one too", T);
+				// Take one back.
+				await field.fill("@@say never sent");
+				await composer.locator("[data-composer-queue]").click();
+				await strip.locator("[data-queued-message] >> text=@@say never sent").waitFor(T);
+				await strip.locator("[aria-label='Remove queued message']").click();
+				await strip.waitFor({ state: "detached", ...T });
+				expect(sent.every((body) => body.provider === "fake" && body.model === "scripted")).toBe(true);
+
+				// / commands, as in the main chat: /model opens the picker.
+				await field.fill("/");
+				const list = alex.locator("[data-doc-composer] [data-composer-suggest='command']");
+				await list.waitFor(T);
+				for (const name of ["stop", "model", "attach", "discard"]) expect(await list.innerText()).toContain(name);
+				await field.fill("/mod");
+				await field.press("Enter");
+				await picker.waitFor(T);
+				await alex.keyboard.press("Escape");
+				await picker.waitFor({ state: "detached", ...T });
+
+				// The turn ran on the agent and model picked.
+				await composer.locator("[data-composer-stop]").waitFor({ state: "detached", timeout: 30_000 });
+				const chatId = await alex.locator("[data-doc-chats] [data-side-tab^='chat:'][data-active]").getAttribute("data-side-tab").catch(() => null);
+				const id = chatId?.slice("chat:".length) ?? (await chats()).find((c) => c.title?.includes("working"))?.id;
+				const { messages } = await e2e.api<{ messages: { role: string; agent: { provider: string; model: string | null } | null }[] }>("alex", `/v1/chats/${id}`);
+				const replies = messages.filter((m) => m.role === "agent");
+				expect(replies.length).toBeGreaterThan(0);
+				for (const reply of replies) expect(reply.agent).toEqual({ provider: "fake", model: "scripted" });
+			} finally {
+				alex.off("request", track);
+			}
+		}),
+	);
+
+	test(
 		"a chat tab closed with × stays closed after a reload and a trip to another doc, and opens again from All chats by doc",
 		journey("doc-chats-closed", () => [alex], async () => {
 			const main = alex.locator("[data-sidebar='left'] [data-board-doc] button").nth(1);
