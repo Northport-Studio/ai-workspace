@@ -85,6 +85,18 @@ export interface PromptBoard {
 	tab: string;
 	dir: string;
 	tabs: { name: string; dir: string }[];
+	/** A board that keeps docs (no canvas): its docs, its folders, and how it files things. */
+	library?: PromptBoardLibrary;
+}
+
+/** What a board that keeps docs holds: its docs with their files, its folders with how many blocks each, what waits in Uploads, and its filing rules. */
+export interface PromptBoardLibrary {
+	docs: { id: string; title: string; file: string }[];
+	folders: { folder: string; count: number }[];
+	/** How many blocks are still in Uploads. */
+	uploads: number;
+	/** The board's filing rules as Markdown (`settings.filingRules`, else `DEFAULT_FILING_RULES`). */
+	filingRules: string;
 }
 
 /** The block a block chat works for. `sheetId` null: the first tab (the workspace canvas itself). */
@@ -511,6 +523,30 @@ A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's fil
 
 In a note, name a repository file as a link to it on GitHub (see the rules above), inside a sentence or alone on a line, not as inline code: Yard opens it in the right checkout, the project's worktree when there is one, else the workspace's read-only clone.`;
 
+/** The canvas tool on a board that keeps docs: there is no canvas to lay out, only docs, a filed library and Uploads. */
+function filingSection(library: PromptBoardLibrary): string {
+	return `# Filing things on the board
+
+This board has no canvas. It has:
+
+- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<slug>.md\` (its \`# Title\` first, then the page). Edit a doc's file to change the doc. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row).
+- **A library**: every block of the board, filed by kind and by folder. A filed image or file lives under \`files/<folder>/…\`.
+- **Uploads**: what people dropped onto the board and nobody filed yet. Leave it there unless you are asked to file it.
+
+How this board files things (its own rules, follow them):
+
+${library.filingRules.trim()}
+
+Use:
+
+- \`yard-canvas file <path|block> --folder <folder>\` — files a block into a folder of the library (\`Research/editors-compared\`). A file you wrote that is no block yet (\`research/editors.md\`, \`uploads/chart.png\`, a note in canvas/) becomes one on the way.
+- \`yard-canvas place <block> --doc <doc id or title> [--after "<heading>"]\` — shows a block in a doc: at the end, or at the end of the section under that heading.
+- \`yard-canvas docs\` — the docs of this board (id, title, file) and its folders with how many blocks each.
+- \`yard-canvas extract\`, \`tree\`, \`monitor\`, \`spec\`, \`prototype\` and \`list\` work as on a canvas; \`size\`, \`move\`, \`connect\` and \`layout\` do not work on a board that keeps docs.
+
+When you make something worth keeping (a write-up, a picture, an excerpt), file it by the rules above and place it in the doc it belongs to; say in your reply what you filed where.`;
+}
+
 /** How a prototype is made, wherever one is asked for: the workspace chat, a project's chat, or the block's own chat. */
 const PROTOTYPE_STEPS = (phone: boolean): string => `1. Capture the page as it is today: \`yard-shot url <address> -o <dir>/round-1/shots/today.png --viewport 1440x900\`, on the project's hosted app (\`yard app list\`) or the public address you were given. It is the first screen, marked \`"capture": true\`. When no address can be reached, say so and go on without it.
 2. Read the page's source in the repository (the read-only clone under repos/ in the workspace, the checkout in a project): its route, its components, and the stylesheets and design tokens it uses.
@@ -532,7 +568,7 @@ const PROTOTYPE_STEPS = (phone: boolean): string => `1. Capture the page as it i
 }
 \`\`\``;
 
-const PROTOTYPE_REFINE = `To refine (a message lists comments per screen): make the next round in \`<dir>/round-<n+1>/\`. A screen with a comment is reworked there; a screen without one is copied unchanged (its page, and its picture into \`shots/\`); \`assets/\` is copied too; a new screen may be added when a comment asks for one. Keep every screen's id from round to round: comments follow a screen by its id. Render the reworked screens again, add the round to \`rounds\` in the manifest (the earlier rounds stay listed, their folders untouched), and run the same \`yard-canvas prototype\` command. Comments not in the message are not yours to act on.`;
+const PROTOTYPE_REFINE = `To refine (a message lists comments per screen): make the next round in \`<dir>/round-<n+1>/\`. A screen with a comment is reworked there; a screen without one is copied unchanged (its page, and its picture into \`shots/\`); \`assets/\` is copied too; a new screen may be added when a comment asks for one. Keep every screen's id from round to round: comments follow a screen by its id. Render the reworked screens again, add the round to \`rounds\` in the manifest (the earlier rounds stay listed, their folders untouched), and run the same \`yard-canvas prototype\` command. Comments not in the message are not yours to act on. A screen marked not kept (\`"kept": false\` on the block, "(not kept)" in the context) is dropped from the next round: do not copy it, rework it or render it again.`;
 
 const PROTOTYPES = `# Prototypes
 
@@ -732,6 +768,21 @@ ${rules()}`;
  */
 function boardSection(board: PromptBoard): string {
 	const where = (dir: string) => (dir ? `${dir}canvas/, \`yard-canvas\` run in ${dir}` : "canvas/, `yard-canvas` run in the workspace home");
+	if (board.library) {
+		const { docs, folders, uploads } = board.library;
+		const home = board.tabs[0]?.dir ?? board.dir;
+		const docLines = docs.length ? docs.map((d) => `- “${d.title}” — ${d.file} (id ${d.id})`).join("\n") : "- (none yet)";
+		const folderLines = folders.length ? folders.map((f) => `- ${f.folder} (${f.count})`).join("\n") : "- (none yet)";
+		return `# The board of this message
+
+This message was sent from the board “${board.name}”. Its docs, library and Uploads are in ${home || "the workspace home"}${home ? `; run \`yard-canvas\` in ${home}` : "; run `yard-canvas` there"}. The workspace's other boards are separate: do not read or change them unless the message asks for them by name. People switch boards between messages of one chat: this message's board is the one that counts now.
+
+Its docs:
+${docLines}
+
+Its folders (blocks in each):
+${folderLines}${uploads ? `\n\n${uploads} ${uploads === 1 ? "block waits" : "blocks wait"} in Uploads.` : ""}`;
+	}
 	const tabs = board.tabs.length > 1 ? `\n\nThe tabs of “${board.name}”:\n${board.tabs.map((tab) => `- “${tab.name}” — ${where(tab.dir)}`).join("\n")}` : "";
 	return `# The board of this message
 
@@ -967,11 +1018,13 @@ export function buildPrompt(input: PromptInput): string {
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
-	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment] : [head, layout, TOOLS, CANVAS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
+	// A board that keeps docs has no canvas: it is told how to file things instead. A project's canvas keeps the canvas tools.
+	const canvas = !input.container && input.board?.library ? filingSection(input.board.library) : CANVAS;
+	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment] : [head, layout, TOOLS, canvas, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
 
 	if (input.mode === "investigate" && input.investigation && !input.container) {
 		// An investigation reads and posts: it is not told how to hand work to a project, set up apps or make prototypes.
-		const own = [head, layout, TOOLS, CANVAS, ACTIONS, environment, investigateSection(input.investigation)];
+		const own = [head, layout, TOOLS, canvas, ACTIONS, environment, investigateSection(input.investigation)];
 		if (context) own.push(context);
 		if (history) own.push(history);
 		own.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);

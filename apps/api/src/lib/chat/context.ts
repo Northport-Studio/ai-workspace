@@ -1,9 +1,11 @@
-import { archivedIds, type Block, hasNoteText, isContextual, noteFilePath, noteFragmentName, readBlocks, readEdges, readSettings, specLinks, treeNodes, pendingComments, PROTOTYPE_MANIFEST, roundDir, splitContextIds } from "@yard/shared/canvas";
-import type { ChatContextRef, Preferences } from "@yard/shared/contract";
+import { archivedIds, type Block, docSlugs, getDoc, hasNoteText, isContextual, noteFilePath, noteFragmentName, pageBlockIds, pageFragment, readBlocks, readDocs, readEdges, readSettings, specLinks, treeNodes, pendingComments, PROTOTYPE_MANIFEST, roundDir, splitContextIds } from "@yard/shared/canvas";
+import type { ChatContextDoc, ChatContextRef, Preferences } from "@yard/shared/contract";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import type * as Y from "yjs";
 
 const NOTE_LIMIT = 6000;
+/** A doc given as context is inlined up to this many characters; the agent reads its file for the rest. */
+const DOC_LIMIT = 12_000;
 /** A repository the context names that the task has no checkout of (a project made before every context repo was checked out). */
 const MISSING = "not checked out in this task (it is not one of the repositories listed above): say so instead of waiting for it, and do not read ~/workspace/repos";
 /** Nodes of a tree block told to the agent; past this many the rest is counted. */
@@ -134,8 +136,82 @@ export function byTab(sheetId: string | null, own: readonly string[], blocks: re
 	return { own: [...new Set(mine)], others: [...others].map(([sheet, blockIds]) => ({ sheetId: sheet, blockIds: [...new Set(blockIds)] })) };
 }
 
+/**
+ * The parts of a doc's Markdown under the given headings: each heading with what follows it, up to the next heading of
+ * the same or a higher level. Headings are matched by their text, ignoring case and surrounding space; a part inside
+ * another one asked for is given once. In document order; "" when no heading matches.
+ */
+export function docSections(markdown: string, headings: readonly string[]): string {
+	const want = new Set(headings.map((h) => h.trim().toLowerCase()).filter(Boolean));
+	if (!want.size) return "";
+	const lines = markdown.split("\n");
+	// Headings outside fenced code: their line and level.
+	const marks: { line: number; level: number; text: string }[] = [];
+	let fence: string | null = null;
+	for (const [i, line] of lines.entries()) {
+		const open = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+		if (open) {
+			if (fence === null) fence = open[0]!;
+			else if (open[0] === fence) fence = null;
+			continue;
+		}
+		if (fence !== null) continue;
+		const heading = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+		if (heading) marks.push({ line: i, level: heading[1]!.length, text: heading[2]!.trim().toLowerCase() });
+	}
+	const taken = new Array<boolean>(lines.length).fill(false);
+	for (const [k, mark] of marks.entries()) {
+		if (!want.has(mark.text)) continue;
+		const end = marks.slice(k + 1).find((m) => m.level <= mark.level)?.line ?? lines.length;
+		for (let i = mark.line; i < end; i++) taken[i] = true;
+	}
+	const parts: string[] = [];
+	let current: string[] = [];
+	for (const [i, line] of lines.entries()) {
+		if (taken[i]) current.push(line);
+		else if (current.length) {
+			parts.push(current.join("\n").trim());
+			current = [];
+		}
+	}
+	if (current.length) parts.push(current.join("\n").trim());
+	return parts.filter(Boolean).join("\n\n");
+}
+
+/** What docs given as context bring: each one's text (whole, or the sections asked for), and the blocks those parts place. */
+export interface DocsContext {
+	refs: ChatContextRef[];
+	notes: { title: string; path: string; text: string }[];
+	/** The blocks the given parts place, in order, each once. */
+	blockIds: string[];
+}
+
+/**
+ * Reads docs of a board from its document: the title as a heading and the page as Markdown (`docs/<slug>.md` under
+ * `prefix`, where the runner writes it), or only the parts under `sections` when it is not given whole. A doc that is
+ * not on the board gives nothing.
+ */
+export function docContext(doc: Y.Doc, wanted: readonly ChatContextDoc[], prefix = ""): DocsContext {
+	const out: DocsContext = { refs: [], notes: [], blockIds: [] };
+	const slugs = docSlugs(readDocs(doc));
+	for (const ask of wanted) {
+		const meta = getDoc(doc, ask.docId);
+		if (!meta || out.refs.some((r) => r.id === meta.id)) continue;
+		const title = meta.title || "Untitled";
+		const page = fragmentToMarkdown(pageFragment(doc, meta.id));
+		const partial = !ask.whole && !!ask.sections?.length;
+		const body = partial ? docSections(page, ask.sections!) : page;
+		const ids = partial ? [...body.matchAll(/\[\[block:([A-Za-z0-9_-]{1,64})\]\]/g)].map((m) => m[1]!) : pageBlockIds(pageFragment(doc, meta.id));
+		for (const id of ids) if (!out.blockIds.includes(id)) out.blockIds.push(id);
+		const text = `# ${title}\n\n${body}`.trimEnd();
+		out.refs.push({ id: meta.id, type: "doc", title });
+		out.notes.push({ title: partial ? `${title} (only: ${ask.sections!.join(", ")})` : title, path: `${prefix}docs/${slugs.get(meta.id) ?? "untitled"}.md`, text: text.length > DOC_LIMIT ? `${text.slice(0, DOC_LIMIT)}\n…(truncated; read the file for the rest)` : text });
+	}
+	return out;
+}
+
 /** Adds the blocks picked on another tab (`buildContext` of that tab's document with `otherTab`) to a request's context. A block listed already is not listed twice. */
-export function addContext(into: BuiltContext, more: BuiltContext, sheetId: string | null): void {
+export function addContext(into: BuiltContext, more: BuiltContext, sheetId: string | null | undefined): void {
 	const tagged = (line: string) => line.match(/ \[block ([^\]]+)\]$/)?.[1];
 	const listed = new Set(into.lines.flatMap((line) => tagged(line) ?? []));
 	let skip = false;
@@ -144,7 +220,8 @@ export function addContext(into: BuiltContext, more: BuiltContext, sheetId: stri
 		if (!line.startsWith("  ")) skip = listed.has(tagged(line) ?? "");
 		if (!skip) into.lines.push(line);
 	}
-	for (const ref of more.refs) if (!into.refs.some((r) => r.id === ref.id)) into.refs.push({ ...ref, sheetId });
+	// `sheetId` undefined: blocks of the tab the request was made on.
+	for (const ref of more.refs) if (!into.refs.some((r) => r.id === ref.id)) into.refs.push(sheetId === undefined ? ref : { ...ref, sheetId });
 	for (const note of more.notes) if (!into.notes.some((n) => n.path === note.path)) into.notes.push(note);
 	for (const slug of more.repos) if (!into.repos.includes(slug)) into.repos.push(slug);
 	if (more.monitors?.length) into.monitors = [...(into.monitors ?? []), ...more.monitors.filter((m) => !into.monitors?.some((n) => n.id === m.id))];
@@ -371,7 +448,7 @@ export function buildContext(doc: Y.Doc, picked: string[], repoPath: (slug: stri
 				const shown = some.length ? `; only ${some.length === 1 ? "this screen was" : "these screens were"} selected` : "";
 				out.lines.push(`- ${KIND.prototype} “${title}” — ${roundDir(block.dir, block.round)}/ (round ${block.round}, ${block.screens.length} ${block.screens.length === 1 ? "screen" : "screens"}; static pages with the product's own styles; manifest ${block.dir}/${PROTOTYPE_MANIFEST}${shown})${inside}${tag}`);
 				for (const screen of screens) {
-					out.lines.push(`  - screen “${screen.name}” [${screen.id}]${screen.capture ? " (a capture of the page as it is today)" : ""} — ${screen.page ? `page ${screen.page}, ` : ""}picture ${screen.image}${screen.phone ? `, at phone size ${screen.phone}` : ""}`);
+					out.lines.push(`  - screen “${screen.name}” [${screen.id}]${screen.capture ? " (a capture of the page as it is today)" : ""}${screen.kept === false ? " (not kept: drop it from the next round)" : ""} — ${screen.page ? `page ${screen.page}, ` : ""}picture ${screen.image}${screen.phone ? `, at phone size ${screen.phone}` : ""}`);
 					for (const comment of pendingComments(block.comments, screen.id)) out.lines.push(`    - open comment${comment.author ? ` (${comment.author})` : ""}: ${comment.text.replace(/\s+/g, " ").slice(0, 600)}`);
 				}
 				if (block.sources.length) out.lines.push(`  - made from: ${block.sources.slice(0, 30).join(", ")}`);

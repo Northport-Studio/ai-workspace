@@ -1,4 +1,4 @@
-import type { ChatAction, FeedbackContext } from "@yard/shared/contract";
+import type { ChatAction, ChatContextDoc, ChatFiledAction, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
@@ -328,6 +328,12 @@ export const chat = pgTable(
 		blockId: text("block_id"),
 		sheetId: text("sheet_id").references(() => canvasSheet.id, { onDelete: "cascade" }),
 		blockTitle: text("block_title"),
+		/**
+		 * The board the chat belongs to, and the doc of it the chat was started from (its composer); null `docId`: on the
+		 * board, no doc. Null `boardId` on chats from before chats kept it: read as their tab's board, else the first board.
+		 */
+		boardId: text("board_id"),
+		docId: text("doc_id"),
 		status: text("status", { enum: ["idle", "running", "awaiting_input", "error", "background"] }).notNull().default("idle"),
 		/** The turn running in this chat, while one runs: after an API restart it is carried on from here. */
 		turnId: text("turn_id"),
@@ -343,6 +349,7 @@ export const chat = pgTable(
 	},
 	(t) => [
 		index("chat_scope_idx").on(t.workspaceId, t.containerId, t.userId),
+		index("chat_doc_idx").on(t.workspaceId, t.boardId, t.docId),
 		// One open chat per block of a tab.
 		uniqueIndex("chat_block_idx").on(t.workspaceId, sql`coalesce(${t.sheetId}, '')`, t.blockId).where(sql`${t.blockId} is not null and ${t.closedAt} is null`),
 	],
@@ -424,6 +431,11 @@ export interface ChatMessageMeta {
 	fromProject?: ChatProjectRef;
 	/** A system line saying an agent of this chat sent a message to another project: which one. */
 	sentTo?: ChatProjectRef;
+	/** A user message that gave docs as context, or chose a prototype run's preferences: a retry gives them again. */
+	contextDocs?: ChatContextDoc[];
+	prototypePrefs?: PrototypePrefs;
+	/** Agent messages of a turn on a board: what it filed into the board's folders. */
+	filed?: ChatFiledAction;
 }
 
 export type TurnMode = "chat" | "spec-draft" | "implement";
@@ -484,6 +496,10 @@ export const chatQueue = pgTable(
 		/** Stats given as context (Insights): their card ids, or every stat the sender may open (`allStats`). */
 		statIds: jsonb("stat_ids").$type<string[]>().notNull().default([]),
 		allStats: boolean("all_stats").notNull().default(false),
+		/** Docs of the board given as context: each one whole, or only the parts under some of its headings. */
+		contextDocs: jsonb("context_docs").$type<ChatContextDoc[]>(),
+		/** The composer's prototype mode for this run, told to the agent as one line. */
+		prototypePrefs: jsonb("prototype_prefs").$type<PrototypePrefs>(),
 		createdAt: createdAt(),
 	},
 	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt), index("chat_queue_held_idx").on(t.heldBy)],

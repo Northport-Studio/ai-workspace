@@ -201,12 +201,42 @@ export function splitContextIds(ids: readonly string[]): { ids: string[]; screen
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 const oneLine = (text: string): string => text.trim().replace(/\s*\n\s*/g, " ");
 
-/** What a new prototype's agent is asked, as the first message of the block's chat. */
-export function prototypeRequestMessage(input: { what: string; from?: string; phone?: boolean; blocks?: readonly string[] }): string {
+/** What the composer's prototype mode chose for a run: what kind of thing, how many directions, how finished, and which extra states. */
+export interface PrototypePrefs {
+	kind?: "web" | "mobile" | "tablet" | "dashboard" | "desktop" | "landing" | "email" | "slides";
+	directions?: 1 | 2 | 3;
+	look?: "wireframe" | "product" | "polished";
+	also?: readonly ("empty" | "errors" | "loading" | "dialogs")[];
+}
+
+const PREF_KIND: Record<NonNullable<PrototypePrefs["kind"]>, string> = { web: "Web app", mobile: "Mobile app", tablet: "Tablet app", dashboard: "Dashboard", desktop: "Desktop app", landing: "Landing page", email: "Email", slides: "Slides" };
+const PREF_DIRECTIONS = ["one", "two", "three"] as const;
+const PREF_LOOK: Record<NonNullable<PrototypePrefs["look"]>, string> = { wireframe: "wireframe", product: "product styles", polished: "polished" };
+const PREF_ALSO: Record<NonNullable<PrototypePrefs["also"]>[number], string> = { empty: "empty states", errors: "errors", loading: "loading states", dialogs: "dialogs" };
+
+/**
+ * The line a prototype run's preferences add to its message ("For this run: Kind: Web app. Directions: two. …"), or ""
+ * when nothing was chosen. Shared by `prototypeRequestMessage` and the API, which adds it to a chat message sent with them.
+ */
+export function prototypePrefsText(prefs: PrototypePrefs | null | undefined): string {
+	if (!prefs) return "";
+	const lines: string[] = [];
+	if (prefs.kind) lines.push(`Kind: ${PREF_KIND[prefs.kind]}.`);
+	if (prefs.directions) lines.push(`Directions: ${PREF_DIRECTIONS[prefs.directions - 1]}.`);
+	if (prefs.look) lines.push(`Look: ${PREF_LOOK[prefs.look]}.`);
+	const also = [...new Set(prefs.also ?? [])].map((a) => PREF_ALSO[a]).filter(Boolean);
+	if (also.length) lines.push(`Also show: ${also.join(", ")}.`);
+	return lines.length ? `For this run: ${lines.join(" ")}` : "";
+}
+
+/** What a new prototype's agent is asked, as the first message of the block's chat. `prefs`: the composer's choices for this run. */
+export function prototypeRequestMessage(input: { what: string; from?: string; phone?: boolean; blocks?: readonly string[] }, prefs?: PrototypePrefs | null): string {
 	const lines = [`Make a prototype: ${input.what.trim()}`];
 	if (input.from?.trim()) lines.push("", `Start from this page: ${input.from.trim()}`);
 	if (input.blocks?.length) lines.push("", `It is made from ${count(input.blocks.length, "block", "blocks")} on the board, listed as context: ${input.blocks.map((title) => `“${title}”`).join(", ")}.`);
 	if (input.phone) lines.push("", "Also render every screen at phone size (390x844).");
+	const chosen = prototypePrefsText(prefs);
+	if (chosen) lines.push("", chosen);
 	return lines.join("\n");
 }
 

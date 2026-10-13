@@ -8,6 +8,7 @@ import {
 	pendingComments,
 	prototypeBrief,
 	prototypeRefineMessage,
+	prototypePrefsText,
 	prototypeRequestMessage,
 	prototypeSlug,
 	prototypeSpecMarkdown,
@@ -161,6 +162,16 @@ describe("texts made from a prototype", () => {
 		expect(text).toContain("“Support thread #4471”");
 		expect(text).toContain("390x844");
 		expect(prototypeRequestMessage({ what: "A banner" })).toBe("Make a prototype: A banner");
+	});
+
+	test("the run's preferences add one line, and nothing when none were chosen", () => {
+		expect(prototypePrefsText({ kind: "web", directions: 2, look: "product", also: ["empty", "errors"] })).toBe("For this run: Kind: Web app. Directions: two. Look: product styles. Also show: empty states, errors.");
+		expect(prototypePrefsText({ look: "wireframe" })).toBe("For this run: Look: wireframe.");
+		expect(prototypePrefsText({})).toBe("");
+		expect(prototypePrefsText({ also: [] })).toBe("");
+		expect(prototypePrefsText(undefined)).toBe("");
+		expect(prototypeRequestMessage({ what: "A banner" }, {})).toBe("Make a prototype: A banner");
+		expect(prototypeRequestMessage({ what: "A banner" }, { kind: "landing", directions: 3 })).toBe("Make a prototype: A banner\n\nFor this run: Kind: Landing page. Directions: three.");
 	});
 
 	test("the refine message lists every comment under its screen and page, and the screens to copy", () => {
