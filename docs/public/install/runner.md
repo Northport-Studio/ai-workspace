@@ -513,6 +513,21 @@ Things to know:
 - The file mounts the host's `/etc/machine-id`, so a recreated container
   still counts as the same machine (see below).
 
+### When the compose file changes {#compose-file-updates}
+
+Updating the runner replaces the runner build inside the container, not the
+compose file around it. The file carries its own version,
+`RUNNER_COMPOSE_VERSION`, and the runner reports it. When Yard serves a
+newer file than the one a runner was deployed from, the Runners page says so
+on that runner, for example `New Docker Compose file: version 3, this runner
+was deployed from version 2`, with a link to the new file. Files from before
+the variable existed count as version 1.
+
+To move to the new file, copy it again from **Register runner** (or from
+`/runner-compose.yml`), keep your `RUNNER_API_URL` and `RUNNER_TOKEN` (and
+`RUNNER_DATA_DIR` if you set one), and redeploy. The notice goes away once
+the runner is back online. Do not edit `RUNNER_COMPOSE_VERSION` yourself.
+
 ### When the data directory is wrong
 
 At start the runner asks Docker how its own container's folders map to the
@@ -723,7 +738,11 @@ needs no open port. A runner's own address and hosting cannot both use port
 each project's network by itself. On a server where another proxy already
 holds ports 80 and 443 (Coolify's `coolify-proxy`, Caddy, nginx), the runner
 says so by name ("port 443 is taken by coolify-proxy") and the proxy needs
-another address. Set it in the runner's environment and restart the runner:
+another address. Type it in **Listen address** in the runner's Hosting
+settings (or choose **Use 127.0.0.1:8443** there) and save: the runner moves
+the proxy without a restart. [Run a runner on Coolify](coolify.md) walks
+through it. `RUNNER_HOSTING_LISTEN` in the runner's environment does the same
+from the machine, and wins over the field:
 
 ```yaml
 # docker-compose.runner.yml, or the service's environment in Coolify

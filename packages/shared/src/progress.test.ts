@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { PROGRESS_MAX_STEPS, PROGRESS_MAX_TEXT, parseProgressFile, summarizeProgress, tallySteps } from "./progress.ts";
+import { PROGRESS_MAX_STEPS, PROGRESS_MAX_TEXT, parseProgressFile, progressFinished, summarizeProgress, tallySteps } from "./progress.ts";
 
 const PHASED = `---
 state: working            # planning | working | blocked | done
@@ -111,5 +111,20 @@ describe("parseProgressFile", () => {
 	test("steps inside a code fence are not steps", () => {
 		const progress = parseProgressFile("- [x] 1. Real\n```\n- [ ] 2. Example\n```\n")!;
 		expect(progress.phases[0]!.steps).toHaveLength(1);
+	});
+});
+
+describe("progressFinished", () => {
+	const file = (state: string, marks: string[]) => parseProgressFile(`---\nstate: ${state}\n---\n\n${marks.map((m, i) => `- [${m}] ${i + 1}. Step`).join("\n")}\n`);
+
+	test("done with every step done is finished", () => {
+		expect(progressFinished(file("done", ["x", "x", "X"]))).toBe(true);
+	});
+
+	test("a step not done, or a state other than done, is not", () => {
+		expect(progressFinished(file("done", ["x", " "]))).toBe(false);
+		expect(progressFinished(file("done", ["x", "!"]))).toBe(false);
+		expect(progressFinished(file("working", ["x", "x"]))).toBe(false);
+		expect(progressFinished(null)).toBe(false);
 	});
 });

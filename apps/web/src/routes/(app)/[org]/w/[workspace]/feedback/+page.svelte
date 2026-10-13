@@ -40,6 +40,14 @@
 	]);
 	const form = $derived(inbox.form);
 	const draft = $derived(inbox.draft);
+	/** Who marked it seen or done, and when: a person, or the project started from it. */
+	function statusBy(e: FeedbackEntry): string | null {
+		const by = e.statusBy;
+		if (!by || e.status === "new") return null;
+		const when = e.statusAt ? `, ${relativeTime(e.statusAt)}` : "";
+		if (by.project) return `Done when ${by.name} started ${by.project.title}${when}`;
+		return `${STATUS[e.status].label} by ${by.name}${when}`;
+	}
 	const sender = (e: FeedbackEntry) => (e.name && e.email ? `${e.name} <${e.email}>` : (e.name ?? e.email ?? "no name given"));
 
 	// ── Making something from an entry, or from the selected entries together ──
@@ -47,9 +55,9 @@
 	/** What the project dialog's instructions and a prototype's request hold; several entries are shortened evenly to fit. */
 	const INSTRUCTIONS_MAX = 20_000;
 	const PROTOTYPE_MAX = 2000;
-	/** "Write spec" and "Start work": the project dialog, with the entries as its instructions. Nothing is made until it is confirmed there. */
+	/** "Write spec" and "Start work": the project dialog, with the entries as its instructions. Nothing is made until it is confirmed there; after "Start work" the inbox stays open. */
 	function project(entries: FeedbackEntry[], flow: ContainerFlow) {
-		session.specRequest = { blocks: [], from: null, flow, instructions: feedbackRequestsText(entries, INSTRUCTIONS_MAX), feedbackEntryIds: entries.map((e) => e.id) };
+		session.specRequest = { blocks: [], from: null, flow, instructions: feedbackRequestsText(entries, INSTRUCTIONS_MAX), feedbackEntryIds: entries.map((e) => e.id), onlinked: () => void inbox.load() };
 	}
 	/** "Prototype": the context is picked first, with the request to edit above the boards. */
 	let prototyping = $state<{ entries: FeedbackEntry[]; what: string } | null>(null);
@@ -135,6 +143,12 @@
 						</EmptyState>
 					{/if}
 				{:else}
+					{#if inbox.canEdit}
+						<div class="flex items-center gap-[8px] pl-[8px] text-small text-fg-muted" data-feedback-select-all>
+							<Checkbox checked={inbox.allSelected} label={inbox.allSelected ? "Select none" : "Select all"} onchange={(on) => inbox.selectAll(on)} />
+							<span>{inbox.selected.length ? `${inbox.selected.length} of ${inbox.entries.length} selected` : "Select all"}</span>
+						</div>
+					{/if}
 					<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0" data-feedback-entries={inbox.view}>
 						{#each inbox.entries as e (e.id)}
 							<li class={["flex gap-[8px] py-[12px] pr-[14px]", inbox.canEdit ? "pl-[8px]" : "pl-[14px]", landed === e.id && "bg-accent-subtle"]} data-feedback-entry={e.status} data-feedback-source={e.source} data-feedback-entry-id={e.id} data-feedback-landed={landed === e.id || undefined} data-feedback-selected={inbox.selection.has(e.id) || undefined}>
@@ -142,6 +156,7 @@
 								<div class="flex min-w-0 flex-1 flex-col gap-[6px]">
 									<div class="flex flex-wrap items-center gap-[8px]">
 										<Status label={STATUS[e.status].label} tone={STATUS[e.status].tone} />
+										{#if statusBy(e)}<span class="text-small text-fg-muted" data-feedback-status-by={e.statusBy?.project ? "project" : "person"}>{statusBy(e)}</span>{/if}
 										<Tag>{SOURCE[e.source]}</Tag>
 										{#if e.context?.area === "environment"}<Tag>Environment</Tag>{/if}
 										{#if e.context?.by === "agent"}<Tag>Sent by an agent</Tag>{/if}
@@ -186,13 +201,19 @@
 						{/each}
 					</ul>
 					{#if inbox.canEdit && picked.length > 0}
-						<!-- One project or prototype from all the selected entries. It stays in view while the list scrolls under it. -->
+						<!-- One project or prototype from all the selected entries, or the same mark for all of them. It stays in view while the list scrolls under it. -->
 						<div class="sticky bottom-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay" role="group" aria-label="Selected entries" data-feedback-selection-bar={picked.length}>
-							<span class="min-w-0 flex-1 basis-[200px] text-small text-fg" aria-live="polite">{picked.length === 1 ? "1 entry selected. Select more to make one thing from them together." : `${picked.length} entries selected, for one prototype or project`}</span>
-							<div class="flex flex-wrap items-center gap-[6px]">
+							<span class="min-w-0 flex-1 basis-[160px] text-small text-fg" aria-live="polite">{picked.length === 1 ? "1 entry selected" : `${picked.length} entries selected`}</span>
+							<div class="flex flex-wrap items-center gap-[6px]" data-feedback-selection-make>
 								<Button variant="secondary" size="sm" onclick={() => askPrototype(picked)}>Prototype</Button>
 								<Button variant="secondary" size="sm" onclick={() => project(picked, "spec")}>Write spec</Button>
 								<Button variant="secondary" size="sm" onclick={() => project(picked, "direct")}>Start work</Button>
+							</div>
+							<div class="flex flex-wrap items-center gap-[6px]" data-feedback-selection-mark>
+								{#each ["new", "seen", "done"] as const as status (status)}
+									<Button variant="ghost" size="sm" disabled={inbox.busy !== null || picked.every((e) => e.status === status)} onclick={() => void inbox.markSelected(status)}>Mark {status}</Button>
+								{/each}
+								<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => void inbox.archiveSelected(inbox.view === "inbox")}>{inbox.view === "inbox" ? "Archive" : "Unarchive"}</Button>
 								<Button variant="ghost" size="sm" onclick={() => inbox.clearSelection()}>Clear</Button>
 							</div>
 						</div>

@@ -6,6 +6,7 @@
 	 * them, a bar queues them for merge.
 	 */
 	import { Icon, Menu, MenuDivider, MenuItem, SidebarClosedRow, SidebarContainerRow, Status } from "@yard/shared/ui";
+	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
@@ -23,6 +24,8 @@
 
 	let { session, in: where = "page" }: Props = $props();
 	const sidebar = $derived(where === "sidebar");
+	/** Settings → Appearance: the sidebar lists projects as a dot and a title, the rest in a card on hover. The page keeps the full rows. */
+	const compact = $derived(sidebar && appearance.projectRows === "compact");
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containers);
@@ -156,7 +159,7 @@
 		</label>
 	{/if}
 	{#each groups as entry (entry.group)}
-		<section class="flex flex-none flex-col gap-1" aria-labelledby="{where}-projects-{entry.group}" data-project-group={entry.group}>
+		<section class={["flex flex-none flex-col", compact ? "gap-px" : "gap-1"]} aria-labelledby="{where}-projects-{entry.group}" data-project-group={entry.group}>
 			{#if sidebar}
 				<h3 id="{where}-projects-{entry.group}" class="m-0 flex min-h-8 items-baseline gap-2 px-2 pt-3 text-small font-semibold text-fg-muted">{GROUP_HEADING[entry.group]}<span class="font-normal" data-nav-count>{entry.items.length}</span></h3>
 			{:else}
@@ -183,6 +186,7 @@
 						caption={(agentAtWork(container) ? testCaption(container) : null) ?? backgroundCaption(container) ?? caption ?? progress?.current ?? undefined}
 						failing={agentAtWork(container) && testsFailing(container)}
 						{busy}
+						{compact}
 						selected={selection.has(container.id)}
 						queue={queueCaption(container)}
 						dropId={container.id}

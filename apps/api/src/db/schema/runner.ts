@@ -80,6 +80,8 @@ export const runner = pgTable(
 		hostingTls: text("hosting_tls", { enum: ["off", "manual", "http01", "dns01"] }).notNull().default("off"),
 		/** How many app instances it runs at most; null: what the machine offers. */
 		hostingMaxApps: integer("hosting_max_apps"),
+		/** Where the proxy listens (`host:port`), set in Yard; null: the runner's own (its environment, config.json, or `0.0.0.0:443`). */
+		hostingListen: text("hosting_listen"),
 		/** Free names on the public edge (`<app>-<id>.<edge domain>`), reached through a tunnel or by proxying to `hostingPublicOrigin`. */
 		hostingPublicSubdomains: boolean("hosting_public_subdomains").notNull().default(false),
 		hostingPublicMode: text("hosting_public_mode", { enum: ["proxy", "tunnel"] }).notNull().default("tunnel"),

@@ -92,13 +92,15 @@
 	];
 </script>
 
-<Demo name="BoardNav" note="a board's side nav: Docs with their chats, Files by kind (Uploads first, Research as its folders), open rows in lichen, ticked rows checked; drop or paste on its foot" surface="deep">
+<Demo name="BoardNav" note="a board's side nav: the way back to the workspace with the collapse button beside it, Docs with their chats, Files by kind (Uploads first, Research as its folders), open rows in lichen, ticked rows checked; drop or paste on its foot" surface="deep">
 	{#snippet children()}
 		<div class="flex h-[620px] w-[264px] flex-col bg-surface">
 			<BoardNav
 				workspace="useyard.app"
 				board="Development"
 				onback={() => (note = "back to the workspace")}
+				oncollapse={() => (note = "collapsed to the rail")}
+				collapseKeys="Ctrl+B"
 				query={navQuery}
 				onquery={(v) => (navQuery = v)}
 				{docs}
@@ -172,10 +174,10 @@
 	{/snippet}
 </Demo>
 
-<Demo name="UploadsTable" note="a board's Uploads by day: name and kind, where it came from and where it is used, Move to…; a moved row is dimmed and says where it went" surface="deep">
+<Demo name="UploadsTable" note="a board's Uploads by day: name and kind, where it came from and where it is used, Move to… and Delete; a moved row is dimmed and says where it went" surface="deep">
 	{#snippet children(theme)}
 		<div class="w-full max-w-[860px] bg-bg">
-			<UploadsTable days={[{ day: "Today", rows: ROWS }]} {selected} ontoggle={(id) => (selected = toggle(selected, id))} onmove={(id, anchor) => theme === "light" && ((moveAnchor = anchor), (note = `move ${id}`))} />
+			<UploadsTable days={[{ day: "Today", rows: ROWS }]} {selected} ontoggle={(id) => (selected = toggle(selected, id))} onmove={(id, anchor) => theme === "light" && ((moveAnchor = anchor), (note = `move ${id}`))} ondelete={(id) => (note = `delete ${id}`)} />
 		</div>
 	{/snippet}
 </Demo>

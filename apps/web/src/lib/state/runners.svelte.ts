@@ -64,6 +64,17 @@ export function runnerUpdateNotice(runner: Runner, latest: string | null | undef
 	return `${kind === "major" ? "New major version" : "Update available"}: ${runner.version} to ${latest}${runner.online ? "" : ". Run yard update on it"}`;
 }
 
+/**
+ * What to tell an admin when a runner was deployed from an older `runner-compose.yml` than the one this API serves;
+ * null when it is current or was not deployed from the file. Updating the runner does not change the file around it,
+ * so this one is done by hand: redeploy with the new file.
+ */
+export function runnerComposeNotice(runner: Runner, latest: number | null | undefined): string | null {
+	const deployed = runner.capabilities?.composeFile;
+	if (deployed == null || !latest || deployed >= latest) return null;
+	return `New Docker Compose file: version ${latest}, this runner was deployed from version ${deployed}. Redeploy it with the new runner-compose.yml (Update only replaces the runner inside the container)`;
+}
+
 /** The runners an organization can use: its own, the official ones, and the signed-in person's personal ones. */
 export class RunnersState {
 	runners = $state<Runner[]>([]);
@@ -130,7 +141,7 @@ export class RunnersState {
 		try {
 			this.releases = await unwrap(api.GET("/v1/runner/releases"));
 		} catch {
-			this.releases = { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "" };
+			this.releases = { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 0 };
 		}
 	}
 

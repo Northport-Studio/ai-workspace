@@ -44,7 +44,7 @@ import { timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { connect as tlsConnect } from "node:tls";
 import { join } from "node:path";
-import type { HostingLocal } from "../config.ts";
+import { hostingListen, type HostingLocal } from "../config.ts";
 import { inContainer, readOwnContainerId } from "../data-dir-mount.ts";
 import type { DeviceIdentity } from "../device.ts";
 import { log } from "../log.ts";
@@ -151,6 +151,8 @@ export class Hosting {
 	/** This runner's own container, when it is one: joined to the proxy's and the projects' networks. */
 	private self: { id: string; name: string } | null = null;
 	private current: HostingState;
+	/** Where the proxy listens: the machine's own address, else the one Yard sent (`hostingListen`). */
+	private listen: string;
 	/** The forward-auth paths: unguessable, so a visitor cannot reach them through the catch-all. */
 	private readonly authPath = `/__yard_forward_auth/${crypto.randomUUID()}`;
 	private readonly edgeAuthPath = `/__yard_edge_auth/${crypto.randomUUID()}`;
@@ -159,7 +161,9 @@ export class Hosting {
 		this.docker = o.docker ?? dockerCli();
 		this.logs = new AppLogs(join(o.dataDir, "logs"), (instanceId, lines) => this.emit("app.log", { instanceId, lines }));
 		this.retryDelay = o.retryMs ?? RETRY_MIN_MS;
-		this.current = { enabled: false, docker: false, dockerReason: null, proxy: "off", ports: [], certificate: "none", originCertificate: null, fingerprint: null, tunnel: "off", tunnels: null, maxApps: 0, lastError: null };
+		const chosen = hostingListen(o.local, null);
+		this.listen = chosen.listen;
+		this.current = { enabled: false, docker: false, dockerReason: null, proxy: "off", ports: [], certificate: "none", originCertificate: null, fingerprint: null, tunnel: "off", tunnels: null, maxApps: 0, lastError: null, listen: chosen.listen, listenFrom: chosen.from };
 	}
 
 	/** The state as it would go out now. */
@@ -298,6 +302,9 @@ export class Hosting {
 	private async apply(s: HostingSettings): Promise<void> {
 		const before = this.settings;
 		this.settings = s;
+		const chosen = hostingListen(this.o.local, s.listen);
+		this.listen = chosen.listen;
+		this.update({ listen: chosen.listen, listenFrom: chosen.from });
 		try {
 			if (!s.enabled) {
 				if (before?.enabled || this.proxy || this.edge) await this.disable();
@@ -345,7 +352,7 @@ export class Hosting {
 			const settings: ProxySettings = {
 				domain: isEdge ? null : s.domain,
 				domains: isEdge ? [] : (s.domains ?? []),
-				listen: this.o.local.listen,
+				listen: this.listen,
 				tls: s.tls,
 				cert: this.o.local.cert,
 				key: this.o.local.key,
@@ -396,7 +403,7 @@ export class Hosting {
 				this.db ??= new DbBrowser(this.docker);
 				if (first || !before?.enabled) await this.apps.reconcile();
 			}
-			const ports = [this.o.local.listen, ...(s.tls === "http01" ? [`${this.listenHost()}:80`] : []), ...(settings.edge?.mode === "tunnel" ? [`127.0.0.1:${this.o.local.tunnelPort}`] : [])];
+			const ports = [this.listen, ...(s.tls === "http01" ? [`${this.listenHost()}:80`] : []), ...(settings.edge?.mode === "tunnel" ? [`127.0.0.1:${this.o.local.tunnelPort}`] : [])];
 			this.update({ proxy: (await proxy.running()) ? "up" : "down", ports, certificate: s.tls === "manual" ? "manual" : s.tls === "off" ? (settings.edge?.mode === "proxy" ? "self-signed" : "none") : "acme" });
 			if (settings.edge?.mode === "tunnel") this.startTunnel(proxy);
 			else this.stopTunnel();
@@ -404,7 +411,7 @@ export class Hosting {
 			if (settings.edge?.mode === "proxy") void this.readOriginCertificate(proxy, settings.edge.domain, s);
 			else this.update({ originCertificate: null, fingerprint: null });
 			this.clearRetry();
-			log.info("hosting_configured", { domain: s.domain, tls: s.tls, edge: isEdge ? s.edge!.domain : null, public: settings.edge, listen: this.o.local.listen });
+			log.info("hosting_configured", { domain: s.domain, tls: s.tls, edge: isEdge ? s.edge!.domain : null, public: settings.edge, listen: this.listen, listenFrom: chosen.from });
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			log.error("hosting_configure_failed", { error: message });
@@ -415,12 +422,12 @@ export class Hosting {
 	}
 
 	private listenHost(): string {
-		const l = this.o.local.listen;
+		const l = this.listen;
 		return l.slice(0, l.lastIndexOf(":")) || "0.0.0.0";
 	}
 
 	private listenPort(): number {
-		const l = this.o.local.listen;
+		const l = this.listen;
 		return Number(l.slice(l.lastIndexOf(":") + 1));
 	}
 

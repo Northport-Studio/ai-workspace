@@ -22,6 +22,8 @@
 		lastSeen?: string;
 		/** Something to act on, shown under the hardware line: `Update available: 0.2.0. Run yard-runner update.` */
 		notice?: string;
+		/** The runner was deployed from an older `runner-compose.yml`: what to do, and where the new file is. */
+		compose?: { text: string; href?: string };
 		/** Why the runner cannot start workspaces (a data directory Docker cannot see), in red under the row. */
 		problem?: string;
 		/** The machine is below what agents need (`belowMinimum` in sizing.ts): a warning, nothing is blocked. */
@@ -38,7 +40,7 @@
 		trailing?: Snippet;
 	}
 
-	let { name, kind, owner, spec, workspaces, online, lastSeen, notice, problem, warning, hosting, hostingOnly = false, edge = false, vault, trailing }: Props = $props();
+	let { name, kind, owner, spec, workspaces, online, lastSeen, notice, compose, problem, warning, hosting, hostingOnly = false, edge = false, vault, trailing }: Props = $props();
 
 	const VAULT: Record<"holder" | "waiting" | "pending", string> = { holder: "Vault", waiting: "Vault · waiting for a key", pending: "No vault access" };
 
@@ -57,6 +59,11 @@
 		</div>
 		<span class="text-small text-fg-muted">{spec}</span>
 		{#if notice}<span class="text-small text-warn-text" data-runner-notice>{notice}</span>{/if}
+		{#if compose}
+			<span class="text-small text-warn-text" data-runner-compose-notice>
+				{compose.text}{#if compose.href}. <a class="text-accent-text underline-offset-2 hover:underline" href={compose.href} target="_blank" rel="noreferrer">Get the new file</a>{/if}
+			</span>
+		{/if}
 		{#if warning}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-warning><Icon name="alert" size={16} class="mt-0.5 flex-none" />{warning}</span>{/if}
 		{#if problem}<span role="alert" class="mt-1 rounded-control border border-danger bg-danger-bg px-2.5 py-1.5 text-small text-danger-text" data-runner-problem>{problem}</span>{/if}
 	</div>

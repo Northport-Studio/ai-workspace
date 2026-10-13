@@ -75,7 +75,7 @@
 	const places = $derived<NavPlace[]>([{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" }]);
 	const needsYou = $derived(session.containers.filter((container) => container.agentState === "awaiting_input").length);
 	const work = $derived<NavPlace[]>([
-		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, current: place === "projects" || place === "project", nested: { label: "Show the projects" }, note: needsYou ? { label: `${needsYou} ${needsYou === 1 ? "needs" : "need"} you`, tone: "warn" } : undefined },
+		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, current: place === "projects" || place === "project", nested: { label: "Show the projects" }, count: session.containers.length || undefined, note: needsYou ? { label: `${needsYou} ${needsYou === 1 ? "needs" : "need"} you`, tone: "warn" } : undefined },
 		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, current: place === "monitors", count: monitors?.count, note: monitors?.note },
 		{ id: "insights", label: "Insights", icon: "table", href: `${base}/insights`, current: place === "insights" },
 		{ id: "apps", label: "Apps", icon: "globe", href: `${base}/apps`, current: place === "apps", count: apps || undefined },
@@ -272,7 +272,7 @@
 {#snippet boardSection()}
 	{#if screen}
 		{@const props = boardNavProps(session, screen, () => level && (level.workspace = true))}
-		<BoardNav {...props} roomy={variant !== "beside"} ondocopen={(id) => (props.ondocopen(id), variant !== "beside" && ontoggle(false))} />
+		<BoardNav {...props} roomy={variant !== "beside"} oncollapse={variant === "beside" ? () => ontoggle(false) : undefined} collapseKeys={toggleKeys} ondocopen={(id) => (props.ondocopen(id), variant !== "beside" && ontoggle(false))} />
 	{/if}
 {/snippet}
 

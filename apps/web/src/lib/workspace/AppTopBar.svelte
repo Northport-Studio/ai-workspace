@@ -82,7 +82,7 @@
 				id: o.id,
 				name: o.id === org?.id ? orgName : o.name,
 				href: `/${o.slug}`,
-				detail: o.id === org?.id && nav.workspaces.loaded ? `${roleLabel(o.role)} · ${plural(nav.workspaces.workspaces.length, "workspace")}` : roleLabel(o.role),
+				detail: o.id === org?.id && nav.workspaces.loaded ? `${roleLabel(o.role)} · ${plural(nav.workspaces.workspaces.length, "workspace")}` : o.id in nav.previewWorkspaces ? `${roleLabel(o.role)} · ${plural(nav.previewWorkspaces[o.id]!.length, "workspace")}` : roleLabel(o.role),
 				current: o.id === org?.id,
 			})),
 	);
@@ -142,11 +142,13 @@
 			{orgs}
 			{orgActions}
 			{workspaces}
-			allHref="/{orgSlug}"
+			allHref="/{nav.preview?.slug ?? orgSlug}"
+			preview={nav.preview?.id ?? null}
+			onpreview={(o) => void nav.previewOrg(auth.orgs.find((a) => a.id === o.id) ?? null)}
 			actions={switcherActions}
 			{query}
 			onquery={(q) => nav.setQuery("workspace", q)}
-			loading={!nav.workspaces.loaded}
+			loading={nav.preview ? !nav.previewLoaded : !nav.workspaces.loaded}
 			onaction={(action) => (action.id === "new" ? nav.openNew() : onworkspaceaction?.(action.id))}
 			{phone}
 			more={places}

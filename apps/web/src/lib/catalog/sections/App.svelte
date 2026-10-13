@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, ContextSwitcher, RunnerChip, type RunnerChipKind, PresenceStack, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, type NavMenuItem, TopNav, ContextSwitcher, RunnerChip, type RunnerChipKind, PresenceStack, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -113,7 +113,16 @@
 		{ id: "workspace-settings", label: "Workspace settings", short: "Settings", icon: "gear" },
 		{ id: "repositories", label: "Repositories", icon: "repo" },
 	];
-	const contextWorkspaces = $derived(WORKSPACE_GROUPS.flatMap((group) => group.items).filter((item) => !topQueryOf("ctx").trim() || item.name.toLowerCase().includes(topQueryOf("ctx").trim().toLowerCase())));
+	// Hovering another organisation shows its workspaces without going there.
+	const PREVIEW_WORKSPACES: Record<string, NavMenuItem[]> = {
+		o2: [
+			{ id: "h1", name: "Sensor dashboard", href: "#ContextSwitcher", detail: "2 projects, 1 repository", meta: "Runner harbor-1", status: { label: "Ready", tone: "ok" } },
+			{ id: "h2", name: "Field app", href: "#ContextSwitcher", detail: "0 projects, 2 repositories", meta: "No runner" },
+		],
+		o3: [],
+	};
+	let contextPreview = $state<string | null>(null);
+	const contextWorkspaces = $derived((contextPreview ? (PREVIEW_WORKSPACES[contextPreview] ?? []) : WORKSPACE_GROUPS.flatMap((group) => group.items)).filter((item) => !topQueryOf("ctx").trim() || item.name.toLowerCase().includes(topQueryOf("ctx").trim().toLowerCase())));
 	let runnerOpen = $state<RunnerChipKind | null>(null);
 	let presenceOpen = $state(false);
 	const PRESENCE: PresencePerson[] = [
@@ -474,7 +483,7 @@
 			<div class="rounded-panel border border-line">
 				<TopNav homeHref="#TopNav" onsearch={() => (paletteOpen = true)}>
 					{#snippet switchers()}
-						<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="Asset library" open={topMenu === "top-ctx" && theme === "light"} ontoggle={(open) => toggleTop("top-ctx", open)} orgs={CONTEXT_ORGS} workspaces={contextWorkspaces} allHref="#TopNav" actions={CONTEXT_ACTIONS} query={topQueryOf("ctx")} onquery={(q) => setTopQuery("ctx", q)} onaction={(action) => (topEvent = action.label)} class="max-w-[440px]" />
+						<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="Asset library" open={topMenu === "top-ctx" && theme === "light"} ontoggle={(open) => ((contextPreview = null), toggleTop("top-ctx", open))} orgs={CONTEXT_ORGS} workspaces={contextWorkspaces} preview={contextPreview} onpreview={(o) => (contextPreview = o.current ? null : o.id)} allHref="#TopNav" actions={CONTEXT_ACTIONS} query={topQueryOf("ctx")} onquery={(q) => setTopQuery("ctx", q)} onaction={(action) => (topEvent = action.label)} class="max-w-[440px]" />
 					{/snippet}
 					{#snippet search()}
 						<button type="button" class="inline-flex h-10 w-[300px] min-w-10 shrink items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-body text-fg-muted" onclick={() => (paletteOpen = true)}><Icon name="search" size={16} /><span class="min-w-0 flex-1 truncate text-left">Search or jump to…</span><kbd class="rounded-control border border-line px-1.5 text-small">⌘K</kbd></button>
@@ -692,6 +701,17 @@
 			{@const info = containerStatusInfo(status, { direct, agentState, criteria })}
 			<span class="flex items-center gap-[8px] font-mono text-small text-fg-muted">{status} + {agentState}{direct ? " (direct)" : ""}{criteria ? ` ${criteria.done}/${criteria.total}${criteria.accepted ? " accepted" : ""}` : ""}: <Status tone={info.tone} label={info.label} /> stage {info.stageIndex}</span>
 		{/each}
+	</div>
+</Demo>
+
+<Demo name="SidebarContainerRow" note="compact (Settings → Appearance → Projects in the sidebar: Compact): a status dot and the title, the dot in the status tone (blue while the agent works), yellow when blocked, red when a test failed; quick actions on hover as on the full row; the active one and a selected one; the card a compact row shows beside the sidebar on hover or keyboard focus, drawn here under the last row (`peek`)" surface="deep">
+	<div class="flex w-[230px] flex-col gap-px">
+		{#each containers as c (c.id)}
+			<SidebarContainerRow compact title={c.title} status={c.status} direct={c.direct} agentState={c.agent} criteria={c.criteria} statusTitle={c.error} additions={c.add} deletions={c.del} active={sidebarView === c.id} progress={c.progress} caption={c.caption} onselect={() => (sidebarView = c.id)} onclose={() => (rowMenu = `close ${c.title}`)} onmenu={() => (rowMenu = `menu of ${c.title}`)} />
+		{/each}
+		<SidebarContainerRow compact title="Blocked on a question" status="ready" agentState="awaiting_input" additions={64} deletions={3} active={false} progress={{ done: 4, active: 1, total: 9, source: "file" }} blocked caption="Migration: which column type?" onselect={() => {}} />
+		<SidebarContainerRow compact title="Selected (⌘-click)" status="done" agentState="idle" additions={40} deletions={6} active={false} selected onselect={() => {}} />
+		<SidebarContainerRow compact peek title="Merge queue: resolving conflicts" status="done" agentState="running" additions={88} deletions={12} active={false} progress={{ done: 9, total: 10, source: "criteria" }} queue={{ label: "Resolving conflicts", tone: "warn" }} caption="Merging origin/main into ctr/search" onselect={() => {}} />
 	</div>
 </Demo>
 
@@ -1375,7 +1395,7 @@
 	</div>
 </Demo>
 
-<Demo name="RunnerRow" note="official, pro, org, personal; below the minimum size; offline; a data directory problem; trailing actions; hosting on a domain, hosting-only, a free subdomain, the public edge" column>
+<Demo name="RunnerRow" note="official, pro, org, personal; below the minimum size; offline; a data directory problem; deployed from an older compose file; trailing actions; hosting on a domain, hosting-only, a free subdomain, the public edge" column>
 	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU, 16 GB, included in plan" workspaces={1} online />
 	<RunnerRow name="yard-gpu" kind="official-pro" spec="16 vCPU, 64 GB, A10G GPU, metered" workspaces={1} online />
 	<RunnerRow name="old-nuc" kind="org" spec="Linux, 2 CPU, 2 GB, v0.22.0" workspaces={1} online warning="This runner has 2 GB of memory; agents need at least 4 GB." />
@@ -1389,6 +1409,14 @@
 		{#snippet trailing()}<IconButton label="Runner actions" variant="bare"><Icon name="dots" size={15} /></IconButton>{/snippet}
 	</RunnerRow>
 	<RunnerRow name="yard-coolify-02" kind="org" spec="Linux, 8 CPU, 32 GB" workspaces={0} online problem="RUNNER_DATA_DIR is /var/lib/yard-2, but this container only shares /var/lib/yard with the host, so Docker cannot see this runner's files and no workspace can start. Remove RUNNER_DATA_DIR to use /var/lib/yard, or set it to a folder inside it such as /var/lib/yard/runner-2." />
+	<RunnerRow
+		name="yard-coolify-01"
+		kind="org"
+		spec="Linux, 8 CPU, 32 GB, v0.29.0"
+		workspaces={2}
+		online
+		compose={{ text: "New Docker Compose file: version 2, this runner was deployed from version 1. Redeploy it with the new runner-compose.yml (Update only replaces the runner inside the container)", href: "https://api.example.com/runner-compose.yml" }}
+	/>
 	<RunnerRow name="yard-server-01" kind="org" spec="Linux, 16 CPU, 64 GB" workspaces={0} online={false} lastSeen="3h ago">
 		{#snippet trailing()}<Button size="sm" variant="secondary">Remove</Button>{/snippet}
 	</RunnerRow>

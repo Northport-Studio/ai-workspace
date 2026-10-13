@@ -39,8 +39,12 @@
 		/** Under the organisations: New organisation, Organisation settings. */
 		orgActions?: NavMenuAction[];
 		workspaces: NavMenuItem[];
-		/** Where "All workspaces" goes. */
+		/** Where "All workspaces" goes (the previewed organisation's home while one is previewed). */
 		allHref: string;
+		/** The organisation whose workspaces show at the right instead of yours (hovered, not opened); `workspaces` are then its. */
+		preview?: string | null;
+		/** An organisation was hovered or focused in the panel: show its workspaces without going there. */
+		onpreview?: (org: ContextOrg) => void;
 		/** Under the workspaces: New workspace, Workspace settings, Repositories. A phone has the first two as buttons at the foot of its sheet, the rest as rows. */
 		actions?: NavMenuAction[];
 		query: string;
@@ -54,7 +58,7 @@
 		class?: string;
 	}
 
-	let { org, workspace, current = false, open, ontoggle, orgs, orgActions = [], workspaces, allHref, actions = [], query, onquery, onaction, loading = false, phone = false, more, class: klass = "" }: Props = $props();
+	let { org, workspace, current = false, open, ontoggle, orgs, orgActions = [], workspaces, allHref, preview = null, onpreview, actions = [], query, onquery, onaction, loading = false, phone = false, more, class: klass = "" }: Props = $props();
 
 	const uid = $props.id();
 	let trigger = $state<HTMLButtonElement | null>(null);
@@ -100,6 +104,28 @@
 	}
 
 	const currentOrg = $derived(orgs.find((o) => o.current));
+	/** The organisation whose workspaces are shown: the previewed one, else yours. */
+	const shownOrg = $derived((preview ? orgs.find((o) => o.id === preview) : null) ?? currentOrg);
+	const previewing = $derived(!!shownOrg && shownOrg.id === preview && !shownOrg.current);
+
+	// A pointer that only crosses an organisation on its way to the workspaces does not switch the list: it has to rest a moment.
+	const HOVER_MS = 120;
+	let hover: ReturnType<typeof setTimeout> | null = null;
+	function hoverOrg(item: ContextOrg) {
+		leaveOrg();
+		hover = setTimeout(() => {
+			hover = null;
+			onpreview?.(item);
+		}, HOVER_MS);
+	}
+	function leaveOrg() {
+		if (hover) clearTimeout(hover);
+		hover = null;
+	}
+	$effect(() => {
+		if (!open) leaveOrg();
+		return leaveOrg;
+	});
 </script>
 
 <button
@@ -220,10 +246,16 @@
 				{#each orgs as item (item.id)}
 					<a
 						href={item.href}
-						class={cx("flex items-center gap-2.5 rounded-control px-2 py-2 text-fg no-underline transition-colors duration-150", item.current ? "bg-surface-active" : "hover:bg-surface-hover")}
+						class={cx("flex items-center gap-2.5 rounded-control px-2 py-2 text-fg no-underline transition-colors duration-150", item.current ? "bg-surface-active" : previewing && item.id === shownOrg?.id ? "bg-surface-hover" : "hover:bg-surface-hover")}
 						aria-current={item.current ? "page" : undefined}
+						aria-controls="{uid}-ws-list"
+						aria-expanded={item.id === shownOrg?.id}
 						data-nav-stop
 						data-nav-org={item.id}
+						data-nav-preview={previewing && item.id === shownOrg?.id ? "" : undefined}
+						onpointerenter={(e) => e.pointerType === "mouse" && hoverOrg(item)}
+						onpointerleave={leaveOrg}
+						onfocus={() => onpreview?.(item)}
 						onclick={() => close(false)}
 					>
 						<Avatar name={item.name} seed={item.id} size={28} square letters={1} />
@@ -231,7 +263,7 @@
 							<span class="truncate font-medium">{item.name}</span>
 							{#if item.detail}<span class="truncate text-small text-fg-muted">{item.detail}</span>{/if}
 						</span>
-						{#if item.current}<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />{/if}
+						{#if item.id === shownOrg?.id}<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />{/if}
 					</a>
 				{/each}
 				{#if orgActions.length}
@@ -241,13 +273,13 @@
 					{/each}
 				{/if}
 			</div>
-			<div class="flex min-h-0 min-w-0 flex-1 flex-col p-3">
+			<div id="{uid}-ws-list" class="flex min-h-0 min-w-0 flex-1 flex-col p-3" data-context-workspaces={shownOrg?.id ?? org.id}>
 				<div class="flex flex-none items-center gap-2 px-2 pb-2">
-					<h3 id="{uid}-ws" class="m-0 min-w-0 flex-1 truncate text-small font-medium text-fg-muted">Workspaces in {currentOrg?.name ?? org.name}</h3>
+					<h3 id="{uid}-ws" class="m-0 min-w-0 flex-1 truncate text-small font-medium text-fg-muted">Workspaces in {shownOrg?.name ?? org.name}</h3>
 					<a href={allHref} class="flex-none text-small font-medium text-accent-text no-underline hover:underline" data-nav-stop data-nav-action="all" onclick={() => close(false)}>All workspaces</a>
 				</div>
 				<div class="min-h-0 flex-1 overflow-y-auto" aria-busy={loading || undefined}>{@render workspaceList()}</div>
-				{#if actions.length}
+				{#if actions.length && !previewing}
 					<div class="mt-3 flex flex-none flex-wrap items-center gap-1 border-t border-line px-1 pt-3">
 						{#each actions as action (action.id)}
 							{@render actionLink(action, "flex h-9 items-center gap-2 rounded-control px-2 text-body text-fg no-underline transition-colors duration-150 hover:bg-surface-hover")}

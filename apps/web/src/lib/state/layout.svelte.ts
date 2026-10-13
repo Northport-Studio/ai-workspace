@@ -72,6 +72,15 @@ export function navSidebarWidth(rowWidth: number, wanted: number | null = null):
 	return Math.max(NAV_SIDEBAR.min, Math.min(wanted ?? NAV_SIDEBAR.width, most));
 }
 
+/** The panel at the right of a board (the doc's chats and the files opened beside them): its default widths, and how far its left edge is dragged. */
+export const DOC_PANEL = { width: 420, file: 460, min: 320, max: 960 } as const;
+
+/** How wide the board's right panel is drawn: the chosen width or the default for what it shows, never more than three fifths of the board (a board not measured yet limits it to the default's 40%). */
+export function docPanelWidth(rowWidth: number, wanted: number | null = null, file = false): number {
+	const most = rowWidth > 0 ? Math.max(DOC_PANEL.min, Math.min(DOC_PANEL.max, Math.floor(rowWidth * 0.6))) : DOC_PANEL.max;
+	return Math.max(DOC_PANEL.min, Math.min(wanted ?? (file ? DOC_PANEL.file : DOC_PANEL.width), most));
+}
+
 /** A stored chat size, as far as it can be trusted: finite numbers, whole pixels, at least the minimum. */
 function readChatSize(stored: unknown): ChatSize {
 	if (!stored || typeof stored !== "object") return {};
@@ -95,6 +104,8 @@ interface BrowserFrame {
 	sidebarOpen?: boolean;
 	/** The left sidebar's width when it was resized by hand. */
 	sidebarWidth?: number;
+	/** The board's right panel's width when it was resized by hand. */
+	docPanelWidth?: number;
 	/** Before `sidebarOpen`: one choice per place (`board`, `files`, `project`). Read once, never written. */
 	projects?: Partial<Record<string, boolean>>;
 	chat?: ChatMode;
@@ -154,6 +165,8 @@ export class WorkspaceLayout {
 	sidebarOpen = $state(false);
 	/** The width the left sidebar was dragged to, as asked for: what is drawn is fitted to the window (`navSidebarWidth`). Null: the default. */
 	sidebarWidth = $state<number | null>(null);
+	/** The width the board's right panel was dragged to, as asked for: what is drawn is fitted to the board (`docPanelWidth`). Null: the default. */
+	docPanelWidth = $state<number | null>(null);
 	/** The chat starts open; minimised to the chat button in the bottom bar when asked. */
 	chat = $state<ChatMode>("open");
 	/** The size the chat panel was dragged to, as asked for: what is drawn is fitted to the window (`chatWidth`). Empty: the defaults. */
@@ -163,7 +176,7 @@ export class WorkspaceLayout {
 
 	#saveFrame(): void {
 		try {
-			localStorage.setItem(BROWSER_KEY, JSON.stringify({ sidebarOpen: this.sidebarOpen, ...(this.sidebarWidth === null ? {} : { sidebarWidth: this.sidebarWidth }), chat: this.chat, ...(Object.keys(this.chatSize).length ? { chatSize: this.chatSize } : {}) } satisfies BrowserFrame));
+			localStorage.setItem(BROWSER_KEY, JSON.stringify({ sidebarOpen: this.sidebarOpen, ...(this.sidebarWidth === null ? {} : { sidebarWidth: this.sidebarWidth }), ...(this.docPanelWidth === null ? {} : { docPanelWidth: this.docPanelWidth }), chat: this.chat, ...(Object.keys(this.chatSize).length ? { chatSize: this.chatSize } : {}) } satisfies BrowserFrame));
 		} catch {
 			// Storage is blocked: the choice holds for this page only.
 		}
@@ -190,6 +203,21 @@ export class WorkspaceLayout {
 	/** Back to the default width. */
 	resetSidebarWidth(): void {
 		this.sidebarWidth = null;
+		this.#saveFrame();
+	}
+
+	/** The board's right panel is being dragged to a width (whole pixels, within its bounds); `endDocPanelResize` keeps it. */
+	resizeDocPanel(width: number): void {
+		this.docPanelWidth = clamp(width, DOC_PANEL.min, DOC_PANEL.max);
+	}
+
+	endDocPanelResize(): void {
+		this.#saveFrame();
+	}
+
+	/** Back to the default width. */
+	resetDocPanelWidth(): void {
+		this.docPanelWidth = null;
 		this.#saveFrame();
 	}
 
@@ -236,6 +264,7 @@ export class WorkspaceLayout {
 		// Kept per place before: open if it was open anywhere.
 		else if (frame.projects) this.sidebarOpen = Object.values(frame.projects).some((open) => open === true);
 		if (typeof frame.sidebarWidth === "number" && Number.isFinite(frame.sidebarWidth)) this.sidebarWidth = clamp(frame.sidebarWidth, NAV_SIDEBAR.min, NAV_SIDEBAR.max);
+		if (typeof frame.docPanelWidth === "number" && Number.isFinite(frame.docPanelWidth)) this.docPanelWidth = clamp(frame.docPanelWidth, DOC_PANEL.min, DOC_PANEL.max);
 		if (frame.chat === "open" || frame.chat === "expanded" || frame.chat === "minimised") this.chat = frame.chat;
 		this.chatSize = readChatSize(frame.chatSize);
 		const width = viewport.width;

@@ -13,9 +13,11 @@ let chatCover: typeof Layout.chatCover;
 let navSidebarWidth: typeof Layout.navSidebarWidth;
 let NAV_SIDEBAR: typeof Layout.NAV_SIDEBAR;
 let CHAT_PANEL: typeof Layout.CHAT_PANEL;
+let docPanelWidth: typeof Layout.docPanelWidth;
+let DOC_PANEL: typeof Layout.DOC_PANEL;
 
 beforeAll(async () => {
-	({ chatWidth, chatCover, CHAT_PANEL, navSidebarWidth, NAV_SIDEBAR } = await import("./layout.svelte.ts"));
+	({ chatWidth, chatCover, CHAT_PANEL, navSidebarWidth, NAV_SIDEBAR, docPanelWidth, DOC_PANEL } = await import("./layout.svelte.ts"));
 });
 
 describe("the chat panel's width", () => {
@@ -69,5 +71,21 @@ describe("the left sidebar's width", () => {
 		// The row is not measured yet: the width asked for is drawn as it is.
 		expect(navSidebarWidth(0)).toBe(NAV_SIDEBAR.width);
 		expect(navSidebarWidth(0, 360)).toBe(360);
+	});
+});
+
+describe("the board's right panel's width", () => {
+	test("the default follows what it shows; a chosen width holds within its bounds", () => {
+		expect(docPanelWidth(1600)).toBe(DOC_PANEL.width);
+		expect(docPanelWidth(1600, null, true)).toBe(DOC_PANEL.file);
+		expect(docPanelWidth(1600, 600)).toBe(600);
+		expect(docPanelWidth(1600, 600, true)).toBe(600);
+		expect(docPanelWidth(1600, 100)).toBe(DOC_PANEL.min);
+		expect(docPanelWidth(2400, 2000)).toBe(DOC_PANEL.max);
+	});
+	test("on a narrow board the panel takes three fifths at most, never less than its minimum", () => {
+		expect(docPanelWidth(1000, 900)).toBe(600);
+		expect(docPanelWidth(400, 900)).toBe(DOC_PANEL.min);
+		expect(docPanelWidth(0, 600)).toBe(600);
 	});
 });

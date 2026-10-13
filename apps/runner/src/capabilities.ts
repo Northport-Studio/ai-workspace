@@ -23,7 +23,7 @@ async function capture(argv: string[], timeoutMs = 5_000): Promise<{ code: numbe
  * containers cannot reach is of no use. `sandboxedDocker` when Docker lists
  * the Sysbox runtime, which the workspaces' Docker sidecars run under.
  */
-export async function detectCapabilities(config: Pick<RunnerConfig, "driver" | "posixMode">, run: typeof capture = capture): Promise<RunnerCapabilities> {
+export async function detectCapabilities(config: Pick<RunnerConfig, "driver" | "posixMode" | "composeFile">, run: typeof capture = capture): Promise<RunnerCapabilities> {
 	const docker = config.driver === "docker" ? await run(["docker", "version", "--format", "{{.Server.Version}}"]) : { code: 1, stdout: "" };
 	let gpu: string[] = [];
 	let sandboxedDocker = false;
@@ -48,5 +48,6 @@ export async function detectCapabilities(config: Pick<RunnerConfig, "driver" | "
 		posixMode: config.posixMode,
 		sandboxedDocker,
 		dataDirProblem: dataDirProblem(),
+		composeFile: config.composeFile ?? null,
 	};
 }

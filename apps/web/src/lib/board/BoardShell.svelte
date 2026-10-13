@@ -9,6 +9,7 @@
 	import SpecDraftHost from "./SpecDraftHost.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { DOC_PANEL, docPanelWidth } from "#lib/state/layout.svelte.ts";
 	import type { BoardState } from "./board.svelte.ts";
 	import type { DocComposerState } from "./composer.svelte.ts";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
@@ -57,6 +58,33 @@
 		return block?.type === "spec" ? block : null;
 	});
 
+	// The right panel's left edge is dragged to resize it; the layout keeps the width asked for and fits it to the board.
+	const layout = $derived(session.layout);
+	let shellWidth = $state(0);
+	const panelWidth = $derived(docPanelWidth(shellWidth, layout.docPanelWidth, chats.activeTab?.kind === "file"));
+	const panelMax = $derived(docPanelWidth(shellWidth, DOC_PANEL.max));
+	let resizing = $state(false);
+	let origin = { x: 0, width: 0 };
+	function resizeDown(event: PointerEvent) {
+		if (event.button !== 0) return;
+		event.preventDefault();
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		origin = { x: event.clientX, width: panelWidth };
+		resizing = true;
+	}
+	function resizeUp() {
+		if (!resizing) return;
+		resizing = false;
+		layout.endDocPanelResize();
+	}
+	function resizeKey(event: KeyboardEvent) {
+		if (event.key === "Home") return (event.preventDefault(), layout.resetDocPanelWidth());
+		if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+		event.preventDefault();
+		layout.resizeDocPanel(Math.min(panelMax, panelWidth + (event.key === "ArrowLeft" ? 16 : -16)));
+		layout.endDocPanelResize();
+	}
+
 	function ask(text: string) {
 		composer.mode = "ask";
 		composer.text = text;
@@ -65,7 +93,7 @@
 	}
 </script>
 
-<div class="relative flex min-h-0 min-w-0 flex-1" data-board-shell={board.docId ?? ""}>
+<div class="relative flex min-h-0 min-w-0 flex-1" data-board-shell={board.docId ?? ""} bind:clientWidth={shellWidth}>
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
 		{#if phone}
 			<header class="frame-stone flex h-14 flex-none items-center gap-1 bg-bg px-1 text-fg" data-board-phone-head data-tap-region>
@@ -93,8 +121,28 @@
 	</div>
 
 	{#if !phone}
-		<div class={["flex min-h-0 flex-none", chats.activeTab?.kind === "file" ? "w-[460px]" : "w-[420px]"]} style="max-width:40vw">
+		<div class="relative flex min-h-0 flex-none" style:width="{panelWidth}px" data-doc-panel>
 			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => page.insert(id)} />
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+			<div
+				role="separator"
+				aria-orientation="vertical"
+				aria-label="Resize panel width"
+				aria-valuenow={Math.round(panelWidth)}
+				aria-valuemin={DOC_PANEL.min}
+				aria-valuemax={Math.round(panelMax)}
+				tabindex="0"
+				title="Drag to resize, double-click to reset"
+				class={["absolute inset-y-0 left-0 z-10 w-[5px] cursor-ew-resize touch-none select-none transition-colors duration-150 hover:bg-accent-subtle focus-visible:bg-accent-subtle focus-visible:-outline-offset-2", resizing && "bg-accent-subtle"]}
+				data-doc-panel-resize
+				onpointerdown={resizeDown}
+				onpointermove={(event) => resizing && layout.resizeDocPanel(Math.min(panelMax, origin.width - (event.clientX - origin.x)))}
+				onpointerup={resizeUp}
+				onpointercancel={resizeUp}
+				onlostpointercapture={resizeUp}
+				ondblclick={() => layout.resetDocPanelWidth()}
+				onkeydown={resizeKey}
+			></div>
 		</div>
 	{:else if chatsOpen}
 		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>

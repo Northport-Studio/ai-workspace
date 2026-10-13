@@ -25,15 +25,21 @@ const state = {
 	tunnels: null,
 	maxApps: 20,
 	lastError: null,
+	listen: "0.0.0.0:443",
+	listenFrom: "default" as const,
 };
+
+const PENDING = { domain: "apps.northport.dev", status: "pending" as const, method: null, verifiedAt: null, lastCheckedAt: new Date(T0 - 2 * MIN).toISOString(), lastError: "_yard-verify.apps.northport.dev has no TXT record.", graceUntil: null, records: records("apps.northport.dev", "9f2c41b07a3e4d58b1c6e0f2a7d3b915") };
 
 /** `GET …/runners/{id}/hosting`: on, its domain waiting for the TXT record, a free subdomain through the tunnel. */
 export const DEMO_RUNNER_HOSTING = {
 	enabled: true,
 	supported: true,
-	domain: { domain: "apps.northport.dev", status: "pending" as const, method: null, verifiedAt: null, lastCheckedAt: new Date(T0 - 2 * MIN).toISOString(), lastError: "_yard-verify.apps.northport.dev has no TXT record.", graceUntil: null, records: records("apps.northport.dev", "9f2c41b07a3e4d58b1c6e0f2a7d3b915") },
+	domain: PENDING,
+	domains: [PENDING],
 	tls: "http01" as const,
 	maxApps: null,
+	listen: null,
 	publicSubdomains: true,
 	publicMode: "tunnel" as const,
 	publicOrigin: null,
@@ -45,10 +51,30 @@ export const DEMO_RUNNER_HOSTING = {
 	state,
 };
 
+/** A runner on a Coolify server: `coolify-proxy` holds 443, so the proxy is down and the section offers a free address. */
+export const DEMO_COOLIFY_HOSTING = {
+	...DEMO_RUNNER_HOSTING,
+	domain: null,
+	domains: [],
+	tls: "off" as const,
+	publicSubdomains: false,
+	state: {
+		...state,
+		proxy: "down" as const,
+		ports: [],
+		certificate: "none" as const,
+		tunnel: "off" as const,
+		lastError: "port 443 is taken by coolify-proxy: set another listen address in the runner's Hosting settings in Yard (such as 127.0.0.1:8443, with Free subdomain in tunnel mode), or RUNNER_HOSTING_LISTEN on the machine and restart the runner",
+	},
+};
+
+const EDGE_DOMAIN = { domain: "yrd.sh", status: "verified" as const, method: "admin" as const, verifiedAt: new Date(T0 - 30 * DAY).toISOString(), lastCheckedAt: new Date(T0 - 3 * 3600_000).toISOString(), lastError: null, graceUntil: null, records: records("yrd.sh", "c0ffee1234567890c0ffee1234567890") };
+
 /** The same for the public edge, an official runner. */
 export const DEMO_EDGE_HOSTING = {
 	...DEMO_RUNNER_HOSTING,
-	domain: { domain: "yrd.sh", status: "verified" as const, method: "admin" as const, verifiedAt: new Date(T0 - 30 * DAY).toISOString(), lastCheckedAt: new Date(T0 - 3 * 3600_000).toISOString(), lastError: null, graceUntil: null, records: records("yrd.sh", "c0ffee1234567890c0ffee1234567890") },
+	domain: EDGE_DOMAIN,
+	domains: [EDGE_DOMAIN],
 	tls: "dns01" as const,
 	publicSubdomains: false,
 	acceptsWorkspaces: false,

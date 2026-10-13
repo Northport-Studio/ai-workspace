@@ -1,5 +1,5 @@
 {
-  "id": "7550b113-8136-47ce-84c5-d6622d89b238",
+  "id": "35deb497-8dd3-404c-91ff-98234d7a7d63",
   "prevId": "9779065d-d3d4-4542-9c4e-7df78a1e1e81",
   "version": "7",
   "dialect": "postgresql",
@@ -1157,12 +1157,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "setup_token_hash": {
-          "name": "setup_token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "capabilities": {
           "name": "capabilities",
           "type": "jsonb",
@@ -1333,6 +1327,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "hosting_listen": {
+          "name": "hosting_listen",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "hosting_public_subdomains": {
           "name": "hosting_public_subdomains",
           "type": "boolean",
@@ -1485,13 +1485,6 @@
           "nullsNotDistinct": false,
           "columns": [
             "token_hash"
-          ]
-        },
-        "runner_setup_token_hash_unique": {
-          "name": "runner_setup_token_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "setup_token_hash"
           ]
         }
       },
