@@ -614,7 +614,8 @@ async function holderKind(dataDir: string, holder: number): Promise<ServiceManag
 	return state?.pid === holder ? serviceManager() : null;
 }
 
-const linkLine = (status: RuntimeStatus) => (status.connected ? `connected to ${status.apiUrl} as ${status.runnerId} (since ${status.changedAt})` : `not connected to ${status.apiUrl ?? "the API"} since ${status.changedAt}; it keeps trying`);
+const linkLine = (status: RuntimeStatus) =>
+	`${status.connected ? `connected to ${status.apiUrl} as ${status.runnerId} (since ${status.changedAt})` : `not connected to ${status.apiUrl ?? "the API"} since ${status.changedAt}; it keeps trying`}${status.updatePending ? "; an update installs once nothing runs" : ""}`;
 
 /** What `start` and `up` say instead of starting a second runner. */
 function alreadyRunning(holder: number, service: ServiceManager | null, status: RuntimeStatus | null, shared?: { dataDir: string; token: string | null }): void {
@@ -735,6 +736,11 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 			log.info("updated", { from: update.current, to: update.latest, restart: restartBy });
 			state.outcome = "updated";
 		};
+		// "Update when idle" from the app: `yard runner service status` says so while it waits.
+		runner.onUpdatePending = (pending) => {
+			runtime.updatePending = pending;
+			writeRuntimeStatus(config.dataDir, runtime);
+		};
 		// Asked for by an admin in the app.
 		runner.selfUpdate = async (force = false) => {
 			if (!compiled) throw new RpcError("update_unavailable", "This runner runs from a checkout. Update the checkout: git pull && bun install.");
@@ -753,6 +759,8 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		};
 
 		const check = async () => {
+			// An update asked for "when idle" whose last hold ended without the runner noticing.
+			await runner.installPendingUpdate();
 			try {
 				const update = await checkForUpdate(config.apiUrl!);
 				if (!update) return;
@@ -1046,7 +1054,7 @@ async function listCommand(): Promise<number> {
 			file,
 			state: state.running ? "running" : state.state,
 			enabled: state.enabled,
-			link: runtime && state.running && runtime.pid === state.pid ? (runtime.connected ? `connected as ${runtime.runnerId}` : "not connected") : null,
+			link: runtime && state.running && runtime.pid === state.pid ? `${runtime.connected ? `connected as ${runtime.runnerId}` : "not connected"}${runtime.updatePending ? " · update waits until idle" : ""}` : null,
 			apiUrl: saved?.apiUrl ?? null,
 			enrolled: !!saved?.token,
 		});
@@ -1121,7 +1129,7 @@ async function serviceStatusCommand(config: RunnerConfig): Promise<number> {
 		restarts: state?.restarts ?? null,
 		waitingFor: waiting ? holder : null,
 		terminalRunner: holder !== null && holder !== state?.pid ? holder : null,
-		link: runtime ? { connected: runtime.connected, apiUrl: runtime.apiUrl, runnerId: runtime.runnerId, since: runtime.changedAt, pid: runtime.pid } : null,
+		link: runtime ? { connected: runtime.connected, apiUrl: runtime.apiUrl, runnerId: runtime.runnerId, since: runtime.changedAt, pid: runtime.pid, updatePending: runtime.updatePending === true } : null,
 		log: logTarget,
 		recentLogs: logs,
 	};

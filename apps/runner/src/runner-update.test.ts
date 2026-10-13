@@ -51,6 +51,40 @@ afterAll(async () => {
 });
 
 describe("updating a busy runner", () => {
+	test("Update when idle answers at once, waits for the last hold to end, then installs; a waiting update can be cancelled", async () => {
+		const calls: boolean[] = [];
+		standInUpdate(runner.test, calls);
+		const base = `/v1/orgs/${orgId}/runners/${runner.runnerId}`;
+		const pending = async () => (await alex.json<{ runners: { id: string; updatePending: boolean }[] }>(`/v1/orgs/${orgId}/runners`)).runners.find((r) => r.id === runner.runnerId)?.updatePending;
+
+		// A command runs: the update waits instead of refusing, and the runner says so.
+		let release = runner.test.runner.boxes.hold(wsId, { kind: "cli", workspaceId: wsId });
+		expect(await alex.json(`${base}/update`, { method: "POST", json: { whenIdle: true } })).toEqual({ pending: true });
+		expect(calls).toEqual([]);
+		await until(async () => (await pending()) === true, 10_000, "updatePending on the runner");
+
+		// Cancelled: the hold ends and nothing installs.
+		await alex.json(`${base}/cancel-update`, { method: "POST" });
+		expect(runner.test.runner.updatePending).toBe(false);
+		expect(await pending()).toBe(false);
+		release();
+		await Bun.sleep(50);
+		expect(calls).toEqual([]);
+
+		// Asked again: two holds, the update installs once the last one ends.
+		release = runner.test.runner.boxes.hold(wsId, { kind: "cli", workspaceId: wsId });
+		const second = runner.test.runner.boxes.hold(wsId, { kind: "background", workspaceId: wsId });
+		expect(await alex.json(`${base}/update`, { method: "POST", json: { whenIdle: true } })).toEqual({ pending: true });
+		release();
+		await Bun.sleep(50);
+		expect(calls).toEqual([]);
+		second();
+		await until(() => Promise.resolve(calls.length === 1), 5_000, "the install");
+		expect(calls).toEqual([false]);
+		expect(runner.test.runner.updatePending).toBe(false);
+		await until(async () => (await pending()) === false, 10_000, "updatePending cleared");
+	}, 60_000);
+
 	test("its work is listed, the update asks first, and Stop and update carries the cut-off turn on once the runner is back", async () => {
 		const calls: boolean[] = [];
 		standInUpdate(runner.test, calls);

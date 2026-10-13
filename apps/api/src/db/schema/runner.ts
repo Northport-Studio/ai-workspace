@@ -49,6 +49,8 @@ export const runner = pgTable(
 		othersCanEdit: boolean("others_can_edit").notNull().default(false),
 		/** How many agent turns the runner runs at once; null leaves it to the runner's own setting (`RUNNER_AGENT_CONCURRENCY`, 4 by default). */
 		agentConcurrency: integer("agent_concurrency"),
+		/** An update waits for the runner to be idle ("Update when idle", runner 0.29.0+); from its `runner.updatePending` reports, cleared when it drops. */
+		updatePending: boolean("update_pending").notNull().default(false),
 		/**
 		 * The load gate (runner 0.12.0+): above either threshold (percent of the machine) new agent turns wait in the
 		 * runner's queue, until both are below `threshold - loadHysteresis`.
