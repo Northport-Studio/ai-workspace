@@ -13,7 +13,7 @@
 	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
 	import AccountSettingsDialog from "#lib/account/AccountSettingsDialog.svelte";
 	import RunnerSettingsDialog from "#lib/runners/RunnerSettingsDialog.svelte";
-	import { RUNNER_PARAM, runnerSettingsUrl } from "#lib/runners/settings-param.ts";
+	import { parseRunnerTab, RUNNER_PARAM, RUNNER_TAB_PARAM, runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { ACCOUNT_PARAM, accountUrl, closeAccount, openAccount, parseAccountTab } from "#lib/account/tabs.ts";
 	import OrgSettingsDialog from "#lib/org-settings/OrgSettingsDialog.svelte";
 	import { closeOrgSettings, openOrgSettings, ORG_SETTINGS_PARAM, orgSettingsUrl, parseOrgSection } from "#lib/org-settings/tabs.ts";
@@ -183,7 +183,14 @@
 	{#if !inWorkspace}<PaletteHost {palette} placeholder="Search workspaces, settings and actions" />{/if}
 	{#if settingsRunner}
 		{#key settingsRunner.id}
-			<RunnerSettingsDialog runners={nav.runners} runner={settingsRunner} canManage={managesRunner(settingsRunner)} onclose={() => goto(runnerSettingsUrl(page.url.href, null), { replace: true, reset: false })} />
+			<RunnerSettingsDialog
+				runners={nav.runners}
+				runner={settingsRunner}
+				canManage={managesRunner(settingsRunner)}
+				tab={parseRunnerTab(page.url.searchParams.get(RUNNER_TAB_PARAM))}
+				ontab={(tab) => goto(runnerSettingsUrl(page.url.href, settingsRunner.id, tab), { replace: true, reset: false })}
+				onclose={() => goto(runnerSettingsUrl(page.url.href, null), { replace: true, reset: false })}
+			/>
 		{/key}
 	{/if}
 	{#if orgSection && org.org}

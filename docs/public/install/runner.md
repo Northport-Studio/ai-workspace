@@ -616,7 +616,7 @@ and the Runners page shows that the runner connected from another machine:
 
 Open the runner's settings (choose the runner in the **Runners** menu of
 the top bar or in the menu behind the runner's name in a workspace's footer, or **Settings** on it on the Runners page; they open as a
-dialog over the page you are on) and choose **Reset device**. The runner forgets its machine, and the next machine that
+dialog over the page you are on, with a tab per subject) and choose **Reset device** on the **Machine and token** tab. The runner forgets its machine, and the next machine that
 connects with its token is pinned without asking. Then install the runner
 on the new machine with the same token, or rotate the token first and use
 the new one.
@@ -652,11 +652,17 @@ Yard's servers store them sealed and cannot.
 
 ## Rotating the token
 
-In the runner's **Settings**, **Rotate token** gives it a new token and
-revokes the old one. An online runner receives the new token over its
-connection and stays connected; nothing has to be done on the machine. An
+In the runner's **Settings**, on the **Machine and token** tab, **Rotate token** gives it a new token and
+revokes the old one; the tab says when it was last rotated. An online runner receives the new token over its
+connection and stays connected; nothing has to be done on the machine, and the tab shows the new token in place
+(with **Copy**, for a runner that reads it from `RUNNER_TOKEN`). An
 offline runner is shown the command to reconnect it with a new setup token,
 and its Settings show that command until the machine has connected.
+
+The other tabs: **General** (its status, what runs and waits, its CPU, memory and disk, its version with **Update
+now**, and removing it), **Agents and load**, **Queue**, **Hosting** and **Network** (its own address, below).
+Members who do not manage a runner see **General** and the **Queue** read only: the counts cover the whole runner,
+the list only their own turns.
 
 ## A runner's own address {#own-address}
 
