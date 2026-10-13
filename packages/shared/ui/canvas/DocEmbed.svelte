@@ -71,7 +71,7 @@
 	<article class="flex h-full min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface px-3 py-2.5 text-fg" data-doc-embed={data.kind} data-embed-size="card" data-block={data.id}>
 		{@render head()}
 		{#if data.kind === "image" && data.src}
-			<img src={data.src} alt="" class="aspect-[16/10] w-full rounded-control border border-line object-cover" loading="lazy" />
+			<img src={data.src} alt="" class="aspect-[16/10] w-full rounded-control border border-line object-cover" loading="lazy" draggable="false" />
 		{/if}
 		<button type="button" class="m-0 line-clamp-2 border-none bg-transparent p-0 text-left text-body font-medium text-fg hover:underline" onclick={onopen} disabled={!onopen || data.kind === "missing"}>{data.title}</button>
 		{#if data.text}<span class="line-clamp-3 text-small text-fg-muted">{data.text}</span>{/if}
@@ -82,7 +82,7 @@
 	<figure class="m-0 flex flex-col gap-1.5" data-doc-embed="image" data-embed-size="full" data-block={data.id}>
 		{#if data.src}
 			<button type="button" class="block w-full cursor-zoom-in border-none bg-transparent p-0" onclick={onopen} aria-label={`Open ${data.title}`}>
-				<img src={data.src} alt={data.title} class="block w-full rounded-panel border border-line" loading="lazy" />
+				<img src={data.src} alt={data.title} class="block w-full rounded-panel border border-line" loading="lazy" draggable="false" />
 			</button>
 		{/if}
 		<figcaption class="text-small text-fg-muted">{data.title}{data.by ? ` · ${data.by}` : ""}</figcaption>

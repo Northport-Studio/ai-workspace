@@ -8,6 +8,7 @@ import type { Node as PmNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
 import { mount, unmount } from "svelte";
+import { moveIntoCards } from "@yard/shared/doc";
 import { BLOCK_DRAG_TYPE, type DocEmbedData } from "@yard/shared/ui";
 import type { EditorFiles } from "./attachments.svelte.ts";
 import CardsView from "./CardsView.svelte";
@@ -41,6 +42,8 @@ export interface EditorPage {
 	place?(blockIds: string[], index: number): void;
 	/** Blocks dragged into a Cards block (at the Cards block's top-level index), before the card at `at`. */
 	placeInCards?(blockIds: string[], cardsIndex: number, at: number): void;
+	/** Files dropped on a Cards block, or pasted while it or one of its cards is selected: into Uploads, and placed among its cards before the card at `at`. */
+	filesIntoCards?(files: File[], cardsIndex: number, at: number): void;
 }
 
 const isEmbed = (node: PmNode) => node.type.name === "reference" && node.attrs.kind === "block" && typeof node.attrs.target === "string";
@@ -86,18 +89,28 @@ class EmbedNodeView implements NodeView {
 		this.#props.size = inCards ? "card" : "full";
 	}
 
+	/**
+	 * A placed block dragged with the pointer: a card to another place among its cards, or a card or a block on its own
+	 * into a Cards block (any of the page's). A press that does not travel selects it, so what is pasted next goes there.
+	 */
 	#dragCards(view: EditorView, getPos: () => number | undefined, host: () => EditorPage | null): void {
 		const dom = this.dom;
 		dom.addEventListener("pointerdown", (down) => {
-			if (!dom.classList.contains("doc-card") || down.button !== 0 || (down.target as HTMLElement).closest("button, a, input")) return;
+			if (down.button !== 0 || !view.editable) return;
+			const card = dom.classList.contains("doc-card");
+			// A card's buttons and links are its own; a block on its own may be picked up anywhere (its picture is a button).
+			if ((down.target as HTMLElement).closest(card ? "button, a, input" : "a, input, [data-drop-screen]")) return;
 			const start = { x: down.clientX, y: down.clientY };
 			let dragging = false;
-			let target: { card: HTMLElement; after: boolean } | null = null;
-			const cards = dom.closest(".doc-cards");
+			let target: { cards: HTMLElement; card: HTMLElement | null; after: boolean } | null = null;
+			const own = dom.closest(".doc-cards");
 			const mark = (next: typeof target) => {
-				target?.card.classList.remove("doc-card-drop-before", "doc-card-drop-after");
+				target?.card?.classList.remove("doc-card-drop-before", "doc-card-drop-after");
+				target?.cards.classList.remove("doc-cards-drop");
 				target = next;
-				target?.card.classList.add(target.after ? "doc-card-drop-after" : "doc-card-drop-before");
+				if (!target) return;
+				if (target.card) target.card.classList.add(target.after ? "doc-card-drop-after" : "doc-card-drop-before");
+				else target.cards.classList.add("doc-cards-drop");
 			};
 			const move = (event: PointerEvent) => {
 				if (!dragging && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6) return;
@@ -106,10 +119,14 @@ class EmbedNodeView implements NodeView {
 					dom.classList.add("doc-card-dragging");
 				}
 				event.preventDefault();
-				const over = (document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null)?.closest<HTMLElement>(".doc-card");
-				if (!over || over === dom || over.closest(".doc-cards") !== cards) return mark(null);
+				const under = document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
+				const cards = under?.closest<HTMLElement>(".doc-cards");
+				if (!cards || !view.dom.contains(cards)) return mark(null);
+				const over = under?.closest<HTMLElement>(".doc-card");
+				if (over === dom) return mark(null);
+				if (!over || over.closest(".doc-cards") !== cards) return mark(cards === own ? null : { cards, card: null, after: true });
 				const rect = over.getBoundingClientRect();
-				mark({ card: over, after: event.clientX > rect.left + rect.width / 2 });
+				mark({ cards, card: over, after: event.clientX > rect.left + rect.width / 2 });
 			};
 			const up = () => {
 				window.removeEventListener("pointermove", move);
@@ -118,13 +135,35 @@ class EmbedNodeView implements NodeView {
 				dom.classList.remove("doc-card-dragging");
 				const at = target;
 				mark(null);
-				if (!dragging || !at || !cards) return;
-				const items = [...cards.querySelectorAll<HTMLElement>(":scope > .doc-cards-grid > .doc-card")];
-				const index = items.indexOf(at.card) + (at.after ? 1 : 0);
 				const pos = getPos();
-				const page = host();
-				if (pos === undefined || !page?.placeInCards) return;
-				page.placeInCards([String(this.#node!.attrs.target)], view.state.doc.resolve(pos).index(0), index);
+				if (!dragging) {
+					if (pos === undefined) return;
+					view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
+					view.focus();
+					return;
+				}
+				// The press that carried the block is not also a click on what it was let go over (its picture opens).
+				const swallow = (click: MouseEvent) => {
+					click.preventDefault();
+					click.stopPropagation();
+				};
+				window.addEventListener("click", swallow, { capture: true, once: true });
+				setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+				if (!at || pos === undefined) return;
+				const items = [...at.cards.querySelectorAll<HTMLElement>(":scope > .doc-cards-grid > .doc-card")];
+				const index = at.card ? items.indexOf(at.card) + (at.after ? 1 : 0) : items.length;
+				if (at.cards === own) {
+					const page = host();
+					if (page?.placeInCards) page.placeInCards([String(this.#node!.attrs.target)], view.state.doc.resolve(pos).index(0), index);
+					return;
+				}
+				const cardsPos = cardsPosOf(view, at.cards);
+				const change = cardsPos === null ? null : moveIntoCards(view.state.doc, pos, cardsPos, index);
+				if (!change) return;
+				const tr = view.state.tr;
+				for (const step of change.tr.steps) tr.step(step);
+				if (change.pos >= 0) tr.setSelection(NodeSelection.create(tr.doc, change.pos));
+				view.dispatch(tr);
 			};
 			window.addEventListener("pointermove", move);
 			window.addEventListener("pointerup", up);
@@ -151,6 +190,15 @@ class EmbedNodeView implements NodeView {
 		this.#stop();
 		void unmount(this.#view);
 	}
+}
+
+/** Where the Cards block drawn as `element` is in the page, or null. */
+export function cardsPosOf(view: EditorView, element: Element): number | null {
+	let found: number | null = null;
+	view.state.doc.forEach((node, offset) => {
+		if (node.type.name === "cards" && view.nodeDOM(offset) === element) found = offset;
+	});
+	return found;
 }
 
 class CardsNodeView implements NodeView {
@@ -201,6 +249,21 @@ function placedAround(state: EditorState): { pos: number; node: PmNode } | null 
 		if (start.node(depth).type.name === "cards") return { pos: start.before(1), node: start.node(1) };
 	}
 	if (sel instanceof NodeSelection && start.parent.type.name === "cards") return { pos: start.before(start.depth), node: start.node(start.depth) };
+	return null;
+}
+
+/**
+ * The Cards block a selection is on, for files pasted there: its top-level index, and where among its cards they go
+ * (after the selected card, else at the end). Null when the selection is not on a Cards block or a card of one.
+ */
+export function cardsAround(state: EditorState): { index: number; at: number } | null {
+	const sel = state.selection;
+	const $from = sel.$from;
+	if (sel instanceof NodeSelection && $from.depth === 0 && sel.node.type.name === "cards") return { index: $from.index(0), at: sel.node.childCount };
+	if (sel instanceof NodeSelection && $from.depth === 1 && $from.parent.type.name === "cards") return { index: $from.index(0), at: $from.index(1) + 1 };
+	for (let depth = $from.depth; depth >= 1; depth--) {
+		if ($from.node(depth).type.name === "cards") return { index: $from.index(0), at: $from.node(depth).childCount };
+	}
 	return null;
 }
 

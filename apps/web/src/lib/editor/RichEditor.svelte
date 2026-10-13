@@ -220,6 +220,7 @@
 		kindOf,
 		markdownToNode,
 		moveBlock,
+		moveIntoCards,
 		referenceNode,
 		referenceOf,
 		relocate,
@@ -248,7 +249,7 @@
 	import { githubLinkViews } from "./github-links.svelte.ts";
 	import { blockIdChips } from "./block-ids.ts";
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
-	import { pageNodes, pageViews, placedKeys, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
+	import { cardsAround, cardsPosOf, pageNodes, pageViews, placedKeys, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
 	import { BLOCK_DRAG_TYPE } from "@yard/shared/ui";
 
 	interface Props {
@@ -543,6 +544,12 @@
 							// Text copied from an office document comes with a picture of itself; the text is what was meant.
 							if (!data || list.length === 0 || !(canAttach || page?.files) || data.getData("text/plain") || data.getData("text/html")) return false;
 							event.preventDefault();
+							// A Cards block, or a card of one, is selected: the files go in among its cards.
+							const into = page?.filesIntoCards ? cardsAround(view.state) : null;
+							if (into) {
+								page!.filesIntoCards!(list, into.index, into.at);
+								return true;
+							}
 							const block = blockAround(view.state.doc, view.state.selection.from);
 							if (page?.files) {
 								page.files(list, indexAt(block ? gapAfter(view.state.doc, block.pos) : view.state.doc.content.size));
@@ -1152,20 +1159,36 @@
 	const carriesBlocks = (event: DragEvent): boolean => [...(event.dataTransfer?.types ?? [])].includes(BLOCK_DRAG_TYPE);
 	/** Where a card dragged over a Cards block goes: before which card, and the line drawn there (px in the wrapper). */
 	let cardLine = $state.raw<{ left: number; top: number; height: number } | null>(null);
-	function cardsTarget(event: DragEvent): { cards: HTMLElement; index: number; at: number } | null {
-		const cards = (event.target as HTMLElement | null)?.closest<HTMLElement>(".doc-cards");
+	/** A Cards block held over with no card to draw the line by (it has none yet): drawn as taking it. */
+	let cardsLit: HTMLElement | null = null;
+	function lightCards(cards: HTMLElement | null): void {
+		if (cardsLit === cards) return;
+		cardsLit?.classList.remove("doc-cards-drop");
+		cardsLit = cards;
+		cardsLit?.classList.add("doc-cards-drop");
+	}
+	function clearCards(): void {
+		cardLine = null;
+		lightCards(null);
+	}
+	/** The Cards block of this page `under` is in, which card a drop at `point` goes before, and the line that shows it. */
+	function cardsTarget(point: ScreenPoint, under: Element | null): { cards: HTMLElement; index: number; at: number } | null {
+		const cards = under?.closest<HTMLElement>(".doc-cards") ?? null;
 		const instance = editor;
-		if (!cards || !instance || !wrapper?.contains(cards)) return null;
+		if (!cards || !instance || !wrapper?.contains(cards)) {
+			clearCards();
+			return null;
+		}
 		const frame = frameOf();
 		const items = [...cards.querySelectorAll<HTMLElement>(":scope > .doc-cards-grid > .doc-card")];
 		let at = items.length;
 		for (const [i, item] of items.entries()) {
 			const r = item.getBoundingClientRect();
-			if (event.clientY < r.bottom && event.clientX < r.left + r.width / 2) {
+			if (point.y < r.bottom && point.x < r.left + r.width / 2) {
 				at = i;
 				break;
 			}
-			if (event.clientY < r.top) {
+			if (point.y < r.top) {
 				at = i;
 				break;
 			}
@@ -1176,12 +1199,15 @@
 			const x = items[at] ? r.left - 5 : r.right + 4;
 			cardLine = { left: (x - frame.left) / frame.scale, top: (r.top - frame.top) / frame.scale, height: r.height / frame.scale };
 		} else cardLine = null;
+		lightCards(before ? null : cards);
 		let index = -1;
 		instance.state.doc.forEach((node, offset, i) => {
 			if (node.type.name === "cards" && instance.view.nodeDOM(offset) === cards) index = i;
 		});
+		if (index < 0) clearCards();
 		return index < 0 ? null : { cards, index, at };
 	}
+	const dropPoint = (event: DragEvent) => ({ x: event.clientX, y: event.clientY });
 
 	const zone: BlockZone = {
 		get element() {
@@ -1265,7 +1291,22 @@
 		scrollFrame = requestAnimationFrame(edgeScroll);
 	}
 
+	/** The Cards block of this page a held block on its own (an embed) would go into at `point`, if any. */
+	function cardsForHeld(point: ScreenPoint): { cards: HTMLElement; index: number; at: number } | null {
+		const instance = editor;
+		const block = held;
+		const embed = !!block && block.node.type.name === "reference" && block.node.attrs.kind === "block" && !!instance && instance.state.doc.resolve(block.pos).depth === 0;
+		if (!page || !embed) return null;
+		// The ghost by the pointer lets the pointer through: what is under it is the page.
+		return cardsTarget(point, document.elementFromPoint(point.x, point.y));
+	}
+
 	function aimAt(point: ScreenPoint): void {
+		if (cardsForHeld(point)) {
+			drags.clear();
+			return;
+		}
+		clearCards();
 		const target = drags.aim(point);
 		// No line where letting go would leave the block in its place.
 		if (held && target?.zone === zone && target.gap >= held.pos && target.gap <= held.pos + held.node.nodeSize) zone.clear();
@@ -1310,10 +1351,17 @@
 			return;
 		}
 		const point = { x: event.clientX, y: event.clientY };
-		const target = drags.aim(point);
+		const into = cardsForHeld(point);
+		clearCards();
+		const target = into ? null : drags.aim(point);
 		const instance = editor;
 		release();
 		if (!block || !instance) return;
+		if (into) {
+			const cardsPos = cardsPosOf(instance.view, into.cards);
+			if (cardsPos !== null) apply(moveIntoCards(instance.state.doc, block.pos, cardsPos, into.at));
+			return;
+		}
 		if (target?.zone === zone) apply(moveBlock(instance.state.doc, block.pos, target.gap));
 		else if (target) drags.hooks.transfer?.({ element: wrapper!, fragment, pos: block.pos }, { fragment: target.zone.fragment, gap: target.gap });
 		else if (wrapper) drags.hooks.outside?.({ element: wrapper, fragment, pos: block.pos }, point);
@@ -1427,11 +1475,8 @@
 			event.preventDefault();
 			event.stopPropagation();
 			if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-			if (cardsTarget(event)) line = null;
-			else {
-				cardLine = null;
-				zone.aim({ x: event.clientX, y: event.clientY });
-			}
+			if (cardsTarget(dropPoint(event), event.target as Element | null)) line = null;
+			else zone.aim(dropPoint(event));
 			return;
 		}
 		if (!carriesFiles(event) || !(canAttach || (page?.files && canWrite)) || !editor) return;
@@ -1440,13 +1485,15 @@
 		event.stopPropagation();
 		if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
 		onfilesover?.();
-		zone.aim({ x: event.clientX, y: event.clientY });
+		// Over a Cards block of a page, files go in among its cards.
+		if (page?.filesIntoCards && cardsTarget(dropPoint(event), event.target as Element | null)) line = null;
+		else zone.aim(dropPoint(event));
 	}
 
 	function filesLeft(event: DragEvent): void {
 		if (event.relatedTarget instanceof Node && wrapper?.contains(event.relatedTarget)) return;
 		line = null;
-		cardLine = null;
+		clearCards();
 	}
 
 	function filesDropped(event: DragEvent): void {
@@ -1454,11 +1501,11 @@
 			event.preventDefault();
 			event.stopPropagation();
 			const ids = (event.dataTransfer?.getData(BLOCK_DRAG_TYPE) ?? "").split(/\s+/).filter(Boolean);
-			const into = cardsTarget(event);
-			cardLine = null;
+			const into = cardsTarget(dropPoint(event), event.target as Element | null);
+			clearCards();
 			if (into && page.placeInCards) page.placeInCards(ids, into.index, into.at);
 			else {
-				const gap = zone.aim({ x: event.clientX, y: event.clientY });
+				const gap = zone.aim(dropPoint(event));
 				line = null;
 				page.place?.(ids, indexAt(gap ?? editor.state.doc.content.size));
 			}
@@ -1467,9 +1514,16 @@
 		if (!carriesFiles(event) || !(canAttach || (page?.files && canWrite)) || !editor) return;
 		event.preventDefault();
 		event.stopPropagation();
-		const gap = zone.aim({ x: event.clientX, y: event.clientY });
-		line = null;
 		const list = [...(event.dataTransfer?.files ?? [])];
+		const into = page?.filesIntoCards ? cardsTarget(dropPoint(event), event.target as Element | null) : null;
+		clearCards();
+		if (into && page?.filesIntoCards) {
+			line = null;
+			if (list.length) page.filesIntoCards(list, into.index, into.at);
+			return;
+		}
+		const gap = zone.aim(dropPoint(event));
+		line = null;
 		if (page?.files) {
 			if (list.length) page.files(list, indexAt(gap ?? editor.state.doc.content.size));
 			return;
@@ -2060,9 +2114,15 @@
 		position: relative;
 		cursor: grab;
 	}
-	:global(.paper-doc .doc-card.doc-card-dragging) {
+	:global(.paper-doc .doc-card.doc-card-dragging),
+	:global(.paper-doc .doc-embed.doc-card-dragging) {
 		opacity: 0.5;
 		cursor: grabbing;
+	}
+	/* A Cards block something is held over that has no card to aim at (it is empty, or the pointer is between cards): it takes it at the end. */
+	:global(.paper-doc > .doc-cards.doc-cards-drop) {
+		border-color: var(--color-accent-text);
+		background: var(--color-accent-subtle);
 	}
 	/* Where a dragged card goes: a line before or after the card under the pointer. */
 	:global(.paper-doc .doc-card-drop-before)::before,
