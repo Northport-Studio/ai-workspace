@@ -39,9 +39,23 @@ describe("prototype page", () => {
 			const group = alex.locator("[data-file-group='prototypes']");
 			if ((await group.locator("> button").getAttribute("aria-expanded")) === "false") await group.locator("> button").click();
 			await until("round 1 is in", () => group.locator("[data-board-file]").innerText(), (t) => t.includes("round 1"), 60_000);
+			// Opening it keeps the board as it is: its row in the side nav never goes away on the way (the board is not loaded again).
+			const id = (await group.locator("[data-board-file]").getAttribute("data-board-file"))!;
+			await alex.evaluate((blockId) => {
+				const w = window as unknown as { __rowGone?: boolean; __watch?: MutationObserver };
+				w.__rowGone = false;
+				w.__watch = new MutationObserver(() => {
+					if (!document.querySelector(`[data-board-file="${blockId}"]`)) w.__rowGone = true;
+				});
+				w.__watch.observe(document.body, { childList: true, subtree: true });
+			}, id);
 			await group.locator("[data-board-file] button").nth(1).click();
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor(T);
 			protoUrl = alex.url();
+			expect(await alex.evaluate(() => (window as unknown as { __rowGone?: boolean }).__rowGone)).toBe(false);
+			// The side nav shows where the page is: this prototype is the open one, and no doc is.
+			await until("the prototype is open in the side nav", () => alex.locator(`[data-board-file="${id}"]`).getAttribute("data-open"), (open) => open === "");
+			expect(await alex.locator("[data-board-doc][data-open]").count()).toBe(0);
 			expect(await alex.locator("[data-round-switcher]").innerText()).toMatch(/Round \d+\s+of \d+/);
 			for (const name of ["Insert into", "Start work", "Write spec"]) expect(await alex.locator(`${PAGE} button:has-text('${name}')`).count()).toBeGreaterThan(0);
 			expect(await alex.locator("[data-used-in]").count()).toBe(1);
