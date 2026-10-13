@@ -61,9 +61,16 @@
 		 * it: the picture itself, attached, or a comment on it. Without it the lightbox only shows them.
 		 */
 		images?: { reference: (path: string) => void; comment: (path: string, text: string) => void; referenced: (path: string) => boolean };
+		/**
+		 * "Sign in again" on a "needs signing in again" notice: the sign-in dialog on this page, for the account the turn
+		 * was refused with (when known). Without it the notice links to Account → Agents.
+		 */
+		onsignin?: (provider: string | null, accountId: string | null) => void;
+		/** Whether that account (or, when unknown, the agent's account in use) is signed in again: the notice then says so and offers Try again. */
+		signedIn?: (provider: string | null, accountId: string | null) => boolean;
 	}
 
-	let { chat, me, intro, board = false, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images }: Props = $props();
+	let { chat, me, intro, board = false, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images, onsignin, signedIn }: Props = $props();
 
 	/** The pictures of a reply, opened one at a time over the page. */
 	const viewer = new ImageViewer();
@@ -401,15 +408,23 @@
 					{/if}
 					{#if message.error}
 						{@const resumable = !!message.error.interrupted && canRetry && message.id === lastAgentId}
-						<div data-chat-error={message.error.auth ? "auth" : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
-							<Banner tone="red">
-								{message.error.auth ? "The agent account needs signing in again." : board ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
-								{#if !board || message.error.auth}<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>{/if}
+						{@const provider = message.agent?.provider ?? null}
+						{@const accountId = message.error.accountId ?? null}
+						{@const fixed = !!message.error.auth && !!signedIn?.(provider, accountId)}
+						<div data-chat-error={message.error.auth ? (fixed ? "auth-fixed" : "auth") : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
+							<Banner tone={fixed ? "info" : "red"}>
+								{fixed ? "Signed in again." : message.error.auth ? "The agent account needs signing in again." : board ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
+								{#if fixed}<span class="mt-[2px] block text-small">{canRetry && message.id === lastAgentId ? "Try again sends the message once more." : "The next message runs with it."}</span>
+								{:else if !board || message.error.auth}<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>{/if}
 								{#if resumable}
 									<span class="mt-[4px] block text-small" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
 								{/if}
 								{#snippet action()}
-									{#if message.error?.auth}<Button size="sm" variant="secondary" href="/account#agents">Sign in again</Button>
+									{#if fixed}
+										{#if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="sm" variant="secondary" loading={chat.retrying} onclick={() => void chat.retry()}>Try again</Button></span>{/if}
+									{:else if message.error?.auth}
+										{#if onsignin}<span data-chat-sign-in><Button size="sm" variant="secondary" onclick={() => onsignin(provider, accountId)}>Sign in again</Button></span>
+										{:else}<Button size="sm" variant="secondary" href="/account#agents">Sign in again</Button>{/if}
 									{:else if resumable}
 										<span data-chat-retry><Button size="sm" variant="ghost" disabled={chat.resumingTurn} loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>
 										<span data-chat-resume-turn><Button size="md" variant="secondary" disabled={chat.retrying} loading={chat.resumingTurn} onclick={() => void chat.resumeInterrupted()}>Resume</Button></span>

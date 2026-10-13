@@ -32,6 +32,9 @@ export const agentAccount = pgTable(
 		/** The models the CLI offers this account (Codex), as it last said at sign-in or after a turn; null until it said. */
 		models: jsonb("models").$type<{ id: string; name: string; efforts?: string[] }[]>(),
 		modelsAt: ts("models_at"),
+		/** Who it is signed in as at the provider (the CLI's files say, at sign-in); null until then, and for a key. */
+		identityEmail: text("identity_email"),
+		identityId: text("identity_id"),
 		lastUsedAt: ts("last_used_at"),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),

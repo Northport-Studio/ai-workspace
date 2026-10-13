@@ -9077,6 +9077,12 @@
 							]
 						}
 					},
+					"email": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"lastUsedAt": {
 						"type": [
 							"string",
@@ -9095,6 +9101,7 @@
 					"auth",
 					"isActive",
 					"workspaces",
+					"email",
 					"lastUsedAt",
 					"createdAt"
 				]
@@ -9132,6 +9139,19 @@
 				},
 				"required": [
 					"provider"
+				]
+			},
+			"RenameAgentAccountBody": {
+				"type": "object",
+				"properties": {
+					"label": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					}
+				},
+				"required": [
+					"label"
 				]
 			},
 			"AgentLoginState": {
@@ -10175,6 +10195,9 @@
 							},
 							"interrupted": {
 								"type": "boolean"
+							},
+							"accountId": {
+								"type": "string"
 							}
 						},
 						"required": [
@@ -45210,6 +45233,104 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"agent accounts"
+				],
+				"summary": "Rename an agent account",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RenameAgentAccountBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AgentAccount"
 								}
 							}
 						}

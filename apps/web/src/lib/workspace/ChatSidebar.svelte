@@ -8,6 +8,7 @@
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
 	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, ModelPicker, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
+	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
@@ -133,6 +134,27 @@
 	let pickerAnchor = $state<HTMLElement | null>(null);
 
 	onMount(() => void agent.load());
+	// A "needs signing in again" notice turns into "Signed in again" as soon as the account is, also from another tab.
+	onMount(() => agent.accounts.follow());
+
+	/**
+	 * The account the usage popover names: the one the plan limits were read for, else the one this chat's agent runs
+	 * with here (pinned to the workspace, or the one in use).
+	 */
+	const usageAccount = $derived.by(() => {
+		const accounts = agent.accounts.accounts;
+		const id = chat?.usage?.limits?.accountId;
+		const found = (id ? accounts.find((a) => a.id === id) : null) ?? (agent.provider ? agent.accounts.activeFor(agent.provider, session.workspace!.id) : null);
+		return found ? { label: found.label, email: found.email } : null;
+	});
+
+	/** The account a refused turn ran with is signed in again; unknown, the agent's account in use here is. */
+	function signedIn(provider: string | null, accountId: string | null): boolean {
+		const accounts = agent.accounts;
+		if (!accounts.loaded) return false;
+		if (accountId) return accounts.accounts.some((a) => a.id === accountId && a.status === "active");
+		return !!provider && !!accounts.activeFor(provider, session.workspace!.id);
+	}
 
 	// The cards under agent replies (suggest it, connect what is missing, create a project), and connecting an agent right here.
 	const actionsState = untrack(
@@ -175,6 +197,11 @@
 	);
 	// A project made from a spec card in this tab: the card says so before the chat hears it from the API.
 	$effect(() => session.onSpecCreated((source, container) => actionsState.markCreated(source, container.id)));
+	// The project's own "needs signing in again" bar signs in through this sidebar's dialog too.
+	$effect(() => {
+		session.agentSignIn = { signIn: (provider, accountId) => actionsState.signIn(provider as AgentProvider, accountId ?? undefined), accounts: agent.accounts };
+		return () => (session.agentSignIn = null);
+	});
 	const canAct = $derived(workspace.role !== "viewer");
 	const org = getOrgState();
 	// A turn that waits in the runner's queue. An organization's or a person's own runner is theirs to load; an
@@ -539,7 +566,7 @@
 	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area>
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {previews} images={imageActions}>
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {previews} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}
@@ -623,7 +650,7 @@
 			files={files?.paths ?? []}
 			onmention={mention}
 			dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: dictate }}
-			usage={chat.usage ? { totals: chat.usage.totals, windows: chat.usage.limits?.windows ?? [], observedAt: chat.usage.limits?.observedAt ?? null, now, open: usageOpen, ontoggle: (open) => ((usageOpen = open), open && (now = Date.now())) } : undefined}
+			usage={chat.usage ? { totals: chat.usage.totals, windows: chat.usage.limits?.windows ?? [], observedAt: chat.usage.limits?.observedAt ?? null, now, open: usageOpen, ontoggle: (open) => ((usageOpen = open), open && (now = Date.now())), account: usageAccount } : undefined}
 		/>
 	</div>
 	{/if}

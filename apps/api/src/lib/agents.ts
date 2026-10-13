@@ -48,6 +48,7 @@ export const toAgentAccount = (row: AgentAccountRow, links: AccountLink[] = []):
 	auth: row.auth,
 	isActive: row.isActive,
 	workspaces: links,
+	email: row.identityEmail ?? null,
 	lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
 	createdAt: row.createdAt.toISOString(),
 });
@@ -203,6 +204,12 @@ export class Agents {
 		if (inUse) return row!;
 		const [active] = await this.deps.db.update(agentAccount).set({ isActive: true }).where(eq(agentAccount.id, row!.id)).returning();
 		return active!;
+	}
+
+	async rename(userId: string, accountId: string, label: string): Promise<AgentAccountRow> {
+		const row = await this.owned(userId, accountId);
+		const [updated] = await this.deps.db.update(agentAccount).set({ label }).where(eq(agentAccount.id, row.id)).returning();
+		return updated!;
 	}
 
 	async setActive(userId: string, accountId: string): Promise<AgentAccountRow> {
@@ -536,7 +543,13 @@ export class Agents {
 
 	/** The provider rejected the account's credentials: it needs signing in again. */
 	async markExpired(accountId: string): Promise<void> {
-		await this.deps.db.update(agentAccount).set({ status: "expired" }).where(eq(agentAccount.id, accountId));
+		const [row] = await this.deps.db.update(agentAccount).set({ status: "expired" }).where(eq(agentAccount.id, accountId)).returning({ userId: agentAccount.userId });
+		if (row) this.publishAccount(row.userId, accountId, "expired");
+	}
+
+	/** Tells the person's open pages that an account was signed out or in again: a sign-in notice in a chat follows it. */
+	private publishAccount(userId: string, accountId: string, status: "active" | "expired"): void {
+		this.deps.broker.publish(`user:${userId}`, "agent.account", { accountId, status });
 	}
 
 	// ---- sign-in -----------------------------------------------------------------------
@@ -706,9 +719,23 @@ export class Agents {
 				return this.end(session, { phase: "error", error: event.message.slice(0, 300) });
 			case "authorized": {
 				const { db } = this.deps;
+				// Signed in again as another provider account than this one is: the credentials it has stay, and the
+				// person adds the other one as an account of its own.
+				const identity = event.identity ?? null;
+				const before = await this.owned(session.userId, session.accountId);
+				if (identity && before.identityId && before.identityId !== identity.accountId) {
+					const as = identity.email ?? "another account";
+					const is = before.identityEmail ?? "a different one";
+					console.warn(JSON.stringify({ tag: "agent_login_wrong_account", accountId: session.accountId }));
+					return this.end(session, { phase: "error", error: `Signed in as ${as}, but this account is ${is}. Add it as a new account instead.` });
+				}
 				await this.saveCredentials(session.userId, session.accountId, event.bundle, event.sealed);
 				if (event.models?.length) await this.saveModels(session.accountId, event.models);
-				const [row] = await db.update(agentAccount).set({ status: "active" }).where(eq(agentAccount.id, session.accountId)).returning();
+				const [row] = await db
+					.update(agentAccount)
+					.set({ status: "active", ...(identity ? { identityEmail: identity.email, identityId: identity.accountId } : {}) })
+					.where(eq(agentAccount.id, session.accountId))
+					.returning();
 				// A pinned account runs only in its workspaces: it never becomes the one in use.
 				if (row && !(await this.pinned(row.id))) {
 					// It becomes the one in use unless another signed-in account of this agent already is. An account in use
@@ -719,6 +746,7 @@ export class Agents {
 						.where(and(eq(agentAccount.userId, row.userId), eq(agentAccount.provider, row.provider), eq(agentAccount.isActive, true), eq(agentAccount.status, "active")));
 					if (!other || other.id === row.id) await this.setActive(row.userId, row.id);
 				}
+				this.publishAccount(session.userId, session.accountId, "active");
 				return this.end(session, { phase: "authorized", url: null, userCode: null, error: null });
 			}
 		}

@@ -208,7 +208,7 @@ interface LiveTurn {
 	/** The model the agent CLI said it runs, when it says. */
 	reportedModel: string | null;
 	startedAt: number;
-	error: { message: string; auth: boolean; usageLimit?: boolean; resetsAt?: string; interrupted?: boolean } | null;
+	error: { message: string; auth: boolean; usageLimit?: boolean; resetsAt?: string; interrupted?: boolean; accountId?: string } | null;
 	cancelled: boolean;
 	/** Stopped because its workspace moves to another runner: it carries on there, so it is neither stopped nor failed. */
 	pausedForMove: boolean;
@@ -1802,7 +1802,10 @@ export class ChatEngine {
 			if (turn.agent?.accountId) {
 				await agents.touch(turn.agent.accountId);
 				// Signed out, unless another turn refreshed the tokens while this one ran with the old ones.
-				if (error?.auth) await agents.rejected(turn.turnId, turn.agent, turn.userId);
+				if (error?.auth) {
+					await agents.rejected(turn.turnId, turn.agent, turn.userId);
+					error = { ...error, accountId: turn.agent.accountId };
+				}
 			}
 			for (const a of turn.activity) if (!a.done) Object.assign(a, { done: true, ok: false });
 			this.endSubagents(turn, !!error);

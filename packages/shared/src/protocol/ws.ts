@@ -52,6 +52,8 @@ export const ServerEventName = z.enum([
 	"history.changed",
 	"notification",
 	"agent.login",
+	/** On a person's own channel: one of their agent accounts was signed out or signed in again, `{ accountId, status }`. */
+	"agent.account",
 	/** On a person's own channel: their agent account's plan limits changed during a turn of one of their chats, a `ChatLimitsEvent`. */
 	"agent.limits",
 	/** Edits made while the runner was away reached it: `{ docId, applied, restoreSha }`. */

@@ -30,9 +30,13 @@
 		/** Workspaces this account is pinned to (display names): it runs only there. */
 		pinnedTo?: string[];
 		onremove?: () => void;
+		/** Give the account another name. */
+		onrename?: () => void;
+		/** The provider account it is signed in as, shown under its name. */
+		email?: string | null;
 	}
 
-	let { agentName, label, status, auth = "login", active = false, busy = false, onsignin, onreplace, onuse, pinnedTo = [], onremove }: Props = $props();
+	let { agentName, label, status, auth = "login", active = false, busy = false, onsignin, onreplace, onuse, pinnedTo = [], onremove, onrename, email = null }: Props = $props();
 
 	const STATUS: Record<AgentAccountStatus, { text: string; tone: StatusTone }> = {
 		pending: { text: "Not signed in", tone: "neutral" },
@@ -52,6 +56,7 @@
 			{#if active && status === "active"}<Tag>In use</Tag>{/if}
 		</div>
 		{#if showLabel}<span class="truncate text-small text-fg-muted">{label}</span>{/if}
+		{#if email}<span class="truncate text-small text-fg-muted" data-agent-email title="The {agentName} account it is signed in as">{email}</span>{/if}
 		{#if byKey && status === "expired"}<span class="text-small text-warn-text" role="status">The provider rejected this key.</span>{/if}
 	</div>
 	{#if pinned}
@@ -73,6 +78,9 @@
 		{/if}
 		{#if onuse && status === "active" && !active && !pinned}
 			<Button variant="ghost" size="sm" disabled={busy} onclick={() => onuse()}>Use this</Button>
+		{/if}
+		{#if onrename}
+			<Button variant="ghost" size="sm" disabled={busy} onclick={() => onrename()}>Rename</Button>
 		{/if}
 		{#if onremove}
 			<Button variant="ghost" size="sm" disabled={busy} onclick={() => onremove()}>Remove</Button>

@@ -243,6 +243,18 @@
 
 	/** The agent stopped because the provider refused the account's sign-in: it needs signing in, not a retry. */
 	const signedOut = $derived(container.agentState === "error" && container.errorAuth);
+	/** The chat sidebar's sign-in, when it is on the page: "Sign in again" opens its dialog here rather than Account. */
+	const signIn = $derived(session.agentSignIn);
+	/** The person's accounts that were signed out when the bar first said so: one of them signed in again is what fixes it. */
+	let refused = $state<{ id: string; provider: string }[] | null>(null);
+	$effect(() => {
+		const accounts = signIn?.accounts;
+		if (!signedOut) refused = null;
+		else if (refused === null && accounts?.loaded) refused = accounts.accounts.filter((a) => a.status === "expired" && a.auth === "login").map((a) => ({ id: a.id, provider: a.provider }));
+	});
+	const signedInAgain = $derived(signedOut && !!refused?.length && !!signIn?.accounts.accounts.some((a) => a.status === "active" && refused!.some((r) => r.id === a.id)));
+	/** Resume stays second to signing in until that is done. */
+	const quiet = $derived(signedOut && !signedInAgain);
 
 
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg disabled:opacity-55 max-sm:min-h-11";
@@ -284,14 +296,23 @@
 			<!-- The agent is not running although the work is not marked done: it failed, or stopped short of its plan. -->
 			<div class="flex flex-wrap items-center gap-2.5 px-4 py-3 text-fg" data-spec-stopped>
 				<span class="min-w-[160px] flex-1 break-words text-body text-fg">
-					<b class="font-bold text-danger-text">{signedOut ? "The agent account needs signing in again" : container.agentState === "error" ? "The agent stopped with an error" : "The agent stopped"}</b>
-					{#if container.error}: {container.error}{:else}, before every step was finished{/if}
+					{#if signedInAgain}
+						<b class="font-bold text-fg" data-spec-signed-in>Signed in again</b>: Try again carries the work on.
+					{:else}
+						<b class="font-bold text-danger-text">{signedOut ? "The agent account needs signing in again" : container.agentState === "error" ? "The agent stopped with an error" : "The agent stopped"}</b>
+						{#if container.error}: {container.error}{:else}, before every step was finished{/if}
+					{/if}
 				</span>
 				<Button variant="secondary" size="sm" disabled={busy} onclick={() => void act(() => containers.stop(container.id), "Back to draft")}>Back to draft</Button>
 				<Button variant="secondary" size="sm" disabled={busy} onclick={() => void act(() => containers.markDone(container.id))}>Mark done</Button>
 				<!-- Resuming with credentials the provider refused fails the same way: sign in first, then resume. -->
-				{#if signedOut}<span class="max-sm:w-full [&>*]:max-sm:w-full" data-spec-sign-in><Button variant="primary" href="/account#agents">Sign in again</Button></span>{/if}
-				<span class={["flex", !signedOut && "max-sm:w-full [&>*]:max-sm:w-full"]}><Button variant={signedOut ? "secondary" : "primary"} size={signedOut ? "sm" : "md"} loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Resume</Button></span>
+				{#if signedOut && !signedInAgain}
+					<span class="max-sm:w-full [&>*]:max-sm:w-full" data-spec-sign-in>
+						{#if signIn && refused?.[0]}<Button variant="primary" onclick={() => signIn.signIn(refused![0]!.provider, refused![0]!.id)}>Sign in again</Button>
+						{:else}<Button variant="primary" href="/account#agents">Sign in again</Button>{/if}
+					</span>
+				{/if}
+				<span class={["flex", !quiet && "max-sm:w-full [&>*]:max-sm:w-full"]}><Button variant={quiet ? "secondary" : "primary"} size={quiet ? "sm" : "md"} loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>{signedInAgain ? "Try again" : "Resume"}</Button></span>
 			</div>
 		{:else if container.status === "done"}
 			{#if conflicting.length > 0 || openCount > 0}

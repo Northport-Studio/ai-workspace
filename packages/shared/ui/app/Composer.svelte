@@ -86,7 +86,7 @@
 		/** Focus the text box when it appears (the first field of a dialog). */
 		autofocus?: boolean;
 		/** What the conversation used and the plan limits, as a ring before the send buttons; left out, there is none. */
-		usage?: { totals: UsageTotals | null; windows?: UsageWindow[]; observedAt?: string | null; now: number; open: boolean; ontoggle: (open: boolean) => void };
+		usage?: { totals: UsageTotals | null; windows?: UsageWindow[]; observedAt?: string | null; now: number; open: boolean; ontoggle: (open: boolean) => void; account?: { label: string; email?: string | null } | null };
 	}
 
 	let {
@@ -403,7 +403,7 @@
 			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" onchange={picked} />
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
 			<div class="flex-1"></div>
-			{#if usage}<UsageMeter totals={usage.totals} windows={usage.windows} observedAt={usage.observedAt} now={usage.now} open={usage.open} ontoggle={usage.ontoggle} placement="top-end" />{/if}
+			{#if usage}<UsageMeter totals={usage.totals} windows={usage.windows} observedAt={usage.observedAt} now={usage.now} open={usage.open} ontoggle={usage.ontoggle} account={usage.account} placement="top-end" />{/if}
 			{#if working && editing}
 				<button
 					type="button"

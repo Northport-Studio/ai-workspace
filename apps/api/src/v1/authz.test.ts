@@ -113,6 +113,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/me/api-keys/{id}/rotate": { policy: "mine", body: { graceHours: 0 } },
 	"DELETE /v1/me/api-keys/{id}": { policy: "mine", skipAllowed: true },
 	"DELETE /v1/agent-accounts/{id}": { policy: "mine", skipAllowed: true },
+	"PATCH /v1/agent-accounts/{id}": { policy: "mine", body: { label: "Work" } },
 	"PUT /v1/agent-accounts/{id}/active": { policy: "mine" },
 	"POST /v1/agent-accounts/{id}/login": { policy: "mine", body: {} },
 	"GET /v1/agent-accounts/{id}/login": { policy: "mine" },

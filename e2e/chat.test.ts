@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until, type Who } from "./harness.ts";
-import { journey, setRole, TOP, toFirstBoard, viaPalette } from "./helpers.ts";
+import { journey, keepShot, setRole, TOP, toFirstBoard, viaPalette } from "./helpers.ts";
 
 /**
  * The chat sidebar and the notifications menu, with the scripted agent
@@ -633,7 +633,7 @@ describe("the workspace chat", () => {
 	);
 
 	test(
-		"a failed turn shows an error card; an account failure links to the agents page",
+		"a failed turn shows an error card; an account failure signs in right here, then says so and offers Try again",
 		journey("chat-errors", pages, async () => {
 			await send(alex, "@@fail The build exploded.");
 			await alex.waitForSelector("[data-chat-error='failed'] >> text=The build exploded.", T);
@@ -641,7 +641,28 @@ describe("the workspace chat", () => {
 			await send(alex, "@@authfail");
 			const card = alex.locator("[data-chat-error='auth']").last();
 			await card.waitFor(T);
-			expect(await card.locator("a").getAttribute("href")).toBe("/account#agents");
+			// Sign in again opens the sign-in on this page, not Account → Agents.
+			expect(await card.locator("a").count()).toBe(0);
+			await card.getByRole("button", { name: "Sign in again" }).click();
+			await alex.waitForSelector("[role='dialog'] [data-login-phase='awaiting_code']", T);
+			await alex.fill("input[name='agent-login-code']", "letmein");
+			await alex.click("[role='dialog'] >> text=Submit");
+			await alex.waitForSelector("[role='dialog'] [data-login-phase='authorized']", T);
+			await alex.click("[role='dialog'] >> text=Done");
+			await alex.waitForSelector("[role='dialog']", { state: "detached", ...T });
+			// Without a reload the notice says it is fixed, and Try again sends the message once more.
+			const fixed = alex.locator("[data-chat-error='auth-fixed']").last();
+			await fixed.waitFor(T);
+			expect(await fixed.innerText()).toContain("Signed in again.");
+			await keepShot(alex, "chat-signed-in-again");
+			const agentMessages = await alex.locator("[data-chat-message='agent']").count();
+			await fixed.getByRole("button", { name: "Try again" }).click();
+			await until("the turn ran again", () => alex.locator("[data-chat-error]").count(), (n) => n >= 3);
+			await status(alex, "error");
+			expect(await alex.locator("[data-chat-message='agent']").count()).toBeGreaterThanOrEqual(agentMessages);
+			// The account the scripted failure signed out goes, so the next chats run as before.
+			const { accounts } = await e2e.api<{ accounts: { id: string }[] }>("alex", "/v1/agent-accounts");
+			for (const account of accounts) await e2e.api("alex", `/v1/agent-accounts/${account.id}`, { method: "DELETE" });
 			// The chat is not stuck: the next message is answered.
 			await send(alex, "@@say recovered");
 			await until("the reply after the failures", () => lastAgent(alex), (t) => t === "recovered");
