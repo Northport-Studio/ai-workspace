@@ -1375,7 +1375,7 @@
 	</div>
 </Demo>
 
-<Demo name="RunnerRow" note="official, pro, org, personal; below the minimum size; offline; a data directory problem; trailing actions; hosting on a domain, hosting-only, a free subdomain, the public edge" column>
+<Demo name="RunnerRow" note="official, pro, org, personal; below the minimum size; offline; a data directory problem; deployed from an older compose file; trailing actions; hosting on a domain, hosting-only, a free subdomain, the public edge" column>
 	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU, 16 GB, included in plan" workspaces={1} online />
 	<RunnerRow name="yard-gpu" kind="official-pro" spec="16 vCPU, 64 GB, A10G GPU, metered" workspaces={1} online />
 	<RunnerRow name="old-nuc" kind="org" spec="Linux, 2 CPU, 2 GB, v0.22.0" workspaces={1} online warning="This runner has 2 GB of memory; agents need at least 4 GB." />
@@ -1389,6 +1389,14 @@
 		{#snippet trailing()}<IconButton label="Runner actions" variant="bare"><Icon name="dots" size={15} /></IconButton>{/snippet}
 	</RunnerRow>
 	<RunnerRow name="yard-coolify-02" kind="org" spec="Linux, 8 CPU, 32 GB" workspaces={0} online problem="RUNNER_DATA_DIR is /var/lib/yard-2, but this container only shares /var/lib/yard with the host, so Docker cannot see this runner's files and no workspace can start. Remove RUNNER_DATA_DIR to use /var/lib/yard, or set it to a folder inside it such as /var/lib/yard/runner-2." />
+	<RunnerRow
+		name="yard-coolify-01"
+		kind="org"
+		spec="Linux, 8 CPU, 32 GB, v0.29.0"
+		workspaces={2}
+		online
+		compose={{ text: "New Docker Compose file: version 2, this runner was deployed from version 1. Redeploy it with the new runner-compose.yml (Update only replaces the runner inside the container)", href: "https://api.example.com/runner-compose.yml" }}
+	/>
 	<RunnerRow name="yard-server-01" kind="org" spec="Linux, 16 CPU, 64 GB" workspaces={0} online={false} lastSeen="3h ago">
 		{#snippet trailing()}<Button size="sm" variant="secondary">Remove</Button>{/snippet}
 	</RunnerRow>

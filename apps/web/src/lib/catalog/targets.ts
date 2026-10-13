@@ -218,7 +218,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		mocks: [
-			{ path: "^/v1/runner/releases$", method: "GET", body: { latest: { version: "99.0.0", builtAt: "2026-10-12T00:00:00.000Z", files: [] }, installScript: { sh: "", ps1: "" }, composeFile: "" } },
+			{ path: "^/v1/runner/releases$", method: "GET", body: { latest: { version: "99.0.0", builtAt: "2026-10-12T00:00:00.000Z", files: [] }, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 2 } },
 			{
 				path: "^/v1/orgs/[^/]+/runners/[^/]+/busy$",
 				method: "GET",
@@ -344,7 +344,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		mocks: [
 			ADMIN_CLAIMED,
 			{ path: "^/v1/admin/runners$", method: "GET", body: DEMO_ADMIN_RUNNERS },
-			{ path: "^/v1/runner/releases$", method: "GET", body: { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "" } },
+			{ path: "^/v1/runner/releases$", method: "GET", body: { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 2 } },
 			{ path: "^/v1/admin/runners/[^/]+/hosting$", method: "GET", body: DEMO_EDGE_HOSTING },
 		],
 		steps: [{ click: "[data-runner='yard-edge-01'] button:has-text('Public edge')" }, { waitFor: "[data-runner-hosting-settings] [data-hosting-state]" }],

@@ -214,6 +214,8 @@ export const RunnerReleases = z
 		installScript: z.object({ sh: z.string(), ps1: z.string() }),
 		/** The runner as a container, for hosts that deploy a compose file. */
 		composeFile: z.string(),
+		/** The version of that compose file. A runner deployed from an older one (`capabilities.composeFile`) is told to redeploy it. */
+		composeVersion: z.number().int(),
 	})
 	.meta({ id: "RunnerReleases" });
 export type RunnerReleases = z.infer<typeof RunnerReleases>;

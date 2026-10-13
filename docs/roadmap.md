@@ -664,6 +664,10 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-10-13 — a new compose file named on the Runners page
+
+- **A runner deployed from an older `runner-compose.yml`.** Unit-tested: `composeFileVersion` (`apps/runner/src/config.test.ts`), the served file's version (`apps/api/src/lib/runner-dist.test.ts`) and `runnerComposeNotice` (`apps/web/src/lib/state/runners.test.ts`); no Docker here. On a compose host (Coolify, plain `docker compose`): a runner deployed from a file without `RUNNER_COMPOSE_VERSION` shows "New Docker Compose file: version 2, this runner was deployed from version 1" with a link to the file; after redeploying with the new file the notice is gone. A runner installed with the shell installer never shows it.
+
 ### Round of 2026-10-11 — box tools that follow the runner, a prototype's picture to look into
 
 - **Tools copied into a box from an older image, on a Docker host.** Unit-tested with a stand-in Docker (`apps/runner/src/box/docker.test.ts`); `docker cp` itself did not run here (no Docker). With a workspace box running, update the runner (or build `yard-box:latest` from an older checkout and start a box from it), then open a terminal in the workspace: the runner's log has `box_tools_updated`, `yard-canvas` with no arguments lists `spec` and `prototype`, `ls -l /opt/yard` shows the files owned by root with `yard-pty.py` and `askpass.sh` still executable, and `cat /opt/yard/.context` matches the image label a fresh `yard runner setup --rebuild` gives. Check it also on a rootless Docker and on Docker Desktop (Windows paths in `docker cp`).

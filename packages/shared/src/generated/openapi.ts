@@ -49004,6 +49004,7 @@ export interface components {
                     maxApps: number;
                 };
                 vault?: boolean;
+                composeFile?: number | null;
             } | null;
             version: string | null;
             lastSeenAt: string | null;
@@ -49412,6 +49413,7 @@ export interface components {
                 ps1: string;
             };
             composeFile: string;
+            composeVersion: number;
         };
         RunnerReleaseFile: {
             name: string;
@@ -53578,6 +53580,7 @@ export interface components {
                     maxApps: number;
                 };
                 vault?: boolean;
+                composeFile?: number | null;
             } | null;
             version: string | null;
             lastSeenAt: string | null;

@@ -227,6 +227,13 @@ if (-not $Token) {
 }
 
 /**
+ * The version of `runner-compose.yml`. Bump it by hand whenever the file below changes in a way a running deployment
+ * should pick up: the file sets it as RUNNER_COMPOSE_VERSION, the runner reports it, and the Runners page tells the
+ * person to redeploy the file when theirs is older than this. Files from before it was versioned count as 1.
+ */
+export const RUNNER_COMPOSE_VERSION = 2;
+
+/**
  * `GET /runner-compose.yml`: the runner as one container, for hosts that
  * deploy a compose file (Coolify, Portainer, plain `docker compose`). Two
  * variables configure it: RUNNER_TOKEN and RUNNER_API_URL. RUNNER_DATA_DIR is
@@ -280,6 +287,9 @@ services:
       RUNNER_POSIX_MODE: numeric
       # Installs a newer runner build by itself, between jobs. Restarting the container also fetches the newest one.
       RUNNER_AUTO_UPDATE: "1"
+      # The version of this file. Yard shows "New compose file" on the Runners page once a newer one is out: redeploy
+      # with the newest runner-compose.yml then. Leave it as it is.
+      RUNNER_COMPOSE_VERSION: "${RUNNER_COMPOSE_VERSION}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # The same for every runner on this server: same path on both sides, and fixed (Coolify refuses a variable here).

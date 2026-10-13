@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { loadConfig, validateDataDir } from "./config.ts";
+import { composeFileVersion, loadConfig, validateDataDir } from "./config.ts";
 import { scrub, redact } from "./log.ts";
 import { dropPrivileges } from "./box/process.ts";
 import { configPath, loadPersistedConfig, savePersistedConfig, updatePersistedConfig } from "./persist.ts";
@@ -60,6 +60,19 @@ describe("runner config", () => {
 	test("registered secrets are scrubbed from log lines", () => {
 		redact("ghs_supersecrettoken");
 		expect(scrub("pushing with ghs_supersecrettoken now")).toBe("pushing with [redacted] now");
+	});
+});
+
+describe("compose file version", () => {
+	test("is RUNNER_COMPOSE_VERSION, and 1 for a compose deployment from before the file had one", () => {
+		expect(composeFileVersion({ RUNNER_COMPOSE_VERSION: "2" }, true)).toBe(2);
+		expect(composeFileVersion({ RUNNER_COMPOSE_VERSION: "two" }, true)).toBeNull();
+		// The old file: a container with its token and auto-update in the environment.
+		expect(composeFileVersion({ RUNNER_TOKEN: "yrn_x", RUNNER_AUTO_UPDATE: "1" }, true)).toBe(1);
+		// Anything else was not deployed from the file: the install script, a service, the repository's own compose file.
+		expect(composeFileVersion({ RUNNER_TOKEN: "yrn_x", RUNNER_AUTO_UPDATE: "1" }, false)).toBeNull();
+		expect(composeFileVersion({ RUNNER_AUTO_UPDATE: "1" }, true)).toBeNull();
+		expect(composeFileVersion({ RUNNER_TOKEN: "yrn_x" }, true)).toBeNull();
 	});
 });
 
