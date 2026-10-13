@@ -1,15 +1,15 @@
 <script lang="ts">
 	/*
-	 * A board on screen: the open doc with the composer floating over it (or a file opened over it), and the chats on
-	 * the right. The side nav is the workspace sidebar's board level (`WorkspaceNavHost`). On a phone the side
+	 * A board on screen: the open doc (or, with none open, all docs and projects) with the composer floating over it (or
+	 * a file opened over it), and the chats on the right. The side nav is the workspace sidebar's board level (`WorkspaceNavHost`). On a phone the side
 	 * nav is a drawer behind ☰, the composer a bottom sheet and the chats full screen.
 	 */
 	import { untrack } from "svelte";
 	import { DocComposer, Drawer, Icon, IconButton } from "@yard/shared/ui";
 	import BoardSpecPanel from "#lib/canvas/BoardSpecPanel.svelte";
-	import SpecDraftHost from "./SpecDraftHost.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { DOC_PANEL, docPanelWidth } from "#lib/state/layout.svelte.ts";
 	import type { BoardState } from "./board.svelte.ts";
 	import type { DocComposerState } from "./composer.svelte.ts";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
@@ -17,6 +17,7 @@
 	import DocChats from "./DocChats.svelte";
 	import FileMainPane from "./FileMainPane.svelte";
 	import DocPage from "./DocPage.svelte";
+	import BoardOverview from "./BoardOverview.svelte";
 	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
 	import { NavLevel } from "#lib/workspace/nav-level.svelte.ts";
 
@@ -62,6 +63,33 @@
 		return block?.type === "spec" ? block : null;
 	});
 
+	// The right panel's left edge is dragged to resize it; the layout keeps the width asked for and fits it to the board.
+	const layout = $derived(session.layout);
+	let shellWidth = $state(0);
+	const panelWidth = $derived(docPanelWidth(shellWidth, layout.docPanelWidth));
+	const panelMax = $derived(docPanelWidth(shellWidth, DOC_PANEL.max));
+	let resizing = $state(false);
+	let origin = { x: 0, width: 0 };
+	function resizeDown(event: PointerEvent) {
+		if (event.button !== 0) return;
+		event.preventDefault();
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		origin = { x: event.clientX, width: panelWidth };
+		resizing = true;
+	}
+	function resizeUp() {
+		if (!resizing) return;
+		resizing = false;
+		layout.endDocPanelResize();
+	}
+	function resizeKey(event: KeyboardEvent) {
+		if (event.key === "Home") return (event.preventDefault(), layout.resetDocPanelWidth());
+		if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+		event.preventDefault();
+		layout.resizeDocPanel(Math.min(panelMax, panelWidth + (event.key === "ArrowLeft" ? 16 : -16)));
+		layout.endDocPanelResize();
+	}
+
 	function ask(text: string) {
 		composer.mode = "ask";
 		composer.text = text;
@@ -70,14 +98,14 @@
 	}
 </script>
 
-<div class="relative flex min-h-0 min-w-0 flex-1" data-board-shell={board.docId ?? ""}>
+<div class="relative flex min-h-0 min-w-0 flex-1" data-board-shell={board.docId ?? ""} bind:clientWidth={shellWidth}>
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
 		{#if phone}
 			<header class="frame-stone flex h-14 flex-none items-center gap-1 bg-bg px-1 text-fg" data-board-phone-head data-tap-region>
 				<IconButton label="Docs and files" size={44} onclick={() => (drawer = true)}><Icon name="menu" size={18} /></IconButton>
 				<div class="flex min-w-0 flex-1 flex-col px-1">
 					<span class="truncate text-small text-fg-muted" data-phone-board>{board.host.boardName()}{board.current && board.current.naming !== "named" ? " · naming…" : board.picked.count ? ` · ${board.picked.count} picked` : ""}</span>
-					<span class="truncate text-body font-semibold">{board.current?.title || "Untitled"}</span>
+					<span class="truncate text-body font-semibold">{board.current ? board.current.title || "Untitled" : "All docs and projects"}</span>
 				</div>
 				<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label={`Chats on this doc: ${chatCount}`} data-phone-chats onclick={() => (chatsOpen = true)}>
 					<Icon name="chat" size={18} />
@@ -95,14 +123,40 @@
 		{#if board.shown}
 			<FileMainPane {board} fileUrl={(path) => session.fileUrl(path)} me={session.user.id} back={board.current?.title || "Untitled"} oninsert={(id) => page.insert(id)} />
 		{/if}
-		<DocPage {board} docState={page} people={session.everyone} {saved} {phone} picked={{ count: board.picked.count, onclear: () => board.picked.clear() }}>
-			{#snippet composer()}{@render composerView()}{/snippet}
-		</DocPage>
+		{#if board.docId}
+			<DocPage {board} docState={page} people={session.everyone} {saved} {phone} picked={{ count: board.picked.count, onclear: () => board.picked.clear() }}>
+				{#snippet composer()}{@render composerView()}{/snippet}
+			</DocPage>
+		{:else}
+			<BoardOverview {session} {board} {chats} {phone}>
+				{#snippet composer()}{@render composerView()}{/snippet}
+			</BoardOverview>
+		{/if}
 	</div>
 
 	{#if !phone}
-		<div class="flex min-h-0 w-[420px] flex-none" style="max-width:40vw">
+		<div class="relative flex min-h-0 flex-none" style:width="{panelWidth}px" data-doc-panel>
 			<DocChats {session} {board} {chats} onask={ask} />
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+			<div
+				role="separator"
+				aria-orientation="vertical"
+				aria-label="Resize panel width"
+				aria-valuenow={Math.round(panelWidth)}
+				aria-valuemin={DOC_PANEL.min}
+				aria-valuemax={Math.round(panelMax)}
+				tabindex="0"
+				title="Drag to resize, double-click to reset"
+				class={["absolute inset-y-0 left-0 z-10 w-[5px] cursor-ew-resize touch-none select-none transition-colors duration-150 hover:bg-accent-subtle focus-visible:bg-accent-subtle focus-visible:-outline-offset-2", resizing && "bg-accent-subtle"]}
+				data-doc-panel-resize
+				onpointerdown={resizeDown}
+				onpointermove={(event) => resizing && layout.resizeDocPanel(Math.min(panelMax, origin.width - (event.clientX - origin.x)))}
+				onpointerup={resizeUp}
+				onpointercancel={resizeUp}
+				onlostpointercapture={resizeUp}
+				ondblclick={() => layout.resetDocPanelWidth()}
+				onkeydown={resizeKey}
+			></div>
 		</div>
 	{:else if chatsOpen}
 		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
@@ -167,5 +221,3 @@
 		disabled={board.readOnly}
 	/>
 {/snippet}
-
-<SpecDraftHost {session} {board} {composer} files={page.files} />

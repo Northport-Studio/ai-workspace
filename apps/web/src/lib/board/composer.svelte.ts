@@ -1,13 +1,15 @@
 /**
- * The composer of a board's doc: one message, the mode it is sent in (Ask, Work, Spec, Prototype, and Refine on a
+ * The composer of a board's doc, or of the board's overview (all docs and projects) when no doc is open: one message, the mode it is sent in (Ask, Work, Spec, Prototype, and Refine on a
  * prototype's page), what it reads and the files that go with it.
  *
- * - **What it reads** is what is ticked (`Picked`). With nothing ticked it reads the open doc and every block placed
- *   in it. What the chip lists is exactly what is sent: the docs as `contextDocs`, the blocks as `contextBlockIds`.
+ * - **What it reads** is the page on screen (the open doc, or the prototype whose page this is), without a tick, and
+ *   what is ticked (`Picked`) besides. Opening another page swaps it; ticks stay. With nothing ticked, the blocks
+ *   placed or mentioned in the open doc are read too (a repository named in its text by its repo block); with sections of it ticked in its margin, only those sections are. With no doc
+ *   open (the overview) it reads only what is ticked. What the chip lists is exactly what is sent: the docs as `contextDocs`, the blocks as `contextBlockIds`.
  * - **Files** attached, pasted or dropped are uploaded into the board's Uploads as they are added (they stay for the
  *   doc and later questions), with where they came from.
  * - **Modes** map onto the request kinds: Ask answers in the chat on the doc, Work starts a project, Prototype makes a
- *   prototype, Spec writes a spec from what is picked, Refine makes a prototype's next round. Each but Ask opens a tab
+ *   prototype, Spec starts a project that writes its spec first (the spec lives in that project, not on the board), Refine makes a prototype's next round. Each but Ask opens a tab
  *   of its own in the right column.
  * - Offline, the message is kept as a draft (per doc, in this browser) and sent when the connection is back.
  */
@@ -22,7 +24,6 @@ import { errorText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { blockIcon, formatBytes, pageText, type BoardState } from "./board.svelte.ts";
 import type { DocChatsState } from "./doc-chats.svelte.ts";
-import { SpecDraftState, type SpecDraftFrom } from "./spec-draft.svelte.ts";
 
 export const MAX_ATTACHMENT = 50 * 1024 * 1024;
 
@@ -82,8 +83,6 @@ export class DocComposerState {
 	online = $state(typeof navigator === "undefined" ? true : navigator.onLine);
 	/** A draft kept while offline, waiting to go. */
 	queued = $state(false);
-	/** "Write a spec from what is picked", open. */
-	specDraft = $state.raw<SpecDraftState | null>(null);
 	readonly dictation: Dictation;
 	#seq = 0;
 	#stop: () => void;
@@ -125,6 +124,7 @@ export class DocComposerState {
 			$effect(() => {
 				void this.board.picked.count;
 				void this.board.docId;
+				void this.refine?.blockId();
 				untrack(() => (this.excluded = new Set()));
 			});
 			// Back online: a kept draft goes.
@@ -170,7 +170,6 @@ export class DocComposerState {
 	dispose(): void {
 		this.#stop();
 		this.dictation.stop();
-		this.specDraft?.dispose();
 	}
 
 	get #draftKey(): string {
@@ -183,45 +182,59 @@ export class DocComposerState {
 
 	// ── What it reads ────────────────────────────────────────────────────
 
-	/** Nothing is ticked: the open doc and what is placed in it are read. */
+	/** The page on screen: the open doc, or the prototype whose page this is. It is read without being ticked. */
+	get #page(): { kind: "doc" | "block"; id: string } | null {
+		const proto = this.refine?.blockId();
+		if (proto) return { kind: "block", id: proto };
+		return this.board.docId ? { kind: "doc", id: this.board.docId } : null;
+	}
+
+	/** Nothing is ticked: the page on screen and what is placed or mentioned in it are read. */
 	get #byDefault(): boolean {
 		return this.board.picked.empty;
 	}
 
 	get context(): DocComposerContextItem[] {
 		const board = this.board;
+		const picked = board.picked;
 		const items: DocComposerContextItem[] = [];
+		const seen = new Set<string>();
+		const push = (item: DocComposerContextItem) => {
+			if (seen.has(item.id)) return;
+			seen.add(item.id);
+			items.push(item);
+		};
 		const doc = (id: string, note: string) => {
 			const meta = board.docs.find((d) => d.id === id);
-			if (meta) items.push({ id: `doc:${id}`, icon: "file-text", title: meta.title || "Untitled", note });
+			if (meta) push({ id: `doc:${id}`, icon: "file-text", title: meta.title || "Untitled", note });
 		};
 		const block = (id: string, note: string) => {
 			const b = board.canvas.byId.get(id);
 			if (!b) return;
 			if (b.type === "prototype") {
 				const kept = b.screens.filter((s) => isKept(s) && !s.capture).length;
-				items.push({ id: `block:${id}`, icon: "grid", title: `${board.titleOf(b)} · ${kept} kept screen${kept === 1 ? "" : "s"}`, note });
-			} else items.push({ id: `block:${id}`, icon: blockIcon(b), thumb: b.type === "image" && b.file ? this.session.fileUrl(b.file) : undefined, title: board.titleOf(b), note });
+				push({ id: `block:${id}`, icon: "grid", title: `${board.titleOf(b)} · ${kept} kept screen${kept === 1 ? "" : "s"}`, note });
+			} else push({ id: `block:${id}`, icon: blockIcon(b), thumb: b.type === "image" && b.file ? this.session.fileUrl(b.file) : undefined, title: board.titleOf(b), note });
 		};
-		if (this.#byDefault) {
-			const current = board.docId;
-			if (current) {
-				const text = pageText(board.canvas.doc, current, 100_000);
-				const sections = Math.max(1, (text.match(/^#{1,6} /gm) ?? []).length + (text && !/^#{1,6} /.test(text) ? 1 : 0));
-				doc(current, `this doc · ${sections} section${sections === 1 ? "" : "s"}`);
-				for (const id of board.placed(current)) block(id, "placed in it");
+		// The page on screen comes first, unticked. A doc narrowed to sections in its margin is read by those instead.
+		const page = this.#page;
+		if (page?.kind === "doc" && !picked.sections.has(page.id)) {
+			const text = pageText(board.canvas.doc, page.id, 100_000);
+			const sections = Math.max(1, (text.match(/^#{1,6} /gm) ?? []).length + (text && !/^#{1,6} /.test(text) ? 1 : 0));
+			doc(page.id, `this doc · ${sections} section${sections === 1 ? "" : "s"}`);
+			if (this.#byDefault) {
+				const placed = board.placed(page.id);
+				for (const id of board.referenced(page.id)) block(id, placed.includes(id) ? "placed in it" : "mentioned in it");
 			}
-		} else {
-			for (const id of board.picked.docs) doc(id, "whole doc");
-			for (const [docId, sections] of board.picked.sections) {
-				if (board.picked.docs.has(docId)) continue;
-				const meta = board.docs.find((d) => d.id === docId);
-				for (const heading of sections) items.push({ id: `section:${docId}:${heading}`, icon: "file-text", title: heading || meta?.title || "Untitled", note: `section of ${meta?.title || "Untitled"}` });
-			}
-			for (const id of board.picked.blocks) {
-				const b = board.canvas.byId.get(id);
-				if (b) block(id, board.groups.find((g) => g.blocks.some((x) => x.id === id))?.label ?? "");
-			}
+		} else if (page?.kind === "block") block(page.id, "this page");
+		for (const id of picked.docs) doc(id, "whole doc");
+		for (const [docId, sections] of picked.sections) {
+			if (picked.docs.has(docId)) continue;
+			const meta = board.docs.find((d) => d.id === docId);
+			for (const heading of sections) push({ id: `section:${docId}:${heading}`, icon: "file-text", title: heading || meta?.title || "Untitled", note: `section of ${meta?.title || "Untitled"}` });
+		}
+		for (const id of picked.blocks) {
+			if (board.canvas.byId.has(id)) block(id, board.groups.find((g) => g.blocks.some((x) => x.id === id))?.label ?? "");
 		}
 		return items.filter((item) => !this.excluded.has(item.id));
 	}
@@ -229,7 +242,7 @@ export class DocComposerState {
 	get chip(): string {
 		const items = this.context;
 		if (!items.length) return "Nothing picked: only your message";
-		if (this.#byDefault && items[0]?.id.startsWith("doc:")) {
+		if (this.#byDefault && this.#page?.kind === "doc" && items[0]?.id.startsWith("doc:")) {
 			const refs = items.length - 1;
 			return refs ? `${items[0].title} and its ${refs} reference${refs === 1 ? "" : "s"}` : items[0].title;
 		}
@@ -267,10 +280,11 @@ export class DocComposerState {
 	}
 
 	get placeholder(): string {
-		const title = this.board.current?.title || "this doc";
+		// No doc open (all docs and projects): what is ticked is the context, or nothing is.
+		const title = this.board.docId ? this.board.current?.title || "this doc" : this.context.length ? "what is ticked" : "";
 		switch (this.mode) {
 			case "work":
-				return `Say what should be done, with ${title} as context`;
+				return title ? `Say what should be done, with ${title} as context` : "Say what should be done";
 			case "spec":
 				return "What should the spec cover?";
 			case "prototype":
@@ -278,7 +292,8 @@ export class DocComposerState {
 			case "refine":
 				return "Ask, or an overall comment for Refine";
 			default:
-				return this.context.length ? `Ask about ${title}, or tick something to ask about it` : "Ask, or start work. Paste, drop or attach files; @ adds anything from the board.";
+				if (this.context.length && !this.board.docId) return "Ask about what is ticked, or start work with it";
+				return this.context.length && title ? `Ask about ${title}, or tick something to ask about it` : "Ask, or start work. Paste, drop or attach files; @ adds anything from the board.";
 		}
 	}
 
@@ -515,9 +530,8 @@ export class DocComposerState {
 				case "ask":
 					return await this.#ask(text);
 				case "work":
-					return await this.#project(text, this.mode);
 				case "spec":
-					return this.openSpec({ ask: text, docs: this.contextDocs, blockIds: this.contextBlockIds });
+					return await this.#project(text, this.mode);
 				case "prototype":
 					return await this.#prototype(text);
 				case "refine":
@@ -534,28 +548,6 @@ export class DocComposerState {
 		} finally {
 			this.busy = false;
 		}
-	}
-
-	/** Spec mode's Send, or a prototype's Write spec: the dialog that writes a spec from what is picked. */
-	openSpec(from: SpecDraftFrom): boolean {
-		if (this.board.readOnly) {
-			this.board.canvas.refused();
-			return false;
-		}
-		this.specDraft?.dispose();
-		const draft = new SpecDraftState(this.session, this.board, from);
-		this.specDraft = draft;
-		// The spec's own chat is a tab of its own, so how the draft goes shows there too.
-		void draft.start().then((ok) => {
-			if (ok && draft.specId) this.chats.show({ kind: "block", id: draft.specId, chatId: draft.chatId });
-		});
-		this.#reset();
-		return true;
-	}
-
-	closeSpec(): void {
-		this.specDraft?.dispose();
-		this.specDraft = null;
 	}
 
 	async #ask(text: string): Promise<boolean> {
@@ -591,7 +583,8 @@ export class DocComposerState {
 
 	/** Work (a project that starts at once) or Spec (a project that writes its spec first): its tab shows how it goes. */
 	async #project(text: string, mode: "work" | "spec"): Promise<boolean> {
-		if (!text) return false;
+		// Spec mode may go with only what is picked: the project's agent writes the spec from it.
+		if (!text && (mode === "work" || !this.context.length)) return false;
 		const session = this.session;
 		const board = this.board;
 		const sheetId = session.sheetId;
@@ -610,7 +603,7 @@ export class DocComposerState {
 		}));
 		const repos = [...repoIds].map((repoId) => ({ repoId, mode: (mounted.find((entry) => entry.repo.id === repoId)?.readOnly ? "readonly" : "worktree") as "readonly" | "worktree" }));
 		const body: CreateContainerInput = {
-			instructions: [text, ...docs].join("\n\n").slice(0, 60_000),
+			instructions: [text || "Write the spec from what is picked.", ...docs].join("\n\n").slice(0, 60_000),
 			start: true,
 			flow: mode === "work" ? "direct" : "spec",
 			blockIds: [],

@@ -169,9 +169,9 @@ describe("the guide on Home", () => {
 			expect(await page.locator("[data-home-ask]").count()).toBe(0);
 			expect(new URL(page.url()).pathname.endsWith("/home")).toBe(true);
 			expect((await guide()).hiddenAt).not.toBeNull();
-			// "Show the quick start" in the workspace menu.
-			await page.locator("[data-nav-menu='workspace']").click();
-			await page.locator("[data-nav-panel='workspace'] [data-nav-action='quick-start']").click();
+			// "Show the quick start" in the switcher, under the workspaces.
+			await page.locator("[data-context-switcher]").click();
+			await page.locator("[data-nav-panel='context'] [data-nav-action='quick-start']").click();
 			await page.locator("[data-view='home'] [data-getting-started]").waitFor(T);
 			await until("the guide is shown again", async () => (await guide()).hiddenAt, (at) => at === null);
 			// Hidden for the journeys that follow.
@@ -485,7 +485,7 @@ describe("the sidebar", () => {
 	const noteText = (page: Page, id: string) => until(`the note of ${id}`, async () => ((await note(page, id).count()) ? (await note(page, id).innerText()).trim() : ""), () => true);
 
 	test(
-		"every row opens its place and is marked there (Projects from the heading of its list); Projects says how many need you and Monitors how many fail, and nothing otherwise",
+		"every row opens its place and is marked there (Projects from the heading of its list); Projects says how many are open and how many need you, Monitors how many fail, and nothing otherwise",
 		journey("home-sidebar", () => [alex], async () => {
 			await toHome(alex);
 			await showProjects(alex, "boards");
@@ -519,6 +519,9 @@ describe("the sidebar", () => {
 			const asks = await e2e.api<Ctr>("alex", `/v1/workspaces/${ws}/containers`, { json: { instructions: "Rename the import\n@@ask Which name? | load | read", start: true, flow: "direct", blockIds: [], repos: [] } });
 			await until("the agent asked", async () => (await containers()).find((c) => c.id === asks.id)?.agentState ?? null, (state) => state === "awaiting_input", 90_000);
 			await until("the Projects note", () => noteText(alex, "projects"), (text) => text === "1 needs you", 20_000);
+			// The Projects row also says how many projects are open, beside the note.
+			const open = (await containers()).length;
+			await until("the Projects count", async () => (await nav(alex, "projects").locator("[data-nav-count]").innerText()).trim(), (text) => text === String(open), 20_000);
 			// Answered, nothing waits any more.
 			await answer(asks.id);
 			await note(alex, "projects").waitFor({ state: "detached", ...T });

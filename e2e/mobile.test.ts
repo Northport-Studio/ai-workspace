@@ -316,23 +316,25 @@ test(
 		await p.locator("[data-view='monitors']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 
-		// Insights, Apps, Feedback, Pinned and Files are reached from Menu, where Repositories, the settings and the organisation are too.
-		await p.locator("[data-top-nav-menu]").tap();
-		await p.locator("[data-top-nav] [data-drawer-org]").waitFor(T);
-		expect(await p.locator("[data-top-nav] [data-menu-place]").evaluateAll((els) => els.map((el) => el.getAttribute("data-menu-place")))).toEqual(["insights", "apps", "feedback", "pinned", "files"]);
-		await p.locator("[data-top-nav] [data-menu-repositories]").waitFor(T);
-		for (const row of await p.locator("[data-top-nav] :is([data-menu-place], [data-menu-repositories], [data-menu-settings])").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
+		// Insights, Apps, Feedback, Pinned and Files are reached from the switcher's sheet, where Repositories, the settings and the organisations are too.
+		const switcher = p.locator("[data-top-nav] [data-context-switcher]");
+		const switcherSheet = p.locator("[data-nav-panel='context']");
+		await switcher.tap();
+		await switcherSheet.locator("[data-context-orgs] [data-nav-org]").first().waitFor(T);
+		expect(await switcherSheet.locator("[data-menu-place]").evaluateAll((els) => els.map((el) => el.getAttribute("data-menu-place")))).toEqual(["insights", "apps", "feedback", "pinned", "files"]);
+		await switcherSheet.locator("[data-nav-action='repositories']").waitFor(T);
+		for (const row of await switcherSheet.locator(":is([data-menu-place], [data-nav-action='repositories'], [data-nav-action='workspace-settings'])").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
 		// Pinned: nothing is pinned yet, and it says what pinning does and where to go.
-		await p.locator("[data-top-nav] [data-menu-place='pinned']").tap();
+		await switcherSheet.locator("[data-menu-place='pinned']").tap();
 		await p.locator("[data-view='pinned'] [data-pinned-state='empty']").waitFor(T);
 		expect(await p.locator("[data-chat-bar-phone] [data-chat-field]").innerText()).toContain("Ask about what is pinned");
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
-		await p.locator("[data-top-nav-menu]").tap();
-		await p.locator("[data-top-nav] [data-menu-place='files']").tap();
+		await switcher.tap();
+		await switcherSheet.locator("[data-menu-place='files']").tap();
 		await p.locator("[data-view='files']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
-		await p.locator("[data-top-nav-menu]").tap();
-		await p.locator("[data-top-nav] [data-menu-place='insights']").tap();
+		await switcher.tap();
+		await switcherSheet.locator("[data-menu-place='insights']").tap();
 		await p.locator("[data-view='insights']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 
@@ -342,9 +344,9 @@ test(
 		await p.waitForSelector(BOARD_READY, { timeout: 20_000 });
 		expect(await p.locator("[data-view='canvas']").getAttribute("data-board-view")).toBe("canvas");
 
-		// Menu → Workspace settings, and close it.
-		await p.locator("[data-top-nav-menu]").tap();
-		await p.locator("[data-menu-settings]").tap();
+		// The switcher's sheet → Settings, and close it.
+		await p.locator("[data-top-nav] [data-context-switcher]").tap();
+		await p.locator("[data-nav-panel='context'] [data-nav-action='workspace-settings']").tap();
 		const settings = p.getByRole("dialog", { name: /settings/i });
 		await settings.waitFor(T);
 		await p.keyboard.press("Escape");

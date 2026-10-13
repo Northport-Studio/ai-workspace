@@ -6,6 +6,8 @@
  * - A box in a doc's margin picks a **section** of it: a heading's box the part under that heading, a line of text
  *   the section it is in (`""` is the part before the first heading). An embed's box picks that block.
  * - A file row's box picks that block of the library.
+ * - The page on screen (a doc, a prototype) is never ticked by itself: the composer reads it anyway, as long as it is
+ *   open (`DocComposerState.context`). What is ticked here is what goes with it.
  */
 
 /** The part of a doc before its first heading. */

@@ -1,7 +1,7 @@
 ---
 title: "Boards: docs and files"
 slug: features/canvas
-description: A board opens on a doc, with its files by kind in the side nav, a composer that reads what is ticked, chats per doc, Uploads, and the canvas projects keep.
+description: A board opens on its docs and projects, with its files by kind in the side nav, a composer that reads what is ticked, chats per doc, Uploads, and the canvas projects keep.
 section: How-to
 group: Plan on the board
 order: 1
@@ -16,7 +16,6 @@ covers:
   - packages/shared/ui/app/MoveToPopover.svelte
   - packages/shared/ui/app/FilingRulesDialog.svelte
   - packages/shared/ui/app/FiledCard.svelte
-  - packages/shared/ui/app/WriteSpecDialog.svelte
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
   - packages/shared/src/canvas/**
@@ -29,12 +28,21 @@ covers:
 ---
 
 A board is where a piece of work is gathered: what people said, the screens as
-they are today, the code it touches. It opens on a **doc**, a page of text and
-blocks that grows downwards, and keeps everything else in its **side nav**,
-grouped by kind. A **composer** floats at the bottom of the doc; what you ask
-there is answered in the **chats** on the right, each kept with the doc it was
-started on. The boards are listed in the sidebar, under **Home**; everyone in
+they are today, the code it touches. It opens on **All docs and projects**, an
+overview of its docs and the workspace's projects, and nothing is opened for
+you until you pick one. A **doc** is a page of text and blocks that grows
+downwards; the board keeps everything else in its **side nav**,
+grouped by kind. A **composer** floats at the bottom of the doc, and of the
+overview too: there, tick docs on their cards (or anything in the side nav, or
+add it with @) and start creating without opening a doc first. What you ask is
+answered in the **chats** on the right, each kept with the doc it was started
+on, or with the board when no doc was open. The boards are listed in the sidebar, under **Home**; everyone in
 the workspace sees the same board, live.
+
+On a board the sidebar shows the board's docs and files, with **← workspace**
+at the top to go back to the places. The button beside it (or `⌘B`/`Ctrl+B`)
+collapses the sidebar to its rail, as on every other page, and its right edge
+is dragged to make it wider.
 
 ## Docs {#docs}
 
@@ -44,7 +52,15 @@ progress, a prototype), or several as **Cards**, a group that wraps three to a
 row. **Docs** in the side nav lists them; **+** adds one. A new doc is
 **Untitled**: once something is written in it, it offers three names (from
 your own agent account), and takes the first one after five minutes if nobody
-picks one. Its row says **naming…** until then.
+picks one. Its row says **naming…** until then. A new workspace has no doc:
+its board starts on the overview, with **New doc**.
+
+Each doc's row has a **⋯** menu: **Open**, **Rename**, **Tick the whole
+doc**, **Archive** and **Delete…**. An archived doc leaves the list and
+waits under **Archived** at the bottom of the docs (and on the overview), where
+**Restore** brings it back. **Delete…** asks first, and any doc can go, the last
+one too: the board then shows the overview. The files placed in a deleted doc
+stay in the board's library.
 
 Type **/** on an empty line for **Blocks**: Cards, Image or video, File, Code
 from a repository, Link, Project and Table, each with a line saying what it is.
@@ -56,8 +72,14 @@ you typed as text. Picking one opens a list of the board's blocks of that kind.
 
 Drag a row from the side nav into the doc: a line shows where it lands, between
 blocks or between the cards of a Cards block. Drag a block's handle to move it,
-and a card to reorder it. A file dropped from your computer onto the doc is
-uploaded into **Uploads** and placed where it was dropped.
+and a card to reorder it. A block on its own (a picture, a file…) dragged onto a
+Cards block, by itself or by its handle, becomes one of its cards. A file
+dropped from your computer onto the doc is uploaded into **Uploads** and placed
+where it was dropped; dropped onto a Cards block, it becomes a card there.
+
+Click a card to select it: a picture or file pasted then goes in right after
+that card. With the Cards block selected, or the cursor inside it, pasted files
+go in as its last cards.
 
 Each doc is a Markdown file on the runner, `docs/<slug>.md`: its title as the
 heading, a placed block as `[[block:<id>]](label)`, a Cards block as a
@@ -88,10 +110,18 @@ were. On a phone the file takes the whole screen, with the same way back. Its bo
 the **whole doc**; the doc then says so, and a box in the doc's margin picks a
 single section instead. The bar shows **N picked · Clear**.
 
+**The page you are on is read without a tick.** The open doc (or the prototype
+whose page you are on) is never ticked by itself, yet the composer reads it as
+long as you are on it. Opening another doc swaps it for the new one; nothing
+stays ticked from the page before. What you tick goes with it, and stays ticked
+when you switch pages. A box in the open doc's margin narrows it to that section.
+
 ## The composer {#composer}
 
-The composer reads what is ticked, or, with nothing ticked, the open doc and
-every block placed in it. Its chip says what that is ("Launch and its 4
+The composer reads the page you are on and what is ticked; with nothing ticked,
+it reads the open doc and every block placed or mentioned in it (a repository
+named in its text with **@** counts as its repository block, the same as one
+dragged in). Its chip says what that is ("Launch and its 4
 references"); open it for the list, with what is **not read**. **@** (or
 **Add**) searches the board's docs and files to tick more. What the chip lists
 is exactly what is sent.
@@ -101,11 +131,9 @@ Pick what should happen, then **Send** (`⌘↵`):
 - **Ask** answers in the chat tab shown (a new chat on the doc when it shows
   another doc's chat).
 - **Work** starts a project with what is picked; its tab follows its progress.
-- **Spec** opens **Write a spec from what is picked**: it lists what the spec
-  reads (a prototype comes in whole, its kept screens as pictures and their
-  comments as notes; open it to leave single screens out), saves the spec under
-  **Specs** at once, and the agent writes it out while you watch. **Edit spec**
-  opens it; **Create project** makes the project from it.
+- **Spec** starts a project that writes its spec first, from what is picked
+  (a prototype comes in whole, its pages copied in). The spec lives in that
+  project, not on the board; its tab follows the project.
 - **Prototype** makes a prototype. **Specify** sets this run's Kind,
   Directions, Look and Also show (empty states, errors, loading, dialogs); the
   next run starts from "Nothing set" again.
@@ -129,6 +157,11 @@ a doc brings up its chats; a doc's row in the side nav unfolds to them. The
 field under a chat replies in that chat. A turn that could not finish offers
 **Retry**; one you stopped says what it did and offers **Continue**.
 
+Drag the column's left edge to make it wider or narrower, for a file opened
+beside the chats as much as for a chat; double-click the edge for the default
+width again. The width is kept in this browser across reloads. With the edge
+focused, `←` and `→` resize it by 16 pixels and `Home` resets it.
+
 ## Uploads and folders {#uploads}
 
 Everything uploaded, pasted or dropped lands in **Uploads** first, newest on
@@ -138,6 +171,9 @@ suggests the folder where similar files already are and the kind's own group,
 lists the folders, and makes a new one. Moving keeps a block's id, so every doc
 and chat that uses it keeps working; on the runner its file moves to
 `files/<folder>/`. **Not moved yet** hides what was moved.
+
+**Delete** (the bin on a row, or on the selection) asks first and says which
+docs use the file, since they lose it. The toast's **Undo** brings it back.
 
 ## How the agent files things {#filing}
 

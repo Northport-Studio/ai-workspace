@@ -23,7 +23,7 @@ import { readOwner, releaseOwner } from "./data-dir-owner.ts";
 import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
 import { log, muteLog, redact } from "./log.ts";
-import { configPath, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
+import { configPath, currentToken, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
 import { RpcError, RpcRegistry } from "./rpc.ts";
 import { Runner } from "./runner.ts";
 import {
@@ -1304,7 +1304,7 @@ const holdsRunner = (dir: string) => !!loadPersistedConfig(dir)?.token || !!read
  */
 function secondRunnerDir(base: string, token: string): { dir: string; existing: boolean } {
 	for (const dir of [...installedServices().map((s) => s.instance.dataDir), ...runnerDirs(base)]) {
-		if (dir !== base && loadPersistedConfig(dir)?.token === token) return { dir, existing: true };
+		if (dir !== base && loadPersistedConfig(dir)?.token === currentToken(dir, token)) return { dir, existing: true };
 	}
 	for (let n = 2; ; n++) {
 		const dir = join(base, `runner-${n}`);
@@ -1359,7 +1359,7 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 		failStep("Data directory", "no usable data directory given", [], `${upCommand} --data-dir <path>`);
 		return 1;
 	}
-	if (!token || token === saved?.token) return { dir: current };
+	if (!token || currentToken(current, token) === saved?.token) return { dir: current };
 	const second = secondRunnerDir(current, token);
 	if (second.existing) return { dir: second.dir, note: "this token's runner, set up earlier" };
 	if (owner?.runnerId) {
@@ -1504,7 +1504,7 @@ async function up(): Promise<number> {
 	}
 
 	// 2. Token: checked and saved before anything that can fail, so it is never asked for twice.
-	let token = tokenArg ?? null;
+	let token = tokenArg ? currentToken(before.dataDir, tokenArg) : null;
 	if (!token && !before.token) {
 		token = tty ? askSecret(prompt("Runner token", "from Yard → Runners → Register runner; typing is hidden")) : null;
 		if (!token) {
@@ -1874,7 +1874,8 @@ async function main(): Promise<number> {
 		case "hosting":
 			return hostingCommand(loadConfig());
 		case "enroll": {
-			const token = arg("token");
+			const given = arg("token");
+			const token = given ? currentToken(loadConfig().dataDir, given) : undefined;
 			const apiUrl = (arg("api") ?? DEFAULT_API_URL).replace(/\/$/, "");
 			if (!token) {
 				fail("usage: yard runner enroll --token <token> [--api <url>]");

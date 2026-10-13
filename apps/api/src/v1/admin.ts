@@ -32,7 +32,7 @@ const endSessions = createRoute({ method: "delete", path: "/admin/users/{id}/ses
 const runners = createRoute({ method: "get", path: "/admin/runners", tags, summary: "Every runner, official and organizations' (instance admins)", responses: { 200: jsonRes(z.object({ runners: z.array(AdminRunner) })), ...errorResponses } });
 const usage = createRoute({ method: "get", path: "/admin/usage/ai", tags, summary: "Agent turns, tokens and cost (instance admins)", request: { query: z.object({ groupBy: AiUsageGroup.default("org"), days: z.coerce.number().int().min(1).max(365).default(30) }) }, responses: { 200: jsonRes(z.object({ rows: z.array(AiUsageRow) })), ...errorResponses } });
 const UpdateFeedbackBody = z
-	.object({ status: z.enum(["new", "seen", "done"]).optional(), archived: z.boolean().optional() })
+	.object({ status: z.enum(["new", "seen", "in_progress", "done"]).optional(), archived: z.boolean().optional() })
 	.refine((body) => body.status !== undefined || body.archived !== undefined, { message: "Give a status, archived, or both." });
 const updateFeedback = createRoute({ method: "patch", path: "/admin/feedback/{id}", tags, summary: "Mark feedback seen or done, or archive it (instance admins)", request: { params: IdParam, body: jsonBody(UpdateFeedbackBody) }, responses: { 200: jsonRes(Feedback.pick({ id: true, status: true, archivedAt: true })), ...errorResponses } });
 const emails = createRoute({ method: "get", path: "/admin/email", tags, summary: "Recent emails and failures (instance admins)", responses: { 200: jsonRes(z.object({ transport: z.string(), delivers: z.boolean(), emails: z.array(EmailEventDto) })), ...errorResponses } });
@@ -232,7 +232,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 			.where(eq(feedback.id, id))
 			.returning({ id: feedback.id, status: feedback.status, archivedAt: feedback.archivedAt });
 		if (!row) throw notFound("not_found");
-		await followFeedback(deps, id, { ...(status ? { status } : {}), ...(archived !== undefined ? { archivedAt: row.archivedAt } : {}) });
+		await followFeedback(deps, id, { ...(status ? { status } : {}), ...(archived !== undefined ? { archivedAt: row.archivedAt } : {}) }, { id: auth.user.id, name: auth.user.name });
 		if (status) await audit(deps, c, { actorId: auth.user.id, action: "feedback.status", targetKind: "feedback", targetId: id, payload: { status } });
 		if (archived !== undefined) await audit(deps, c, { actorId: auth.user.id, action: archived ? "feedback.archive" : "feedback.unarchive", targetKind: "feedback", targetId: id });
 		return c.json({ ...row, archivedAt: row.archivedAt?.toISOString() ?? null }, 200);

@@ -7,6 +7,7 @@
 	 * no other action bar on the page.
 	 */
 	import { untrack } from "svelte";
+	import { progressFinished } from "@yard/shared";
 	import { isContextual } from "@yard/shared/canvas";
 	import { Banner, Button, Icon, ConfirmDialog, criteriaSentence, ConflictCard, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, SpecActionBar, Spinner } from "@yard/shared/ui";
 	import { planCurrent, planLine, projectPlan } from "./progress.ts";
@@ -241,6 +242,12 @@
 
 	const openChat = () => session.layout.setRightOpen(true);
 
+	/**
+	 * Stopped, but its progress file says every step is done (the turn ended with a to-do of its CLI still open, say):
+	 * nothing is left to resume, so Mark done is the step offered.
+	 */
+	const finished = $derived(container.status === "ready" && !container.error && progressFinished(container.progress));
+
 	/** The agent stopped because the provider refused the account's sign-in: it needs signing in, not a retry. */
 	const signedOut = $derived(container.agentState === "error" && container.errorAuth);
 	/** The chat sidebar's sign-in, when it is on the page: "Sign in again" opens its dialog here rather than Account. */
@@ -296,7 +303,9 @@
 			<!-- The agent is not running although the work is not marked done: it failed, or stopped short of its plan. -->
 			<div class="flex flex-wrap items-center gap-2.5 px-4 py-3 text-fg" data-spec-stopped>
 				<span class="min-w-[160px] flex-1 break-words text-body text-fg">
-					{#if signedInAgain}
+					{#if finished}
+						<b class="font-bold text-fg">Every step is done</b>, but the project was not marked done
+					{:else if signedInAgain}
 						<b class="font-bold text-fg" data-spec-signed-in>Signed in again</b>: Try again carries the work on.
 					{:else}
 						<b class="font-bold text-danger-text">{signedOut ? "The agent account needs signing in again" : container.agentState === "error" ? "The agent stopped with an error" : "The agent stopped"}</b>
@@ -304,15 +313,20 @@
 					{/if}
 				</span>
 				<Button variant="secondary" size="sm" disabled={busy} onclick={() => void act(() => containers.stop(container.id), "Back to draft")}>Back to draft</Button>
-				<Button variant="secondary" size="sm" disabled={busy} onclick={() => void act(() => containers.markDone(container.id))}>Mark done</Button>
-				<!-- Resuming with credentials the provider refused fails the same way: sign in first, then resume. -->
-				{#if signedOut && !signedInAgain}
-					<span class="max-sm:w-full [&>*]:max-sm:w-full" data-spec-sign-in>
-						{#if signIn && refused?.[0]}<Button variant="primary" onclick={() => signIn.signIn(refused![0]!.provider, refused![0]!.id)}>Sign in again</Button>
-						{:else}<Button variant="primary" href="/account#agents">Sign in again</Button>{/if}
-					</span>
+				{#if finished}
+					<Button variant="secondary" size="sm" loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Resume</Button>
+					<span class="flex max-sm:w-full [&>*]:max-sm:w-full"><Button variant="primary" disabled={busy} onclick={() => void act(() => containers.markDone(container.id))}>Mark done</Button></span>
+				{:else}
+					<Button variant="secondary" size="sm" disabled={busy} onclick={() => void act(() => containers.markDone(container.id))}>Mark done</Button>
+					<!-- Resuming with credentials the provider refused fails the same way: sign in first, then resume. -->
+					{#if signedOut && !signedInAgain}
+						<span class="max-sm:w-full [&>*]:max-sm:w-full" data-spec-sign-in>
+							{#if signIn && refused?.[0]}<Button variant="primary" onclick={() => signIn.signIn(refused![0]!.provider, refused![0]!.id)}>Sign in again</Button>
+							{:else}<Button variant="primary" href="/account#agents">Sign in again</Button>{/if}
+						</span>
+					{/if}
+					<span class={["flex", !quiet && "max-sm:w-full [&>*]:max-sm:w-full"]}><Button variant={quiet ? "secondary" : "primary"} size={quiet ? "sm" : "md"} loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>{signedInAgain ? "Try again" : "Resume"}</Button></span>
 				{/if}
-				<span class={["flex", !quiet && "max-sm:w-full [&>*]:max-sm:w-full"]}><Button variant={quiet ? "secondary" : "primary"} size={quiet ? "sm" : "md"} loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>{signedInAgain ? "Try again" : "Resume"}</Button></span>
 			</div>
 		{:else if container.status === "done"}
 			{#if conflicting.length > 0 || openCount > 0}
@@ -413,7 +427,8 @@
 			void act(() => containers.merge(container.id), andClose ? undefined : "Merged").then(async (merged) => {
 				if (!merged || !andClose) return;
 				const { slug, title } = container;
-				if (await act(() => containers.close(container.id))) session.containerClosed(slug, `Merged and finished "${title}". It is under Done on the Projects page, to read or reopen.`);
+				const next = session.nextAfterClose(container.id);
+				if (await act(() => containers.close(container.id))) session.containerClosed(slug, `Merged and finished "${title}". It is under Done on the Projects page, to read or reopen.`, next);
 			});
 		}}
 		oncancel={() => (confirmMerge = null)}

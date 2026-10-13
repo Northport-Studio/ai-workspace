@@ -45,7 +45,8 @@ describe("criteria ticks kept on the API", () => {
 			expect(done.criteria.done).toBe(done.criteria.total);
 			const commits = done.criteria.ticks.map((tick) => tick.commits.atlas);
 			for (const sha of commits) expect(sha).toMatch(/^[0-9a-f]{40}$/);
-			await until("the row says Done", () => row(made.slug).locator("[data-status-label]").innerText(), (t) => t === "Done", 20_000);
+			// Done, with its commits not pushed yet: the row says where the branch stands.
+			await until("the row says Needs push", () => row(made.slug).locator("[data-status-label]").innerText(), (t) => t === "Needs push", 20_000);
 
 			const spec = [...new Glob(`**/${made.slug}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!;
 			await until("spec.md on disk has the ticks", () => Bun.file(spec).text(), (t) => (t.match(/- \[x\]/g)?.length ?? 0) === done.criteria.total, 20_000);
@@ -61,7 +62,7 @@ describe("criteria ticks kept on the API", () => {
 			const back = await until("ticked again", () => containerOf(made.id), (c) => c.criteria.total === done.criteria.total && c.criteria.done === c.criteria.total, 60_000);
 			expect(back.criteria.ticks.map((tick) => tick.commits.atlas)).toEqual(commits);
 			await until("spec.md on disk ticked again", () => Bun.file(spec).text(), (t) => (t.match(/- \[x\]/g)?.length ?? 0) === done.criteria.total, 20_000);
-			await until("the row still says Done", () => row(made.slug).locator("[data-status-label]").innerText(), (t) => t === "Done", 20_000);
+			await until("the row still says Needs push", () => row(made.slug).locator("[data-status-label]").innerText(), (t) => t === "Needs push", 20_000);
 
 			await e2e.api("alex", `/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 		}),

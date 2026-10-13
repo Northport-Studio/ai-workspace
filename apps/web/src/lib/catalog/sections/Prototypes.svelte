@@ -3,6 +3,7 @@
 	import Demo from "../Demo.svelte";
 
 	let note = $state("nothing yet");
+	let screenDraft = $state("");
 
 	/** A stand-in for the picture of a mocked page: a top bar, a side list and a grid of tiles, with what the screen adds. */
 	function shot(kind: "plain" | "selected" | "bar" | "dialog" | "folder" | "phone"): string {
@@ -189,16 +190,16 @@
 	{/snippet}
 </Demo>
 
-<Demo name="PrototypeHeader" note="the head of a prototype's page: kept screens and what it was made from, the round switcher (with a round in the making), Used in, and its three actions; on a phone one row · round {pageRound} · {note}">
+<Demo name="PrototypeHeader" note="the head of a prototype's page: kept screens and what it was made from, where it stands (in review, a round in the making, spec written, in a project, done), the round switcher (with a round in the making), Used in, and its three actions; on a phone one row · round {pageRound} · {note}">
 	{#snippet children()}
 		<div class="w-[720px] max-w-full" data-demo="prototype-header">
-			<PrototypeHeader title="Board rethink" subtitle="Prototype · 4 of 6 screens kept · made from Launch and 3 images" round={pageRound} rounds={[22, 23, 24]} usedIn={[{ id: "doc:launch", kind: "doc", label: "Launch" }, { id: "spec:s", kind: "spec", label: "Spec" }, { id: "project:p", kind: "project", label: "Project" }]} onround={(n) => (pageRound = n)} onused={(id) => (note = `open ${id}`)} oninsert={() => (note = "insert into a doc")} onstart={() => (note = "start work")} onspec={() => (note = "write spec")} />
+			<PrototypeHeader title="Board rethink" subtitle="Prototype · 4 of 6 screens kept · made from Launch and 3 images" round={pageRound} rounds={[22, 23, 24]} stage={{ label: "In a project", tone: "info", detail: "Board rethink · Working", target: "project:p" }} usedIn={[{ id: "doc:launch", kind: "doc", label: "Launch" }, { id: "spec:s", kind: "spec", label: "Spec" }, { id: "project:p", kind: "project", label: "Project" }]} onround={(n) => (pageRound = n)} onused={(id) => (note = `open ${id}`)} oninsert={() => (note = "insert into a doc")} onstart={() => (note = "start work")} onspec={() => (note = "write spec")} />
 		</div>
 		<div class="w-[720px] max-w-full" data-demo="prototype-header-making">
-			<PrototypeHeader title="Board rethink" subtitle="Prototype · round 25 in the making · made from Launch and 3 images" round={25} rounds={[23, 24, 25]} making={25} usedIn={[]} onround={() => {}} oninsert={() => {}} onstart={() => {}} onspec={() => {}} />
+			<PrototypeHeader title="Board rethink" subtitle="Prototype · round 25 in the making · made from Launch and 3 images" round={25} rounds={[23, 24, 25]} making={25} stage={{ label: "Making round 25", tone: "info", detail: "The agent is at work on the next round" }} usedIn={[]} onround={() => {}} oninsert={() => {}} onstart={() => {}} onspec={() => {}} />
 		</div>
 		<div class="w-[390px] max-w-full rounded-panel border border-line" data-demo="prototype-header-phone">
-			<PrototypeHeader phone title="Board rethink" subtitle="Prototype · 4 of 6 screens kept" short="4 of 6 kept · 4 comments" round={24} rounds={[23, 24]} usedIn={[]} onround={() => {}} oninsert={() => {}} onstart={() => {}} />
+			<PrototypeHeader phone title="Board rethink" subtitle="Prototype · 4 of 6 screens kept" short="4 of 6 kept · 4 comments" round={24} rounds={[23, 24]} stage={{ label: "In review", tone: "warn", detail: "4 comments to send with Refine" }} usedIn={[]} onround={() => {}} oninsert={() => {}} onstart={() => {}} />
 		</div>
 	{/snippet}
 </Demo>
@@ -238,7 +239,7 @@
 	{/snippet}
 </Demo>
 
-<Demo name="PrototypeScreenView" note="one screen large: All screens, 1 of 3, the strip, arrows, its comments and Kept, and numbered pins; clicking the picture places a pin · {note}">
+<Demo name="PrototypeScreenView" note="one screen large: All screens, 1 of 3, the strip, arrows, its comments and Kept, and numbered pins; a hint and a cursor label say clicking the picture places a pin; a field under it comments on the whole screen · {note}">
 	{#snippet children(theme)}
 		<div class="w-[760px] max-w-full" data-demo="screen-view">
 			<PrototypeScreenView
@@ -260,6 +261,9 @@
 				oncomments={() => {}}
 				onkept={() => {}}
 				popover={pinComment}
+				draft={screenDraft}
+				ondraft={(text) => (screenDraft = text)}
+				oncomment={() => ((note = `comment on the screen: ${screenDraft}`), (screenDraft = ""))}
 			/>
 			{#snippet pinComment(style: string)}
 				<ScreenComments title={`Comment ${PINS.find((pin) => pin.id === pinOpen)?.n ?? 1}`} comments={PAGE_COMMENTS.filter((c) => c.id === pinOpen)} placeholder="Reply, or comment on Comment 1" draft="" {style} ondraft={() => {}} onsubmit={() => {}} onclose={() => (pinOpen = null)} />

@@ -80,6 +80,60 @@ describe("what was made from an entry", () => {
 	});
 });
 
+describe("several entries at once, and who marked them", () => {
+	test("a selection is marked and archived together, each records who marked it, and another workspace's ids are left out", async () => {
+		const ids: string[] = [];
+		for (const title of ["Dark mode", "Faster search", "CSV import"]) ids.push((await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title }))).id);
+		const foreign = (await json<{ id: string }>(await outsider.post(`/v1/workspaces/${elsewhereWs}/feedback`, { title: "Not yours" }))).id;
+
+		expect((await outsider.patch(`/v1/workspaces/${wsId}/feedback`, { ids, status: "done" })).status).toBe(404);
+		expect((await alex.patch(`/v1/workspaces/${wsId}/feedback`, { ids })).status).toBe(400);
+
+		const seen = await json<{ entries: { id: string; status: string; statusBy: { name: string; project: unknown } | null; statusAt: string | null }[] }>(await alex.patch(`/v1/workspaces/${wsId}/feedback`, { ids: [...ids, foreign], status: "seen" }));
+		expect(seen.entries.map((e) => e.id)).toEqual(ids);
+		for (const e of seen.entries) expect(e).toMatchObject({ status: "seen", statusBy: { name: "Alex Kim", project: null } });
+		expect(seen.entries[0]!.statusAt).not.toBeNull();
+		const [still] = await t.deps.db.select().from(feedbackEntry).where(eq(feedbackEntry.id, foreign));
+		expect(still).toMatchObject({ status: "new", statusById: null });
+
+		const archived = await json<{ entries: { archivedAt: string | null; status: string }[] }>(await alex.patch(`/v1/workspaces/${wsId}/feedback`, { ids: ids.slice(0, 2), archived: true }));
+		expect(archived.entries.every((e) => e.archivedAt !== null && e.status === "seen")).toBe(true);
+		const inbox = await json<{ entries: { id: string }[] }>(await alex.get(`/v1/workspaces/${wsId}/feedback`));
+		expect(inbox.entries.map((e) => e.id)).toContain(ids[2]!);
+		expect(inbox.entries.map((e) => e.id)).not.toContain(ids[0]!);
+
+		// Back to new: nobody has looked at it, as far as the inbox is concerned, but who put it back is kept.
+		const fresh = await json<{ entries: { status: string; statusBy: { name: string } | null }[] }>(await alex.patch(`/v1/workspaces/${wsId}/feedback`, { ids: [ids[2]], status: "new" }));
+		expect(fresh.entries[0]).toMatchObject({ status: "new", statusBy: { name: "Alex Kim" } });
+		for (const id of [...ids, foreign]) await t.deps.db.delete(feedbackEntry).where(eq(feedbackEntry.id, id));
+	});
+
+	test("an entry a started project was made from is in progress, by that project; one that waits to start stays seen", async () => {
+		const { db } = t.deps;
+		const { markStartedFrom } = await import("../lib/feedback-inbox.ts");
+		const waiting = (await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title: "Saved filters" }))).id;
+		const started = (await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title: "Pinned tabs" }))).id;
+		const [later] = await db.insert(container).values({ workspaceId: wsId, slug: "saved-filters", title: "Saved filters", instructions: "", status: "draft", unstarted: true, createdBy: alex.id }).returning();
+		const [now] = await db.insert(container).values({ workspaceId: wsId, slug: "pinned-tabs", title: "Pinned tabs", instructions: "", status: "creating", createdBy: alex.id }).returning();
+
+		// Linked while it is set up: seen, until its worktrees are there and it starts.
+		expect((await json<{ status: string }>(await alex.post(`/v1/feedback-entries/${waiting}/links`, { kind: "project", id: later!.id }))).status).toBe("seen");
+		expect((await json<{ status: string }>(await alex.post(`/v1/feedback-entries/${started}/links`, { kind: "project", id: now!.id }))).status).toBe("seen");
+		await markStartedFrom(t.deps, now!, { id: alex.id, name: "Alex Kim" });
+		const list = await json<{ entries: { id: string; status: string; statusBy: { name: string; project: { id: string; title: string } | null } | null }[] }>(await alex.get(`/v1/workspaces/${wsId}/feedback`));
+		expect(list.entries.find((e) => e.id === started)).toMatchObject({ status: "in_progress", statusBy: { name: "Alex Kim", project: { id: now!.id, title: "Pinned tabs" } } });
+		expect(list.entries.find((e) => e.id === waiting)!.status).toBe("seen");
+
+		// Linked once it was started already: in progress right away.
+		const late = (await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title: "Pinned tabs, again" }))).id;
+		await db.update(container).set({ status: "ready" }).where(eq(container.id, now!.id));
+		expect((await json<{ status: string; statusBy: { project: { id: string } | null } }>(await alex.post(`/v1/feedback-entries/${late}/links`, { kind: "project", id: now!.id })))).toMatchObject({ status: "in_progress", statusBy: { project: { id: now!.id } } });
+		for (const id of [waiting, started, late]) await db.delete(feedbackEntry).where(eq(feedbackEntry.id, id));
+		await db.delete(container).where(eq(container.id, later!.id));
+		await db.delete(container).where(eq(container.id, now!.id));
+	});
+});
+
 describe("the hosted form", () => {
 	test("an unpublished form is the same 404 as none, as JSON and as a page", async () => {
 		const form = await json<{ slug: string; published: boolean; publicUrl: string }>(await alex.put(`/v1/workspaces/${wsId}/feedback/form`, {}));

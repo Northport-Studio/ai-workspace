@@ -5,7 +5,7 @@ description: Ask your database a question on a board, approve the query an agent
 section: How-to
 group: Plan on the board
 order: 22
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/canvas/stat-blocks.svelte.ts
   - apps/web/src/lib/canvas/block-chats.svelte.ts
@@ -193,8 +193,8 @@ Pressing a button never marks anything. The page says "2 of 10 done", and
 only the first open row has the filled button.
 
 **Hide the guide** hides it for everyone in the workspace, and Home shows
-the request field instead. **Show the quick start** in the workspace menu of
-the top bar brings it back. Old links to the guide's own page open Home.
+the request field instead. **Show the quick start** in the top bar's switcher,
+under the workspaces, brings it back. Old links to the guide's own page open Home.
 
 While the guide is open, the chat on Home knows the ten steps and which are
 done. Ask it what is left, or to do one ("draft the monitors for me").

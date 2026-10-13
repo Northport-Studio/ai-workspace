@@ -34,6 +34,7 @@ and on the Files view. Inside a terminal or the code editor,
 | `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. |
 | `⇧⌘J` (Mac) or `Ctrl+Shift+J` | Minimise the chat to its button in the bottom bar, or open it again (a column beside the page on a window 1150px and wider, a panel over it below that). |
 | `⌘B` (Mac) or `Ctrl+B` | Collapse the left sidebar (the places and the boards) to a rail, or expand it. The choice holds on every page and is kept across reloads (below 900px wide: open or close it as a drawer; on a phone: the list of boards). |
+| `←` `→`, `Home` | On the edge of the left sidebar or of a board's chats column: resize it by 16 pixels; `Home` goes back to the default width. |
 
 The account menu (your avatar, top right) leads to **Account settings**,
 **Appearance**, **Organisation settings** (for admins) and **Sign out**.

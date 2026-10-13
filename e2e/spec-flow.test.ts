@@ -446,7 +446,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			// The strip counts the steps done. The last step may end between two samples (the strip goes with it): the one before it was seen in progress at least.
 			expect(Math.max(...counted.filter(([, of]) => of === total).map(([at]) => at))).toBeGreaterThanOrEqual(total - 2);
 			expect(await stage(alex, slugA)).toContain("Done");
-			expect(await row(alex, slugA).innerText()).toContain("Done");
+			// Done with commits that are not pushed, the row says where its branch stands rather than "Done".
+			expect(await row(alex, slugA).innerText()).toContain("Needs push");
 			// Done with commits that are not pushed: the project is at Review, and the next step is in the Git card.
 			await until("the stage line says Review", () => stageLine(alex), (at) => at === "Review");
 			expect(await alex.locator("[data-view='container'] [data-project-next]").count()).toBe(0);
@@ -462,6 +463,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await card(alex, "report").locator("[data-report-title]").waitFor(T);
 			expect(await card(alex, "report").locator("[data-report-body]").innerText()).toMatch(/Summary[\s\S]*What changed[\s\S]*atlas[\s\S]*Checks[\s\S]*For the reviewer/);
 			expect(await card(alex, "report").boundingBox().then((box) => box!.y)).toBeLessThan((await card(alex, "spec").boundingBox())!.y);
+			// Git, where the review is pushed and merged, comes up with it: above the Spec card, not under the others.
+			expect(await card(alex, "git").boundingBox().then((box) => box!.y)).toBeLessThan((await card(alex, "spec").boundingBox())!.y);
 			// Rewritten with a picture of the project's own (the agent updates it after a later turn): the card follows, and the picture opens in the lightbox.
 			{
 				const home = dirname([...new Glob(`**/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!);
@@ -502,7 +505,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			}
 			// The other person sees it finished too.
 			expect(await projectFrames(hannah).count()).toBe(0);
-			await until("DONE in the other person's list", () => row(hannah, slugA).innerText(), (t) => t.includes("Done"));
+			await until("Needs push in the other person's list", () => row(hannah, slugA).innerText(), (t) => t.includes("Needs push"));
 
 			// The scripted agent kept `.yard/progress.md` in two phases: the plan under the opened spec groups its steps. Done, the row counts the criteria.
 			for (const page of [alex, hannah]) await row(page, slugA).and(listOf(page).locator("[data-progress-source='criteria'][data-progress='100']")).waitFor(T);
@@ -526,6 +529,14 @@ describe("a project from selection to merged pull request, then closed, reopened
 			const spec = [...new Glob(`**/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!;
 			const file = join(dirname(spec), ".yard", "progress.md");
 			const before = readFileSync(file, "utf8");
+			// The project changes under the Report card (here its progress): the report shown stays as it is, not read and drawn again.
+			const body = card(alex, "report").locator("[data-report-body]");
+			await body.evaluate((element) => element.setAttribute("data-e2e-kept", ""));
+			let reads = 0;
+			const counted = (request: { method(): string; url(): string }) => {
+				if (request.method() === "GET" && /\/v1\/containers\/[^/]+\/report$/.test(new URL(request.url()).pathname)) reads += 1;
+			};
+			alex.on("request", counted);
 			try {
 				writeFileSync(file, ["---", "state: blocked", "current_phase: 2", "last_action: Which grid gets bulk select?", "---", "", "## Phase 1: Understand", "- [x] 1. Read the spec", "", "## Phase 2: Build", "- [x] 2. Selection state", "- [!] 3. Pick the grid", "- [ ] 4. Run the tests", ""].join("\n"));
 				for (const page of [alex, hannah]) {
@@ -535,6 +546,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 					expect(await item.locator("[data-progress-caption]").innerText()).toBe("Pick the grid");
 					expect(await item.locator("[data-progress-bar][data-blocked]").count()).toBe(1);
 				}
+				expect(await body.getAttribute("data-e2e-kept")).toBe("");
+				expect(reads).toBe(0);
 				// The Progress card marks the step that waits; the plan under the opened spec says where: the step's phase reads Needs input, with a way to answer.
 				await card(alex, "progress").locator("[data-plan-row='blocked']").filter({ hasText: "Pick the grid" }).waitFor(T);
 				expect(await card(alex, "progress").getAttribute("data-plan-steps")).toBe("2/4");
@@ -544,6 +557,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 				expect(await plan.locator("[data-progress-headline]").innerText()).toBe("2 of 4 steps done, paused for your answer.");
 				expect(await plan.locator("[data-progress-phase='2']").getByRole("button", { name: "Answer" }).count()).toBe(1);
 			} finally {
+				alex.off("request", counted);
 				// Put back what the agent wrote, whatever happened: the next journeys read this project.
 				writeFileSync(file, before);
 			}
@@ -996,7 +1010,8 @@ describe("the other ways a project can go", () => {
 				await until("the section goes", () => pull.body, (body) => !body.includes("yard:criteria"), 20_000);
 				expect(pull.draft).toBe(false);
 				await system.filter({ hasText: "Pull requests marked ready for review: the open criteria were accepted as is" }).waitFor(T);
-				await until("the row says Done", () => row(alex, created.slug).locator("[data-status-label]").innerText(), (t) => t === "Done");
+				// Its pull request is open and ready, so the row says so rather than "Done".
+				await until("the row says Mergeable", () => row(alex, created.slug).locator("[data-status-label]").innerText(), (t) => t === "Mergeable");
 				await e2e.api("alex", `/v1/containers/${created.id}?force=true`, { method: "DELETE" });
 			} finally {
 				await e2e.api("alex", `/v1/workspaces/${workspaceId}`, { method: "PATCH", json: { autoApproveSpec: false, autoPush: false, autoOpenPr: false } });

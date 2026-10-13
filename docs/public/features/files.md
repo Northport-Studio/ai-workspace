@@ -68,8 +68,11 @@ on the runner as they happen.
 belongs to a project; a
   dot marks files already there, and the toast's **Show on board** goes to
   the block.
-- The row's menu also copies or moves the file between a project and the
-  workspace.
+- The row's **…** menu (or a right-click on the row) also copies or moves
+  the file between a project and the workspace, and has **Copy path** and
+  **Delete…**. Delete asks first; a folder goes with everything in it, and
+  the file's tabs close. What Yard keeps for itself (a project's folder,
+  `repos/`, `.yard/`) has no Delete.
 
 On a workspace's Files page, **Upload** puts files into the workspace's
 `uploads/` folder without making a block, and **Find a file** lists the
@@ -98,8 +101,14 @@ Changes to a repository are made in a project, on its branch.
   picture is copied into `uploads/` and becomes an image block instead.
   Adding the same file twice shows the block that is already there.
 
+Every row of a repository has a **…** menu too (or right-click): **Open on
+GitHub**, **Copy path**, and **Add to canvas** for a file. The repository's
+own row also has **Remove from workspace…**: after asking, it deletes the
+workspace's copy of the repository (nothing on GitHub changes; its blocks
+stay on the boards). It is refused while a project works in the repository.
+
 A repository shows here once it has been added to a board, and stops showing
-when its last block is removed.
+when its last block is removed or it is removed from the workspace.
 
 ## Editing and saving
 

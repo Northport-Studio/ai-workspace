@@ -1,6 +1,6 @@
 {
-  "id": "007a756b-2868-42a4-9118-d3909277ca56",
-  "prevId": "ebc5fe87-0dbb-4d6c-a53e-9122725c8c88",
+  "id": "2c66d6be-8fc0-4580-a650-7e7459e3c0f6",
+  "prevId": "35deb497-8dd3-404c-91ff-98234d7a7d63",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3204,18 +3204,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "identity_email": {
-          "name": "identity_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "identity_id": {
-          "name": "identity_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "last_used_at": {
           "name": "last_used_at",
           "type": "timestamp with time zone",
@@ -4110,12 +4098,6 @@
         },
         "prototype_prefs": {
           "name": "prototype_prefs",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "added": {
-          "name": "added",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
@@ -12354,6 +12336,30 @@
           "notNull": true,
           "default": "'new'"
         },
+        "status_by_id": {
+          "name": "status_by_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status_by_name": {
+          "name": "status_by_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status_at": {
+          "name": "status_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status_project_id": {
+          "name": "status_project_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "archived_at": {
           "name": "archived_at",
           "type": "timestamp with time zone",
@@ -12456,6 +12462,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "feedback_entry_status_by_id_user_id_fk": {
+          "name": "feedback_entry_status_by_id_user_id_fk",
+          "tableFrom": "feedback_entry",
+          "tableTo": "user",
+          "columnsFrom": [
+            "status_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "feedback_entry_feedback_id_feedback_id_fk": {

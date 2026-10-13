@@ -5,7 +5,6 @@
 	 * board's chats are on the right with the prototype's own chat shown. On a phone the grid is one column, the
 	 * comments a sheet and the chats full screen.
 	 */
-	import SpecDraftHost from "#lib/board/SpecDraftHost.svelte";
 	import { goto } from "$app/navigation";
 	import { AvatarStack, DocComposer, Drawer, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
 	import type { BoardParts } from "#lib/board/screen.svelte.ts";
@@ -149,13 +148,16 @@
 							oncomments={() => proto.toggleComments(screen.id)}
 							onkept={(kept) => proto.setKept(screen.id, kept)}
 							popover={phone ? undefined : popover}
+							draft={proto.screenDraft}
+							ondraft={(text) => (proto.screenDraft = text)}
+							oncomment={() => proto.commentOnScreen(screen.id)}
 						/>
 						{#snippet popover(style: string)}{@render comments(screen.id, style)}{/snippet}
 					{:else}
 						{#if phone}
-							<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader title={proto.title} subtitle={proto.subtitle} short={proto.short} round={proto.shown} rounds={proto.rounds} making={proto.making} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} phone onround={(n) => proto.showRound(n)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} /></div>
+							<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader title={proto.title} subtitle={proto.subtitle} short={proto.short} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} phone onround={(n) => proto.showRound(n)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} /></div>
 						{:else}
-							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} onspec={() => proto.writeSpec()} />
+							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} onspec={() => proto.writeSpec()} />
 						{/if}
 						{#if block.round < 1}
 							<p class="m-0 flex items-center gap-2 text-small text-fg-muted" data-prototype-first><Spinner size={14} />The first round is being made. Its screens show here as they come in.</p>
@@ -284,4 +286,3 @@
 	/>
 {/snippet}
 
-<SpecDraftHost {session} board={parts.board} {composer} files={parts.page.files} />

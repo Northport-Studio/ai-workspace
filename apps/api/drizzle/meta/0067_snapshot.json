@@ -1,5 +1,5 @@
 {
-  "id": "ebc5fe87-0dbb-4d6c-a53e-9122725c8c88",
+  "id": "35deb497-8dd3-404c-91ff-98234d7a7d63",
   "prevId": "9779065d-d3d4-4542-9c4e-7df78a1e1e81",
   "version": "7",
   "dialect": "postgresql",
@@ -1324,6 +1324,12 @@
         "hosting_max_apps": {
           "name": "hosting_max_apps",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hosting_listen": {
+          "name": "hosting_listen",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -3201,18 +3207,6 @@
         "models_at": {
           "name": "models_at",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "identity_email": {
-          "name": "identity_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "identity_id": {
-          "name": "identity_id",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

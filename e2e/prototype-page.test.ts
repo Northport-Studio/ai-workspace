@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot } from "./helpers.ts";
+import { journey, keepShot, openDoc } from "./helpers.ts";
 
 /**
  * A prototype as a page of its own: made from the composer's Prototype mode, it opens from the side nav with its
@@ -23,7 +23,7 @@ beforeAll(async () => {
 	alex = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 	await alex.reload();
-	await alex.waitForSelector(DOC_READY, T);
+	await openDoc(alex);
 }, 180_000);
 afterAll(() => e2e?.stop());
 
@@ -39,10 +39,26 @@ describe("prototype page", () => {
 			const group = alex.locator("[data-file-group='prototypes']");
 			if ((await group.locator("> button").getAttribute("aria-expanded")) === "false") await group.locator("> button").click();
 			await until("round 1 is in", () => group.locator("[data-board-file]").innerText(), (t) => t.includes("round 1"), 60_000);
+			// Opening it keeps the board as it is: its row in the side nav never goes away on the way (the board is not loaded again).
+			const id = (await group.locator("[data-board-file]").getAttribute("data-board-file"))!;
+			await alex.evaluate((blockId) => {
+				const w = window as unknown as { __rowGone?: boolean; __watch?: MutationObserver };
+				w.__rowGone = false;
+				w.__watch = new MutationObserver(() => {
+					if (!document.querySelector(`[data-board-file="${blockId}"]`)) w.__rowGone = true;
+				});
+				w.__watch.observe(document.body, { childList: true, subtree: true });
+			}, id);
 			await group.locator("[data-board-file] button").nth(1).click();
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor(T);
 			protoUrl = alex.url();
+			expect(await alex.evaluate(() => (window as unknown as { __rowGone?: boolean }).__rowGone)).toBe(false);
+			// The side nav shows where the page is: this prototype is the open one, and no doc is.
+			await until("the prototype is open in the side nav", () => alex.locator(`[data-board-file="${id}"]`).getAttribute("data-open"), (open) => open === "");
+			expect(await alex.locator("[data-board-doc][data-open]").count()).toBe(0);
 			expect(await alex.locator("[data-round-switcher]").innerText()).toMatch(/Round \d+\s+of \d+/);
+			// Where it stands, beside its name: nothing made from it yet (while the agent's turn ends, the round after is in the making).
+			expect(await alex.locator(`${PAGE} [data-prototype-stage]`).first().getAttribute("data-prototype-stage")).toMatch(/^(In review|Making round \d+)$/);
 			for (const name of ["Insert into", "Start work", "Write spec"]) expect(await alex.locator(`${PAGE} button:has-text('${name}')`).count()).toBeGreaterThan(0);
 			expect(await alex.locator("[data-used-in]").count()).toBe(1);
 			const cards = alex.locator(`${PAGE} [data-screen-card]`);
@@ -136,32 +152,22 @@ describe("prototype page", () => {
 		}),
 	);
 	test(
-		"Write spec lists what it reads, leaves a single screen out, shows the draft, saves it under Specs, and Create project makes a project from it",
+		"Write spec opens the new-project dialog and makes a project that writes the spec; nothing is added to the board's Specs",
 		journey("prototype-page-write-spec", () => [alex], async () => {
 			await alex.goto(protoUrl.split("?")[0]!);
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor(T);
+			const specs = () => alex.locator("[data-file-group='specs'] [data-file-group-count]").innerText().catch(() => "0");
+			const before = Number(await specs());
 			await alex.locator(`${PAGE} button:has-text('Write spec')`).click();
-			const dialog = alex.locator("[data-write-spec]");
-			await dialog.locator("[data-spec-source]").first().waitFor(T);
-			// The prototype comes in unfolded with its kept screens; one is left out and the draft drops it.
-			const screen = dialog.locator("[data-spec-screen]").first();
-			await screen.waitFor(T);
-			const name = (await screen.locator("span.truncate").innerText()).trim();
-			await dialog.locator("[data-spec-draft-text] .paper-doc h1").waitFor(T);
-			await screen.locator("[role='checkbox']").click();
-			expect(await screen.innerText()).toContain("left out");
-			await until("the draft drops the screen", () => dialog.locator("[data-spec-draft-text]").innerText(), (t) => !t.includes(`› ${name}`), 20_000);
-			const saved = await dialog.locator("[data-spec-saved]").innerText();
-			expect(saved).toMatch(/Saved to Specs as [a-z0-9-]+\.md/);
-			// It is a spec of the board, filed under Specs.
-			await until("the spec is on the board", () => alex.locator("[data-file-group='specs'] [data-file-group-count]").innerText().catch(() => "0"), (n) => Number(n) >= 1);
-			await dialog.getByRole("button", { name: "Create project" }).click();
 			const create = alex.locator("[role='dialog'][aria-label='Write spec']");
 			await create.waitFor(T);
-			// The project dialog makes a project from the spec ("Makes a project from the spec …").
-			expect(await create.innerText()).toContain("Makes a project from the spec");
+			// The spec is written in the project, not as a file of the board.
+			expect(Number(await specs())).toBe(before);
 			await create.getByRole("button", { name: "Write spec", exact: true }).click();
 			await alex.waitForURL(/\/c\/[^/?]+$/, { timeout: 30_000 });
+			// Back on the prototype, it says a project was made from it.
+			await alex.goto(protoUrl.split("?")[0]!);
+			await until("the prototype says it is in a project", () => alex.locator(`${PAGE} [data-prototype-stage]`).first().getAttribute("data-prototype-stage").catch(() => null), (s) => s === "In a project", 30_000);
 		}),
 	);
 });

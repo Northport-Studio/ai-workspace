@@ -8,6 +8,7 @@
 	import { page } from "$app/state";
 	import { Spinner } from "@yard/shared/ui";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
+	import { holdCanvas } from "#lib/board/canvas-hold.ts";
 	import { openBoardScreen, type BoardParts } from "#lib/board/screen.svelte.ts";
 	import PrototypePage from "#lib/prototypes/PrototypePage.svelte";
 	import { PrototypePageState } from "#lib/prototypes/prototype-page.svelte.ts";
@@ -35,14 +36,15 @@
 		const sheetId = sheet;
 		void viewer;
 		if (sheetId === undefined) return;
-		const state = untrack(() => {
+		// The board's document as its doc page had it open: the page does not load the board again.
+		const held = untrack(() => {
 			if (session.sheetId !== sheetId) session.sheetId = sheetId;
 			session.setView("canvas");
-			return new CanvasState(session.canvasHost);
+			return holdCanvas(session.canvasHost, viewer, () => new CanvasState(session.canvasHost));
 		});
-		canvas = state;
+		canvas = held.state;
 		return () => {
-			state.destroy();
+			held.release();
 			canvas = null;
 		};
 	});
@@ -58,6 +60,7 @@
 			const opened = openBoardScreen(session, state, {
 				base,
 				away: true,
+				prototypeId: id,
 				refine: { blockId: () => id, send: (overall, attachments) => pageState?.refine(overall, attachments) ?? Promise.resolve(false) },
 			});
 			pageState = new PrototypePageState(opened.parts, session, id, {

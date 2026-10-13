@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { compareVersions, randomToken, RequestError, sha256Hex } from "@yard/shared";
+import { compareVersions, RequestError, sha256Hex } from "@yard/shared";
 import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateStarted, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
 import { directProofMessage } from "@yard/shared/protocol";
 import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
@@ -11,6 +11,7 @@ import { audit } from "../lib/admin.ts";
 import { MULTI_DOMAIN_RUNNER_VERSION } from "../lib/hosting.ts";
 import { domainStatus, validateDomain } from "../lib/hosting-domains.ts";
 import { installCommands, runnerCompose } from "../lib/install-scripts.ts";
+import { forgetSetupToken, issueSetupToken, newRunnerToken, readSetupToken } from "../lib/runner-setup.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { loadPolicyOf } from "../lib/chat/engine.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
@@ -30,6 +31,22 @@ const rotate = createRoute({
 	summary: "Give an organization's runner a new token; the old one stops working",
 	request: { params: OrgParam.extend({ id: z.string() }) },
 	responses: { 200: jsonRes(RotatedRunnerToken), ...errorResponses },
+});
+const setupOrg = createRoute({
+	method: "get",
+	path: "/orgs/{org}/runners/{id}/setup",
+	tags,
+	summary: "The setup steps of an organization's runner no machine has connected yet, with its setup token (org admins). 409 `runner_set_up` once one has",
+	request: { params: OrgParam.extend({ id: z.string() }) },
+	responses: { 200: jsonRes(CreatedRunner), ...errorResponses },
+});
+const setupOfficial = createRoute({
+	method: "get",
+	path: "/admin/runners/{id}/setup",
+	tags,
+	summary: "The setup steps of an official runner no machine has connected yet, with its setup token (instance admins)",
+	request: { params: z.object({ id: z.string() }) },
+	responses: { 200: jsonRes(CreatedRunner), ...errorResponses },
 });
 const rotateOfficial = createRoute({
 	method: "post",
@@ -99,6 +116,7 @@ const meCreate = createRoute({ method: "post", path: "/me/runners", tags, summar
 const meUpdate = createRoute({ method: "patch", path: "/me/runners/{id}", tags, summary: "Change a personal runner: whether others may edit the workspaces on it (they can always view them), and how many agent turns it runs at once", request: { params: MeParam, body: jsonBody(UpdatePersonalRunnerBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 const meRemove = createRoute({ method: "delete", path: "/me/runners/{id}", tags, summary: "Remove a personal runner", request: { params: MeParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const meRotate = createRoute({ method: "post", path: "/me/runners/{id}/rotate-token", tags, summary: "Give a personal runner a new token; the old one stops working", request: { params: MeParam }, responses: { 200: jsonRes(RotatedRunnerToken), ...errorResponses } });
+const meSetup = createRoute({ method: "get", path: "/me/runners/{id}/setup", tags, summary: "The setup steps of a personal runner no machine has connected yet, with its setup token. 409 `runner_set_up` once one has", request: { params: MeParam }, responses: { 200: jsonRes(CreatedRunner), ...errorResponses } });
 const meDevice = (action: "approve" | "reject" | "reset") =>
 	createRoute({
 		method: "post",
@@ -220,6 +238,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
 		workspaceCount: await deps.runnerWorkspaceCount(row.id),
 		createdAt: row.createdAt.toISOString(),
+		setupPending: withDevice && row.setupTokenHash !== null,
 		device: withDevice ? await deviceOf(row) : null,
 		direct: withDevice && row.directUrl ? { url: row.directUrl, status: row.directStatus ?? "unverified", checkedAt: row.directCheckedAt?.toISOString() ?? null, error: row.directError } : null,
 		owner: row.scope === "personal" && row.ownerId ? { id: row.ownerId, name: (await db.select({ name: user.name }).from(user).where(eq(user.id, row.ownerId)))[0]?.name ?? "" } : null,
@@ -237,8 +256,6 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		},
 	});
 
-	const newToken = () => `yrn_${randomToken(32)}`;
-
 	/** What a person runs on the machine to (re)connect it with `token`. */
 	const instructions = async (row: RunnerRow, token: string, viewerId: string | null = null) => {
 		const install = installCommands(env.PUBLIC_API_URL, token);
@@ -246,22 +263,31 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	};
 
 	async function register(values: { scope: "official" | "org" | "personal"; orgId: string | null; ownerId?: string; name: string; tier: "standard" | "pro"; createdBy: string }) {
-		const token = newToken();
+		// A placeholder runner token nobody has: the machine connects with the setup token and is handed the real one.
 		const [row] = await db
 			.insert(runner)
-			.values({ ...values, tokenHash: await sha256Hex(token) })
+			.values({ ...values, tokenHash: await sha256Hex(newRunnerToken()) })
 			.returning();
-		return instructions(row!, token, values.ownerId ?? null);
+		const setup = await issueSetupToken(deps, row!.id);
+		return instructions((await db.select().from(runner).where(eq(runner.id, row!.id)))[0]!, setup, values.ownerId ?? null);
+	}
+
+	/** The setup steps again, while no machine has connected with the setup token. */
+	async function setupAgain(row: RunnerRow, viewerId: string | null = null) {
+		const token = await readSetupToken(deps, row);
+		if (!token) throw new RequestError(409, "runner_set_up", row.setupTokenHash ? "The setup token can no longer be read. Rotate the token to get a new one." : "This runner has connected already. Rotate its token to set it up on another machine.");
+		return instructions(row, token, viewerId);
 	}
 
 	/**
 	 * A new token, and the old one revoked. An online runner gets the new one over its link first and saves it, so it
 	 * stays connected and comes back with it after a restart; only then is the old hash replaced. A runner that is
 	 * offline, too old to know the method, or fails to save it is revoked all the same (the admin asked for the old
-	 * token to stop working) and dropped; the answer then carries the command to reconnect it.
+	 * token to stop working) and dropped; the answer then carries the command to reconnect it, with a new setup token
+	 * (the runner is set up again, and its settings show the steps until it has connected).
 	 */
 	async function rotateToken(row: RunnerRow, viewerId: string | null = null) {
-		const token = newToken();
+		const token = newRunnerToken();
 		let delivered = false;
 		let fromEnv = false;
 		if (links.isOnline(row.id)) {
@@ -272,13 +298,19 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 				delivered = false;
 			}
 		}
+		if (!delivered) {
+			const setup = await issueSetupToken(deps, row.id);
+			// The connection was opened with the old token: one that did not take the new one must not outlive it.
+			links.disconnect(row.id, "token rotated");
+			const [updated] = await db.select().from(runner).where(eq(runner.id, row.id));
+			return { ...(await instructions(updated!, setup, viewerId)), delivered, fromEnv };
+		}
 		const [updated] = await db
 			.update(runner)
-			.set({ tokenHash: await sha256Hex(token) })
+			.set({ tokenHash: await sha256Hex(token), setupTokenHash: null })
 			.where(eq(runner.id, row.id))
 			.returning();
-		// The connection was opened with the old token: one that did not take the new one must not outlive it.
-		if (!delivered) links.disconnect(row.id, "token rotated");
+		await forgetSetupToken(deps, row.id);
 		return { ...(await instructions(updated!, token, viewerId)), delivered, fromEnv };
 	}
 
@@ -463,6 +495,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (!row) throw new RequestError(404, "runner_not_found");
 		if ((await deps.runnerWorkspaceCount(row.id)) > 0) throw new RequestError(409, "runner_in_use", "Move or archive this runner's workspaces first.");
 		await db.delete(runner).where(eq(runner.id, row.id));
+		await forgetSetupToken(deps, row.id);
 		links.disconnect(row.id, "runner removed");
 		return c.json({ ok: true as const }, 200);
 	});
@@ -473,6 +506,21 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const [row] = await db.select().from(runner).where(and(eq(runner.id, id), eq(runner.orgId, scope.org.id), eq(runner.scope, "org")));
 		if (!row) throw new RequestError(404, "runner_not_found");
 		return c.json(await rotateToken(row), 200);
+	});
+
+	v1.openapi(setupOrg, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		const scope = await requireOrgAdmin(c, orgRef);
+		const [row] = await db.select().from(runner).where(and(eq(runner.id, id), eq(runner.orgId, scope.org.id), eq(runner.scope, "org")));
+		if (!row) throw new RequestError(404, "runner_not_found");
+		return c.json(await setupAgain(row), 200);
+	});
+
+	v1.openapi(setupOfficial, async (c) => {
+		requireInstanceAdmin(c);
+		const [row] = await db.select().from(runner).where(and(eq(runner.id, c.req.valid("param").id), eq(runner.scope, "official")));
+		if (!row) throw new RequestError(404, "runner_not_found");
+		return c.json(await setupAgain(row), 200);
 	});
 
 	v1.openapi(rotateOfficial, async (c) => {
@@ -538,6 +586,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	const removeRow = async (row: RunnerRow) => {
 		if ((await deps.runnerWorkspaceCount(row.id)) > 0) throw new RequestError(409, "runner_in_use", "Move or archive this runner's workspaces first.");
 		await db.delete(runner).where(eq(runner.id, row.id));
+		await forgetSetupToken(deps, row.id);
 		links.disconnect(row.id, "runner removed");
 	};
 
@@ -607,6 +656,11 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(meRotate, async (c) => {
 		const { row, me } = await myRunner(c, c.req.valid("param").id);
 		return c.json(await rotateToken(row, me), 200);
+	});
+
+	v1.openapi(meSetup, async (c) => {
+		const { row, me } = await myRunner(c, c.req.valid("param").id);
+		return c.json(await setupAgain(row, me), 200);
 	});
 
 	for (const action of ["approve", "reject", "reset"] as const) {
@@ -779,6 +833,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			domains: [...(d ? [d] : []), ...all.filter((x) => x.id !== d?.id)].map((x) => domainStatus(x)),
 			tls: row!.hostingTls,
 			maxApps: row!.hostingMaxApps,
+			listen: row!.hostingListen,
 			publicSubdomains: row!.hostingPublicSubdomains,
 			publicMode: row!.hostingPublicMode,
 			publicOrigin: row!.hostingPublicOrigin,
@@ -812,6 +867,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 				hostingDomain: domain,
 				hostingTls: body.tls,
 				...(body.maxApps !== undefined ? { hostingMaxApps: body.maxApps } : {}),
+				...(body.listen !== undefined ? { hostingListen: body.listen || null } : {}),
 				hostingPublicSubdomains: body.publicSubdomains,
 				hostingPublicMode: body.publicMode,
 				hostingPublicOrigin: origin,

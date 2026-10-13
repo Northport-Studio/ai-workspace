@@ -41,9 +41,9 @@ const row = (page: Page, containerSlug: string) => page.locator(`[data-view='pro
 /** The row itself: its wrapper has no box of its own. */
 const rowButton = (page: Page, containerSlug: string) => row(page, containerSlug).getByRole("button").first();
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
-/** The top bar's organization or workspace switcher, and the menu it opens. */
-const switcher = (page: Page, which: "org" | "workspace") => page.locator(`[data-top-nav] [data-nav-menu='${which}']`);
-const panel = (page: Page, which: "org" | "workspace") => page.locator(`[data-nav-panel='${which}']`);
+/** The top bar's one organisation / workspace switcher, and the panel it opens. */
+const switcher = (page: Page) => page.locator("[data-top-nav] [data-context-switcher]");
+const panel = (page: Page) => page.locator("[data-nav-panel='context']");
 const focusedText = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.innerText?.trim() ?? "");
 const terminalText = (page: Page) => page.locator("[data-terminal='workspace'] .xterm-rows").innerText().catch(() => "");
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
@@ -67,7 +67,7 @@ afterAll(() => e2e?.stop());
 
 describe("the top bar", () => {
 	test(
-		"the logo goes to the organization's workspaces; the workspace switcher is a menu that switches workspace by pointer and by keyboard",
+		"the logo goes to the organization's workspaces; the switcher is a panel that switches workspace by pointer and by keyboard",
 		journey("frame-nav-workspace", pages, async () => {
 			alex = await e2e.open("alex", "/:org/w/:workspace");
 			await alex.waitForSelector(CANVAS_READY, T);
@@ -75,34 +75,35 @@ describe("the top bar", () => {
 			const logo = alex.locator("[data-top-nav]").getByRole("link", { name: "Yard home" });
 			expect(await logo.getAttribute("href")).toBe(`/${org}`);
 
-			const button = switcher(alex, "workspace");
-			expect((await button.innerText()).trim()).toBe("Asset library");
+			const button = switcher(alex);
+			expect(await button.innerText()).toContain("Asset library");
+			expect(await button.innerText()).toContain(ORG_NAME);
 			expect(await button.getAttribute("aria-expanded")).toBe("false");
 			await button.click();
-			const menu = panel(alex, "workspace");
+			const menu = panel(alex);
 			await menu.waitFor(T);
 			const items = menu.locator("[data-nav-item]");
 			await until("both workspaces are listed", () => items.allInnerTexts(), (names) => names.some((n) => n.includes("Asset library")) && names.some((n) => n.includes("Billing portal")));
-			// The open one is marked and says so; the search field has the focus; each says whether its runner is online.
+			// The open one is marked and says so; the search field has the focus; the other says its runner is online.
 			expect(await menu.locator("[data-nav-item][aria-current='page']").innerText()).toMatch(/Asset library[\s\S]*Open/);
 			await until("the search field has the focus", () => alex.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type ?? ""), (type) => type === "search");
-			await until("each runner is online", () => items.filter({ hasText: "Ready" }).count(), (n) => n === 2);
-			// The seeded workspace has its Quick start guide put away: the menu offers it again.
-			expect(await menu.locator("[data-nav-action]").allInnerTexts()).toEqual(["Show the quick start", "Create workspace", "All workspaces"]);
+			await until("the other runner is online", () => items.filter({ hasText: "Ready" }).count(), (n) => n === 1);
+			// Under the workspaces: New workspace, its settings and repositories; the seeded workspace has its Quick start guide put away, so it is offered again.
+			expect(await menu.locator("[data-nav-action]:not([data-context-orgs] [data-nav-action])").allInnerTexts()).toEqual(["All workspaces", "New workspace", "Workspace settings", "Repositories", "Show the quick start"]);
 
 			// Escape closes it and gives the focus back to the switcher.
 			await alex.keyboard.press("Escape");
 			await menu.waitFor({ state: "detached", ...T });
 			expect(await button.evaluate((el) => el === document.activeElement)).toBe(true);
 
-			// Enter opens it; arrow keys, End and Home move through it; typing finds a workspace; Enter goes there.
+			// Enter opens it; arrow keys, End and Home move through it (the workspaces first, the organisations last); typing finds a workspace; Enter goes there.
 			await alex.keyboard.press("Enter");
 			await menu.waitFor(T);
 			await until("the search field has the focus again", () => alex.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type ?? ""), (type) => type === "search");
 			await alex.keyboard.press("ArrowDown");
 			expect(await focusedText(alex)).toMatch(/Asset library|Billing portal/);
 			await alex.keyboard.press("End");
-			expect(await focusedText(alex)).toBe("All workspaces");
+			expect(await focusedText(alex)).toBe("New organisation");
 			await alex.keyboard.press("Home");
 			await until("Home goes back to the search field", () => alex.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type ?? ""), (type) => type === "search");
 			await alex.keyboard.type("billing");
@@ -113,18 +114,18 @@ describe("the top bar", () => {
 			// It opens (on its board for the journeys' browsers; a browser that has not been here gets Home: `home.test.ts`).
 			await alex.waitForURL(new RegExp(`/${org}/w/${otherWorkspace.slug}(/home)?$`), T);
 			await alex.locator("[data-page='workspace'] [data-view]").first().waitFor(T);
-			expect((await switcher(alex, "workspace").innerText()).trim()).toBe("Billing portal");
-			expect(await panel(alex, "workspace").count()).toBe(0);
+			expect(await switcher(alex).innerText()).toContain("Billing portal");
+			expect(await panel(alex).count()).toBe(0);
 
 			// Back with the pointer.
-			await switcher(alex, "workspace").click();
-			await panel(alex, "workspace").locator("[data-nav-item]").filter({ hasText: "Asset library" }).click();
+			await switcher(alex).click();
+			await panel(alex).locator("[data-nav-item]").filter({ hasText: "Asset library" }).click();
 			await alex.waitForURL(new RegExp(`/${org}/w/${slug}$`), T);
 			await alex.waitForSelector(CANVAS_READY, T);
 
-			// "Create workspace" opens the dialog right here; "All workspaces" and the logo go to the list.
-			await switcher(alex, "workspace").click();
-			await panel(alex, "workspace").locator("[data-nav-action='new']").click();
+			// "New workspace" opens the dialog right here; "All workspaces" and the logo go to the list.
+			await switcher(alex).click();
+			await panel(alex).locator("[data-nav-action='new']").click();
 			await alex.locator("[data-dialog='new-workspace']").waitFor(T);
 			await alex.keyboard.press("Escape");
 			await alex.locator("[data-dialog='new-workspace']").waitFor({ state: "detached", ...T });
@@ -136,25 +137,36 @@ describe("the top bar", () => {
 	);
 
 	test(
-		"the organization switcher is a menu that switches organization, with the settings for an admin",
+		"the switcher lists the organisations at its left and switches organisation, with the settings for an admin",
 		journey("frame-nav-org", pages, async () => {
 			await openWorkspace(alex);
-			const button = switcher(alex, "org");
-			expect((await button.innerText()).trim()).toBe(ORG_NAME);
-			await button.click();
-			const menu = panel(alex, "org");
+			await switcher(alex).click();
+			const menu = panel(alex);
 			await menu.waitFor(T);
 			// Every organization Alex belongs to: the seeded ones and the one made above.
-			const names = await menu.locator("[data-nav-item] .truncate.font-medium").allInnerTexts();
+			const orgs = menu.locator("[data-nav-org]");
+			const names = await orgs.locator(".truncate.font-medium").allInnerTexts();
 			expect(names).toContain(ORG_NAME);
 			expect(names).toContain("Harbor Labs");
 			expect(names.length).toBe((await e2e.api<{ orgs: unknown[] }>("alex", "/v1/auth/me")).orgs.length);
-			expect(await menu.locator("[data-nav-item][aria-current='page']").innerText()).toContain(ORG_NAME);
+			expect(await menu.locator("[data-nav-org][aria-current='page']").innerText()).toContain(ORG_NAME);
 			// The organization's settings open as a dialog over the page on screen.
 			const settingsHref = new URL((await menu.locator("[data-nav-action='settings']").getAttribute("href"))!, e2e.baseUrl);
 			expect(settingsHref.pathname).toBe(new URL(alex.url()).pathname);
 			expect(settingsHref.searchParams.get("org-settings")).toBe("general");
-			await menu.locator("[data-nav-item]").filter({ hasText: "Harbor Labs" }).click();
+			// Resting the pointer on another organisation shows its workspaces without going there; back on this one shows its own.
+			const here = alex.url();
+			const list = menu.locator("[data-context-workspaces]");
+			await orgs.filter({ hasText: "Harbor Labs" }).hover();
+			await until("Harbor Labs' workspaces are shown", () => list.getAttribute("data-context-workspaces"), (id) => id === otherOrg.id);
+			expect(await list.locator("h3").innerText()).toBe("Workspaces in Harbor Labs");
+			await list.locator("[data-nav-empty]").waitFor(T);
+			expect(await list.locator("[data-nav-action='all']").getAttribute("href")).toBe(`/${otherOrg.slug}`);
+			expect(await list.locator("[data-nav-action='new']").count()).toBe(0);
+			expect(alex.url()).toBe(here);
+			await orgs.filter({ hasText: ORG_NAME }).hover();
+			await until("this organisation's workspaces are back", () => list.locator("[data-nav-item]").allInnerTexts(), (names) => names.some((n) => n.includes("Asset library")));
+			await orgs.filter({ hasText: "Harbor Labs" }).click();
 			await alex.waitForURL(new RegExp(`/${otherOrg.slug}$`), T);
 			await alex.locator("[data-page='workspaces'] h1").waitFor(T);
 		}),
@@ -162,7 +174,7 @@ describe("the top bar", () => {
 	);
 
 	test(
-		"on a phone the logo, the workspace switcher and the bar's buttons fit, and the menu stays on screen",
+		"on a phone the switcher, the faces, Search, the bell and the account fit, and the switcher opens as a sheet",
 		journey("frame-nav-phone", pages, async () => {
 			const phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 });
 			try {
@@ -171,7 +183,7 @@ describe("the top bar", () => {
 					const out: string[] = [];
 					if (header.scrollWidth > header.clientWidth) out.push(`the bar is ${header.scrollWidth}px wide in ${header.clientWidth}px`);
 					for (const el of header.querySelectorAll("a, button")) {
-						// What the phone layout leaves out (the organization, Search, Share) is not drawn at all; what is drawn must be on screen.
+						// What the phone layout leaves out (the logo, Invite) is not drawn at all; what is drawn must be on screen.
 						if (el.getClientRects().length === 0) continue;
 						const box = el.getBoundingClientRect();
 						if (box.width === 0) out.push(`no width: ${el.getAttribute("aria-label") ?? el.textContent}`);
@@ -180,14 +192,18 @@ describe("the top bar", () => {
 					return out;
 				});
 				expect(fits).toEqual([]);
-				expect(await phone.locator("[data-top-nav]").getByRole("link", { name: "Yard home" }).isVisible()).toBe(true);
-				expect(await switcher(phone, "workspace").isVisible()).toBe(true);
-				expect(await phone.locator("[data-top-nav-menu]").isVisible()).toBe(true);
-				await switcher(phone, "workspace").click();
-				const box = (await panel(phone, "workspace").boundingBox())!;
-				expect(box.x).toBeGreaterThanOrEqual(0);
-				expect(box.x + box.width).toBeLessThanOrEqual(390);
+				expect(await switcher(phone).isVisible()).toBe(true);
+				expect(await phone.locator("[data-top-nav] button[data-presence]").isVisible()).toBe(true);
+				expect(await phone.locator("[data-top-nav] [data-top-search]").isVisible()).toBe(true);
+				expect(await phone.locator("[data-top-nav] [data-notifications] button").isVisible()).toBe(true);
+				expect(await phone.locator("[data-top-nav] [data-account-menu]").isVisible()).toBe(true);
+				// No Menu: what it held is in the switcher's sheet and the account's.
+				expect(await phone.locator("[data-top-nav-menu]").count()).toBe(0);
+				await switcher(phone).click();
+				const box = (await panel(phone).boundingBox())!;
+				expect(box).toEqual({ x: 0, y: 0, width: 390, height: 844 });
 				await phone.keyboard.press("Escape");
+				await panel(phone).waitFor({ state: "detached", ...T });
 			} finally {
 				await phone.context().close();
 			}
@@ -318,10 +334,10 @@ describe("notifications", () => {
 			await bell.locator("button").click();
 			const list = alex.getByRole("dialog", { name: "Notifications" });
 			await list.locator("[data-notification]").first().waitFor(T);
-			await list.getByRole("button", { name: "Clear", exact: true }).click();
+			await list.getByRole("button", { name: "Clear all", exact: true }).click();
 			await list.locator("[data-notifications-empty]").waitFor(T);
 			expect(await list.locator("[data-notification]").count()).toBe(0);
-			expect(await list.getByRole("button", { name: "Clear", exact: true }).count()).toBe(0);
+			expect(await list.getByRole("button", { name: "Clear all", exact: true }).count()).toBe(0);
 			await alex.waitForSelector("[data-notifications][data-unread='0']", T);
 			const left = await until("the server has none left", () => e2e.api<{ unread: number; notifications: unknown[] }>("alex", "/v1/notifications"), (n) => n.notifications.length === 0);
 			expect(left.unread).toBe(0);
@@ -742,9 +758,8 @@ describe("a steady frame", () => {
 				const viewTabs = () => page.locator("[data-content] [data-view-row] [data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")));
 				const topBar = async () => {
 					const nav = page.locator("[data-top-nav]");
-					expect(await nav.locator("[data-nav-menu='org']").isVisible()).toBe(true);
-					expect(await nav.locator("[data-nav-menu='workspace']").isVisible()).toBe(true);
-					expect(await nav.locator("[data-nav-menu='projects'], [data-nav-menu='files']").count()).toBe(0);
+					expect(await nav.locator("[data-context-switcher]").isVisible()).toBe(true);
+					expect(await nav.locator("[data-nav-menu]").count()).toBe(0);
 					// No gear and no links to places: the sidebar has those.
 					for (const name of ["Files", "Pinned", "Monitors"]) expect({ name, links: await nav.getByRole("link", { name, exact: true }).count() }).toEqual({ name, links: 0 });
 					expect(await nav.getByRole("button", { name: "Workspace settings" }).count()).toBe(0);

@@ -36,15 +36,15 @@ beforeAll(async () => {
 afterAll(() => stack.stop());
 
 describe("board docs", () => {
-	test("a board's tabs become docs once: the first tab named as people see it, the others by their names", async () => {
+	test("a board's tabs become docs once: the first tab named as people see it; a tab with nothing on it makes none", async () => {
 		await rooms().edit(board(), runnerId, (doc) => addBlock(doc, { type: "note", x: 0, y: 0, title: "Editors" }));
 		await alex.json(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Findings", boardId: firstBoard } });
 		const moved = await alex.json<{ made: number }>(`/v1/workspaces/${wsId}/boards/${firstBoard}/migrate-docs`, { method: "POST" });
-		expect(moved.made).toBe(2);
+		expect(moved.made).toBe(1);
 		expect((await alex.json<{ made: number }>(`/v1/workspaces/${wsId}/boards/${firstBoard}/migrate-docs`, { method: "POST" })).made).toBe(0);
-		await until(() => rooms().read(board(), runnerId, (doc) => readDocs(doc).length === 2), 10_000, "the docs to reach the API's copy of the board");
+		await until(() => rooms().read(board(), runnerId, (doc) => readDocs(doc).length === 1), 10_000, "the docs to reach the API's copy of the board");
 		const docs = await rooms().read(board(), runnerId, (doc) => readDocs(doc));
-		expect(docs.map((d) => d.title)).toEqual(["Main", "Findings"]);
+		expect(docs.map((d) => d.title)).toEqual(["Main"]);
 		docId = docs[0]!.id;
 		// A board of no workspace of the caller's is not there.
 		const res = await alex.request(`/v1/workspaces/${wsId}/boards/brd_nope/migrate-docs`, { method: "POST" });

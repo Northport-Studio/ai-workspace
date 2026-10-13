@@ -3,6 +3,7 @@ import { RequestError } from "@yard/shared";
 import { RunnerReleases } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
+import { RUNNER_COMPOSE_VERSION } from "../lib/install-scripts.ts";
 import { errorResponses, jsonRes } from "../lib/openapi.ts";
 
 const tags = ["runners"];
@@ -38,6 +39,7 @@ export function registerRunnerReleaseRoutes(v1: App, deps: AppDeps): void {
 					: null,
 				installScript: { sh: `${base}/install.sh`, ps1: `${base}/install.ps1` },
 				composeFile: `${base}/runner-compose.yml`,
+				composeVersion: RUNNER_COMPOSE_VERSION,
 			} satisfies z.infer<typeof RunnerReleases>,
 			200,
 		);

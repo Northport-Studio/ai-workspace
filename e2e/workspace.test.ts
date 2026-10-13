@@ -112,7 +112,7 @@ describe("the workspace frame", () => {
 			// Its (empty) board is one press away.
 			await alex.locator("[data-quick-start-row='context']").getByRole("button").click();
 			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 30_000 });
-			expect(await alex.locator("[data-top-nav] [data-nav-menu='workspace']").innerText()).toContain("Billing portal");
+			expect(await alex.locator("[data-top-nav] [data-context-switcher]").innerText()).toContain("Billing portal");
 			expect(await alex.locator("footer [data-footer-runner]").innerText()).toContain("northport-gpu-01");
 			// The runner in the footer is a button: the organisation's runners, this workspace's marked, and where they are managed.
 			await alex.locator("footer [data-footer-runner] button").click();
@@ -760,14 +760,15 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"the account menu at the top right: who is signed in, then account settings, appearance, the organisation's settings for an admin, and Sign out; each goes where it says",
+		"the account panel at the top right: who is signed in, the organisation with its links, your settings and the theme, and Sign out; each goes where it says",
 		journey("workspace-account-menu", pages, async () => {
-			const menuOf = (page: Page) => page.getByRole("menu", { name: "Account" });
+			const menuOf = (page: Page) => page.getByRole("dialog", { name: "Account" });
 			const open = async (page: Page) => {
 				await page.locator("[data-top-nav] [data-account-menu]").click();
 				await menuOf(page).waitFor(T);
 				return menuOf(page);
 			};
+			const items = (menu: ReturnType<typeof menuOf>) => menu.locator("[data-account-item]").evaluateAll((els) => els.map((el) => el.getAttribute("data-account-item")));
 
 			// The avatar is the last thing in the top bar.
 			const last = await alex.locator("[data-top-nav] > div").last().locator("button").last().getAttribute("aria-label");
@@ -776,32 +777,33 @@ describe("the workspace frame", () => {
 			const text = await menu.innerText();
 			expect(text).toContain("Alex Kim");
 			expect(text).toContain("alex@northport.dev");
-			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Account settings", "Appearance", "Organisation settings", "Sign out"]);
+			expect(text).toContain("Northport");
+			expect(await items(menu)).toEqual(["members", "runners", "billing", "org-settings", "profile", "email", "agents", "docs", "shortcuts", "feedback", "signout"]);
 
-			// One top bar menu at a time.
-			await alex.locator("[data-top-nav] [data-nav-menu='workspace']").click();
-			await alex.locator("[data-nav-panel='workspace']").waitFor(T);
+			// One top bar panel at a time.
+			await alex.locator("[data-top-nav] [data-context-switcher]").click();
+			await alex.locator("[data-nav-panel='context']").waitFor(T);
 			await menuOf(alex).waitFor({ state: "detached", ...T });
 			await alex.locator("[data-top-nav] [data-account-menu]").click();
 			await menuOf(alex).waitFor(T);
-			await alex.locator("[data-nav-panel='workspace']").waitFor({ state: "detached", ...T });
+			await alex.locator("[data-nav-panel='context']").waitFor({ state: "detached", ...T });
 			await alex.keyboard.press("Escape");
 			await menuOf(alex).waitFor({ state: "detached", ...T });
 
-			// Account settings and Appearance open the account dialog over the workspace, on their tab.
+			// Profile and Notification settings open the account dialog over the workspace, on their tab.
 			for (const [item, tab] of [
-				["Account settings", "profile"],
-				["Appearance", "appearance"],
+				["profile", "profile"],
+				["email", "email"],
 			] as const) {
 				menu = await open(alex);
-				await menu.getByRole("menuitem", { name: item }).click();
+				await menu.locator(`[data-account-item='${item}']`).click();
 				await alex.waitForURL((url) => url.pathname === `/${org}/w/${slug}` && url.searchParams.get("account") === tab, T);
 				await alex.locator(`[data-dialog='account-settings'][data-account-tab='${tab}']`).waitFor(T);
 				await alex.getByRole("button", { name: "Close account settings" }).click();
 				await alex.locator("[data-dialog='account-settings']").waitFor({ state: "detached", ...T });
 			}
 			menu = await open(alex);
-			await menu.getByRole("menuitem", { name: "Organisation settings" }).click();
+			await menu.locator("[data-account-item='org-settings']").click();
 			// The organization's settings are a dialog over the workspace too, on General.
 			await alex.waitForURL((url) => url.pathname === `/${org}/w/${slug}` && url.searchParams.get("org-settings") === "general", T);
 			await alex.locator("[data-dialog='org-settings'][data-org-settings-section='general'] [data-page='settings-general']").waitFor(T);
@@ -809,9 +811,18 @@ describe("the workspace frame", () => {
 			await alex.locator("[data-dialog='org-settings']").waitFor({ state: "detached", ...T });
 			await alex.waitForURL((url) => url.pathname === `/${org}/w/${slug}` && !url.searchParams.has("org-settings"), T);
 
-			// A member who is not an admin of the organization has no "Organisation settings".
+			// The theme changes in place.
+			menu = await open(alex);
+			await menu.locator("[data-account-theme]").getByRole("radio", { name: "Dark" }).click();
+			await until("the page is dark", () => alex.evaluate(() => document.documentElement.dataset.theme ?? ""), (theme) => theme === "dark");
+			await menu.locator("[data-account-theme]").getByRole("radio", { name: "System" }).click();
+			await alex.keyboard.press("Escape");
+			await menuOf(alex).waitFor({ state: "detached", ...T });
+
+			// A member who is not an admin of the organization has no Billing and no organisation Settings.
 			menu = await open(hannah);
-			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Account settings", "Appearance", "Sign out"]);
+			expect(await items(menu)).not.toContain("org-settings");
+			expect(await items(menu)).not.toContain("billing");
 			await hannah.keyboard.press("Escape");
 			await menuOf(hannah).waitFor({ state: "detached", ...T });
 
@@ -819,7 +830,7 @@ describe("the workspace frame", () => {
 			const sam = await e2e.open("sam", "/:org/w/:workspace");
 			try {
 				await sam.waitForSelector(CANVAS_READY, { timeout: 20_000 });
-				await (await open(sam)).getByRole("menuitem", { name: "Sign out" }).click();
+				await (await open(sam)).locator("[data-account-item='signout']").click();
 				await sam.waitForURL((url) => url.pathname === "/signin", T);
 				await sam.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
 				await sam.waitForURL((url) => url.pathname === "/signin", T);

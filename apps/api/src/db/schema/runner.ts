@@ -17,8 +17,17 @@ export const runner = pgTable(
 		name: text("name").notNull(),
 		/** Official runners marked `pro` are only offered to paid plans. */
 		tier: text("tier", { enum: ["standard", "pro"] }).notNull().default("standard"),
-		/** sha256 of the runner token; the token is shown once at creation. */
+		/**
+		 * sha256 of the runner token, the one it connects with. A new runner's is never shown: the machine gets it over
+		 * its link in exchange for the setup token.
+		 */
 		tokenHash: text("token_hash").notNull().unique(),
+		/**
+		 * sha256 of the setup token (`yrs_…`), set until the runner has connected with it once: that connection is handed
+		 * the runner token and the setup token stops working. The token itself is sealed in `secret` (instance scope,
+		 * `runner-setup-token`), so its settings can show it again until then.
+		 */
+		setupTokenHash: text("setup_token_hash").unique(),
 		capabilities: jsonb("capabilities").$type<RunnerCapabilities>(),
 		version: text("version"),
 		lastSeenAt: ts("last_seen_at"),
@@ -71,6 +80,8 @@ export const runner = pgTable(
 		hostingTls: text("hosting_tls", { enum: ["off", "manual", "http01", "dns01"] }).notNull().default("off"),
 		/** How many app instances it runs at most; null: what the machine offers. */
 		hostingMaxApps: integer("hosting_max_apps"),
+		/** Where the proxy listens (`host:port`), set in Yard; null: the runner's own (its environment, config.json, or `0.0.0.0:443`). */
+		hostingListen: text("hosting_listen"),
 		/** Free names on the public edge (`<app>-<id>.<edge domain>`), reached through a tunnel or by proxying to `hostingPublicOrigin`. */
 		hostingPublicSubdomains: boolean("hosting_public_subdomains").notNull().default(false),
 		hostingPublicMode: text("hosting_public_mode", { enum: ["proxy", "tunnel"] }).notNull().default("tunnel"),

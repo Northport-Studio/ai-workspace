@@ -28,6 +28,8 @@
 		chats?: BoardNavChat[];
 		/** Its chats are listed under it. */
 		expanded?: boolean;
+		/** Put away: listed under "Archived", not with the board's docs. */
+		archived?: boolean;
 	}
 
 	export interface BoardNavFile {
@@ -61,12 +63,19 @@
 <script lang="ts">
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
+	import Menu from "../controls/Menu.svelte";
+	import MenuDivider from "../controls/MenuDivider.svelte";
+	import MenuItem from "../controls/MenuItem.svelte";
 
 	interface Props {
 		workspace: string;
 		board: string;
 		/** "← <workspace>": the workspace's places, in the same sidebar. */
 		onback: () => void;
+		/** Collapses the sidebar to its rail; absent where it does not collapse (a drawer). */
+		oncollapse?: () => void;
+		/** The keys that collapse it, for the button's tooltip. */
+		collapseKeys?: string;
 		onboardmenu?: (anchor: HTMLElement) => void;
 		query: string;
 		onquery: (value: string) => void;
@@ -75,6 +84,13 @@
 		onadddoc?: () => void;
 		ondocopen: (id: string) => void;
 		ondoctick: (id: string) => void;
+		/** "All docs and projects" above the docs: the board's overview; `overview` when it is on screen. */
+		onoverview?: () => void;
+		overview?: boolean;
+		/** A doc row's ⋯ menu. Each is absent for someone who may not do it. */
+		ondocrename?: (id: string, title: string) => void;
+		ondocarchive?: (id: string, archived: boolean) => void;
+		ondocdelete?: (id: string) => void;
 		ondocexpand?: (id: string) => void;
 		onchatopen?: (docId: string, chatId: string) => void;
 		/** Uploads: how many, how many are new, and where its page is. */
@@ -92,9 +108,22 @@
 		roomy?: boolean;
 	}
 
-	let { workspace, board, onback, onboardmenu, query, onquery, docs, onadddoc, ondocopen, ondoctick, ondocexpand, onchatopen, uploads, onuploads, groups, onfold, onfileopen, onfiletick, onfiles, draggable = false, roomy = false }: Props = $props();
+	let { workspace, board, onback, oncollapse, collapseKeys, onboardmenu, query, onquery, docs, onadddoc, ondocopen, ondoctick, onoverview, overview = false, ondocrename, ondocarchive, ondocdelete, ondocexpand, onchatopen, uploads, onuploads, groups, onfold, onfileopen, onfiletick, onfiles, draggable = false, roomy = false }: Props = $props();
 
 	let over = $state(false);
+	/** The button a doc's ⋯ menu hangs from while it is open, and that doc (kept after it closes, for its items to act on). */
+	let docMenu = $state.raw<HTMLElement | null>(null);
+	let menuDoc = $state.raw<BoardNavDoc | null>(null);
+	/** The doc whose title is being typed anew in its row. */
+	let renaming = $state<string | null>(null);
+	let archivedOpen = $state(false);
+	const hasMenu = $derived(!!(ondocrename || ondocarchive || ondocdelete));
+
+	function commitRename(doc: BoardNavDoc, value: string) {
+		renaming = null;
+		const title = value.trim();
+		if (title && title !== doc.title) ondocrename?.(doc.id, title);
+	}
 	const row = $derived(roomy ? "min-h-11" : "h-8");
 
 	function drop(event: DragEvent) {
@@ -123,9 +152,11 @@
 	}
 	const filtered = $derived.by(() => {
 		const q = query.trim().toLowerCase();
-		if (!q) return { docs, groups };
+		const live = docs.filter((doc) => !doc.archived);
+		if (!q) return { docs: live, archived: docs.filter((doc) => doc.archived), groups };
 		return {
-			docs: docs.filter((doc) => doc.title.toLowerCase().includes(q)),
+			docs: live.filter((doc) => doc.title.toLowerCase().includes(q)),
+			archived: docs.filter((doc) => doc.archived && doc.title.toLowerCase().includes(q)),
 			groups: groups.map((group) => ({ ...group, folded: false, files: group.files.filter((file) => file.title.toLowerCase().includes(q)) })).filter((group) => group.files.length),
 		};
 	});
@@ -151,12 +182,58 @@
 	</button>
 {/snippet}
 
+{#snippet docTitle(doc: BoardNavDoc)}
+	{#if renaming === doc.id}
+		<!-- svelte-ignore a11y_autofocus -->
+		<input
+			class="h-6 min-w-0 flex-1 rounded-control border border-accent bg-bg px-1.5 text-small text-fg outline-none"
+			value={doc.untitled ? "" : doc.title}
+			placeholder="Untitled"
+			aria-label={`Rename ${doc.title}`}
+			autofocus
+			data-doc-rename={doc.id}
+			onblur={(event) => commitRename(doc, (event.currentTarget as HTMLInputElement).value)}
+			onkeydown={(event) => {
+				if (event.key === "Enter") (event.currentTarget as HTMLInputElement).blur();
+				if (event.key === "Escape") renaming = null;
+			}}
+		/>
+	{:else}
+		<button type="button" class="flex min-w-0 flex-1 items-center gap-2 self-stretch border-none bg-transparent p-0 text-left text-inherit" aria-current={doc.open ? "page" : undefined} onclick={() => ondocopen(doc.id)}>
+			<Icon name={doc.archived ? "archive" : "file-text"} size={14} class="flex-none" />
+			<span class={["min-w-0 flex-1 truncate", doc.untitled && "italic", !doc.open && !doc.archived && "text-fg"]}>{doc.title}</span>
+		</button>
+	{/if}
+{/snippet}
+
+{#snippet docDots(doc: BoardNavDoc)}
+	{#if hasMenu && renaming !== doc.id}
+		<button
+			type="button"
+			class={["grid flex-none place-items-center self-stretch rounded-control border-none bg-transparent p-0 focus-visible:opacity-100", roomy ? "w-11" : "w-6", (docMenu && menuDoc?.id === doc.id) || roomy ? "opacity-100" : "opacity-0 group-hover:opacity-100", doc.open && !doc.archived ? "text-accent-contrast" : "text-fg-muted hover:text-fg"]}
+			aria-label={`More for ${doc.title}`}
+			aria-haspopup="menu"
+			data-doc-menu={doc.id}
+			onclick={(event) => {
+				event.stopPropagation();
+				menuDoc = doc;
+				docMenu = event.currentTarget as HTMLElement;
+			}}
+		>
+			<Icon name="dots" size={14} />
+		</button>
+	{/if}
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="flex min-h-0 flex-1 flex-col" data-board-nav ondragover={dragOver} ondragleave={() => (over = false)} ondrop={drop} onpaste={paste}>
 	<div class="flex flex-none flex-col gap-1 border-b border-line p-2">
-		<button type="button" class={["flex min-w-0 items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small text-fg-muted hover:bg-surface-hover", roomy ? "min-h-11" : "min-h-8"]} data-board-nav-back onclick={onback}>
-			<Icon name="arrow-left" size={14} class="flex-none" /><span class="min-w-0 truncate">{workspace}</span>
-		</button>
+		<div class="flex items-center gap-1">
+			<button type="button" class={["flex min-w-0 flex-1 items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small text-fg-muted hover:bg-surface-hover", roomy ? "min-h-11" : "min-h-8"]} data-board-nav-back onclick={onback}>
+				<Icon name="arrow-left" size={14} class="flex-none" /><span class="min-w-0 truncate">{workspace}</span>
+			</button>
+			{#if oncollapse}<span class="flex" data-board-nav-collapse><IconButton label="Collapse the sidebar" shortcut={collapseKeys} onclick={oncollapse}><Icon name="panel-left" size={16} /></IconButton></span>{/if}
+		</div>
 		<div class="flex items-center gap-2 px-2 pt-1">
 			<Icon name="board" size={16} class="flex-none text-fg-muted" />
 			<h2 class="m-0 min-w-0 flex-1 truncate text-body font-semibold" data-board-nav-name>{board}</h2>
@@ -174,14 +251,19 @@
 			{#if onadddoc}<IconButton label="New doc" size={24} onclick={onadddoc}><Icon name="plus" size={14} /></IconButton>{/if}
 		</h3>
 		<ul class="m-0 flex list-none flex-col gap-px p-0" data-board-docs>
+			{#if onoverview}
+				<li>
+					<button type="button" class={["flex w-full items-center gap-2 rounded-control border-none pl-2.5 pr-2 text-left text-small", row, overview ? "bg-accent font-semibold text-accent-contrast" : "bg-transparent text-fg hover:bg-surface-hover"]} aria-current={overview ? "page" : undefined} data-board-overview onclick={onoverview}>
+						<Icon name="grid" size={14} class="flex-none" />
+						<span class="min-w-0 flex-1 truncate">All docs and projects</span>
+					</button>
+				</li>
+			{/if}
 			{#each filtered.docs as doc (doc.id)}
 				<li class="flex flex-col">
 					<div class={["group flex items-center gap-2 rounded-control pl-2.5 pr-2 text-small", row, doc.open ? "bg-accent font-semibold text-accent-contrast" : "hover:bg-surface-hover"]} data-board-doc={doc.id} data-open={doc.open ? "" : undefined}>
 						{@render tick(!!doc.ticked, doc.title, () => ondoctick(doc.id), doc.open)}
-						<button type="button" class="flex min-w-0 flex-1 items-center gap-2 self-stretch border-none bg-transparent p-0 text-left text-inherit" aria-current={doc.open ? "page" : undefined} onclick={() => ondocopen(doc.id)}>
-							<Icon name="file-text" size={14} class="flex-none" />
-							<span class={["min-w-0 flex-1 truncate", doc.untitled && "italic", !doc.open && "text-fg"]}>{doc.title}</span>
-						</button>
+						{@render docTitle(doc)}
 						{#if doc.ticked}<span class={["flex-none text-small font-normal", doc.open ? "text-accent-contrast" : "text-fg-muted"]}>whole doc</span>{/if}
 						{#if doc.naming}
 							<span class={["flex-none text-small font-normal", doc.open ? "text-accent-contrast" : "text-fg-muted"]} data-doc-naming>naming…</span>
@@ -190,6 +272,7 @@
 								<Icon name="chat" size={12} />{doc.chats.length}
 							</button>
 						{/if}
+						{@render docDots(doc)}
 					</div>
 					{#if doc.expanded && doc.chats?.length}
 						<ul class="m-0 flex list-none flex-col gap-px p-0" data-doc-chat-list={doc.id}>
@@ -209,6 +292,23 @@
 				<li class="px-2 py-1 text-small text-fg-muted">{query ? "No doc matches." : "No docs yet."}</li>
 			{/each}
 		</ul>
+		{#if filtered.archived.length}
+			<button type="button" class={["mt-1 flex items-center gap-1.5 rounded-control border-none bg-transparent pr-2 text-left text-small text-fg-muted hover:bg-surface-hover", row]} style="padding-left:4px" aria-expanded={archivedOpen || !!query.trim()} data-board-archived-toggle onclick={() => (archivedOpen = !archivedOpen)}>
+				<Icon name={archivedOpen || query.trim() ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
+				<span class="min-w-0 flex-1 truncate font-medium">Archived</span>
+				<span class="flex-none text-small font-normal">{filtered.archived.length}</span>
+			</button>
+			{#if archivedOpen || query.trim()}
+				<ul class="m-0 flex list-none flex-col gap-px p-0" data-board-archived>
+					{#each filtered.archived as doc (doc.id)}
+						<li class={["group flex items-center gap-2 rounded-control pl-[26px] pr-2 text-small text-fg-muted", row, doc.open ? "bg-surface-hover" : "hover:bg-surface-hover"]} data-board-doc={doc.id} data-archived>
+							{@render docTitle(doc)}
+							{@render docDots(doc)}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		{/if}
 
 		<h3 class="m-0 flex items-center px-2 pb-1 pt-4 text-small font-semibold text-fg-muted"><span class="flex-1">Files</span><span class="text-small font-normal">by kind</span></h3>
 		<a href={uploads.href} class={["flex items-center gap-2 rounded-control pl-2.5 pr-2 text-small no-underline", row, uploads.current ? "bg-accent text-accent-contrast" : "text-fg hover:bg-surface-hover"]} data-board-uploads onclick={onuploads}>
@@ -280,3 +380,17 @@
 		</div>
 	{/if}
 </div>
+
+{#if docMenu && menuDoc}
+	{@const doc = menuDoc}
+	<Menu anchor={docMenu} placement="bottom-end" width={200} label={`Doc ${doc.title}`} onclose={() => (docMenu = null)}>
+		<MenuItem onselect={() => ((docMenu = null), ondocopen(doc.id))}>Open</MenuItem>
+		{#if ondocrename}<MenuItem onselect={() => ((docMenu = null), (renaming = doc.id))}>Rename</MenuItem>{/if}
+		{#if !doc.archived}<MenuItem onselect={() => ((docMenu = null), ondoctick(doc.id))}>{doc.ticked ? "Untick the whole doc" : "Tick the whole doc"}</MenuItem>{/if}
+		{#if ondocarchive}<MenuItem onselect={() => ((docMenu = null), ondocarchive(doc.id, !doc.archived))}>{doc.archived ? "Restore" : "Archive"}</MenuItem>{/if}
+		{#if ondocdelete}
+			<MenuDivider />
+			<MenuItem tone="danger" onselect={() => ((docMenu = null), ondocdelete(doc.id))}>Delete…</MenuItem>
+		{/if}
+	</Menu>
+{/if}

@@ -1682,6 +1682,13 @@
 							},
 							"vault": {
 								"type": "boolean"
+							},
+							"composeFile": {
+								"type": [
+									"integer",
+									"null"
+								],
+								"minimum": 0
 							}
 						},
 						"required": [
@@ -1714,6 +1721,9 @@
 					},
 					"createdAt": {
 						"type": "string"
+					},
+					"setupPending": {
+						"type": "boolean"
 					},
 					"device": {
 						"$ref": "#/components/schemas/RunnerDevice"
@@ -1808,6 +1818,7 @@
 					"lastSeenAt",
 					"workspaceCount",
 					"createdAt",
+					"setupPending",
 					"device",
 					"direct",
 					"owner",
@@ -2556,6 +2567,12 @@
 							"null"
 						]
 					},
+					"listen": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"publicSubdomains": {
 						"type": "boolean"
 					},
@@ -2613,6 +2630,7 @@
 					"domains",
 					"tls",
 					"maxApps",
+					"listen",
 					"publicSubdomains",
 					"publicMode",
 					"publicOrigin",
@@ -2811,6 +2829,26 @@
 							"null"
 						],
 						"maxLength": 1000
+					},
+					"listen": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 300
+					},
+					"listenFrom": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"env",
+							"machine",
+							"yard",
+							"default",
+							null
+						]
 					}
 				},
 				"required": [
@@ -2857,6 +2895,14 @@
 						],
 						"minimum": 1,
 						"maximum": 1000
+					},
+					"listen": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 300,
+						"pattern": "^(\\d{1,3}(\\.\\d{1,3}){3}|\\[[0-9a-fA-F:.]+\\]|[A-Za-z0-9.-]+):\\d{1,5}$"
 					},
 					"publicSubdomains": {
 						"type": "boolean",
@@ -3537,12 +3583,16 @@
 					},
 					"composeFile": {
 						"type": "string"
+					},
+					"composeVersion": {
+						"type": "integer"
 					}
 				},
 				"required": [
 					"latest",
 					"installScript",
-					"composeFile"
+					"composeFile",
+					"composeVersion"
 				]
 			},
 			"RunnerReleaseFile": {
@@ -20461,6 +20511,12 @@
 							"null"
 						]
 					},
+					"settledAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -20472,6 +20528,7 @@
 					"body",
 					"href",
 					"readAt",
+					"settledAt",
 					"createdAt"
 				]
 			},
@@ -20699,6 +20756,7 @@
 						"enum": [
 							"new",
 							"seen",
+							"in_progress",
 							"done"
 						]
 					},
@@ -20894,6 +20952,52 @@
 					"status": {
 						"$ref": "#/components/schemas/FeedbackStatus"
 					},
+					"statusBy": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"name": {
+								"type": "string"
+							},
+							"project": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"title"
+								]
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"project"
+						]
+					},
+					"statusAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"archivedAt": {
 						"type": [
 							"string",
@@ -20933,6 +21037,8 @@
 					"email",
 					"page",
 					"status",
+					"statusBy",
+					"statusAt",
 					"archivedAt",
 					"context",
 					"made",
@@ -20960,6 +21066,7 @@
 				"enum": [
 					"new",
 					"seen",
+					"in_progress",
 					"done"
 				]
 			},
@@ -21004,6 +21111,43 @@
 						"type": "boolean"
 					}
 				}
+			},
+			"BulkFeedbackEntriesResult": {
+				"type": "object",
+				"properties": {
+					"entries": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/FeedbackEntry"
+						}
+					}
+				},
+				"required": [
+					"entries"
+				]
+			},
+			"BulkFeedbackEntriesBody": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"minItems": 1,
+						"maxItems": 500
+					},
+					"status": {
+						"$ref": "#/components/schemas/FeedbackStatus"
+					},
+					"archived": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"ids"
+				]
 			},
 			"AddFeedbackLinkBody": {
 				"oneOf": [
@@ -21829,6 +21973,13 @@
 							},
 							"vault": {
 								"type": "boolean"
+							},
+							"composeFile": {
+								"type": [
+									"integer",
+									"null"
+								],
+								"minimum": 0
 							}
 						},
 						"required": [
@@ -21861,6 +22012,9 @@
 					},
 					"createdAt": {
 						"type": "string"
+					},
+					"setupPending": {
+						"type": "boolean"
 					},
 					"device": {
 						"$ref": "#/components/schemas/RunnerDevice"
@@ -21973,6 +22127,7 @@
 					"lastSeenAt",
 					"workspaceCount",
 					"createdAt",
+					"setupPending",
 					"device",
 					"direct",
 					"owner",
@@ -26898,6 +27053,194 @@
 				}
 			}
 		},
+		"/v1/orgs/{org}/runners/{id}/setup": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "The setup steps of an organization's runner no machine has connected yet, with its setup token (org admins). 409 `runner_set_up` once one has",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CreatedRunner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}/setup": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "The setup steps of an official runner no machine has connected yet, with its setup token (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CreatedRunner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/admin/runners/{id}/rotate-token": {
 			"post": {
 				"tags": [
@@ -28244,6 +28587,96 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/RotatedRunnerToken"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/setup": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "The setup steps of a personal runner no machine has connected yet, with its setup token. 409 `runner_set_up` once one has",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CreatedRunner"
 								}
 							}
 						}
@@ -70916,6 +71349,104 @@
 						}
 					}
 				}
+			},
+			"patch": {
+				"tags": [
+					"feedback"
+				],
+				"summary": "Mark several entries new, seen or done, or archive them, at once",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BulkFeedbackEntriesBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BulkFeedbackEntriesResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
 			}
 		},
 		"/v1/feedback-entries/{id}": {
@@ -74198,6 +74729,7 @@
 										"enum": [
 											"new",
 											"seen",
+											"in_progress",
 											"done"
 										]
 									},
@@ -74225,6 +74757,7 @@
 											"enum": [
 												"new",
 												"seen",
+												"in_progress",
 												"done"
 											]
 										},

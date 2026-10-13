@@ -260,8 +260,11 @@ The sidebar of places, Home with the request field, the context picker, investig
   sidebar's Feedback entry.
 - **A notification for a new entry** (in the bell and by email, per person), and a webhook for one.
 - **From an entry to work, the rest.** An entry has Prototype, Write spec and Start work. Still open: "Put on the
-  board" (the entry as a block), entries as chat context for the workspace agent, acting on several entries at
-  once, and telling the sender what became of their feedback.
+  board" (the entry as a block), entries as chat context for the workspace agent, and telling the sender what
+  became of their feedback.
+- **Undo for a bulk mark or archive.** Marking or archiving a selection has no undo; the toast could offer one.
+- **Who marked an entry before this round.** Entries marked seen or done before `0067` have no "by" and show the
+  state alone.
 - **A prototype from an entry joins blocks of one tab.** Blocks picked on other tabs are left out without a word
   (a prototype block is only connected to blocks of its own tab). Say so in the picker, or link them as context.
 - **A link added while the page is open.** The entry's "made from it" list is read with the inbox: after making a
@@ -664,6 +667,10 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-10-13 — a new compose file named on the Runners page
+
+- **A runner deployed from an older `runner-compose.yml`.** Unit-tested: `composeFileVersion` (`apps/runner/src/config.test.ts`), the served file's version (`apps/api/src/lib/runner-dist.test.ts`) and `runnerComposeNotice` (`apps/web/src/lib/state/runners.test.ts`); no Docker here. On a compose host (Coolify, plain `docker compose`): a runner deployed from a file without `RUNNER_COMPOSE_VERSION` shows "New Docker Compose file: version 2, this runner was deployed from version 1" with a link to the file; after redeploying with the new file the notice is gone. A runner installed with the shell installer never shows it.
+
 ### Round of 2026-10-13 — sixteen feedback entries: docs, chat, projects, agents and the canvas
 
 - **Provider identity with the real agent CLIs.** The email an account is signed in as was read from fixtures only: Claude's `.claude.json` (`oauthAccount`) and Codex's `auth.json` (the id token). Sign in with real Claude Code and Codex accounts and check the email under each account in Account settings → Agents and in the chat's usage popover ("Claude 2 · x@example.com").
@@ -671,7 +678,7 @@ each with the command to run.
 - **Reference images for a prototype with a real agent.** Only the prompt and the scripted questions were tested. With Claude Code, start a prototype with no context, choose "Find reference images for me to approve", and check that candidates land in `uploads/refs/`, the approval question shows them as picture options, the block reads "Needs your answers" with Answer opening its chat, and the build starts only after approving.
 - **Homepage pictures in both themes on the deployed site.** The hero (the doc view) and the "How it works" steps (spec, report, git) were captured locally; look at them on the deployed site in light and dark, at desktop and phone widths.
 - **The bottom tab strip on a canvas** (`?canvas=1`, investigation tabs) with a floating chat panel at narrow widths (the strip must stop short of it) and with many tabs (overflow, menus opening upwards near the bottom edge).
-- **"Merged" after a real GitHub merge webhook.** Derived from the pull requests' state and tested with stored state only: merge every pull request of a done project on GitHub and check the sidebar, the toolbar and Settings → Projects turn to "Merged" without a reload; with one of two merged it must still read "Done".
+- **"Merged" after a real GitHub merge webhook.** Derived from the pull requests' state and tested with stored state only: merge every pull request of a done project on GitHub and check the sidebar, the toolbar and Settings → Projects turn to "Merged" without a reload; with one of two merged it must read where the other stands ("PR open", "Mergeable"…), not "Merged".
 - **The report block with a real agent's report pictures.** Check that a real agent's first report puts the large report block beside the project on its board and on the project's canvas, that its pictures (`uploads/x.png` from the task directory) load, and that a later report updates the same block.
 
 ### Round of 2026-10-11 — box tools that follow the runner, a prototype's picture to look into
@@ -680,6 +687,11 @@ each with the command to run.
 - **A command that is new by name still needs the image.** Only the files in `/opt/yard` are replaced; the wrappers in `/opt/yard/bin` and the links in `/usr/local/bin` are made by the Dockerfile. A tool added under a new name should be reachable without them, or the copy should make the wrappers too.
 - **`yard-canvas prototype` without `--block` and several empty prototype blocks.** With exactly one block waiting, the command fills it; with two or more it still adds a block, and the waiting ones stay on "Working" until their own chat answers.
 - **The zoomable picture in a browser.** `bun run capture --target design-system-prototypes` at 1440×900 and 390×844 and the `prototypes` journey cover the buttons and the double click. By hand: a pinch on a trackpad and on a phone, Ctrl or ⌘ with the wheel, dragging a zoomed picture, and that a plain wheel over a fitted picture still scrolls the review.
+
+### Round of 2026-10-13 — row menus on the Files page: delete, copy path, remove a repository
+
+- **Not built.** Rename is not in a row's menu yet, nor a multi-select delete in the tree (the store already deletes several paths at once). Deleting has no Undo: the workspace history keeps saved versions of the workspace's own files, a project's files have only git.
+- **Remove from workspace…** on a repository's row goes through the same `DELETE /v1/workspaces/{ws}/repos/{id}` as before; the blocks of the repository stay on the boards and add it back when someone opens them. By hand: remove a repository a project works in (the toast must carry the refusal), and with the Files page open in a second browser (the row must go there too, on `git.changed`).
 
 ### Round of 2026-10-11 — repository files on the workspace's Files page
 
@@ -713,6 +725,10 @@ each with the command to run.
 - **Not built.** The choice applies to chat messages a person sends. "Write spec" and "Start work without a spec" with nothing selected still start from the pinned blocks alone, and the request field on Home still shows the pinned blocks as its chips, whatever the account says. The Pinned page and the other pages of a workspace (Files, Monitors, Projects, Apps) follow the board's setting, since their chat is the same workspace chat. In a project, "Only pinned blocks" means the pinned blocks linked to the project when it was made: a block pinned on the workspace afterwards is not in the project's folder, so it is not read there until it is linked.
 - **The context line of a project waiting for an answer.** A message in a project whose agent is waiting for an answer continues the work only when the question came from a work turn (`modeFor`); the page is not told which kind of turn asked, so with "Only pinned blocks" chosen the line says "Whole project" for every waiting project. Exact would need the kind of turn a message will become on `Container` or the chat.
 - **The GitHub sign-up path.** `POST /v1/auth/github/signup` makes the account with the steps still to come, like the form does; only the form is walked in a browser journey.
+
+### Round of 2026-10-13 — feedback in bulk, done when its project starts
+
+- **Done when its project starts, with a real agent.** On the Feedback page, **Start work** on an entry with a repository ticked: once the project's worktrees are set up, the entry reads **Done when <you> started <project>**. With a repository that cannot be checked out, it stays **Seen**. Covered on the API by `feedback-inbox.test.ts` with the scripted runner.
 
 ### Round of 2026-10-11 — a workspace's feedback
 

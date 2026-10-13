@@ -141,6 +141,7 @@ const ROUTES: Record<string, Route> = {
 	"PUT /v1/admin/settings/signup": { policy: "instance.admin", body: { requiresApproval: false } },
 	"POST /v1/admin/runners": { policy: "instance.admin", body: { name: "official-01" } },
 	"POST /v1/admin/runners/{id}/rotate-token": { policy: "instance.admin" },
+	"GET /v1/admin/runners/{id}/setup": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/update": { policy: "instance.admin" },
 	"PATCH /v1/admin/runners/{id}": { policy: "instance.admin", body: { agentConcurrency: 6, load: { cpuThreshold: 80 } } },
 	"GET /v1/admin/runners/{id}/queue": { policy: "instance.admin" },
@@ -178,6 +179,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/me/runners/{id}/retry-failed": { policy: "mine", body: {} },
 	"DELETE /v1/me/runners/{id}": { policy: "mine", skipAllowed: true },
 	"POST /v1/me/runners/{id}/rotate-token": { policy: "mine" },
+	"GET /v1/me/runners/{id}/setup": { policy: "mine" },
 	"POST /v1/me/runners/{id}/device/approve": { policy: "mine" },
 	"POST /v1/me/runners/{id}/device/reject": { policy: "mine" },
 	"POST /v1/me/runners/{id}/device/reset": { policy: "mine" },
@@ -215,6 +217,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/runners": { policy: "org.admin", body: { name: "another-runner" } },
 	"DELETE /v1/orgs/{org}/runners/{id}": { policy: "org.admin", skipAllowed: true },
 	"POST /v1/orgs/{org}/runners/{id}/rotate-token": { policy: "org.admin" },
+	"GET /v1/orgs/{org}/runners/{id}/setup": { policy: "org.admin" },
 	// The runner is offline: an admin gets past the gate and is told so (409).
 	"POST /v1/orgs/{org}/runners/{id}/update": { policy: "org.admin" },
 	"GET /v1/orgs/{org}/runners/{id}/busy": { policy: "org.admin" },
@@ -474,6 +477,7 @@ const ROUTES: Record<string, Route> = {
 	// A workspace's feedback (docs/public/features/feedback-inbox.md): viewers read, editors write; a published form is public.
 	"GET /v1/workspaces/{ws}/feedback": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/feedback": { policy: "ws.edit", body: { title: "Export to CSV" } },
+	"PATCH /v1/workspaces/{ws}/feedback": { policy: "ws.edit", body: { ids: ["fbe_none"], status: "done" } },
 	"PATCH /v1/feedback-entries/{id}": { policy: "ws.edit", body: { status: "seen" } },
 	"POST /v1/feedback-entries/{id}/links": { policy: "ws.edit", body: { kind: "prototype", id: "blk_prototype", title: "Bulk download" } },
 	"DELETE /v1/feedback-entries/{id}": { policy: "ws.edit", skipAllowed: true },

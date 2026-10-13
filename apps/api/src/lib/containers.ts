@@ -1,4 +1,4 @@
-import { containerBranch, criterionKey, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
+import { containerBranch, criterionKey, isValidContainerSlug, progressFinished, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { listAttachments } from "./container-attachments.ts";
 import { boardOfTab, pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheets.ts";
 import { addBlock, Block, boardHasDocs, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
@@ -20,7 +20,8 @@ import { containerStatusInfo, criteriaSentence } from "@yard/shared/ui/app/conta
 import { titleOf } from "./chat/context.ts";
 import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
-import { notify } from "./notify.ts";
+import { markMergedFrom, markStartedFrom } from "./feedback-inbox.ts";
+import { notify, settle, subjects } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
 import { provisionInput } from "./workspaces.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
@@ -589,11 +590,14 @@ export class Containers {
 			// Named before the agent's first turn, so its first commit is on the branch's final name already.
 			if (input.naming) await this.autoName(row, ws, creator, { ...input.naming, choice: input.choice });
 			const chatRow = await chats.ensure(ws.id, row.id, creator.id);
+			// Started and its worktrees are there: the feedback it was made from is done.
+			if (input.start !== false) await markStartedFrom(this.deps, row, creator);
 			if (input.start === false) {
 				// Set up and left alone: the first chat message or spec edit starts the agent (`begin`). Someone may have
 				// written to it while it was set up: then that has started it already.
 				const now = await this.byId(row.id);
 				if (now?.unstarted && now.status === "creating") await this.set(row.id, { status: "draft", agentState: "idle", error: null });
+				else if (now && !now.unstarted) await markStartedFrom(this.deps, row, creator);
 				return;
 			}
 			if (row.flow === "direct") {
@@ -711,6 +715,8 @@ export class Containers {
 	async begin(row: ContainerRow, actor: UserRef): Promise<void> {
 		const [claimed] = await this.deps.db.update(container).set({ unstarted: false }).where(and(eq(container.id, row.id), eq(container.unstarted, true))).returning();
 		if (!claimed) return;
+		// Still being set up: `provision` marks its feedback once the worktrees are there.
+		if (claimed.status !== "creating") await markStartedFrom(this.deps, claimed, actor);
 		if (claimed.flow === "direct" && claimed.status !== "ready") {
 			const next = await this.set(claimed.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: actor.id });
 			await this.syncBlock(next);
@@ -1218,6 +1224,12 @@ export class Containers {
 		return this.refresh(next).catch(() => next);
 	}
 
+	/** The project's "needs your input" and "stopped with an error" notifications no longer need anyone. */
+	private async settleAsks(containerId: string): Promise<void> {
+		await settle(this.deps, subjects.containerInput(containerId));
+		await settle(this.deps, subjects.containerError(containerId));
+	}
+
 	private async onTurnEnd(end: TurnEnd): Promise<void> {
 		if (!end.chat.containerId) return;
 		const row = await this.byId(end.chat.containerId);
@@ -1231,7 +1243,8 @@ export class Containers {
 		}
 		const who = end.mode === "implement" ? (row.startedBy ?? end.userId) : end.userId;
 		const href = await this.href(row);
-		const tell = (kind: "needs_input" | "done" | "error", title: string, body: string) => notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href, email: kind === "needs_input" ? "agent_input" : "agent_result" });
+		const subject = (kind: "needs_input" | "done" | "error") => (kind === "needs_input" ? subjects.containerInput(row.id) : kind === "error" ? subjects.containerError(row.id) : undefined);
+		const tell = (kind: "needs_input" | "done" | "error", title: string, body: string) => notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href, email: kind === "needs_input" ? "agent_input" : "agent_result", subject: subject(kind) });
 
 		// A turn that was cut off and carries on by itself is not an error of the project's.
 		const failed = end.continues ? null : end.error;
@@ -1250,8 +1263,10 @@ export class Containers {
 			next = { ...next, status: "draft" };
 		} else if (end.mode === "implement" && row.status === "ready") {
 			if (end.cancelled) next = { ...next, status: "draft", agentState: "idle" };
-			else if (end.ok && !end.questions.length && !inBackground && end.todos.every((t) => t.status === "completed")) {
-				// Done is decided by the to-do list: the work finished. Criteria still unticked change what is said, not the stage.
+			else if (end.ok && !end.questions.length && !inBackground && (end.todos.every((t) => t.status === "completed") || progressFinished(row.progress))) {
+				// Done is decided by the to-do list, or by the progress file the team sees (`state: done`, every step done): a
+				// to-do left open from an earlier part of the turn does not leave finished work "stopped". Criteria still
+				// unticked change what is said, not the stage.
 				next = { ...next, status: "done" };
 				const criteria = await this.criteriaNow(row);
 				const open = criteria.total - criteria.done;
@@ -1877,6 +1892,16 @@ export class Containers {
 		}
 		// Conflicts are noticed, not done by anyone.
 		if (found.conflict.notice) await this.gitEvent(row, { ...event("pr_conflicting"), by: null, onGitHub: false });
+		if (pr.state === "merged" && (!samePr || before.prState !== "merged")) await this.afterMerge(row, by.name);
+	}
+
+	/**
+	 * A pull request of the project was merged: once every branch with work on it is merged, the feedback the project
+	 * was made from is done and archived.
+	 */
+	private async afterMerge(row: ContainerRow, byName: string | null): Promise<void> {
+		const shipped = (await this.repoRows(row.id)).filter(({ link }) => link.mode === "worktree" && (link.prNumber || (link.stats?.commits ?? 0) > 0));
+		if (shipped.length && shipped.every(({ link }) => link.prState === "merged")) await markMergedFrom(this.deps, row, byName ? { id: null, name: byName } : null);
 	}
 
 	/**
@@ -2040,7 +2065,9 @@ export class Containers {
 		row = await this.withoutFrame(row);
 		rooms.drop(docIds.container(ws.id, row.slug));
 		for (const { link, repo: r } of rows) if (link.mode === "worktree" && link.stats) await this.deps.db.update(containerRepo).set({ stats: { ...link.stats, removed: true } }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
-		return this.set(row.id, { closedAt: new Date(), blockId: null, agentState: "idle" });
+		const closed = await this.set(row.id, { closedAt: new Date(), blockId: null, agentState: "idle" });
+		await this.settleAsks(row.id);
+		return closed;
 	}
 
 	/** "Made by this project": the monitors its agent made that are not merged into the workspace yet, and the tab a merge would put them on. */
@@ -2163,6 +2190,7 @@ export class Containers {
 		rooms.drop(docIds.container(ws.id, row.slug));
 		const [gone] = await db.update(container).set({ deletedAt: new Date(), agentState: "idle" }).where(eq(container.id, row.id)).returning();
 		if (gone) this.announce(gone, true);
+		await this.settleAsks(row.id);
 	}
 
 	/**
@@ -2266,9 +2294,16 @@ export class Containers {
 			if (status !== "running" && status !== "idle") return;
 			const current = await this.byId(row.containerId);
 			if (!current) return;
-			if (status === "running" && current.agentState !== "running") await this.set(current.id, { agentState: "running", error: null });
+			if (status === "running" && current.agentState !== "running") {
+				await this.set(current.id, { agentState: "running", error: null });
+				// At work again: its question was answered (here, by someone else or from the CLI) and its error is behind it.
+				await this.settleAsks(current.id);
+			}
 			// A cut-off turn queued to carry on (it may wait for the runner): no longer the project's error.
-			else if (status === "idle" && current.agentState === "error" && (await chats.resuming(row.id))) await this.set(current.id, { agentState: "idle", error: null });
+			else if (status === "idle" && current.agentState === "error" && (await chats.resuming(row.id))) {
+				await this.set(current.id, { agentState: "idle", error: null });
+				await settle(this.deps, subjects.containerError(current.id));
+			}
 		});
 		chats.backgroundChanged.push(async (row) => {
 			if (!row.containerId) return;

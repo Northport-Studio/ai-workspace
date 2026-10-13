@@ -263,7 +263,7 @@ export async function portHolder(docker: Docker, host: string, port: number, exc
 
 /** What to do about a taken port, said the same way by the runner and its doctor. */
 export const portTakenMessage = (port: number, holder: string) =>
-	`port ${port} is taken by ${holder}: set RUNNER_HOSTING_LISTEN to another address (yard runner hosting set --listen 127.0.0.1:8443) and restart the runner, or use the edge (Free subdomain)`;
+	`port ${port} is taken by ${holder}: set another listen address in the runner's Hosting settings in Yard (such as 127.0.0.1:8443, with Free subdomain in tunnel mode), or RUNNER_HOSTING_LISTEN on the machine and restart the runner`;
 
 /** A container's name (without the leading `/`), or null when Docker does not know it. */
 export async function containerName(docker: Docker, id: string): Promise<string | null> {

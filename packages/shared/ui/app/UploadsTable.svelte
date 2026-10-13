@@ -30,18 +30,20 @@
 		ontoggle: (id: string) => void;
 		/** "Move to…" on a row; absent for someone who may not move. */
 		onmove?: (id: string, anchor: HTMLElement) => void;
+		/** "Delete" on a row; absent for someone who may not delete. */
+		ondelete?: (id: string) => void;
 		onopen?: (id: string) => void;
 		/** A phone: name and came-from stacked, no columns. */
 		compact?: boolean;
 		empty?: string;
 	}
 
-	let { days, selected, ontoggle, onmove, onopen, compact = false, empty = "Nothing uploaded yet." }: Props = $props();
+	let { days, selected, ontoggle, onmove, ondelete, onopen, compact = false, empty = "Nothing uploaded yet." }: Props = $props();
 </script>
 
 <div class="flex flex-col" data-uploads-table>
 	{#if !compact}
-		<div class="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_112px] items-center gap-3 border-b border-line px-3 pb-2 pl-[58px] text-small text-fg-muted" aria-hidden="true">
+		<div class="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_148px] items-center gap-3 border-b border-line px-3 pb-2 pl-[58px] text-small text-fg-muted" aria-hidden="true">
 			<span>Name</span><span>Came from</span><span>Used in</span><span></span>
 		</div>
 	{/if}
@@ -51,7 +53,7 @@
 			{#each group.rows as row (row.id)}
 				{@const on = selected.has(row.id)}
 				<li class={["border-b border-line", on && "bg-accent-subtle", row.moved && "opacity-60"]} data-upload-row={row.id} data-moved={row.moved ? "" : undefined}>
-					<div class={compact ? "flex items-center gap-3 px-3 py-2" : "grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_112px] items-center gap-3 px-3 py-2"}>
+					<div class={compact ? "flex items-center gap-3 px-3 py-2" : "grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_148px] items-center gap-3 px-3 py-2"}>
 						<span class="flex min-w-0 items-center gap-3">
 							<button type="button" role="checkbox" aria-checked={on} aria-label={`Select ${row.name}`} class={["grid size-[18px] flex-none place-items-center rounded-control border p-0", on ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-bg"]} onclick={() => ontoggle(row.id)}>{#if on}<Icon name="check" size={12} />{/if}</button>
 							{#if row.thumb}<img src={row.thumb} alt="" class="size-9 flex-none rounded-control border border-line object-cover object-top" />{:else}<span class="grid size-9 flex-none place-items-center rounded-control bg-surface-hover text-small font-bold text-fg-muted">{#if row.kind}{row.kind.slice(0, 4)}{:else}<Icon name={row.icon} size={14} />{/if}</span>{/if}
@@ -64,11 +66,14 @@
 							<span class="truncate text-small text-fg" data-came-from>{row.cameFrom}</span>
 							<span class={["truncate text-small", row.usedIn === "Not used yet" ? "text-fg-muted" : "text-fg"]} data-used-in>{row.usedIn}</span>
 						{/if}
-						<span class="flex flex-none justify-end">
+						<span class="flex flex-none items-center justify-end gap-1">
 							{#if row.moved}
-								<span class="text-small text-fg-muted" data-moved-to>{row.moved}</span>
+								<span class="truncate text-small text-fg-muted" data-moved-to>{row.moved}</span>
 							{:else if onmove}
 								<button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" data-move-row onclick={(event) => onmove(row.id, event.currentTarget as HTMLElement)}><Icon name="folder" size={14} />Move to…</button>
+							{/if}
+							{#if ondelete}
+								<button type="button" class="grid size-8 flex-none place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted hover:bg-surface-hover hover:text-danger-text" aria-label={`Delete ${row.name}`} title="Delete" data-delete-row onclick={() => ondelete(row.id)}><Icon name="trash" size={14} /></button>
 							{/if}
 						</span>
 					</div>

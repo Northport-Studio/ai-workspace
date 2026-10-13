@@ -546,6 +546,8 @@ export const DocMeta = z.object({
 	position: z.number().default(0),
 	/** The tab it was migrated from, so an old `?sheet=` link still opens it. */
 	sheet: z.string().max(40).optional().catch(undefined),
+	/** Put away: kept with its page, listed under "Archived" instead of with the board's docs. */
+	archived: z.boolean().optional().catch(undefined),
 });
 export type DocMeta = z.infer<typeof DocMeta>;
 export const pageFragmentName = (docId: string) => `page:${docId}`;

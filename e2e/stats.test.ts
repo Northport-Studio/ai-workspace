@@ -269,8 +269,8 @@ describe("getting started", () => {
 			await page.locator("[data-getting-started]").waitFor({ state: "detached", ...T });
 			await page.locator("[data-view='home'] [data-request-field='cards']").waitFor(T);
 			expect((await guide()).hiddenAt).not.toBeNull();
-			await page.locator("[data-nav-menu='workspace']").click();
-			await page.locator("[data-nav-panel='workspace'] [data-nav-action='quick-start']").click();
+			await page.locator("[data-context-switcher]").click();
+			await page.locator("[data-nav-panel='context'] [data-nav-action='quick-start']").click();
 			await until("the guide is shown again", async () => (await guide()).hiddenAt, (at) => at === null);
 			await until("ten rows", () => page.locator("[data-view='home'] [data-getting-started] [data-quick-start-row]").count(), (n) => n === 10);
 			expect(page.url()).toBe(homeUrl());

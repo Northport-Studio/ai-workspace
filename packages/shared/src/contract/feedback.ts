@@ -9,7 +9,8 @@ import { FeedbackContext, FeedbackLink } from "./agent.ts";
 
 export const FeedbackKind = z.enum(["feature", "bug", "other"]).meta({ id: "FeedbackKind" });
 export type FeedbackKind = z.infer<typeof FeedbackKind>;
-export const FeedbackStatus = z.enum(["new", "seen", "done"]).meta({ id: "FeedbackStatus" });
+/** `in_progress`: a project made from it was started; it becomes `done` (and is archived) once that project is merged. */
+export const FeedbackStatus = z.enum(["new", "seen", "in_progress", "done"]).meta({ id: "FeedbackStatus" });
 export type FeedbackStatus = z.infer<typeof FeedbackStatus>;
 /** `form`: the hosted form. `api`: sent with an API key or to the form's address. `yard`: Yard's in-app feedback, connected by an instance admin. */
 export const FeedbackSource = z.enum(["form", "api", "yard"]).meta({ id: "FeedbackSource" });
@@ -35,6 +36,9 @@ export const FeedbackEntry = z
 		/** The page it is about or was sent from. */
 		page: z.string().nullable(),
 		status: FeedbackStatus,
+		/** Who marked it so, and when: a person, or the project made from it (`project`: started, then merged). Null while nobody has. */
+		statusBy: z.object({ id: z.string().nullable(), name: z.string(), project: z.object({ id: z.string(), title: z.string() }).nullable() }).nullable(),
+		statusAt: z.string().nullable(),
 		/** Put away; null while it is in the inbox. */
 		archivedAt: z.string().nullable(),
 		/** In-app feedback only: the app version, window size, and for environment reports the runner. */
@@ -66,6 +70,14 @@ export const PatchFeedbackEntryBody = z
 	.object({ status: FeedbackStatus.optional(), archived: z.boolean().optional() })
 	.refine((body) => body.status !== undefined || body.archived !== undefined, { message: "Give a status, archived, or both." })
 	.meta({ id: "PatchFeedbackEntryBody" });
+
+/** What `PATCH /v1/workspaces/{ws}/feedback` takes: the same change for several entries of the workspace at once. */
+export const BulkFeedbackEntriesBody = z
+	.object({ ids: z.array(z.string().max(64)).min(1).max(500), status: FeedbackStatus.optional(), archived: z.boolean().optional() })
+	.refine((body) => body.status !== undefined || body.archived !== undefined, { message: "Give a status, archived, or both." })
+	.meta({ id: "BulkFeedbackEntriesBody" });
+export type BulkFeedbackEntriesBody = z.infer<typeof BulkFeedbackEntriesBody>;
+export const BulkFeedbackEntriesResult = z.object({ entries: z.array(FeedbackEntry) }).meta({ id: "BulkFeedbackEntriesResult" });
 
 /**
  * What `POST /v1/feedback-entries/{id}/links` takes, after something was made from the entry: a project of the

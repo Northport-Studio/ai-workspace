@@ -28,7 +28,8 @@
 
 	const me = $derived(session.user.id);
 	const tab = $derived(chats.activeTab);
-	const docTitle = $derived(board.current?.title || "Untitled");
+	// With no doc open (all docs and projects), the chats are on the board.
+	const docTitle = $derived(board.current ? board.current.title || "Untitled" : "this board");
 	let reply = $state("");
 	let rulesOpen = $state(false);
 	/** Linked from a "Filed" card in this page's life, by message. */
@@ -121,7 +122,11 @@
 		if (!ok) reply = text;
 	}
 
-	const suggestions = $derived([`What's still missing before we write the spec?`, `Sum up what ${docTitle === "Untitled" ? "this doc" : docTitle} says`, "Which screens does this touch?"]);
+	const suggestions = $derived(
+		board.current
+			? [`What's still missing before we write the spec?`, `Sum up what ${docTitle === "Untitled" ? "this doc" : docTitle} says`, "Which screens does this touch?"]
+			: ["Sum up the docs of this board", "Which projects are still open, and where do they stand?", "What should we start next?"],
+	);
 	const project = $derived(tab?.kind === "project" ? chats.projectOf(tab.id) : null);
 </script>
 

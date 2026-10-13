@@ -143,8 +143,8 @@ left, the page, the chat, and the footer.
   to the Projects page: the whole row ("Show the projects") opens the
   sidebar's second level in place of the places: a Back button ("Back to
   the workspace"), "Projects" as a link to the Projects page, then the
-  projects as cards under "Needs you", "Ready for review", "Running" and
-  "Drafts", each heading with its count, and "Done" folded under them. The
+  projects as cards under "Needs you", "Drafts", "Ready for review" and
+  "Running", each heading with its count, and "Done" folded under them. The
   foot stays. Opening a project shows this level by itself, with the
   project's card filled; Back returns to the places and holds until another
   project is opened. The row itself still opens the Projects page.
@@ -330,7 +330,7 @@ One column up to 820px.
   opens Home.
 - "Find a project" once there are more than three.
 - Groups in this order, each a small muted heading over its rows: Needs you,
-  Ready for review, Running, Drafts. A row carries the project's status
+  Drafts, Ready for review, Running. A row carries the project's status
   word, its progress and +/−, and one button ("Start work" on a draft,
   "Resume" on a stopped one). ⌘/Ctrl-click and Shift-click select several;
   a bar under the list then offers "Queue for merge".

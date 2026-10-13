@@ -9,7 +9,9 @@ export { default as ChatActionCard, type ChatActionButton, type ChatActionItem, 
 export { default as ChatActivity, type ActivityKind, type ActivityStep } from "./app/ChatActivity.svelte";
 export { default as ChatForkConfirm } from "./app/ChatForkConfirm.svelte";
 export { default as ChatMessage, type ChatLogTone, type ChatRole } from "./app/ChatMessage.svelte";
-export { default as ChatTabs, type ChatTab } from "./app/ChatTabs.svelte";
+export { default as ChatList } from "./app/ChatList.svelte";
+export { default as ChatRail } from "./app/ChatRail.svelte";
+export { default as ChatTabs, chatTabState, type ChatTab } from "./app/ChatTabs.svelte";
 export { default as Composer, type ComposerAttachment, type QueuedMessage } from "./app/Composer.svelte";
 export { default as InvestigationBar } from "./app/InvestigationBar.svelte";
 export { default as WorkRow } from "./app/WorkRow.svelte";
@@ -55,6 +57,11 @@ export { default as BackgroundWorkList, backgroundDuration, backgroundStateText,
 export { default as SubagentList, subagentDuration, subagentStatus, type SubagentRow, type SubagentStatus } from "./app/SubagentList.svelte";
 export { default as SubagentThread } from "./app/SubagentThread.svelte";
 export { default as TopNav } from "./app/TopNav.svelte";
+export { default as ContextSwitcher, type ContextOrg } from "./app/ContextSwitcher.svelte";
+export { default as RunnerChip, type RunnerChipKind } from "./app/RunnerChip.svelte";
+export { default as PresenceStack, type PresencePerson } from "./app/PresenceStack.svelte";
+export { default as NotificationsPanel, type NotificationFilter, type NotificationRow } from "./app/NotificationsPanel.svelte";
+export { default as AccountPanel, type AccountPanelLink, type AccountTheme } from "./app/AccountPanel.svelte";
 export { default as UsageMeter, costText, resetText, tokensText, windowName, type UsageTotals, type UsageWindow } from "./app/UsageMeter.svelte";
 export { default as UserBadge } from "./app/UserBadge.svelte";
 export { default as AppEnvList, envSourceText, type AppEnvListDraft, type AppEnvListSource, type AppEnvListVar } from "./app/AppEnvList.svelte";
@@ -72,7 +79,6 @@ export { default as UploadsTable, type UploadRow } from "./app/UploadsTable.svel
 export { default as MoveToPopover, type MoveToOption } from "./app/MoveToPopover.svelte";
 export { default as FilingRulesDialog } from "./app/FilingRulesDialog.svelte";
 export { default as FiledCard } from "./app/FiledCard.svelte";
-export { default as WriteSpecDialog, type SpecSource } from "./app/WriteSpecDialog.svelte";
 export { default as BoardNav, BLOCK_DRAG_TYPE, type BoardNavChat, type BoardNavDoc, type BoardNavFile, type BoardNavGroup } from "./app/BoardNav.svelte";
 export { default as WorkspaceNav, type NavBoard, type NavBoardRow, type NavFootRow, type NavPlace } from "./app/WorkspaceNav.svelte";
 export { default as PlaceBar, type PlaceBarItem } from "./app/PlaceBar.svelte";

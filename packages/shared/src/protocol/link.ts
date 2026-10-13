@@ -70,6 +70,8 @@ export const RunnerCapabilities = z.object({
 	hosting: z.object({ docker: z.boolean(), maxApps: z.number().int().min(0) }).optional(),
 	/** The org vault (decision 22): this runner has an encryption key, opens sealed secrets and answers the `vault.*` methods. */
 	vault: z.boolean().optional(),
+	/** The version of `runner-compose.yml` this runner was deployed from (its RUNNER_COMPOSE_VERSION); null when it was not deployed from that file. Since 0.29.0. */
+	composeFile: z.number().int().min(0).nullable().optional(),
 });
 export type RunnerCapabilities = z.infer<typeof RunnerCapabilities>;
 

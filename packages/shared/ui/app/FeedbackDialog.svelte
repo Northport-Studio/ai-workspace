@@ -53,7 +53,7 @@
 				<Segmented items={KINDS} value={kind} onchange={(v) => onchange({ kind: v as FeedbackKind })} label="Kind" />
 				<TextField label="Title (optional)" name="feedback-title" placeholder={PLACEHOLDER[kind]} autofocus value={title} oninput={(v) => onchange({ title: v })} />
 				<TextArea label="Details" placeholder={kind === "bug" ? "What you did, what you expected, what happened instead." : "Anything that helps us understand it."} rows={5} value={body} oninput={(v) => onchange({ body: v })} />
-				{#if page}<span class="text-small text-fg-muted" data-feedback-page>Sent from <span class="font-mono">{page}</span></span>{/if}
+				{#if page}<span class="min-w-0 text-small leading-relaxed text-fg-muted" data-feedback-page>Sent from <span class="break-all rounded-control border border-line bg-bg-subtle px-1 py-px font-mono text-fg box-decoration-clone">{page}</span></span>{/if}
 				{#if error}<p class="m-0 text-small text-danger-text" role="alert">{error}</p>{/if}
 			</div>
 		</DialogBody>

@@ -10,6 +10,8 @@ const entry = (id: string, source: "form" | "api" | "yard", kind: "feature" | "b
 	...who,
 	page,
 	status,
+	statusBy: null as { id: string | null; name: string; project: { id: string; title: string } | null } | null,
+	statusAt: null as string | null,
 	archivedAt: null,
 	context,
 	made: [] as ReturnType<typeof made>[],
@@ -21,9 +23,12 @@ const ENTRIES = [
 	entry("2", "api", "feature", "new", "Keep folder structure when exporting", "Sent from the in-product help widget.", { name: null, email: "tom@harbor-press.example" }, "/library/export", 95),
 	{
 		...entry("3", "yard", "bug", "seen", "The spec page loses my place after a reload", "Open a long spec, scroll to the plan, reload: it starts at the top again.", { name: "Hannah Meyer", email: "hannah@northport.dev" }, "/northport/w/asset-library/c/bulk-select", 60 * 5, { appVersion: "0.31.0", viewport: { w: 1440, h: 900 } }),
+		status: "done" as const,
+		statusBy: { id: "usr_demo", name: "Alex Kim", project: { id: "keep-scroll-position", title: "Keep the scroll position of a spec" } },
+		statusAt: new Date(Date.now() - 60 * 3 * 60_000).toISOString(),
 		made: [made("prototype", "blk_demo_prototype", "The spec page loses my place after a reload", 60 * 4, "Board 1"), made("project", "keep-scroll-position", "Keep the scroll position of a spec", 60 * 3)],
 	},
-	entry("4", "form", "other", "done", "Thanks for the keyboard shortcuts", "", { name: "Jo", email: null }, null, 60 * 26),
+	{ ...entry("4", "form", "other", "seen", "Thanks for the keyboard shortcuts", "", { name: "Jo", email: null }, null, 60 * 26), statusBy: { id: "usr_demo2", name: "Hannah Meyer", project: null }, statusAt: new Date(Date.now() - 60 * 20 * 60_000).toISOString() },
 ];
 
 const FORM = { id: "fbf_demo", slug: "asset-library", title: "Asset library feedback", description: "Tell us what is missing or what went wrong.", published: true, email: "optional", publicUrl: "https://api.useyard.app/feedback/asset-library", submitUrl: "https://api.useyard.app/v1/feedback-forms/asset-library" };

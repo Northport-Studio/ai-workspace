@@ -2,14 +2,25 @@ import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { loadConfig, validateDataDir } from "./config.ts";
+import { composeFileVersion, hostingListen, loadConfig, validateDataDir } from "./config.ts";
 import { scrub, redact } from "./log.ts";
 import { dropPrivileges } from "./box/process.ts";
-import { configPath, loadPersistedConfig, savePersistedConfig, updatePersistedConfig } from "./persist.ts";
+import { configPath, currentToken, loadPersistedConfig, savePersistedConfig, saveRotatedToken, updatePersistedConfig } from "./persist.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "yard-runner-"));
 
 describe("runner config", () => {
+	test("the hosting listen address: the environment, then config.json, then Yard's, then 0.0.0.0:443", () => {
+		const dataDir = tmp();
+		const def = loadConfig({ RUNNER_DATA_DIR: dataDir }).hosting;
+		expect(def).toMatchObject({ listen: "0.0.0.0:443", listenFrom: "default" });
+		expect(hostingListen(def, null)).toEqual({ listen: "0.0.0.0:443", from: "default" });
+		expect(hostingListen(def, "127.0.0.1:8443")).toEqual({ listen: "127.0.0.1:8443", from: "yard" });
+		updatePersistedConfig(dataDir, { hosting: { listen: "127.0.0.1:9443" } });
+		expect(hostingListen(loadConfig({ RUNNER_DATA_DIR: dataDir }).hosting, "127.0.0.1:8443")).toEqual({ listen: "127.0.0.1:9443", from: "machine" });
+		expect(hostingListen(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_HOSTING_LISTEN: "127.0.0.1:7443" }).hosting, "127.0.0.1:8443")).toEqual({ listen: "127.0.0.1:7443", from: "env" });
+	});
+
 	test("the process driver refuses to start without the explicit unsafe flag", () => {
 		const dataDir = tmp();
 		expect(() => loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process" })).toThrow(/no isolation/);
@@ -25,6 +36,16 @@ describe("runner config", () => {
 		expect(loadPersistedConfig(dataDir)?.token).toBe("secret-token-value");
 		expect(loadConfig({ RUNNER_DATA_DIR: dataDir }).apiUrl).toBe("http://localhost:8787");
 		expect(readFileSync(configPath(dataDir), "utf8")).toContain("enrolledAt");
+	});
+
+	test("the setup token given again stands for the runner token it was swapped for", () => {
+		const dataDir = tmp();
+		updatePersistedConfig(dataDir, { apiUrl: "https://api.example.com", token: "yrs_setup" });
+		saveRotatedToken(dataDir, "yrs_setup", "yrn_runner");
+		// Running the install command again updates this runner instead of failing on a token that stopped working.
+		expect(currentToken(dataDir, "yrs_setup")).toBe("yrn_runner");
+		expect(currentToken(dataDir, "yrs_other")).toBe("yrs_other");
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_TOKEN: "yrs_setup" }).token).toBe("yrn_runner");
 	});
 
 	test("docker is the mode unless direct was chosen at install, and choosing it survives enrolment", () => {
@@ -60,6 +81,19 @@ describe("runner config", () => {
 	test("registered secrets are scrubbed from log lines", () => {
 		redact("ghs_supersecrettoken");
 		expect(scrub("pushing with ghs_supersecrettoken now")).toBe("pushing with [redacted] now");
+	});
+});
+
+describe("compose file version", () => {
+	test("is RUNNER_COMPOSE_VERSION, and 1 for a compose deployment from before the file had one", () => {
+		expect(composeFileVersion({ RUNNER_COMPOSE_VERSION: "2" }, true)).toBe(2);
+		expect(composeFileVersion({ RUNNER_COMPOSE_VERSION: "two" }, true)).toBeNull();
+		// The old file: a container with its token and auto-update in the environment.
+		expect(composeFileVersion({ RUNNER_TOKEN: "yrn_x", RUNNER_AUTO_UPDATE: "1" }, true)).toBe(1);
+		// Anything else was not deployed from the file: the install script, a service, the repository's own compose file.
+		expect(composeFileVersion({ RUNNER_TOKEN: "yrn_x", RUNNER_AUTO_UPDATE: "1" }, false)).toBeNull();
+		expect(composeFileVersion({ RUNNER_AUTO_UPDATE: "1" }, true)).toBeNull();
+		expect(composeFileVersion({ RUNNER_TOKEN: "yrn_x" }, true)).toBeNull();
 	});
 });
 

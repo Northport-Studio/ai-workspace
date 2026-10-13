@@ -61,6 +61,20 @@
 		return `you and ${names.filter((n) => n !== docState.session.user.name.split(" ")[0]).slice(0, 2).join(" and ")}`;
 	});
 
+	let pageEditor = $state<RichEditor>();
+	let editorBox = $state<HTMLElement>();
+
+	/** A click in the empty space under the text (but inside the column) starts a line there to write in. */
+	function writeBelow(event: MouseEvent) {
+		if (board.readOnly || event.button !== 0 || !editorBox) return;
+		const below = event.target instanceof HTMLElement && (event.target.hasAttribute("data-doc-body") || !!event.target.closest("[data-doc-below]"));
+		if (!below) return;
+		if (event.clientY <= editorBox.getBoundingClientRect().bottom) return;
+		// Text selected by dragging down past the end stays selected.
+		if (window.getSelection()?.isCollapsed === false) return;
+		pageEditor?.writeBelow();
+	}
+
 	function commitTitle() {
 		const value = draftTitle?.trim();
 		draftTitle = null;
@@ -91,7 +105,8 @@
 				<span class="flex items-center gap-2"><Spinner size={14} />{board.migrating ? "Moving this board's tabs into docs…" : "Opening the doc…"}</span>
 			</div>
 		{:else}
-			<div class={["mx-auto flex max-w-[760px] flex-col gap-1 pt-8", phone ? "px-4" : "px-6"]} style="padding-bottom:{composerHeight + 40}px" data-doc-body>
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the keyboard reaches the end of the text from inside it) -->
+			<div class={["mx-auto flex min-h-full max-w-[760px] flex-col gap-1 pt-8", phone ? "px-4" : "px-6"]} style="padding-bottom:{composerHeight + 40}px" data-doc-body onclick={writeBelow}>
 				<div class={phone ? "pl-0" : "pl-[50px]"}>
 					<input
 						bind:this={titleInput}
@@ -124,6 +139,12 @@
 					<p class="m-0 pb-3 pt-1 text-small text-fg-muted" data-doc-meta>
 						A doc in {board.host.boardName()} · {authors}{meta.createdAt ? ` · started ${relativeTime(meta.createdAt)}` : ""}{placed.length ? ` · ${placed.length} file${placed.length === 1 ? "" : "s"} placed from the board` : ""}
 					</p>
+					{#if meta.archived}
+						<p class="m-0 mb-2 flex items-center gap-2 rounded-control bg-surface px-3 py-2 text-small text-fg-muted" data-doc-archived>
+							<Icon name="archive" size={14} class="flex-none" /><span class="flex-1">This doc is archived: it is listed under "Archived", not with the board's docs.</span>
+							{#if !board.readOnly}<button type="button" class="border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" onclick={() => board.archive(meta.id, false)}>Restore</button>{/if}
+						</p>
+					{/if}
 					{#if whole}
 						<p class="m-0 mb-2 flex items-center gap-2 rounded-control bg-accent-subtle px-3 py-2 text-small text-accent-text" data-doc-whole>
 							<Icon name="check" size={14} class="flex-none" />The whole doc is picked: {sections} section{sections === 1 ? "" : "s"} and the {placed.length} file{placed.length === 1 ? "" : "s"} placed in it. Untick it to pick single sections instead.
@@ -131,8 +152,9 @@
 					{/if}
 				</div>
 				{#key meta.id}
-					<div class={phone ? "" : "pl-[50px]"}>
+					<div class={phone ? "" : "pl-[50px]"} bind:this={editorBox}>
 						<RichEditor
+							bind:this={pageEditor}
 							fragment={pageFragment(canvas.doc, meta.id)}
 							provider={canvas.provider}
 							user={canvas.user}
@@ -145,6 +167,7 @@
 						/>
 					</div>
 				{/key}
+				<div class={["min-h-24 flex-1", !board.readOnly && "cursor-text"]} data-doc-below></div>
 			</div>
 		{/if}
 	</div>
@@ -160,9 +183,10 @@
 	<Menu anchor={menu} placement="bottom-end" width={200} label="Doc" onclose={() => (menu = null)}>
 		<MenuItem onselect={() => ((menu = null), titleInput?.focus())}>Rename</MenuItem>
 		<MenuItem onselect={() => ((menu = null), board.picked.toggleDoc(meta.id))}>{board.picked.isDoc(meta.id) ? "Untick the whole doc" : "Tick the whole doc"}</MenuItem>
-		{#if !board.readOnly && board.docs.length > 1}
+		{#if !board.readOnly}
+			<MenuItem onselect={() => ((menu = null), board.archive(meta.id, !meta.archived))}>{meta.archived ? "Restore" : "Archive"}</MenuItem>
 			<MenuDivider />
-			<MenuItem tone="danger" onselect={() => ((menu = null), board.remove(meta.id))}>Delete doc</MenuItem>
+			<MenuItem tone="danger" onselect={() => ((menu = null), (board.deleting = meta))}>Delete…</MenuItem>
 		{/if}
 	</Menu>
 {/if}

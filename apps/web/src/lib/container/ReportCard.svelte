@@ -28,16 +28,19 @@
 	let { session, container, base }: Props = $props();
 
 	const closed = $derived(!!container.closedAt);
-	// One per project: another project's report never shows while this one's is read.
+	// One per project: another project's report never shows while this one's is read. Keyed on the id itself, not the
+	// project: the project is a new object on every update while the agent works, and a new report would read again.
+	const id = $derived(container.id);
 	const report = $derived.by(() => {
-		void container.id;
+		void id;
 		return new ProjectReport();
 	});
+	const at = $derived(container.reportAt);
 	$effect(() => {
 		const current = report;
-		const id = container.id;
-		const at = container.reportAt;
-		untrack(() => void current.load(id, at));
+		const key = id;
+		const written = at;
+		untrack(() => void current.load(key, written));
 	});
 
 	// The files the report may name. A closed project has none left to open.

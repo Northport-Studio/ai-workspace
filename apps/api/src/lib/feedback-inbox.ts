@@ -1,9 +1,9 @@
 import { notFound, randomToken, RequestError, slugify } from "@yard/shared";
 import { FEEDBACK_SLUG_PATTERN, type AddFeedbackLinkBody, type CreateFeedbackEntryBody, type FeedbackConnection, type FeedbackEntry, type FeedbackLink, type FeedbackForm, type FeedbackSource, type PublicFeedbackForm, type SaveFeedbackFormBody } from "@yard/shared/contract";
-import { and, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
-import { canvasBoard, canvasSheet, container, feedback, feedbackEntry, feedbackForm, org, setting, user, workspace } from "../db/schema/index.ts";
+import { canvasBoard, canvasSheet, chat, container, feedback, feedbackEntry, feedbackForm, org, setting, user, workspace } from "../db/schema/index.ts";
 import type { FeedbackMade } from "../db/schema/feedback.ts";
 import type { AppDeps } from "../deps.ts";
 import { requireAuth } from "../middleware/auth.ts";
@@ -60,6 +60,13 @@ export const entryDtos = async (deps: Deps, rows: EntryRow[]): Promise<FeedbackE
 };
 export const entryDto = async (deps: Deps, row: EntryRow): Promise<FeedbackEntry> => (await entryDtos(deps, [row]))[0]!;
 
+/** The project whose start marked the entry, by its title now; null when a person marked it. */
+const statusProject = (row: EntryRow, made: FeedbackLink[]): { id: string; title: string } | null => {
+	if (!row.statusProjectId) return null;
+	const link = made.find((m) => m.kind === "project" && m.id === row.statusProjectId);
+	return { id: row.statusProjectId, title: link?.title ?? "a project" };
+};
+
 const entryShape = (row: EntryRow, made: FeedbackLink[]): FeedbackEntry => ({
 	id: row.id,
 	source: row.source,
@@ -70,6 +77,8 @@ const entryShape = (row: EntryRow, made: FeedbackLink[]): FeedbackEntry => ({
 	email: row.authorEmail,
 	page: row.page,
 	status: row.status,
+	statusBy: row.statusByName ? { id: row.statusById, name: row.statusByName, project: statusProject(row, made) } : null,
+	statusAt: row.statusAt?.toISOString() ?? null,
 	archivedAt: row.archivedAt?.toISOString() ?? null,
 	context: row.context ?? null,
 	made,
@@ -114,12 +123,97 @@ export async function addEntry(deps: Deps, ws: { id: string; orgId: string }, so
 	return row!;
 }
 
+/** Who marks an entry: a person, or a person's project that was started from it (`projectId`). */
+export interface StatusBy {
+	id: string | null;
+	name: string;
+	projectId?: string | null;
+}
+
 /** Marks an entry, and the in-app feedback it mirrors: one item has one state, wherever it is worked on. */
-export async function updateEntry(deps: Deps, row: EntryRow, change: { status?: EntryRow["status"]; archived?: boolean }): Promise<EntryRow> {
-	const set = { ...(change.status ? { status: change.status } : {}), ...(change.archived !== undefined ? { archivedAt: change.archived ? new Date() : null } : {}) };
-	const [next] = await deps.db.update(feedbackEntry).set(set).where(eq(feedbackEntry.id, row.id)).returning();
-	if (row.feedbackId) await deps.db.update(feedback).set(set).where(eq(feedback.id, row.feedbackId));
-	return next!;
+export async function updateEntry(deps: Deps, row: EntryRow, change: { status?: EntryRow["status"]; archived?: boolean }, by: StatusBy | null): Promise<EntryRow> {
+	return (await updateEntries(deps, [row], change, by))[0]!;
+}
+
+/**
+ * The same change for several entries (they are rows already read through their workspace). A status that changes
+ * records who changed it; marking an entry with the status it has keeps who did. Archiving keeps the time an entry
+ * already archived was put away. Answers the rows as they are now, in the order given.
+ */
+export async function updateEntries(deps: Deps, rows: EntryRow[], change: { status?: EntryRow["status"]; archived?: boolean }, by: StatusBy | null): Promise<EntryRow[]> {
+	const { db } = deps;
+	if (rows.length === 0) return [];
+	const now = new Date();
+	const ids = rows.map((r) => r.id);
+	const mirrored = (only: EntryRow[]) => only.flatMap((r) => (r.feedbackId ? [r.feedbackId] : []));
+	if (change.status) {
+		const changing = rows.filter((r) => r.status !== change.status);
+		if (changing.length) {
+			await db
+				.update(feedbackEntry)
+				.set({ status: change.status, statusById: by?.id ?? null, statusByName: by?.name ?? null, statusAt: now, statusProjectId: by?.projectId ?? null })
+				.where(inArray(feedbackEntry.id, changing.map((r) => r.id)));
+			const followers = mirrored(changing);
+			if (followers.length) await db.update(feedback).set({ status: change.status }).where(inArray(feedback.id, followers));
+		}
+	}
+	if (change.archived !== undefined) {
+		const changing = rows.filter((r) => !!r.archivedAt !== change.archived);
+		if (changing.length) {
+			const archivedAt = change.archived ? now : null;
+			await db.update(feedbackEntry).set({ archivedAt }).where(inArray(feedbackEntry.id, changing.map((r) => r.id)));
+			const followers = mirrored(changing);
+			if (followers.length) await db.update(feedback).set({ archivedAt }).where(inArray(feedback.id, followers));
+		}
+	}
+	const next = new Map((await db.select().from(feedbackEntry).where(inArray(feedbackEntry.id, ids))).map((r) => [r.id, r]));
+	return ids.flatMap((id) => next.get(id) ?? []);
+}
+
+/**
+ * A project counts as started once it was set up and its agent has the work: not created to wait, and past setting up
+ * (while a spec is drafted it is still `creating`, but its chat exists only once its worktrees were made).
+ */
+async function isStarted(deps: Deps, project: { id: string; status: string; unstarted: boolean }): Promise<boolean> {
+	if (project.unstarted) return false;
+	if (project.status !== "creating") return true;
+	const [one] = await deps.db.select({ id: chat.id }).from(chat).where(eq(chat.containerId, project.id)).limit(1);
+	return !!one;
+}
+
+/** The entries of the project's workspace that list it as made from them. */
+const madeFrom = (project: { id: string; workspaceId: string }) => and(eq(feedbackEntry.workspaceId, project.workspaceId), sql`${feedbackEntry.made} @> ${JSON.stringify([{ kind: "project", id: project.id }])}::jsonb`);
+
+/**
+ * A project made from feedback was started and its worktrees were set up: the entries it was made from are in
+ * progress, and follow the project from there (`markMergedFrom`). `by` is whoever started it. Entries in progress or
+ * done already keep who marked them. Never fails what it follows.
+ */
+export async function markStartedFrom(deps: Deps, project: { id: string; workspaceId: string }, by: { id: string; name: string } | null): Promise<void> {
+	try {
+		const rows = await deps.db
+			.select()
+			.from(feedbackEntry)
+			.where(and(madeFrom(project), inArray(feedbackEntry.status, ["new", "seen"])));
+		await updateEntries(deps, rows, { status: "in_progress" }, { id: by?.id ?? null, name: by?.name ?? "Yard", projectId: project.id });
+	} catch (err) {
+		console.error(JSON.stringify({ tag: "feedback_progress_failed", containerId: project.id, error: String(err) }));
+	}
+}
+
+/**
+ * The project's pull requests are all merged: the entries it was made from are done, by that project, and archived.
+ * Called when a merge completes the project, so an entry a person moves back afterwards stays where they put it.
+ * Never fails what it follows.
+ */
+export async function markMergedFrom(deps: Deps, project: { id: string; workspaceId: string }, by: { id: string | null; name: string | null } | null): Promise<void> {
+	try {
+		const rows = await deps.db.select().from(feedbackEntry).where(madeFrom(project));
+		const open = rows.filter((r) => r.status !== "done" || !r.archivedAt);
+		await updateEntries(deps, open, { status: "done", archived: true }, { id: by?.id ?? null, name: by?.name ?? "Yard", projectId: project.id });
+	} catch (err) {
+		console.error(JSON.stringify({ tag: "feedback_done_failed", containerId: project.id, error: String(err) }));
+	}
 }
 
 /** How many things an entry lists as made from it; the oldest are dropped past this. */
@@ -132,10 +226,13 @@ const MADE_MAX = 50;
 export async function addEntryLink(deps: Deps, row: EntryRow, body: AddFeedbackLinkBody, by: { id: string; name: string }): Promise<EntryRow> {
 	const { db } = deps;
 	let made: FeedbackMade;
+	let started: string | null = null;
 	if (body.kind === "project") {
-		const [project] = await db.select({ id: container.id, title: container.title }).from(container).where(and(eq(container.id, body.id), eq(container.workspaceId, row.workspaceId)));
+		const [project] = await db.select({ id: container.id, title: container.title, status: container.status, unstarted: container.unstarted }).from(container).where(and(eq(container.id, body.id), eq(container.workspaceId, row.workspaceId)));
 		if (!project) throw notFound("container_not_found");
 		made = { kind: "project", id: project.id, title: project.title, byId: by.id, byName: by.name, at: new Date().toISOString() };
+		// Linked after the project was already set up and started (`markStartedFrom` ran before the link was there): in progress.
+		if (await isStarted(deps, project)) started = project.id;
 	} else {
 		// The first tab has no row of its own: it is the first board's.
 		const [place] = body.sheetId
@@ -151,13 +248,16 @@ export async function addEntryLink(deps: Deps, row: EntryRow, body: AddFeedbackL
 		.set({ made: sql`(select coalesce(jsonb_agg(m.v order by m.n), '[]'::jsonb) from (select v, n from jsonb_array_elements(${feedbackEntry.made} || ${JSON.stringify([made])}::jsonb) with ordinality as e(v, n) order by n desc limit ${MADE_MAX}) m)` })
 		.where(eq(feedbackEntry.id, row.id))
 		.returning();
-	return next!.status === "new" ? updateEntry(deps, next!, { status: "seen" }) : next!;
+	if (started && (next!.status === "new" || next!.status === "seen")) return updateEntry(deps, next!, { status: "in_progress" }, { ...by, projectId: started });
+	return next!.status === "new" ? updateEntry(deps, next!, { status: "seen" }, by) : next!;
 }
 
 /** The other direction: an instance admin marked the in-app feedback in the admin inbox. */
-export async function followFeedback(deps: Deps, feedbackId: string, set: { status?: EntryRow["status"]; archivedAt?: Date | null }): Promise<void> {
+export async function followFeedback(deps: Deps, feedbackId: string, set: { status?: EntryRow["status"]; archivedAt?: Date | null }, by: StatusBy): Promise<void> {
 	if (set.status === undefined && set.archivedAt === undefined) return;
-	await deps.db.update(feedbackEntry).set(set).where(eq(feedbackEntry.feedbackId, feedbackId));
+	const { db } = deps;
+	if (set.status) await db.update(feedbackEntry).set({ status: set.status, statusById: by.id, statusByName: by.name, statusAt: new Date(), statusProjectId: null }).where(and(eq(feedbackEntry.feedbackId, feedbackId), ne(feedbackEntry.status, set.status)));
+	if (set.archivedAt !== undefined) await db.update(feedbackEntry).set({ archivedAt: set.archivedAt }).where(eq(feedbackEntry.feedbackId, feedbackId));
 }
 
 /** An entry through its workspace, read from the row: no access answers like an entry that does not exist. */

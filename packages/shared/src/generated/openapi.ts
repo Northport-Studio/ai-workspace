@@ -4505,6 +4505,191 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{org}/runners/{id}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The setup steps of an organization's runner no machine has connected yet, with its setup token (org admins). 409 `runner_set_up` once one has */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreatedRunner"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/runners/{id}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The setup steps of an official runner no machine has connected yet, with its setup token (instance admins) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreatedRunner"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/runners/{id}/rotate-token": {
         parameters: {
             query?: never;
@@ -5847,6 +6032,98 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/runners/{id}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The setup steps of a personal runner no machine has connected yet, with its setup token. 409 `runner_set_up` once one has */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreatedRunner"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -44895,7 +45172,87 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Mark several entries new, seen or done, or archive them, at once */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BulkFeedbackEntriesBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BulkFeedbackEntriesResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/v1/feedback-entries/{id}": {
@@ -48141,7 +48498,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        status?: "new" | "seen" | "done";
+                        status?: "new" | "seen" | "in_progress" | "done";
                         archived?: boolean;
                     };
                 };
@@ -48156,7 +48513,7 @@ export interface paths {
                         "application/json": {
                             id: string;
                             /** @enum {string} */
-                            status: "new" | "seen" | "done";
+                            status: "new" | "seen" | "in_progress" | "done";
                             archivedAt: string | null;
                         };
                     };
@@ -49084,11 +49441,13 @@ export interface components {
                     maxApps: number;
                 };
                 vault?: boolean;
+                composeFile?: number | null;
             } | null;
             version: string | null;
             lastSeenAt: string | null;
             workspaceCount: number;
             createdAt: string;
+            setupPending: boolean;
             device: components["schemas"]["RunnerDevice"];
             direct: components["schemas"]["RunnerDirect"];
             owner: {
@@ -49272,6 +49631,7 @@ export interface components {
             /** @enum {string} */
             tls: "off" | "manual" | "http01" | "dns01";
             maxApps: number | null;
+            listen: string | null;
             publicSubdomains: boolean;
             /** @enum {string} */
             publicMode: "proxy" | "tunnel";
@@ -49319,6 +49679,9 @@ export interface components {
             tunnels: number | null;
             maxApps: number;
             lastError: string | null;
+            listen?: string | null;
+            /** @enum {string|null} */
+            listenFrom?: "env" | "machine" | "yard" | "default" | null;
         } | null;
         RunnerHostingBody: {
             enabled: boolean;
@@ -49329,6 +49692,7 @@ export interface components {
              */
             tls: "off" | "manual" | "http01" | "dns01";
             maxApps?: number | null;
+            listen?: string | null;
             /** @default false */
             publicSubdomains: boolean;
             /**
@@ -49492,6 +49856,7 @@ export interface components {
                 ps1: string;
             };
             composeFile: string;
+            composeVersion: number;
         };
         RunnerReleaseFile: {
             name: string;
@@ -53334,6 +53699,7 @@ export interface components {
             body: string;
             href: string;
             readAt: string | null;
+            settledAt: string | null;
             createdAt: string;
         };
         FeedbackBody: {
@@ -53391,7 +53757,7 @@ export interface components {
             chatId: string | null;
             messageId: string | null;
             /** @enum {string} */
-            status: "new" | "seen" | "done";
+            status: "new" | "seen" | "in_progress" | "done";
             archivedAt: string | null;
             context: components["schemas"]["FeedbackContext"] & (Record<string, never> | null);
             entry: {
@@ -53430,6 +53796,15 @@ export interface components {
             email: string | null;
             page: string | null;
             status: components["schemas"]["FeedbackStatus"];
+            statusBy: {
+                id: string | null;
+                name: string;
+                project: {
+                    id: string;
+                    title: string;
+                } | null;
+            } | null;
+            statusAt: string | null;
             archivedAt: string | null;
             context: components["schemas"]["FeedbackContext"] & (Record<string, never> | null);
             made: components["schemas"]["FeedbackLink"][];
@@ -53440,7 +53815,7 @@ export interface components {
         /** @enum {string} */
         FeedbackKind: "feature" | "bug" | "other";
         /** @enum {string} */
-        FeedbackStatus: "new" | "seen" | "done";
+        FeedbackStatus: "new" | "seen" | "in_progress" | "done";
         CreateFeedbackEntryBody: {
             kind?: components["schemas"]["FeedbackKind"];
             /** @default  */
@@ -53453,6 +53828,14 @@ export interface components {
             page?: string;
         };
         PatchFeedbackEntryBody: {
+            status?: components["schemas"]["FeedbackStatus"];
+            archived?: boolean;
+        };
+        BulkFeedbackEntriesResult: {
+            entries: components["schemas"]["FeedbackEntry"][];
+        };
+        BulkFeedbackEntriesBody: {
+            ids: string[];
             status?: components["schemas"]["FeedbackStatus"];
             archived?: boolean;
         };
@@ -53672,11 +54055,13 @@ export interface components {
                     maxApps: number;
                 };
                 vault?: boolean;
+                composeFile?: number | null;
             } | null;
             version: string | null;
             lastSeenAt: string | null;
             workspaceCount: number;
             createdAt: string;
+            setupPending: boolean;
             device: components["schemas"]["RunnerDevice"];
             direct: components["schemas"]["RunnerDirect"];
             owner: {

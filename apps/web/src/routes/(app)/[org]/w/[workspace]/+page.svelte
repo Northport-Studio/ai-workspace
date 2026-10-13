@@ -25,6 +25,7 @@
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import BoardShell from "#lib/board/BoardShell.svelte";
 	import { openBoardScreen, type BoardParts } from "#lib/board/screen.svelte.ts";
+	import { holdCanvas } from "#lib/board/canvas-hold.ts";
 	import { BOARD_CANVAS_KEY } from "#lib/board/board.svelte.ts";
 
 	const session = useSession();
@@ -82,7 +83,8 @@
 		void viewer;
 		void session.sheetId;
 		if (!settled) return;
-		const state = untrack(() => new CanvasState(session.canvasHost));
+		const held = untrack(() => holdCanvas(session.canvasHost, viewer, () => new CanvasState(session.canvasHost)));
+		const state = held.state;
 		canvas = state;
 		const release = untrack(() => {
 			session.setView("canvas");
@@ -90,7 +92,7 @@
 		});
 		return () => {
 			release();
-			state.destroy();
+			held.release();
 			canvas = null;
 		};
 	});
@@ -137,13 +139,18 @@
 			boardScreen = null;
 		};
 	});
-	// The doc in the address; an old tab's link opens the doc that tab became.
+	// The doc in the address, or none (the board's overview); an old tab's link opens the doc that tab became.
 	$effect(() => {
 		const screen = boardScreen;
 		const wantedDoc = page.url.searchParams.get("doc");
 		const docs = screen?.board.docs;
-		if (!screen || !docs?.length) return;
+		if (!screen || !docs) return;
 		untrack(() => {
+			if (!wantedDoc && !legacySheet) {
+				screen.board.docId = null;
+				return;
+			}
+			if (!docs.length) return;
 			if (legacySheet) {
 				const migrated = screen.board.docOfSheet(legacySheet);
 				legacySheet = null;

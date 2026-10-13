@@ -6,7 +6,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, ModelPicker, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatList, ChatRail, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, ModelPicker, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
@@ -35,6 +35,7 @@
 	import ContextPickerDialog from "./ContextPickerDialog.svelte";
 	import type { ContextRef } from "./request.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -56,9 +57,15 @@
 		pin?: ChatPin | null;
 		/** A fixed column of the page: there is no minimise button. */
 		fixed?: boolean;
+		/** Collapsed to a rail of its chats, as the left sidebar collapses (`ChatRail`). */
+		collapsed?: boolean;
+		/** The collapse button in the head (a docked column); `false` opens it again. Without it there is none. */
+		oncollapse?: (collapsed: boolean) => void;
+		/** The keys that collapse and open it, for the tooltips. */
+		collapseShortcut?: string;
 	}
 
-	let { session, onminimise, shortcut, sheet = false, headless = false, expanded = false, ontogglefull, place, pin = null, fixed = false }: Props = $props();
+	let { session, onminimise, shortcut, sheet = false, headless = false, expanded = false, ontogglefull, place, pin = null, fixed = false, collapsed = false, oncollapse, collapseShortcut }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const scope = $derived(session.chatScope);
@@ -79,14 +86,22 @@
 			const owner = entry.owner?.name ?? "Someone";
 			const mine = entry.owner?.id === session.user.id;
 			const running = entry.status === "running";
-			return { id: entry.id, label: mine ? (entry.title ?? "New chat") : owner, title: entry.title, owner: mine ? session.user.name : owner, ownerId: entry.owner?.id ?? entry.id, mine, running, from: entry.forkedFrom ? (entry.forkedFrom.owner?.name ?? "someone") : null, closable: mine && !running };
+			const attention = entry.status === "awaiting_input" ? ("waiting" as const) : entry.status === "error" ? ("error" as const) : null;
+			return { id: entry.id, label: mine ? (entry.title ?? "New chat") : owner, title: entry.title, owner: mine ? session.user.name : owner, ownerId: entry.owner?.id ?? entry.id, mine, running, attention, unread: entry.id === tabs.selectedId ? 0 : tabs.unread(entry.id), when: relativeTime(entry.lastActivityAt), from: entry.forkedFrom ? (entry.forkedFrom.owner?.name ?? "someone") : null, closable: mine && !running };
 		}),
 		...(log ? [{ id: LOG_TAB, label: log.title, title: `Log of ${log.title}`, owner: session.user.name, ownerId: session.user.id, mine: true, running: !!chat?.running, from: null, closable: true }] : []),
 	]);
 	function selectTab(id: string) {
+		listing = false;
 		if (id === LOG_TAB) return;
 		session.closeBlockLog();
 		tabs.select(id);
+	}
+	/** Every chat as a list in place of the feed (the list button at the end of the tabs), until one is opened. */
+	let listing = $state(false);
+	function newChat() {
+		listing = false;
+		void tabs.create();
 	}
 
 	// Several chats of one's own: a new tab, closing one, and clearing the conversation shown.
@@ -578,6 +593,9 @@
 
 {#if headless}
 	<!-- The chat button is drawn by the bottom bar (CanvasDock); this keeps the chat loaded behind it. -->
+{:else if collapsed && oncollapse}
+	<!-- Collapsed: a rail of its chats, each with what its agent is doing. A chat opens the column on it. -->
+	<ChatRail tabs={tabList} selected={log ? LOG_TAB : tabs.selectedId} shortcut={collapseShortcut} busy={tabs.working} onexpand={() => oncollapse(false)} onselect={(id) => (selectTab(id), oncollapse(false))} onnew={canAct ? () => (newChat(), oncollapse(false)) : undefined} />
 {:else}
 <div class="flex h-full min-h-0 w-full flex-col bg-surface" bind:clientHeight={frameHeight} data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
 	<!-- The head names the agent and holds the panel's buttons. It does not move the panel. -->
@@ -589,6 +607,9 @@
 		{#if pin?.status && !log}<span class="flex flex-none pr-1" data-chat-pin-status><Status variant="plain" label={pin.status.label} tone={pin.status.tone} /></span>{/if}
 		{#if (canStartOwn || canClear) && !log}
 			<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
+		{/if}
+		{#if oncollapse}
+			<span class="flex" data-chat-collapse><IconButton label="Collapse the chat" shortcut={collapseShortcut} onclick={() => oncollapse(true)}><Icon name="panel-right" size={16} /></IconButton></span>
 		{/if}
 		{#if !sheet && !fixed}
 			<!-- The bar puts the panel away, whatever chat it shows: it is not a close. A chat is closed for good by the × on its tab below. -->
@@ -604,11 +625,13 @@
 
 	{#if !pin?.single && (tabList.length > 1 || (canAct && tabList.length > 0))}
 		<div class="flex-none" bind:clientHeight={tabsHeight}>
-			<ChatTabs tabs={tabList} selected={log ? LOG_TAB : tabs.selectedId} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? () => void tabs.create() : undefined} />
+			<ChatTabs tabs={tabList} selected={log ? LOG_TAB : tabs.selectedId} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? newChat : undefined} onlist={() => (listing = !listing)} {listing} />
 		</div>
 	{/if}
 
-	{#if !chat}
+	{#if listing && tabList.length > 0}
+		<ChatList tabs={tabList} selected={log ? LOG_TAB : tabs.selectedId} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? newChat : undefined} />
+	{:else if !chat}
 		<div class="flex flex-1 items-center justify-center text-fg-muted" data-chat-loading>
 			{#if log?.error ?? tabs.error}<span class="px-[16px] text-center text-small">{log?.error ?? tabs.error}</span>{:else}<Spinner size={12} />{/if}
 		</div>
@@ -641,7 +664,7 @@
 	</div>
 	{/if}
 
-	{#if chat}
+	{#if chat && !listing}
 	<!-- Shrinks before the feed does: notes and context scroll in what is left, the box and its Send button always show. -->
 	<div class="flex min-h-0 flex-col gap-[8px] border-t border-line p-[12px]" data-chat-composer-area>
 		<div class="flex min-h-0 shrink flex-col gap-[8px] overflow-y-auto empty:hidden">

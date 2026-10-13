@@ -58,6 +58,8 @@ export class RepoFilesState {
 	selected = $state.raw<{ slug: string; path: string } | null>(null);
 	/** What was typed into "Find a file". */
 	query = $state("");
+	/** "Remove from workspace…" is being confirmed for this repository, and then carried out (`busy`). */
+	removing = $state.raw<{ repo: WorkspaceRepo; busy: boolean } | null>(null);
 
 	readonly #lists = new SvelteMap<string, RepoListing>();
 	readonly #inFlight = new Set<string>();
@@ -272,6 +274,51 @@ export class RepoFilesState {
 		}
 		return null;
 	});
+
+	// ── Row menu ───────────────────────────────────────────────────────────
+
+	/** The repository a row's key belongs to, and the path inside it; null when it is not in the workspace (any more). */
+	row(key: string): { repo: WorkspaceRepo; path: string } | null {
+		const { slug, path } = splitRepoKey(key);
+		const repo = this.repos.find((mount) => mount.repo.slug === slug);
+		return repo ? { repo, path } : null;
+	}
+
+	/** Where a row is on GitHub, at the branch the workspace reads. */
+	githubUrl(key: string, dir: boolean): string | null {
+		const row = this.row(key);
+		return row ? githubFileUrl(row.repo.repo.fullName, row.repo.branch || row.repo.repo.defaultBranch, row.path, dir) : null;
+	}
+
+	askRemove(slug: string): void {
+		const repo = this.repos.find((mount) => mount.repo.slug === slug);
+		if (repo) this.removing = { repo, busy: false };
+	}
+
+	/**
+	 * Takes the repository being confirmed out of the workspace: its reference clone goes, its blocks stay on the
+	 * boards. Refused while a project works in it. Returns what to tell the person and whether it went.
+	 */
+	async confirmRemove(): Promise<{ ok: boolean; text: string } | null> {
+		const asked = this.removing;
+		if (!asked || asked.busy) return null;
+		const name = repoName(asked.repo.repo.fullName);
+		this.removing = { ...asked, busy: true };
+		try {
+			await unwrap(api.DELETE("/v1/workspaces/{ws}/repos/{id}", { params: { path: { ws: this.workspaceId, id: asked.repo.repo.id } } }));
+			const slug = asked.repo.repo.slug;
+			this.repos = this.repos.filter((mount) => mount.repo.slug !== slug);
+			this.#lists.delete(slug);
+			for (const key of [...this.open]) if (splitRepoKey(key).slug === slug) this.open.delete(key);
+			if (this.selected?.slug === slug) this.selected = null;
+			void this.load();
+			return { ok: true, text: `Removed ${name} from the workspace` };
+		} catch (err) {
+			return { ok: false, text: (err as Error)?.message || `${name} could not be removed.` };
+		} finally {
+			this.removing = null;
+		}
+	}
 
 	// ── Find a file ────────────────────────────────────────────────────────
 
