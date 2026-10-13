@@ -111,9 +111,13 @@ and outside the container, as for boxes ([runner.md](runner.md)).
 Coolify's own Traefik (`coolify-proxy`) holds ports 80 and 443 of the
 machine, so `yard-proxy` cannot have them: hosting reports "port 443 is
 taken by coolify-proxy" and `yard runner hosting doctor` says the same. Give
-the proxy a free address with `RUNNER_HOSTING_LISTEN` in the runner's
-environment (it is commented in `docker-compose.runner.yml`), then choose
-how visitors get there:
+the proxy a free address: **Listen address** in the runner's Hosting settings
+(`HostingSettings.listen`, from runner 0.27.0; the section offers "Use
+127.0.0.1:8443" when `lastError` names a taken port), or
+`RUNNER_HOSTING_LISTEN` in the runner's environment (commented in
+`docker-compose.runner.yml`), which wins. Then choose how visitors get there
+(the product page is
+[docs/public/install/coolify.md](public/install/coolify.md)):
 
 - **The public edge (the simple way).** Set `RUNNER_HOSTING_LISTEN` to
   `127.0.0.1:8443` and turn on **Free subdomain** in the runner's Hosting
