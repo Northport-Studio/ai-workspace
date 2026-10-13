@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export { containerStatusInfo, criteriaLabel, criteriaSentence, openCriteriaCount, type ContainerAgentState, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo } from "./container-status.ts";
+	export { containerStatusInfo, criteriaLabel, criteriaSentence, openCriteriaCount, shipState, SHIP_STATUS, type ContainerAgentState, type ContainerShip, type ContainerShipRepo, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo } from "./container-status.ts";
 </script>
 
 <script lang="ts">
@@ -11,7 +11,7 @@
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
 	import Status, { type StatusTone } from "../Status.svelte";
-	import { containerStatusInfo, type ContainerAgentState, type ContainerStatus, type ContainerStatusCriteria } from "./container-status.ts";
+	import { containerStatusInfo, type ContainerAgentState, type ContainerShip, type ContainerStatus, type ContainerStatusCriteria } from "./container-status.ts";
 
 	interface Props {
 		title: string;
@@ -22,6 +22,8 @@
 		agentState: ContainerAgentState;
 		/** The spec's criteria: a done project with some still open (and not accepted) reads "K criteria open". */
 		criteria?: ContainerStatusCriteria | null;
+		/** Where a done project's branches stand (`shipState`): it reads "Needs push", "Needs PR", "Mergeable", "Merged"… instead of "Done". */
+		ship?: ContainerShip | null;
 		/** Tooltip on the status label: why the agent stopped. */
 		statusTitle?: string;
 		additions: number;
@@ -84,6 +86,7 @@
 		direct = false,
 		agentState,
 		criteria = null,
+		ship = null,
 		statusTitle,
 		additions,
 		deletions,
@@ -111,7 +114,7 @@
 		peek = false,
 	}: Props = $props();
 
-	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria }));
+	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria, ship }));
 	const LEGACY: Record<string, StatusTone> = { accent: "info", amber: "warn", red: "danger" };
 	const queueTone = $derived<StatusTone | null>(queue ? (LEGACY[queue.tone] ?? (queue.tone as StatusTone)) : null);
 
