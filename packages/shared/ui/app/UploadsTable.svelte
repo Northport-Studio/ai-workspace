@@ -53,8 +53,8 @@
 				<li class={["border-b border-line", on && "bg-accent-subtle", row.moved && "opacity-60"]} data-upload-row={row.id} data-moved={row.moved ? "" : undefined}>
 					<div class={compact ? "flex items-center gap-3 px-3 py-2" : "grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_112px] items-center gap-3 px-3 py-2"}>
 						<span class="flex min-w-0 items-center gap-3">
-							<button type="button" role="checkbox" aria-checked={on} aria-label={`Select ${row.name}`} class={["grid size-[18px] flex-none place-items-center rounded-[4px] border p-0", on ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-bg"]} onclick={() => ontoggle(row.id)}>{#if on}<Icon name="check" size={12} />{/if}</button>
-							{#if row.thumb}<img src={row.thumb} alt="" class="size-9 flex-none rounded-[4px] border border-line object-cover object-top" />{:else}<span class="grid size-9 flex-none place-items-center rounded-[4px] bg-surface-hover text-small font-bold text-fg-muted">{#if row.kind}{row.kind.slice(0, 4)}{:else}<Icon name={row.icon} size={14} />{/if}</span>{/if}
+							<button type="button" role="checkbox" aria-checked={on} aria-label={`Select ${row.name}`} class={["grid size-[18px] flex-none place-items-center rounded-control border p-0", on ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-bg"]} onclick={() => ontoggle(row.id)}>{#if on}<Icon name="check" size={12} />{/if}</button>
+							{#if row.thumb}<img src={row.thumb} alt="" class="size-9 flex-none rounded-control border border-line object-cover object-top" />{:else}<span class="grid size-9 flex-none place-items-center rounded-control bg-surface-hover text-small font-bold text-fg-muted">{#if row.kind}{row.kind.slice(0, 4)}{:else}<Icon name={row.icon} size={14} />{/if}</span>{/if}
 							<button type="button" class="flex min-w-0 flex-1 flex-col border-none bg-transparent p-0 text-left" onclick={() => onopen?.(row.id)}>
 								<span class="truncate text-body font-medium text-fg">{row.name}</span>
 								<span class="truncate text-small text-fg-muted">{row.uploading ? "Uploading…" : row.detail}{compact ? ` · ${row.cameFrom}` : ""}</span>

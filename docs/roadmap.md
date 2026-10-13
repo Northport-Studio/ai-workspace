@@ -58,10 +58,10 @@ below (the number in brackets is how those checks refer to it).
 
 ### Other ways to look at a workspace
 
-- **(121)** The list view of a tab, what is left. A tab has a Canvas/List switch (List by default under 900 px, the choice kept per person per tab in the browser) with the canvas's own selection, and the Pinned page lists every pin of the workspace. Still open: a filter field per section; the choice kept on the account instead of the browser, with a per-workspace default; who changed a block last and when (a block records only who made it), which the rows would show; reordering and moving blocks between groups from the list; `Add a repository` on Pinned puts a new repository block on the first board, with no choice of board
-- Boards kept apart for the agent, what is left: each workspace chat message is told its board and tab and reads only that board's pins, but the chats themselves are the workspace's, one agent session across boards (the prompt tells it which board counts now). Chats of a board of their own (a `board_id` on `chat`, the chat tabs listed per board) would separate their histories too. The "whole workspace" default context still lists every board's blocks, as that setting says.
-- **(122)** Groups as canvases of their own. A group on the workspace canvas shows its blocks as a small canvas (fit to its content) that can be panned and zoomed inside the frame; blocks can be dragged into and out of it from the main canvas. Opening it shows the group's canvas full size with a big centred header naming it ("Group · UI rules") and a way back; adding blocks happens there, not in the small view. The same for org contexts (step 130)
-- **(123)** A hub at the centre of the canvas. A fixed card at 0,0 that cannot be selected, moved or deleted: the workspace's name, its projects and their stages, hosted apps, the runner's health and quick actions (Create spec, Add, Invite) and short guides for a new workspace. Lists open as menus, popovers or dialogs, never as blocks on the canvas. Organize leaves room around it
+- **(121)** Closed for boards: a board opens on a doc, and its files are listed by kind in the side nav (docs/public/features/canvas.md → The side nav). The list view of a tab stays only on a board's old canvas (`?canvas=1`) and the Pinned page.
+- Boards kept apart for the agent: done. A chat keeps its board and the doc it was started on (`chat.board_id`, `chat.doc_id`), and a board's chats are its tabs, listed by doc (docs/public/features/canvas.md → Chats belong to a doc).
+- **(122)** Obsolete for boards: a board has no canvas, and a group became a heading with a Cards block. What follows only stands for a project's canvas. Groups as canvases of their own. A group on the workspace canvas shows its blocks as a small canvas (fit to its content) that can be panned and zoomed inside the frame; blocks can be dragged into and out of it from the main canvas. Opening it shows the group's canvas full size with a big centred header naming it ("Group · UI rules") and a way back; adding blocks happens there, not in the small view. The same for org contexts (step 130)
+- **(123)** Obsolete for boards (no canvas); only a project's canvas could have it. A hub at the centre of the canvas. A fixed card at 0,0 that cannot be selected, moved or deleted: the workspace's name, its projects and their stages, hosted apps, the runner's health and quick actions (Create spec, Add, Invite) and short guides for a new workspace. Lists open as menus, popovers or dialogs, never as blocks on the canvas. Organize leaves room around it
 - **(124)** Leaving a full-screen view. The Files, Git and file views, and the expanded block, get a back button in their own header ("← Canvas") that returns to the canvas of the workspace or project they belong to. The header's "← Workspace" in a project goes, or becomes explicit ("Leave project"), so going back to a canvas never closes a project by surprise
 - **(126)** One health indicator and an action history in the footer. "API … ms · runner … ms" becomes one dot with a word (Healthy / Slow / Runner offline) that opens a popover: round trips to the API and the runner, the runner's name, version and last seen, the socket's state and reconnects, storage sync. Next to it, "History" opens the canvas's undo and redo steps as a list (who, what, when; your steps and others' marked), where a step can be undone, or the canvas taken back to it, as one new step. The history is kept per canvas for the session, and from the workspace history commits beyond that
 
@@ -226,6 +226,17 @@ The sidebar of places, Home with the request field, the context picker, investig
   placeholder block (the project's chat shows the work).
 
 ### Board docs and filing, the rest
+
+- **A board's old canvas.** `?canvas=1` still shows a board as its canvas (kept per browser), and the canvas browser
+  journeys use it. Remove it, and the board-canvas parts of `canvas*.test.ts`, `canvas-view.test.ts`,
+  `sheets.test.ts` and the other canvas journeys, once boards have been on docs for a while; the old per-tab Yjs
+  documents go then too.
+- **Monitors and stats in a doc.** They are listed in the side nav (Monitors, Stats) but an embed shows them as a plain
+  card: their own views in a doc are still to do.
+- **Comments on a prototype's chat.** The prototype's chat does not fold earlier rounds ("N earlier rounds") or link back
+  to a round ("Open round 11") yet.
+- **What a placed file was removed from.** Removing a block from the library leaves its embeds in docs as "Not on this
+  board any more"; they are not taken out of the docs.
 
 - **What a turn filed is a diff.** `ChatFiledAction` lists the blocks whose folder changed between the start and the end
   of a turn on the board (`filedBy` in `apps/api/src/lib/chat/engine.ts`): a person filing in Uploads while the agent

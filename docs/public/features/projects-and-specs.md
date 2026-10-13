@@ -5,7 +5,7 @@ description: Ask for work or for a spec, review the spec on its own page, follow
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -134,6 +134,16 @@ takes them before the agent's first commit: the title, and a branch
 `ctr/<type>-<slug>` such as `ctr/fix-login-redirect`, made unique in the
 repository. If no suggestion comes, the first name stays. A title you typed
 yourself is kept.
+
+### From what is picked on a board {#spec-from-picked}
+
+On a board, the composer's **Spec** mode (and **Write spec** on a prototype's
+page) opens **Write a spec from what is picked**: what the spec reads on the
+left (the picked docs, prototypes with their kept screens, files, the overall
+comments; open a prototype to leave single screens out), and the draft on the
+right as the agent writes it. The spec is saved under **Specs** at once, as
+`<name>.md`. **Edit spec** opens it with the spec editor; **Create project**
+makes the project from it, as a spec block's **Write spec** does.
 
 ## Start without a spec
 

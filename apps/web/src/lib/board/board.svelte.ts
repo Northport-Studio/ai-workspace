@@ -67,6 +67,9 @@ const ICON: Record<FileGroupId, IconName> = {
 	stats: "table",
 };
 
+/** This browser shows boards as their old canvas (`?canvas=1`): see the board page. */
+export const BOARD_CANVAS_KEY = "yard:board-canvas";
+
 const storage = {
 	get(key: string): string | null {
 		try {

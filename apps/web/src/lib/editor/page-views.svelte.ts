@@ -5,7 +5,7 @@
  */
 import { Extension } from "@tiptap/core";
 import type { Node as PmNode } from "@tiptap/pm/model";
-import { Plugin } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
 import { mount, unmount } from "svelte";
 import type { DocEmbedData } from "@yard/shared/ui";
@@ -130,6 +130,72 @@ class CardsNodeView implements NodeView {
 		void unmount(this.#head);
 	}
 }
+
+/**
+ * The top-level block a selection on a placed block stands in: an embed selected, or anything inside a Cards block.
+ * Null when the selection is in text.
+ */
+function placedAround(state: EditorState): { pos: number; node: PmNode } | null {
+	const sel = state.selection;
+	const $from = sel.$from;
+	if (sel instanceof NodeSelection && sel.node.type.name !== "paragraph" && $from.depth === 0 && (isEmbed(sel.node) || sel.node.type.name === "cards")) return { pos: sel.from, node: sel.node };
+	for (let depth = $from.depth; depth >= 1; depth--) {
+		if ($from.node(depth).type.name === "cards") return { pos: $from.before(1), node: $from.node(1) };
+	}
+	if (sel instanceof NodeSelection && $from.parent.type.name === "cards") return { pos: $from.before($from.depth), node: $from.node($from.depth) };
+	return null;
+}
+
+/** A new line after a placed block, with the caret in it (and `text` typed there). */
+function lineAfter(state: EditorState, at: { pos: number; node: PmNode }, text = ""): Transaction {
+	const paragraph = state.schema.nodes.paragraph!;
+	const end = at.pos + at.node.nodeSize;
+	const next = state.doc.nodeAt(end);
+	const tr = state.tr;
+	let caret: number;
+	if (next?.type === paragraph && next.content.size === 0) caret = end + 1;
+	else {
+		tr.insert(end, paragraph.create());
+		caret = end + 1;
+	}
+	tr.setSelection(TextSelection.create(tr.doc, caret));
+	if (text) tr.insertText(text);
+	return tr.scrollIntoView();
+}
+
+/**
+ * Keys on a placed block: Enter and typing go to a new line after it, never into it. Left to the editor, Enter on a
+ * card would split its Cards block, and a letter typed over a selected card would replace the card.
+ */
+export const placedKeys = () =>
+	Extension.create({
+		name: "placedKeys",
+		priority: 1100,
+		addKeyboardShortcuts() {
+			return {
+				Enter: () => {
+					const at = placedAround(this.editor.state);
+					if (!at) return false;
+					this.editor.view.dispatch(lineAfter(this.editor.state, at));
+					return true;
+				},
+			};
+		},
+		addProseMirrorPlugins() {
+			return [
+				new Plugin({
+					props: {
+						handleTextInput: (view, _from, _to, text) => {
+							const at = placedAround(view.state);
+							if (!at) return false;
+							view.dispatch(lineAfter(view.state, at, text));
+							return true;
+						},
+					},
+				}),
+			];
+		},
+	});
 
 /**
  * Draws a page's embeds and Cards blocks; other references still draw as reference cards. First among the editor's

@@ -260,7 +260,7 @@
 {#snippet modeSwitch()}
 	<div role="radiogroup" aria-label="What to do" class="flex flex-none items-center gap-0.5 rounded-control border border-line bg-bg p-0.5" data-composer-modes>
 		{#each modes as m (m)}
-			<button type="button" role="radio" aria-checked={mode === m} class={["inline-flex h-7 items-center gap-1.5 rounded-[5px] border-none px-2 text-small", mode === m ? "bg-surface-active font-medium text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover"]} data-composer-mode={m} onclick={() => onmode(m)}>
+			<button type="button" role="radio" aria-checked={mode === m} class={["inline-flex h-7 items-center gap-1.5 rounded-control border-none px-2 text-small", mode === m ? "bg-surface-active font-medium text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover"]} data-composer-mode={m} onclick={() => onmode(m)}>
 				<Icon name={MODE_ICON[m]} size={13} />{MODE_LABEL[m]}
 			</button>
 		{/each}
@@ -309,7 +309,7 @@
 		<div class="flex flex-col rounded-control border border-line bg-bg" data-composer-context-list>
 			{#each context as item (item.id)}
 				<div class="flex min-h-8 items-center gap-2 border-b border-line px-2.5 text-small last:border-b-0" data-context-item={item.id}>
-					{#if item.thumb}<img src={item.thumb} alt="" class="size-5 flex-none rounded-[3px] border border-line object-cover" />{:else}<Icon name={item.icon} size={14} class="flex-none text-fg-muted" />{/if}
+					{#if item.thumb}<img src={item.thumb} alt="" class="size-5 flex-none rounded-control border border-line object-cover" />{:else}<Icon name={item.icon} size={14} class="flex-none text-fg-muted" />{/if}
 					<span class="min-w-0 flex-1 truncate text-fg">{item.title}</span>
 					<span class="flex-none text-fg-muted">{item.note}</span>
 					{#if onremovecontext}<IconButton label={`Leave ${item.title} out`} size={24} onclick={() => onremovecontext(item.id)}><Icon name="close" size={12} /></IconButton>{/if}
@@ -331,7 +331,7 @@
 			<div class="min-h-0 flex-1 overflow-y-auto px-2" role="listbox" aria-label="Docs and files">
 				{#each search.items as item, i (item.id)}
 					<button type="button" role="option" aria-selected={i === search.active} class={["flex h-9 w-full items-center gap-2.5 rounded-control border-none px-2 text-left text-small", i === search.active ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]} data-search-item={item.id} onclick={() => onsearchpick(item.id)}>
-						<span class={["grid size-[18px] flex-none place-items-center rounded-[4px] border", item.checked ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-bg"]}>{#if item.checked}<Icon name="check" size={12} />{/if}</span>
+						<span class={["grid size-[18px] flex-none place-items-center rounded-control border", item.checked ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-bg"]}>{#if item.checked}<Icon name="check" size={12} />{/if}</span>
 						<Icon name={item.icon} size={14} class="flex-none text-fg-muted" />
 						<span class="min-w-0 flex-1 truncate text-fg">{item.title}</span>
 						<span class="flex-none text-fg-muted">{item.group}</span>
@@ -349,7 +349,7 @@
 			{#each attachments as item (item.id)}
 				{@const bad = item.state === "failed" || item.state === "too-large"}
 				<div class={["relative flex h-14 min-w-0 items-center gap-2.5 overflow-hidden rounded-control border px-2", bad ? "border-danger bg-danger-bg" : "border-line bg-bg"]} data-attachment={item.id} data-attachment-state={item.state}>
-					{#if item.thumb}<img src={item.thumb} alt="" class="size-10 flex-none rounded-[4px] border border-line object-cover" />{:else}<span class={["grid size-10 flex-none place-items-center rounded-[4px] text-small font-bold", bad ? "bg-danger-bg text-danger-text" : "bg-surface-hover text-fg-muted"]}>{item.kind.slice(0, 4)}</span>{/if}
+					{#if item.thumb}<img src={item.thumb} alt="" class="size-10 flex-none rounded-control border border-line object-cover" />{:else}<span class={["grid size-10 flex-none place-items-center rounded-control text-small font-bold", bad ? "bg-danger-bg text-danger-text" : "bg-surface-hover text-fg-muted"]}>{item.kind.slice(0, 4)}</span>{/if}
 					<span class="flex min-w-0 flex-1 flex-col">
 						<span class="truncate text-small font-medium text-fg">{item.name}</span>
 						<span class={["truncate text-small", bad ? "text-danger-text" : "text-fg-muted"]}>{item.detail}</span>
@@ -450,7 +450,7 @@
 			<button type="button" class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border px-2.5 text-small", specify?.open ? "border-line-strong bg-surface-active text-fg" : "border-line bg-bg text-fg hover:bg-surface-hover"]} aria-expanded={!!specify?.open} data-composer-specify-toggle onclick={() => onspecify(!specify?.open)}><Icon name="sliders" size={14} />Specify<Icon name={specify?.open ? "chevron-up" : "chevron-down"} size={12} /></button>
 		{/if}
 		{#if sending}
-			<button type="button" class="inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-bg px-3 text-small font-medium text-fg hover:bg-surface-hover" data-composer-stop onclick={onstop}><span class="size-3 rounded-[2px] border-2 border-current"></span>Stop</button>
+			<button type="button" class="inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-bg px-3 text-small font-medium text-fg hover:bg-surface-hover" data-composer-stop onclick={onstop}><span class="size-3 rounded-control border-2 border-current"></span>Stop</button>
 		{:else if open}
 			<button type="button" class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none px-3 text-small font-semibold", canSend ? "bg-accent text-accent-contrast hover:brightness-95" : "cursor-not-allowed bg-surface-hover text-fg-muted"]} disabled={!canSend} aria-keyshortcuts="Meta+Enter" data-composer-send onclick={onsend}><Icon name="send" size={14} />Send <span class="text-small opacity-70">⌘↵</span></button>
 		{:else}

@@ -137,7 +137,7 @@
 		role="checkbox"
 		aria-checked={on}
 		aria-label={`Tick ${label} for the composer`}
-		class={["grid size-[18px] flex-none place-items-center rounded-[4px] border p-0", on ? "border-accent bg-accent text-accent-contrast" : light ? "border-accent-contrast bg-transparent" : "border-line-strong bg-bg hover:border-fg-muted"]}
+		class={["grid size-[18px] flex-none place-items-center rounded-control border p-0", on ? "border-accent bg-accent text-accent-contrast" : light ? "border-accent-contrast bg-transparent" : "border-line-strong bg-bg hover:border-fg-muted"]}
 		data-tick={on ? "on" : "off"}
 		onclick={(event) => {
 			event.stopPropagation();
@@ -246,7 +246,7 @@
 									{@render tick(!!file.ticked, file.title, () => onfiletick(file.id))}
 									<button type="button" class="flex min-w-0 flex-1 items-center gap-2 self-stretch border-none bg-transparent p-0 text-left" onclick={() => onfileopen(file.id)}>
 										{#if file.thumb}
-											<img src={file.thumb} alt="" class="size-5 flex-none rounded-[3px] border border-line object-cover object-left-top" />
+											<img src={file.thumb} alt="" class="size-5 flex-none rounded-control border border-line object-cover object-left-top" />
 										{:else}
 											<Icon name={file.icon} size={14} class="flex-none text-fg-muted" />
 										{/if}

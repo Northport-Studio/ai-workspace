@@ -47,7 +47,7 @@
 </script>
 
 {#snippet box(on: boolean, label: string, toggle: () => void)}
-	<button type="button" role="checkbox" aria-checked={on} aria-label={label} class={["grid size-[18px] flex-none place-items-center rounded-[4px] border p-0", on ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-bg"]} onclick={toggle}>{#if on}<Icon name="check" size={12} />{/if}</button>
+	<button type="button" role="checkbox" aria-checked={on} aria-label={label} class={["grid size-[18px] flex-none place-items-center rounded-control border p-0", on ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-bg"]} onclick={toggle}>{#if on}<Icon name="check" size={12} />{/if}</button>
 {/snippet}
 
 <Modal label={`Write a spec from what is picked in ${board}`} width={1020} height={620} sheet {onclose} data-write-spec="">
@@ -76,7 +76,7 @@
 						{#each source.screens as screen (screen.id)}
 							<div class="flex min-h-10 items-center gap-2 pl-14" data-spec-screen={screen.id}>
 								{@render box(screen.on, `Read ${screen.name}`, () => ontogglescreen(source.id, screen.id))}
-								{#if screen.thumb}<img src={screen.thumb} alt="" class="h-7 w-10 flex-none rounded-[3px] border border-line object-cover object-top" />{/if}
+								{#if screen.thumb}<img src={screen.thumb} alt="" class="h-7 w-10 flex-none rounded-control border border-line object-cover object-top" />{/if}
 								<span class={["min-w-0 flex-1 truncate text-small", screen.on ? "text-fg" : "text-fg-muted"]}>{screen.name}</span>
 								<span class="flex-none text-small text-fg-muted">{screen.on ? screen.note : "left out"}</span>
 							</div>

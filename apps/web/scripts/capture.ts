@@ -127,6 +127,8 @@ for (const target of targets) {
 		if (!target.id.startsWith("workspace-list")) await context.addInitScript(() => localStorage.setItem("yard:board-view-default", "canvas"));
 		// The bare workspace address opens Home for a browser that has not been here; the board's shots open it for the board.
 		if (!target.home) await context.addInitScript(() => localStorage.setItem("yard:first-place", "board"));
+		// Boards open on their docs; the board's old canvas (`?canvas=1`) is what the canvas shots are of.
+		if (!target.docs) await context.addInitScript(() => localStorage.setItem("yard:board-canvas", "1"));
 		const page = await context.newPage();
 		const consoleErrors: string[] = [];
 		page.on("console", (msg) => {
@@ -156,7 +158,15 @@ for (const target of targets) {
 		const shot = `${viewport.id}-${theme}`;
 		try {
 			await page.goto(baseUrl + path, { waitUntil: "networkidle" });
+			const steps: NonNullable<typeof target.steps> = [];
+			// `unless`: its steps only when nothing matches its selector yet (what an earlier shot made already is used again).
 			for (const step of target.steps ?? []) {
+				if (step.unless) {
+					await page.waitForTimeout(1500);
+					if ((await page.locator(step.unless[0]).count()) === 0) steps.push(...step.unless[1]);
+				} else steps.push(step);
+			}
+			for (const step of steps) {
 				if (step.store) {
 					await page.evaluate(([key, value]) => localStorage.setItem(key, value), step.store);
 					await page.reload({ waitUntil: "networkidle" });
@@ -185,7 +195,7 @@ for (const target of targets) {
 				if (step.press) await page.keyboard.press(step.press);
 				if (step.hover) await page.hover(step.hover);
 				if (step.fill) await page.fill(step.fill[0], step.fill[1].replace("{viewport}", shot).replace("{fixture}", fixture?.url ?? ""));
-				if (step.waitFor) await page.waitForSelector(step.waitFor.replace("{viewport}", shot), { timeout: 15_000 });
+				if (step.waitFor) await page.waitForSelector(step.waitFor.replace("{viewport}", shot), { timeout: step.long ? 90_000 : 15_000 });
 				if (step.gone) await page.waitForSelector(step.gone, { state: "detached", timeout: 15_000 });
 			}
 			await page.waitForSelector(target.waitFor, { timeout: target.marketing ? 120_000 : 15_000 });

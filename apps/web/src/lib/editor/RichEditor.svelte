@@ -248,7 +248,7 @@
 	import { githubLinkViews } from "./github-links.svelte.ts";
 	import { blockIdChips } from "./block-ids.ts";
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
-	import { pageNodes, pageViews, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
+	import { pageNodes, pageViews, placedKeys, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
 	import { BLOCK_DRAG_TYPE } from "@yard/shared/ui";
 
 	interface Props {
@@ -810,6 +810,7 @@
 										() => references,
 										() => files,
 									),
+									placedKeys(),
 								]
 							: []),
 						referenceViews(
@@ -1732,7 +1733,7 @@
 				data-page-tick={row.index}
 				data-ticked={on ? "" : undefined}
 				class={cx(
-					"absolute z-[2] grid size-[18px] place-items-center rounded-[4px] border p-0 transition-opacity duration-100",
+					"absolute z-[2] grid size-[18px] place-items-center rounded-control border p-0 transition-opacity duration-100",
 					on ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-bg hover:border-fg-muted",
 					on || touch || handle?.pos === row.pos ? "opacity-100" : "opacity-0 hover:opacity-100 focus-visible:opacity-100",
 				)}

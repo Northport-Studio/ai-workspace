@@ -207,21 +207,25 @@ export class UploadsState {
 		this.selected = new Set([...this.selected].filter((id) => !ids.includes(id)));
 	}
 
-	/** "New folder…": named, made by moving the rows into it. Lowercase with dashes, as the board's rules say. */
+	/**
+	 * "New folder…": named, made by moving the rows into it. Lowercase with dashes, as the board's rules say; a folder
+	 * that exists by another case is that folder (Research stays Research).
+	 */
 	makeFolder(): void {
-		const name = this.newFolder
-			.trim()
-			.split("/")
-			.map((part) =>
-				part
-					.toLowerCase()
-					.replace(/[^a-z0-9 ._-]+/g, "")
-					.trim()
-					.replace(/\s+/g, "-"),
-			)
-			.filter(Boolean)
-			.join("/");
-		if (!name) return;
-		this.move(`folder:${name}`);
+		const existing = folderCounts(this.board.canvas.blocks).map((c) => c.folder);
+		let path = "";
+		for (const raw of this.newFolder.trim().split("/")) {
+			const part = raw
+				.toLowerCase()
+				.replace(/[^a-z0-9 ._-]+/g, "")
+				.trim()
+				.replace(/\s+/g, "-");
+			if (!part) continue;
+			const next = path ? `${path}/${part}` : part;
+			const known = existing.find((folder) => folder.toLowerCase() === next.toLowerCase()) ?? (next === "research" ? "Research" : null);
+			path = known ?? next;
+		}
+		if (!path) return;
+		this.move(`folder:${path}`);
 	}
 }

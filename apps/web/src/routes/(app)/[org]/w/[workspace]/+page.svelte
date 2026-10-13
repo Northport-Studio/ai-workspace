@@ -25,6 +25,7 @@
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import BoardShell from "#lib/board/BoardShell.svelte";
 	import { openBoardScreen, type BoardParts } from "#lib/board/screen.svelte.ts";
+	import { BOARD_CANVAS_KEY } from "#lib/board/board.svelte.ts";
 
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
@@ -55,7 +56,7 @@
 				return;
 			}
 			let target = id ?? null;
-			if (known && known.kind === "tab" && list) {
+			if (known && known.kind === "tab" && list && !untrack(() => canvasFallback)) {
 				const first = list.tabsOf(known.boardId)[0];
 				if (first && first.id !== known.id) {
 					legacySheet = known.id;
@@ -95,11 +96,26 @@
 	});
 
 	// ── The board as docs (every tab but an investigation's) ──────────────
-	const investigationTab = $derived(session.sheet?.kind === "investigation");
+	/**
+	 * The old canvas of a board, kept reachable while boards move to docs: `?canvas=1` shows it (and keeps showing it in
+	 * this browser), `?canvas=0` goes back to docs. Opening a board never shows it by itself; the browser journeys of
+	 * the canvas use it.
+	 */
+	const canvasFallback = $derived.by(() => {
+		const asked = page.url.searchParams.get("canvas");
+		try {
+			if (asked === "1") localStorage.setItem(BOARD_CANVAS_KEY, "1");
+			if (asked === "0") localStorage.removeItem(BOARD_CANVAS_KEY);
+			return localStorage.getItem(BOARD_CANVAS_KEY) === "1";
+		} catch {
+			return asked === "1";
+		}
+	});
+	const canvasTab = $derived(session.sheet?.kind === "investigation" || canvasFallback);
 	let boardScreen = $state.raw<BoardParts | null>(null);
 	$effect(() => {
 		const state = canvas;
-		if (!state || investigationTab) return;
+		if (!state || canvasTab) return;
 		const opened = untrack(() =>
 			openBoardScreen(session, state, {
 				base,
@@ -336,7 +352,7 @@
 	<PageWithChat {session} title={investigation.title} mark="Investigation" placeholder="Ask a follow-up question. The agent adds to this tab." single>{#snippet children()}{/snippet}</PageWithChat>
 {/if}
 
-{#if boardScreen && !investigationTab}
+{#if boardScreen && !canvasTab}
 	<BoardShell {session} board={boardScreen.board} page={boardScreen.page} chats={boardScreen.chats} composer={boardScreen.composer} />
 {:else}
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={barWidth} data-view="canvas" data-investigation={investigation?.state} data-board-view={view} data-sheet={session.sheetId ?? "first"}>

@@ -315,7 +315,12 @@
 
 			{#each chat.messages as message (message.id)}
 				{#if message.role === "user"}
-					{#if message.context.length > 0}
+					{#if board && message.context.some((c) => c.type === "doc")}
+						<!-- A board's chat: what the composer sent it with, in a word; the context is the doc and what it places. -->
+						<p class="m-0 flex items-center gap-1.5 text-small text-fg-muted" data-chat-from-composer title={`Context: ${message.context.map(contextName).join(", ")}`}>
+							<Icon name="chat" size={12} />Asked<span class="flex-1"></span>from the composer · {message.context.filter((c) => c.type === "doc").map((c) => c.title).join(", ")}
+						</p>
+					{:else if message.context.length > 0}
 						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="Context: {message.context.map(contextName).join(', ')}" />
 					{/if}
 					<div data-chat-message="user" data-chat-steered={message.steered ? "" : undefined}>
@@ -381,7 +386,7 @@
 							{@const steps = message.activity.filter((step) => !step.parent)}
 							{@const changed = steps.some((step) => step.kind === "edit")}
 							<div class="flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-small text-fg-muted" data-chat-stopped="board">
-								<span class="size-3 flex-none rounded-[2px] border-2 border-fg-muted" aria-hidden="true"></span>
+								<span class="size-3 flex-none rounded-control border-2 border-fg-muted" aria-hidden="true"></span>
 								<span class="min-w-0 flex-1">You stopped it after {steps.length} step{steps.length === 1 ? "" : "s"}. {changed ? "What it changed so far stays." : "Nothing was changed."}</span>
 								{#if chat.mine && !live}<Button size="sm" variant="ghost" onclick={() => void chat.send("Continue where you stopped.")}><Icon name="play" size={12} />Continue</Button>{/if}
 							</div>
