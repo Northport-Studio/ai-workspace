@@ -1,8 +1,9 @@
 <script lang="ts">
 	/*
 	 * What can be done with one row of a file tree: open it, put it on a
-	 * canvas, copy or move it between a project and the workspace. The same
-	 * menu in every tree; what it offers depends on where the file lives.
+	 * canvas, copy or move it between a project and the workspace, copy its
+	 * path, delete it. The same menu in every tree; what it offers depends on
+	 * where the file lives.
 	 */
 	import { Icon, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
 	import { isImagePath, type CodeRoot } from "#lib/code/roots.ts";
@@ -34,6 +35,8 @@
 	const projects = $derived(files.projects.filter((project) => !(inProject && project.slug === root.container)));
 	const movable = $derived(files.canMoveFrom(root));
 	const source = $derived({ root, path: node.path, dir: node.dir });
+	/** Why this row cannot be deleted from here; null when it can. */
+	const undeletable = $derived(files.removeRefusal(root) ?? (files.isProtected(root, node.path) ? "Kept by Yard." : null));
 
 	function step(next: typeof pick) {
 		handing = true;
@@ -119,6 +122,13 @@
 						<MenuItem disabled onselect={() => {}}>No project to copy to yet</MenuItem>
 					{/if}
 				{/if}
+			{/if}
+			<MenuDivider />
+			<MenuItem onselect={() => void files.copyPath(root, node.path)}>{#snippet leading()}<Icon name="copy" size={16} class="flex-none text-fg-muted" />{/snippet}Copy path</MenuItem>
+			{#if files.canEdit && !undeletable}
+				<span class="contents" data-menu-delete>
+					<MenuItem tone="danger" onselect={() => files.askRemove(root, [node.path])}>{#snippet leading()}<Icon name="trash" size={16} class="flex-none" />{/snippet}{node.dir ? "Delete folder…" : "Delete…"}</MenuItem>
+				</span>
 			{/if}
 		{/if}
 	</Menu>

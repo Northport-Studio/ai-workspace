@@ -213,6 +213,25 @@ export class WorkbenchState {
 		else this.#clear();
 	}
 
+	/**
+	 * Files or folders were deleted from this root: their tabs close without asking (their unsaved edits have
+	 * nowhere to go), the open file gives way to the next tab, and the tree is listed again.
+	 */
+	removed(paths: readonly string[]): void {
+		const gone = (file: string) => paths.some((path) => file === path || file.startsWith(`${path}/`));
+		const active = this.path;
+		let tabs = this.tabs;
+		let next = active;
+		for (const tab of this.tabs.filter(gone)) ({ tabs, next } = closeTab(tabs, tab, next));
+		this.tabs = tabs;
+		if (this.pending && ((this.pending.open && gone(this.pending.open)) || (this.pending.close && gone(this.pending.close)))) this.pending = null;
+		if (active && gone(active)) {
+			if (next) void this.#load(next);
+			else this.#clear();
+		}
+		void this.refresh();
+	}
+
 	confirmSwitch(): void {
 		const pending = this.pending;
 		this.pending = null;
