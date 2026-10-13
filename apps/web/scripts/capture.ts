@@ -141,7 +141,7 @@ for (const target of targets) {
 			consoleErrors.push(failedPath ? `${msg.text()}: ${failedPath}` : msg.text());
 		});
 		page.on("pageerror", (err) => consoleErrors.push(String(err)));
-		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":workspace", seeded?.workspace?.slug ?? "").replace(":container", seeded?.container?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "");
+		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":workspace", seeded?.workspace?.slug ?? "").replace(":container", seeded?.container?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "").replace(":runner", seeded?.runners.online.id ?? "");
 		// Stand-in API answers (see `mocks` in targets.ts), with the CORS headers a credentialed cross-origin call needs.
 		for (const mock of target.mocks ?? []) {
 			const pattern = new RegExp(mock.path);
