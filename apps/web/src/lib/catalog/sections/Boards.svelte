@@ -7,7 +7,6 @@
 		FilingRulesDialog,
 		MoveToPopover,
 		UploadsTable,
-		WriteSpecDialog,
 		type BoardNavDoc,
 		type BoardNavGroup,
 		type DocComposerAttachment,
@@ -15,7 +14,6 @@
 		type DocComposerMode,
 		type DocComposerPrefs,
 		type DocEmbedData,
-		type SpecSource,
 		type UploadRow,
 	} from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
@@ -84,12 +82,6 @@
 	let selected = $state.raw<ReadonlySet<string>>(new Set(["u1"]));
 	let moveAnchor = $state<HTMLElement | null>(null);
 	let rulesOpen = $state(false);
-	let specOpen = $state(false);
-	const SOURCES: SpecSource[] = [
-		{ id: "doc", icon: "file-text", title: "Launch", note: "whole doc · 6 sections", on: true },
-		{ id: "proto", icon: "grid", title: "Hero concepts · round 112", note: "3 of 4 screens", on: true, expanded: true, screens: [{ id: "a", name: "A · Calm hero", thumb: SHOT, note: "2 comments", on: true }, { id: "c", name: "C · Library grid", thumb: SHOT, note: "kept", on: false }] },
-		{ id: "overall", icon: "comment", title: "Overall comments", note: "2 prototypes", on: true },
-	];
 </script>
 
 <Demo name="BoardNav" note="a board's side nav: the way back to the workspace with the collapse button beside it, Docs with their chats, Files by kind (Uploads first, Research as its folders), open rows in lichen, ticked rows checked; drop or paste on its foot" surface="deep">
@@ -204,17 +196,6 @@
 		<button type="button" class="h-9 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" onclick={() => theme === "light" && (rulesOpen = true)}>Edit rules</button>
 		{#if theme === "light" && rulesOpen}
 			<FilingRulesDialog rules={"- Research: one folder per topic.\n- Lowercase names with dashes."} defaults={"- Research: one folder per topic."} board="Development" onsave={() => ((rulesOpen = false), (note = "rules saved"))} onclose={() => (rulesOpen = false)} />
-		{/if}
-	{/snippet}
-</Demo>
-
-<Demo name="WriteSpecDialog" note="Write a spec from what is picked: what it reads (a prototype comes in whole, single screens left out), the draft as it comes in, Edit spec and Create project" surface="deep">
-	{#snippet children(theme)}
-		<button type="button" class="h-9 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" onclick={() => theme === "light" && (specOpen = true)}>Write a spec</button>
-		{#if theme === "light" && specOpen}
-			<WriteSpecDialog board="Development" sources={SOURCES} ontoggle={noop} ontogglescreen={noop} onexpand={noop} line="Draft · written from 3 sources, 3 screens" writing file="board-docs-and-files.md" onedit={() => (note = "edit spec")} oncreate={() => (note = "create project")} onclose={() => (specOpen = false)}>
-				{#snippet draft()}<h2 class="m-0 text-h3 font-bold">A board is docs and files</h2><p class="m-0 text-body"><strong>Goal.</strong> A board opens on a document instead of a canvas.</p>{/snippet}
-			</WriteSpecDialog>
 		{/if}
 	{/snippet}
 </Demo>

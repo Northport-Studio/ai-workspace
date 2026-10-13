@@ -6,7 +6,6 @@
 	 */
 	import { DocComposer, Drawer, Icon, IconButton } from "@yard/shared/ui";
 	import BoardSpecPanel from "#lib/canvas/BoardSpecPanel.svelte";
-	import SpecDraftHost from "./SpecDraftHost.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { DOC_PANEL, docPanelWidth } from "#lib/state/layout.svelte.ts";
@@ -213,4 +212,3 @@
 	/>
 {/snippet}
 
-<SpecDraftHost {session} {board} {composer} files={page.files} />
