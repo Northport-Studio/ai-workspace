@@ -444,6 +444,22 @@ describe("plans from the database", () => {
 	});
 });
 
+describe("what is never counted", () => {
+	test("an org on the free plan registers any number of its own runners, and its owner still writes, runs flows and starts agents", async () => {
+		const { owner, orgId } = await newOrg(t);
+		for (let i = 0; i < 6; i++) expect((await owner.post(`/v1/orgs/${orgId}/runners`, { name: `northport-${i}` })).status).toBe(200);
+		expect((await body(await owner.get(`/v1/orgs/${orgId}/runners`))).runners.length).toBeGreaterThanOrEqual(6);
+		const flows = [await workspaceOf(t, orgId, owner.id), await workspaceOf(t, orgId, owner.id), await workspaceOf(t, orgId, owner.id)];
+		for (const w of flows) {
+			const tried = await tryWrites(owner, w);
+			expect([tried.write, tried.run, tried.turn].some(refused)).toBe(false);
+		}
+		expect(await body(await owner.get(`/v1/orgs/${orgId}/billing`))).toMatchObject({ plan: "free", overSeats: false, limits: { editorSeats: 1, viewers: false } });
+		// The limits object has nothing else to count.
+		expect(Object.keys((await body(await t.request("/v1/plans"))).plans[0].limits).sort()).toEqual(["editorSeats", "viewers"]);
+	}, 60_000);
+});
+
 describe("Stripe", () => {
 	test("checkout makes a customer and a subscription session with Stripe Tax; the portal opens for owners only", async () => {
 		const { owner, orgId } = await newOrg(t);

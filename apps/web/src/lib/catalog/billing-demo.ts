@@ -101,7 +101,7 @@ export const DEMO_BILLING_PENDING = {
 export const DEMO_BILLING_NO_PAYMENTS = { ...DEMO_BILLING_OVER_SEATS, paymentsReady: false };
 
 /** Admin → Plans as the capture shows it: Team 5 on its second version, with orgs on the first; Team 10 not buyable yet. */
-export const DEMO_ADMIN_PLANS = {
+export const DEMO_ADMIN_PLAN_LIST = {
 	paymentsReady: true,
 	stripeDashboardUrl: "https://dashboard.stripe.com/prices",
 	plans: demoPlanCatalog.map((p, i) => {
