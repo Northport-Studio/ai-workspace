@@ -4,6 +4,7 @@ import type { AuthContext } from "./auth/session.ts";
 import type { AppDeps } from "./deps.ts";
 import { sessionLoader } from "./middleware/auth.ts";
 import { corsMiddleware } from "./middleware/cors.ts";
+import { keepAlive } from "./middleware/keepalive.ts";
 import { securityHeaders } from "./middleware/headers.ts";
 import { originGuard } from "./middleware/origin-guard.ts";
 import { installPs1, installSh, runnerCompose } from "./lib/install-scripts.ts";
@@ -47,6 +48,8 @@ export function createApp(deps: AppDeps): App {
 
 	app.use("*", securityHeaders(deps.env));
 	app.use("*", corsMiddleware(deps.env));
+	// Long git and transfer requests answer at once and stay alive through proxies; they run through the app again.
+	app.use("*", keepAlive((req, env: Parameters<typeof app.fetch>[1]) => app.fetch(req, env)));
 	app.use("*", async (c, next) => {
 		c.set("deps", deps);
 		await next();
@@ -100,6 +103,8 @@ export function createApp(deps: AppDeps): App {
 	app.notFound((c) => c.json({ error: "not found", code: "not_found" }, 404));
 	app.onError((err, c) => {
 		if (err instanceof RequestError) {
+			// What a runner or a service failed to do is in the logs too: the browser may never see the answer.
+			if (err.status >= 500) console.warn(JSON.stringify({ tag: "request_failed", path: new URL(c.req.url).pathname, status: err.status, code: err.code, error: err.message.slice(0, 400) }));
 			return c.json({ error: err.message, code: err.code, ...err.extra }, err.status as 400);
 		}
 		console.error(JSON.stringify({ tag: "unhandled", path: new URL(c.req.url).pathname, error: String(err), stack: (err as Error).stack }));

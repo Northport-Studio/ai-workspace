@@ -128,7 +128,11 @@ export class RunnerCallError extends RequestError {
 							? 400
 							: GIT_REFUSALS.has(code) || HOSTING_REFUSALS.has(code)
 								? 409
-								: 502,
+								: // git ran and said no (a push GitHub rejected, a token without access): its words are the answer. Not a
+									// 502: proxies in front take that for their own gateway error and answer without CORS headers.
+									code === "git_failed"
+									? 422
+									: 502,
 			code,
 			message,
 		);
