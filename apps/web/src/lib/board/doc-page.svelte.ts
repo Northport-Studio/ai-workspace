@@ -164,7 +164,9 @@ export class DocPageState {
 		const docId = this.board.docId;
 		if (!docId) return;
 		const picked = this.board.picked;
-		if (picked.isDoc(docId)) {
+		// Ticked only because it is open: a box in the margin narrows it to that part.
+		if (picked.auto === docId) picked.toggleDoc(docId, false);
+		else if (picked.isDoc(docId)) {
 			this.board.canvas.host.toast?.("The whole doc is picked. Untick it in the side to pick single sections.");
 			return;
 		}
