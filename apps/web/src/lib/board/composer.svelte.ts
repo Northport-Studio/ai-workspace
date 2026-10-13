@@ -1,9 +1,10 @@
 /**
- * The composer of a board's doc: one message, the mode it is sent in (Ask, Work, Spec, Prototype, and Refine on a
+ * The composer of a board's doc, or of the board's overview (all docs and projects) when no doc is open: one message, the mode it is sent in (Ask, Work, Spec, Prototype, and Refine on a
  * prototype's page), what it reads and the files that go with it.
  *
  * - **What it reads** is what is ticked (`Picked`). The open doc is ticked by itself when it is opened; with only
- *   that tick, or nothing ticked, it reads the open doc and lists every block placed in it. What the chip lists is exactly what is sent: the docs as `contextDocs`, the blocks as `contextBlockIds`.
+ *   that tick, or nothing ticked, it reads the open doc and lists every block placed in it. With no doc open it reads only
+ *   what is ticked. What the chip lists is exactly what is sent: the docs as `contextDocs`, the blocks as `contextBlockIds`.
  * - **Files** attached, pasted or dropped are uploaded into the board's Uploads as they are added (they stay for the
  *   doc and later questions), with where they came from.
  * - **Modes** map onto the request kinds: Ask answers in the chat on the doc, Work starts a project, Prototype makes a
@@ -268,10 +269,11 @@ export class DocComposerState {
 	}
 
 	get placeholder(): string {
-		const title = this.board.current?.title || "this doc";
+		// No doc open (all docs and projects): what is ticked is the context, or nothing is.
+		const title = this.board.docId ? this.board.current?.title || "this doc" : this.context.length ? "what is ticked" : "";
 		switch (this.mode) {
 			case "work":
-				return `Say what should be done, with ${title} as context`;
+				return title ? `Say what should be done, with ${title} as context` : "Say what should be done";
 			case "spec":
 				return "What should the spec cover?";
 			case "prototype":
@@ -279,7 +281,8 @@ export class DocComposerState {
 			case "refine":
 				return "Ask, or an overall comment for Refine";
 			default:
-				return this.context.length ? `Ask about ${title}, or tick something to ask about it` : "Ask, or start work. Paste, drop or attach files; @ adds anything from the board.";
+				if (this.context.length && !this.board.docId) return "Ask about what is ticked, or start work with it";
+				return this.context.length && title ? `Ask about ${title}, or tick something to ask about it` : "Ask, or start work. Paste, drop or attach files; @ adds anything from the board.";
 		}
 	}
 

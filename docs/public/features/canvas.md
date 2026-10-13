@@ -33,9 +33,11 @@ they are today, the code it touches. It opens on **All docs and projects**, an
 overview of its docs and the workspace's projects, and nothing is opened for
 you until you pick one. A **doc** is a page of text and blocks that grows
 downwards; the board keeps everything else in its **side nav**,
-grouped by kind. A **composer** floats at the bottom of the doc; what you ask
-there is answered in the **chats** on the right, each kept with the doc it was
-started on. The boards are listed in the sidebar, under **Home**; everyone in
+grouped by kind. A **composer** floats at the bottom of the doc, and of the
+overview too: there, tick docs on their cards (or anything in the side nav, or
+add it with @) and start creating without opening a doc first. What you ask is
+answered in the **chats** on the right, each kept with the doc it was started
+on, or with the board when no doc was open. The boards are listed in the sidebar, under **Home**; everyone in
 the workspace sees the same board, live.
 
 On a board the sidebar shows the board's docs and files, with **← workspace**

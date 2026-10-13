@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * A board on screen: the open doc with the composer floating over it, and the chats (and files opened beside
+	 * A board on screen: the open doc (or, with none open, all docs and projects) with the composer floating over it, and the chats (and files opened beside
 	 * them) on the right. The side nav is the workspace sidebar's board level (`WorkspaceNavHost`). On a phone the side
 	 * nav is a drawer behind ☰, the composer a bottom sheet and the chats full screen.
 	 */
@@ -121,7 +121,9 @@
 				{#snippet composer()}{@render composerView()}{/snippet}
 			</DocPage>
 		{:else}
-			<BoardOverview {session} {board} {chats} {phone} />
+			<BoardOverview {session} {board} {chats} {phone}>
+				{#snippet composer()}{@render composerView()}{/snippet}
+			</BoardOverview>
 		{/if}
 	</div>
 
