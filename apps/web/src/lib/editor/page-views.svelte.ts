@@ -61,7 +61,9 @@ class EmbedNodeView implements NodeView {
 		this.dom.contentEditable = "false";
 		// A card is dragged to another place among its cards with the pointer (the browser's own drag does not start
 		// inside the editable page, and does not exist on touch screens).
-		if (inCards) this.#dragCards(view, getPos, host);
+		this.#dragCards(view, getPos, host);
+		// Made inside a Cards block that is itself new, its place is not known yet: it is read from where it was put.
+		queueMicrotask(() => this.#place());
 		const draw = () => {
 			const id = String(this.#node!.attrs.target);
 			const page = host();
@@ -77,10 +79,17 @@ class EmbedNodeView implements NodeView {
 		});
 	}
 
+	/** A card of a Cards block, or a block on its own: as the page has it now. */
+	#place(): void {
+		const inCards = !!this.dom.parentElement?.closest(".doc-cards-grid");
+		this.dom.className = inCards ? "doc-card" : "doc-embed";
+		this.#props.size = inCards ? "card" : "full";
+	}
+
 	#dragCards(view: EditorView, getPos: () => number | undefined, host: () => EditorPage | null): void {
 		const dom = this.dom;
 		dom.addEventListener("pointerdown", (down) => {
-			if (down.button !== 0 || (down.target as HTMLElement).closest("button, a, input")) return;
+			if (!dom.classList.contains("doc-card") || down.button !== 0 || (down.target as HTMLElement).closest("button, a, input")) return;
 			const start = { x: down.clientX, y: down.clientY };
 			let dragging = false;
 			let target: { card: HTMLElement; after: boolean } | null = null;
@@ -126,6 +135,7 @@ class EmbedNodeView implements NodeView {
 	update(node: PmNode): boolean {
 		if (!isEmbed(node)) return false;
 		this.#node = node;
+		this.#place();
 		return true;
 	}
 
