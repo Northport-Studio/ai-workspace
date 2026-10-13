@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, RequestError } from "@yard/shared";
-import { BlockChatState, Chat, ChatMessage, ChatQueueItem, ChatSummary, ChatUsage, EditQueuedBody, Ok, OpenBlockChatBody, SendChatBody } from "@yard/shared/contract";
+import { BlockChatState, Chat, ChatMessage, ChatQueueItem, ChatSummary, ChatUsage, CreateChatBody, EditQueuedBody, Ok, OpenBlockChatBody, SendChatBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import { eq } from "drizzle-orm";
 import type { App, AppEnv } from "../app.ts";
@@ -12,7 +12,7 @@ import { draftMonitorsMessage } from "../lib/chat/prompt.ts";
 import { monitorRefs } from "../lib/monitors/context.ts";
 import { sheetPlace, tabLabel } from "../lib/sheets.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
-import { type Need, requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
+import { boardAccess, type Need, requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 import { isInstanceAdmin } from "../middleware/auth.ts";
 import { MIN_CONCURRENCY_VERSION } from "./runners.ts";
 
@@ -20,9 +20,18 @@ const tags = ["chat"];
 const IdParam = z.object({ id: z.string() });
 
 const ScopeQuery = z.object({ container: z.string().optional() });
+/** The chats of one board (`board`), and of one doc of it (`doc`; `none`: on the board, no doc). */
+const ListQuery = ScopeQuery.extend({ board: z.string().max(40).optional(), doc: z.union([z.literal("none"), z.string().regex(/^doc_[0-9a-z]{6,40}$/)]).optional() });
+/** A new chat started from a board's doc: as the body, or as `?board=&doc=`. */
+const CreateQuery = ScopeQuery.extend({ board: z.string().max(40).optional(), doc: z.string().regex(/^doc_[0-9a-z]{6,40}$/).optional() });
 const workspaceChat = createRoute({ method: "get", path: "/workspaces/{ws}/chat", tags, summary: "Your own chat in the workspace, or in one of its projects (made when you have none)", request: { params: z.object({ ws: z.string() }), query: ScopeQuery }, responses: { 200: jsonRes(Chat), ...errorResponses } });
-const list = createRoute({ method: "get", path: "/workspaces/{ws}/chats", tags, summary: "Everyone's chats in the workspace, or in one of its projects", request: { params: z.object({ ws: z.string() }), query: ScopeQuery }, responses: { 200: jsonRes(z.object({ chats: z.array(ChatSummary) })), ...errorResponses } });
-const create = createRoute({ method: "post", path: "/workspaces/{ws}/chats", tags, summary: "Start another chat of your own in the workspace, or in one of its projects: a new tab", request: { params: z.object({ ws: z.string() }), query: ScopeQuery }, responses: { 200: jsonRes(Chat), ...errorResponses } });
+const list = createRoute({ method: "get", path: "/workspaces/{ws}/chats", tags, summary: "Everyone's chats in the workspace, or in one of its projects; of one board, and of one doc of it", request: { params: z.object({ ws: z.string() }), query: ListQuery }, responses: { 200: jsonRes(z.object({ chats: z.array(ChatSummary) })), ...errorResponses } });
+const create = createRoute({
+	method: "post",
+	path: "/workspaces/{ws}/chats",
+	tags,
+	summary: "Start another chat of your own in the workspace, or in one of its projects: a new tab (stored with the board and doc it was started from)",
+	request: { params: z.object({ ws: z.string() }), query: CreateQuery, body: { content: { "application/json": { schema: CreateChatBody } }, required: false } }, responses: { 200: jsonRes(Chat), ...errorResponses } });
 const openBlockChat = createRoute({
 	method: "post",
 	path: "/workspaces/{ws}/block-chats",
@@ -148,6 +157,12 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		return ctr.id;
 	}
 
+	/** A board of this workspace the person may open; any other is not found. */
+	async function boardIn(workspaceId: string, userId: string, boardId: string): Promise<void> {
+		const standing = await boardAccess(db, userId, boardId);
+		if (!standing || standing.workspace.id !== workspaceId) throw new RequestError(404, "board_not_found");
+	}
+
 	/** A chat is closed or cleared by the person it belongs to, while its project (if it is in one) is still there. */
 	async function own(c: Context<AppEnv>, chatId: string) {
 		const { row, scope } = await open(c, chatId, "edit");
@@ -178,14 +193,26 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		const containerId = await containerIn(scope.workspace.id, c.req.valid("query").container);
-		return c.json({ chats: await chats.list(scope.workspace.id, containerId, scope.auth.user.id) }, 200);
+		const query = c.req.valid("query");
+		const containerId = await containerIn(scope.workspace.id, query.container);
+		// A board this person may not open has no chats for them.
+		if (query.board) await boardIn(scope.workspace.id, scope.auth.user.id, query.board);
+		return c.json({ chats: await chats.list(scope.workspace.id, containerId, scope.auth.user.id, { board: query.board, doc: query.doc }) }, 200);
 	});
 
 	v1.openapi(create, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
-		const containerId = await containerIn(scope.workspace.id, c.req.valid("query").container);
-		return c.json(await chats.state(await chats.create(scope.workspace.id, containerId, scope.auth.user.id)), 200);
+		const query = c.req.valid("query");
+		const containerId = await containerIn(scope.workspace.id, query.container);
+		// The body is optional: a new tab with nothing more says nothing.
+		const raw = await c.req.json().catch(() => ({}));
+		const parsed = CreateChatBody.safeParse(raw ?? {});
+		if (!parsed.success) throw new RequestError(400, "invalid_body", "The board, doc or title of the new chat is not valid.");
+		const boardId = parsed.data.boardId ?? query.board;
+		const docId = parsed.data.docId ?? query.doc;
+		if (boardId && !containerId) await boardIn(scope.workspace.id, scope.auth.user.id, boardId);
+		const place = containerId ? {} : { ...(boardId ? { boardId } : {}), ...(docId ? { docId } : {}), ...(parsed.data.title ? { title: parsed.data.title } : {}) };
+		return c.json(await chats.state(await chats.create(scope.workspace.id, containerId, scope.auth.user.id, place)), 200);
 	});
 
 	v1.openapi(openBlockChat, async (c) => {
@@ -237,6 +264,8 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		// The first message in a project created without starting is what starts it.
 		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);
 		const plain = !ctr && !row.blockId;
+		// The board a message names must be one of this workspace the sender may open.
+		if (plain && body.boardId) await boardIn(scope.workspace.id, scope.auth.user.id, body.boardId);
 		// Monitors named as context ("Ask the agent to check") must be this workspace's.
 		const monitorIds = plain ? [...new Set(body.monitorIds ?? [])] : [];
 		if (monitorIds.length && (await monitorRefs(deps, scope.workspace.id, monitorIds)).length !== monitorIds.length) throw new RequestError(404, "monitor_not_found", "One of the monitors given as context is not in this workspace.");
@@ -254,6 +283,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const { mode, ctr } = await modeOf(row);
 		await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
+		if (!ctr && !row.blockId && body.boardId) await boardIn(scope.workspace.id, scope.auth.user.id, body.boardId);
 		const made = await chats.fork(row, scope.auth.user);
 		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);
 		const item = await chats.send(made, scope.auth.user, { ...body, contextBlocks: body.blocks ?? [], excludedPins: body.excludedPins ?? [] }, mode);

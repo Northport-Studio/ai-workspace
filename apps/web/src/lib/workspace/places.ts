@@ -1,10 +1,12 @@
 /**
  * The places of a workspace, as the sidebar and a phone's bottom bar list them, and which one a browser opens the
  * workspace on. Addresses: Home `<base>/home`, the board `<base>` (a tab: `?sheet=<id>`), `<base>/projects`,
- * `<base>/monitors…`, `<base>/insights`, `<base>/apps`, `<base>/feedback`, `<base>/pinned`, `<base>/files`, a project `<base>/c/<slug>`.
+ * `<base>/monitors…`, `<base>/insights`, `<base>/apps`, `<base>/feedback`, `<base>/pinned`, `<base>/files`, a project `<base>/c/<slug>`,
+ * a board's Uploads `<base>/b/<board>/uploads` and a prototype `<base>/b/<board>/prototypes/<block>`. A board's doc is
+ * `<base>?doc=<id>` (another board than the first: `?sheet=<its first tab>&doc=<id>`).
  * `<base>/start` is the old address of the guide, which is on Home now.
  */
-export type WorkspacePlace = "home" | "start" | "pinned" | "board" | "files" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "project" | "other";
+export type WorkspacePlace = "home" | "start" | "pinned" | "board" | "uploads" | "prototype" | "files" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "project" | "other";
 
 const NAMED = ["home", "pinned", "files", "projects", "monitors", "insights", "apps", "feedback", "start"] as const;
 
@@ -13,8 +15,10 @@ export function placeOf(pathname: string, base: string): WorkspacePlace {
 	const path = pathname.replace(/\/$/, "");
 	if (path === base) return "board";
 	if (!path.startsWith(`${base}/`)) return "other";
-	const [first] = path.slice(base.length + 1).split("/");
+	const [first, , third] = path.slice(base.length + 1).split("/");
 	if (first === "c") return "project";
+	// A board's own pages: its Uploads (`b/<board>/uploads`) and a prototype (`b/<board>/prototypes/<block>`).
+	if (first === "b") return third === "uploads" ? "uploads" : third === "prototypes" ? "prototype" : "other";
 	return (NAMED as readonly string[]).includes(first ?? "") ? (first as WorkspacePlace) : "other";
 }
 

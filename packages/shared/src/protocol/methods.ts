@@ -365,6 +365,11 @@ export const runnerMethods = {
 	/** Pushes a canvas history to a branch of another git remote (the organization's "workspace history remote"). */
 	"history.push": defineMethod(DocRef.extend({ url: z.string().max(500), branch: z.string().max(200), auth: GitAuth.optional() }), OkResult),
 	"history.status": defineMethod(DocRef, z.object({ head: z.string().nullable(), dirty: z.array(z.string()) })),
+	/**
+	 * Moves a board from tabs to docs, once (`settings.docsVersion`): each tab (`tabs`, in order, the first being the
+	 * board's own document named by the ref) becomes a doc of the board. Answers how many docs were made (0: done before).
+	 */
+	"doc.migrateDocs": defineMethod(DocRef.extend({ tabs: z.array(z.object({ sheet: SheetRef.nullable(), title: z.string().max(200) })).max(200) }), z.object({ made: z.number().int() })),
 	/** A sheet was deleted: its document is closed and its directory moved under `.yard/archive/sheets/`, then committed (it stays in git history). */
 	"doc.archive": defineMethod(z.object({ workspaceId: z.string(), sheet: SheetRef, author: GitAuthor }), OkResult),
 

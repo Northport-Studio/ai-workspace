@@ -1,0 +1,14 @@
+<script lang="ts">
+	/* The head of a Cards block in a doc: how many it holds, and that it wraps and reorders. The cards are the editor's own nodes, under it. */
+	import { Icon } from "@yard/shared/ui";
+
+	interface Props {
+		count: number;
+	}
+
+	let { count }: Props = $props();
+</script>
+
+<span class="flex select-none items-center gap-2 px-1 text-small text-fg-muted" data-cards-head>
+	<Icon name="grid" size={14} />Cards · {count}<span class="flex-1"></span>{count ? "wraps, drag to reorder" : "drag files here from the side"}
+</span>

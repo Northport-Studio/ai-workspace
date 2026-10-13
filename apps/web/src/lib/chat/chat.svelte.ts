@@ -1,6 +1,7 @@
 import { activityText, type ChatQuestion, chatTitle, formatAnswers } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
 import type { ChatDelta, ChatLimitsEvent } from "@yard/shared/contract";
+import type { PrototypePrefs } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -57,6 +58,13 @@ export interface SendOptions extends AgentChoice {
 	monitorIds?: string[];
 	/** "Draft monitors": the API writes the one sentence the chat shows from these, and gives the agent the drafting instructions with the turn. */
 	draftMonitors?: { repos: string[]; kinds: ("flow" | "cron" | "environment")[]; note?: string };
+	/** A board's doc the message was written in: a chat with no doc yet is kept with it. */
+	boardId?: string;
+	docId?: string;
+	/** Docs of the board given as context, whole or by section (the composer's ticks). */
+	contextDocs?: { docId: string; whole: boolean; sections?: string[] }[];
+	/** The composer's prototype mode: the preferences of this run. */
+	prototypePrefs?: PrototypePrefs;
 }
 
 /** The turn in progress, as far as this tab has seen it. */
@@ -474,7 +482,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.boardId ? { boardId: options.boardId } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -1236,6 +1244,8 @@ function summaryOf(chat: ChatDto): ChatSummaryDto {
 		containerId: chat.containerId,
 		owner: chat.owner,
 		forkedFrom: chat.forkedFrom,
+		boardId: chat.boardId,
+		docId: chat.docId,
 		blockId: chat.blockId,
 		sheetId: chat.sheetId,
 		blockTitle: chat.blockTitle,

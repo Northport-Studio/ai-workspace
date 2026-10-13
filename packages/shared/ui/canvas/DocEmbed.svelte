@@ -1,0 +1,134 @@
+<script lang="ts" module>
+	import type { IconName } from "../icons.ts";
+
+	/** A screen of a prototype as an embed shows it. */
+	export interface DocEmbedScreen {
+		id: string;
+		name: string;
+		src: string;
+		comments: number;
+	}
+
+	/** What a block placed in a doc shows. Plain data: the host looks the block up and fills this in. */
+	export interface DocEmbedData {
+		id: string;
+		kind: "note" | "image" | "file" | "link" | "code" | "repo" | "project" | "prototype" | "spec" | "other" | "missing";
+		icon: IconName;
+		/** The kind in a word: "Note", "Image", "PDF". */
+		label: string;
+		title: string;
+		/** "you", "Alex", "Agent". */
+		by?: string;
+		/** "5 d ago". */
+		age?: string;
+		/** A few lines of text: a note's first lines, a link's description, a file's summary. */
+		text?: string;
+		/** An image's address, or a link's picture. */
+		src?: string;
+		/** A second line: a file's kind and size, a link's site, a code excerpt's path and lines, a project's progress. */
+		meta?: string;
+		/** Where it is kept on the board: "from Files", "In Projects". */
+		from?: string;
+		/** A code excerpt's lines, with the number of the first. */
+		lines?: { from: number; text: string[] };
+		/** A project's progress: "Working 4/9". */
+		status?: string;
+		/** A prototype's kept screens. */
+		screens?: DocEmbedScreen[];
+		/** "Used whole: 4 kept screens and their 4 comments. 2 screens not kept are left out." */
+		note?: string;
+		/** New since it was placed: the agent filed it here a moment ago. */
+		fresh?: boolean;
+	}
+</script>
+
+<script lang="ts">
+	import Icon from "../Icon.svelte";
+
+	interface Props {
+		data: DocEmbedData;
+		/** One card of a Cards block (small), or the block on its own (full width). */
+		size: "card" | "full";
+		/** Opening it (its title, Preview, Open). */
+		onopen?: () => void;
+		/** A prototype's screen: "Don't keep" on hover. */
+		ondropscreen?: (screenId: string) => void;
+	}
+
+	let { data, size, onopen, ondropscreen }: Props = $props();
+</script>
+
+{#snippet head()}
+	<span class="flex min-w-0 items-center gap-2 text-small text-fg-muted">
+		<Icon name={data.icon} size={14} class="flex-none" />
+		<span class="flex-none">{data.label}</span>
+		{#if data.by || data.age}<span class="min-w-0 flex-1 truncate">· {[data.by, data.age].filter(Boolean).join(", ")}</span>{:else}<span class="flex-1"></span>{/if}
+		{#if data.fresh}<span class="flex-none rounded-control bg-accent-subtle px-1.5 text-small font-medium text-accent-text">New</span>{/if}
+	</span>
+{/snippet}
+
+{#if size === "card"}
+	<article class="flex h-full min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface px-3 py-2.5 text-fg" data-doc-embed={data.kind} data-embed-size="card" data-block={data.id}>
+		{@render head()}
+		{#if data.kind === "image" && data.src}
+			<img src={data.src} alt="" class="aspect-[16/10] w-full rounded-control border border-line object-cover" loading="lazy" />
+		{/if}
+		<button type="button" class="m-0 line-clamp-2 border-none bg-transparent p-0 text-left text-body font-medium text-fg hover:underline" onclick={onopen} disabled={!onopen || data.kind === "missing"}>{data.title}</button>
+		{#if data.text}<span class="line-clamp-3 text-small text-fg-muted">{data.text}</span>{/if}
+		{#if data.meta}<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><span class="truncate">{data.meta}</span></span>{/if}
+		{#if data.status}<span class="text-small font-medium text-accent-text">{data.status}</span>{/if}
+	</article>
+{:else if data.kind === "image"}
+	<figure class="m-0 flex flex-col gap-1.5" data-doc-embed="image" data-embed-size="full" data-block={data.id}>
+		{#if data.src}
+			<button type="button" class="block w-full cursor-zoom-in border-none bg-transparent p-0" onclick={onopen} aria-label={`Open ${data.title}`}>
+				<img src={data.src} alt={data.title} class="block w-full rounded-panel border border-line" loading="lazy" />
+			</button>
+		{/if}
+		<figcaption class="text-small text-fg-muted">{data.title}{data.by ? ` · ${data.by}` : ""}</figcaption>
+	</figure>
+{:else if data.kind === "prototype"}
+	<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-3" data-doc-embed="prototype" data-embed-size="full" data-block={data.id}>
+		<span class="flex min-w-0 items-center gap-2">
+			<Icon name="grid" size={16} class="flex-none text-fg-muted" />
+			<span class="min-w-0 flex-1 truncate text-body"><span class="font-semibold">{data.title}</span> <span class="text-small text-fg-muted">· Prototype{data.meta ? ` · ${data.meta}` : ""}</span></span>
+			{#if onopen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" onclick={onopen}><Icon name="external" size={12} />Open</button>{/if}
+		</span>
+		{#if data.screens?.length}
+			<div class="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
+				{#each data.screens as screen (screen.id)}
+					<div class="group relative flex flex-col gap-1" data-embed-screen={screen.id}>
+						<img src={screen.src} alt="" class="aspect-[16/10] w-full rounded-control border border-line object-cover object-top" loading="lazy" />
+						<span class="flex min-w-0 items-center gap-1.5 text-small">
+							<span class="min-w-0 flex-1 truncate text-fg">{screen.name}</span>
+							<span class="inline-flex flex-none items-center gap-0.5 text-fg-muted"><Icon name="comment" size={12} />{screen.comments}</span>
+						</span>
+						{#if ondropscreen}
+							<button type="button" class="absolute right-1.5 top-1.5 hidden h-6 items-center rounded-control border border-line bg-bg px-2 text-small text-fg shadow-overlay group-hover:inline-flex" data-drop-screen onclick={() => ondropscreen(screen.id)}>Don't keep</button>
+						{/if}
+					</div>
+				{/each}
+			</div>
+		{:else}
+			<span class="text-small text-fg-muted">No screens yet.</span>
+		{/if}
+		{#if data.note}<span class="text-small text-fg-muted" data-embed-note>{data.note}</span>{/if}
+	</section>
+{:else}
+	<article class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface px-3 py-2.5" data-doc-embed={data.kind} data-embed-size="full" data-block={data.id}>
+		{@render head()}
+		<span class="flex min-w-0 items-center gap-2">
+			<button type="button" class="m-0 min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left text-body font-semibold text-fg hover:underline" onclick={onopen} disabled={!onopen || data.kind === "missing"}>{data.title}</button>
+			{#if data.from}<span class="flex-none text-small text-fg-muted">{data.from}</span>{/if}
+			{#if onopen && (data.kind === "file" || data.kind === "spec")}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" onclick={onopen}><Icon name="eye" size={12} />Preview</button>{/if}
+		</span>
+		{#if data.meta}<span class="truncate text-small text-fg-muted">{data.meta}</span>{/if}
+		{#if data.status}<span class="text-small font-medium text-accent-text">{data.status}</span>{/if}
+		{#if data.lines}
+			<pre class="m-0 max-h-[280px] overflow-auto rounded-control border border-line bg-bg p-2 font-mono text-small leading-5 text-fg"><code>{#each data.lines.text as line, i (i)}<span class="mr-3 inline-block w-8 select-none text-right text-fg-muted">{data.lines.from + i}</span>{line}{"\n"}{/each}</code></pre>
+		{:else if data.text}
+			<span class="line-clamp-4 whitespace-pre-line text-small text-fg-muted">{data.text}</span>
+		{/if}
+		{#if data.src && data.kind === "link"}<img src={data.src} alt="" class="max-h-[200px] w-full rounded-control border border-line object-cover" loading="lazy" />{/if}
+	</article>
+{/if}

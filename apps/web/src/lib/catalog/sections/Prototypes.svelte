@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { PrototypeBlock, PrototypeForm, PrototypeReview, type PrototypeTile, type ReviewComment, type ReviewHistory, type ReviewScreen } from "@yard/shared/ui";
+	import { PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeReview, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ReviewComment, type ReviewHistory, type ReviewScreen, type ScreenCommentItem, type ScreenPin } from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
 	let note = $state("nothing yet");
@@ -47,6 +47,26 @@
 	let draft = $state("");
 	let comments = $state(OPEN);
 	let editing = $state<{ id: string; text: string } | null>(null);
+	// The prototype's page: its head, its cards, its comments and one screen large.
+	let pageRound = $state(24);
+	let kept = $state<Record<string, boolean>>({ page: true, compose: true, stacks: false });
+	let openComments = $state<string | null>("page");
+	let pageDraft = $state("");
+	let replyTo = $state<{ id: string; author: string } | null>(null);
+	const CARDS = $derived<PrototypeCard[]>([
+		{ id: "page", name: "A · Page", src: shot("selected"), badge: "Reworked", comments: 2, kept: kept.page ?? true },
+		{ id: "compose", name: "B · Compose", src: shot("bar"), badge: "Carried over", comments: 0, kept: kept.compose ?? true },
+		{ id: "stacks", name: "E · Stacks", src: shot("dialog"), badge: "New", comments: 0, kept: kept.stacks ?? true },
+	]);
+	const PAGE_COMMENTS: ScreenCommentItem[] = [
+		{ id: "k1", n: 1, author: "Henrik", age: "10 min ago", text: "Docs read better pinned at the top of the side nav.", replies: [{ id: "k1r", author: "Agent", age: "9 min ago", text: "moving Docs to a pinned row when you refine.", agent: true }] },
+		{ id: "k2", n: 2, author: "Alex", age: "6 min ago", text: "The doc header still has too much in it.", sent: true, replies: [] },
+	];
+	const PINS: ScreenPin[] = [
+		{ id: "k1", n: 1, x: 0.16, y: 0.3 },
+		{ id: "k2", n: 2, x: 0.5, y: 0.08 },
+	];
+	let pinOpen = $state<string | null>("k1");
 	const reviewed = $derived(round === 2 ? SCREENS : SCREENS.slice(0, 5).map((screen) => ({ ...screen, page: screen.page.replace("round-2", "round-1"), comments: 0, newest: undefined })));
 </script>
 
@@ -165,6 +185,85 @@
 		<div class="w-[400px] max-w-full"><PrototypeForm what="" from="" phone={false} onwhat={() => {}} onfrom={() => {}} onphone={() => {}} onsubmit={() => {}} /></div>
 		<div class="w-[400px] max-w-full">
 			<PrototypeForm what="Selecting several assets and deleting them at once" from="app.northport.dev/assets" phone blocks={["Bulk select in the asset library", "Support thread #4471"]} onwhat={() => {}} onfrom={() => {}} onphone={() => {}} onsubmit={() => (note = "make the prototype")} />
+		</div>
+	{/snippet}
+</Demo>
+
+<Demo name="PrototypeHeader" note="the head of a prototype's page: kept screens and what it was made from, the round switcher (with a round in the making), Used in, and its three actions; on a phone one row · round {pageRound} · {note}">
+	{#snippet children()}
+		<div class="w-[720px] max-w-full" data-demo="prototype-header">
+			<PrototypeHeader title="Board rethink" subtitle="Prototype · 4 of 6 screens kept · made from Launch and 3 images" round={pageRound} rounds={[22, 23, 24]} usedIn={[{ id: "doc:launch", kind: "doc", label: "Launch" }, { id: "spec:s", kind: "spec", label: "Spec" }, { id: "project:p", kind: "project", label: "Project" }]} onround={(n) => (pageRound = n)} onused={(id) => (note = `open ${id}`)} oninsert={() => (note = "insert into a doc")} onstart={() => (note = "start work")} onspec={() => (note = "write spec")} />
+		</div>
+		<div class="w-[720px] max-w-full" data-demo="prototype-header-making">
+			<PrototypeHeader title="Board rethink" subtitle="Prototype · round 25 in the making · made from Launch and 3 images" round={25} rounds={[23, 24, 25]} making={25} usedIn={[]} onround={() => {}} oninsert={() => {}} onstart={() => {}} onspec={() => {}} />
+		</div>
+		<div class="w-[390px] max-w-full rounded-panel border border-line" data-demo="prototype-header-phone">
+			<PrototypeHeader phone title="Board rethink" subtitle="Prototype · 4 of 6 screens kept" short="4 of 6 kept · 4 comments" round={24} rounds={[23, 24]} usedIn={[]} onround={() => {}} oninsert={() => {}} onstart={() => {}} />
+		</div>
+	{/snippet}
+</Demo>
+
+<Demo name="PrototypeScreenCard" note="a screen in a prototype's grid: Reworked / Carried over / New against the round before, its comment count (or + for the first), Kept / Not kept (dimmed), and a screen being reworked from its comments · {note}">
+	{#snippet children(theme)}
+		<div class="grid w-full max-w-[760px] grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3 pb-[300px]" data-demo="screen-cards">
+			{#each CARDS as card (card.id)}
+				<PrototypeScreenCard
+					{card}
+					commentsOpen={theme === "light" && openComments === card.id}
+					onopen={() => (note = `open ${card.name}`)}
+					oncomments={() => (openComments = openComments === card.id ? null : card.id)}
+					onkept={(next) => (kept = { ...kept, [card.id]: next })}
+					popover={theme === "light" && openComments === card.id ? cardComments : undefined}
+				/>
+			{/each}
+			<PrototypeScreenCard card={{ id: "preview", name: "C · Preview", src: shot("folder"), comments: 1, kept: true, reworking: 1 }} onopen={() => {}} oncomments={() => {}} onkept={() => {}} />
+		</div>
+		{#snippet cardComments()}
+			<ScreenComments title="A · Page" comments={PAGE_COMMENTS} placeholder="Reply, or comment on A · Page" draft={pageDraft} {replyTo} style="left:calc(100% - 24px);top:calc(100% - 8px)" ondraft={(text) => (pageDraft = text)} onsubmit={() => ((note = `comment: ${pageDraft}`), (pageDraft = ""))} onreply={(id) => (replyTo = id ? { id, author: PAGE_COMMENTS.find((c) => c.id === id)?.author ?? "" } : null)} onclose={() => (openComments = null)} />
+		{/snippet}
+	{/snippet}
+</Demo>
+
+<Demo name="ScreenComments" note="the comments of one screen: numbered, with author and age, the agent's reply under a comment, Reply, and one field; read-only on an earlier round; with nothing yet">
+	{#snippet children()}
+		<div class="relative h-[340px] w-[360px] max-w-full" data-demo="screen-comments">
+			<ScreenComments title="A · Page" comments={PAGE_COMMENTS} placeholder="Reply, or comment on A · Page" draft="" style="left:0;top:0" ondraft={() => {}} onsubmit={() => {}} onreply={() => {}} onclose={() => {}} />
+		</div>
+		<div class="relative h-[220px] w-[360px] max-w-full" data-demo="screen-comments-read-only">
+			<ScreenComments title="B · Compose" comments={PAGE_COMMENTS.slice(1)} placeholder="" draft="" canEdit={false} style="left:0;top:0" ondraft={() => {}} onsubmit={() => {}} onclose={() => {}} />
+		</div>
+		<div class="relative h-[160px] w-[360px] max-w-full" data-demo="screen-comments-empty">
+			<ScreenComments title="Comment 3" comments={[]} placeholder="Comment here" draft="" empty="What should change here?" style="left:0;top:0" ondraft={() => {}} onsubmit={() => {}} onclose={() => {}} />
+		</div>
+	{/snippet}
+</Demo>
+
+<Demo name="PrototypeScreenView" note="one screen large: All screens, 1 of 3, the strip, arrows, its comments and Kept, and numbered pins; clicking the picture places a pin · {note}">
+	{#snippet children(theme)}
+		<div class="w-[760px] max-w-full" data-demo="screen-view">
+			<PrototypeScreenView
+				name="A · Page"
+				src={shot("selected")}
+				index={1}
+				total={3}
+				thumbs={CARDS.map((card) => ({ id: card.id, name: card.name, src: card.src, kept: card.kept }))}
+				currentId="page"
+				pins={PINS}
+				openPin={theme === "light" ? (PINS.find((pin) => pin.id === pinOpen) ?? null) : null}
+				comments={2}
+				kept
+				pageHref="#"
+				onall={() => (note = "all screens")}
+				onscreen={(id) => (note = `screen ${id}`)}
+				onpick={(x, y) => (note = `pin at ${Math.round(x * 100)}%, ${Math.round(y * 100)}%`)}
+				onpin={(id) => (pinOpen = pinOpen === id ? null : id)}
+				oncomments={() => {}}
+				onkept={() => {}}
+				popover={pinComment}
+			/>
+			{#snippet pinComment(style: string)}
+				<ScreenComments title={`Comment ${PINS.find((pin) => pin.id === pinOpen)?.n ?? 1}`} comments={PAGE_COMMENTS.filter((c) => c.id === pinOpen)} placeholder="Reply, or comment on Comment 1" draft="" {style} ondraft={() => {}} onsubmit={() => {}} onclose={() => (pinOpen = null)} />
+			{/snippet}
 		</div>
 	{/snippet}
 </Demo>

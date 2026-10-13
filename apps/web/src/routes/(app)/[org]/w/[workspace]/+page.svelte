@@ -23,6 +23,9 @@
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
+	import BoardShell from "#lib/board/BoardShell.svelte";
+	import { openBoardScreen, type BoardParts } from "#lib/board/screen.svelte.ts";
+	import { BOARD_CANVAS_KEY } from "#lib/board/board.svelte.ts";
 
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
@@ -36,6 +39,11 @@
 	const wanted = $derived(page.url.searchParams.get("sheet"));
 	const sheets = $derived(session.sheets);
 	const settled = $derived(!wanted || !!sheets?.loaded || !!sheets?.error);
+	/**
+	 * A board is its first tab's document. A link to one of its other tabs (from before boards had docs) opens the board
+	 * and, once its docs are in, the doc that tab became.
+	 */
+	let legacySheet = $state<string | null>(null);
 	$effect(() => {
 		const id = wanted;
 		const list = session.sheets;
@@ -47,7 +55,15 @@
 				else session.sheetId = null;
 				return;
 			}
-			if (session.sheetId !== (id ?? null)) session.sheetId = id ?? null;
+			let target = id ?? null;
+			if (known && known.kind === "tab" && list && !untrack(() => canvasFallback)) {
+				const first = list.tabsOf(known.boardId)[0];
+				if (first && first.id !== known.id) {
+					legacySheet = known.id;
+					target = first.id;
+				}
+			}
+			if (session.sheetId !== target) session.sheetId = target;
 		});
 	});
 	// The open sheet was deleted, or this person lost it: back to the first one.
@@ -77,6 +93,64 @@
 			state.destroy();
 			canvas = null;
 		};
+	});
+
+	// ── The board as docs (every tab but an investigation's) ──────────────
+	/**
+	 * The old canvas of a board, kept reachable while boards move to docs: `?canvas=1` shows it (and keeps showing it in
+	 * this browser), `?canvas=0` goes back to docs. Opening a board never shows it by itself; the browser journeys of
+	 * the canvas use it.
+	 */
+	const canvasFallback = $derived.by(() => {
+		const asked = page.url.searchParams.get("canvas");
+		try {
+			if (asked === "1") localStorage.setItem(BOARD_CANVAS_KEY, "1");
+			if (asked === "0") localStorage.removeItem(BOARD_CANVAS_KEY);
+			return localStorage.getItem(BOARD_CANVAS_KEY) === "1";
+		} catch {
+			return asked === "1";
+		}
+	});
+	const canvasTab = $derived(session.sheet?.kind === "investigation" || canvasFallback);
+	let boardScreen = $state.raw<BoardParts | null>(null);
+	$effect(() => {
+		const state = canvas;
+		if (!state || canvasTab) return;
+		const opened = untrack(() =>
+			openBoardScreen(session, state, {
+				base,
+				href: (params) => {
+					const url = new URL(page.url.href);
+					url.searchParams.delete("sheet");
+					if (session.sheetId) url.searchParams.set("sheet", session.sheetId);
+					for (const [key, value] of Object.entries(params)) {
+						if (value === null) url.searchParams.delete(key);
+						else url.searchParams.set(key, value);
+					}
+					return `${url.pathname}${url.search}`;
+				},
+			}),
+		);
+		boardScreen = opened.parts;
+		return () => {
+			opened.dispose();
+			boardScreen = null;
+		};
+	});
+	// The doc in the address; an old tab's link opens the doc that tab became.
+	$effect(() => {
+		const screen = boardScreen;
+		const wantedDoc = page.url.searchParams.get("doc");
+		const docs = screen?.board.docs;
+		if (!screen || !docs?.length) return;
+		untrack(() => {
+			if (legacySheet) {
+				const migrated = screen.board.docOfSheet(legacySheet);
+				legacySheet = null;
+				if (migrated) return screen.board.open(migrated.id);
+			}
+			if (wantedDoc && wantedDoc !== screen.board.docId && docs.some((d) => d.id === wantedDoc)) screen.board.docId = wantedDoc;
+		});
 	});
 
 	// The tab's document, as the list of boards knows it.
@@ -278,6 +352,9 @@
 	<PageWithChat {session} title={investigation.title} mark="Investigation" placeholder="Ask a follow-up question. The agent adds to this tab." single>{#snippet children()}{/snippet}</PageWithChat>
 {/if}
 
+{#if boardScreen && !canvasTab}
+	<BoardShell {session} board={boardScreen.board} page={boardScreen.page} chats={boardScreen.chats} composer={boardScreen.composer} />
+{:else}
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={barWidth} data-view="canvas" data-investigation={investigation?.state} data-board-view={view} data-sheet={session.sheetId ?? "first"}>
 	{#if viewport.phone}
 		<!-- A phone's tool row has no room for the tabs: they are a row of their own over it, and scroll sideways. -->
@@ -334,3 +411,4 @@
 		{/key}
 	</div>
 </div>
+{/if}

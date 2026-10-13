@@ -113,3 +113,13 @@ export const BoardMember = z.object({ userId: z.string(), name: z.string(), emai
 export const BoardMembers = z.object({ access: BoardAccess, members: z.array(BoardMember) }).meta({ id: "BoardMembers" });
 export type BoardMembers = z.infer<typeof BoardMembers>;
 export const SetBoardMemberBody = z.object({ role: z.enum(["editor", "viewer"]) }).meta({ id: "SetBoardMemberBody" });
+
+/** `POST /v1/workspaces/{ws}/boards/{board}/migrate-docs`: how many docs the board's tabs became (0: it was moved before). */
+export const MigrateDocsResult = z.object({ made: z.number().int() }).meta({ id: "MigrateDocsResult" });
+export type MigrateDocsResult = z.infer<typeof MigrateDocsResult>;
+
+/** `POST /v1/workspaces/{ws}/docs/name-suggestions`: the start of a doc, to suggest titles for. */
+export const DocNameSuggestionsBody = z.object({ text: z.string().trim().min(1).max(2000) }).meta({ id: "DocNameSuggestionsBody" });
+/** Up to three short titles (each at most 60 characters), best first. */
+export const DocNameSuggestions = z.object({ suggestions: z.array(z.string().max(60)).max(3) }).meta({ id: "DocNameSuggestions" });
+export type DocNameSuggestions = z.infer<typeof DocNameSuggestions>;

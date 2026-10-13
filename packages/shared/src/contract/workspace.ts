@@ -228,6 +228,8 @@ export const CreateUploadBody = z
 		container: z.string().optional(),
 		/** `uploads` for canvas files, `attachments` for files attached to a chat message or a spec request. */
 		purpose: z.enum(["uploads", "attachments"]).default("uploads"),
+		/** `uploads`: an attachment that also goes to the board's Uploads, so it is kept as `uploads/<id>-<name>` like a canvas file, not under `.yard/attachments/`. */
+		place: z.enum(["uploads"]).optional(),
 	})
 	.meta({ id: "CreateUploadBody" });
 
@@ -323,4 +325,4 @@ export const SnapshotLink = z.object({ url: z.string().nullable(), lastSyncedAt:
 
 /** Upload limits, enforced by the API and mirrored by the client. */
 export const UPLOAD_MAX_BYTES = 200 * 1024 * 1024;
-export const UPLOAD_RELAY_MAX_BYTES = 25 * 1024 * 1024;
+export const UPLOAD_RELAY_MAX_BYTES = 50 * 1024 * 1024;

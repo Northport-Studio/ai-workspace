@@ -189,6 +189,34 @@ md.core.ruler.push("attachments", (state) => {
 	}
 });
 
+/** A fence named `cards` whose every line is a block reference is a Cards block (see `schema.ts`); anything else in it keeps it a code block. */
+md.core.ruler.push("cards", (state) => {
+	const tokens = state.tokens;
+	for (let i = 0; i < tokens.length; i++) {
+		const fence = tokens[i]!;
+		if (fence.type !== "fence" || fence.level !== 0 || fence.info.trim() !== "cards") continue;
+		const lines = fence.content.split("\n").filter((line) => line.trim() !== "");
+		const refs = lines.map((line) => {
+			const found = readReference(line.trim());
+			return found && found.length === line.trim().length && found.ref.kind === "block" ? found.ref : null;
+		});
+		if (refs.some((ref) => ref === null)) continue;
+		const open = new state.Token("cards_open", "div", 1);
+		open.block = true;
+		open.map = fence.map;
+		const close = new state.Token("cards_close", "div", -1);
+		close.block = true;
+		const cards = refs.map((ref) => {
+			const token = new state.Token("reference", "", 0);
+			token.block = true;
+			token.meta = ref;
+			return token;
+		});
+		tokens.splice(i, 1, open, ...cards, close);
+		i += cards.length + 1;
+	}
+});
+
 /** A table cell holds one paragraph; markdown-it puts the cell's text straight into it. */
 md.core.ruler.push("table_cells", (state) => {
 	const out: Token[] = [];
@@ -232,6 +260,7 @@ const parser = new MarkdownParser(docSchema, md, {
 	note_file: { node: "noteFile", getAttrs: (tok) => tok.meta },
 	note_link: { node: "noteLink", getAttrs: (tok) => tok.meta },
 	reference: { node: "reference", getAttrs: (tok) => tok.meta },
+	cards: { block: "cards" },
 	mention: { node: "mention", getAttrs: (tok) => tok.meta },
 	hardbreak: { node: "hardBreak" },
 	em: { mark: "italic" },
@@ -444,6 +473,15 @@ const serializer = new MarkdownSerializer(
 			state.closeBlock(node);
 		},
 		mention: (state, node) => writeReferenceNode(state, node),
+		cards: (state, node) => {
+			state.write("```cards\n");
+			node.forEach((child) => {
+				const form = writeReference(child.attrs);
+				if (form && child.attrs.kind === "block") state.write(`${form}\n`);
+			});
+			state.write("```");
+			state.closeBlock(node);
+		},
 		bulletList: (state, node, parent, index) => {
 			const mark = bullet(parent, index);
 			state.renderList(node, "  ", () => `${mark} `);

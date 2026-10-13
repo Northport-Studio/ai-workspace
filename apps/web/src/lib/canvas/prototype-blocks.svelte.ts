@@ -18,6 +18,7 @@ import {
 	DEFAULT_WIDTH,
 	getBlock,
 	isContextual,
+	isKept,
 	newestComment,
 	pendingComments,
 	placeNew,
@@ -35,10 +36,22 @@ import {
 	type BlockOf,
 	type PrototypeComment,
 	type PrototypeScreen,
+	type PrototypePrefs,
 } from "@yard/shared/canvas";
 import type { PrototypeTile, ReviewComment, ReviewHistory, ReviewScreen } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
+
+/** What a prototype started from a board's composer brings: the run's preferences, the docs and files it reads, where it was started. */
+export interface PrototypeRun {
+	prefs?: PrototypePrefs;
+	contextDocs?: { docId: string; whole: boolean; sections?: string[] }[];
+	attachments?: string[];
+	boardId?: string;
+	docId?: string;
+	/** The prototype's own chat, once it has its first message. */
+	onchat?: (chatId: string, blockId: string) => void;
+}
 import type { Point } from "./geometry.ts";
 
 /** The room a new prototype block is given when it is placed: about what it takes with a first round of screens. */
@@ -219,18 +232,18 @@ export class PrototypeBlocks {
 	}
 
 	/** The request field's "Build prototype": the same as filling the form and pressing "Make the prototype". */
-	async request(what: string, blockIds: string[]): Promise<{ id: string; title: string } | null> {
+	async request(what: string, blockIds: string[], run?: PrototypeRun): Promise<{ id: string; title: string } | null> {
 		if (this.canvas.readOnly) return (this.canvas.refused(), null);
 		const links = blockIds.flatMap((id) => this.canvas.byId.get(id) ?? []).filter((block) => isContextual(block) && block.type !== "prototype");
 		this.form = { at: undefined, links: links.map((block) => block.id), what, from: "", phone: false, busy: false, error: null };
-		return this.submit();
+		return this.submit(run);
 	}
 
 	/**
 	 * "Make the prototype": the block appears at once, working, connected by thin lines to what it is made from; then
 	 * its own chat gets the request as its first message.
 	 */
-	async submit(): Promise<{ id: string; title: string } | null> {
+	async submit(run?: PrototypeRun): Promise<{ id: string; title: string } | null> {
 		const form = this.form;
 		const canvas = this.canvas;
 		if (!form || form.busy) return null;
@@ -257,8 +270,8 @@ export class PrototypeBlocks {
 		this.form = null;
 		canvas.select([id]);
 		canvas.revealBlock(id);
-		const text = prototypeRequestMessage({ what, from, phone: form.phone, blocks: links.map((block) => canvas.titleOf(block) || "Untitled") });
-		await this.#ask(made, text, links.map((block) => block.id));
+		const text = prototypeRequestMessage({ what, from, phone: form.phone, blocks: links.map((block) => canvas.titleOf(block) || "Untitled") }, run?.prefs);
+		await this.#ask(made, text, links.map((block) => block.id), run);
 		return { id, title };
 	}
 
@@ -274,7 +287,7 @@ export class PrototypeBlocks {
 	 * Writes one message to the agent that makes this prototype: on a board the block's own chat (made on first use), in
 	 * a project the project's chat. The block shows Working at once. False when the agent could not be asked.
 	 */
-	async #ask(block: Block, text: string, contextBlockIds: string[]): Promise<boolean> {
+	async #ask(block: Block, text: string, contextBlockIds: string[], run?: PrototypeRun): Promise<boolean> {
 		const canvas = this.canvas;
 		const host = canvas.host;
 		this.failed.delete(block.id);
@@ -289,7 +302,8 @@ export class PrototypeBlocks {
 			const sheetId = chats.sheetId;
 			const title = (block.type === "prototype" ? this.titleOf(block) : canvas.titleOf(block)).slice(0, 200);
 			const chat = await unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: host.workspaceId } }, body: { blockId: block.id, sheetId, title } }));
-			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, contextBlockIds, sheetId, attachments: [] } }));
+			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, contextBlockIds, sheetId, attachments: run?.attachments ?? [], ...(run?.contextDocs?.length ? { contextDocs: run.contextDocs } : {}), ...(run?.boardId ? { boardId: run.boardId } : {}), ...(run?.docId ? { docId: run.docId } : {}) } }));
+			run?.onchat?.(chat.id, block.id);
 			return true;
 		} catch (err) {
 			chats.unexpect(block.id);
@@ -472,6 +486,67 @@ export class PrototypeBlocks {
 	}
 
 	/**
+	 * Refine from a prototype's page: the open comments of the kept screens are sent for the next round, with the
+	 * overall comment and the sketches attached in the composer, in one message to the prototype's own chat. Screens
+	 * that are not kept are left out of the round. False when there was nothing to send or the agent could not be asked.
+	 */
+	async refineKept(block: PrototypeBlock, input: { overall: string; attachments: string[]; run?: Pick<PrototypeRun, "boardId" | "docId" | "onchat"> }): Promise<boolean> {
+		if (this.canvas.readOnly) return (this.canvas.refused(), false);
+		if (this.busy.has(block.id)) return false;
+		if (this.working(block)) {
+			this.canvas.host.toast("A round is being made already. Comment on, and refine again when it is in.");
+			return false;
+		}
+		const kept = new Set(block.screens.filter(isKept).map((screen) => screen.id));
+		const overall = input.overall.trim();
+		if (!refinable(block.comments).some((c) => kept.has(c.screen) && !c.agent) && !overall && !input.attachments.length) {
+			this.canvas.host.toast("Nothing to refine yet: comment on a kept screen, or write an overall comment.");
+			return false;
+		}
+		let sent: PrototypeComment[] = [];
+		this.busy.set(block.id, "refine");
+		try {
+			const ok = this.#comments(
+				block.id,
+				(comments) => {
+					const send = new Set(refinable(comments).filter((c) => kept.has(c.screen) && !c.agent).map((c) => c.id));
+					const next = comments.map((c) => (send.has(c.id) ? { ...c, sentForRound: block.round + 1 } : c));
+					sent = next.filter((c) => send.has(c.id));
+					return next;
+				},
+				"refine",
+			);
+			if (!ok) return false;
+			// The agent's replies go along under what they answer, so it knows what it said it would do.
+			const sentIds = new Set(sent.map((c) => c.id));
+			const replies = block.comments.filter((c) => c.agent && c.replyTo && sentIds.has(c.replyTo));
+			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: [...sent, ...replies], overall, attachments: input.attachments });
+			return await this.#ask(block, text, [block.id], { attachments: input.attachments, ...input.run });
+		} finally {
+			this.busy.delete(block.id);
+		}
+	}
+
+	/** A comment on one screen of the current round from its page: on the whole screen, at a pin (`x`, `y`, 0–1), or a reply. Returns its id. */
+	addComment(blockId: string, input: { screen: string; text: string; x?: number; y?: number; replyTo?: string }): string | null {
+		const text = input.text.trim();
+		if (!text) return null;
+		if (this.canvas.readOnly) return (this.canvas.refused(), null);
+		const user = this.canvas.host.user;
+		const clamp = (n: number) => Math.min(1, Math.max(0, n));
+		const added: PrototypeComment = {
+			id: newId("cmt"),
+			screen: input.screen,
+			text: text.slice(0, 4000),
+			author: user.name.slice(0, 120),
+			authorId: user.id,
+			at: new Date().toISOString(),
+			...(input.replyTo ? { replyTo: input.replyTo } : input.x !== undefined && input.y !== undefined ? { x: clamp(input.x), y: clamp(input.y) } : {}),
+		};
+		return this.#comments(blockId, (comments) => [...comments, added], input.replyTo ? "reply" : "comment") ? added.id : null;
+	}
+
+	/**
 	 * "Create spec": a spec block next to the prototype, connected to it and to the blocks it was made from. Its text
 	 * starts with the screens of the round as pictures, each with its open comments, and names the folder.
 	 */
@@ -499,6 +574,16 @@ export class PrototypeBlocks {
 	openFolder(block: PrototypeBlock, round = block.round): void {
 		const href = block.dir && round > 0 ? this.canvas.host.fileHref?.(roundDir(block.dir, round), true) : undefined;
 		if (href) void goto(href);
+	}
+
+	/** "Kept" / "Not kept" on a screen of the current round: a screen not kept is left out of the next round, a doc's embed and a spec. */
+	setKept(blockId: string, screenId: string, kept: boolean): void {
+		this.canvas.editBoard((doc, origin) => {
+			const block = getBlock(doc, blockId);
+			if (block?.type !== "prototype") return;
+			const screens = block.screens.map((screen) => (screen.id === screenId ? { ...screen, kept: kept ? undefined : false } : screen));
+			updateBlock(doc, blockId, { screens } as Partial<Block>, origin);
+		}, kept ? "keep screen" : "don't keep screen");
 	}
 
 	// ── Screens as chat context ────────────────────────────────────────────
