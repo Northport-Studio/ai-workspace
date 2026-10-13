@@ -2,8 +2,8 @@
  * The composer of a board's doc: one message, the mode it is sent in (Ask, Work, Spec, Prototype, and Refine on a
  * prototype's page), what it reads and the files that go with it.
  *
- * - **What it reads** is what is ticked (`Picked`). With nothing ticked it reads the open doc and every block placed
- *   in it. What the chip lists is exactly what is sent: the docs as `contextDocs`, the blocks as `contextBlockIds`.
+ * - **What it reads** is what is ticked (`Picked`). The open doc is ticked by itself when it is opened; with only
+ *   that tick, or nothing ticked, it reads the open doc and lists every block placed in it. What the chip lists is exactly what is sent: the docs as `contextDocs`, the blocks as `contextBlockIds`.
  * - **Files** attached, pasted or dropped are uploaded into the board's Uploads as they are added (they stay for the
  *   doc and later questions), with where they came from.
  * - **Modes** map onto the request kinds: Ask answers in the chat on the doc, Work starts a project, Prototype makes a
@@ -183,9 +183,10 @@ export class DocComposerState {
 
 	// ── What it reads ────────────────────────────────────────────────────
 
-	/** Nothing is ticked: the open doc and what is placed in it are read. */
+	/** Nothing is ticked but the open doc, by itself: the open doc and what is placed in it are read. */
 	get #byDefault(): boolean {
-		return this.board.picked.empty;
+		const picked = this.board.picked;
+		return picked.empty || (picked.count === 1 && !!picked.auto && picked.auto === this.board.docId);
 	}
 
 	get context(): DocComposerContextItem[] {
