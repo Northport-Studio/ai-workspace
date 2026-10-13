@@ -1169,6 +1169,8 @@ export const Notification = z
 		/** Path in the web app to open. */
 		href: z.string(),
 		readAt: z.string().nullable(),
+		/** When what it asked for was done (by anyone, anywhere): it is read and shown as handled. */
+		settledAt: z.string().nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "Notification" });

@@ -53327,6 +53327,7 @@ export interface components {
             body: string;
             href: string;
             readAt: string | null;
+            settledAt: string | null;
             createdAt: string;
         };
         FeedbackBody: {
