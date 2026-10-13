@@ -49,7 +49,7 @@
 
 	let query = $state("");
 	const found = $derived(containers.filter((c) => !query.trim() || `${c.title} ${c.slug} ${c.repos.map((r) => r.branch).join(" ")}`.toLowerCase().includes(query.trim().toLowerCase())));
-	const groups = $derived(groupProjects(found));
+	const groups = $derived(groupProjects(found, session.projectOrder));
 
 	function toggleClosed() {
 		closedOpen = !closedOpen;
@@ -78,19 +78,25 @@
 
 	// Several at once, and the merge queue.
 	const selection = new ProjectSelection();
-	const order = $derived(containers.map((container) => container.id));
-	$effect(() => selection.prune(order));
-	const picked = $derived(selection.ordered(order).map((id) => containers.find((container) => container.id === id)!));
+	/** The rows as they are shown (by group, newest first), which a Shift-click range follows. */
+	const order = $derived(groups.flatMap((entry) => entry.items.map((container) => container.id)));
+	const all = $derived(groupProjects(containers).flatMap((entry) => entry.items.map((container) => container.id)));
+	$effect(() => selection.prune(all));
+	const picked = $derived(selection.ordered(all).map((id) => containers.find((container) => container.id === id)!));
 	/** What "Queue for merge" takes from a selection: Done projects that are not in the queue yet (a failed one is retried). */
 	const queueable = (container: ContainerDto) => container.status === "done" && (!container.mergeQueue || container.mergeQueue.state === "failed");
 	const pickedDone = $derived(picked.filter(queueable));
 	/** The projects waiting for the confirm, in queue order, and how many of the selection were left out. */
 	let queueing = $state.raw<{ items: ContainerDto[]; skipped: number } | null>(null);
 
-	/** A plain click opens the project; with ⌘/Ctrl it is added to (or taken from) the selection, with Shift the rows between. */
+	/**
+	 * A plain click opens the project; with ⌘/Ctrl it is added to (or taken from) the selection, with Shift the rows
+	 * between. The open project is where a selection starts: it is selected along with the first row picked.
+	 */
 	function rowClick(container: ContainerDto, event: MouseEvent) {
-		if (event.metaKey || event.ctrlKey) selection.toggle(container.id);
-		else if (event.shiftKey) selection.range(order, container.id, session.openContainerDto?.id ?? null);
+		const open = session.openContainerDto?.id ?? null;
+		if (event.metaKey || event.ctrlKey) selection.toggle(container.id, order, open);
+		else if (event.shiftKey) selection.range(order, container.id, open);
 		else {
 			selection.clear();
 			session.openContainer(container.id, container.slug);
@@ -212,8 +218,9 @@
 
 	{#if picked.length > 0}
 		{@const notDone = picked.filter((container) => container.status !== "done").length}
-		<!-- What can be done with the selected rows: for now, queue them for merge. -->
-		<div class={["flex flex-none flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2", sidebar && "mt-3"]} data-selection-bar={picked.length}>
+		<!-- What can be done with the selected rows: for now, queue them for merge. It sticks to the bottom of the list's
+		     scroll area, so "Queue for merge" is in reach however far down the selected rows are. -->
+		<div class={["sticky bottom-2 z-10 flex flex-none flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay", sidebar && "mt-3"]} data-selection-bar={picked.length}>
 			<div class="flex items-center gap-2">
 				<span class="min-w-0 flex-1 truncate text-small text-fg">{picked.length} selected</span>
 				<button type="button" class="min-h-8 rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover" data-selection-clear onclick={() => selection.clear()}>Clear</button>
