@@ -8,4 +8,3 @@ export * from "./board-outline.ts";
 export * from "./spec.ts";
 export * from "./prototype.ts";
 export * from "./docs.ts";
-export * from "./spec-draft.ts";

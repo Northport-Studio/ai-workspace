@@ -16,7 +16,6 @@ covers:
   - packages/shared/ui/app/MoveToPopover.svelte
   - packages/shared/ui/app/FilingRulesDialog.svelte
   - packages/shared/ui/app/FiledCard.svelte
-  - packages/shared/ui/app/WriteSpecDialog.svelte
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
   - packages/shared/src/canvas/**
@@ -122,11 +121,9 @@ Pick what should happen, then **Send** (`⌘↵`):
 - **Ask** answers in the chat tab shown (a new chat on the doc when it shows
   another doc's chat).
 - **Work** starts a project with what is picked; its tab follows its progress.
-- **Spec** opens **Write a spec from what is picked**: it lists what the spec
-  reads (a prototype comes in whole, its kept screens as pictures and their
-  comments as notes; open it to leave single screens out), saves the spec under
-  **Specs** at once, and the agent writes it out while you watch. **Edit spec**
-  opens it; **Create project** makes the project from it.
+- **Spec** starts a project that writes its spec first, from what is picked
+  (a prototype comes in whole, its pages copied in). The spec lives in that
+  project, not on the board; its tab follows the project.
 - **Prototype** makes a prototype. **Specify** sets this run's Kind,
   Directions, Look and Also show (empty states, errors, loading, dialogs); the
   next run starts from "Nothing set" again.

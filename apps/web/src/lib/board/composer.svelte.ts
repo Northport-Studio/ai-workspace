@@ -7,7 +7,7 @@
  * - **Files** attached, pasted or dropped are uploaded into the board's Uploads as they are added (they stay for the
  *   doc and later questions), with where they came from.
  * - **Modes** map onto the request kinds: Ask answers in the chat on the doc, Work starts a project, Prototype makes a
- *   prototype, Spec writes a spec from what is picked, Refine makes a prototype's next round. Each but Ask opens a tab
+ *   prototype, Spec starts a project that writes its spec first (the spec lives in that project, not on the board), Refine makes a prototype's next round. Each but Ask opens a tab
  *   of its own in the right column.
  * - Offline, the message is kept as a draft (per doc, in this browser) and sent when the connection is back.
  */
@@ -22,7 +22,6 @@ import { errorText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { blockIcon, formatBytes, pageText, type BoardState } from "./board.svelte.ts";
 import type { DocChatsState } from "./doc-chats.svelte.ts";
-import { SpecDraftState, type SpecDraftFrom } from "./spec-draft.svelte.ts";
 
 export const MAX_ATTACHMENT = 50 * 1024 * 1024;
 
@@ -82,8 +81,6 @@ export class DocComposerState {
 	online = $state(typeof navigator === "undefined" ? true : navigator.onLine);
 	/** A draft kept while offline, waiting to go. */
 	queued = $state(false);
-	/** "Write a spec from what is picked", open. */
-	specDraft = $state.raw<SpecDraftState | null>(null);
 	readonly dictation: Dictation;
 	#seq = 0;
 	#stop: () => void;
@@ -170,7 +167,6 @@ export class DocComposerState {
 	dispose(): void {
 		this.#stop();
 		this.dictation.stop();
-		this.specDraft?.dispose();
 	}
 
 	get #draftKey(): string {
@@ -516,9 +512,8 @@ export class DocComposerState {
 				case "ask":
 					return await this.#ask(text);
 				case "work":
-					return await this.#project(text, this.mode);
 				case "spec":
-					return this.openSpec({ ask: text, docs: this.contextDocs, blockIds: this.contextBlockIds });
+					return await this.#project(text, this.mode);
 				case "prototype":
 					return await this.#prototype(text);
 				case "refine":
@@ -535,28 +530,6 @@ export class DocComposerState {
 		} finally {
 			this.busy = false;
 		}
-	}
-
-	/** Spec mode's Send, or a prototype's Write spec: the dialog that writes a spec from what is picked. */
-	openSpec(from: SpecDraftFrom): boolean {
-		if (this.board.readOnly) {
-			this.board.canvas.refused();
-			return false;
-		}
-		this.specDraft?.dispose();
-		const draft = new SpecDraftState(this.session, this.board, from);
-		this.specDraft = draft;
-		// The spec's own chat is a tab of its own, so how the draft goes shows there too.
-		void draft.start().then((ok) => {
-			if (ok && draft.specId) this.chats.show({ kind: "block", id: draft.specId, chatId: draft.chatId });
-		});
-		this.#reset();
-		return true;
-	}
-
-	closeSpec(): void {
-		this.specDraft?.dispose();
-		this.specDraft = null;
 	}
 
 	async #ask(text: string): Promise<boolean> {
@@ -592,7 +565,8 @@ export class DocComposerState {
 
 	/** Work (a project that starts at once) or Spec (a project that writes its spec first): its tab shows how it goes. */
 	async #project(text: string, mode: "work" | "spec"): Promise<boolean> {
-		if (!text) return false;
+		// Spec mode may go with only what is picked: the project's agent writes the spec from it.
+		if (!text && (mode === "work" || !this.context.length)) return false;
 		const session = this.session;
 		const board = this.board;
 		const sheetId = session.sheetId;
@@ -611,7 +585,7 @@ export class DocComposerState {
 		}));
 		const repos = [...repoIds].map((repoId) => ({ repoId, mode: (mounted.find((entry) => entry.repo.id === repoId)?.readOnly ? "readonly" : "worktree") as "readonly" | "worktree" }));
 		const body: CreateContainerInput = {
-			instructions: [text, ...docs].join("\n\n").slice(0, 60_000),
+			instructions: [text || "Write the spec from what is picked.", ...docs].join("\n\n").slice(0, 60_000),
 			start: true,
 			flow: mode === "work" ? "direct" : "spec",
 			blockIds: [],
