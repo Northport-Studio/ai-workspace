@@ -89,6 +89,8 @@ describe("docs", () => {
 			expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(composer?.y ?? 0);
 			if (process.env.YARD_E2E_SHOTS) await phone.screenshot({ path: `${process.env.YARD_E2E_SHOTS}/docs-overview-composer-phone.png` });
 			await phone.close();
+			// The journeys after this one start on the doc.
+			await openDoc(alex, "Main");
 		}),
 	);
 
