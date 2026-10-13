@@ -50094,6 +50094,8 @@ export interface components {
             /** @enum {string} */
             origin: "agent" | "compare" | "baseline";
             processId: string | null;
+            turnId?: string;
+            chatId?: string;
             /** @enum {string} */
             source: "output" | "file" | "activity";
             /** @enum {string|null} */

@@ -157,7 +157,7 @@ export class WorkspaceNav {
 			name: ws.name,
 			href: `/${this.orgSlug()}/w/${ws.slug}`,
 			status,
-			detail: `${plural(ws.containerCount, "project")}, ${plural(ws.repoCount, "repository", "repositories")}`,
+			detail: `${plural(ws.containerCount, "active project")}, ${plural(ws.repoCount, "repository", "repositories")}`,
 			meta: ws.runner ? `Runner ${ws.runner.name}` : "No runner",
 			current: ws.id === currentId,
 		};

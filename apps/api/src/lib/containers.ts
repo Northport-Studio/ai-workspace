@@ -2321,7 +2321,8 @@ export class Containers {
 		}
 
 		workspaces.counters.push(async (workspaceId) => {
-			const rows = await db.select({ agentState: container.agentState }).from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt)));
+			// Closed projects stay listed in the sidebar's folded section, but the count is of the open ones.
+			const rows = await db.select({ agentState: container.agentState }).from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt), isNull(container.closedAt)));
 			return { containerCount: rows.length, agentWorking: rows.some((r) => r.agentState === "running") };
 		});
 	}

@@ -6621,6 +6621,14 @@
 						],
 						"maxLength": 200
 					},
+					"turnId": {
+						"type": "string",
+						"maxLength": 100
+					},
+					"chatId": {
+						"type": "string",
+						"maxLength": 100
+					},
 					"source": {
 						"type": "string",
 						"enum": [
