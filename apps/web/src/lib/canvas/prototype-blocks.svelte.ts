@@ -18,6 +18,7 @@ import {
 	DEFAULT_WIDTH,
 	getBlock,
 	isContextual,
+	isKept,
 	newestComment,
 	pendingComments,
 	placeNew,
@@ -482,6 +483,67 @@ export class PrototypeBlocks {
 		} finally {
 			this.busy.delete(block.id);
 		}
+	}
+
+	/**
+	 * Refine from a prototype's page: the open comments of the kept screens are sent for the next round, with the
+	 * overall comment and the sketches attached in the composer, in one message to the prototype's own chat. Screens
+	 * that are not kept are left out of the round. False when there was nothing to send or the agent could not be asked.
+	 */
+	async refineKept(block: PrototypeBlock, input: { overall: string; attachments: string[]; run?: Pick<PrototypeRun, "boardId" | "docId" | "onchat"> }): Promise<boolean> {
+		if (this.canvas.readOnly) return (this.canvas.refused(), false);
+		if (this.busy.has(block.id)) return false;
+		if (this.working(block)) {
+			this.canvas.host.toast("A round is being made already. Comment on, and refine again when it is in.");
+			return false;
+		}
+		const kept = new Set(block.screens.filter(isKept).map((screen) => screen.id));
+		const overall = input.overall.trim();
+		if (!refinable(block.comments).some((c) => kept.has(c.screen) && !c.agent) && !overall && !input.attachments.length) {
+			this.canvas.host.toast("Nothing to refine yet: comment on a kept screen, or write an overall comment.");
+			return false;
+		}
+		let sent: PrototypeComment[] = [];
+		this.busy.set(block.id, "refine");
+		try {
+			const ok = this.#comments(
+				block.id,
+				(comments) => {
+					const send = new Set(refinable(comments).filter((c) => kept.has(c.screen) && !c.agent).map((c) => c.id));
+					const next = comments.map((c) => (send.has(c.id) ? { ...c, sentForRound: block.round + 1 } : c));
+					sent = next.filter((c) => send.has(c.id));
+					return next;
+				},
+				"refine",
+			);
+			if (!ok) return false;
+			// The agent's replies go along under what they answer, so it knows what it said it would do.
+			const sentIds = new Set(sent.map((c) => c.id));
+			const replies = block.comments.filter((c) => c.agent && c.replyTo && sentIds.has(c.replyTo));
+			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: [...sent, ...replies], overall, attachments: input.attachments });
+			return await this.#ask(block, text, [block.id], { attachments: input.attachments, ...input.run });
+		} finally {
+			this.busy.delete(block.id);
+		}
+	}
+
+	/** A comment on one screen of the current round from its page: on the whole screen, at a pin (`x`, `y`, 0–1), or a reply. Returns its id. */
+	addComment(blockId: string, input: { screen: string; text: string; x?: number; y?: number; replyTo?: string }): string | null {
+		const text = input.text.trim();
+		if (!text) return null;
+		if (this.canvas.readOnly) return (this.canvas.refused(), null);
+		const user = this.canvas.host.user;
+		const clamp = (n: number) => Math.min(1, Math.max(0, n));
+		const added: PrototypeComment = {
+			id: newId("cmt"),
+			screen: input.screen,
+			text: text.slice(0, 4000),
+			author: user.name.slice(0, 120),
+			authorId: user.id,
+			at: new Date().toISOString(),
+			...(input.replyTo ? { replyTo: input.replyTo } : input.x !== undefined && input.y !== undefined ? { x: clamp(input.x), y: clamp(input.y) } : {}),
+		};
+		return this.#comments(blockId, (comments) => [...comments, added], input.replyTo ? "reply" : "comment") ? added.id : null;
 	}
 
 	/**

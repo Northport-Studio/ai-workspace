@@ -263,18 +263,59 @@ function byScreen<S extends TextScreen, C extends TextComment>(screens: readonly
 
 const said = (comment: TextComment): string => `${oneLine(comment.text)}${comment.author ? ` (${comment.author})` : ""}`;
 
-/** "Refine": the one message that asks for the next round, every sent comment under the screen and page it is about. */
-export function prototypeRefineMessage(input: { title: string; dir: string; round: number; screens: readonly TextScreen[]; comments: readonly TextComment[] }): string {
+interface RefineComment extends TextComment {
+	id?: string;
+	/** A reply to another comment of the same screen: listed under it. */
+	replyTo?: string;
+	/** A pin on the screen's picture, 0–1 across and down. */
+	x?: number;
+	y?: number;
+	agent?: boolean;
+}
+
+const pinAt = (comment: RefineComment): string => (comment.x !== undefined && comment.y !== undefined ? ` [pin at ${Math.round(comment.x * 100)}% across, ${Math.round(comment.y * 100)}% down]` : "");
+
+/**
+ * "Refine": the one message that asks for the next round, every sent comment under the screen and page it is about
+ * (a reply under what it answers, a pin with where it is on the picture), the overall comment and the sketches
+ * attached to it. Screens marked not kept are left out of the round, and the message says so.
+ */
+export function prototypeRefineMessage(input: {
+	title: string;
+	dir: string;
+	round: number;
+	screens: readonly (TextScreen & { kept?: boolean })[];
+	comments: readonly RefineComment[];
+	/** The composer's text in Refine mode: about the whole prototype, not one screen. */
+	overall?: string;
+	/** Sketches or files attached to it (workspace paths). */
+	attachments?: readonly string[];
+}): string {
 	const next = input.round + 1;
-	const groups = byScreen(input.screens, input.comments);
-	const lines = [`Refine the prototype “${input.title}”: make round ${next} in ${roundDir(input.dir, next)}/ from ${count(input.comments.length, "comment", "comments")} on round ${input.round}.`, ""];
-	for (const { screen, comments } of groups) {
+	const kept = input.screens.filter((screen) => screen.kept !== false);
+	const dropped = input.screens.filter((screen) => screen.kept === false);
+	const droppedIds = new Set(dropped.map((screen) => screen.id));
+	const comments = input.comments.filter((c) => !droppedIds.has(c.screen));
+	const overall = input.overall?.trim() ?? "";
+	const attachments = input.attachments ?? [];
+	const from = [comments.length || !overall ? count(comments.length, "comment", "comments") : "", overall ? "an overall comment" : ""].filter(Boolean).join(" and ");
+	const lines = [`Refine the prototype “${input.title}”: make round ${next} in ${roundDir(input.dir, next)}/ from ${from} on round ${input.round}.`, ""];
+	if (overall) lines.push("Overall comment:", ...overall.split("\n").map((line) => `> ${line}`), "");
+	if (attachments.length) lines.push(`Attached ${attachments.length === 1 ? "sketch" : "sketches"}, to look at before you start: ${attachments.join(", ")}.`, "");
+	// Replies go under what they answer; one whose comment is not in this message stands on its own.
+	const ids = new Set(comments.flatMap((c) => (c.id ? [c.id] : [])));
+	const tops = comments.filter((c) => !c.replyTo || !ids.has(c.replyTo));
+	for (const { screen, comments: list } of byScreen(kept, tops)) {
 		lines.push(screen ? `Screen “${screen.name}” (id ${screen.id}${screen.page ? `, page ${screen.page}` : ""}):` : "On a screen that is no longer in this round:");
-		for (const comment of comments) lines.push(`- ${said(comment)}`);
+		for (const comment of list) {
+			lines.push(`- ${said(comment)}${pinAt(comment)}`);
+			for (const reply of comments.filter((c) => c.replyTo && c.replyTo === comment.id)) lines.push(`  - ${reply.agent ? "Agent's reply" : "Reply"}: ${said(reply)}`);
+		}
 		lines.push("");
 	}
-	const untouched = input.screens.filter((screen) => !input.comments.some((c) => c.screen === screen.id));
+	const untouched = kept.filter((screen) => !comments.some((c) => c.screen === screen.id));
 	if (untouched.length) lines.push(`Without a comment, to copy unchanged: ${untouched.map((screen) => screen.name).join(", ")}.`);
+	if (dropped.length) lines.push(`Not kept, so left out of round ${next} (do not copy, rework or render ${dropped.length === 1 ? "it" : "them"}): ${dropped.map((screen) => screen.name).join(", ")}.`);
 	return lines.join("\n").trimEnd();
 }
 

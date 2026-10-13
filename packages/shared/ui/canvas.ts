@@ -62,3 +62,7 @@ export { default as PrototypeBlock, type PrototypeTile } from "./canvas/Prototyp
 export { default as PrototypeForm } from "./canvas/PrototypeForm.svelte";
 export { default as PrototypeReview, type ReviewComment, type ReviewHistory, type ReviewScreen } from "./canvas/PrototypeReview.svelte";
 export { default as StatForm, STAT_SHOW_AS, type StatShowAs } from "./canvas/StatForm.svelte";
+export { default as PrototypeHeader, type PrototypeUsedIn } from "./canvas/PrototypeHeader.svelte";
+export { default as PrototypeScreenCard, type PrototypeCard } from "./canvas/PrototypeScreenCard.svelte";
+export { default as PrototypeScreenView, type ScreenPin, type ScreenThumb } from "./canvas/PrototypeScreenView.svelte";
+export { default as ScreenComments, type ScreenCommentItem, type ScreenCommentReply } from "./canvas/ScreenComments.svelte";

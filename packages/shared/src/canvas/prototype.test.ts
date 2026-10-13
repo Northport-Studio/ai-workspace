@@ -182,6 +182,24 @@ describe("texts made from a prototype", () => {
 		expect(text).toContain("Without a comment, to copy unchanged: The page today, Undo.");
 	});
 
+	test("the refine message takes the overall comment and sketches, nests replies, places pins, and leaves out screens not kept", () => {
+		const kept = [screens[0]!, { ...screens[1]!, kept: true }, { ...screens[2]!, kept: false }];
+		const list = [
+			{ id: "c1", screen: "delete", text: "Say how many.", author: "Alex", x: 0.16, y: 0.3 },
+			{ id: "c2", screen: "delete", text: "Moving the count into the title.", author: "Agent", agent: true, replyTo: "c1" },
+			{ id: "c3", screen: "undo", text: "Undo is gone?", author: "Alex" },
+		];
+		const text = prototypeRefineMessage({ title: "Bulk select", dir: "prototypes/x", round: 2, screens: kept, comments: list, overall: "Lighter overall.\nLess chrome.", attachments: ["uploads/sketch.png"] });
+		expect(text).toContain("from 2 comments and an overall comment on round 2");
+		expect(text).toContain("Overall comment:\n> Lighter overall.\n> Less chrome.");
+		expect(text).toContain("Attached sketch, to look at before you start: uploads/sketch.png.");
+		expect(text).toContain("- Say how many. (Alex) [pin at 16% across, 30% down]\n  - Agent's reply: Moving the count into the title. (Agent)");
+		expect(text).not.toContain("Undo is gone?");
+		expect(text).toContain("Without a comment, to copy unchanged: The page today.");
+		expect(text).toContain("Not kept, so left out of round 3 (do not copy, rework or render it): Undo.");
+		expect(prototypeRefineMessage({ title: "T", dir: "prototypes/x", round: 1, screens: [], comments: [], overall: "More air." })).toContain("from an overall comment on round 1");
+	});
+
 	test("the spec starts with the screens as pictures, each with its open comments, and names the folder", () => {
 		const text = prototypeSpecMarkdown({ title: "Bulk select", dir: "prototypes/x", round: 2, screens, comments });
 		expect(text.startsWith("# Bulk select\n")).toBe(true);
