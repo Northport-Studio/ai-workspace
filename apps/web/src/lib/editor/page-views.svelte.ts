@@ -137,12 +137,12 @@ class CardsNodeView implements NodeView {
  */
 function placedAround(state: EditorState): { pos: number; node: PmNode } | null {
 	const sel = state.selection;
-	const $from = sel.$from;
-	if (sel instanceof NodeSelection && sel.node.type.name !== "paragraph" && $from.depth === 0 && (isEmbed(sel.node) || sel.node.type.name === "cards")) return { pos: sel.from, node: sel.node };
-	for (let depth = $from.depth; depth >= 1; depth--) {
-		if ($from.node(depth).type.name === "cards") return { pos: $from.before(1), node: $from.node(1) };
+	const start = sel.$from;
+	if (sel instanceof NodeSelection && sel.node.type.name !== "paragraph" && start.depth === 0 && (isEmbed(sel.node) || sel.node.type.name === "cards")) return { pos: sel.from, node: sel.node };
+	for (let depth = start.depth; depth >= 1; depth--) {
+		if (start.node(depth).type.name === "cards") return { pos: start.before(1), node: start.node(1) };
 	}
-	if (sel instanceof NodeSelection && $from.parent.type.name === "cards") return { pos: $from.before($from.depth), node: $from.node($from.depth) };
+	if (sel instanceof NodeSelection && start.parent.type.name === "cards") return { pos: start.before(start.depth), node: start.node(start.depth) };
 	return null;
 }
 
