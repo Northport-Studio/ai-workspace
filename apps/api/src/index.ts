@@ -1,3 +1,4 @@
+import { LONG_REQUEST } from "@yard/shared/client";
 import { createApp } from "./app.ts";
 import { createDb, resolveDatabaseUrl, type DbHandle } from "./db/client.ts";
 import { createDeps, type AppDeps } from "./deps.ts";
@@ -49,8 +50,6 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	deps.wsRoutes.push(runnerLinkRoute(deps), terminalRoute(deps), hubRoute(deps));
 	const app = createApp(deps);
 
-	/** Requests that wait on a runner's git or a file transfer, which can take minutes. */
-	const LONG_REQUEST = /\/git\/(fetch|pull|update|push|pr(\/merge)?)$|\/fs\/transfer$|\/repos\/[^/]+\/(fetch|branch)$/;
 	const server = Bun.serve<WsData>({
 		port: options.port ?? env.PORT,
 		async fetch(req, srv) {

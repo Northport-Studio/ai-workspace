@@ -1,5 +1,6 @@
 import createClient, { type Client } from "openapi-fetch";
 import type { paths } from "../generated/openapi.ts";
+import { keepAliveFetch } from "./keepalive.ts";
 
 export type ApiClient = Client<paths>;
 
@@ -10,12 +11,15 @@ export interface ApiClientOptions {
 	headers?: Record<string, string>;
 }
 
-/** Typed client. Cookies are sent cross-origin, which is how the web app authenticates. */
+/**
+ * Typed client. Cookies are sent cross-origin, which is how the web app authenticates. Requests that wait on a runner
+ * for minutes are kept alive through proxies (`keepalive.ts`).
+ */
 export function createApiClient(options: ApiClientOptions): ApiClient {
 	return createClient<paths>({
 		baseUrl: options.baseUrl,
 		credentials: "include",
-		fetch: options.fetch,
+		fetch: keepAliveFetch(options.fetch),
 		headers: options.headers,
 	});
 }
@@ -64,3 +68,4 @@ export async function settle<T>(
 }
 
 export type { paths, components } from "../generated/openapi.ts";
+export { KEEPALIVE_HEADER, KEEPALIVE_TYPE, LONG_REQUEST, keepAliveFetch, unwrapKeepAlive, type KeepAliveResult } from "./keepalive.ts";

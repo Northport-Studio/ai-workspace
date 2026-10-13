@@ -503,6 +503,8 @@ export class WorktreeGit {
 			await this.load();
 		} catch (err) {
 			this.#toast(failure(err, "Could not push."), "error");
+			// The push may have gone through after all: what the card shows is read again.
+			if ((err as { code?: string }).code === "network") void this.load();
 		} finally {
 			this.busy = null;
 		}

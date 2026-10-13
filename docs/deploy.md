@@ -41,12 +41,19 @@ TLS proxy in front:
 - `https://api.example.com` → `127.0.0.1:8787`, with WebSocket upgrades
   allowed (`/ws`, `/ws/runner`, `/ws/terminals/*`) and no response
   buffering or short idle timeouts on them.
-- Plain HTTP requests to the API also need long timeouts: fetching,
-  pulling, pushing and updating a worktree (`/git/*`) and copying files
-  between runners (`/fs/transfer`) wait on the runner for up to 15
-  minutes. A proxy that gives up sooner answers 502 without CORS headers,
-  which the browser shows as "Failed to fetch". With Traefik (Coolify),
-  raise the entry point's `respondingTimeouts`:
+- Plain HTTP requests to the API that wait on a runner (fetching, pulling,
+  pushing and updating a worktree, `/git/*`; pushing, opening and merging a
+  project's pull requests, `/containers/*/push|prs|merge`; copying files
+  between runners, `/fs/transfer`) can take up to 15 minutes. The web app
+  and the `yard` CLI ask for these with `X-Yard-Keepalive: 1`: the API then
+  answers at once and sends a newline every 5 seconds until the real answer
+  follows as one JSON line inside the 200 (`apps/api/src/middleware/keepalive.ts`),
+  so idle and first-byte timeouts (Cloudflare's 100 s) and proxies that
+  replace a 5xx with their own page do not cut them off. Do not buffer
+  these responses. A client that does not ask still holds the request
+  open, and a proxy that gives up sooner answers 502 without CORS
+  headers, which the browser shows as "Failed to fetch". With Traefik
+  (Coolify), raise the entry point's `respondingTimeouts`:
 
   ```yaml
   entryPoints:

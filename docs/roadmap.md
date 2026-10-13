@@ -747,7 +747,9 @@ each with the command to run.
   other's boxes (`docker ps --format '{{.Names}} {{.Label "yard.runner"}}'`).
 - **Long fetches behind the real proxy.** On the hosted API: Resolve with
   the agent on a large repository whose fetch takes more than 10 seconds;
-  it completes instead of "Failed to fetch". If it still fails, raise the
+  it completes instead of "Failed to fetch". Push from a project's Git
+  card with a token GitHub refuses: the toast says git's words (a 422),
+  not "The connection to Yard dropped". If it still fails, raise the
   proxy's timeouts (deploy.md).
 - **GitHub chips and cards in a browser.** A reply with a file, a pull
   request, an issue and a commit link of a mounted repository shows four
