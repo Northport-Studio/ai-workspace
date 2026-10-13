@@ -49933,6 +49933,7 @@ export interface components {
             autoApproveSpec: boolean;
             autoPush: boolean;
             autoOpenPr: boolean;
+            prProjectContext: boolean;
             autoResume: boolean;
             verificationDepth: components["schemas"]["VerificationDepth"];
             mergeQueueWaitForChecks: boolean;
@@ -50018,6 +50019,7 @@ export interface components {
             autoApproveSpec?: boolean;
             autoPush?: boolean;
             autoOpenPr?: boolean;
+            prProjectContext?: boolean;
             autoResume?: boolean;
             verificationDepth?: components["schemas"]["VerificationDepth"];
             mergeQueueWaitForChecks?: boolean;

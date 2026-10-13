@@ -619,8 +619,11 @@ describe("containers", () => {
 		const opened = await alex.json<Container>(`/v1/containers/${first.id}/prs`, { json: {} });
 		expect(opened.repos[0]!.pr).toMatchObject({ state: "open" });
 		expect(gh.pulls[0]).toMatchObject({ title: "Bulk select", head: "ctr/bulk-select", base: "main", author: "alexkim-personal-token" });
-		expect(gh.pulls[0]!.body).toContain("## Acceptance criteria");
+		// By default the description is the change alone: nothing about Yard, the chat or the spec.
 		expect(gh.pulls[0]!.body).toContain("## Commits");
+		expect(gh.pulls[0]!.body).not.toContain("Yard");
+		expect(gh.pulls[0]!.body).not.toContain("## Summary");
+		expect(gh.pulls[0]!.body).not.toContain("## Acceptance criteria");
 
 		const merged = await alex.json<Container>(`/v1/containers/${first.id}/merge`, { json: {} });
 		expect(merged.repos[0]!.pr).toMatchObject({ state: "merged" });
@@ -859,7 +862,9 @@ describe("containers", () => {
 		expect(await alex.json<Record<string, boolean>>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoOpenPr: true } })).toMatchObject({ autoPush: true, autoOpenPr: true });
 		expect(await alex.json<Record<string, boolean>>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: false } })).toMatchObject({ autoPush: false, autoOpenPr: false });
 		expect((await hannah.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: true } })).status).toBe(403);
-		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: true } });
+		// Saying where a pull request comes from is opt-in.
+		expect(await alex.json<Record<string, boolean>>(`/v1/workspaces/${wsId}`)).toMatchObject({ prProjectContext: false });
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: true, prProjectContext: true } });
 
 		const before = gh.pulls.length;
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { title: "Tag filter", instructions: "Filter assets by tag", repos: [{ repoId: atlasId, mode: "worktree" }, { repoId: compassId, mode: "worktree" }] } });
@@ -873,7 +878,7 @@ describe("containers", () => {
 		const pulls = gh.pulls.slice(before);
 		expect(pulls.map((p) => [p.repo, p.title, p.head, p.author])).toEqual([["northport/atlas", "Tag filter", `ctr/${made.slug}`, "alexkim-personal-token"], ["northport/compass", "Tag filter", `ctr/${made.slug}`, "alexkim-personal-token"]]);
 		const [atlas, compass] = pulls as [(typeof pulls)[number], (typeof pulls)[number]];
-		// Where it comes from, what the agent reported, the commits and the spec.
+		// Opted in: where it comes from, what the agent reported, the commits and the spec.
 		expect(atlas.body).toContain(`From the project [Tag filter](http`);
 		expect(atlas.body).toContain("Pushed and opened automatically when the agent finished, as Alex K.");
 		expect(atlas.body).toMatch(/## Summary\n\n[^#]*All steps are finished and committed in the worktrees\./);

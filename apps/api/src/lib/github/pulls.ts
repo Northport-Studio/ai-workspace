@@ -134,7 +134,7 @@ const CRITERIA = /\n*<!-- yard:criteria -->[\s\S]*?<!-- \/yard:criteria -->\n*/;
  */
 export function withOpenCriteria(body: string, open: { text: string; reason?: string | null }[]): string {
 	const section = open.length
-		? `<!-- yard:criteria -->\n## Open criteria\n\nThis pull request is a draft until these acceptance criteria of the spec are ticked, or accepted as they are in Yard:\n\n${open.map((c) => `- [ ] ${c.text}${c.reason ? `\n  - Open: ${c.reason}` : ""}`).join("\n")}\n<!-- /yard:criteria -->`
+		? `<!-- yard:criteria -->\n## Open criteria\n\nThis pull request is a draft until these acceptance criteria of the spec are ticked, or accepted as they are:\n\n${open.map((c) => `- [ ] ${c.text}${c.reason ? `\n  - Open: ${c.reason}` : ""}`).join("\n")}\n<!-- /yard:criteria -->`
 		: "";
 	const rest = body.replace(CRITERIA, "\n\n").trim();
 	return section ? `${section}\n\n${rest}`.trim() : rest;
