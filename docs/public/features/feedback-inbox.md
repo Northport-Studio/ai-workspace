@@ -46,6 +46,13 @@ when, and the page it was sent from when that is known.
 - **Delete** removes it for everyone in the workspace. This cannot be
   undone.
 
+Above the list, **All**, **New**, **Seen** and **Done** say how many
+entries of the list are in each state: **All 6**, **New 3**, **Seen 2**,
+**Done 1**. Choose one to show only the entries in that state, and **All**
+to show them all again. The filter stays when you switch between the inbox
+and **Archived**, and an entry that changes state leaves the filtered list
+at once.
+
 Next to **Seen** and **Done** the entry says who marked it and when:
 **Seen by Alex Kim, 2 hours ago**. An entry done because a project made
 from it was started says so: **Done when Alex Kim started Export over
@@ -54,7 +61,7 @@ from it was started says so: **Done when Alex Kim started Export over
 ## Work through several entries at once {#bulk}
 
 Tick the checkbox in front of each entry, or **Select all** above the
-list. A bar appears under the list with the number selected and:
+list (with a state chosen, it ticks only the entries shown). A bar appears under the list with the number selected and:
 
 - **Mark new**, **Mark seen** and **Mark done**, for all of them. Each
   entry records you as the one who marked it; an entry that already had

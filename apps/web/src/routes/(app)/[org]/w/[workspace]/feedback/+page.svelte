@@ -8,7 +8,7 @@
 	import { page } from "$app/state";
 	import { feedbackHeadline, feedbackRequestsText, feedbackRunnerLine } from "@yard/shared";
 	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, Spinner, Status, Tag, TextArea, TextField, Toggle } from "@yard/shared/ui";
-	import { FeedbackInbox, type FeedbackEntry } from "#lib/feedback/inbox.svelte.ts";
+	import { FeedbackInbox, type FeedbackEntry, type FeedbackStateFilter } from "#lib/feedback/inbox.svelte.ts";
 	import { useSession, type ContainerFlow } from "#lib/state/workspace.svelte.ts";
 	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
 	import { tabHref } from "#lib/workspace/places.ts";
@@ -38,6 +38,11 @@
 		{ value: "inbox", label: inbox.counts.inbox ? `Inbox ${inbox.counts.inbox}` : "Inbox" },
 		{ value: "archived", label: inbox.counts.archived ? `Archived ${inbox.counts.archived}` : "Archived" },
 	]);
+	/** The summary of the list's states, each one a filter: "All 6", "New 3", "Seen 2", "Done 1". */
+	const states = $derived(
+		(["all", "new", "seen", "done"] as const).map((value) => ({ value, label: `${value === "all" ? "All" : STATUS[value].label} ${inbox.stateCounts[value]}` })),
+	);
+	const shown = $derived(inbox.shown ?? []);
 	const form = $derived(inbox.form);
 	const draft = $derived(inbox.draft);
 	/** Who marked it seen or done, and when: a person, or the project started from it. */
@@ -95,6 +100,8 @@
 		if (!id || !entries || landed === id) return;
 		if (entries.some((e) => e.id === id)) {
 			landed = id;
+			// The state filter would hide it.
+			if (!inbox.shown?.some((e) => e.id === id)) untrack(() => inbox.filter("all"));
 			requestAnimationFrame(() => document.querySelector(`[data-feedback-entry-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" }));
 		} else if (!searched) {
 			// Not in this list: it may have been archived since.
@@ -126,7 +133,12 @@
 			</header>
 
 			<section class="flex flex-col gap-3" aria-label="Entries">
-				<div><Segmented label="Feedback lists" items={views} value={inbox.view} onchange={(v) => inbox.show(v as "inbox" | "archived")} /></div>
+				<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+					<Segmented label="Feedback lists" items={views} value={inbox.view} onchange={(v) => inbox.show(v as "inbox" | "archived")} />
+					{#if inbox.entries?.length}
+						<span data-feedback-states={inbox.state}><Segmented label="Filter by state" items={states} value={inbox.state} onchange={(v) => inbox.filter(v as FeedbackStateFilter)} /></span>
+					{/if}
+				</div>
 				{#if inbox.error}
 					<Banner tone="red">
 						The feedback could not be read: {inbox.error}
@@ -142,15 +154,20 @@
 							{form?.published ? "Share the form's link, or send entries through the API. They show up here." : "Publish the form below and share its link, or send entries through the API. They show up here."}
 						</EmptyState>
 					{/if}
+				{:else if shown.length === 0}
+					<EmptyState title={`No ${STATUS[inbox.state as FeedbackEntry["status"]].label.toLowerCase()} entries`}>
+						None of the {inbox.view === "archived" ? "archived entries" : "entries in the inbox"} is marked {inbox.state}.
+						{#snippet action()}<Button variant="secondary" size="sm" onclick={() => inbox.filter("all")}>Show all</Button>{/snippet}
+					</EmptyState>
 				{:else}
 					{#if inbox.canEdit}
 						<div class="flex items-center gap-[8px] pl-[8px] text-small text-fg-muted" data-feedback-select-all>
 							<Checkbox checked={inbox.allSelected} label={inbox.allSelected ? "Select none" : "Select all"} onchange={(on) => inbox.selectAll(on)} />
-							<span>{inbox.selected.length ? `${inbox.selected.length} of ${inbox.entries.length} selected` : "Select all"}</span>
+							<span>{inbox.selected.length ? `${inbox.selected.length} of ${shown.length} selected` : "Select all"}</span>
 						</div>
 					{/if}
 					<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0" data-feedback-entries={inbox.view}>
-						{#each inbox.entries as e (e.id)}
+						{#each shown as e (e.id)}
 							<li class={["flex gap-[8px] py-[12px] pr-[14px]", inbox.canEdit ? "pl-[8px]" : "pl-[14px]", landed === e.id && "bg-accent-subtle"]} data-feedback-entry={e.status} data-feedback-source={e.source} data-feedback-entry-id={e.id} data-feedback-landed={landed === e.id || undefined} data-feedback-selected={inbox.selection.has(e.id) || undefined}>
 								{#if inbox.canEdit}<Checkbox checked={inbox.selection.has(e.id)} label={`Select "${feedbackHeadline(e)}"`} onchange={(on) => inbox.toggle(e.id, on)} />{/if}
 								<div class="flex min-w-0 flex-1 flex-col gap-[6px]">
