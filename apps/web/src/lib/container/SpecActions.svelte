@@ -392,7 +392,8 @@
 			void act(() => containers.merge(container.id), andClose ? undefined : "Merged").then(async (merged) => {
 				if (!merged || !andClose) return;
 				const { slug, title } = container;
-				if (await act(() => containers.close(container.id))) session.containerClosed(slug, `Merged and finished "${title}". It is under Done on the Projects page, to read or reopen.`);
+				const next = session.nextAfterClose(container.id);
+				if (await act(() => containers.close(container.id))) session.containerClosed(slug, `Merged and finished "${title}". It is under Done on the Projects page, to read or reopen.`, next);
 			});
 		}}
 		oncancel={() => (confirmMerge = null)}

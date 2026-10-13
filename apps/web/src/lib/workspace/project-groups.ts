@@ -1,4 +1,5 @@
-import { containerStatusInfo, type StatusTone } from "@yard/shared/ui";
+import type { StatusTone } from "@yard/shared/ui";
+import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 
 /**
@@ -59,4 +60,15 @@ export function groupProjects<T extends ProjectLike & { updatedAt: string }>(lis
 		group,
 		items: list.filter((item) => projectGroup(item) === group).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
 	})).filter((entry) => entry.items.length > 0);
+}
+
+/**
+ * Where to go once `closing` is closed: the project after it in the order the sidebar lists them, or the one before
+ * when it was the last. Null when no other project is open (back to the board).
+ */
+export function nextProject<T extends ProjectLike & { id: string; updatedAt: string }>(list: T[], closing: string): T | null {
+	const order = groupProjects(list).flatMap((entry) => entry.items);
+	const at = order.findIndex((item) => item.id === closing);
+	if (at < 0) return order[0] ?? null;
+	return order[at + 1] ?? order[at - 1] ?? null;
 }
