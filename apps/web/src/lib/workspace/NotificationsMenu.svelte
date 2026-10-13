@@ -1,29 +1,38 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
-	import { Icon, IconButton, NotificationItem, Popover } from "@yard/shared/ui";
+	import { page } from "$app/state";
+	import { Icon, NotificationsPanel, Sheet, type NotificationFilter } from "@yard/shared/ui";
+	import { portal } from "@yard/shared/ui/anchor.ts";
+	import { floating } from "@yard/shared/ui/controls/floating.ts";
+	import { accountUrl } from "#lib/account/tabs.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { safeNext } from "#lib/state/nav.ts";
-	import { notifications, type NotificationDto } from "#lib/state/notifications.svelte.ts";
-	import { relativeTime } from "./time.ts";
-
-	interface Props {
-		/** `icon` in the top bar; `menu`, a row of the phone's Menu panel. */
-		variant?: "icon" | "menu";
-	}
-
-	let { variant = "icon" }: Props = $props();
+	import { notifications } from "#lib/state/notifications.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { notificationRow } from "./top-bar.ts";
 
 	let open = $state(false);
 	let anchor = $state<HTMLElement | null>(null);
+	/** Unread first while there is something unread; everything once it is all read. */
+	let filter = $state<NotificationFilter>("unread");
 
 	const userId = $derived(auth.user?.id ?? null);
+	const rows = $derived(notifications.items.map((item) => notificationRow(item)));
+	const count = $derived(notifications.unread > 99 ? "99+" : String(notifications.unread));
 
 	// Listens for as long as the bell is on screen.
 	$effect(() => {
 		if (userId) return notifications.start(userId);
 	});
 
-	function select(item: NotificationDto) {
+	function toggle() {
+		if (!open) filter = notifications.unread > 0 ? "unread" : "all";
+		open = !open;
+	}
+
+	function select(id: string) {
+		const item = notifications.items.find((entry) => entry.id === id);
+		if (!item) return;
 		open = false;
 		void notifications.markRead(item.id);
 		// Only paths inside the app are followed.
@@ -32,47 +41,52 @@
 	}
 </script>
 
-{#if variant === "menu"}
-	<button bind:this={anchor} type="button" class={["flex min-h-11 w-full items-center gap-2 rounded-control border-none px-3 text-left text-body text-fg", open ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]} aria-expanded={open} data-notifications="menu" data-unread={notifications.unread} onclick={() => (open = !open)}>
-		<Icon name="bell" size={16} class="text-fg-muted" /><span class="flex-1">Notifications</span>
-		{#if notifications.unread > 0}<span class="flex items-center gap-1.5 text-small text-fg-muted"><span class="size-2 rounded-full bg-accent-text" aria-hidden="true"></span>{notifications.unread} unread</span>{/if}
-	</button>
-{:else}
 <span bind:this={anchor} class="relative flex flex-none" data-notifications data-unread={notifications.unread}>
-	<IconButton label={notifications.unread ? `Notifications, ${notifications.unread} unread` : "Notifications"} active={open} onclick={() => (open = !open)}>
+	<button
+		type="button"
+		class={["inline-grid flex-none place-items-center rounded-control border-none text-fg transition-colors duration-150 max-sm:size-11 sm:size-10", open ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]}
+		aria-label={notifications.unread ? `Notifications, ${notifications.unread} unread` : "Notifications"}
+		aria-haspopup="dialog"
+		aria-expanded={open}
+		onclick={toggle}
+	>
 		<Icon name="bell" size={20} />
-	</IconButton>
+	</button>
 	{#if notifications.unread > 0}
-		<span class="pointer-events-none absolute right-[5px] top-[5px] h-[7px] w-[7px] rounded-full border border-bg bg-accent" data-unread-dot></span>
+		<span class="pointer-events-none absolute -right-0.5 top-0.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-bg bg-accent px-1 text-small font-bold leading-none text-accent-contrast" data-unread-dot aria-hidden="true">{count}</span>
 	{/if}
 </span>
-{/if}
 
-{#if open}
-	<Popover {anchor} placement={variant === "menu" ? "bottom-start" : "bottom-end"} width={360} padding={8} maxHeight={420} label="Notifications" onclose={() => (open = false)}>
-		<div class="flex items-center gap-[8px] px-[8px] pb-[8px] pt-[4px]">
-			<span class="flex-1 text-small font-medium text-fg-muted">Notifications{notifications.unread ? ` (${notifications.unread} unread)` : ""}</span>
-			{#if notifications.unread > 0}
-				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-small text-accent-text hover:underline" onclick={() => notifications.markAllRead()}>Mark all as read</button>
-			{/if}
-			{#if notifications.items.length > 0}
-				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg" title="Remove every notification" data-notifications-clear onclick={() => notifications.clear()}>Clear</button>
-			{/if}
-		</div>
-		{#if notifications.items.length > 0}
-			<ul class="m-0 flex list-none flex-col gap-[2px] p-0">
-				{#each notifications.items as item (item.id)}
-					<li data-notification={item.kind}>
-						<NotificationItem kind={item.kind} unread={!item.readAt} text={item.body ? `${item.title}: ${item.body.split("\n")[0]}` : item.title} when={relativeTime(item.createdAt)} onselect={() => select(item)} />
-					</li>
-				{/each}
-			</ul>
-		{:else if notifications.error}
-			<p class="m-0 px-[8px] pb-[10px] pt-[4px] text-small text-danger-text">{notifications.error}</p>
-		{:else if !notifications.loaded}
-			<p class="m-0 px-[8px] pb-[10px] pt-[4px] text-small text-fg-muted">Loading…</p>
-		{:else}
-			<p class="m-0 px-[8px] pb-[10px] pt-[4px] text-small text-fg-muted" data-notifications-empty>Nothing yet. You are told here when an agent finishes, needs your input, or stops with an error.</p>
-		{/if}
-	</Popover>
+{#snippet panel(phone: boolean)}
+	<NotificationsPanel
+		items={rows}
+		unread={notifications.unread}
+		{filter}
+		onfilter={(f) => (filter = f)}
+		onselect={select}
+		onmarkall={() => notifications.markAllRead()}
+		onclear={() => notifications.clear()}
+		settingsHref={accountUrl(page.url.href, "email")}
+		loading={!notifications.loaded}
+		error={notifications.error}
+		{phone}
+		onclose={() => (open = false)}
+	/>
+{/snippet}
+
+{#if open && viewport.phone}
+	<Sheet title="Notifications" bare onclose={() => (open = false)} data={{ "data-notifications-sheet": "" }}>
+		{@render panel(true)}
+	</Sheet>
+{:else if open}
+	<div
+		use:portal
+		use:floating={{ anchor, placement: "bottom-end", gap: 8, onoutside: () => (open = false), onescape: () => (open = false) }}
+		role="dialog"
+		aria-label="Notifications"
+		tabindex="-1"
+		class="z-[70] flex max-h-[min(640px,calc(100dvh-72px))] w-[440px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay"
+	>
+		{@render panel(false)}
+	</div>
 {/if}

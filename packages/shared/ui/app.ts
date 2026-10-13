@@ -55,6 +55,11 @@ export { default as BackgroundWorkList, backgroundDuration, backgroundStateText,
 export { default as SubagentList, subagentDuration, subagentStatus, type SubagentRow, type SubagentStatus } from "./app/SubagentList.svelte";
 export { default as SubagentThread } from "./app/SubagentThread.svelte";
 export { default as TopNav } from "./app/TopNav.svelte";
+export { default as ContextSwitcher, type ContextOrg } from "./app/ContextSwitcher.svelte";
+export { default as RunnerChip, type RunnerChipKind } from "./app/RunnerChip.svelte";
+export { default as PresenceStack, type PresencePerson } from "./app/PresenceStack.svelte";
+export { default as NotificationsPanel, type NotificationFilter, type NotificationRow } from "./app/NotificationsPanel.svelte";
+export { default as AccountPanel, type AccountPanelLink, type AccountTheme } from "./app/AccountPanel.svelte";
 export { default as UsageMeter, costText, resetText, tokensText, windowName, type UsageTotals, type UsageWindow } from "./app/UsageMeter.svelte";
 export { default as UserBadge } from "./app/UserBadge.svelte";
 export { default as AppEnvList, envSourceText, type AppEnvListDraft, type AppEnvListSource, type AppEnvListVar } from "./app/AppEnvList.svelte";

@@ -49,6 +49,11 @@ export const covers = [
 	"GithubPeek",
 	"UsageMeter",
 	"TopNav",
+	"ContextSwitcher",
+	"RunnerChip",
+	"PresenceStack",
+	"NotificationsPanel",
+	"AccountPanel",
 	"NavMenu",
 	"CommandPalette",
 ];
