@@ -213,7 +213,9 @@ Merged means every pull request is merged.
 While the work is not done, one row under the stages says what the agent is
 doing and holds what moves the project on: **Stop** while it works,
 **Answer the agent** when it asked, and **Back to draft**, **Mark done** and
-**Resume** when it stopped. There is never more than one filled button on
+**Resume** when it stopped. A project whose agent stopped with every step of
+its progress file done (and `state: done`) says so instead, with **Mark
+done** as the filled button. There is never more than one filled button on
 the page.
 
 Once the agent has written its [report](#the-report), the **Report** card
@@ -373,6 +375,9 @@ request on GitHub and offers **Archive note**, which puts the block away. See
 - the project's row, its Progress card, the plan under its spec and the
   line beside **Agent working** all count the same steps, so they always
   show the same numbers;
+- the project moves to Review when a turn of the agent ends well with its
+  task list finished, or with its progress file at `state: done` and every
+  step done;
 - when the work is done the agent writes [the report](#the-report);
 - a progress bar on the Spec card counts the acceptance criteria ticked
   in `spec.md`. The
