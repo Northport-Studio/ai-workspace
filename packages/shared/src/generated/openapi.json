@@ -43277,7 +43277,7 @@
 					{
 						"schema": {
 							"type": "string",
-							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64})$"
+							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|range:[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
 						},
 						"required": true,
 						"name": "target",
@@ -43417,7 +43417,7 @@
 					{
 						"schema": {
 							"type": "string",
-							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64})$"
+							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|range:[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
 						},
 						"required": true,
 						"name": "target",

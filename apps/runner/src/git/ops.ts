@@ -269,17 +269,37 @@ export class GitOps {
 	 *  - `uncommitted`  working tree (including untracked files) against HEAD
 	 *  - `<sha>`        that one commit
 	 *  - `base:<ref>`   everything on this branch since it left `<ref>`, plus uncommitted changes
+	 *  - `range:<A>..<B>` the commits from `A` to `B` together: from before `A` (the empty tree when `A` is the
+	 *    first commit) to `B`
 	 */
 	private diffArgs(target: string): { args: string[]; untracked: boolean } {
 		if (target === "uncommitted") return { args: ["HEAD"], untracked: true };
 		if (target.startsWith("base:")) return { args: [`${assertBranchOrSha(target.slice(5))}...`], untracked: true };
+		if (target.startsWith("range:")) {
+			const [from, to] = target.slice(6).split("..");
+			return { args: [`${assertSha(from ?? "")}^`, assertSha(to ?? "")], untracked: false };
+		}
 		const sha = assertSha(target);
 		return { args: [`${sha}^!`], untracked: false };
 	}
 
+	/** What `git diff` compares for a target: the working tree's base, or a range whose first commit may be the root. */
+	private async diffBase(spec: BoxSpec, dir: string, args: string[]): Promise<string[]> {
+		if (args[0] === "HEAD" || args[0]!.endsWith("...")) return this.workingTreeBase(spec, dir, args[0]!);
+		if (args.length === 2 && args[0]!.endsWith("^")) {
+			const parent = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `${args[0]}^{commit}`], { allowFail: true });
+			if (parent.code !== 0) {
+				// The range starts at the first commit: everything it added counts, against the empty tree.
+				const empty = await this.git.run(spec, dir, ["hash-object", "-t", "tree", "/dev/null"]);
+				return [empty.stdout.trim(), args[1]!];
+			}
+		}
+		return args;
+	}
+
 	async diffFiles(spec: BoxSpec, dir: string, target: string): Promise<GitFileChange[]> {
 		const { args, untracked } = this.diffArgs(target);
-		const base = args[0] === "HEAD" || args[0]!.endsWith("...") ? await this.workingTreeBase(spec, dir, args[0]!) : args;
+		const base = await this.diffBase(spec, dir, args);
 		const [numstat, names, others] = await Promise.all([
 			this.git.run(spec, dir, ["diff", "--numstat", "-z", "--no-renames", ...base], { allowFail: true }),
 			this.git.run(spec, dir, ["diff", "--name-status", "-z", "--no-renames", ...base], { allowFail: true }),
@@ -315,7 +335,7 @@ export class GitOps {
 
 	async diff(spec: BoxSpec, dir: string, target: string, path: string | undefined, maxLines: number): Promise<{ diff: string; truncated: boolean }> {
 		const { args, untracked } = this.diffArgs(target);
-		const base = args[0] === "HEAD" || args[0]!.endsWith("...") ? await this.workingTreeBase(spec, dir, args[0]!) : args;
+		const base = await this.diffBase(spec, dir, args);
 		const gitArgs = ["diff", "--no-color", "--no-renames", ...base];
 		if (path) gitArgs.push("--", path);
 		const [tracked, others] = await Promise.all([
