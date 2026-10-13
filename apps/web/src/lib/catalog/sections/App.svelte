@@ -704,6 +704,17 @@
 	</div>
 </Demo>
 
+<Demo name="SidebarContainerRow" note="compact (Settings → Appearance → Projects in the sidebar: Compact): a status dot and the title, the dot in the status tone (blue while the agent works), yellow when blocked, red when a test failed; quick actions on hover as on the full row; the active one and a selected one; the card a compact row shows beside the sidebar on hover or keyboard focus, drawn here under the last row (`peek`)" surface="deep">
+	<div class="flex w-[230px] flex-col gap-px">
+		{#each containers as c (c.id)}
+			<SidebarContainerRow compact title={c.title} status={c.status} direct={c.direct} agentState={c.agent} criteria={c.criteria} statusTitle={c.error} additions={c.add} deletions={c.del} active={sidebarView === c.id} progress={c.progress} caption={c.caption} onselect={() => (sidebarView = c.id)} onclose={() => (rowMenu = `close ${c.title}`)} onmenu={() => (rowMenu = `menu of ${c.title}`)} />
+		{/each}
+		<SidebarContainerRow compact title="Blocked on a question" status="ready" agentState="awaiting_input" additions={64} deletions={3} active={false} progress={{ done: 4, active: 1, total: 9, source: "file" }} blocked caption="Migration: which column type?" onselect={() => {}} />
+		<SidebarContainerRow compact title="Selected (⌘-click)" status="done" agentState="idle" additions={40} deletions={6} active={false} selected onselect={() => {}} />
+		<SidebarContainerRow compact peek title="Merge queue: resolving conflicts" status="done" agentState="running" additions={88} deletions={12} active={false} progress={{ done: 9, total: 10, source: "criteria" }} queue={{ label: "Resolving conflicts", tone: "warn" }} caption="Merging origin/main into ctr/search" onselect={() => {}} />
+	</div>
+</Demo>
+
 <Demo name="ChatMessage" note="user, other author (with their avatar, in their colour), assistant text, markdown (a file name that opens the file), an image from the workspace, a gallery of pictures in a row and of those the turn made, a wide table that scrolls in its own box, streaming, log tones, a git line with a pull request link, a memory kill with the link to the limit">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-panel bg-surface p-[14px]">
 		<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat." />
