@@ -638,6 +638,12 @@ describe("the workspace canvas, shared by two people", () => {
 			try {
 				const [name, value] = e2e.seeded.cookies.alex.split("=");
 				await context.addCookies([{ name: name!, value: value!, domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" }]);
+				// The board's old canvas, as the harness's own pages have it.
+				await context.addInitScript(() => {
+					try {
+						localStorage.setItem("yard:board-canvas", "1");
+					} catch {}
+				});
 				const phone = await context.newPage();
 				await phone.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
 				await phone.waitForSelector(CANVAS_READY, { timeout: 20_000 });

@@ -229,7 +229,13 @@ async function boot(): Promise<E2E> {
 				});
 			});
 			// Every journey but the docs journeys drives a board's old canvas.
-			if (!options.docs) await context.addInitScript(() => localStorage.setItem("yard:board-canvas", "1"));
+			// The script runs in every frame too; a sandboxed one (a preview, a webview) has no storage.
+			if (!options.docs)
+				await context.addInitScript(() => {
+					try {
+						localStorage.setItem("yard:board-canvas", "1");
+					} catch {}
+				});
 			contexts.push(context);
 			return context;
 		},
