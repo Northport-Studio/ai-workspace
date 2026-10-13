@@ -212,8 +212,9 @@
 
 	{#if picked.length > 0}
 		{@const notDone = picked.filter((container) => container.status !== "done").length}
-		<!-- What can be done with the selected rows: for now, queue them for merge. -->
-		<div class={["flex flex-none flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2", sidebar && "mt-3"]} data-selection-bar={picked.length}>
+		<!-- What can be done with the selected rows: for now, queue them for merge. It sticks to the bottom of the list's
+		     scroll area, so "Queue for merge" is in reach however far down the selected rows are. -->
+		<div class={["sticky bottom-2 z-10 flex flex-none flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay", sidebar && "mt-3"]} data-selection-bar={picked.length}>
 			<div class="flex items-center gap-2">
 				<span class="min-w-0 flex-1 truncate text-small text-fg">{picked.length} selected</span>
 				<button type="button" class="min-h-8 rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover" data-selection-clear onclick={() => selection.clear()}>Clear</button>
