@@ -125,6 +125,12 @@
 					<p class="m-0 pb-3 pt-1 text-small text-fg-muted" data-doc-meta>
 						A doc in {board.host.boardName()} · {authors}{meta.createdAt ? ` · started ${relativeTime(meta.createdAt)}` : ""}{placed.length ? ` · ${placed.length} file${placed.length === 1 ? "" : "s"} placed from the board` : ""}
 					</p>
+					{#if meta.archived}
+						<p class="m-0 mb-2 flex items-center gap-2 rounded-control bg-surface px-3 py-2 text-small text-fg-muted" data-doc-archived>
+							<Icon name="archive" size={14} class="flex-none" /><span class="flex-1">This doc is archived: it is listed under "Archived", not with the board's docs.</span>
+							{#if !board.readOnly}<button type="button" class="border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" onclick={() => board.archive(meta.id, false)}>Restore</button>{/if}
+						</p>
+					{/if}
 					{#if whole}
 						<p class="m-0 mb-2 flex items-center gap-2 rounded-control bg-accent-subtle px-3 py-2 text-small text-accent-text" data-doc-whole>
 							<Icon name="check" size={14} class="flex-none" />The whole doc is picked: {sections} section{sections === 1 ? "" : "s"} and the {placed.length} file{placed.length === 1 ? "" : "s"} placed in it. Untick it to pick single sections instead.
@@ -161,9 +167,10 @@
 	<Menu anchor={menu} placement="bottom-end" width={200} label="Doc" onclose={() => (menu = null)}>
 		<MenuItem onselect={() => ((menu = null), titleInput?.focus())}>Rename</MenuItem>
 		<MenuItem onselect={() => ((menu = null), board.picked.toggleDoc(meta.id))}>{board.picked.isDoc(meta.id) ? "Untick the whole doc" : "Tick the whole doc"}</MenuItem>
-		{#if !board.readOnly && board.docs.length > 1}
+		{#if !board.readOnly}
+			<MenuItem onselect={() => ((menu = null), board.archive(meta.id, !meta.archived))}>{meta.archived ? "Restore" : "Archive"}</MenuItem>
 			<MenuDivider />
-			<MenuItem tone="danger" onselect={() => ((menu = null), board.remove(meta.id))}>Delete doc</MenuItem>
+			<MenuItem tone="danger" onselect={() => ((menu = null), (board.deleting = meta))}>Delete…</MenuItem>
 		{/if}
 	</Menu>
 {/if}

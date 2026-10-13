@@ -58,4 +58,12 @@ describe("migrating a board's tabs into docs", () => {
 		expect(migrateBoardDocs(board, tabs)).toEqual([]);
 		expect(readDocs(board)).toHaveLength(2);
 	});
+
+	test("an empty tab makes no doc: a new workspace's board starts with none", () => {
+		const board = new Y.Doc();
+		addBlock(board, { id: "frame", type: "container", title: "Project", containerId: "c", slug: "p", x: 0, y: 0 });
+		expect(migrateBoardDocs(board, [{ sheet: null, title: "Overview", doc: board, docId: "ws:w1" }])).toEqual([]);
+		expect(readDocs(board)).toEqual([]);
+		expect(readSettings(board).docsVersion).toBe(1);
+	});
 });

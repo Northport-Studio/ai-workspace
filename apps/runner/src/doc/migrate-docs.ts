@@ -3,7 +3,7 @@
  * becomes a doc named after it; its blocks go into the board's library (the first tab's document, which holds them
  * already) as filed. On the doc's page, each group becomes a heading followed by a Cards block of its members (a group
  * in a group: a smaller heading), and the loose blocks are listed in reading order, top to bottom, then left to
- * right. Connectors stay in the `edges` map, out of the docs. The other tabs' documents are left as they were, as a
+ * right. A tab with nothing on it makes no doc. Connectors stay in the `edges` map, out of the docs. The other tabs' documents are left as they were, as a
  * fallback.
  */
 import { addDoc, Block, blocksMap, embedElement, getBlock, noteFragmentName, pageFragment, readBlocks, readDocs, readSettings, settingsMap, type DocMeta } from "@yard/shared/canvas";
@@ -47,7 +47,7 @@ export function migrateBoardDocs(board: Y.Doc, tabs: readonly TabSource[], origi
 	const byDocId = new Map(tabs.map((t) => [t.docId, t]));
 	board.transact(() => {
 		const position = (readDocs(board).at(-1)?.position ?? -1) + 1;
-		tabs.forEach((tab, index) => {
+		tabs.forEach((tab) => {
 			const own = tab.doc === board;
 			const all = readBlocks(tab.doc).filter((b) => !skipped(b));
 			// Blocks of another tab join the library, out of any group: groups are headings on the page now.
@@ -61,9 +61,6 @@ export function migrateBoardDocs(board: Y.Doc, tabs: readonly TabSource[], origi
 					if (block.type === "note" || block.type === "spec") applyMarkdownToFragment(board.getXmlFragment(noteFragmentName(block.id)), fragmentToMarkdown(tab.doc.getXmlFragment(noteFragmentName(block.id))), origin);
 				}
 			}
-			const meta = addDoc(board, { title: tab.title || "Untitled", sheet: tab.sheet ?? undefined, position: position + index }, origin);
-			made.push(meta);
-			const page = pageFragment(board, meta.id);
 			const resolve = (block: Block): Block | null => {
 				if (block.type !== "mirror") return block.type === "context" ? null : getBlock(board, block.id);
 				if (block.hidden) return null;
@@ -101,7 +98,11 @@ export function migrateBoardDocs(board: Y.Doc, tabs: readonly TabSource[], origi
 				if (placed) loose.push(placed);
 			}
 			flush();
-			if (nodes.length) page.insert(0, nodes);
+			// A tab with nothing on it becomes no doc: a board (a new workspace's first one, say) may have none.
+			if (!nodes.length) return;
+			const meta = addDoc(board, { title: tab.title || "Untitled", sheet: tab.sheet ?? undefined, position: position + made.length }, origin);
+			made.push(meta);
+			pageFragment(board, meta.id).insert(0, nodes);
 		});
 		settingsMap(board).set("docsVersion", DOCS_VERSION);
 	}, origin);

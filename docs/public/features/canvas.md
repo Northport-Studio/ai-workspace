@@ -1,7 +1,7 @@
 ---
 title: "Boards: docs and files"
 slug: features/canvas
-description: A board opens on a doc, with its files by kind in the side nav, a composer that reads what is ticked, chats per doc, Uploads, and the canvas projects keep.
+description: A board opens on its docs and projects, with its files by kind in the side nav, a composer that reads what is ticked, chats per doc, Uploads, and the canvas projects keep.
 section: How-to
 group: Plan on the board
 order: 1
@@ -29,8 +29,10 @@ covers:
 ---
 
 A board is where a piece of work is gathered: what people said, the screens as
-they are today, the code it touches. It opens on a **doc**, a page of text and
-blocks that grows downwards, and keeps everything else in its **side nav**,
+they are today, the code it touches. It opens on **All docs and projects**, an
+overview of its docs and the workspace's projects, and nothing is opened for
+you until you pick one. A **doc** is a page of text and blocks that grows
+downwards; the board keeps everything else in its **side nav**,
 grouped by kind. A **composer** floats at the bottom of the doc; what you ask
 there is answered in the **chats** on the right, each kept with the doc it was
 started on. The boards are listed in the sidebar, under **Home**; everyone in
@@ -49,7 +51,15 @@ progress, a prototype), or several as **Cards**, a group that wraps three to a
 row. **Docs** in the side nav lists them; **+** adds one. A new doc is
 **Untitled**: once something is written in it, it offers three names (from
 your own agent account), and takes the first one after five minutes if nobody
-picks one. Its row says **naming…** until then.
+picks one. Its row says **naming…** until then. A new workspace has no doc:
+its board starts on the overview, with **New doc**.
+
+Each doc's row has a **⋯** menu: **Open**, **Rename**, **Tick the whole
+doc**, **Archive** and **Delete…**. An archived doc leaves the list and
+waits under **Archived** at the bottom of the docs (and on the overview), where
+**Restore** brings it back. **Delete…** asks first, and any doc can go, the last
+one too: the board then shows the overview. The files placed in a deleted doc
+stay in the board's library.
 
 Type **/** on an empty line for **Blocks**: Cards, Image or video, File, Code
 from a repository, Link, Project and Table, each with a line saying what it is.
