@@ -40,6 +40,13 @@
 			chatsOpen = true;
 		}
 	});
+	// Another doc (one opened, or a new one) is shown behind the drawer: the drawer gives way to it.
+	let lastDoc: string | null | undefined;
+	$effect(() => {
+		const id = board.docId;
+		if (lastDoc !== undefined && id !== lastDoc) drawer = false;
+		lastDoc = id;
+	});
 	const phone = $derived(viewport.phone);
 	const saved = $derived(board.canvas.sync === "synced" ? (session.dirty.length ? "Saved" : "Saved") : board.canvas.sync === "connecting" ? "Opening…" : "Offline");
 	const chatCount = $derived(chats.chatsOn(board.docId).length);
