@@ -59,7 +59,7 @@ describe("updating a busy runner", () => {
 
 		// A command runs: the update waits instead of refusing, and the runner says so.
 		let release = runner.test.runner.boxes.hold(wsId, { kind: "cli", workspaceId: wsId });
-		expect(await alex.json(`${base}/update`, { method: "POST", json: { whenIdle: true } })).toEqual({ pending: true });
+		expect(await alex.json<{ pending: boolean }>(`${base}/update`, { method: "POST", json: { whenIdle: true } })).toEqual({ pending: true });
 		expect(calls).toEqual([]);
 		await until(async () => (await pending()) === true, 10_000, "updatePending on the runner");
 
@@ -74,7 +74,7 @@ describe("updating a busy runner", () => {
 		// Asked again: two holds, the update installs once the last one ends.
 		release = runner.test.runner.boxes.hold(wsId, { kind: "cli", workspaceId: wsId });
 		const second = runner.test.runner.boxes.hold(wsId, { kind: "background", workspaceId: wsId });
-		expect(await alex.json(`${base}/update`, { method: "POST", json: { whenIdle: true } })).toEqual({ pending: true });
+		expect(await alex.json<{ pending: boolean }>(`${base}/update`, { method: "POST", json: { whenIdle: true } })).toEqual({ pending: true });
 		release();
 		await Bun.sleep(50);
 		expect(calls).toEqual([]);

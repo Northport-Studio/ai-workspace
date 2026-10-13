@@ -238,7 +238,7 @@
 	{/snippet}
 </Demo>
 
-<Demo name="PrototypeScreenView" note="one screen large: All screens, 1 of 3, the strip, arrows, its comments and Kept, and numbered pins; clicking the picture places a pin · {note}">
+<Demo name="PrototypeScreenView" note="one screen large: All screens, 1 of 3, the strip, arrows, its comments and Kept, and numbered pins over a ZoomImage (wheel, pinch, + / − / 0 or the controls zoom, a drag moves it; pins stay on their spot at their size, the open pin's comments sit beside it on screen); a click that does not drag places a pin; under the picture the zoom controls, Add a comment and the count · {note}">
 	{#snippet children(theme)}
 		<div class="w-[760px] max-w-full" data-demo="screen-view">
 			<PrototypeScreenView
@@ -258,6 +258,7 @@
 				onpick={(x, y) => (note = `pin at ${Math.round(x * 100)}%, ${Math.round(y * 100)}%`)}
 				onpin={(id) => (pinOpen = pinOpen === id ? null : id)}
 				oncomments={() => {}}
+				onadd={() => (note = "add a comment")}
 				onkept={() => {}}
 				popover={pinComment}
 			/>

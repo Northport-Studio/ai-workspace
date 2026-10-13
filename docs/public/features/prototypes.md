@@ -117,6 +117,13 @@ can have several comments, from several people; everyone on the board sees
 them at once. You can edit or delete your own while it is open. There is no
 approve and no reject: a screen is right when nobody has a comment left.
 
+A screen shown large zooms like any picture: the wheel with Ctrl or ⌘, a
+pinch, the **+**, **−** and **0** keys, or the controls under it. Drag to
+move a zoomed screen. Click a spot (without dragging) to pin a comment
+there; pins stay on their spot at any zoom. Under the screen, **Add a
+comment** opens its comments ready to write, beside the number of
+comments it has.
+
 On a phone the review is one column: each screen with its comments under
 it.
 

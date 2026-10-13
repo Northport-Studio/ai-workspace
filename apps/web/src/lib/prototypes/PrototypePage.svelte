@@ -143,6 +143,7 @@
 							onpick={(x, y) => proto.placePin(x, y)}
 							onpin={(id) => proto.openPin(id)}
 							oncomments={() => proto.toggleComments(screen.id)}
+							onadd={() => proto.writeComment(screen.id)}
 							onkept={(kept) => proto.setKept(screen.id, kept)}
 							popover={phone ? undefined : popover}
 						/>
@@ -225,7 +226,7 @@
 		canEdit={proto.canComment}
 		{sheet}
 		{style}
-		autofocus={pin?.id === "new"}
+		autofocus={pin?.id === "new" || (!pin && proto.writing)}
 		empty={pin?.id === "new" ? "What should change here?" : proto.canComment ? `No comments on ${name} yet.` : "No comments on this round."}
 		ondraft={(text) => (proto.draft = text)}
 		onsubmit={() => proto.submit(screenId)}

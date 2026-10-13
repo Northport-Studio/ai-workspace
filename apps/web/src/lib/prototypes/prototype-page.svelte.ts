@@ -44,6 +44,8 @@ export class PrototypePageState {
 	draft = $state("");
 	/** The comment "Reply" was pressed on. */
 	replyTo = $state<string | null>(null);
+	/** The comments were opened with "Add a comment": their field takes the focus. */
+	writing = $state(false);
 
 	constructor(
 		readonly parts: BoardParts,
@@ -331,6 +333,7 @@ export class PrototypePageState {
 		this.pin = null;
 		this.newPin = null;
 		this.replyTo = null;
+		this.writing = false;
 		this.draft = "";
 	}
 
@@ -339,6 +342,14 @@ export class PrototypePageState {
 		const open = this.commentsOf === screenId;
 		this.closePopovers();
 		if (!open) this.commentsOf = screenId;
+	}
+
+	/** "Add a comment" under the picture: the screen's comments, open and ready to write. */
+	writeComment(screenId: string): void {
+		if (!this.canComment) return;
+		this.closePopovers();
+		this.commentsOf = screenId;
+		this.writing = true;
 	}
 
 	openPin(commentId: string): void {
