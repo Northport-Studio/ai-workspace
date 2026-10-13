@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, type BlockOf, connectBlocks, deleteBlocks, docIds, getBlock, noteFragmentName, pendingComments, prototypeRefineMessage, prototypeRequestMessage, prototypeSpecMarkdown, readBlocks, readEdges, sendForRefine, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import type { Container } from "@yard/shared/contract";
+import { formatAnswers } from "@yard/shared/chat";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
@@ -262,6 +263,25 @@ describe("prototypes", () => {
 		// The comment sent for it is its history now: Refine no longer offers it.
 		expect(block.comments.find((c) => c.id === "cmt_c")).toMatchObject({ usedInRound: 3 });
 		expect(pendingComments(block.comments).map((c) => c.id)).not.toContain("cmt_c");
+	}, 120_000);
+	test("a prototype with nothing to go on asks first, with the References choice; answering makes round 1", async () => {
+		const id = await rooms().edit(board(), runner.runnerId, (doc) => addBlock(doc, { type: "prototype", x: 0, y: 900, title: "Client portal", request: { what: "Client portal" } }).id);
+		const chat = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: id, sheetId: null, title: "Client portal" } });
+		const text = prototypeRequestMessage({ what: "Client portal" });
+		expect(text).toContain("No context was given");
+		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text, contextBlockIds: [] } });
+		type State = { blockId: string; working: boolean; status: string; questions: { id: string; question: string; type: string; options?: string[] }[] };
+		const stateOf = async () => (await alex.json<{ chats: State[] }>(`/v1/workspaces/${wsId}/block-chats?sheet=first`)).chats.find((c) => c.blockId === id);
+		// The turn ends with questions and no round: the block shows "Needs your answers".
+		await until(async () => (await stateOf())?.status === "awaiting_input", 60_000, "the questions");
+		const asked = (await stateOf())!.questions;
+		expect(asked.find((q) => q.question === "References")?.options).toEqual(["Research similar products and designs", "Find reference images for me to approve", "No references, just start"]);
+		expect((await proto(id)).round).toBe(0);
+		// Answering starts round 1.
+		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: formatAnswers(asked as never, { for: "Clients see their files", platform: "Web", refs: "No references, just start" }), contextBlockIds: [id] } });
+		await until(async () => (await proto(id)).round === 1, 60_000, "round 1 after the answers");
+		expect((await proto(id)).dir).toBe("prototypes/client-portal");
+		await until(async () => !(await stateOf())?.working, 30_000, "the turn to end");
 	}, 120_000);
 });
 

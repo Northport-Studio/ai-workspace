@@ -1,0 +1,11 @@
+{
+ "numStartups": 1,
+ "oauthAccount": {
+  "accountUuid": "8f1c2b7e-0000-4000-8000-000000000001",
+  "emailAddress": "alex@example.com",
+  "organizationUuid": "00000000-0000-4000-8000-0000000000aa",
+  "organizationName": "alex@example.com's Organization",
+  "displayName": "Alex",
+  "billingType": "stripe_subscription"
+ }
+}

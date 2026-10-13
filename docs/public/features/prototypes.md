@@ -82,6 +82,23 @@ as a form. Send your answer and the block is back to **Working**. The
 opened review shows the same question with **Answer**, and a list of the
 board marks the block **Needs you**.
 
+### When there is nothing to go on
+
+With context (linked blocks, a page to start from or attachments) the agent
+builds at once. A request with none of these, or one too vague to build
+from, makes the agent ask first, with questions in the chat: what the page
+is for and who uses it, the platform, and **References**, which you must
+answer:
+
+- **Research similar products and designs**;
+- **Find reference images for me to approve**: the agent saves candidate
+  pictures to `uploads/refs/` and asks you to approve them, each picture an
+  option, before it builds;
+- **No references, just start**.
+
+Meanwhile the block shows **Needs your answers** with **Answer**, which opens
+its chat.
+
 The files are in the workspace, where [Files](files.md) shows them:
 
 ```

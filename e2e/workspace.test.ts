@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until, addOnCanvas } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, drag, idOf, journey, openCanvas, posOf, selectionOf, setRole, showProjects, toast, topCount } from "./helpers.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, drag, idOf, journey, keepShot, openCanvas, posOf, selectionOf, setRole, showProjects, toast, topCount } from "./helpers.ts";
 
 /**
  * The frame around the canvas: the workspace list, sidebars, history,
@@ -207,9 +207,9 @@ describe("the workspace frame", () => {
 			expect(await alex.locator("[data-canvas-dock], [data-chat-bar]").count()).toBe(0);
 			const cover = () => alex.locator("[data-content]").evaluate((el) => Math.round(parseFloat(getComputedStyle(el).getPropertyValue("--chat-cover"))));
 			expect(await cover()).toBe(456);
-			// The board's tabs are in its top row, over the panel.
-			const boardTabs = await boxOf(alex.locator("[data-view-row] [data-sheet-tabs]"));
-			expect(boardTabs.y + boardTabs.height).toBeLessThanOrEqual(start.y + 1);
+			// The board's tabs are on the strip along the bottom, and stop short of the panel.
+			const boardTabs = await boxOf(alex.locator("[data-board-dock] [data-dock-boards]"));
+			expect(boardTabs.x + boardTabs.width).toBeLessThanOrEqual(start.x + 1);
 			expect(Math.abs(start.y + start.height - (dock.y + dock.height))).toBeLessThanOrEqual(1);
 			expect(dock.x + dock.width - (start.x + start.width)).toBeLessThanOrEqual(16);
 			// Its head does not move it.
@@ -355,19 +355,23 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"the board has one toolbar row: its tabs first, then the Canvas/List switch, the tools and the zoom at the right; it has no view tabs",
+		"the board has one toolbar row: the Canvas/List switch, the tools and the zoom at the right; its tabs are on a strip of their own along the bottom; it has no view tabs",
 		journey("workspace-view-tabs", pages, async () => {
 			const page = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 });
 			try {
 				await page.waitForSelector(CANVAS_READY, T);
-				// One row above the board: the tabs, the mode switch, the tools, the zoom on the right.
+				// One row above the board: the mode switch, the tools, the zoom on the right. The tabs are not in it.
 				const row = await boxOf(page.locator("[data-view='canvas'] [data-canvas-topbar]"));
-				for (const part of ["[data-sheet-tabs]", "[data-canvas-mode-switch]", "[data-canvas-toolbar]", "[data-canvas-zoom]"]) {
+				for (const part of ["[data-canvas-mode-switch]", "[data-canvas-toolbar]", "[data-canvas-zoom]"]) {
 					const box = await boxOf(page.locator(`[data-view='canvas'] ${part}`).first());
 					expect({ part, level: Math.abs(box.y + box.height / 2 - (row.y + row.height / 2)) < 3 }).toEqual({ part, level: true });
 				}
-				const [tabs, mode] = [await boxOf(page.locator("[data-view='canvas'] [data-view-row] [data-sheet-tabs]")), await boxOf(page.locator("[data-view='canvas'] [data-canvas-mode-switch]"))];
-				expect(tabs.x).toBeLessThan(mode.x);
+				expect(await page.locator("[data-view='canvas'] [data-canvas-topbar] [data-sheet-tabs]").count()).toBe(0);
+				// The tabs: a 40px strip along the bottom, under the canvas.
+				const [tabs, area] = [await boxOf(page.locator("[data-view='canvas'] [data-board-dock] [data-sheet-tabs]")), await boxOf(page.locator("[data-view='canvas'] [data-canvas-area]"))];
+				expect(tabs.y).toBeGreaterThanOrEqual(area.y + area.height - 1);
+				expect(Math.round((await boxOf(page.locator("[data-view='canvas'] [data-board-dock]"))).height)).toBe(40);
+				await keepShot(page, "board-tabs-strip");
 				const zoom = await boxOf(page.locator("[data-view='canvas'] [data-canvas-zoom]"));
 				expect(row.x + row.width - (zoom.x + zoom.width)).toBeLessThan(24);
 				// The row has no view tabs: the workspace's places are in the sidebar. It has the Canvas/List switch.

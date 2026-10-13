@@ -1453,7 +1453,7 @@ export class Runner {
 			const sink = {
 				emit: (event: AgentLoginEvent) => {
 					writing = writing.then(async () => {
-						if (event.type === "authorized" && sealTo.length) return stream.write({ type: "authorized", bundle: "", sealed: await this.vault.sealBundle(sealTo, event.bundle) } satisfies AgentLoginEvent);
+						if (event.type === "authorized" && sealTo.length) return stream.write({ ...event, bundle: "", sealed: await this.vault.sealBundle(sealTo, event.bundle) } satisfies AgentLoginEvent);
 						return stream.write(event);
 					}).catch((err) => stream.write({ type: "error", message: `The sign-in could not be sealed: ${err instanceof Error ? err.message : String(err)}` } satisfies AgentLoginEvent));
 				},

@@ -653,6 +653,7 @@
 	<div class="flex w-[230px] flex-col gap-[2px]">
 		<SidebarClosedRow title="Undo for bulk delete" closed="2 days ago" onselect={() => (closedAction = "open")} onreopen={() => (closedAction = "reopen")} ondelete={() => (closedAction = "delete")} />
 		<SidebarClosedRow title="Asset grid keyboard navigation and focus rings across every view" closed="yesterday" active onselect={() => (closedAction = "open")} onreopen={() => (closedAction = "reopen")} ondelete={() => (closedAction = "delete")} />
+		<SidebarClosedRow title="Bulk select in the asset grid" closed="3 days ago" merged onselect={() => {}} onreopen={() => {}} ondelete={() => {}} />
 		<SidebarClosedRow title="Billing banner copy" closed="just now" busy onselect={() => {}} onreopen={() => {}} ondelete={() => {}} />
 		<SidebarClosedRow title="Research notes" closed="Mar 3, 2026" onselect={() => (closedAction = "open")} />
 	</div>
@@ -708,6 +709,9 @@
 		<SidebarContainerRow title="Merge queue: resolving conflicts" status="done" agentState="running" additions={88} deletions={12} active={false} queue={{ label: "Resolving conflicts", tone: "amber" }} caption="Merging origin/main into ctr/search" onselect={() => {}} />
 		<SidebarContainerRow title="Merge queue: waiting for CI" status="done" agentState="idle" additions={12} deletions={3} active={false} queue={{ label: "Waiting for CI", tone: "accent" }} onselect={() => {}} />
 		<SidebarContainerRow title="Merge queue: failed" status="done" agentState="idle" additions={12} deletions={3} active={false} queue={{ label: "Merge failed", tone: "red" }} onselect={() => {}} />
+		<!-- Every worktree pull request merged: "Merged"; one still open keeps "Done". -->
+		<SidebarContainerRow title="Pull requests merged" status="done" agentState="idle" additions={40} deletions={6} active={false} prs={[{ state: "merged" }, { state: "merged" }]} onselect={() => {}} />
+		<SidebarContainerRow title="One merged, one open" status="done" agentState="idle" additions={40} deletions={6} active={false} prs={[{ state: "merged" }, { state: "open" }]} onselect={() => {}} />
 	</div>
 	<div class="flex flex-col gap-[6px] self-start">
 		<span class="font-mono text-small text-fg-muted">containerStatusInfo()</span>

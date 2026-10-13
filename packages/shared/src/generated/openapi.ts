@@ -21745,7 +21745,87 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename an agent account */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RenameAgentAccountBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentAccount"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/v1/agent-accounts/{id}/active": {
@@ -50459,6 +50539,8 @@ export interface components {
             /** @enum {string} */
             origin: "agent" | "compare" | "baseline";
             processId: string | null;
+            turnId?: string;
+            chatId?: string;
             /** @enum {string} */
             source: "output" | "file" | "activity";
             /** @enum {string|null} */
@@ -51003,6 +51085,7 @@ export interface components {
                 name: string;
                 orgName: string;
             }[];
+            email: string | null;
             lastUsedAt: string | null;
             createdAt: string;
         };
@@ -51012,6 +51095,9 @@ export interface components {
             label?: string;
             apiKey?: string;
             sealedApiKey?: components["schemas"]["SealedSecretCopy"][];
+        };
+        RenameAgentAccountBody: {
+            label: string;
         };
         AgentLoginState: {
             accountId: string;
@@ -51254,6 +51340,7 @@ export interface components {
                 message: string;
                 auth: boolean;
                 interrupted?: boolean;
+                accountId?: string;
             } | null;
             cancelled: boolean;
             agent: {
@@ -51587,6 +51674,7 @@ export interface components {
             docId?: string;
             contextDocs?: components["schemas"]["ChatContextDoc"][];
             prototypePrefs?: components["schemas"]["PrototypePrefs"];
+            added?: components["schemas"]["ChatAdded"];
             /** @enum {string} */
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;
@@ -51604,6 +51692,12 @@ export interface components {
             /** @enum {string} */
             look?: "wireframe" | "product" | "polished";
             also?: ("empty" | "errors" | "loading" | "dialogs")[];
+        };
+        ChatAdded: {
+            /** @default [] */
+            blockIds: string[];
+            /** @default [] */
+            repos: string[];
         };
         EditQueuedBody: {
             text: string;

@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex or Cursor with your own account, pick a 
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -67,6 +67,18 @@ You can connect more than one account of the same agent; **Use this**
 picks the one that runs your work. Its status reads "Not signed in",
 "Sign-in expired" or, for a key, "Key rejected" when it needs your
 attention. **Remove** forgets it.
+
+Each signed-in account shows the provider account it is signed in as (its
+email), read after sign-in. **Rename** gives an account another name (up to
+60 characters). Signing an account in again as a different provider account
+is refused and the old sign-in is kept: "Signed in as x@…, but this account
+is y@…. Add it as a new account instead."
+
+When a turn is refused because an account needs signing in again, the chat
+says so with **Sign in again**, which opens the sign-in right in the chat's
+page. Once it is signed in again, there or from settings in another tab,
+the notice reads "Signed in again" with **Try again** (see
+[chat](chat.md#replies)).
 
 ## Models and effort
 

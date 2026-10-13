@@ -117,6 +117,47 @@
 		}
 	}
 
+	/** Files pasted or dropped are attached, as the paperclip does; pasted text stays text. */
+	let dragDepth = $state(0);
+
+	function paste(event: ClipboardEvent) {
+		const files = [...(event.clipboardData?.files ?? [])];
+		if (!onattach || files.length === 0) return;
+		event.preventDefault();
+		onattach(files);
+	}
+
+	const hasFiles = (event: DragEvent) => !!onattach && [...(event.dataTransfer?.types ?? [])].includes("Files");
+
+	// The board under the field makes a block of a dropped file: a drop here stops before it gets there.
+	function dragenter(event: DragEvent) {
+		if (!hasFiles(event)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		dragDepth += 1;
+	}
+
+	function dragover(event: DragEvent) {
+		if (!hasFiles(event)) return;
+		event.preventDefault();
+		event.stopPropagation();
+	}
+
+	function dragleave(event: DragEvent) {
+		if (!hasFiles(event)) return;
+		event.stopPropagation();
+		dragDepth = Math.max(0, dragDepth - 1);
+	}
+
+	function drop(event: DragEvent) {
+		if (!hasFiles(event)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		dragDepth = 0;
+		const files = [...(event.dataTransfer?.files ?? [])];
+		if (files.length) onattach?.(files);
+	}
+
 	function picked(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
 		const files = [...(input.files ?? [])];
@@ -201,6 +242,7 @@
 		data-request-text
 		oninput={(event) => oninput(event.currentTarget.value)}
 		onkeydown={keydown}
+		onpaste={paste}
 	></textarea>
 {/snippet}
 
@@ -217,7 +259,8 @@
 <input bind:this={fileInput} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" onchange={picked} />
 
 {#if layout === "cards"}
-	<div class="flex w-full flex-col gap-3 rounded-panel border border-line-strong bg-surface p-3" data-request-field="cards" data-request-kind-chosen={kind}>
+	<!-- svelte-ignore a11y_no_static_element_interactions (a drop target; the paperclip does the same by keyboard) -->
+	<div class={["flex w-full flex-col gap-3 rounded-panel border bg-surface p-3", dragDepth > 0 ? "border-dashed border-focus" : "border-line-strong"]} data-request-field="cards" data-request-kind-chosen={kind} ondragenter={dragenter} ondragover={dragover} ondragleave={dragleave} ondrop={drop}>
 		{@render chipRow()}
 		{@render text(2)}
 		{@render files()}
@@ -239,7 +282,8 @@
 		</div>
 	</div>
 {:else}
-	<div class="flex w-full flex-col gap-2 rounded-panel border border-line bg-surface p-2 shadow-overlay" data-request-field="bar" data-request-kind-chosen={kind}>
+	<!-- svelte-ignore a11y_no_static_element_interactions (a drop target; Attach does the same by keyboard) -->
+	<div class={["flex w-full flex-col gap-2 rounded-panel border bg-surface p-2 shadow-overlay", dragDepth > 0 ? "border-dashed border-focus" : "border-line"]} data-request-field="bar" data-request-kind-chosen={kind} ondragenter={dragenter} ondragover={dragover} ondragleave={dragleave} ondrop={drop}>
 		{@render chipRow()}
 		{@render text(2)}
 		{@render files()}

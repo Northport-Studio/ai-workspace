@@ -26,6 +26,9 @@ export const TestRun = z
 		origin: z.enum(["agent", "compare", "baseline"]),
 		/** The background process it is (`BackgroundProcess.id`), when it runs past its turn. */
 		processId: z.string().max(200).nullable(),
+		/** The agent turn that started it (`yard run` in a turn), and the chat that turn is in: a chat lists only its own runs. */
+		turnId: z.string().max(100).optional(),
+		chatId: z.string().max(100).optional(),
 		/**
 		 * Where the counts come from: the tool's own `output`, the progress `file` the run writes
 		 * (`$YARD_TEST_PROGRESS`), or `activity`: nothing could be counted, only the last line is known.

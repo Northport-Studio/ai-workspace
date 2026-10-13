@@ -1570,6 +1570,8 @@ export class CanvasState {
 			}
 			case "chatlog":
 				return [{ id: "chat", label: "Open chat" }];
+			case "report":
+				return [{ id: "chat", label: "Open report" }];
 			case "flow":
 			case "cron":
 			case "insight":
@@ -1855,9 +1857,10 @@ export class CanvasState {
 
 	/** Opens the project a chat log belongs to, while it is among the open ones. */
 	#openContainerOf(block: Block): void {
-		if (block.type !== "chatlog") return;
+		if (block.type !== "chatlog" && block.type !== "report") return;
 		const project = (this.host.projects ?? []).find((candidate) => candidate.id === block.containerId);
 		if (project) this.host.openContainer(project.id, project.slug);
+		else if (block.type === "report") this.host.toast("That project is closed. Its report stays in this block.");
 		else this.host.toast(this.host.chatLog?.(block.containerId)?.deleted === false ? "That project is closed. Reopen it from the sidebar to open its chat." : "That project was deleted. Its chat log is all that is left.");
 	}
 
@@ -1881,6 +1884,8 @@ export class CanvasState {
 				return "Open in explorer";
 			case "chatlog":
 				return "Open chat";
+			case "report":
+				return "Open report";
 			case "flow":
 			case "cron":
 			case "insight":
@@ -1916,6 +1921,7 @@ export class CanvasState {
 			case "context":
 				return this.startRenaming(blockId);
 			case "chatlog":
+			case "report":
 				return this.#openContainerOf(block);
 			case "flow":
 			case "cron":

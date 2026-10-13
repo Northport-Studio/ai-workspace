@@ -92,15 +92,40 @@ export function decodeHead(bytes: Uint8Array, truncated: boolean): string {
 	return new TextDecoder("utf-8").decode(bytes.subarray(0, end)).replace(/^﻿/, "");
 }
 
+/** `src` read from `dir` (a folder's parts), or null when it climbs out of the root. */
+function joinPath(dir: readonly string[], src: string): string | null {
+	const parts = [...dir];
+	for (const part of src.split(/[?#]/)[0]!.split("/")) {
+		if (part === "" || part === ".") continue;
+		if (part !== "..") parts.push(part);
+		else if (!parts.pop()) return null;
+	}
+	return parts.join("/");
+}
+
 /**
- * Where the images and linked files of a Markdown file load from. Its own address
- * names it by a `path` parameter; a relative path is read from the file's
- * directory (`../uploads/a.png` beside `canvas/note.md` is `uploads/a.png`)
- * and loads from the same address with that path. Anything that is not a
- * file inside the workspace (a web address, a path that climbs out) is left
- * as written.
+ * The path a relative image or link in a Markdown file names, inside the file's root. It is read from the file's
+ * directory (`../uploads/a.png` beside `canvas/note.md` is `uploads/a.png`). A file under `.yard/` (the project's
+ * report) is written by an agent told to write paths from the task directory, so its paths are read from the root.
+ * Given `exists` (the files of the root), a path that is not a file from the file's directory is read from the root
+ * when it is a file there. Null for anything that is not a file inside the root (a web address, a path that climbs
+ * out).
  */
-export function workspaceUrlFor(fileUrl: string): (src: string) => string | null {
+export function markdownPath(file: string, src: string, exists?: (path: string) => boolean): string | null {
+	if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith("/")) return null;
+	const dir = file.split("/").slice(0, -1);
+	const fromRoot = joinPath([], src);
+	const path = dir[0] === ".yard" ? fromRoot : joinPath(dir, src);
+	const found = path && exists && !exists(path) && fromRoot && exists(fromRoot) ? fromRoot : path;
+	return found && isWorkspacePath(found) ? found : null;
+}
+
+/**
+ * Where the images and linked files of a Markdown file load from. Its own address names it by a `path` parameter;
+ * a relative path is resolved by `markdownPath` and loads from the same address with that path. Anything that is
+ * not a file inside the workspace (a web address, a path that climbs out) is left as written.
+ */
+export function workspaceUrlFor(fileUrl: string, exists?: (path: string) => boolean): (src: string) => string | null {
 	return (src) => {
 		if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith("/")) return null;
 		let url: URL;
@@ -111,14 +136,8 @@ export function workspaceUrlFor(fileUrl: string): (src: string) => string | null
 		}
 		const file = url.searchParams.get("path");
 		if (!file) return null;
-		const parts = file.split("/").slice(0, -1);
-		for (const part of src.split(/[?#]/)[0]!.split("/")) {
-			if (part === "" || part === ".") continue;
-			if (part !== "..") parts.push(part);
-			else if (!parts.pop()) return null;
-		}
-		const path = parts.join("/");
-		if (!isWorkspacePath(path)) return null;
+		const path = markdownPath(file, src, exists);
+		if (!path) return null;
 		url.searchParams.set("path", path);
 		return url.href;
 	};

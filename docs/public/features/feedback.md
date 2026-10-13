@@ -24,6 +24,10 @@ In a workspace, choose **Send feedback** (the megaphone) at the right end of
 the footer, the bar along the bottom. It opens the **Send feedback** dialog.
 On a phone it is the **Send feedback** row of the account panel, behind your avatar at the top right.
 
+The same button is in the top bar of the organization's pages, in the
+corner of **Account settings** and at the top of the admin pages, on a
+desktop and on a phone.
+
 ## Send feedback
 
 1. Pick the kind: **Idea**, **Problem** or **Other**.

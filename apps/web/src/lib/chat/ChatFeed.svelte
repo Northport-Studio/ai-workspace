@@ -7,6 +7,7 @@
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
 	import { activitySummary, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
 	import { ImageViewer, imagesAround } from "./image-viewer.svelte.ts";
@@ -60,9 +61,16 @@
 		 * it: the picture itself, attached, or a comment on it. Without it the lightbox only shows them.
 		 */
 		images?: { reference: (path: string) => void; comment: (path: string, text: string) => void; referenced: (path: string) => boolean };
+		/**
+		 * "Sign in again" on a "needs signing in again" notice: the sign-in dialog on this page, for the account the turn
+		 * was refused with (when known). Without it the notice links to Account → Agents.
+		 */
+		onsignin?: (provider: string | null, accountId: string | null) => void;
+		/** Whether that account (or, when unknown, the agent's account in use) is signed in again: the notice then says so and offers Try again. */
+		signedIn?: (provider: string | null, accountId: string | null) => boolean;
 	}
 
-	let { chat, me, intro, board = false, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images }: Props = $props();
+	let { chat, me, intro, board = false, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images, onsignin, signedIn }: Props = $props();
 
 	/** The pictures of a reply, opened one at a time over the page. */
 	const viewer = new ImageViewer();
@@ -111,6 +119,9 @@
 		if (!tokens && used.costUsd === null) return null;
 		return [`${tokensText(tokens)} tokens`, `${tokensText(used.inputTokens)} in, ${tokensText(used.outputTokens)} out`, used.costUsd !== null ? costText(used.costUsd) : null].filter(Boolean).join(", ");
 	}
+	/** When the pointer last came to rest on a message: its "5m ago" is read then, not when the feed was drawn. */
+	let hoveredAt = $state(Date.now());
+	const fullTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
 	/** Changes whenever there is something new at the end. */
 	const tail = $derived(`${chat.messages[chat.messages.length - 1]?.id ?? ""}:${live ? `${live.text.length}:${live.activity.length}` : ""}`);
 
@@ -204,10 +215,10 @@
 		const held = new Set(backgroundRows.flatMap((row) => row.ports ?? []));
 		return previews.ports.filter((p) => !held.has(p.port)).map((p) => ({ port: p.port, command: p.command }));
 	});
-	/** Test runs that are no background process of this chat: those of the agent's own turn, and those that ended. */
+	/** Test runs of this chat's turns that are no background process of it: those of the agent's own turn, and those that ended. */
 	const testRows = $derived(
 		runs
-			.filter((run) => !chat.background.some((p) => p.id === run.processId))
+			.filter((run) => run.chatId === chat.id && !chat.background.some((p) => p.id === run.processId))
 			.map((run): BackgroundRow => ({ id: `test:${run.id}`, command: run.command, state: run.state === "running" ? "running" : run.state === "stopped" ? "stopped" : "exited", startedAt: run.startedAt, ...(run.endedAt ? { endedAt: run.endedAt } : {}), test: run, stoppable: false })),
 	);
 	const testsRunning = $derived(testRows.filter((row) => row.state === "running").length);
@@ -323,8 +334,10 @@
 					{:else if message.context.length > 0}
 						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="Context: {message.context.map(contextName).join(', ')}" />
 					{/if}
-					<div data-chat-message="user" data-chat-steered={message.steered ? "" : undefined}>
+					<!-- svelte-ignore a11y_no_static_element_interactions (only reads when the time is shown) -->
+					<div class="group/sent relative" data-chat-message="user" data-chat-steered={message.steered ? "" : undefined} onpointerenter={() => (hoveredAt = Date.now())}>
 						<ChatMessage role="user" text={message.text} author={message.author && (message.author.id !== me || writers > 1) ? (message.author.id === me ? "You" : message.author.name) : undefined} authorId={message.author?.id} />
+						<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/sent:opacity-100" title={fullTime(message.createdAt)} data-chat-sent-at>{relativeTime(message.createdAt, hoveredAt)}</span>
 					</div>
 					{#if message.fromProject}
 						<div data-chat-from-project={message.fromProject.slug}>
@@ -359,11 +372,10 @@
 				{:else}
 					{#if stripChatActions(stripChatQuestions(message.text))}
 						{@const used = turnUsageText(message)}
-						<div class="group/reply relative" data-chat-message="agent">
+						<!-- svelte-ignore a11y_no_static_element_interactions (only reads when the time is shown) -->
+						<div class="group/reply relative" data-chat-message="agent" onpointerenter={() => (hoveredAt = Date.now())}>
 							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} moreImages={fileHref ? turnImages(message.text, message.activity) : undefined} />
-							{#if used}
-								<span class="pointer-events-none absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100 [@media(hover:none)]:opacity-100" data-chat-turn-usage>{used}</span>
-							{/if}
+							<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100 [@media(hover:none)]:opacity-100" title={fullTime(message.createdAt)} data-chat-turn-usage>{[relativeTime(message.createdAt, hoveredAt), used].filter(Boolean).join(" · ")}</span>
 						</div>
 					{/if}
 					{#if (message.subagents?.length ?? 0) > 0}
@@ -396,15 +408,23 @@
 					{/if}
 					{#if message.error}
 						{@const resumable = !!message.error.interrupted && canRetry && message.id === lastAgentId}
-						<div data-chat-error={message.error.auth ? "auth" : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
-							<Banner tone="red">
-								{message.error.auth ? "The agent account needs signing in again." : board ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
-								{#if !board || message.error.auth}<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>{/if}
+						{@const provider = message.agent?.provider ?? null}
+						{@const accountId = message.error.accountId ?? null}
+						{@const fixed = !!message.error.auth && !!signedIn?.(provider, accountId)}
+						<div data-chat-error={message.error.auth ? (fixed ? "auth-fixed" : "auth") : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
+							<Banner tone={fixed ? "info" : "red"}>
+								{fixed ? "Signed in again." : message.error.auth ? "The agent account needs signing in again." : board ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
+								{#if fixed}<span class="mt-[2px] block text-small">{canRetry && message.id === lastAgentId ? "Try again sends the message once more." : "The next message runs with it."}</span>
+								{:else if !board || message.error.auth}<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>{/if}
 								{#if resumable}
 									<span class="mt-[4px] block text-small" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
 								{/if}
 								{#snippet action()}
-									{#if message.error?.auth}<Button size="sm" variant="secondary" href="/account#agents">Sign in again</Button>
+									{#if fixed}
+										{#if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="sm" variant="secondary" loading={chat.retrying} onclick={() => void chat.retry()}>Try again</Button></span>{/if}
+									{:else if message.error?.auth}
+										{#if onsignin}<span data-chat-sign-in><Button size="sm" variant="secondary" onclick={() => onsignin(provider, accountId)}>Sign in again</Button></span>
+										{:else}<Button size="sm" variant="secondary" href="/account#agents">Sign in again</Button>{/if}
 									{:else if resumable}
 										<span data-chat-retry><Button size="sm" variant="ghost" disabled={chat.resumingTurn} loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>
 										<span data-chat-resume-turn><Button size="md" variant="secondary" disabled={chat.retrying} loading={chat.resumingTurn} onclick={() => void chat.resumeInterrupted()}>Resume</Button></span>

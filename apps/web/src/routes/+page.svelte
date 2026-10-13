@@ -60,12 +60,14 @@
 
 			<section id="how" class="flex scroll-mt-6 flex-col gap-6 pt-20 md:pt-[104px]" aria-labelledby="how-heading">
 				<h2 id="how-heading" class="m-0 text-h2 font-bold">{HOW.heading}</h2>
-				<!-- One light sheet, a row per step: what it is on the left, how on the right. -->
+				<!-- One light sheet, a row per step: what it is on the left, how on the right, and its picture under both. -->
 				<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
 					{#each HOW.steps as step (step.title)}
-						<div class="grid gap-2 px-5 py-5 md:grid-cols-[360px_1fr] md:gap-10 md:px-7 md:py-6">
+						<div class="grid gap-2 px-5 py-5 md:grid-cols-[360px_1fr] md:gap-10 md:px-7 md:py-6" data-how-step>
 							<h3 class="m-0 text-reading font-bold">{step.title}</h3>
 							<p class="m-0 text-reading text-fg-muted">{step.body}</p>
+							<!-- A picture of the product at this step, across the row. -->
+							{#if step.shot}<figure class="m-0 pt-3 md:col-span-2" data-how-shot={step.shot.name}><Shot name={step.shot.name} alt={step.shot.alt} /></figure>{/if}
 						</div>
 					{/each}
 				</div>

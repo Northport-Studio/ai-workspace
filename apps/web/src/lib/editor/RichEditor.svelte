@@ -374,7 +374,7 @@
 		},
 	});
 
-	// ── "/" at the start of an empty line: pick what the block becomes ──────
+	// ── "/" at the start of an empty line: pick what the block becomes; after a word: a mention ──────
 
 	interface SlashOption {
 		id: TextKind | "divider" | "attach" | "ref-block" | "ref-repo" | `blocks:${BlockItem}`;
@@ -397,11 +397,14 @@
 		{ id: "table", label: "Table", glyph: "⊞", description: "Rows and columns" },
 	];
 
-	/** The open slash menu: the paragraph it is for, what was typed after the "/", and where the caret is on screen. */
-	let slash = $state.raw<{ pos: number; query: string; left: number; top: number } | null>(null);
+	/**
+	 * The open slash menu: the "/…" typed (`from`..`to`), what follows the "/", and where the caret is on screen. `pos` is
+	 * the paragraph's when the "/…" is all it holds: only then can the line become a block.
+	 */
+	let slash = $state.raw<{ pos: number | null; from: number; to: number; query: string; left: number; top: number } | null>(null);
 	let slashIndex = $state(0);
 	let slashPanel = $state<HTMLDivElement>();
-	/** A paragraph whose menu was closed with Escape stays closed until its text changes. */
+	/** A "/…" whose menu was closed with Escape stays closed until it changes. */
 	let slashClosed: string | null = null;
 
 	const slashOptions = $derived.by((): SlashOption[] => {
@@ -419,7 +422,9 @@
 				: []),
 		];
 		// A doc's own picker covers images and files: "Image or file" would only upload around the library.
-		const shown = page ? all.filter((option) => option.id !== "attach" && option.id !== "ref-block") : all;
+		const inDoc = page ? all.filter((option) => option.id !== "attach" && option.id !== "ref-block") : all;
+		// After other text on the line only a mention fits: the rest would turn the whole line into something else.
+		const shown = slash?.pos === null ? inDoc.filter((option) => option.id === "ref-repo") : inDoc;
 		return query ? shown.filter((option) => option.label.toLowerCase().includes(query)) : shown;
 	});
 
@@ -429,22 +434,29 @@
 		slashPanel?.querySelectorAll("[role='option']")[index]?.scrollIntoView({ block: "nearest" });
 	});
 
-	/** A paragraph of the document itself that holds nothing but "/" and a few letters, with the caret at its end. */
+	/**
+	 * "/" and a few letters up to the caret, at the start of a line or after a space, in text that is not code. The menu
+	 * offers blocks only when they are all a paragraph of the document itself holds; elsewhere it offers mentions.
+	 */
 	function slashAt(instance: Editor): typeof slash {
 		if (!showBlocks || !instance.isEditable || !instance.isFocused) return null;
 		const selection = instance.state.selection;
 		const at = selection.$from;
 		const paragraph = at.parent;
-		const typed = paragraph.textContent;
-		if (!selection.empty || at.depth !== 1 || paragraph.type.name !== "paragraph" || paragraph.childCount !== 1 || !/^\/[\w -]{0,20}$/.test(typed) || at.parentOffset !== paragraph.content.size) {
+		const typed = selection.empty && paragraph.isTextblock && !paragraph.type.spec.code && !at.marks().some((mark) => mark.type.name === "code") ? /(?:^|\s)\/([\w -]{0,20})$/.exec(paragraph.textBetween(0, at.parentOffset, undefined, "\ufffc")) : null;
+		if (!typed) {
 			slashClosed = null;
 			return null;
 		}
-		if (slashClosed === typed) return null;
+		const query = typed[1] ?? "";
+		const from = at.pos - query.length - 1;
+		const key = `${from}/${query}`;
+		if (slashClosed === key) return null;
 		slashClosed = null;
+		const alone = at.depth === 1 && paragraph.type.name === "paragraph" && paragraph.childCount === 1 && paragraph.textContent === `/${query}` && at.parentOffset === paragraph.content.size;
 		const caret = instance.view.coordsAtPos(at.pos);
-		if (slash?.query !== typed.slice(1)) slashIndex = 0;
-		return { pos: at.before(1), query: typed.slice(1), left: caret.left, top: caret.bottom };
+		if (slash?.query !== query) slashIndex = 0;
+		return { pos: alone ? at.before(1) : null, from, to: at.pos, query, left: caret.left, top: caret.bottom };
 	}
 
 	function chooseSlash(option: SlashOption | undefined): void {
@@ -453,6 +465,15 @@
 		if (!instance || !open || !option) return;
 		slash = null;
 		const doc = instance.state.doc;
+		if (open.pos === null) {
+			// After other text: only the "/…" goes, and the mention is put where it was.
+			if (option.id !== "ref-repo") return;
+			const tr = new Transform(doc);
+			tr.delete(open.from, open.to);
+			if (!apply({ tr, pos: open.from }, false)) return;
+			openPicker("repo", { kind: "range", from: open.from, to: open.from, inline: true }, { left: open.left, top: open.top });
+			return;
+		}
 		const paragraph = doc.nodeAt(open.pos);
 		if (!paragraph || paragraph.type.name !== "paragraph") return;
 		// The "/…" goes, then the now empty paragraph becomes what was chosen: one step.
@@ -519,7 +540,7 @@
 							else if (event.key === "Escape") {
 								// Only the menu closes: whatever the editor sits in (the canvas) does not also take the key.
 								event.stopPropagation();
-								slashClosed = `/${slash.query}`;
+								slashClosed = `${slash.from}/${slash.query}`;
 								slash = null;
 							} else return false;
 							return true;
@@ -682,7 +703,7 @@
 			event.stopPropagation();
 			event.preventDefault();
 			if (slash) {
-				slashClosed = `/${slash.query}`;
+				slashClosed = `${slash.from}/${slash.query}`;
 				slash = null;
 			} else if (at) {
 				atClosed = at.from;
@@ -1583,7 +1604,9 @@
 		/** In place of an (emptied) line; `inline`: as a mention in a line of text, else as a card. */
 		| { kind: "replace"; pos: number; node: PmNode; inline: boolean }
 		/** As a block below this one. */
-		| { kind: "below"; above: PmNode; inline: boolean };
+		| { kind: "below"; above: PmNode; inline: boolean }
+		/** In a line of text, in place of what is between `from` and `to` (as the "@" list does). */
+		| { kind: "range"; from: number; to: number; inline: true };
 
 	let refPicker = $state.raw<{ scope: ReferenceScope; into: PickerPlace; left: number; top: number } | null>(null);
 	let refQuery = $state("");
@@ -1642,6 +1665,16 @@
 		const doc = instance.state.doc;
 		const node = referenceNode(schema, ref, into.inline);
 		if (!node) return;
+		if (into.kind === "range") {
+			// When the text moved meanwhile (someone else wrote above it), the mention goes where the caret is.
+			const { from, to } = into.to <= doc.content.size && doc.resolve(into.from).parent.isTextblock ? into : instance.state.selection;
+			// A space after the mention, unless the text after it starts with one.
+			const spaced = !/^\s/.test(doc.textBetween(to, Math.min(to + 1, doc.resolve(to).end()), undefined, "\ufffc"));
+			const tr = instance.state.tr.replaceWith(from, to, spaced ? [node, schema.text(" ")] : [node]);
+			instance.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + node.nodeSize + (spaced ? 1 : 0))).scrollIntoView());
+			instance.view.focus();
+			return;
+		}
 		// A mention stands in a line of text, with room to go on writing after it.
 		const block = into.inline ? schema.nodes.paragraph!.create(null, [node, schema.text(" ")]) : node;
 		let gap: number;
@@ -1898,7 +1931,7 @@
 	<div
 		use:portal
 		role="listbox"
-		aria-label="Turn this line into"
+		aria-label={slash.pos === null ? "Mention" : "Turn this line into"}
 		tabindex="-1"
 		data-nodrag="1"
 		data-slash-menu

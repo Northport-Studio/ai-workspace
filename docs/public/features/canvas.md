@@ -64,6 +64,9 @@ stay in the board's library.
 
 Type **/** on an empty line for **Blocks**: Cards, Image or video, File, Code
 from a repository, Link, Project and Table, each with a line saying what it is.
+They, headings and the divider only appear on an otherwise empty line. After
+a space in a line of text, **/** offers **Mention a repository…** instead
+("See /repo"), put in the line; inside a word (`a/b`) it opens nothing.
 The menu filters as you type (`/car`); **Enter** inserts, **Esc** keeps what
 you typed as text. Picking one opens a list of the board's blocks of that kind.
 
@@ -97,10 +100,13 @@ Monitors and Stats when the board has some. Each group folds and shows its
 count. **Find in this board** filters the docs and the files. On a phone the
 side nav is a drawer behind **☰**.
 
-**Opening and ticking are separate.** Clicking a file's name opens it beside the
-chats (a PDF paged, a picture, a note's text) with what it is, the docs it is
-placed in, **Insert into <doc>**, **Tick for the composer** and **Download**: it is
-not read by the composer until you tick it. Its box ticks it. A doc's box picks
+**Opening and ticking are separate.** Clicking a file's name opens it in the
+main pane, over the doc (a PDF paged, a picture, a note's text), with what it
+is, the docs it is placed in, **Insert into <doc>**, **Tick for the composer**
+and **Download**: it is not read by the composer until you tick it. A file
+opened from a doc block, Uploads or a chat opens the same way. **← <doc
+title>** at its top goes back to the doc; the chats beside it stay as they
+were. On a phone the file takes the whole screen, with the same way back. Its box ticks it. A doc's box picks
 the **whole doc**; the doc then says so, and a box in the doc's margin picks a
 single section instead. The bar shows **N picked · Clear**.
 
@@ -205,10 +211,10 @@ the same board, live, with each other's pointers and selections.
 
 ### Adding blocks
 
-There is one row above the board. It starts with the board's
-[tabs](#board-tabs), then **Select** and **Hand**, the tools, the
-**Canvas** and **List** switch, and the zoom at its right end. On a phone the
-tabs are a row of their own above it, and the tool row keeps **Select**,
+There is one row above the board: **Select** and **Hand**, the tools, the
+**Canvas** and **List** switch, and the zoom at its right end. The board's
+[tabs](#board-tabs) are on a strip of their own along the bottom. On a phone
+the tabs are a row of their own above the tools, and the tool row keeps **Select**,
 **Hand**, **Add** and **…**; the other tools, zooming, **Fit** and 100% are
 under **…**, and a pinch zooms. The keys `1` to `4` go to Home, the board,
 Projects and Monitors.
@@ -371,7 +377,8 @@ it away again. Viewers do not get it.
 - **Edit context** opens the picker (below) to add blocks from other tabs
   and boards, or to leave pinned ones out of this request.
 - **Attach** uploads a file for this request only. It is not put on a
-  board.
+  board. Pasting or dropping files on the field attaches them too; pasted
+  text is pasted as text.
 - The text field takes what you want, in your own words.
 - Under it you choose what you get, with one sentence on each:
   - **Work now**: for a fix or a small change. An agent starts at once in
@@ -497,8 +504,10 @@ workspace. The first icon, **Board**, is the one every board starts with.
 Workspace owners and whoever made the board can change it, as they can
 rename it.
 
-A board has **tabs**, like the sheets of a spreadsheet. They are at the left
-of the row above the board.
+A board has **tabs**, like the sheets of a spreadsheet. They are on a strip
+along the bottom of the board, drawn as sheets: the open tab is raised, with
+its line on top, and their menus open upwards. The strip stops short of an
+open chat panel. On a phone they are a row above the tools instead.
 
 - **+** adds a tab. Double-click a tab to rename it; its menu moves it
   left or right and deletes it.

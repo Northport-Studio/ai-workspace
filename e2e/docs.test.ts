@@ -214,6 +214,36 @@ describe("docs", () => {
 	);
 
 	test(
+		"'/repo' after text on a line mentions a repository there, keeping the text around it; '/' inside a word opens nothing",
+		journey("docs-slash-inline", () => [alex], async () => {
+			await alex.locator(DOC_READY).click();
+			await alex.keyboard.press("Control+End");
+			await alex.keyboard.press("Enter");
+			await alex.keyboard.type("See for the code");
+			// Back to just after "See ", by the caret API: the doc's own keys are not under test here.
+			await alex.locator(DOC_READY).evaluate(() => {
+				const text = [...document.querySelectorAll("[contenteditable] p")].map((p) => p.firstChild).find((node) => node?.textContent === "See for the code");
+				if (text) getSelection()?.setBaseAndExtent(text, 4, text, 4);
+			});
+			await alex.keyboard.type("/repo");
+			const menu = alex.locator("[data-slash-menu]");
+			await menu.waitFor(T);
+			// After other text only the mention is offered: no Blocks, no headings.
+			expect(await menu.locator("[role='option']").evaluateAll((els) => els.map((el) => el.getAttribute("data-slash-option")))).toEqual(["ref-repo"]);
+			await alex.keyboard.press("Enter");
+			await alex.locator("[data-reference-option='northport/atlas']").click();
+			const line = alex.locator(`${DOC_READY} p:has-text('for the code')`).last();
+			await until("the chip is between the words", async () => (await line.innerText()).replace(/\s+/g, " ").trim(), (text) => text === "See northport/atlas for the code");
+			// A "/" inside a word is just text.
+			await alex.keyboard.press("End");
+			await alex.keyboard.type(" a/b");
+			await alex.waitForTimeout(300);
+			expect(await menu.count()).toBe(0);
+			await keepShot(alex, "docs-slash-inline");
+		}),
+	);
+
+	test(
 		"a row dragged from the side nav is placed in the doc where it is dropped",
 		journey("docs-drag-in", () => [alex], async () => {
 			await alex.locator("[data-file-group='links'] > button").click();
@@ -288,7 +318,7 @@ describe("docs", () => {
 	);
 
 	test(
-		"the open doc is not ticked but the composer reads it, and the next doc opened takes its place; opening a file shows it beside the chats without ticking it; Tick for the composer ticks it; then switching docs leaves what is ticked; ticking a doc picks it whole, and Clear unticks everything",
+		"the open doc is not ticked but the composer reads it, and the next doc opened takes its place; opening a file shows it in the main pane without ticking it, with the chats unchanged; Tick for the composer ticks it; then switching docs leaves what is ticked; ticking a doc picks it whole, and Clear unticks everything",
 		journey("docs-preview-tick", () => [alex], async () => {
 			const docRow = (title: string) => alex.locator("[data-sidebar='left'] [data-board-doc]").filter({ hasText: title }).first();
 			const tickOf = (title: string) => docRow(title).locator("[data-tick]").first().getAttribute("data-tick");
@@ -309,8 +339,16 @@ describe("docs", () => {
 			await until("the composer reads Main again", chip, (t) => t.startsWith("Main"));
 			await alex.locator("[data-file-group='notes'] > button").click().catch(() => {});
 			const row = alex.locator("[data-file-group='notes'] [data-board-file]").first();
+			const tabs = () => alex.locator("[data-side-body]").getAttribute("data-side-body");
+			const before = await tabs();
 			await row.locator("button").nth(1).click();
-			await alex.locator("[data-file-preview]").waitFor(T);
+			await alex.locator("[data-file-main] [data-file-preview]").waitFor(T);
+			expect(await tabs()).toBe(before);
+			// Back to the doc, and open again.
+			await alex.locator("[data-file-main] [data-file-back]").click();
+			await until("the file is closed", () => alex.locator("[data-file-main]").count(), (n) => n === 0);
+			await row.locator("button").nth(1).click();
+			await alex.locator("[data-file-main] [data-file-preview]").waitFor(T);
 			expect(await row.locator("[data-tick]").getAttribute("data-tick")).toBe("off");
 			expect(await alex.locator("[data-file-not-ticked]").count()).toBe(1);
 			await alex.locator("[data-file-tick] [role='checkbox']").click();
@@ -329,6 +367,7 @@ describe("docs", () => {
 			await docRow("Main").locator("[data-tick]").first().click();
 			await alex.locator("[data-doc-whole]").waitFor(T);
 			expect(await alex.locator("[data-picked-count]").innerText()).toBe("2 picked");
+			// Opening another doc closed the file: the doc's picked bar is on screen.
 			await alex.locator("[data-picked-clear]").click();
 			await until("nothing is picked", () => alex.locator("[data-picked-count]").count(), (n) => n === 0);
 			expect(await alex.locator("[data-doc-whole]").count()).toBe(0);
