@@ -46,9 +46,9 @@ when, and the page it was sent from when that is known.
 - **Delete** removes it for everyone in the workspace. This cannot be
   undone.
 
-Above the list, **All**, **New**, **Seen** and **Done** say how many
-entries of the list are in each state: **All 6**, **New 3**, **Seen 2**,
-**Done 1**. Choose one to show only the entries in that state, and **All**
+Above the list, **All**, **New**, **Seen**, **In progress** and **Done** say
+how many entries of the list are in each state: **All 6**, **New 3**,
+**Seen 1**, **In progress 1**, **Done 1**. Choose one to show only the entries in that state, and **All**
 to show them all again. The filter stays when you switch between the inbox
 and **Archived**, and an entry that changes state leaves the filtered list
 at once.
@@ -89,7 +89,11 @@ what the agent should read.
 
 The request is filled in from the entry: its title, its text, then one
 line saying who sent it, its kind and the page it was sent from. The
-sender's email address is only put in when they gave no name. A report
+sender is named by their first name and initials ("Henrik S."), never
+their last name, with the domain of their email address, so the agent
+knows which organisation or product it came from. Their email address
+itself is never put in: without a name, only its domain is. Yard's own
+feedback names its page with Yard's domain in front ("useyard.app/…"). A report
 about the environment adds the runner's details. Change the text as you
 like before you confirm.
 
@@ -111,12 +115,24 @@ a message names the project, with **Open project** to go to it. After
 The entry then lists what was made from it, with who made it and when:
 **Project: Export over 10 MB**, **Prototype on Board 1**. Each is a link
 to the project or to the block on its board. Something deleted since is
-listed as removed. An entry that was **New** becomes **Seen**. Once a
-project made from it is started and its worktrees are set up, the entry
-becomes **Done**, marked by whoever started it (**Write spec** and
-**Start work** start it at once; a project created without starting is
-started by its first message or spec edit). It is never archived for you. The buttons stay, so an entry can
-lead to a prototype first and a project after.
+listed as removed. An entry that was **New** becomes **Seen**.
+
+A project made from an entry shows its state next to its link, as the
+sidebar reads it: **Working**, **Needs input**, **Needs push**,
+**Needs PR**, **Mergeable**, **Merged**. The entry follows the project:
+
+- Once the project is started and its worktrees are set up, the entry
+  becomes **In progress**, marked by whoever started it (**Write spec**
+  and **Start work** start it at once; a project created without starting
+  is started by its first message or spec edit).
+- Once every pull request of the project is merged, the entry becomes
+  **Done** and is archived. Moving it back afterwards sticks.
+
+While an entry is not done, the buttons stay, so it can lead to a
+prototype first and a project after. A **Done** entry no longer shows
+**Prototype**, **Write spec** and **Start work**; mark it new or seen to
+get them back. The selection bar hides them too when every selected entry
+is done.
 
 ## Make one thing from several entries {#several}
 

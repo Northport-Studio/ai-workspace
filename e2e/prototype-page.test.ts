@@ -150,30 +150,17 @@ describe("prototype page", () => {
 		}),
 	);
 	test(
-		"Write spec lists what it reads, leaves a single screen out, shows the draft, saves it under Specs, and Create project makes a project from it",
+		"Write spec opens the new-project dialog and makes a project that writes the spec; nothing is added to the board's Specs",
 		journey("prototype-page-write-spec", () => [alex], async () => {
 			await alex.goto(protoUrl.split("?")[0]!);
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor(T);
+			const specs = () => alex.locator("[data-file-group='specs'] [data-file-group-count]").innerText().catch(() => "0");
+			const before = Number(await specs());
 			await alex.locator(`${PAGE} button:has-text('Write spec')`).click();
-			const dialog = alex.locator("[data-write-spec]");
-			await dialog.locator("[data-spec-source]").first().waitFor(T);
-			// The prototype comes in unfolded with its kept screens; one is left out and the draft drops it.
-			const screen = dialog.locator("[data-spec-screen]").first();
-			await screen.waitFor(T);
-			const name = (await screen.locator("span.truncate").innerText()).trim();
-			await dialog.locator("[data-spec-draft-text] .paper-doc h1").waitFor(T);
-			await screen.locator("[role='checkbox']").click();
-			expect(await screen.innerText()).toContain("left out");
-			await until("the draft drops the screen", () => dialog.locator("[data-spec-draft-text]").innerText(), (t) => !t.includes(`› ${name}`), 20_000);
-			const saved = await dialog.locator("[data-spec-saved]").innerText();
-			expect(saved).toMatch(/Saved to Specs as [a-z0-9-]+\.md/);
-			// It is a spec of the board, filed under Specs.
-			await until("the spec is on the board", () => alex.locator("[data-file-group='specs'] [data-file-group-count]").innerText().catch(() => "0"), (n) => Number(n) >= 1);
-			await dialog.getByRole("button", { name: "Create project" }).click();
 			const create = alex.locator("[role='dialog'][aria-label='Write spec']");
 			await create.waitFor(T);
-			// The project dialog makes a project from the spec ("Makes a project from the spec …").
-			expect(await create.innerText()).toContain("Makes a project from the spec");
+			// The spec is written in the project, not as a file of the board.
+			expect(Number(await specs())).toBe(before);
 			await create.getByRole("button", { name: "Write spec", exact: true }).click();
 			await alex.waitForURL(/\/c\/[^/?]+$/, { timeout: 30_000 });
 		}),

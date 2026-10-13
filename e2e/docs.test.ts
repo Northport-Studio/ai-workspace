@@ -10,7 +10,7 @@ import { journey, keepShot, openDoc } from "./helpers.ts";
  * docs and the board's files by kind. A new doc is Untitled and names itself from what is written in it. "/" offers
  * Blocks; a row dragged from the side is placed where it is dropped; the doc is a Markdown file on the runner, and
  * editing that file changes the doc. Opening a file shows it beside the chats without ticking it; ticking a doc picks
- * it whole. The open doc is ticked by itself, and the tick follows to the next doc opened unless something else is ticked.
+ * it whole. The open doc is never ticked by itself: the composer reads it anyway, and the next doc opened takes its place.
  * A doc row's ⋯ menu archives a doc or deletes it, the last one too.
  */
 let e2e: E2E;
@@ -288,21 +288,25 @@ describe("docs", () => {
 	);
 
 	test(
-		"the open doc is ticked by itself and the tick follows to the next doc opened; opening a file shows it beside the chats without ticking it; Tick for the composer ticks it; then switching docs leaves what is ticked; ticking a doc picks it whole, and Clear unticks everything",
+		"the open doc is not ticked but the composer reads it, and the next doc opened takes its place; opening a file shows it beside the chats without ticking it; Tick for the composer ticks it; then switching docs leaves what is ticked; ticking a doc picks it whole, and Clear unticks everything",
 		journey("docs-preview-tick", () => [alex], async () => {
 			const docRow = (title: string) => alex.locator("[data-sidebar='left'] [data-board-doc]").filter({ hasText: title }).first();
 			const tickOf = (title: string) => docRow(title).locator("[data-tick]").first().getAttribute("data-tick");
-			// Main is open and ticked by itself, without the "whole doc is picked" note; opening another doc moves the tick.
-			await until("Main is ticked", () => tickOf("Main"), (v) => v === "on");
+			await alex.locator("[data-composer-text]").first().click();
+			const chip = () => alex.locator("[data-composer-context]").first().innerText();
+			// Main is open and not ticked, nothing is picked, yet the composer reads it; opening another doc swaps it.
+			await until("the composer reads Main", chip, (t) => t.startsWith("Main"));
+			expect(await tickOf("Main")).toBe("off");
+			expect(await alex.locator("[data-picked-count]").count()).toBe(0);
 			expect(await alex.locator("[data-doc-whole]").count()).toBe(0);
 			const other = (await alex.locator("[data-sidebar='left'] [data-board-doc]:not([data-open])").first().innerText()).split("\n")[0]!.trim();
 			await docRow(other).locator("button").nth(1).click();
-			await until("the other doc is ticked", () => tickOf(other), (v) => v === "on");
-			expect(await tickOf("Main")).toBe("off");
-			expect(await alex.locator("[data-picked-count]").innerText()).toBe("1 picked");
-			await docRow("Main").locator("button").nth(1).click();
-			await until("Main is ticked again", () => tickOf("Main"), (v) => v === "on");
+			await until("the composer reads the other doc", chip, (t) => t.startsWith(other));
 			expect(await tickOf(other)).toBe("off");
+			expect(await tickOf("Main")).toBe("off");
+			expect(await alex.locator("[data-picked-count]").count()).toBe(0);
+			await docRow("Main").locator("button").nth(1).click();
+			await until("the composer reads Main again", chip, (t) => t.startsWith("Main"));
 			await alex.locator("[data-file-group='notes'] > button").click().catch(() => {});
 			const row = alex.locator("[data-file-group='notes'] [data-board-file]").first();
 			await row.locator("button").nth(1).click();
@@ -311,17 +315,17 @@ describe("docs", () => {
 			expect(await alex.locator("[data-file-not-ticked]").count()).toBe(1);
 			await alex.locator("[data-file-tick] [role='checkbox']").click();
 			await until("the row is ticked", () => row.locator("[data-tick]").getAttribute("data-tick"), (v) => v === "on");
-			expect(await alex.locator("[data-picked-count]").innerText()).toBe("2 picked");
-			// Something else is ticked: opening another doc leaves what is ticked as it is.
+			expect(await alex.locator("[data-picked-count]").innerText()).toBe("1 picked");
+			// Something is ticked: opening another doc leaves it ticked, and the composer reads the new doc with it.
 			await docRow(other).locator("button").nth(1).click();
 			await until("the other doc is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === other);
+			await until("the composer reads the other doc and the file", chip, (t) => t.startsWith(`${other}, `));
 			expect(await tickOf(other)).toBe("off");
-			expect(await tickOf("Main")).toBe("on");
+			expect(await tickOf("Main")).toBe("off");
+			expect(await row.locator("[data-tick]").getAttribute("data-tick")).toBe("on");
 			await docRow("Main").locator("button").nth(1).click();
 			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
-			// The doc row's box unticks it, and ticks it again by hand: the whole doc is picked.
-			await docRow("Main").locator("[data-tick]").first().click();
-			await until("1 picked", () => alex.locator("[data-picked-count]").innerText(), (t) => t === "1 picked");
+			// The doc row's box ticks it by hand: the whole doc is picked.
 			await docRow("Main").locator("[data-tick]").first().click();
 			await alex.locator("[data-doc-whole]").waitFor(T);
 			expect(await alex.locator("[data-picked-count]").innerText()).toBe("2 picked");

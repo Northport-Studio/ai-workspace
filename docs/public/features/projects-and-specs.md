@@ -42,8 +42,8 @@ see
 [Finding your way](../getting-started.md#finding-your-way).
 
 - The projects are grouped by what they need: **Needs you** (the agent
-  asked a question, or something failed), **Ready for review**, **Running**
-  and **Drafts**. Within a group the one that arrived last is first, and a
+  asked a question, or something failed), **Drafts**, **Ready for review**
+  and **Running**. Within a group the one that arrived last is first, and a
   project keeps its place while it stays in its group.
 - A row shows the project's status, how far its steps or criteria are and
   `+N −N`, the lines its branch adds and removes. A draft's row has **Start
@@ -478,6 +478,14 @@ the next step, as its filled button:
    finishes the project: it moves to **Done** on the Projects page. To merge and
    keep the project open, choose **Merge PRs only** from the menu beside it.
 4. **Close project** finishes it without merging.
+
+Until then, a project whose agent is done reads where its branches stand,
+in the sidebar, on the Projects page and in the **Projects** tab of the
+workspace settings, rather than a plain **Done**: **Needs push** (work
+not committed or not on GitHub yet), **Needs PR**, **PR conflicts**,
+**PR open** (GitHub is still checking it), **Mergeable**, and **Merged**
+once every pull request is in. A project that changed nothing reads
+**Done**.
 
 Or let Yard do steps 1 to 3 for you: **Queue for merge**, in the menu
 beside the main button, puts the project in the workspace's

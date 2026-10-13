@@ -299,11 +299,10 @@ export class PrototypePageState {
 		if (block) this.canvas.prototypes.startWork(block);
 	}
 
-	/** "Write spec": the dialog "Write a spec from what is picked", reading this prototype whole and whatever else is ticked. */
+	/** "Write spec": a new project that writes its spec from this prototype; the spec is made there, not on the board. */
 	writeSpec(): void {
-		if (!this.block) return;
-		const composer = this.parts.composer;
-		composer.openSpec({ ask: composer.text.trim(), docs: this.board.picked.contextDocs, blockIds: [...new Set([this.blockId, ...this.board.picked.blocks])] });
+		const block = this.block;
+		if (block) this.canvas.prototypes.createSpec(block);
 	}
 
 	/**

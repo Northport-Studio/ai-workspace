@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ChatGitEvent } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
-import { chat, chatMessage, container, containerRepo, mergeQueueItem, org, repo, user, workspace } from "../db/schema/index.ts";
+import { chat, chatMessage, container, containerRepo, feedbackEntry, mergeQueueItem, org, repo, user, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { MergeQueue } from "./merge-queue.ts";
@@ -151,6 +151,23 @@ describe("conflict lines", () => {
 		await record("unknown", "b".repeat(40));
 		await record("conflicting", "b".repeat(40));
 		expect(await conflictLines()).toBe(2);
+	});
+});
+
+describe("feedback the project was made from", () => {
+	test("is done and archived once the project's pull requests are merged", async () => {
+		const { row } = await project();
+		const made = [{ kind: "project" as const, id: row.id, title: row.title, byId: actor.id, byName: actor.name, at: new Date().toISOString() }];
+		const [entry] = await t.deps.db.insert(feedbackEntry).values({ orgId: ws.orgId, workspaceId: ws.id, source: "api", kind: "feature", title: "Saved filters", body: "", status: "in_progress", made }).returning();
+		const pr = { number: n, url: `https://github.com/northport/atlas/pull/${n}` };
+		// Still open: it stays in progress, in the inbox.
+		await t.deps.containers.recordPr(ws.id, row.slug, repoRow.id, { ...pr, state: "open", mergeable: "mergeable" });
+		expect((await t.deps.db.select().from(feedbackEntry).where(eq(feedbackEntry.id, entry!.id)))[0]).toMatchObject({ status: "in_progress", archivedAt: null });
+		await t.deps.containers.recordPr(ws.id, row.slug, repoRow.id, { ...pr, state: "merged" }, { name: "Alex", onGitHub: false });
+		const [after] = await t.deps.db.select().from(feedbackEntry).where(eq(feedbackEntry.id, entry!.id));
+		expect(after).toMatchObject({ status: "done", statusProjectId: row.id, statusByName: "Alex" });
+		expect(after!.archivedAt).not.toBeNull();
+		await t.deps.db.delete(feedbackEntry).where(eq(feedbackEntry.id, entry!.id));
 	});
 });
 

@@ -322,7 +322,7 @@ export const Feedback = z
 		workspaceId: z.string().nullable(),
 		chatId: z.string().nullable(),
 		messageId: z.string().nullable(),
-		status: z.enum(["new", "seen", "done"]),
+		status: z.enum(["new", "seen", "in_progress", "done"]),
 		/** Put away by an instance admin; null while it is in the inbox. */
 		archivedAt: z.string().nullable(),
 		context: FeedbackContext.nullable(),
@@ -1169,6 +1169,8 @@ export const Notification = z
 		/** Path in the web app to open. */
 		href: z.string(),
 		readAt: z.string().nullable(),
+		/** When what it asked for was done (by anyone, anywhere): it is read and shown as handled. */
+		settledAt: z.string().nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "Notification" });

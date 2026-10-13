@@ -155,11 +155,11 @@ rounds, read-only, each with the comments it was made from.
 
 ## Make a spec or a project from it
 
-**Create spec** adds a [spec block](canvas.md#specs-on-the-board) joined to
-the prototype and to the blocks the prototype was made from. Its text
-starts with the screens of the current round as pictures, each with its
-open comments, and names the folder. Edit it like any spec, then press
-**Write spec**.
+**Create spec** (**Write spec** on the prototype's page) makes a project that
+writes its spec first: the new-project dialog opens with the prototype as
+context, and the agent writes the spec in that project. A board keeps
+prototypes and docs; specs live in projects. To keep going on the board,
+refine the prototype instead.
 
 **Start work** makes a project straight from the prototype and asks only
 for one line.

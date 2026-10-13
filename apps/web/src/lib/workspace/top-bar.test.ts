@@ -50,6 +50,12 @@ describe("notificationRow", () => {
 		expect(notificationRow({ id: "2", kind: "done", title: "Done", body: "", href: "/n/w/ai", readAt: "x", createdAt: new Date(NOW - 3 * 86_400_000).toISOString() }, NOW)).toMatchObject({ where: "ai", text: undefined, unread: false, today: false });
 	});
 
+	test("a settled notification reads as handled and not unread", () => {
+		const row = notificationRow({ id: "3", kind: "needs_input", title: "Needs your input", body: "", href: "/n/w/ai", readAt: "2026-10-13T10:00:00.000Z", settledAt: "2026-10-13T10:00:00.000Z", createdAt: new Date(NOW).toISOString() }, NOW);
+		expect(row).toMatchObject({ unread: false, handled: true });
+		expect(notificationRow({ id: "4", kind: "done", title: "Done", body: "", href: "/n/w/ai", readAt: null, settledAt: null, createdAt: new Date(NOW).toISOString() }, NOW).handled).toBe(false);
+	});
+
 	test("a link outside a workspace has no where", () => {
 		expect(whereOf("/settings")).toBeUndefined();
 	});

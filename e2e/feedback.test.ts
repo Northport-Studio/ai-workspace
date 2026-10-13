@@ -267,7 +267,7 @@ describe("a workspace's feedback", () => {
 			const { entries } = await e2e.api<{ entries: { status: string }[] }>("alex", `/v1/workspaces/${ws}/feedback?archived=false`);
 			const count = (status: string) => entries.filter((e) => status === "all" || e.status === status).length;
 			const states = view.getByRole("tablist", { name: "Filter by state" });
-			for (const [status, label] of [["all", "All"], ["new", "New"], ["seen", "Seen"], ["done", "Done"]] as const) await states.getByRole("tab", { name: `${label} ${count(status)}` }).waitFor(T);
+			for (const [status, label] of [["all", "All"], ["new", "New"], ["seen", "Seen"], ["in_progress", "In progress"], ["done", "Done"]] as const) await states.getByRole("tab", { name: `${label} ${count(status)}` }).waitFor(T);
 
 			await states.getByRole("tab", { name: /^Done/ }).click();
 			await view.locator("[data-feedback-states='done']").waitFor(T);

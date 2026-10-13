@@ -129,7 +129,7 @@ every page:
 The **Projects** row lists the projects in the sidebar itself, in place of
 the places, and **Projects** at the top of that list opens the Projects
 page: each project is a card under
-**Needs you**, **Ready for review**, **Drafts** or **Running**. The arrow
+**Needs you**, **Drafts**, **Ready for review** or **Running**. The arrow
 at the top left goes back to the places. Opening a project shows this list
 by itself.
 
