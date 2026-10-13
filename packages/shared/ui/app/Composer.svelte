@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { IconName } from "../icons.ts";
+
 	export interface ComposerAttachment {
 		id: string;
 		name: string;
@@ -20,12 +22,22 @@
 		/** Its words are in the box being edited. */
 		editing?: boolean;
 	}
+
+	/** One more place the paperclip attaches from, beside this device: a workspace file, a screenshot, a link. */
+	export interface ComposerAttachSource {
+		id: string;
+		label: string;
+		icon: IconName;
+		run: () => void;
+	}
 </script>
 
 <script lang="ts">
 	import { tick } from "svelte";
 	import Icon from "../Icon.svelte";
 	import { cx } from "../cx.ts";
+	import Menu from "../controls/Menu.svelte";
+	import MenuItem from "../controls/MenuItem.svelte";
 	import Status from "../Status.svelte";
 	import ComposerSuggest from "./ComposerSuggest.svelte";
 	import DictationButton from "./DictationButton.svelte";
@@ -50,6 +62,8 @@
 		onsend: () => void;
 		onstop: () => void;
 		onattach: (files: File[]) => void;
+		/** Other places to attach from: the paperclip then opens a menu, with this device first. */
+		attachFrom?: ComposerAttachSource[];
 		onremoveattachment: (id: string) => void;
 		/** Receives the pill element so the parent can anchor the model picker to it. */
 		onpickmodel?: (anchor: HTMLElement) => void;
@@ -101,6 +115,7 @@
 		onsend,
 		onstop,
 		onattach,
+		attachFrom = [],
 		onremoveattachment,
 		onpickmodel,
 		onremovequeued,
@@ -131,6 +146,26 @@
 	let field: HTMLTextAreaElement | undefined = $state();
 	let picker: HTMLInputElement | undefined = $state();
 	let dragDepth = $state(0);
+	let attachMenu = $state<HTMLElement | null>(null);
+
+	/** `@` names a file already in the workspace: offered in the attach menu when there are files to name. */
+	const canMention = $derived(files.length > 0 && !!onmention);
+
+	function attach(button: HTMLElement) {
+		if (attachFrom.length === 0 && !canMention) picker?.click();
+		else attachMenu = attachMenu ? null : button;
+	}
+
+	/** "A file in the workspace": an `@` at the end of the text opens the file list. */
+	async function startMention() {
+		const next = `${value}${value && !/\s$/.test(value) ? " " : ""}@`;
+		oninput(next);
+		dismissed = false;
+		await tick();
+		field?.focus();
+		field?.setSelectionRange(next.length, next.length);
+		caret = next.length;
+	}
 
 	const canSend = $derived(!disabled && (value.trim().length > 0 || attachments.length > 0));
 	const removable = $derived(onremovequeued ? queued.filter((m) => m.removable !== false).length : 0);
@@ -394,13 +429,35 @@
 				{disabled}
 				aria-label="Attach files"
 				title="Attach files"
+				aria-haspopup={attachFrom.length || canMention ? "menu" : undefined}
+				aria-expanded={attachFrom.length || canMention ? !!attachMenu : undefined}
 				data-composer-attach
-				onclick={() => picker?.click()}
+				onclick={(e) => attach(e.currentTarget)}
 				class="grid size-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
 			>
 				<Icon name="paperclip" size={16} />
 			</button>
-			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" onchange={picked} />
+			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-composer-picker onchange={picked} />
+			{#if attachMenu}
+				<Menu anchor={attachMenu} placement="top-start" width={240} label="Attach from" onclose={() => (attachMenu = null)}>
+					<MenuItem onselect={() => ((attachMenu = null), picker?.click())}>
+						{#snippet leading()}<Icon name="upload" size={16} class="flex-none text-fg-muted" />{/snippet}
+						<span data-attach-from="device">This device</span>
+					</MenuItem>
+					{#if canMention}
+						<MenuItem onselect={() => ((attachMenu = null), void startMention())}>
+							{#snippet leading()}<Icon name="folder" size={16} class="flex-none text-fg-muted" />{/snippet}
+							<span data-attach-from="workspace">A file in the workspace <span class="text-fg-muted">@</span></span>
+						</MenuItem>
+					{/if}
+					{#each attachFrom as source (source.id)}
+						<MenuItem onselect={() => ((attachMenu = null), source.run())}>
+							{#snippet leading()}<Icon name={source.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
+							<span data-attach-from={source.id}>{source.label}</span>
+						</MenuItem>
+					{/each}
+				</Menu>
+			{/if}
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
 			<div class="flex-1"></div>
 			{#if usage}<UsageMeter totals={usage.totals} windows={usage.windows} observedAt={usage.observedAt} now={usage.now} open={usage.open} ontoggle={usage.ontoggle} placement="top-end" />{/if}

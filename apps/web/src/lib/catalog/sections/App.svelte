@@ -861,7 +861,7 @@
 	</div>
 </Demo>
 
-<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; the usage ring (first one) before the send buttons, when the caller passes usage; Queue, Steer (⌘/Ctrl+Enter) and Stop while working, shortened to icons when the box is narrow; Steer on a queued message pushes it into the running turn, Edit puts its words in the box (Editing queued message · Cancel, and Send becomes Save; second one); Clear all with two or more queued; disabled">
+<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; the usage ring (first one) before the send buttons, when the caller passes usage; Queue, Steer (⌘/Ctrl+Enter) and Stop while working, shortened to icons when the box is narrow; Steer on a queued message pushes it into the running turn, Edit puts its words in the box (Editing queued message · Cancel, and Send becomes Save; second one); Clear all with two or more queued; the paperclip opens a menu (this device, a file in the workspace with @, a screenshot) when there is more to attach from than this device; disabled">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-panel bg-surface p-[12px]">
 		<Composer
 			value={draft}
@@ -874,6 +874,7 @@
 			onsend={send}
 			onstop={() => (working = false)}
 			onattach={(files) => (attachments = [...attachments, ...files.map((f) => ({ id: `f${++nextId}`, name: f.name }))])}
+			attachFrom={[{ id: "screenshot", label: "A screenshot", icon: "monitor", run: () => (attachments = [...attachments, { id: `f${++nextId}`, name: "Screenshot 21.40.12.png" }]) }]}
 			onremoveattachment={(id) => (attachments = attachments.filter((a) => a.id !== id))}
 			onpickmodel={() => (pickerOpen = !pickerOpen)}
 			onremovequeued={(id) => (queued = queued.filter((q) => q.id !== id))}

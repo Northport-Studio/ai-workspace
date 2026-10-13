@@ -13,6 +13,7 @@
 	import type { DocComposerState } from "./composer.svelte.ts";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";
+	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import DocChats from "./DocChats.svelte";
 	import DocPage from "./DocPage.svelte";
 	import BoardOverview from "./BoardOverview.svelte";
@@ -206,6 +207,8 @@
 		queued={composer.queued && composer.online}
 		expanded={composer.expanded}
 		onexpand={() => (composer.expanded = !composer.expanded)}
+		modelLabel={composer.takesModel ? chats.agent.label : undefined}
+		onpickmodel={(anchor) => (composer.modelAnchor = composer.modelAnchor ? null : anchor)}
 		dictating={composer.dictation.listening}
 		ondictate={() => composer.dictate()}
 		onfiles={(files) => composer.addFiles(files)}
@@ -213,4 +216,6 @@
 		disabled={board.readOnly}
 	/>
 {/snippet}
+
+{#if composer.modelAnchor}<AgentPickerPopover agent={chats.agent} anchor={composer.modelAnchor} onclose={() => (composer.modelAnchor = null)} />{/if}
 

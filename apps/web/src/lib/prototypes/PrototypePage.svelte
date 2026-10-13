@@ -8,6 +8,7 @@
 	import { goto } from "$app/navigation";
 	import { AvatarStack, DocComposer, Drawer, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
 	import type { BoardParts } from "#lib/board/screen.svelte.ts";
+	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import DocChats from "#lib/board/DocChats.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -274,6 +275,8 @@
 		queued={composer.queued && composer.online}
 		expanded={composer.expanded}
 		onexpand={() => (composer.expanded = !composer.expanded)}
+		modelLabel={composer.takesModel ? chats.agent.label : undefined}
+		onpickmodel={(anchor) => (composer.modelAnchor = composer.modelAnchor ? null : anchor)}
 		dictating={composer.dictation.listening}
 		ondictate={() => composer.dictate()}
 		onfiles={(files) => composer.addFiles(files)}
@@ -281,4 +284,6 @@
 		disabled={board.readOnly}
 	/>
 {/snippet}
+
+{#if composer.modelAnchor}<AgentPickerPopover agent={chats.agent} anchor={composer.modelAnchor} onclose={() => (composer.modelAnchor = null)} />{/if}
 

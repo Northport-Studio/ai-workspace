@@ -4,7 +4,9 @@
  * a tab of another doc's chat says which doc, and the history lists every chat of the board by doc.
  */
 import { untrack } from "svelte";
+import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 import type { ChatSummaryDto } from "#lib/chat/chat.svelte.ts";
+import { Dictation } from "#lib/chat/dictation.svelte.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { containerProgress } from "#lib/container/progress.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -68,12 +70,21 @@ export class DocChatsState {
 	/** Chats whose turn was started from here and has not answered yet: their tab shows a spinner at once. */
 	starting = $state.raw<ReadonlySet<string>>(new Set());
 	busy = $state(false);
+	/** Which agent, model and effort messages from this board go to: the same pick as the workspace chat's. */
+	readonly agent: AgentChoiceState;
+	readonly dictation: Dictation;
+	/** What is written in a new chat before it exists: it moves into the chat when the chat is made. */
+	draft = $state("");
 	#stop: () => void;
 
 	constructor(
 		readonly session: WorkspaceSession,
 		readonly board: BoardState,
 	) {
+		const workspace = session.workspace!;
+		this.agent = new AgentChoiceState(workspace.id, () => ({ provider: this.session.workspace?.defaultAgent ?? null, model: this.session.workspace?.defaultModel ?? null, effort: this.session.workspace?.defaultEffort ?? null }));
+		void this.agent.load();
+		this.dictation = new Dictation(() => this.session.workspace?.orgId ?? null);
 		const saved = storage.get(this.#key);
 		if (saved) {
 			try {
@@ -128,6 +139,7 @@ export class DocChatsState {
 	}
 
 	dispose(): void {
+		this.dictation.stop();
 		this.#stop();
 	}
 

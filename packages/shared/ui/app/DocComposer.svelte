@@ -129,6 +129,10 @@
 		queued?: boolean;
 		expanded?: boolean;
 		onexpand?: () => void;
+		/** Text of the model pill (`Claude Opus, High`); left out, there is none. */
+		modelLabel?: string;
+		/** The pill was pressed: it is the anchor the agent and model picker hangs off. */
+		onpickmodel?: (anchor: HTMLElement) => void;
 		/** Dictation is listening. */
 		dictating?: boolean;
 		ondictate?: () => void;
@@ -177,6 +181,8 @@
 		queued = false,
 		expanded = false,
 		onexpand,
+		modelLabel,
+		onpickmodel,
 		dictating = false,
 		ondictate,
 		onfiles,
@@ -446,6 +452,9 @@
 		{#if !open && !phone}{@render contextChip(true)}{/if}
 		{#if !phone}{@render modeSwitch()}{/if}
 		<span class="min-w-0 flex-1"></span>
+		{#if modelLabel !== undefined && onpickmodel && (open || phone)}
+			<button type="button" class="h-8 min-w-0 max-w-[180px] truncate rounded-control border border-line bg-transparent px-2.5 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" aria-haspopup="dialog" title="Choose model" data-composer-model onclick={(event) => onpickmodel(event.currentTarget)}>{modelLabel}</button>
+		{/if}
 		{#if mode === "prototype" && onspecify && open}
 			<button type="button" class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border px-2.5 text-small", specify?.open ? "border-line-strong bg-surface-active text-fg" : "border-line bg-bg text-fg hover:bg-surface-hover"]} aria-expanded={!!specify?.open} data-composer-specify-toggle onclick={() => onspecify(!specify?.open)}><Icon name="sliders" size={14} />Specify<Icon name={specify?.open ? "chevron-up" : "chevron-down"} size={12} /></button>
 		{/if}

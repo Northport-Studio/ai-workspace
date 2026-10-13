@@ -18,6 +18,7 @@ import { type Block, isKept, type PrototypePrefs, updateBlock } from "@yard/shar
 import type { DocComposerAttachKind, DocComposerAttachment, DocComposerContextItem, DocComposerMode, DocComposerPrefs, DocComposerSearchItem } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
+import { captureScreen } from "#lib/chat/screen-capture.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import type { CreateContainerInput } from "#lib/state/containers.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -84,6 +85,8 @@ export class DocComposerState {
 	/** A draft kept while offline, waiting to go. */
 	queued = $state(false);
 	readonly dictation: Dictation;
+	/** The model pill was pressed: the agent and model picker hangs off it. */
+	modelAnchor = $state<HTMLElement | null>(null);
 	#seq = 0;
 	#stop: () => void;
 	/** The turn of the message sent was seen running or queued. */
@@ -434,22 +437,15 @@ export class DocComposerState {
 			return;
 		}
 		if (kind === "screenshot") {
-			try {
-				const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-				const video = document.createElement("video");
-				video.srcObject = stream;
-				await video.play();
-				const canvas = document.createElement("canvas");
-				canvas.width = video.videoWidth;
-				canvas.height = video.videoHeight;
-				canvas.getContext("2d")?.drawImage(video, 0, 0);
-				for (const track of stream.getTracks()) track.stop();
-				const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-				if (blob) this.addFiles([new File([blob], `Screenshot ${new Date().toLocaleTimeString().replace(/:/g, ".")}.png`, { type: "image/png" })]);
-			} catch {
-				this.session.toast("No screenshot: the screen was not shared.", "error");
-			}
+			const shot = await captureScreen().catch(() => null);
+			if (shot) this.addFiles([shot]);
+			else this.session.toast("No screenshot: the screen was not shared.", "error");
 		}
+	}
+
+	/** Ask and Prototype send with the agent and model picked here; Work, Spec and Refine run with the project's or prototype's own. */
+	get takesModel(): boolean {
+		return this.mode === "ask" || this.mode === "prototype";
 	}
 
 	dictate(): void {
@@ -556,7 +552,7 @@ export class DocComposerState {
 		const chat = this.session.chats.controller(chatId, null);
 		const body = text || `Here ${this.attachments.length === 1 ? "is a file" : "are some files"}.`;
 		this.chats.markStarting(chatId, true);
-		const ok = await chat.send(body, { contextBlockIds: this.contextBlockIds, contextDocs: this.contextDocs, boardId: this.board.host.boardId(), ...(this.board.docId ? { docId: this.board.docId } : {}), attachments: this.#attachmentPaths });
+		const ok = await chat.send(body, { ...this.chats.agent.choice, contextBlockIds: this.contextBlockIds, contextDocs: this.contextDocs, boardId: this.board.host.boardId(), ...(this.board.docId ? { docId: this.board.docId } : {}), attachments: this.#attachmentPaths });
 		if (!ok) {
 			this.chats.markStarting(chatId, false);
 			if (chat.problem) this.session.toast(chat.problem.message, "error");
@@ -633,6 +629,7 @@ export class DocComposerState {
 		};
 		const made = await this.board.canvas.prototypes.request(text, this.contextBlockIds, {
 			prefs,
+			choice: this.chats.agent.choice,
 			contextDocs: this.contextDocs,
 			attachments: this.#attachmentPaths,
 			boardId: this.board.host.boardId(),

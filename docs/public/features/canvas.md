@@ -133,6 +133,10 @@ Pick what should happen, then **Send** (`⌘↵`):
   next run starts from "Nothing set" again.
 - **Refine**, on a prototype's page, makes its next round.
 
+In **Ask** and **Prototype** the model pill picks the agent, model and effort
+the message goes to; it is the same pick as the reply box under a chat and the
+workspace chat. Work and Spec start projects with the workspace's default.
+
 **Attach** takes files from your computer, the board, a link, a screenshot or a
 repository, up to 50 MB each; pasting or dropping on the composer does the
 same. Attached files are kept in **Uploads**, so the doc and later questions can
@@ -148,8 +152,13 @@ a dot for a new answer, and the doc's name when the chat is on another doc
 than the one open (with a banner that leads to the open doc's chats). The
 history (🕘) lists every chat of the board by doc, the board's own last. Opening
 a doc brings up its chats; a doc's row in the side nav unfolds to them. The
-field under a chat replies in that chat. A turn that could not finish offers
-**Retry**; one you stopped says what it did and offers **Continue**.
+box under a chat replies in that chat, and is the same composer as the
+[workspace chat](chat.md#commands-files-and-dictation): the model pill, the
+paperclip (this device, a file in the workspace with `@`, or a screenshot),
+the microphone, `/` commands, and **Queue**, **Steer** and **Stop** while the
+agent works. Under a new chat it makes the chat when you send or attach. A
+turn that could not finish offers **Retry**; one you stopped says what it did
+and offers **Continue**.
 
 Drag the column's left edge to make it wider or narrower, for a file opened
 beside the chats as much as for a chat; double-click the edge for the default

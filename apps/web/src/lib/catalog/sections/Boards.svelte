@@ -114,7 +114,7 @@
 	{/snippet}
 </Demo>
 
-<Demo name="DocComposer" note="the composer floating over a doc: ready with context and files (one uploading, one too large), the context list open, Attach open, Prototype with Specify, sending, offline, and a phone's one row" surface="deep" column>
+<Demo name="DocComposer" note="the composer floating over a doc: the model pill in Ask and Prototype, ready with context and files (one uploading, one too large), the context list open, Attach open, Prototype with Specify, sending, offline, and a phone's one row" surface="deep" column>
 	{#snippet children(theme)}
 		<div class="flex w-full max-w-[720px] flex-col gap-6">
 			<DocComposer
@@ -147,6 +147,9 @@
 				canSend
 				onsend={() => (note = "send")}
 				onfiles={(files) => (note = `${files.length} files`)}
+				modelLabel={mode === "ask" || mode === "prototype" ? "Claude Opus, High" : undefined}
+				onpickmodel={() => (note = "pick the model")}
+				ondictate={() => (note = "dictate")}
 			/>
 			<DocComposer text="Sum up what people told us" ontext={noop} placeholder="" chip="Launch and its 4 references" context={CONTEXT} contextOpen={false} oncontextopen={noop} notRead="" attachments={[]} onremoveattachment={noop} attachOpen={false} onattachopen={noop} onattach={noop} search={null} onsearch={noop} onsearchquery={noop} onsearchpick={noop} modes={["ask", "work", "spec", "prototype"]} mode="ask" onmode={noop} canSend sending={{ line: "Answering in the chat · Questions" }} onsend={noop} onstop={() => (note = "stop")} onfiles={noop} />
 			<DocComposer text="Which screens does this touch?" ontext={noop} placeholder="" chip="Launch and its 4 references" context={CONTEXT} contextOpen={false} oncontextopen={noop} notRead="" attachments={[]} onremoveattachment={noop} attachOpen={false} onattachopen={noop} onattach={noop} search={null} onsearch={noop} onsearchquery={noop} onsearchpick={noop} modes={["ask", "work", "spec", "prototype"]} mode="ask" onmode={noop} canSend offline onsend={noop} onfiles={noop} />

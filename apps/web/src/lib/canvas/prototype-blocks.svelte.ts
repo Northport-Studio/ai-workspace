@@ -39,6 +39,7 @@ import {
 } from "@yard/shared/canvas";
 import type { PrototypeTile, ReviewComment, ReviewHistory, ReviewScreen } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
+import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
 
 /** What a prototype started from a board's composer brings: the run's preferences, the docs and files it reads, where it was started. */
@@ -48,6 +49,8 @@ export interface PrototypeRun {
 	attachments?: string[];
 	boardId?: string;
 	docId?: string;
+	/** The agent, model and effort its first round runs with; left out, the workspace's default. */
+	choice?: AgentChoice;
 	/** The prototype's own chat, once it has its first message. */
 	onchat?: (chatId: string, blockId: string) => void;
 }
@@ -301,7 +304,7 @@ export class PrototypeBlocks {
 			const sheetId = chats.sheetId;
 			const title = (block.type === "prototype" ? this.titleOf(block) : canvas.titleOf(block)).slice(0, 200);
 			const chat = await unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: host.workspaceId } }, body: { blockId: block.id, sheetId, title } }));
-			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, contextBlockIds, sheetId, attachments: run?.attachments ?? [], ...(run?.contextDocs?.length ? { contextDocs: run.contextDocs } : {}), ...(run?.boardId ? { boardId: run.boardId } : {}), ...(run?.docId ? { docId: run.docId } : {}) } }));
+			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, contextBlockIds, sheetId, attachments: run?.attachments ?? [], ...(run?.contextDocs?.length ? { contextDocs: run.contextDocs } : {}), ...(run?.boardId ? { boardId: run.boardId } : {}), ...(run?.docId ? { docId: run.docId } : {}), ...(run?.choice?.provider ? { provider: run.choice.provider, model: run.choice.model || undefined, effort: run.choice.effort || undefined } : {}) } }));
 			run?.onchat?.(chat.id, block.id);
 			return true;
 		} catch (err) {

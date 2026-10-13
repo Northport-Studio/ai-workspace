@@ -473,7 +473,7 @@
 		return [
 			...(current.running ? [{ name: "stop", summary: "Stop the agent's turn", run: () => void current.stop() }] : []),
 			{ name: "model", summary: "Choose the agent and model", run: () => (pickerAnchor = composerButton("model")) },
-			{ name: "attach", summary: "Attach files from this device", run: () => composerButton("attach")?.click() },
+			{ name: "attach", summary: "Attach files from this device", run: () => composerButton("picker")?.click() },
 			...(session.canEdit ? [{ name: "spec", args: "<what it should do>", summary: "Start a project from this, with the selection as context", run: () => specFromDraft() }] : []),
 			...(canAct ? [{ name: "new", summary: "Start another chat in a new tab", run: () => void tabs.create() }] : []),
 			...(canAct && !current.mine ? [{ name: "fork", summary: "Start my own chat from this one, with this message", run: () => current.startOwn(agent.choice) }] : []),

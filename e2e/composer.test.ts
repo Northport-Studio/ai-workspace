@@ -100,7 +100,7 @@ describe("composer", () => {
 		"Attach offers five ways in; a 60 MB file is refused and the message can still go; an attached file lands in Uploads, from the composer",
 		journey("composer-attach", () => [alex], async () => {
 			await text().click();
-			await alex.locator("[data-composer-attach]").click();
+			await composer().locator("[data-composer-attach]").click();
 			const from = await alex.locator("[data-attach-from]").evaluateAll((els) => els.map((el) => el.textContent?.trim()));
 			expect(from).toEqual(["Your computer", "This board", "A link", "Screenshot", "Repository"]);
 			expect(await alex.locator("[data-composer-attach-menu]").innerText()).toContain("up to 50 MB each");
