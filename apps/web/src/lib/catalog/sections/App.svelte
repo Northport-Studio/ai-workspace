@@ -137,6 +137,7 @@
 	const NOTIFICATION_ROWS: NotificationRow[] = [
 		{ id: "n1", kind: "needs_input", title: "Needs your input", where: "rethinking-the-board", text: "The agent asks which tab the docked chat should open on.", when: "2m ago", unread: true, today: true },
 		{ id: "n2", kind: "error", title: "Stopped with an error", where: "merge-queue-api-rate-limits", text: "bun test failed: 3 tests in apps/api/merge.test.ts", when: "18m ago", unread: true, today: true },
+		{ id: "n5", kind: "needs_input", title: "Conflict in plan.md", where: "atlas", text: "Hannah Lee and Claude both changed notes/plan.md.", when: "25m ago", unread: false, handled: true, today: true },
 		{ id: "n3", kind: "done", title: "Done, ready to review", where: "projects-nav-item-should", text: "Show project count on projects nav item", when: "1h ago", unread: false, today: true },
 		{ id: "n4", kind: "monitor", title: "Monitor failing", where: "Checkout API", text: "Health returned 502 three times in a row", when: "yesterday", unread: false, today: false },
 	];
@@ -543,7 +544,7 @@
 	{/snippet}
 </Demo>
 
-<Demo name="NotificationsPanel" note="the bell's panel: Unread, All and Needs you; Today and Earlier; each with what happened, where and one line of it; Mark all as read and the settings gear; on a phone it fills a sheet ({notificationEvent})" surface="deep">
+<Demo name="NotificationsPanel" note="the bell's panel: Unread, All and Needs you; Today and Earlier; each with what happened, where and one line of it; one that no longer needs anyone reads as Handled; Mark all as read and the settings gear; on a phone it fills a sheet ({notificationEvent})" surface="deep">
 	<div class="flex h-[460px] w-[440px] max-w-full flex-col overflow-hidden rounded-panel border border-line bg-surface">
 		<NotificationsPanel items={NOTIFICATION_ROWS} unread={2} filter={notificationFilter} onfilter={(f) => (notificationFilter = f)} onselect={(id) => (notificationEvent = id)} onmarkall={() => (notificationEvent = "Mark all as read")} onclear={() => (notificationEvent = "Clear all")} settingsHref="#NotificationsPanel" />
 	</div>
@@ -1340,12 +1341,13 @@
 	</div>
 </Demo>
 
-<Demo name="NotificationItem" note="what happened, where (mono) and one line of it; needs input, done, error, monitor; unread is a bar at the left and a bold title, not a fill">
+<Demo name="NotificationItem" note="what happened, where (mono) and one line of it; needs input, done, error, monitor; one settled by itself reads Handled; unread is a bar at the left and a bold title, not a fill">
 	<div class="flex w-[340px] flex-col gap-[2px] rounded-panel border border-line-strong bg-surface p-[5px] shadow-overlay">
 		<NotificationItem kind="needs_input" unread title="Needs your input" where="upload-retry-with-backoff" text="2 questions about retry limits" when="2m ago" onselect={() => (notified = "needs_input")} />
 		<NotificationItem kind="done" unread title="Done, ready to review" where="undo-for-bulk-delete" text="2 PRs ready to open" when="18m ago" onselect={() => (notified = "done")} />
 		<NotificationItem kind="error" unread={false} title="Stopped with an error" where="northport/atlas" text="pnpm test failed" when="1h ago" onselect={() => (notified = "error")} />
 		<NotificationItem kind="monitor" unread={false} title="Monitor failing" where="Checkout API" text="Health returned 502 three times in a row" when="Yesterday" onselect={() => (notified = "monitor")} />
+		<NotificationItem kind="needs_input" unread={false} handled title="Needs your input" where="bulk-select" text="Answered from the CLI" when="Yesterday" onselect={() => (notified = "handled")} />
 	</div>
 	<span class="text-small text-fg-muted">Selected: {notified}</span>
 </Demo>

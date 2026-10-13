@@ -9,6 +9,8 @@
 		text?: string;
 		when: string;
 		unread: boolean;
+		/** What it asked for was done, by anyone: it reads as handled and no longer waits for the person. */
+		handled?: boolean;
 		/** Today or earlier: the list's two headings. */
 		today: boolean;
 	}
@@ -47,7 +49,7 @@
 		{ id: "all", label: "All" },
 		{ id: "needs", label: "Needs you" },
 	];
-	const shown = $derived(items.filter((item) => (filter === "unread" ? item.unread : filter === "needs" ? item.kind === "needs_input" || item.kind === "error" : true)));
+	const shown = $derived(items.filter((item) => (filter === "unread" ? item.unread : filter === "needs" ? !item.handled && (item.kind === "needs_input" || item.kind === "error") : true)));
 	const groups = $derived([
 		{ heading: "Today", items: shown.filter((item) => item.today) },
 		{ heading: "Earlier", items: shown.filter((item) => !item.today) },
@@ -93,7 +95,7 @@
 				<p class="m-0 px-3 pb-1 pt-2 text-small font-medium text-fg-muted first:pt-1">{group.heading}</p>
 				<ul class="m-0 flex list-none flex-col gap-0.5 p-0">
 					{#each group.items as item (item.id)}
-						<li data-notification={item.kind}><NotificationItem kind={item.kind} title={item.title} where={item.where} text={item.text} when={item.when} unread={item.unread} onselect={() => onselect(item.id)} /></li>
+						<li data-notification={item.kind}><NotificationItem kind={item.kind} title={item.title} where={item.where} text={item.text} when={item.when} unread={item.unread} handled={item.handled} onselect={() => onselect(item.id)} /></li>
 					{/each}
 				</ul>
 			{/each}
