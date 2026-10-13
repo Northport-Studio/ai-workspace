@@ -27,7 +27,7 @@
 	</span>
 	<h3 class="m-0 text-h3 font-bold text-fg [overflow-wrap:anywhere]">{view?.title ?? block.title}</h3>
 	{#if view?.html}
-		<div class="min-h-0 flex-1 overflow-auto" data-chat-message data-report-body><ChatMessage role="assistant" html={view.html} /></div>
+		<div class="min-h-0 flex-1 overflow-auto" data-report-body><ChatMessage role="assistant" html={view.html} /></div>
 	{:else if view?.state === "error"}
 		<p class="m-0 text-body text-fg-muted">The report cannot be read right now.</p>
 	{:else if view?.state === "none"}

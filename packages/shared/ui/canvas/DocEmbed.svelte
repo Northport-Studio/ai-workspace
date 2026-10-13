@@ -100,7 +100,7 @@
 		</span>
 		<h3 class="m-0 text-h3 font-bold text-fg [overflow-wrap:anywhere]">{data.title}</h3>
 		{#if data.html}
-			<div class="max-h-[560px] min-w-0 overflow-auto" data-chat-message data-report-body><ChatMessage role="assistant" html={data.html} /></div>
+			<div class="max-h-[560px] min-w-0 overflow-auto" data-report-body><ChatMessage role="assistant" html={data.html} /></div>
 		{:else if data.text}
 			<span class="text-small text-fg-muted">{data.text}</span>
 		{/if}
