@@ -62,6 +62,39 @@ describe("docs", () => {
 	);
 
 	test(
+		"the overview has the composer too: a doc card's box ticks it, the composer reads it, Clear unticks it",
+		journey("docs-overview-composer", () => [alex], async () => {
+			// Back to the overview: the open doc's own tick goes with it, so nothing is picked.
+			await alex.locator("[data-sidebar='left'] [data-board-overview]").click();
+			await alex.locator("[data-board-overview-page]").waitFor(T);
+			await alex.locator("[data-overview-composer-dock] [data-doc-composer]").waitFor(T);
+			expect(await alex.locator("[data-overview-composer-dock] [data-composer-context]").innerText()).toContain("Nothing picked");
+			const card = alex.locator("[data-overview-doc]:not([data-archived])", { hasText: "Main" });
+			await card.locator("[data-tick]").click();
+			await until("the tick is on", () => card.locator("[data-tick]").getAttribute("data-tick"), (v) => v === "on");
+			await until("the composer reads the ticked doc", () => alex.locator("[data-overview-composer-dock] [data-composer-context]").innerText(), (t) => t.includes("Main"));
+			expect(await alex.locator("[data-board-overview-page] [data-picked-count]").innerText()).toBe("1 picked");
+			// Ticking does not open the doc.
+			expect(await alex.locator("[data-doc-page]").count()).toBe(0);
+			await keepShot(alex, "docs-overview-composer");
+			await alex.locator("[data-board-overview-page] [data-picked-clear]").click();
+			await until("untick", () => card.locator("[data-tick]").getAttribute("data-tick"), (v) => v === "off");
+			// On a phone the page scrolls clear of the composer too.
+			const phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 }, { docs: true, touch: true });
+			await phone.locator("[data-overview-composer-dock] [data-doc-composer]").waitFor(T);
+			await phone.locator("[data-doc-scroll]").evaluate((el) => (el.scrollTop = el.scrollHeight));
+			await phone.waitForTimeout(300);
+			const last = await phone.locator("[data-overview-projects]").boundingBox();
+			const composer = await phone.locator("[data-overview-composer-dock] [data-doc-composer]").boundingBox();
+			expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(composer?.y ?? 0);
+			if (process.env.YARD_E2E_SHOTS) await phone.screenshot({ path: `${process.env.YARD_E2E_SHOTS}/docs-overview-composer-phone.png` });
+			await phone.close();
+			// The journeys after this one start on the doc.
+			await openDoc(alex, "Main");
+		}),
+	);
+
+	test(
 		"scrolled to the end, the doc's last line is above the composer, at 1440×900 and at 390×844",
 		journey("docs-clear-of-composer", () => [alex], async () => {
 			const clear = async (page: Page) => {
