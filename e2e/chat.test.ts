@@ -476,7 +476,7 @@ describe("the workspace chat", () => {
 			expect(await card.getAttribute("data-chat-connect")).toBe("offer");
 			expect(await card.innerText()).toContain("Connect an agent to chat");
 			await until("the feed follows the card into view", () => fromEnd(sam), (px) => px < 4);
-			expect(await card.locator("[data-chat-action]").allInnerTexts()).toEqual(["Claude Code", "Codex", "Cursor", "Scripted agent (tests)", "Use an API key"]);
+			expect(await card.locator("[data-chat-action]").allInnerTexts()).toEqual(["Claude Code", "Codex", "Cursor", "Qwen Code", "opencode", "Scripted agent (tests)", "Use an API key"]);
 			// The refused message is back in the composer, not lost and not queued.
 			expect(await sam.inputValue(`${SIDEBAR} textarea`)).toBe("hello from sam");
 			expect(await sam.locator(`${SIDEBAR} [aria-label='Queued messages']`).count()).toBe(0);
@@ -485,9 +485,17 @@ describe("the workspace chat", () => {
 			// "Use an API key" offers the agents that take one; the add dialog asks for the key.
 			await card.locator("[data-chat-action='agent-key']").click();
 			const keyMenu = sam.getByRole("menu", { name: "Use an API key for" });
-			expect(await keyMenu.getByRole("menuitem").allInnerTexts()).toEqual(["Claude Code", "Codex", "Cursor"]);
+			expect(await keyMenu.getByRole("menuitem").allInnerTexts()).toEqual(["Claude Code", "Codex", "Cursor", "Qwen Code", "opencode"]);
 			await keyMenu.getByRole("menuitem", { name: "Claude Code" }).click();
 			await sam.waitForSelector("[role='dialog'] [data-agent-add-way='key'] >> text=Use an API key", T);
+			await sam.keyboard.press("Escape");
+			await sam.waitForSelector("[role='dialog']", { state: "detached", ...T });
+
+			// An agent that runs on a key only: its button opens the key half alone, with the endpoint fields folded away.
+			await card.locator("[data-chat-action='agent:qwen']").click();
+			await sam.waitForSelector("[role='dialog'] [data-agent-add-way='key']", T);
+			expect(await sam.locator("[role='dialog'] [data-agent-add-way='login']").count()).toBe(0);
+			expect(await sam.locator("[role='dialog'] [data-agent-add-endpoint]").count()).toBe(1);
 			await sam.keyboard.press("Escape");
 			await sam.waitForSelector("[role='dialog']", { state: "detached", ...T });
 
