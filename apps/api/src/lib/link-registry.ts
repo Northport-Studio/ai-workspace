@@ -130,7 +130,7 @@ export class RunnerCallError extends RequestError {
 								? 409
 								: // git ran and said no (a push GitHub rejected, a token without access): its words are the answer. Not a
 									// 502: proxies in front take that for their own gateway error and answer without CORS headers.
-									code === "git_failed"
+									code === "git_failed" || code === "github_workflow_permission"
 									? 422
 									: 502,
 			code,
