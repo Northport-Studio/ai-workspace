@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { addBlock, blockTitle, docsMap, pageFragment, readDocs, renameDoc, hasNoteText, manifestView, parseManifest, PROTOTYPE_MANIFEST, PrototypeScreen, roundArrived, specSummary, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, heightOf, isGroupable, isMonitorBlock, monitorBlockTypeOf, monitorIdOf, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
+import { addBlock, boardHasDocs, fileBlocks, folderCounts, placeInDoc, blockTitle, docsMap, pageFragment, readDocs, renameDoc, hasNoteText, manifestView, parseManifest, PROTOTYPE_MANIFEST, PrototypeScreen, roundArrived, specSummary, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, heightOf, isGroupable, isMonitorBlock, monitorBlockTypeOf, monitorIdOf, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown, writeReference } from "@yard/shared/doc";
-import { newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress, readReport, REPORT_FILE } from "@yard/shared";
+import { mimeFor, newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress, readReport, REPORT_FILE } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
 import type { DocRef, GitAuthor, WorkspaceAccount } from "@yard/shared/protocol";
 import * as Y from "yjs";
-import { safeCopy, safeList, safeMkdir, safeRead, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
+import { safeCopy, safeList, safeMkdir, safeRead, safeReadFrom, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
 import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
 import { CANVAS_REQUEST_DIR, CanvasRequest, type CanvasResult, RequestName } from "./canvas-requests.ts";
@@ -767,6 +767,10 @@ export class DocStore {
 		}
 		const req = CanvasRequest.safeParse(parsed);
 		if (!req.success) return { ok: false, error: "not a valid request" };
+		// A board that keeps docs has no canvas to place blocks on: those requests are refused there (a project's canvas keeps them).
+		const board = !entry.ref.container && boardHasDocs(entry.doc);
+		if (board && (req.data.op === "size" || req.data.op === "move" || req.data.op === "connect" || req.data.op === "layout")) return { ok: false, error: "boards have no canvas: use file/place" };
+		if (!board && (req.data.op === "file" || req.data.op === "place" || req.data.op === "docs")) return { ok: false, error: entry.ref.container ? "a project's canvas has no docs: file and place are for boards" : "this board has no docs yet: file and place work once it has" };
 		switch (req.data.op) {
 			case "extract":
 				return this.extract(entry, req.data);
@@ -788,7 +792,81 @@ export class DocStore {
 				return this.spec(entry, req.data);
 			case "prototype":
 				return this.prototype(entry, req.data);
+			case "file":
+				return this.file(entry, req.data);
+			case "place":
+				return this.placeBlock(entry, req.data);
+			case "docs":
+				return this.listDocs(entry);
 		}
+	}
+
+	/**
+	 * `yard-canvas file <path|block> --folder <folder>`: the block goes into that folder of the board's library and out
+	 * of Uploads. A path that is no block yet becomes one, made by the agent: a note for `canvas/<name>.md` (in this
+	 * board's directory), an image for a picture and a file for anything else (under the workspace home).
+	 */
+	private file(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "file" }>): CanvasResult {
+		const { doc } = entry;
+		let block = this.target(readBlocks(doc), req.target);
+		// A path (a block id never holds a slash) that no block shows yet.
+		if (!block && req.target.includes("/")) {
+			const made = this.blockForPath(entry, req.target);
+			if ("error" in made) return { ok: false, error: made.error };
+			block = made.block;
+		}
+		if (!block) return { ok: false, error: `nothing on this board is ${req.target}` };
+		if (block.type === "container" || block.type === "setup" || block.type === "chatlog") return { ok: false, error: `${req.target} cannot be filed` };
+		const done = fileBlocks(doc, [block.id], req.folder, "file");
+		if (!done.length) return { ok: false, error: `${req.folder} is not a folder name` };
+		return { ok: true, blockId: block.id, folder: req.folder };
+	}
+
+	/** A block for a file the agent wrote: a note for a note file of this board, an image or a file for one under the workspace home. */
+	private blockForPath(entry: CanvasDoc, path: string): { block: Block } | { error: string } {
+		const { doc, dir } = entry;
+		const cameFrom = { via: "agent" as const };
+		if (NoteFile.safeParse(path).success) {
+			const text = safeReadText(dir, path);
+			if (text === null) return { error: `${path} is not a file here` };
+			const size = noteSizeFor(text);
+			const spot = this.place(entry, size.w, size.h ?? noteHeightFor(text, size.w));
+			const block = addBlock(doc, { type: "note", x: spot.x, y: spot.y, ...size, title: titleFromMarkdown(text, ""), file: path, by: "Agent", cameFrom } as Parameters<typeof addBlock>[1], "file");
+			entry.files.set(path, hash(text));
+			entry.texts.set(path, text);
+			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(block.id)), text, "file");
+			return { block };
+		}
+		const files = this.filesDir(entry);
+		const found = safeReadFrom(files, path, 0, 1);
+		if (!found) return { error: `${path} is not a file in the workspace` };
+		const name = path.split("/").pop()!;
+		const image = mimeFor(name).startsWith("image/");
+		const w = DEFAULT_WIDTH[image ? "image" : "file"];
+		const spot = this.place(entry, w, heightOf({ type: image ? "image" : "file", x: 0, y: 0, w } as Block));
+		const block = addBlock(doc, (image ? { type: "image", x: spot.x, y: spot.y, w, title: name, file: path, by: "Agent", cameFrom } : { type: "file", x: spot.x, y: spot.y, w, title: name, file: path, size: found.size, mime: mimeFor(name), by: "Agent", cameFrom }) as Parameters<typeof addBlock>[1], "file");
+		return { block };
+	}
+
+	/** `yard-canvas place <block> --doc <doc> [--after "<heading>"]`: the block shown in that doc, at its end or at the end of a section. */
+	private placeBlock(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "place" }>): CanvasResult {
+		const { doc } = entry;
+		const block = this.target(readBlocks(doc), req.target);
+		if (!block) return { ok: false, error: `nothing on this board is ${req.target} (file it first: yard-canvas file <path> --folder <folder>)` };
+		const docs = readDocs(doc);
+		const want = req.doc.trim().toLowerCase();
+		const meta = docs.find((d) => d.id === req.doc) ?? docs.find((d) => (d.title || "Untitled").trim().toLowerCase() === want);
+		if (!meta) return { ok: false, error: `no doc ${req.doc} on this board. There: ${docs.map((d) => `${d.title || "Untitled"} (${d.id})`).join(", ") || "none"}` };
+		const placed = placeInDoc(doc, meta.id, [block.id], req.after ? { afterHeading: req.after } : "end", "file");
+		if (!placed.length) return { ok: false, error: `${req.target} could not be placed` };
+		return { ok: true, blockId: block.id, docId: meta.id };
+	}
+
+	/** `yard-canvas docs`: the board's docs with their files, and its folders with how many blocks each. */
+	private listDocs(entry: CanvasDoc): CanvasResult {
+		const docs = readDocs(entry.doc);
+		const files = docFiles(docs);
+		return { ok: true, blockId: "", docs: docs.map((d) => ({ id: d.id, title: d.title || "Untitled", file: files.get(d.id)! })), folders: folderCounts(readBlocks(entry.doc)) };
 	}
 
 	/** Where the files a block of this canvas names are: the workspace home for every tab of a board, the project's directory in a project. */

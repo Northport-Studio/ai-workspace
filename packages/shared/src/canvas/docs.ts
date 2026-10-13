@@ -11,10 +11,13 @@
 import * as Y from "yjs";
 import { newId } from "../ids.ts";
 import { blockTitle, DocMeta, FolderPath, pageFragmentName, type Block } from "./model.ts";
-import { blocksMap, getBlock, readBlocks } from "./ops.ts";
+import { blocksMap, getBlock, readBlocks, readSettings } from "./ops.ts";
 
 export const docsMap = (doc: Y.Doc): Y.Map<DocMeta> => doc.getMap<DocMeta>("docs");
 export const pageFragment = (doc: Y.Doc, docId: string): Y.XmlFragment => doc.getXmlFragment(pageFragmentName(docId));
+
+/** A board that keeps docs (moved to docs, or with a doc made on it): it has no canvas to place blocks on any more. */
+export const boardHasDocs = (doc: Y.Doc): boolean => (readSettings(doc).docsVersion ?? 0) >= 1 || docsMap(doc).size > 0;
 
 /** The board's docs that pass validation, in side-nav order. */
 export function readDocs(doc: Y.Doc): DocMeta[] {
