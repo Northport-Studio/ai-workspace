@@ -5,7 +5,7 @@
  * Plain data so bun scripts can import it.
  */
 import { DEMO_BILLING_OVER_SEATS, DEMO_BILLING_TEAM5 } from "./billing-demo.ts";
-import { DEMO_ADMIN_RUNNERS, DEMO_EDGE_HOSTING, DEMO_PUBLIC_HOSTING, DEMO_RUNNER_HOSTING } from "./hosting-demo.ts";
+import { DEMO_ADMIN_RUNNERS, DEMO_COOLIFY_HOSTING, DEMO_EDGE_HOSTING, DEMO_PUBLIC_HOSTING, DEMO_RUNNER_HOSTING } from "./hosting-demo.ts";
 import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts";
 import { DEMO_MONITORS_MOCKS } from "./monitors-demo.ts";
 import { DEMO_VAULT } from "./vault-demo.ts";
@@ -266,6 +266,16 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		mocks: [{ path: "^/v1/orgs/[^/]+/runners/[^/]+/hosting$", method: "GET", body: DEMO_RUNNER_HOSTING }],
 		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-hosting-settings] [data-dns-records]" }, { hover: "[data-hosting-domain] [data-dns-record='TXT']" }],
+	},
+	{
+		// A runner on a Coolify server: port 443 is coolify-proxy's, and one click gives the proxy 127.0.0.1:8443 and a free subdomain.
+		id: "org-runners-hosting-port-taken",
+		path: "/:org/runners",
+		waitFor: "[data-runner-list]",
+		needsStack: true,
+		as: "alex",
+		mocks: [{ path: "^/v1/orgs/[^/]+/runners/[^/]+/hosting$", method: "GET", body: DEMO_COOLIFY_HOSTING }],
+		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-hosting-port-taken]" }, { hover: "[data-hosting-port-taken]" }],
 	},
 	{
 		id: "org-runners-rotate-confirm",

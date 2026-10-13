@@ -24,6 +24,11 @@ export const TLS_OPTIONS: { value: HostingTls; label: string; hint: string }[] =
 	{ value: "off", label: "Off", hint: "Plain http here; an https proxy or tunnel in front" },
 ];
 
+/** `host:port`, as the API checks it (`HostingListen`). */
+const LISTEN = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]+):(\d{1,5})$/;
+/** A free address behind another proxy that holds 80 and 443 (Coolify's, Caddy, nginx): the tunnel reaches it from the machine itself. */
+export const BEHIND_PROXY_LISTEN = "127.0.0.1:8443";
+
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
 
 /** The Hosting form: what is typed, whether it differs from what is saved, and the body it sends. */
@@ -32,6 +37,7 @@ export class HostingForm {
 	domain = $state("");
 	tls = $state<HostingTls>("http01");
 	maxApps = $state("");
+	listen = $state("");
 	publicSubdomains = $state(false);
 	publicMode = $state<"proxy" | "tunnel">("tunnel");
 	publicOrigin = $state("");
@@ -48,18 +54,21 @@ export class HostingForm {
 		this.domain = hosting.domain?.domain ?? "";
 		this.tls = hosting.tls === "off" && !hosting.enabled ? "http01" : hosting.tls;
 		this.maxApps = hosting.maxApps === null ? "" : String(hosting.maxApps);
+		this.listen = hosting.listen ?? "";
 		this.publicSubdomains = hosting.publicSubdomains;
 		this.publicMode = hosting.publicMode;
 		this.publicOrigin = hosting.publicOrigin ?? "";
 		this.acceptsWorkspaces = hosting.acceptsWorkspaces;
 	}
 
-	get errors(): { domain?: string; maxApps?: string; publicOrigin?: string } {
-		const out: { domain?: string; maxApps?: string; publicOrigin?: string } = {};
+	get errors(): { domain?: string; maxApps?: string; listen?: string; publicOrigin?: string } {
+		const out: { domain?: string; maxApps?: string; listen?: string; publicOrigin?: string } = {};
 		const d = this.domain.trim().toLowerCase();
 		if (d && !DOMAIN.test(d) && !d.endsWith("localhost")) out.domain = "A domain such as apps.example.com";
 		const n = this.maxApps.trim();
 		if (n && (!/^\d+$/.test(n) || Number(n) < 1 || Number(n) > 1000)) out.maxApps = "A number from 1 to 1000";
+		const l = this.listen.trim().match(LISTEN);
+		if (this.listen.trim() && (!l || Number(l[3]) < 1 || Number(l[3]) > 65535)) out.listen = `host:port, such as ${BEHIND_PROXY_LISTEN}`;
 		if (this.publicSubdomains && this.publicMode === "proxy" && !this.publicOrigin.trim()) out.publicOrigin = "Where the edge reaches this runner, e.g. 203.0.113.7:443";
 		return out;
 	}
@@ -72,11 +81,21 @@ export class HostingForm {
 			this.domain.trim().toLowerCase() !== (s.domain?.domain ?? "") ||
 			this.tls !== s.tls ||
 			this.maxApps.trim() !== (s.maxApps === null ? "" : String(s.maxApps)) ||
+			this.listen.trim() !== (s.listen ?? "") ||
 			this.publicSubdomains !== s.publicSubdomains ||
 			this.publicMode !== s.publicMode ||
 			this.publicOrigin.trim() !== (s.publicOrigin ?? "") ||
 			this.acceptsWorkspaces !== s.acceptsWorkspaces
 		);
+	}
+
+	/** Another proxy holds the port: move the proxy to a free local address and reach it through the edge's tunnel (when there is an edge). */
+	moveOffTakenPort(edge: boolean): void {
+		this.listen = BEHIND_PROXY_LISTEN;
+		if (edge && !this.domain.trim()) {
+			this.publicSubdomains = true;
+			this.publicMode = "tunnel";
+		}
 	}
 
 	/** What `PUT …/hosting` gets, or null while a field is wrong. */
@@ -88,6 +107,7 @@ export class HostingForm {
 			domain: this.domain.trim().toLowerCase() || null,
 			tls: this.tls,
 			maxApps: max ? Number(max) : null,
+			listen: this.listen.trim() || null,
 			publicSubdomains: this.publicSubdomains,
 			publicMode: this.publicMode,
 			publicOrigin: this.publicOrigin.trim() || null,
@@ -111,6 +131,21 @@ export function hostingStateLines(hosting: RunnerHosting): { label: string; valu
 	else if (hosting.publicSubdomains && hosting.publicMode === "tunnel") lines.push({ label: "Tunnel", value: { connected: "Connected to the edge", connecting: "Connecting", error: "Cannot reach the edge", off: "Off" }[s.tunnel], tone: s.tunnel === "connected" ? "ok" : s.tunnel === "error" ? "danger" : "warn" });
 	if (s.lastError) lines.push({ label: "Last error", value: s.lastError, tone: "danger" });
 	return lines;
+}
+
+/** The proxy could not start because another container or process holds its port (`portTakenMessage` on the runner). */
+export function portTaken(hosting: RunnerHosting): { port: number; holder: string } | null {
+	const m = hosting.state?.lastError?.match(/^port (\d+) is taken by ([^:]+):/);
+	return m ? { port: Number(m[1]), holder: m[2]! } : null;
+}
+
+/** What to say under the listen address: where the one in use comes from, when it is not this field. */
+export function listenHint(hosting: RunnerHosting): string {
+	const s = hosting.state;
+	if (s?.listenFrom === "env") return `The machine sets ${s.listen} (RUNNER_HOSTING_LISTEN), which wins over this field.`;
+	if (s?.listenFrom === "machine") return `The machine sets ${s.listen} (yard runner hosting set --listen), which wins over this field; --listen yard drops it.`;
+	if (s && !s.listenFrom && hosting.listen) return "This runner is too old to take it from here: update it (yard update), or set RUNNER_HOSTING_LISTEN on the machine.";
+	return `Empty: 0.0.0.0:443. Behind another proxy on the machine (Coolify, Caddy, nginx), use a free one such as ${BEHIND_PROXY_LISTEN}.`;
 }
 
 export class RunnerHostingState {
