@@ -174,10 +174,10 @@
 	{/snippet}
 </Demo>
 
-<Demo name="UploadsTable" note="a board's Uploads by day: name and kind, where it came from and where it is used, Move to…; a moved row is dimmed and says where it went" surface="deep">
+<Demo name="UploadsTable" note="a board's Uploads by day: name and kind, where it came from and where it is used, Move to… and Delete; a moved row is dimmed and says where it went" surface="deep">
 	{#snippet children(theme)}
 		<div class="w-full max-w-[860px] bg-bg">
-			<UploadsTable days={[{ day: "Today", rows: ROWS }]} {selected} ontoggle={(id) => (selected = toggle(selected, id))} onmove={(id, anchor) => theme === "light" && ((moveAnchor = anchor), (note = `move ${id}`))} />
+			<UploadsTable days={[{ day: "Today", rows: ROWS }]} {selected} ontoggle={(id) => (selected = toggle(selected, id))} onmove={(id, anchor) => theme === "light" && ((moveAnchor = anchor), (note = `move ${id}`))} ondelete={(id) => (note = `delete ${id}`)} />
 		</div>
 	{/snippet}
 </Demo>

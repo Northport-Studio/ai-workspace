@@ -70,4 +70,21 @@ describe("uploads", () => {
 			await alex.locator(`${DOC_READY} [data-embed='${id}']`).waitFor(T);
 		}),
 	);
+
+	test(
+		"Delete asks first, takes the row off the board, and the toast's Undo brings it back",
+		journey("uploads-delete", () => [alex], async () => {
+			await alex.locator("[data-sidebar='left'] [data-board-uploads]").click();
+			await alex.locator("[data-uploads-page]").waitFor(T);
+			const row = alex.locator("[data-upload-row]", { hasText: "interview-notes.md" });
+			const id = await row.getAttribute("data-upload-row");
+			await row.locator("[data-delete-row]").click();
+			const dialog = alex.getByRole("dialog", { name: 'Delete "interview-notes.md"?' });
+			await dialog.waitFor(T);
+			await dialog.getByRole("button", { name: "Delete" }).click();
+			await until("the row is gone", () => alex.locator(`[data-upload-row='${id}']`).count(), (n) => n === 0);
+			await alex.getByRole("button", { name: "Undo" }).click();
+			await alex.locator(`[data-upload-row='${id}']`).waitFor(T);
+		}),
+	);
 });

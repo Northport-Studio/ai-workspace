@@ -143,6 +143,9 @@ lists the folders, and makes a new one. Moving keeps a block's id, so every doc
 and chat that uses it keeps working; on the runner its file moves to
 `files/<folder>/`. **Not moved yet** hides what was moved.
 
+**Delete** (the bin on a row, or on the selection) asks first and says which
+docs use the file, since they lose it. The toast's **Undo** brings it back.
+
 ## How the agent files things {#filing}
 
 Each board has **filing rules** (Markdown, edited from **Uploads → … → Filing
