@@ -70,7 +70,7 @@ const rpc = (registry: RpcRegistry) => async (method: string, params: unknown): 
 };
 
 const local = (over: Partial<HostingLocal> = {}): HostingLocal => ({ listen: "127.0.0.1:0", cert: null, key: null, acmeEmail: null, dnsTokenFile: null, webUrl: null, tunnelPort: 7481, ...over });
-const settings = (over: Partial<HostingSettings> = {}): HostingSettings => ({ enabled: true, domain: "preview.test", domains: [], tls: "off", maxApps: null, webUrl: "https://yard.test", public: null, edge: null, ...over });
+const settings = (over: Partial<HostingSettings> = {}): HostingSettings => ({ enabled: true, domain: "preview.test", domains: [], tls: "off", maxApps: null, listen: null, webUrl: "https://yard.test", public: null, edge: null, ...over });
 
 function hostingWith(docker: Docker, api: FakeApi, dir = mkdtempSync(join(tmpdir(), "yard-hosting-")), over: Partial<HostingOptions> = {}) {
 	const registry = new RpcRegistry();
@@ -517,6 +517,31 @@ describe("a start that finds no apps", () => {
 			expect(refused.error?.message).toContain("coolify-proxy");
 		} finally {
 			hosting.stop();
+		}
+	});
+
+	test("the listen address set in Yard moves the proxy off a taken port; the machine's own wins over it", async () => {
+		const api = fakeApi();
+		const docker = new FakeDocker();
+		const ps = "coolify-proxy\t0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp";
+		docker.handler = (args) => (args[0] === "ps" ? { code: 0, stdout: ps, stderr: "" } : null);
+		const { hosting, call } = hostingWith(docker, api, undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
+		try {
+			const taken = await call("hosting.configure", settings());
+			expect(taken.result).toMatchObject({ proxy: "down", listen: "0.0.0.0:443", listenFrom: "default" });
+			expect(taken.result.lastError).toContain("Hosting settings in Yard");
+			const moved = await call("hosting.configure", settings({ listen: "127.0.0.1:8443" }));
+			expect(moved.result).toMatchObject({ proxy: "up", lastError: null, listen: "127.0.0.1:8443", listenFrom: "yard", ports: ["127.0.0.1:8443"] });
+			expect(docker.calls.find((c) => c[0] === "run" && c.includes("yard-proxy"))).toContain("127.0.0.1:8443:8000");
+		} finally {
+			hosting.stop();
+		}
+		const own = hostingWith(new FakeDocker(), fakeApi(), undefined, { local: local({ listen: "127.0.0.1:9443", listenFrom: "env" }) });
+		try {
+			const state = await own.call("hosting.configure", settings({ listen: "127.0.0.1:8443" }));
+			expect(state.result).toMatchObject({ proxy: "up", listen: "127.0.0.1:9443", listenFrom: "env" });
+		} finally {
+			own.hosting.stop();
 		}
 	});
 

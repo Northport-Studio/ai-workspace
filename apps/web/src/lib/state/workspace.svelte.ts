@@ -17,6 +17,7 @@ import { ConnectionHealth } from "#lib/realtime/health.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import type { ChatPin } from "#lib/workspace/chat-pin.ts";
+import { nextProject } from "#lib/workspace/project-groups.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { ContainersState } from "./containers.svelte.ts";
 import { SheetsState, tabName } from "./sheets.svelte.ts";
@@ -369,9 +370,16 @@ export class WorkspaceSession {
 		this.containerState?.clearError();
 		this.closeRequest = { id: containerId, slug, title: this.containerState?.byId(containerId)?.title ?? slug };
 	};
-	/** A project was just closed from this tab: whoever had it open is back on the workspace canvas (the terminal panel shows that view's terminals). */
-	containerClosed(slug: string, toast: string): void {
-		if (this.view === slug) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
+	/** The project to open once this one is closed (`nextProject`); read it before closing, while the project is still listed. */
+	nextAfterClose(containerId: string): string | null {
+		return nextProject(this.containers, containerId)?.slug ?? null;
+	}
+	/**
+	 * A project was just closed from this tab: whoever had it open goes on to `next` (from `nextAfterClose`), the next
+	 * project in the sidebar's order, or back to the workspace canvas when no other project is open.
+	 */
+	containerClosed(slug: string, toast: string, next: string | null = null): void {
+		if (this.view === slug) void goto(next && this.containerState?.bySlug(next) ? this.containerHref(next) : `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
 		this.toast(toast);
 	}
 	/** "Take files into the workspace…" on a project: the frame shows the dialog. */

@@ -1,5 +1,5 @@
 {
-  "id": "2c66d6be-8fc0-4580-a650-7e7459e3c0f6",
+  "id": "35deb497-8dd3-404c-91ff-98234d7a7d63",
   "prevId": "9779065d-d3d4-4542-9c4e-7df78a1e1e81",
   "version": "7",
   "dialect": "postgresql",
@@ -1324,6 +1324,12 @@
         "hosting_max_apps": {
           "name": "hosting_max_apps",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hosting_listen": {
+          "name": "hosting_listen",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -12336,30 +12342,6 @@
           "notNull": true,
           "default": "'new'"
         },
-        "status_by_id": {
-          "name": "status_by_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status_by_name": {
-          "name": "status_by_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status_at": {
-          "name": "status_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status_project_id": {
-          "name": "status_project_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "archived_at": {
           "name": "archived_at",
           "type": "timestamp with time zone",
@@ -12462,19 +12444,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "feedback_entry_status_by_id_user_id_fk": {
-          "name": "feedback_entry_status_by_id_user_id_fk",
-          "tableFrom": "feedback_entry",
-          "tableTo": "user",
-          "columnsFrom": [
-            "status_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "feedback_entry_feedback_id_feedback_id_fk": {

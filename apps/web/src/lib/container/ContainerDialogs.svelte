@@ -92,11 +92,12 @@
 	async function close() {
 		const target = closing;
 		if (!target || !containers) return;
+		const next = session.nextAfterClose(target.id);
 		const ok = await containers.close(target.id, closeRefusal !== null);
 		if (ok) {
 			cancelClose();
-			// Whoever closed it is done with it: back to the board. The project is under "Done" in the sidebar, readable and reopenable.
-			session.containerClosed(target.slug, `Closed "${target.title}". It is under Done on the Projects page, to read or reopen.`);
+			// Whoever closed it is done with it: on to the next project, or back to the board. The project is under "Done" in the sidebar, readable and reopenable.
+			session.containerClosed(target.slug, `Closed "${target.title}". It is under Done on the Projects page, to read or reopen.`, next);
 		} else if (containers.errorCode === "unpushed_changes") {
 			closeRefusal = containers.error;
 		} else if (containers.errorCode === "outputs_cancelled") {

@@ -154,6 +154,18 @@ describe("the top bar", () => {
 			const settingsHref = new URL((await menu.locator("[data-nav-action='settings']").getAttribute("href"))!, e2e.baseUrl);
 			expect(settingsHref.pathname).toBe(new URL(alex.url()).pathname);
 			expect(settingsHref.searchParams.get("org-settings")).toBe("general");
+			// Resting the pointer on another organisation shows its workspaces without going there; back on this one shows its own.
+			const here = alex.url();
+			const list = menu.locator("[data-context-workspaces]");
+			await orgs.filter({ hasText: "Harbor Labs" }).hover();
+			await until("Harbor Labs' workspaces are shown", () => list.getAttribute("data-context-workspaces"), (id) => id === otherOrg.id);
+			expect(await list.locator("h3").innerText()).toBe("Workspaces in Harbor Labs");
+			await list.locator("[data-nav-empty]").waitFor(T);
+			expect(await list.locator("[data-nav-action='all']").getAttribute("href")).toBe(`/${otherOrg.slug}`);
+			expect(await list.locator("[data-nav-action='new']").count()).toBe(0);
+			expect(alex.url()).toBe(here);
+			await orgs.filter({ hasText: ORG_NAME }).hover();
+			await until("this organisation's workspaces are back", () => list.locator("[data-nav-item]").allInnerTexts(), (names) => names.some((n) => n.includes("Asset library")));
 			await orgs.filter({ hasText: "Harbor Labs" }).click();
 			await alex.waitForURL(new RegExp(`/${otherOrg.slug}$`), T);
 			await alex.locator("[data-page='workspaces'] h1").waitFor(T);

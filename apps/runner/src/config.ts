@@ -116,6 +116,8 @@ export interface RunnerConfig {
 export interface HostingLocal {
 	/** Where the proxy listens: `0.0.0.0:443` by default (and `:80` too for http-01). */
 	listen: string;
+	/** Where `listen` came from; only the default gives way to the address set in Yard. Left out: the machine's. */
+	listenFrom?: "env" | "machine" | "default";
 	/** `manual` TLS: certificate and key files. */
 	cert: string | null;
 	key: string | null;
@@ -172,7 +174,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		directCert: env.RUNNER_DIRECT_CERT ?? persisted?.direct?.cert ?? null,
 		directKey: env.RUNNER_DIRECT_KEY ?? persisted?.direct?.key ?? null,
 		hosting: {
-			listen: env.RUNNER_HOSTING_LISTEN ?? persisted?.hosting?.listen ?? "0.0.0.0:443",
+			listen: env.RUNNER_HOSTING_LISTEN ?? persisted?.hosting?.listen ?? DEFAULT_HOSTING_LISTEN,
+			listenFrom: env.RUNNER_HOSTING_LISTEN ? "env" : persisted?.hosting?.listen ? "machine" : "default",
 			cert: env.RUNNER_HOSTING_CERT ?? persisted?.hosting?.cert ?? null,
 			key: env.RUNNER_HOSTING_KEY ?? persisted?.hosting?.key ?? null,
 			acmeEmail: env.RUNNER_HOSTING_ACME_EMAIL ?? persisted?.hosting?.acmeEmail ?? null,
@@ -194,6 +197,18 @@ function resolveToken(fromEnv: string | undefined, persisted: ReturnType<typeof 
 	if (!fromEnv) return persisted?.token ?? null;
 	if (persisted?.token && persisted.replacedTokens?.includes(tokenHash(fromEnv))) return persisted.token;
 	return fromEnv;
+}
+
+export const DEFAULT_HOSTING_LISTEN = "0.0.0.0:443";
+
+/**
+ * The address hosting's proxy listens on: the machine's own (`RUNNER_HOSTING_LISTEN`, or config.json from
+ * `yard runner hosting set --listen`) wins, then the one set in Yard's Hosting settings, then `0.0.0.0:443`.
+ */
+export function hostingListen(local: Pick<HostingLocal, "listen" | "listenFrom">, fromYard: string | null | undefined): { listen: string; from: "env" | "machine" | "yard" | "default" } {
+	const from = local.listenFrom ?? "machine";
+	if (from === "default" && fromYard) return { listen: fromYard, from: "yard" };
+	return { listen: local.listen, from };
 }
 
 /** Where a direct-mode runner keeps the helper scripts boxes otherwise get from their image. */

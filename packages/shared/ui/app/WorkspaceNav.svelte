@@ -12,7 +12,7 @@
 		current?: boolean;
 		/** How many it holds, at the right: 9. */
 		count?: number | string;
-		/** A few words at the right in place of the count, with a tone: "6 to merge", "2 of 5". */
+		/** A few words at the right, with a tone: "6 to merge", "2 of 5". Before the count when both are given. */
 		note?: { label: string; tone?: StatusTone };
 		/** What it holds can be listed in the sidebar itself: its row opens that level ("Show the projects") instead of its page, which the level's heading links to. */
 		nested?: { label: string };
@@ -301,8 +301,8 @@
 	<a href={place.href} class={[LINK, row, fill ? (place.current ? CURRENT : OTHER) : ["text-fg", place.current && "font-semibold"]]} aria-current={place.current ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>
 		<Icon name={place.icon} size={16} class={cx("flex-none", aside(place.current && fill, place.current ? "text-accent-text" : "text-fg-muted"))} />
 		<span class="min-w-0 flex-1 truncate">{place.label}</span>
-		{#if place.note}<span class={["flex-none text-small font-medium", aside(place.current && fill, TONE[place.note.tone ?? "neutral"])]} data-nav-note>{place.note.label}</span>
-		{:else if place.count !== undefined}<span class={["flex-none text-small font-normal", aside(place.current && fill)]} data-nav-count>{place.count}</span>{/if}
+		{#if place.note}<span class={["flex-none text-small font-medium", aside(place.current && fill, TONE[place.note.tone ?? "neutral"])]} data-nav-note>{place.note.label}</span>{/if}
+		{#if place.count !== undefined}<span class={["flex-none text-small font-normal", aside(place.current && fill)]} data-nav-count>{place.count}</span>{/if}
 	</a>
 {/snippet}
 
@@ -321,8 +321,8 @@
 		>
 			<Icon name={place.icon} size={16} class={cx("flex-none", aside(place.current))} />
 			<span class="min-w-0 flex-1 truncate">{place.label}</span>
-			{#if place.note}<span class={["min-w-0 truncate text-small font-medium", aside(place.current, TONE[place.note.tone ?? "neutral"])]} data-nav-note>{place.note.label}</span>
-			{:else if place.count !== undefined}<span class={["flex-none text-small font-normal", aside(place.current)]} data-nav-count>{place.count}</span>{/if}
+			{#if place.note}<span class={["min-w-0 truncate text-small font-medium", aside(place.current, TONE[place.note.tone ?? "neutral"])]} data-nav-note>{place.note.label}</span>{/if}
+			{#if place.count !== undefined}<span class={["flex-none text-small font-normal", aside(place.current)]} data-nav-count>{place.count}</span>{/if}
 			<Icon name="chevron-right" size={16} class={cx("flex-none", aside(place.current))} />
 		</a>
 	{:else}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, ContextSwitcher, RunnerChip, type RunnerChipKind, PresenceStack, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, type NavMenuItem, TopNav, ContextSwitcher, RunnerChip, type RunnerChipKind, PresenceStack, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -113,7 +113,16 @@
 		{ id: "workspace-settings", label: "Workspace settings", short: "Settings", icon: "gear" },
 		{ id: "repositories", label: "Repositories", icon: "repo" },
 	];
-	const contextWorkspaces = $derived(WORKSPACE_GROUPS.flatMap((group) => group.items).filter((item) => !topQueryOf("ctx").trim() || item.name.toLowerCase().includes(topQueryOf("ctx").trim().toLowerCase())));
+	// Hovering another organisation shows its workspaces without going there.
+	const PREVIEW_WORKSPACES: Record<string, NavMenuItem[]> = {
+		o2: [
+			{ id: "h1", name: "Sensor dashboard", href: "#ContextSwitcher", detail: "2 projects, 1 repository", meta: "Runner harbor-1", status: { label: "Ready", tone: "ok" } },
+			{ id: "h2", name: "Field app", href: "#ContextSwitcher", detail: "0 projects, 2 repositories", meta: "No runner" },
+		],
+		o3: [],
+	};
+	let contextPreview = $state<string | null>(null);
+	const contextWorkspaces = $derived((contextPreview ? (PREVIEW_WORKSPACES[contextPreview] ?? []) : WORKSPACE_GROUPS.flatMap((group) => group.items)).filter((item) => !topQueryOf("ctx").trim() || item.name.toLowerCase().includes(topQueryOf("ctx").trim().toLowerCase())));
 	let runnerOpen = $state<RunnerChipKind | null>(null);
 	let presenceOpen = $state(false);
 	const PRESENCE: PresencePerson[] = [
@@ -474,7 +483,7 @@
 			<div class="rounded-panel border border-line">
 				<TopNav homeHref="#TopNav" onsearch={() => (paletteOpen = true)}>
 					{#snippet switchers()}
-						<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="Asset library" open={topMenu === "top-ctx" && theme === "light"} ontoggle={(open) => toggleTop("top-ctx", open)} orgs={CONTEXT_ORGS} workspaces={contextWorkspaces} allHref="#TopNav" actions={CONTEXT_ACTIONS} query={topQueryOf("ctx")} onquery={(q) => setTopQuery("ctx", q)} onaction={(action) => (topEvent = action.label)} class="max-w-[440px]" />
+						<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="Asset library" open={topMenu === "top-ctx" && theme === "light"} ontoggle={(open) => ((contextPreview = null), toggleTop("top-ctx", open))} orgs={CONTEXT_ORGS} workspaces={contextWorkspaces} preview={contextPreview} onpreview={(o) => (contextPreview = o.current ? null : o.id)} allHref="#TopNav" actions={CONTEXT_ACTIONS} query={topQueryOf("ctx")} onquery={(q) => setTopQuery("ctx", q)} onaction={(action) => (topEvent = action.label)} class="max-w-[440px]" />
 					{/snippet}
 					{#snippet search()}
 						<button type="button" class="inline-flex h-10 w-[300px] min-w-10 shrink items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-body text-fg-muted" onclick={() => (paletteOpen = true)}><Icon name="search" size={16} /><span class="min-w-0 flex-1 truncate text-left">Search or jump to…</span><kbd class="rounded-control border border-line px-1.5 text-small">⌘K</kbd></button>

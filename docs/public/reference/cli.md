@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -214,7 +214,7 @@ Flags of `hosting set`:
 
 | Flag | What it does |
 | --- | --- |
-| `--listen <host:port>` | Where the proxy listens. Default: `0.0.0.0:443`. |
+| `--listen <host:port>` | Where the proxy listens. Wins over **Listen address** in the runner's Hosting settings in Yard; without either, `0.0.0.0:443`. `--listen yard` drops the saved address, so the one set in Yard applies. |
 | `--cert <file>` | A certificate file, for TLS `manual`. Given together with `--key`. |
 | `--key <file>` | The certificate's private key file. Given together with `--cert`. |
 | `--acme-email <email>` | The Let's Encrypt account for TLS `http01` and `dns01`. |
@@ -338,7 +338,7 @@ on its canvas). Both work while the other project's session is not running.
 | `YARD_CREDENTIAL_STORE` | `yard login` | `file`: keep the key in a file even where there is a keychain. |
 | `RUNNER_API_URL`, `RUNNER_TOKEN` | runner | Connect the runner from its environment instead of saved settings. |
 | `RUNNER_DATA_DIR` | runner | Where the runner keeps its data. With the compose file: unset, or a folder inside `/var/lib/yard` ([Several runners on one server](../install/runner.md#several-compose-runners)). |
-| `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | runner | The same as the flags of `yard runner hosting set`; they win over the saved ones. |
+| `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | runner | The same as the flags of `yard runner hosting set`; they win over the saved ones. `RUNNER_HOSTING_LISTEN` also wins over **Listen address** in the runner's Hosting settings in Yard. |
 
 The runner reads more settings from its environment; see
 [Connect a runner](../install/runner.md#settings).
