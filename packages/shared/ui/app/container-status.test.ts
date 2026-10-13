@@ -80,6 +80,16 @@ describe("containerStatusInfo", () => {
 		expect(containerStatusInfo("ready", { agentState: "running", criteria: { done: 1, total: 10 } }).kind).toBe("working");
 	});
 
+	test("a done project whose worktree pull requests are all merged reads “Merged”; one still open or closed keeps “Done”", () => {
+		const merged = { state: "merged" as const };
+		expect(containerStatusInfo("done", { agentState: "idle", prs: [merged, merged] })).toEqual({ kind: "merged", label: "Merged", tone: "ok", stageIndex: 3 });
+		expect(containerStatusInfo("done", { agentState: "idle", prs: [merged, { state: "open" }] }).kind).toBe("done");
+		expect(containerStatusInfo("done", { agentState: "idle", prs: [{ state: "closed" }] }).kind).toBe("done");
+		expect(containerStatusInfo("done", { agentState: "idle", prs: [] }).kind).toBe("done");
+		expect(containerStatusInfo("done", { agentState: "running", prs: [merged] }).kind).toBe("working");
+		expect(containerStatusInfo("ready", { agentState: "idle", prs: [merged] }).kind).toBe("stopped");
+	});
+
 	test("criteriaLabel and criteriaSentence word the open criteria the same everywhere", () => {
 		expect(criteriaLabel({ done: 10, total: 11 })).toBe("10 of 11 met, 1 open");
 		expect(criteriaLabel({ done: 0, total: 0 })).toBe("0 of 0 met, 0 open");

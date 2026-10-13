@@ -5,6 +5,8 @@
 		title: string;
 		/** When it was closed, in words: "2 days ago". The section it sits in already says "Closed". */
 		closed?: string;
+		/** Every pull request of its worktrees was merged: "Merged" before the time. */
+		merged?: boolean;
 		/** The project's closed page is the current view. */
 		active?: boolean;
 		/** A request for this row is in flight (reopening can take a while: worktrees are checked out again). */
@@ -15,7 +17,7 @@
 		ondelete?: () => void;
 	}
 
-	let { title, closed, active = false, busy = false, onselect, onreopen, ondelete }: Props = $props();
+	let { title, closed, merged = false, active = false, busy = false, onselect, onreopen, ondelete }: Props = $props();
 
 	const ACTION = "min-h-6 rounded-control border-none bg-transparent px-1.5 text-small transition-colors duration-150 disabled:opacity-60";
 </script>
@@ -27,6 +29,7 @@
 			{#if busy}<Spinner size={14} />{/if}
 			<span class="min-w-0 flex-1 truncate text-body" {title}>{title}</span>
 		</button>
+		{#if merged}<span class="flex-none whitespace-nowrap text-small text-ok-text" data-closed-merged>Merged</span>{/if}
 		{#if closed}<span class="flex-none whitespace-nowrap text-small text-fg-muted" title={`Closed ${closed}`}>{closed}</span>{/if}
 	</div>
 	{#if onreopen || ondelete}

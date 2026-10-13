@@ -49,7 +49,7 @@ export { default as RunnerRow, type RunnerKind } from "./app/RunnerRow.svelte";
 export { default as RunnerVaultApproval } from "./app/RunnerVaultApproval.svelte";
 export { default as SavePanel } from "./app/SavePanel.svelte";
 export { default as SidebarClosedRow } from "./app/SidebarClosedRow.svelte";
-export { default as SidebarContainerRow, containerStatusInfo, criteriaLabel, criteriaSentence, openCriteriaCount, type ContainerAgentState, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo } from "./app/SidebarContainerRow.svelte";
+export { default as SidebarContainerRow, allPrsMerged, worktreePrs, containerStatusInfo, criteriaLabel, criteriaSentence, openCriteriaCount, type ContainerAgentState, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo, type ContainerStatusPr } from "./app/SidebarContainerRow.svelte";
 export { default as SidebarSectionLabel } from "./app/SidebarSectionLabel.svelte";
 export { default as BackgroundWorkList, backgroundDuration, backgroundStateText, testRowText, testRowTone, type BackgroundRow, type BackgroundState, type BackgroundTestRun, type ListeningPort } from "./app/BackgroundWorkList.svelte";
 export { default as SubagentList, subagentDuration, subagentStatus, type SubagentRow, type SubagentStatus } from "./app/SubagentList.svelte";
