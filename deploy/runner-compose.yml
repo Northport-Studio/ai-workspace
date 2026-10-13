@@ -39,6 +39,9 @@ services:
       RUNNER_POSIX_MODE: numeric
       # Installs a newer runner build by itself, between jobs. Restarting the container also fetches the newest one.
       RUNNER_AUTO_UPDATE: "1"
+      # The version of this file. Yard shows "New compose file" on the Runners page once a newer one is out: redeploy
+      # with the newest runner-compose.yml then. Leave it as it is.
+      RUNNER_COMPOSE_VERSION: "2"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # The same for every runner on this server: same path on both sides, and fixed (Coolify refuses a variable here).

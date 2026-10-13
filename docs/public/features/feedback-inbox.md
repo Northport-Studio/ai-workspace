@@ -11,6 +11,7 @@ covers:
   - apps/api/src/lib/feedback-inbox.ts
   - apps/api/src/lib/feedback-form-page.ts
   - apps/api/src/db/schema/feedback.ts
+  - apps/api/src/lib/containers.ts
   - packages/shared/src/contract/feedback.ts
   - apps/web/src/lib/feedback/inbox.svelte.ts
   - apps/web/src/lib/feedback/made.ts
@@ -42,6 +43,35 @@ when, and the page it was sent from when that is known.
 - **Delete** removes it for everyone in the workspace. This cannot be
   undone.
 
+Above the list, **All**, **New**, **Seen**, **In progress** and **Done** say
+how many entries of the list are in each state: **All 6**, **New 3**,
+**Seen 1**, **In progress 1**, **Done 1**. Choose one to show only the entries in that state, and **All**
+to show them all again. The filter stays when you switch between the inbox
+and **Archived**, and an entry that changes state leaves the filtered list
+at once.
+
+Next to **Seen** and **Done** the entry says who marked it and when:
+**Seen by Alex Kim, 2 hours ago**. An entry done because a project made
+from it was started says so: **Done when Alex Kim started Export over
+10 MB**.
+
+## Work through several entries at once {#bulk}
+
+Tick the checkbox in front of each entry, or **Select all** above the
+list (with a state chosen, it ticks only the entries shown). A bar appears under the list with the number selected and:
+
+- **Mark new**, **Mark seen** and **Mark done**, for all of them. Each
+  entry records you as the one who marked it; an entry that already had
+  that state keeps who marked it.
+- **Archive** (in the inbox) or **Unarchive** (under **Archived**): they
+  leave the list together.
+- **Prototype**, **Write spec** and **Start work**, which make one thing
+  from all of them ([below](#several)).
+
+The same is `PATCH /v1/workspaces/<id>/feedback` with `ids` (up to 500)
+and a `status`, `archived` or both. Ids of entries in another workspace
+are left out of the answer.
+
 ## Make something from an entry {#actions}
 
 Each entry has three buttons that turn it into work. Nothing is made on
@@ -56,7 +86,11 @@ what the agent should read.
 
 The request is filled in from the entry: its title, its text, then one
 line saying who sent it, its kind and the page it was sent from. The
-sender's email address is only put in when they gave no name. A report
+sender is named by their first name and initials ("Henrik S."), never
+their last name, with the domain of their email address, so the agent
+knows which organisation or product it came from. Their email address
+itself is never put in: without a name, only its domain is. Yard's own
+feedback names its page with Yard's domain in front ("useyard.app/…"). A report
 about the environment adds the runner's details. Change the text as you
 like before you confirm.
 
@@ -71,12 +105,31 @@ like before you confirm.
 
 Your pinned blocks go along, as with every request.
 
+After **Start work** you stay in the inbox, to go on with the next entry:
+a message names the project, with **Open project** to go to it. After
+**Write spec** the project opens, since its spec waits for your review.
+
 The entry then lists what was made from it, with who made it and when:
 **Project: Export over 10 MB**, **Prototype on Board 1**. Each is a link
 to the project or to the block on its board. Something deleted since is
-listed as removed. An entry that was **New** becomes **Seen**; it is
-never marked done or archived for you. The buttons stay, so an entry can
-lead to a prototype first and a project after.
+listed as removed. An entry that was **New** becomes **Seen**.
+
+A project made from an entry shows its state next to its link, as the
+sidebar reads it: **Working**, **Needs input**, **Needs push**,
+**Needs PR**, **Mergeable**, **Merged**. The entry follows the project:
+
+- Once the project is started and its worktrees are set up, the entry
+  becomes **In progress**, marked by whoever started it (**Write spec**
+  and **Start work** start it at once; a project created without starting
+  is started by its first message or spec edit).
+- Once every pull request of the project is merged, the entry becomes
+  **Done** and is archived. Moving it back afterwards sticks.
+
+While an entry is not done, the buttons stay, so it can lead to a
+prototype first and a project after. A **Done** entry no longer shows
+**Prototype**, **Write spec** and **Start work**; mark it new or seen to
+get them back. The selection bar hides them too when every selected entry
+is done.
 
 ## Make one thing from several entries {#several}
 

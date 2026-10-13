@@ -226,6 +226,36 @@ describe("the Files view of the workspace", () => {
 	);
 
 	test(
+		"a row's menu deletes a file, after asking, and closes its tab; a folder goes with what is in it",
+		journey("files-view-delete", pages, async () => {
+			await put("scope=workspace", "scratch.md", "To be deleted.\n");
+			await put("scope=workspace", "old-drafts/one.md", "One.\n");
+			await put("scope=workspace", "old-drafts/two.md", "Two.\n");
+			await openFiles("files?path=scratch.md");
+			await row("scratch.md").waitFor(T);
+			await page.locator("[data-file-workbench] [role='tab']", { hasText: "scratch.md" }).first().waitFor(T);
+
+			await openMenu("scratch.md");
+			expect((await menuLabels()).slice(-2)).toEqual(["Copy path", "Delete…"]);
+			await page.locator("[data-menu-delete] [role='menuitem']").click();
+			await page.waitForSelector("[role='dialog'] >> text=Delete scratch.md?", T);
+			await page.click("[role='dialog'] button:text-is('Delete')");
+			await toast(page, /Deleted scratch\.md/).waitFor(T);
+			await row("scratch.md").waitFor({ state: "detached", ...T });
+			expect(existsSync(join(home, "scratch.md"))).toBe(false);
+			expect(await page.locator("[data-file-workbench] [role='tab']", { hasText: "scratch.md" }).count()).toBe(0);
+
+			await openMenu("old-drafts");
+			await menuItem("Delete folder…").click();
+			await page.waitForSelector("[role='dialog'] >> text=A folder is deleted with everything in it.", T);
+			await page.click("[role='dialog'] button:text-is('Delete')");
+			await row("old-drafts").waitFor({ state: "detached", ...T });
+			expect(existsSync(join(home, "old-drafts"))).toBe(false);
+		}),
+		60_000,
+	);
+
+	test(
 		"an image file becomes an image block that shows the picture",
 		journey("files-view-image", pages, async () => {
 			await openFiles();
@@ -390,7 +420,7 @@ describe("between a project and the workspace", () => {
 
 			// Copy a whole folder.
 			await openMenu("out");
-			expect(await menuLabels()).toEqual(["Copy to workspace", "Move to workspace"]);
+			expect(await menuLabels()).toEqual(["Copy to workspace", "Move to workspace", "Copy path", "Delete folder…"]);
 			// Turned off for once: the folder is copied and nothing goes on the canvas. The menu stays open for the choice.
 			await page.locator("[data-menu-to-canvas] [role='menuitemradio']").click();
 			expect(await page.locator("[data-menu-to-canvas] [role='menuitemradio']").getAttribute("aria-checked")).toBe("false");
@@ -414,6 +444,31 @@ describe("between a project and the workspace", () => {
 			await page.waitForSelector("[role='menu']", { state: "detached", ...T });
 		}),
 		90_000,
+	);
+
+	test(
+		"a project's report is listed in its Files tab (nothing else of .yard/ is), and its pictures and links are read from the project's directory",
+		journey("files-project-report", pages, async () => {
+			mkdirSync(join(project, ".yard"), { recursive: true });
+			mkdirSync(join(project, "uploads"), { recursive: true });
+			writeFileSync(join(project, "uploads", "report-shot.png"), PNG);
+			writeFileSync(join(project, ".yard", "progress.md"), "---\nstate: done\n---\n");
+			writeFileSync(join(project, ".yard", "report.md"), "# The report\n\n![The shot](uploads/report-shot.png)\n\nSee [the spec](spec.md).\n");
+			await openFiles(`c/${slug}?tab=files`);
+			await row(".yard").locator("[role='treeitem']").click();
+			await row(".yard/report.md").waitFor(T);
+			expect((await rowPaths()).filter((path) => path.startsWith(".yard/"))).toEqual([".yard/report.md"]);
+
+			await row(".yard/report.md").locator("[role='treeitem']").click();
+			const md = page.locator("[data-workbench-md-preview]");
+			const picture = md.locator("img[alt='The shot']");
+			await until("the picture loads from uploads/ of the project", () => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (width) => width === 1);
+			// A relative link opens that file here, in Files.
+			await md.getByRole("link", { name: "the spec" }).click();
+			await until("the spec is open in Files", () => page.url(), (url) => url.includes(`path=spec.md`) && url.includes(`/c/${slug}`));
+			await page.locator("[data-workbench-md-preview]").getByText(/./).first().waitFor(T);
+		}),
+		60_000,
 	);
 
 	test(
@@ -526,6 +581,8 @@ describe("between a project and the workspace", () => {
 			// And it is on the board.
 			await page.goto(`${wsUrl}?sheet=`, { waitUntil: "domcontentloaded" });
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			// The whole board in view: the project's report may stand beside it and push the new block out of the first view.
+			await page.locator("[data-view='canvas']").getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 			await page.locator(`${TOP}[data-bid="${madeId}"]`).waitFor(T);
 		}),
 		90_000,

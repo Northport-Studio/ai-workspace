@@ -24,7 +24,6 @@ import {
 	placeNew,
 	prototypeRefineMessage,
 	prototypeRequestMessage,
-	prototypeSpecMarkdown,
 	refinable,
 	roundDir,
 	screenContextId,
@@ -270,7 +269,7 @@ export class PrototypeBlocks {
 		this.form = null;
 		canvas.select([id]);
 		canvas.revealBlock(id);
-		const text = prototypeRequestMessage({ what, from, phone: form.phone, blocks: links.map((block) => canvas.titleOf(block) || "Untitled") }, run?.prefs);
+		const text = prototypeRequestMessage({ what, from, phone: form.phone, blocks: links.map((block) => canvas.titleOf(block) || "Untitled"), attachments: (run?.attachments?.length ?? 0) + (run?.contextDocs?.length ?? 0) }, run?.prefs);
 		await this.#ask(made, text, links.map((block) => block.id), run);
 		return { id, title };
 	}
@@ -547,16 +546,13 @@ export class PrototypeBlocks {
 	}
 
 	/**
-	 * "Create spec": a spec block next to the prototype, connected to it and to the blocks it was made from. Its text
-	 * starts with the screens of the round as pictures, each with its open comments, and names the folder.
+	 * "Create spec": a project that writes its spec from the prototype (the new-project dialog, spec flow). The spec lives
+	 * in that project, not on the board; the prototype's pages are copied in and its open comments are in its instructions.
 	 */
 	createSpec(block: PrototypeBlock): void {
-		const canvas = this.canvas;
-		if (canvas.readOnly) return canvas.refused();
-		const about = specLinks(canvas.connectors, block.id).flatMap((id) => canvas.byId.get(id) ?? []).filter((other) => other.type !== "spec");
-		const markdown = prototypeSpecMarkdown({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: pendingComments(block.comments) });
+		if (this.canvas.readOnly) return this.canvas.refused();
 		this.close();
-		canvas.specs.add({ links: [block, ...about], markdown });
+		this.canvas.host.createSpec([block], "spec");
 	}
 
 	/** "Start work": a project with the prototype as context. Its pages are copied in, and its open comments are the first instructions. */

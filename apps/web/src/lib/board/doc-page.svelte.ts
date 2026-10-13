@@ -17,7 +17,7 @@ import { blockIcon, formatBytes, type BoardState } from "./board.svelte.ts";
 import { INTRO } from "./picked.svelte.ts";
 import * as Y from "yjs";
 
-const KIND_LABEL: Partial<Record<Block["type"], string>> = { note: "Note", image: "Image", file: "File", link: "Link", code: "Code", repo: "Repository", container: "Project", prototype: "Prototype", spec: "Spec", tree: "Tree", stat: "Stat" };
+const KIND_LABEL: Partial<Record<Block["type"], string>> = { note: "Note", image: "Image", file: "File", link: "Link", code: "Code", repo: "Repository", container: "Project", prototype: "Prototype", spec: "Spec", tree: "Tree", stat: "Stat", report: "Report" };
 
 /** Which blocks a kind of "/" item picks from. */
 const SCOPE_TYPES: Record<string, Block["type"][]> = {
@@ -81,6 +81,11 @@ export class DocPageState {
 			}
 			case "prototype":
 				return this.#prototype(block, base);
+			case "report": {
+				const view = this.session.reports.view(block.containerId, block.title);
+				const text = view.state === "error" ? "The report cannot be read right now." : view.state === "none" ? "This project has no report yet." : view.html ? undefined : "Reading the report.";
+				return { ...base, kind: "report", title: view.title, meta: block.title, age: view.at ? relativeTime(view.at) : base.age, html: view.html ?? undefined, text };
+			}
 			case "spec":
 				return { ...base, kind: "spec", text: this.canvas.notePreview(block.id).lines.slice(1).join(" ").slice(0, 280) || undefined };
 			default:
@@ -136,6 +141,10 @@ export class DocPageState {
 			if (project) void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/c/${project.slug}`);
 			return;
 		}
+		if (block.type === "report") {
+			void goto(this.session.reports.view(block.containerId, block.title).href);
+			return;
+		}
 		// A prototype is a page of its own: its screens, comments and rounds.
 		if (block.type === "prototype") {
 			const sheet = this.session.sheetId;
@@ -187,7 +196,13 @@ export class DocPageState {
 		files: (files, index) => this.board.addFiles(files, "side", index),
 		place: (ids, index) => void this.board.place(ids, index),
 		placeInCards: (ids, cardsIndex, at) => this.placeInCards(ids, cardsIndex, at),
+		filesIntoCards: (files, cardsIndex, at) => this.filesIntoCards(files, cardsIndex, at),
 	};
+
+	/** Files dropped on a Cards block or pasted into a selected one: into Uploads like any other, and placed among its cards (as soon as their blocks exist, before the bytes arrive). */
+	filesIntoCards(files: File[], cardsIndex: number, at: number): void {
+		this.board.addFiles(files, "side", undefined, (ids) => this.placeInCards(ids, cardsIndex, at));
+	}
 
 	/** Blocks dropped into a Cards block: moved there when they were in this doc already (reordering), else added. */
 	placeInCards(ids: string[], cardsIndex: number, at: number): void {

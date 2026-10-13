@@ -1,15 +1,17 @@
 <script lang="ts" module>
-	export { containerStatusInfo, criteriaLabel, criteriaSentence, openCriteriaCount, type ContainerAgentState, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo } from "./container-status.ts";
+	export { allPrsMerged, containerStatusInfo, criteriaLabel, criteriaSentence, openCriteriaCount, shipState, SHIP_STATUS, type ContainerAgentState, type ContainerShip, type ContainerShipRepo, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo, type ContainerStatusPr, worktreePrs } from "./container-status.ts";
 </script>
 
 <script lang="ts">
+	import { portal } from "../anchor.ts";
 	import PlanBar from "../container/PlanBar.svelte";
+	import { floating } from "../controls/floating.ts";
 	import { progressShares, progressText } from "../container/plan-bar.ts";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
 	import Status, { type StatusTone } from "../Status.svelte";
-	import { containerStatusInfo, type ContainerAgentState, type ContainerStatus, type ContainerStatusCriteria } from "./container-status.ts";
+	import { containerStatusInfo, type ContainerAgentState, type ContainerShip, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusPr } from "./container-status.ts";
 
 	interface Props {
 		title: string;
@@ -20,6 +22,10 @@
 		agentState: ContainerAgentState;
 		/** The spec's criteria: a done project with some still open (and not accepted) reads "K criteria open". */
 		criteria?: ContainerStatusCriteria | null;
+		/** Where a done project's branches stand (`shipState`): it reads "Needs push", "Needs PR", "Mergeable", "Merged"… instead of "Done". */
+		ship?: ContainerShip | null;
+		/** Its worktrees\' pull requests: all merged reads "Merged" once it is done. */
+		prs?: readonly ContainerStatusPr[] | null;
 		/** Tooltip on the status label: why the agent stopped. */
 		statusTitle?: string;
 		additions: number;
@@ -66,6 +72,14 @@
 		dropId?: string;
 		/** A block is being dragged over the row. */
 		dropActive?: boolean;
+		/**
+		 * One line: a status dot and the title (Settings → Appearance → Projects in the sidebar). The rest (status,
+		 * progress, lines changed, the merge queue, what the agent is on) is in a card beside the sidebar while the
+		 * pointer rests on the row or the keyboard is on it; touch screens open the project instead.
+		 */
+		compact?: boolean;
+		/** A compact row's card drawn under it, where it stands, instead of on hover (the design-system catalog). */
+		peek?: boolean;
 	}
 
 	let {
@@ -74,6 +88,8 @@
 		direct = false,
 		agentState,
 		criteria = null,
+		ship = null,
+		prs = null,
 		statusTitle,
 		additions,
 		deletions,
@@ -97,9 +113,11 @@
 		renameHint,
 		dropId,
 		dropActive = false,
+		compact = false,
+		peek = false,
 	}: Props = $props();
 
-	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria }));
+	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria, ship, prs }));
 	const LEGACY: Record<string, StatusTone> = { accent: "info", amber: "warn", red: "danger" };
 	const queueTone = $derived<StatusTone | null>(queue ? (LEGACY[queue.tone] ?? (queue.tone as StatusTone)) : null);
 
@@ -132,6 +150,43 @@
 		}
 	}
 
+	// ── Compact: the dot, and the card on hover ─────────────────────────
+	const dotTone = $derived(failing ? "danger" : blocked ? "warn" : info.tone);
+	const DOT: Record<StatusTone, string> = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", info: "bg-info", neutral: "bg-fg-muted" };
+	/** The row the card hangs beside, and whether it shows. */
+	let row = $state<HTMLElement | null>(null);
+	let cardOpen = $state(false);
+	/** How far the sidebar's edge is right of the row: the card goes beside the sidebar, not over it. */
+	let cardShift = $state(0);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const canHover = () => typeof window !== "undefined" && window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
+
+	function showCard() {
+		if (!row) return;
+		const edge = row.closest<HTMLElement>("[data-sidebar]")?.getBoundingClientRect().right;
+		cardShift = edge ? Math.max(0, edge - row.getBoundingClientRect().right) : 0;
+		cardOpen = true;
+	}
+	function hoverIn() {
+		if (!compact || peek || renaming || !canHover()) return;
+		clearTimeout(timer);
+		timer = setTimeout(showCard, 250);
+	}
+	function hoverOut() {
+		clearTimeout(timer);
+		cardOpen = false;
+	}
+	function focusIn(event: FocusEvent) {
+		if (compact && !peek && !renaming && (event.target as HTMLElement).matches?.(":focus-visible")) showCard();
+	}
+	function focusOut(event: FocusEvent) {
+		if (!row?.contains(event.relatedTarget as Node | null)) hoverOut();
+	}
+	$effect(() => {
+		if (!compact || renaming) hoverOut();
+	});
+	$effect(() => () => clearTimeout(timer));
+
 	interface Action {
 		id: string;
 		label: string;
@@ -148,72 +203,101 @@
 	]);
 </script>
 
+<!-- What the detailed row shows under its title, and the compact row's card under the title. -->
+{#snippet details()}
+	{#if total > 0}
+		<!-- Yellow while the agent waits on an answer, and on a done project whose criteria are still open. -->
+		<PlanBar done={shares.done} active={shares.active} {total} {unit} size="sm" warn={blocked || info.tone === "warn"} />
+	{:else}
+		<span class="flex gap-0.5" aria-hidden="true">
+			{#each [1, 2, 3] as i (i)}
+				<span class={cx("h-[3px] flex-1 rounded-control", i < info.stageIndex ? "bg-fg-muted" : i === info.stageIndex ? "bg-fg" : "bg-line")}></span>
+			{/each}
+		</span>
+	{/if}
+	<!-- One line where the row is wide enough; in a narrow sidebar the lines changed go under the status, whole. -->
+	<span class="flex flex-wrap items-center gap-x-2 gap-y-0.5 whitespace-nowrap text-small text-fg-muted">
+		<span class="inline-flex min-w-0 max-w-full" title={statusTitle} data-status-label><Status variant="plain" tone={info.tone} label={info.label} class="min-w-0 shrink" /></span>
+		{#if status === "done" && info.kind === "working"}<span class="text-fg-muted">Was done</span>{/if}
+		<span class="ml-auto flex flex-none gap-2 font-mono" data-row-lines>
+			<span class="text-ok-text" aria-label="{additions} lines added">+{additions}</span>
+			<span class="text-danger-text" aria-label="{deletions} lines removed">−{deletions}</span>
+		</span>
+	</span>
+	{#if total > 0}
+		<!-- The same numbers the bar draws, on a line of their own: the status line has no room for them. -->
+		<span class="-mt-0.5 flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
+			<span class="min-w-0 truncate text-fg-muted" title={unit === "criteria" ? `${shares.done} of ${total} acceptance criteria ticked` : progressText(shares, unit)} data-progress-text>{progressText(shares, unit, true)}</span>
+		</span>
+	{/if}
+	{#if queue}
+		<!-- "Merge queue:" and its state share a line where they fit; the state goes under it in a narrow sidebar. -->
+		<span class="-mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-small" title="Merge queue" data-merge-queue={queue.label}>
+			<span class="flex flex-none items-center gap-1.5 text-fg-muted"><Icon name="pull-request" size={14} class="flex-none" />Merge queue:</span>
+			<Status variant="plain" tone={queueTone ?? "neutral"} label={queue.label} class="min-w-0 shrink" />
+		</span>
+	{/if}
+	{#if caption}
+		<span class={cx("-mt-0.5 flex min-w-0 items-center gap-1.5 text-small", failing ? "text-danger-text" : blocked ? "text-warn-text" : "text-fg-muted")} data-progress-caption data-blocked={blocked || undefined} data-failing={failing || undefined}>
+			{#if failing}<Icon name="x-circle" size={14} class="flex-none" />{:else if blocked}<Icon name="alert" size={14} class="flex-none" />{/if}
+			<span class="min-w-0 truncate" title={caption}>{caption}</span>
+		</span>
+	{/if}
+{/snippet}
+
+{#snippet card()}
+	<span class="line-clamp-2 text-body font-medium text-fg">{title}</span>
+	{@render details()}
+{/snippet}
+
 <!-- The row is one button; its quick actions lie over the row's top-right corner (a button cannot hold another). -->
-<div class="group relative" data-project-drop={dropId} data-drop-active={dropActive || undefined} style="--row-actions:{actions.length * 26 + 2}px">
+<!-- svelte-ignore a11y_no_static_element_interactions -- hover only shows the compact row's card; the button inside is what is used -->
+<div
+	bind:this={row}
+	class="group relative"
+	data-project-drop={dropId}
+	data-drop-active={dropActive || undefined}
+	data-row-compact={compact || undefined}
+	style="--row-actions:{actions.length * 26 + 2}px"
+	onpointerenter={hoverIn}
+	onpointerleave={hoverOut}
+	onpointerdown={hoverOut}
+	onfocusin={focusIn}
+	onfocusout={focusOut}
+>
 	<button
 		type="button"
 		onclick={onselect}
 		aria-current={active ? "page" : undefined}
 		data-selected={selected || undefined}
 		class={cx(
-			"flex w-full flex-col gap-2 rounded-panel border p-2.5 text-left text-fg transition-colors duration-150",
-			dropActive ? "border-focus bg-accent-subtle" : selected ? "border-line-strong bg-surface-active" : active ? "border-line bg-accent-subtle" : "border-line bg-transparent hover:bg-surface-hover",
+			compact ? "flex min-h-8 w-full items-center rounded-control border px-2 text-left text-fg transition-colors duration-150 max-sm:min-h-11" : "flex w-full flex-col gap-2 rounded-panel border p-2.5 text-left text-fg transition-colors duration-150",
+			dropActive ? "border-focus bg-accent-subtle" : selected ? "border-line-strong bg-surface-active" : active ? (compact ? "border-transparent bg-accent-subtle" : "border-line bg-accent-subtle") : compact ? "border-transparent bg-transparent hover:bg-surface-hover" : "border-line bg-transparent hover:bg-surface-hover",
 			// The canvas marks the row itself (`data-project-drop-over`) while blocks are dragged over it.
 			"group-data-[project-drop-over]:border-focus group-data-[project-drop-over]:bg-accent-subtle",
 		)}
 	>
-		<span class="flex items-center gap-2">
+		<span class={cx("flex items-center gap-2", compact && "min-w-0 flex-1")}>
 			{#if selected}
 				<span class="grid size-4 flex-none place-items-center rounded-control bg-accent text-accent-contrast" aria-hidden="true" data-row-selected><Icon name="check" size={14} /></span>
+			{:else if compact}
+				<!-- The status in a dot, in its tone; the word is read out, and shown in the card. -->
+				<span class="grid size-4 flex-none place-items-center" data-row-dot={dotTone}>
+					<span class={cx("size-2 rounded-full", DOT[dotTone])}></span>
+				</span>
 			{/if}
 			<!-- The title makes room for the actions only while they show. -->
 			<span
 				class={cx("min-w-0 flex-1 truncate text-body font-medium", actions.length > 0 && "group-focus-within:pr-[var(--row-actions)] group-hover:pr-[var(--row-actions)] [@media(hover:none)]:pr-[var(--row-actions)]")}
 				{title}>{title}</span
 			>
+			{#if compact}<span class="sr-only">, {info.label}</span>{/if}
 		</span>
-		{#if total > 0}
-			<!-- Yellow while the agent waits on an answer, and on a done project whose criteria are still open. -->
-			<PlanBar done={shares.done} active={shares.active} {total} {unit} size="sm" warn={blocked || info.tone === "warn"} />
-		{:else}
-			<span class="flex gap-0.5" aria-hidden="true">
-				{#each [1, 2, 3] as i (i)}
-					<span class={cx("h-[3px] flex-1 rounded-control", i < info.stageIndex ? "bg-fg-muted" : i === info.stageIndex ? "bg-fg" : "bg-line")}></span>
-				{/each}
-			</span>
-		{/if}
-		<!-- One line where the row is wide enough; in a narrow sidebar the lines changed go under the status, whole. -->
-		<span class="flex flex-wrap items-center gap-x-2 gap-y-0.5 whitespace-nowrap text-small text-fg-muted">
-			<span class="inline-flex min-w-0 max-w-full" title={statusTitle} data-status-label><Status variant="plain" tone={info.tone} label={info.label} class="min-w-0 shrink" /></span>
-			{#if status === "done" && info.kind === "working"}<span class="text-fg-muted">Was done</span>{/if}
-			<span class="ml-auto flex flex-none gap-2 font-mono" data-row-lines>
-				<span class="text-ok-text" aria-label="{additions} lines added">+{additions}</span>
-				<span class="text-danger-text" aria-label="{deletions} lines removed">−{deletions}</span>
-			</span>
-		</span>
-		{#if total > 0}
-			<!-- The same numbers the bar draws, on a line of their own: the status line has no room for them. -->
-			<span class="-mt-0.5 flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
-				<span class="min-w-0 truncate text-fg-muted" title={unit === "criteria" ? `${shares.done} of ${total} acceptance criteria ticked` : progressText(shares, unit)} data-progress-text>{progressText(shares, unit, true)}</span>
-			</span>
-		{/if}
-		{#if queue}
-			<!-- "Merge queue:" and its state share a line where they fit; the state goes under it in a narrow sidebar. -->
-			<span class="-mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-small" title="Merge queue" data-merge-queue={queue.label}>
-				<span class="flex flex-none items-center gap-1.5 text-fg-muted"><Icon name="pull-request" size={14} class="flex-none" />Merge queue:</span>
-				<Status variant="plain" tone={queueTone ?? "neutral"} label={queue.label} class="min-w-0 shrink" />
-			</span>
-		{/if}
-		{#if caption}
-			<span class={cx("-mt-0.5 flex min-w-0 items-center gap-1.5 text-small", failing ? "text-danger-text" : blocked ? "text-warn-text" : "text-fg-muted")} data-progress-caption data-blocked={blocked || undefined} data-failing={failing || undefined}>
-				{#if failing}<Icon name="x-circle" size={14} class="flex-none" />{:else if blocked}<Icon name="alert" size={14} class="flex-none" />{/if}
-				<span class="min-w-0 truncate" title={caption}>{caption}</span>
-			</span>
-		{/if}
+		{#if !compact}{@render details()}{/if}
 	</button>
 	{#if renaming}
 		<!-- Over the title: a button cannot hold an input. -->
-		<div class="absolute inset-x-[7px] top-[5px] z-10 flex flex-col gap-1 rounded-panel border border-line bg-surface p-1 shadow-overlay" data-row-rename>
+		<div class={cx("absolute z-10 flex flex-col gap-1 rounded-panel border border-line bg-surface p-1 shadow-overlay", compact ? "inset-x-0 top-0" : "inset-x-[7px] top-[5px]")} data-row-rename>
 			<input
 				aria-label="Project title"
 				maxlength="80"
@@ -228,7 +312,11 @@
 	{/if}
 	{#if actions.length > 0 && !renaming}
 		<div
-			class="absolute right-[5px] top-[6px] flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+			class={cx(
+				"absolute right-[5px] flex items-center",
+				compact ? "top-1/2 -translate-y-1/2" : "top-[6px]",
+				"gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
+			)}
 			data-row-actions
 		>
 			{#each actions as action (action.id)}
@@ -251,3 +339,11 @@
 		</div>
 	{/if}
 </div>
+{#if compact && peek}
+	<div class="mt-1 flex w-full flex-col gap-2 rounded-panel border border-line-strong bg-surface p-2.5 text-fg shadow-overlay" data-row-card="inline">{@render card()}</div>
+{:else if compact && cardOpen && row}
+	<!-- Beside the sidebar, at the row's height; the pointer passes through it, so leaving the row closes it. -->
+	<div use:portal use:floating={{ anchor: row, placement: "right-start", gap: 8, shift: cardShift }} role="tooltip" class="pointer-events-none z-[80] flex w-[300px] max-w-[calc(100vw-16px)] flex-col gap-2 rounded-panel border border-line-strong bg-surface p-2.5 text-fg shadow-overlay" data-row-card>
+		{@render card()}
+	</div>
+{/if}

@@ -29,6 +29,8 @@
 		label: string;
 		href?: string;
 		icon?: IconName;
+		/** A shorter label where room is tight (a phone's sheet footer): "Settings". */
+		short?: string;
 	}
 </script>
 

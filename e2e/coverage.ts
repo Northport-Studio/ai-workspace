@@ -181,7 +181,7 @@ export const RULES: readonly Rule[] = [
 	// --- the top bar of organisation and workspace pages, its menus and the command palette -------------------------
 	{
 		why: "the top bar (switchers, rich menus, search, account) and the project grouping its menus and the home page use",
-		paths: ["packages/shared/ui/app/TopNav.svelte", "packages/shared/ui/app/NavMenu.svelte", "packages/shared/ui/app/CommandPalette.svelte", "apps/web/src/lib/workspace/AppTopBar.svelte", "apps/web/src/lib/workspace/nav.svelte.ts", "apps/web/src/lib/workspace/project-groups.ts"],
+		paths: ["packages/shared/ui/app/TopNav.svelte", "packages/shared/ui/app/NavMenu.svelte", "packages/shared/ui/app/CommandPalette.svelte", "apps/web/src/lib/workspace/AppTopBar.svelte", "packages/shared/ui/app/ContextSwitcher.svelte", "packages/shared/ui/app/AccountPanel.svelte", "packages/shared/ui/app/PresenceStack.svelte", "packages/shared/ui/app/RunnerChip.svelte", "apps/web/src/lib/workspace/top-bar.ts", "apps/web/src/lib/workspace/nav.svelte.ts", "apps/web/src/lib/workspace/project-groups.ts"],
 		run: ["org", "workspace", "frame", "smoke", "keyboard"],
 	},
 
@@ -471,7 +471,7 @@ export const RULES: readonly Rule[] = [
 	// --- a board as docs ---------------------------------------------------------------------------------------
 	{ why: "a board's uploads page, Move to… and the filing rules", paths: ["apps/web/src/lib/board/{uploads.svelte.ts,UploadsPage.svelte}", "packages/shared/ui/app/{UploadsTable,MoveToPopover,FilingRulesDialog,FiledCard}.svelte", "apps/web/src/routes/(app)/*/w/*/b/*/uploads/**"], run: ["uploads"] },
 	{ why: "a prototype as a page of its own", paths: ["apps/web/src/lib/prototypes/**", "packages/shared/ui/canvas/{PrototypeHeader,PrototypeScreenCard,PrototypeScreenView,ScreenComments}.svelte", "apps/web/src/routes/(app)/*/w/*/b/*/prototypes/**"], run: ["prototype-page"] },
-	{ why: "the composer of a board's doc and the spec written from what is picked", paths: ["apps/web/src/lib/board/{composer.svelte.ts,spec-draft.svelte.ts,SpecDraftHost.svelte}", "packages/shared/ui/app/{DocComposer,WriteSpecDialog}.svelte", "packages/shared/src/canvas/spec-draft.ts"], run: ["composer", "prototype-page"] },
+	{ why: "the composer of a board's doc", paths: ["apps/web/src/lib/board/composer.svelte.ts", "packages/shared/ui/app/DocComposer.svelte"], run: ["composer", "prototype-page"] },
 	{ why: "the chats of a board, per doc", paths: ["apps/web/src/lib/board/{doc-chats.svelte.ts,DocChats.svelte,FilePreviewPane.svelte}"], run: ["doc-chats", "composer"] },
 	{
 		why: "a board as docs: its doc page, side nav and the blocks placed in a doc",
@@ -535,7 +535,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "notifications",
-		paths: ["apps/web/src/lib/workspace/NotificationsMenu.svelte", "apps/web/src/lib/state/notifications.svelte.ts", "packages/shared/ui/app/NotificationItem.svelte", "apps/api/src/v1/notifications.ts", "apps/api/src/lib/notify.ts"],
+		paths: ["apps/web/src/lib/workspace/NotificationsMenu.svelte", "apps/web/src/lib/state/notifications.svelte.ts", "packages/shared/ui/app/NotificationItem.svelte", "packages/shared/ui/app/NotificationsPanel.svelte", "apps/api/src/v1/notifications.ts", "apps/api/src/lib/notify.ts"],
 		run: ["chat", "chat-people", "frame"],
 	},
 	{

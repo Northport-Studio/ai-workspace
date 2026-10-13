@@ -6,10 +6,11 @@
  */
 import { goto } from "$app/navigation";
 import { type Block, type BlockOf, commentState, isKept, type PrototypeComment, type PrototypeScreen, refinable, specLinks } from "@yard/shared/canvas";
-import type { PrototypeCard, PrototypeUsedIn, ScreenCommentItem, ScreenPin, ScreenThumb } from "@yard/shared/ui";
+import type { PrototypeCard, PrototypeStage, PrototypeUsedIn, ScreenCommentItem, ScreenPin, ScreenThumb } from "@yard/shared/ui";
 import type { BoardParts } from "#lib/board/screen.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
+import { prototypeStage } from "./stage.ts";
 
 type PrototypeBlock = BlockOf<"prototype">;
 
@@ -42,10 +43,10 @@ export class PrototypePageState {
 	newPin = $state.raw<{ x: number; y: number } | null>(null);
 	/** The text in the comments field. */
 	draft = $state("");
+	/** The text in the field under a screen shown large: a comment on the whole screen. */
+	screenDraft = $state("");
 	/** The comment "Reply" was pressed on. */
 	replyTo = $state<string | null>(null);
-	/** The comments were opened with "Add a comment": their field takes the focus. */
-	writing = $state(false);
 
 	constructor(
 		readonly parts: BoardParts,
@@ -272,6 +273,21 @@ export class PrototypePageState {
 		return [...docs, ...specs.map((s) => ({ id: `spec:${s.id}`, kind: "spec" as const, label: this.board.titleOf(s as Block) || "Spec" })), ...projects.map((p) => ({ id: `project:${p.slug}`, kind: "project" as const, label: p.title || "Project" }))];
 	}
 
+	/**
+	 * Where it stands ("In review", "Making round 4", "Spec written", "In a project", "Done"): the projects that link it,
+	 * or were made from a spec or project block linked to it, decide first.
+	 */
+	get stage(): PrototypeStage | null {
+		const block = this.block;
+		if (!block) return null;
+		const linked = specLinks(this.canvas.connectors, block.id).flatMap((id) => this.canvas.byId.get(id) ?? []);
+		const specs = linked.filter((b): b is BlockOf<"spec"> => b.type === "spec");
+		const ids = new Set([...specs.flatMap((s) => (s.containerId ? [s.containerId] : [])), ...linked.flatMap((b) => (b.type === "container" ? [b.containerId] : []))]);
+		const projects = this.canvas.projects.filter((p) => ids.has(p.id) || p.links.includes(block.id));
+		const made = new Set(projects.map((p) => p.id));
+		return prototypeStage({ round: block.round, making: this.making, comments: this.refineCount, specs: specs.filter((s) => !s.containerId || !made.has(s.containerId)).length, projects });
+	}
+
 	openUsed(id: string): void {
 		const at = id.indexOf(":");
 		const kind = id.slice(0, at);
@@ -299,11 +315,10 @@ export class PrototypePageState {
 		if (block) this.canvas.prototypes.startWork(block);
 	}
 
-	/** "Write spec": the dialog "Write a spec from what is picked", reading this prototype whole and whatever else is ticked. */
+	/** "Write spec": a new project that writes its spec from this prototype; the spec is made there, not on the board. */
 	writeSpec(): void {
-		if (!this.block) return;
-		const composer = this.parts.composer;
-		composer.openSpec({ ask: composer.text.trim(), docs: this.board.picked.contextDocs, blockIds: [...new Set([this.blockId, ...this.board.picked.blocks])] });
+		const block = this.block;
+		if (block) this.canvas.prototypes.createSpec(block);
 	}
 
 	/**
@@ -333,7 +348,6 @@ export class PrototypePageState {
 		this.pin = null;
 		this.newPin = null;
 		this.replyTo = null;
-		this.writing = false;
 		this.draft = "";
 	}
 
@@ -342,14 +356,6 @@ export class PrototypePageState {
 		const open = this.commentsOf === screenId;
 		this.closePopovers();
 		if (!open) this.commentsOf = screenId;
-	}
-
-	/** "Add a comment" under the picture: the screen's comments, open and ready to write. */
-	writeComment(screenId: string): void {
-		if (!this.canComment) return;
-		this.closePopovers();
-		this.commentsOf = screenId;
-		this.writing = true;
 	}
 
 	openPin(commentId: string): void {
@@ -394,6 +400,13 @@ export class PrototypePageState {
 		}
 	}
 
+	/** Saves the field under the screen shown large: a comment on the whole screen, without a pin. */
+	commentOnScreen(screenId: string): void {
+		const text = this.screenDraft.trim();
+		if (!text || !this.canComment) return;
+		if (this.canvas.prototypes.addComment(this.blockId, { screen: screenId, text })) this.screenDraft = "";
+	}
+
 	/** Who the field answers, for "Reply to Henrik". */
 	get replyingTo(): { id: string; author: string } | null {
 		const id = this.replyTo;
@@ -419,6 +432,8 @@ export class PrototypePageState {
 
 	openScreen(screenId: string | null): void {
 		this.closePopovers();
+		// A comment written for one screen does not follow to the next.
+		this.screenDraft = "";
 		this.nav.show(screenId);
 	}
 

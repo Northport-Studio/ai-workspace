@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey } from "./helpers.ts";
+import { journey, openDoc } from "./helpers.ts";
 
 /**
  * Uploads: everything uploaded, pasted or dropped lands there first, newest on top, by day, with where it came from
@@ -19,7 +19,7 @@ beforeAll(async () => {
 	alex = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 	await alex.reload();
-	await alex.waitForSelector(DOC_READY, T);
+	await openDoc(alex);
 }, 180_000);
 afterAll(() => e2e?.stop());
 
@@ -68,6 +68,23 @@ describe("uploads", () => {
 				for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: rect.left + 10, clientY: rect.top + 4 }));
 			}, id);
 			await alex.locator(`${DOC_READY} [data-embed='${id}']`).waitFor(T);
+		}),
+	);
+
+	test(
+		"Delete asks first, takes the row off the board, and the toast's Undo brings it back",
+		journey("uploads-delete", () => [alex], async () => {
+			await alex.locator("[data-sidebar='left'] [data-board-uploads]").click();
+			await alex.locator("[data-uploads-page]").waitFor(T);
+			const row = alex.locator("[data-upload-row]", { hasText: "interview-notes.md" });
+			const id = await row.getAttribute("data-upload-row");
+			await row.locator("[data-delete-row]").click();
+			const dialog = alex.getByRole("dialog", { name: 'Delete "interview-notes.md"?' });
+			await dialog.waitFor(T);
+			await dialog.getByRole("button", { name: "Delete" }).click();
+			await until("the row is gone", () => alex.locator(`[data-upload-row='${id}']`).count(), (n) => n === 0);
+			await alex.getByRole("button", { name: "Undo" }).click();
+			await alex.locator(`[data-upload-row='${id}']`).waitFor(T);
 		}),
 	);
 });

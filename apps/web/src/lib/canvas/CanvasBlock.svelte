@@ -19,6 +19,7 @@
 	import Spec from "./blocks/Spec.svelte";
 	import Stat from "./blocks/Stat.svelte";
 	import Prototype from "./blocks/Prototype.svelte";
+	import Report from "./blocks/Report.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import { startResize } from "./gestures.ts";
 
@@ -110,6 +111,8 @@
 		<Context {canvas} {block} {selected} />
 	{:else if block.type === "chatlog"}
 		<ChatLog {canvas} {block} />
+	{:else if block.type === "report"}
+		<Report {canvas} {block} />
 	{:else if block.type === "repo"}
 		<Repo {canvas} {block} />
 	{:else if block.type === "code"}

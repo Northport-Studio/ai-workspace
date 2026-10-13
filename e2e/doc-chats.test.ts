@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey } from "./helpers.ts";
+import { journey, openDoc } from "./helpers.ts";
 
 /**
  * Chats belong to the doc they were started on: a question from a doc's composer makes a chat stored with that doc,
@@ -28,9 +28,41 @@ beforeAll(async () => {
 	alex = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 	await alex.reload();
-	await alex.waitForSelector(DOC_READY, T);
+	await openDoc(alex);
 }, 180_000);
 afterAll(() => e2e?.stop());
+
+describe("the board's frame", () => {
+	test(
+		"the right panel is resized by its left edge and keeps the width; the sidebar collapses from the board's level",
+		journey("doc-panel-resize", () => [alex], async () => {
+			const shots = process.env.DOC_PANEL_SHOTS;
+			const panel = alex.locator("[data-doc-panel]");
+			const width = async () => Math.round((await panel.boundingBox())!.width);
+			expect(await width()).toBe(420);
+			if (shots) await alex.screenshot({ path: `${shots}/board-before.png` });
+			const handle = (await alex.locator("[data-doc-panel-resize]").boundingBox())!;
+			await alex.mouse.move(handle.x + 2, handle.y + handle.height / 2);
+			await alex.mouse.down();
+			await alex.mouse.move(handle.x - 158, handle.y + handle.height / 2, { steps: 8 });
+			await alex.mouse.up();
+			expect(await width()).toBe(580);
+			if (shots) await alex.screenshot({ path: `${shots}/board-panel-wide.png` });
+			await alex.reload();
+			await alex.waitForSelector(DOC_READY, T);
+			expect(await width()).toBe(580);
+			// Double-click: the default again.
+			await alex.locator("[data-doc-panel-resize]").dblclick();
+			expect(await width()).toBe(420);
+			// The board's level ("← workspace") has the collapse button too.
+			await alex.locator("[data-sidebar='left'] [data-board-nav-collapse] button").click();
+			await alex.locator("[data-workspace-nav='rail']").waitFor(T);
+			if (shots) await alex.screenshot({ path: `${shots}/board-sidebar-collapsed.png` });
+			await alex.locator("[data-workspace-nav='rail'] button[aria-label='Show the sidebar']").click();
+			await alex.locator("[data-sidebar='left'] [data-board-nav-collapse]").waitFor(T);
+		}),
+	);
+});
 
 describe("chats per doc", () => {
 	test(

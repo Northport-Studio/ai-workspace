@@ -13,7 +13,7 @@
 	import { untrack, type Snippet } from "svelte";
 	import { Button, ConfirmDialog, cx, FilePathBar, FilePreview, FileTree, FileTreeSection, Icon, ImageViewer, PaperPane, Skeleton, Spinner, ViewSwitch, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
 	import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
-	import { workspaceUrlFor } from "#lib/files/preview-kind.ts";
+	import { markdownPath, workspaceUrlFor } from "#lib/files/preview-kind.ts";
 	import { useFiles } from "#lib/files/context.ts";
 	import FileMenu from "#lib/files/FileMenu.svelte";
 	import FilesViewMenu from "#lib/files/FilesViewMenu.svelte";
@@ -23,7 +23,7 @@
 	import EditorTabs from "./EditorTabs.svelte";
 	import QuickOpen from "./QuickOpen.svelte";
 	import SearchPanel from "./SearchPanel.svelte";
-	import { rawFileUrl, rootLabel, type CodeRoot } from "./roots.ts";
+	import { rawFileUrl, rootKey, rootLabel, type CodeRoot } from "./roots.ts";
 	import { formatSize, isMarkdownPath, markdownViews, WorkbenchState } from "./workbench.svelte.ts";
 
 	interface Props {
@@ -161,7 +161,13 @@
 	const mdHtml = $derived.by(() => {
 		if (!markdown || mdView !== "preview") return "";
 		void fenced;
-		return renderMarkdown(bench.draft, { workspaceUrl: workspaceUrlFor(rawFileUrl(workspaceId, root, markdown)) });
+		// Pictures and links are read from the file's folder, or the task directory (`markdownPath`); a link to a file of
+		// this root opens it here, in Files.
+		const listed = new Set(bench.files);
+		const exists = (path: string) => listed.has(path);
+		const file = markdown;
+		const fileHref = files ? (text: string) => ((path) => (path && exists(path) ? files.fileHref(root, path) : null))(markdownPath(file, text, exists)) : undefined;
+		return renderMarkdown(bench.draft, { workspaceUrl: workspaceUrlFor(rawFileUrl(workspaceId, root, markdown), exists), fileHref });
 	});
 	$effect(() => {
 		const text = markdown && mdView === "preview" ? bench.draft : null;
@@ -190,6 +196,16 @@
 		return key?.startsWith(prefix) ? key.slice(prefix.length) : null;
 	});
 	let menu = $state.raw<{ node: FileTreeNode; anchor: HTMLElement } | null>(null);
+	/** What a row's "Delete…" asks about, when it is a row of this root. */
+	const removing = $derived.by(() => {
+		const asked = files?.pendingRemove;
+		if (!asked || rootKey(asked.root) !== rootKey(root)) return null;
+		const dirs = asked.paths.some((path) => bench.files.some((file) => file.startsWith(`${path}/`)));
+		return { paths: asked.paths, dirs };
+	});
+	async function remove(paths: string[]) {
+		if (await files?.remove(root, paths)) bench.removed(paths);
+	}
 	const shownPath = $derived(bench.path ? `${rootLabel(root)}/${bench.path}` : rootLabel(root));
 </script>
 
@@ -363,6 +379,21 @@
 
 {#if menu && files}
 	<FileMenu {files} {root} node={menu.node} anchor={menu.anchor} onclose={() => (menu = null)} />
+{/if}
+
+<!-- "Delete…" in a row's menu, for this root: asked once, then the tabs of what went close. -->
+{#if files && removing}
+	{@const count = removing.paths.length}
+	{@const name = removing.paths[0]!.split("/").pop()}
+	<ConfirmDialog
+		title={count === 1 ? `Delete ${name}?` : `Delete ${count} items?`}
+		body={`${count === 1 ? removing.paths[0] : `${count} items`} ${count === 1 ? "is" : "are"} deleted from ${rootLabel(root)}.${removing.dirs ? " A folder is deleted with everything in it." : ""} Blocks on a canvas that show ${count === 1 ? "it" : "them"} lose their file.${root.scope === "workspace" ? " The workspace history keeps every saved version." : ""}`}
+		confirmLabel="Delete"
+		tone="danger"
+		busy={files.removing}
+		onconfirm={() => void remove(removing.paths)}
+		oncancel={() => (files.pendingRemove = null)}
+	/>
 {/if}
 
 {#if bench.pending}

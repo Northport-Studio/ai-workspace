@@ -5,7 +5,7 @@ import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { comment, commentThread, container, org, orgMember, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { notify } from "../lib/notify.ts";
+import { notify, settle, subjects } from "../lib/notify.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace, workspaceAccess, type WorkspaceScope } from "../lib/workspace-scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
@@ -85,7 +85,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		for (const userId of to) {
 			// Only people who can still see the workspace are told.
 			if (!(await workspaceAccess(db, userId, row.workspaceId))) continue;
-			await notify(deps, { userId, workspaceId: row.workspaceId, kind: "needs_input", title: `${author?.name ?? "Someone"} ${mentioned.size && !isReply ? "mentioned you" : "commented"} in ${scope.workspace.name}`, body: body.slice(0, 280), href, email: "comments" }).catch(() => {});
+			await notify(deps, { userId, workspaceId: row.workspaceId, kind: "needs_input", title: `${author?.name ?? "Someone"} ${mentioned.size && !isReply ? "mentioned you" : "commented"} in ${scope.workspace.name}`, body: body.slice(0, 280), href, email: "comments", subject: subjects.thread(row.id) }).catch(() => {});
 		}
 	};
 
@@ -138,6 +138,8 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		v1.openapi(route, async (c) => {
 			const { row, scope } = await threadFor(c, c.req.valid("param").id, "edit");
 			const [next] = await db.update(commentThread).set(resolved ? { resolvedAt: new Date(), resolvedBy: scope.auth.user.id } : { resolvedAt: null, resolvedBy: null }).where(eq(commentThread.id, row.id)).returning();
+			// Resolved: the mentions and replies in it no longer ask for anyone (reopening does not bring them back).
+			if (resolved) await settle(deps, subjects.thread(row.id));
 			return c.json(await announce(next!), 200);
 		});
 	}

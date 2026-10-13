@@ -223,10 +223,10 @@ export function journey(name: string, pages: () => (Page | undefined)[], run: ()
 	};
 }
 
-/** The tabs of the open board: in the top row of the board, or on a phone the row above the tools. */
-export const SHEET_TABS = ":is([data-view-row], [data-board-tabs-row]) [data-sheet-tabs]";
+/** The tabs of the open board: on the strip along the bottom of the board, or on a phone the row above the tools. */
+export const SHEET_TABS = ":is([data-board-dock], [data-board-tabs-row]) [data-sheet-tabs]";
 
-/** Back to the workspace's first board from anywhere in it: its row in the sidebar, then its first tab in the board's top row. */
+/** Back to the workspace's first board from anywhere in it: its row in the sidebar, then its first tab on the board's strip of tabs. */
 export async function toFirstBoard(page: Page): Promise<void> {
 	await showProjects(page, "boards");
 	await page.locator("[data-sidebar='left'] [data-nav-board] [data-sidebar-nav='board'], [data-sidebar='left'] [data-sidebar-nav='board'][data-nav-board]").first().click();
@@ -319,4 +319,11 @@ export async function keepShot(page: Page, name: string): Promise<void> {
 		await page.screenshot({ path: `${dir}/${name}${scheme === "dark" ? "-dark" : ""}.png` });
 	}
 	await page.emulateMedia({ colorScheme: "light" });
+}
+
+/** A board opens on its overview, no doc on screen: opens a doc from there (the first, or the one with that title) and waits for its page. */
+export async function openDoc(page: Page, title?: string): Promise<void> {
+	const cards = page.locator("[data-overview-doc]:not([data-archived])", title ? { hasText: title } : undefined);
+	await cards.first().locator("button").first().click({ timeout: 20_000 });
+	await page.waitForSelector("[data-doc-page] [data-doc-body] .paper-doc", { timeout: 20_000 });
 }

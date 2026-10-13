@@ -1,5 +1,5 @@
 import type { EmailCategory, Notification } from "@yard/shared/contract";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { notification, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { EMAIL_CATEGORIES } from "./email-preferences.ts";
@@ -14,16 +14,33 @@ export const toNotification = (row: NotificationRow): Notification => ({
 	body: row.body,
 	href: row.href,
 	readAt: row.readAt?.toISOString() ?? null,
+	settledAt: row.settledAt?.toISOString() ?? null,
 	createdAt: row.createdAt.toISOString(),
 });
 
 /**
+ * What a notification is about, so it can be found again and settled when that thing no longer needs anyone
+ * (`settle`). One per cause; informational notifications have none.
+ */
+export const subjects = {
+	containerInput: (containerId: string) => `container-input:${containerId}`,
+	containerError: (containerId: string) => `container-error:${containerId}`,
+	conflict: (id: string) => `conflict:${id}`,
+	deviceChange: (changeId: string) => `device-change:${changeId}`,
+	monitor: (kind: string, monitorId: string) => `monitor:${kind}:${monitorId}`,
+	domain: (id: string) => `domain:${id}`,
+	thread: (id: string) => `thread:${id}`,
+};
+
+/**
  * Tells one person something happened: a stored notification and a live event. With `email`, it is also mailed
  * when that person has the category on (Account → Email); the stored notification never depends on it. A mail
- * that cannot be sent is logged and never fails the action that caused it.
+ * that cannot be sent is logged and never fails the action that caused it. With `subject`, it replaces that
+ * person's earlier unsettled notifications about the same thing (they are settled first).
  */
-export async function notify(deps: AppDeps, input: { userId: string; workspaceId: string | null; kind: NotificationRow["kind"]; title: string; body: string; href: string; email?: EmailCategory }): Promise<void> {
+export async function notify(deps: AppDeps, input: { userId: string; workspaceId: string | null; kind: NotificationRow["kind"]; title: string; body: string; href: string; email?: EmailCategory; subject?: string }): Promise<void> {
 	const { email, ...values } = input;
+	if (input.subject) await settle(deps, input.subject, { userId: input.userId });
 	const [row] = await deps.db.insert(notification).values(values).returning();
 	if (!row) return;
 	deps.broker.publish(`user:${input.userId}`, "notification", toNotification(row));
@@ -35,5 +52,28 @@ export async function notify(deps: AppDeps, input: { userId: string; workspaceId
 		await deps.mailer.send({ to: to.email, kind: email === "security" ? "security" : "activity", ...notificationEmail(deps, { userId: input.userId, category: email, title: input.title, body: input.body, href: input.href }) });
 	} catch (err) {
 		console.error(JSON.stringify({ tag: "notify_email_failed", userId: input.userId, category: email, error: String(err instanceof Error ? err.message : err) }));
+	}
+}
+
+/**
+ * The thing notifications about `subject` asked for was done, by anyone: they become read and settled, and each
+ * person's open tabs hear `notification.settled`. With `userId`, only that person's. Never throws: a failure is
+ * logged and the action that caused it goes on.
+ */
+export async function settle(deps: AppDeps, subject: string, opts: { userId?: string } = {}): Promise<void> {
+	try {
+		const now = new Date();
+		const where = [eq(notification.subject, subject), isNull(notification.settledAt)];
+		if (opts.userId) where.push(eq(notification.userId, opts.userId));
+		const rows = await deps.db
+			.update(notification)
+			.set({ settledAt: now, readAt: sql`coalesce(${notification.readAt}, now())` })
+			.where(and(...where))
+			.returning({ id: notification.id, userId: notification.userId });
+		const byUser = new Map<string, string[]>();
+		for (const row of rows) byUser.set(row.userId, [...(byUser.get(row.userId) ?? []), row.id]);
+		for (const [userId, ids] of byUser) deps.broker.publish(`user:${userId}`, "notification.settled", { ids, settledAt: now.toISOString() });
+	} catch (err) {
+		console.error(JSON.stringify({ tag: "notify_settle_failed", subject, error: String(err instanceof Error ? err.message : err) }));
 	}
 }

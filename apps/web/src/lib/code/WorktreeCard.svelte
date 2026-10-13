@@ -75,7 +75,14 @@
 
 	const statusOf = (file: GitFileChange): DiffFileStatus => (file.status === "U" ? "A" : file.status);
 	const uncommitted = $derived(git.selected === "uncommitted");
-	const heading = $derived(uncommitted ? "Uncommitted changes" : git.selected === "all" ? `All changes since ${git.base}` : (git.commits.find((commit) => commit.sha === git.selected)?.message ?? "Commit"));
+	const heading = $derived.by(() => {
+		if (uncommitted) return "Uncommitted changes";
+		if (git.selected === "all") return `All changes since ${git.base}`;
+		const span = git.span;
+		// A span, newest first: "3 commits · oldest..newest".
+		if (span.length) return `${span.length} commits · ${span[span.length - 1]!.short}..${span[0]!.short}`;
+		return git.commits.find((commit) => commit.sha === git.selected)?.message ?? "Commit";
+	});
 
 	async function act() {
 		switch (git.action) {
@@ -156,7 +163,7 @@
 				{#if !git.loaded}
 					<div class="flex items-center gap-[8px] px-[10px] py-[7px] text-small text-fg-muted"><Spinner />Reading the worktree…</div>
 				{:else}
-					<CommitList commits={git.commitItems} selected={git.selected} dirtyCount={git.dirty} onselect={(value) => git.select(value)} />
+					<CommitList commits={git.commitItems} selected={git.selected} dirtyCount={git.dirty} onselect={(value, extend) => git.select(value, extend)} />
 				{/if}
 			</div>
 			<div class="flex min-w-0 flex-col gap-[8px] p-[10px]" data-git-diff>

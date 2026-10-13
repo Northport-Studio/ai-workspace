@@ -12,7 +12,7 @@
 	/** What a block placed in a doc shows. Plain data: the host looks the block up and fills this in. */
 	export interface DocEmbedData {
 		id: string;
-		kind: "note" | "image" | "file" | "link" | "code" | "repo" | "project" | "prototype" | "spec" | "other" | "missing";
+		kind: "note" | "image" | "file" | "link" | "code" | "repo" | "project" | "prototype" | "spec" | "report" | "other" | "missing";
 		icon: IconName;
 		/** The kind in a word: "Note", "Image", "PDF". */
 		label: string;
@@ -39,11 +39,14 @@
 		note?: string;
 		/** New since it was placed: the agent filed it here a moment ago. */
 		fresh?: boolean;
+		/** A project's report as HTML (rendered and sanitized by the host); absent while it is read. */
+		html?: string;
 	}
 </script>
 
 <script lang="ts">
 	import Icon from "../Icon.svelte";
+	import ChatMessage from "../app/ChatMessage.svelte";
 
 	interface Props {
 		data: DocEmbedData;
@@ -71,7 +74,7 @@
 	<article class="flex h-full min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface px-3 py-2.5 text-fg" data-doc-embed={data.kind} data-embed-size="card" data-block={data.id}>
 		{@render head()}
 		{#if data.kind === "image" && data.src}
-			<img src={data.src} alt="" class="aspect-[16/10] w-full rounded-control border border-line object-cover" loading="lazy" />
+			<img src={data.src} alt="" class="aspect-[16/10] w-full rounded-control border border-line object-cover" loading="lazy" draggable="false" />
 		{/if}
 		<button type="button" class="m-0 line-clamp-2 border-none bg-transparent p-0 text-left text-body font-medium text-fg hover:underline" onclick={onopen} disabled={!onopen || data.kind === "missing"}>{data.title}</button>
 		{#if data.text}<span class="line-clamp-3 text-small text-fg-muted">{data.text}</span>{/if}
@@ -82,11 +85,26 @@
 	<figure class="m-0 flex flex-col gap-1.5" data-doc-embed="image" data-embed-size="full" data-block={data.id}>
 		{#if data.src}
 			<button type="button" class="block w-full cursor-zoom-in border-none bg-transparent p-0" onclick={onopen} aria-label={`Open ${data.title}`}>
-				<img src={data.src} alt={data.title} class="block w-full rounded-panel border border-line" loading="lazy" />
+				<img src={data.src} alt={data.title} class="block w-full rounded-panel border border-line" loading="lazy" draggable="false" />
 			</button>
 		{/if}
 		<figcaption class="text-small text-fg-muted">{data.title}{data.by ? ` · ${data.by}` : ""}</figcaption>
 	</figure>
+{:else if data.kind === "report"}
+	<!-- A project's report, large: what the agent wrote up when the work was done, with its pictures. -->
+	<section class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3" data-doc-embed="report" data-embed-size="full" data-block={data.id}>
+		<span class="flex min-w-0 items-center gap-2">
+			<Icon name="file-text" size={16} class="flex-none text-fg-muted" />
+			<span class="min-w-0 flex-1 truncate text-small text-fg-muted">Report{data.meta ? ` · ${data.meta}` : ""}{data.age ? ` · ${data.age}` : ""}</span>
+			{#if onopen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" data-report-open onclick={onopen}><Icon name="external" size={12} />Open report</button>{/if}
+		</span>
+		<h3 class="m-0 text-h3 font-bold text-fg [overflow-wrap:anywhere]">{data.title}</h3>
+		{#if data.html}
+			<div class="max-h-[560px] min-w-0 overflow-auto" data-report-body><ChatMessage role="assistant" html={data.html} /></div>
+		{:else if data.text}
+			<span class="text-small text-fg-muted">{data.text}</span>
+		{/if}
+	</section>
 {:else if data.kind === "prototype"}
 	<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-3" data-doc-embed="prototype" data-embed-size="full" data-block={data.id}>
 		<span class="flex min-w-0 items-center gap-2">

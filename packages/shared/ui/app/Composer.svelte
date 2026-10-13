@@ -26,6 +26,8 @@
 	import { tick } from "svelte";
 	import Icon from "../Icon.svelte";
 	import { cx } from "../cx.ts";
+	import Menu from "../controls/Menu.svelte";
+	import MenuItem from "../controls/MenuItem.svelte";
 	import Status from "../Status.svelte";
 	import ComposerSuggest from "./ComposerSuggest.svelte";
 	import QueuedMessages from "./QueuedMessages.svelte";
@@ -86,8 +88,13 @@
 		rows?: number;
 		/** Focus the text box when it appears (the first field of a dialog). */
 		autofocus?: boolean;
+		/**
+		 * Turns the paperclip into a menu: "Files…", then "From a board…" and "Repository…", which call this with their
+		 * kind and an element to anchor a menu to. Left out, the paperclip picks files.
+		 */
+		onaddcontext?: (kind: "board" | "repository", anchor: HTMLElement) => void;
 		/** What the conversation used and the plan limits, as a ring before the send buttons; left out, there is none. */
-		usage?: { totals: UsageTotals | null; windows?: UsageWindow[]; observedAt?: string | null; now: number; open: boolean; ontoggle: (open: boolean) => void };
+		usage?: { totals: UsageTotals | null; windows?: UsageWindow[]; observedAt?: string | null; now: number; open: boolean; ontoggle: (open: boolean) => void; account?: { label: string; email?: string | null } | null };
 	}
 
 	let {
@@ -121,6 +128,7 @@
 		sendLabel = "Send",
 		rows = 3,
 		autofocus = false,
+		onaddcontext,
 		usage,
 	}: Props = $props();
 
@@ -131,6 +139,14 @@
 
 	let field: HTMLTextAreaElement | undefined = $state();
 	let picker: HTMLInputElement | undefined = $state();
+	let attachButton: HTMLButtonElement | undefined = $state();
+	let attachMenu = $state(false);
+
+	function addContext(kind: "files" | "board" | "repository") {
+		attachMenu = false;
+		if (kind === "files") picker?.click();
+		else if (attachButton) onaddcontext?.(kind, attachButton);
+	}
 	let dragDepth = $state(0);
 
 	const canSend = $derived(!disabled && (value.trim().length > 0 || attachments.length > 0));
@@ -347,20 +363,30 @@
 				</button>
 			{/if}
 			<button
+				bind:this={attachButton}
 				type="button"
 				{disabled}
-				aria-label="Attach files"
-				title="Attach files"
+				aria-label={onaddcontext ? "Attach" : "Attach files"}
+				title={onaddcontext ? "Attach files, a board's blocks or a repository" : "Attach files"}
+				aria-haspopup={onaddcontext ? "menu" : undefined}
+				aria-expanded={onaddcontext ? attachMenu : undefined}
 				data-composer-attach
-				onclick={() => picker?.click()}
+				onclick={() => (onaddcontext ? (attachMenu = !attachMenu) : picker?.click())}
 				class="grid size-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
 			>
 				<Icon name="paperclip" size={16} />
 			</button>
 			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" onchange={picked} />
+			{#if attachMenu && onaddcontext}
+				<Menu anchor={attachButton ?? null} placement="top-start" width={220} label="Attach" onclose={() => (attachMenu = false)}>
+					<MenuItem onselect={() => addContext("files")}><span data-composer-add="files">Files…</span></MenuItem>
+					<MenuItem onselect={() => addContext("board")}><span data-composer-add="board">From a board…</span></MenuItem>
+					<MenuItem onselect={() => addContext("repository")}><span data-composer-add="repository">Repository…</span></MenuItem>
+				</Menu>
+			{/if}
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
 			<div class="flex-1"></div>
-			{#if usage}<UsageMeter totals={usage.totals} windows={usage.windows} observedAt={usage.observedAt} now={usage.now} open={usage.open} ontoggle={usage.ontoggle} placement="top-end" />{/if}
+			{#if usage}<UsageMeter totals={usage.totals} windows={usage.windows} observedAt={usage.observedAt} now={usage.now} open={usage.open} ontoggle={usage.ontoggle} account={usage.account} placement="top-end" />{/if}
 			{#if working && editing}
 				<button
 					type="button"

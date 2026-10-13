@@ -16,7 +16,7 @@ import { and, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { hostingDomain, orgMember, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { Env } from "../env.ts";
-import { notify } from "./notify.ts";
+import { notify, settle, subjects } from "./notify.ts";
 
 type RunnerRow = typeof runner.$inferSelect;
 export type DomainRow = typeof hostingDomain.$inferSelect;
@@ -184,6 +184,8 @@ export class HostingDomains {
 				.set({ status: "failed", lastError: "Another runner verified this domain." })
 				.where(and(eq(hostingDomain.domain, saved.domain), ne(hostingDomain.runnerId, saved.runnerId), ne(hostingDomain.status, "verified")));
 			await this.changed(saved.runnerId);
+			// Verified again: the "lost its verification" notifications about it are settled.
+			await settle(this.deps, subjects.domain(saved.id));
 		}
 		if (row.status === "verified" && saved.status === "pending") await this.lapsed(r, saved);
 		return saved;
@@ -193,6 +195,7 @@ export class HostingDomains {
 	async markVerified(row: DomainRow): Promise<DomainRow> {
 		const [saved] = await this.deps.db.update(hostingDomain).set({ status: "verified", method: "admin", verifiedAt: new Date(), lastError: null, failedChecks: 0, graceUntil: null }).where(eq(hostingDomain.id, row.id)).returning();
 		await this.changed(row.runnerId);
+		await settle(this.deps, subjects.domain(row.id));
 		return saved!;
 	}
 
@@ -213,6 +216,7 @@ export class HostingDomains {
 				title: `${row.domain} lost its verification`,
 				body: `The TXT record ${VERIFY_PREFIX}.${row.domain} was not found 3 days in a row. Apps on the runner ${r.name} keep their URLs until ${until}; add the record again to keep them.`,
 				href: "/settings/runners",
+				subject: subjects.domain(row.id),
 			}).catch(() => {});
 		}
 	}

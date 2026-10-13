@@ -1,0 +1,50 @@
+// @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
+import { beforeAll, describe, expect, test } from "bun:test";
+import "#lib/testing/runes.ts";
+import { DEMO_COOLIFY_HOSTING, DEMO_RUNNER_HOSTING } from "#lib/catalog/hosting-demo.ts";
+import type * as Module from "./runner-hosting.svelte.ts";
+
+let m: typeof Module;
+beforeAll(async () => {
+	m = await import("./runner-hosting.svelte.ts");
+});
+
+const coolify = DEMO_COOLIFY_HOSTING as unknown as Module.RunnerHosting;
+const pending = DEMO_RUNNER_HOSTING as unknown as Module.RunnerHosting;
+
+describe("the listen address", () => {
+	test("a taken port is read from the runner's error, and one click moves the proxy and turns on the tunnel", () => {
+		expect(m.portTaken(coolify)).toEqual({ port: 443, holder: "coolify-proxy" });
+		expect(m.portTaken(pending)).toBeNull();
+		const form = new m.HostingForm(coolify);
+		expect(form.dirty).toBe(false);
+		form.moveOffTakenPort(true);
+		expect(form.body).toMatchObject({ listen: "127.0.0.1:8443", publicSubdomains: true, publicMode: "tunnel" });
+		expect(form.dirty).toBe(true);
+	});
+
+	test("a domain of its own keeps its route: only the address moves", () => {
+		const form = new m.HostingForm(pending);
+		form.publicSubdomains = false;
+		form.moveOffTakenPort(true);
+		expect(form.body).toMatchObject({ listen: "127.0.0.1:8443", publicSubdomains: false });
+	});
+
+	test("only host:port is sent; empty is null", () => {
+		const form = new m.HostingForm(pending);
+		for (const bad of ["8443", "127.0.0.1", "127.0.0.1:70000"]) {
+			form.listen = bad;
+			expect([bad, form.errors.listen, form.body]).toEqual([bad, expect.any(String), null]);
+		}
+		form.listen = " [::1]:8443 ";
+		expect(form.body?.listen).toBe("[::1]:8443");
+		form.listen = "";
+		expect(form.body?.listen).toBeNull();
+	});
+
+	test("the hint says when the machine's address wins", () => {
+		expect(m.listenHint({ ...pending, state: { ...pending.state!, listen: "127.0.0.1:9443", listenFrom: "env" } })).toContain("RUNNER_HOSTING_LISTEN");
+		expect(m.listenHint({ ...pending, listen: "127.0.0.1:8443", state: { ...pending.state!, listenFrom: undefined } })).toContain("too old");
+		expect(m.listenHint(pending)).toContain("Coolify");
+	});
+});

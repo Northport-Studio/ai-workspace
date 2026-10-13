@@ -87,8 +87,12 @@ of memory; agents need at least 4 GB"). With **Agents at once** set higher
 than its memory fits, the setting says how many it fits. Nothing is
 blocked; the runner's load gate still protects the machine.
 
-The command carries the runner's token. It is shown only once, so run it
-now or keep it somewhere safe. The last step follows the machine: it says
+The command carries a **setup token** (`yrs_…`). It works only until the
+machine first connects: Yard then hands the runner a token of its own over
+that connection, saves it on the machine and the setup token stops working.
+Until a machine has connected, the runner's **Settings** open on these setup
+steps again, setup token included, so closing the dialog loses nothing. The
+last step follows the machine: it says
 **Token checked** as soon as the installer has checked the token, and
 **Connected** once the runner is online and new workspaces can use it. When
 the token was checked but the runner is still not online after ten minutes,
@@ -194,7 +198,8 @@ a missing Docker is not installed: the setup stops and says so. The script
 exits with the setup's exit code, so a failed setup fails `curl … | sh`.
 
 Running the script again with the **same** token updates `yard` and
-restarts the runner. With **another** token on a machine that already has a
+restarts the runner; this holds for the setup token too after it has been
+swapped, since the machine recognises it as its own runner. With **another** token on a machine that already has a
 runner, it asks what to do; see the next section. It never takes over a
 runner without asking.
 
@@ -478,7 +483,7 @@ there is one. Then you choose:
   interrupted work when the runner is back** setting says; terminals and
   background work are not started again.
 
-A runner older than 0.29.0 can't wait, and one older than 0.26.0 can't say
+A runner older than 0.30.0 can't wait, and one older than 0.26.0 can't say
 what is running: Yard says so and offers only **Stop and update**. Runners
 too old for the Update button need one `yard update` on the machine first.
 
@@ -515,6 +520,21 @@ Things to know:
   sets `RUNNER_AUTO_UPDATE=1`, so it also updates itself between jobs.
 - The file mounts the host's `/etc/machine-id`, so a recreated container
   still counts as the same machine (see below).
+
+### When the compose file changes {#compose-file-updates}
+
+Updating the runner replaces the runner build inside the container, not the
+compose file around it. The file carries its own version,
+`RUNNER_COMPOSE_VERSION`, and the runner reports it. When Yard serves a
+newer file than the one a runner was deployed from, the Runners page says so
+on that runner, for example `New Docker Compose file: version 3, this runner
+was deployed from version 2`, with a link to the new file. Files from before
+the variable existed count as version 1.
+
+To move to the new file, copy it again from **Register runner** (or from
+`/runner-compose.yml`), keep your `RUNNER_API_URL` and `RUNNER_TOKEN` (and
+`RUNNER_DATA_DIR` if you set one), and redeploy. The notice goes away once
+the runner is back online. Do not edit `RUNNER_COMPOSE_VERSION` yourself.
 
 ### When the data directory is wrong
 
@@ -643,7 +663,8 @@ Yard's servers store them sealed and cannot.
 In the runner's **Settings**, **Rotate token** gives it a new token and
 revokes the old one. An online runner receives the new token over its
 connection and stays connected; nothing has to be done on the machine. An
-offline runner is shown the command to reconnect it with the new token.
+offline runner is shown the command to reconnect it with a new setup token,
+and its Settings show that command until the machine has connected.
 
 ## A runner's own address {#own-address}
 
@@ -725,7 +746,11 @@ needs no open port. A runner's own address and hosting cannot both use port
 each project's network by itself. On a server where another proxy already
 holds ports 80 and 443 (Coolify's `coolify-proxy`, Caddy, nginx), the runner
 says so by name ("port 443 is taken by coolify-proxy") and the proxy needs
-another address. Set it in the runner's environment and restart the runner:
+another address. Type it in **Listen address** in the runner's Hosting
+settings (or choose **Use 127.0.0.1:8443** there) and save: the runner moves
+the proxy without a restart. [Run a runner on Coolify](coolify.md) walks
+through it. `RUNNER_HOSTING_LISTEN` in the runner's environment does the same
+from the machine, and wins over the field:
 
 ```yaml
 # docker-compose.runner.yml, or the service's environment in Coolify

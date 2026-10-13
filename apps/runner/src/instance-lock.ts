@@ -170,7 +170,7 @@ export interface RuntimeStatus {
 	runnerId: string | null;
 	/** When `connected` last changed. */
 	changedAt: string;
-	/** An update asked for "when idle" waits for the runner's work to end (0.29.0+). */
+	/** An update asked for "when idle" waits for the runner's work to end (0.30.0+). */
 	updatePending?: boolean;
 }
 

@@ -37,6 +37,22 @@ panel, under its header: the open one is outlined, a dot shows a chat whose
 agent is working, and **+** starts a new chat of your own. One chat is open
 at a time.
 
+The **list** button at the end of the tabs shows every chat as a list in
+place of the conversation: whose it is, when it was last active, the
+messages you have not read, and **Working**, **Needs you** or **Failed**
+while its agent works, waits for your answer or stopped on an error. Its
+heading counts the chats that are working and the ones that need you, and a
+dot on the button shows that an agent is working while the list is closed.
+Pick a chat to open it; press the button again to go back.
+
+As a column, the chat collapses the way the left sidebar does: the
+**Collapse the chat** button in its header (or `⇧⌘B`, `Ctrl+Shift+B`
+elsewhere) folds it to a narrow rail. The rail holds the button that opens
+the column again, **+** for a new chat, and one avatar per chat with a dot
+while its agent works (blue), needs you (amber) or failed (red). Pick an
+avatar to open the column on that chat. Whether it is collapsed is kept per
+browser.
+
 The header has two buttons. **Expand** (a square) makes the panel 640px
 wide, from just under the toolbar row to the bottom; **Shrink** (two
 squares) brings it back. The **×** minimises the panel (so does `⇧⌘J`,
@@ -205,6 +221,12 @@ Files already in the workspace or a project are attached by typing `@` and
 part of the name (see below); nothing is uploaded, the agent is told where
 they are.
 
+In a project's chat the paperclip is a menu: **Files…** attaches files as
+above, **From a board…** picks blocks from a board, and **Repository…** picks
+a repository. A block or repository you pick is linked to the project and
+shows as a chip in the composer; your next message tells the agent it was
+newly added.
+
 ## Commands, files and dictation
 
 - Type `/` at the start of a message for commands: `/stop` stops the
@@ -320,7 +342,8 @@ is back**; the chat then waits for its owner to press **Resume**.
 A ring in the composer, before **Send**, shows the AI usage. Press it for
 the details: what the conversation used (input, output and prompt-cache
 tokens, the number of turns, and the cost when the agent reports one, as
-Claude Code does). Resting on a reply shows what that one turn used. The
+Claude Code does). The details start with the agent account in use and the
+provider account it is signed in as ("Claude 2 · x@example.com"). The
 ring appears once the conversation has used something.
 
 When your agent account reports its plan limits (a Claude subscription: the
@@ -334,6 +357,10 @@ key, Codex and Cursor show tokens (and cost when reported) only. See
 [agents](agents.md#plan-limits).
 
 ## Replies
+
+Resting the pointer on a message, yours or the agent's, shows how long ago
+it was sent and, for a reply, what that turn used ("5m ago · 3.2k tokens");
+the full date is in its tooltip.
 
 A reply shows the agent's text and, folded underneath, the steps it took
 (files read and changed, commands run) and its plan. When the agent looked
@@ -371,7 +398,10 @@ same chips appear in notes and specs, where the link stays an ordinary
 Markdown link.
 
 If your agent account was signed out, the reply says so with **Sign in
-again**.
+again**, which opens the sign-in dialog right on the chat's page for that
+account. Once the account is signed in again (there, or from settings in
+another tab), the notice turns into "Signed in again" with **Try again**,
+which sends the message once more.
 
 ## Subagents
 

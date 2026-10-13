@@ -343,6 +343,39 @@ describe("the project page", () => {
 		}),
 		240_000,
 	);
+
+	test(
+		"the chat's attach menu links a block from a board to the project, shows it as a chip, and the next turn names it as newly added",
+		journey("project-chat-add-context", () => [alex], async () => {
+			await until("the turn ends", () => containerOf(project.id), (c) => c.agentState !== "running" && c.agentState !== "background", 90_000);
+			// The paperclip is a menu in a project's chat: files, a board's blocks, a repository.
+			await chat().locator("[data-composer-attach]").click();
+			const menu = alex.locator("[role='menu'][aria-label='Attach']");
+			await menu.waitFor(T);
+			expect((await menu.locator("[role='menuitem']").allInnerTexts()).map((t) => t.trim())).toEqual(["Files…", "From a board…", "Repository…"]);
+			await keepShot(alex, "project-chat-attach-menu");
+			await menu.locator("[data-composer-add='board']").click();
+			const picker = alex.locator("[data-dialog='context-picker']");
+			await picker.waitFor(T);
+			const questions = picker.locator("[data-pick-block][aria-label^='Open questions']").first();
+			await questions.waitFor(T);
+			const blockId = (await questions.getAttribute("data-pick-block"))!;
+			await questions.click();
+			await picker.locator("[data-picker-confirm] button").click();
+			await toast(alex, "Added 1 block to the project").waitFor(T);
+			await until("it is linked to the project", () => containerOf(project.id), (c) => c.links.includes(blockId));
+			// A chip in the composer until the next message.
+			const chip = chat().locator(`[data-context-chip='${blockId}']`);
+			await chip.waitFor(T);
+			expect(await chip.innerText()).toContain("Open questions");
+			const before = (await agentSaid(project.chatId)).length;
+			await say("Look at what I added.\n@@context");
+			const said = await until("the agent was told what is new", () => agentSaid(project.chatId), (texts) => texts.slice(before).some((text) => text.includes("Newly added to this project since the last message")), 60_000);
+			expect(said.slice(before).join("\n")).toContain(`block “Open questions” (\`${blockId}\`)`);
+			await until("the chip is gone once sent", () => chip.count(), (n) => n === 0);
+		}),
+		180_000,
+	);
 });
 
 test("the project pages logged no errors", () => {

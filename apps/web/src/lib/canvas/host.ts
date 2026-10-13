@@ -3,6 +3,7 @@ import type { HubSocket } from "@yard/shared/realtime";
 import type { CanvasState } from "./canvas.svelte.ts";
 import type { ProjectIntent, ProjectSource } from "./repo-refs.ts";
 import type { TimelineCommit } from "./timeline.ts";
+import type { ReportView } from "#lib/container/report-reader.svelte.ts";
 
 /** An open pull request as the repo block's window lists it. */
 export interface RepoPullInfo {
@@ -238,6 +239,8 @@ export interface CanvasHost {
 	readonly monitorsHref?: string;
 	/** What a chat-log block shows: the container's chat, also after the container is gone. Null while unknown. */
 	chatLog?(containerId: string): { messages: number; last: { role: string; text: string }[]; deleted: boolean } | null;
+	/** What a report block shows: the project's report as HTML, read again when the agent writes a new one. */
+	report?(containerId: string, title: string): ReportView;
 	/**
 	 * What a web page says about itself, for a link block (`POST /v1/workspaces/{ws}/link-preview`: the page is read
 	 * inside the workspace's box, never by the browser). Resolves to null when there is nothing to show: the page

@@ -474,8 +474,43 @@
     {
       "idx": 67,
       "version": "7",
-      "when": 1791894936104,
-      "tag": "0067_medical_lord_hawal",
+      "when": 1791865390050,
+      "tag": "0067_peaceful_reptil",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1791890708820,
+      "tag": "0068_boring_doorman",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1791893362121,
+      "tag": "0069_mute_living_lightning",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1791894846875,
+      "tag": "0070_omniscient_robbie_robertson",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1791926848015,
+      "tag": "0071_colorful_vulture",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1791929643769,
+      "tag": "0072_freezing_gargoyle",
       "breakpoints": true
     }
   ]

@@ -552,6 +552,19 @@ export class WorkspaceFiles {
 		return this.readOnlyReason;
 	}
 
+	/**
+	 * Whether a row is one Yard keeps for itself and the API refuses to delete (see `fs/remove`): its own state, the
+	 * reference clones, a project's directory in the workspace, a worktree in a project.
+	 */
+	isProtected(root: CodeRoot, path: string): boolean {
+		const parts = path.replace(/^\/+|\/+$/g, "").split("/");
+		const top = parts[0] ?? "";
+		if (top === ".yard" || top === ".git" || top === ".archived") return true;
+		if (root.scope === "workspace") return top === "repos" || !!this.session.containerState?.bySlug(top);
+		if (root.scope === "container" && root.container && parts.length === 1) return !!this.session.containerState?.bySlug(root.container)?.repos.some((repo) => repo.slug === top);
+		return false;
+	}
+
 	/** Deletes files and folders of one root; a folder goes with everything in it. */
 	async remove(root: CodeRoot, paths: string[]): Promise<boolean> {
 		const session = this.session;
@@ -570,6 +583,18 @@ export class WorkspaceFiles {
 		} finally {
 			this.removing = false;
 			this.pendingRemove = null;
+		}
+	}
+
+	/** "Copy path": where the file is in the workspace home, as a terminal or an agent names it. */
+	async copyPath(root: CodeRoot, path: string): Promise<void> {
+		const inside = path.replace(/\/+$/, "");
+		const text = inside ? `${rootLabel(root)}/${inside}` : rootLabel(root);
+		try {
+			await navigator.clipboard.writeText(text);
+			this.session.toast(`Copied ${text}`);
+		} catch {
+			this.session.toast("The path could not be copied: this browser does not allow it here.", "error");
 		}
 	}
 

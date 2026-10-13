@@ -5,10 +5,11 @@
 	 * counts as the sidebar has them, no search field). ⌘/Ctrl- and Shift-click select several; with Done ones among
 	 * them, a bar queues them for merge.
 	 */
-	import { Icon, Menu, MenuDivider, MenuItem, SidebarClosedRow, SidebarContainerRow, Status } from "@yard/shared/ui";
+	import { allPrsMerged, Icon, Menu, MenuDivider, MenuItem, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs } from "@yard/shared/ui";
+	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
-	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, statusShip, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { GROUP_HEADING, groupProjects } from "./project-groups.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
@@ -23,6 +24,8 @@
 
 	let { session, in: where = "page" }: Props = $props();
 	const sidebar = $derived(where === "sidebar");
+	/** Settings → Appearance: the sidebar lists projects as a dot and a title, the rest in a card on hover. The page keeps the full rows. */
+	const compact = $derived(sidebar && appearance.projectRows === "compact");
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containers);
@@ -46,7 +49,7 @@
 
 	let query = $state("");
 	const found = $derived(containers.filter((c) => !query.trim() || `${c.title} ${c.slug} ${c.repos.map((r) => r.branch).join(" ")}`.toLowerCase().includes(query.trim().toLowerCase())));
-	const groups = $derived(groupProjects(found));
+	const groups = $derived(groupProjects(found, session.projectOrder));
 
 	function toggleClosed() {
 		closedOpen = !closedOpen;
@@ -75,19 +78,25 @@
 
 	// Several at once, and the merge queue.
 	const selection = new ProjectSelection();
-	const order = $derived(containers.map((container) => container.id));
-	$effect(() => selection.prune(order));
-	const picked = $derived(selection.ordered(order).map((id) => containers.find((container) => container.id === id)!));
+	/** The rows as they are shown (by group, newest first), which a Shift-click range follows. */
+	const order = $derived(groups.flatMap((entry) => entry.items.map((container) => container.id)));
+	const all = $derived(groupProjects(containers).flatMap((entry) => entry.items.map((container) => container.id)));
+	$effect(() => selection.prune(all));
+	const picked = $derived(selection.ordered(all).map((id) => containers.find((container) => container.id === id)!));
 	/** What "Queue for merge" takes from a selection: Done projects that are not in the queue yet (a failed one is retried). */
 	const queueable = (container: ContainerDto) => container.status === "done" && (!container.mergeQueue || container.mergeQueue.state === "failed");
 	const pickedDone = $derived(picked.filter(queueable));
 	/** The projects waiting for the confirm, in queue order, and how many of the selection were left out. */
 	let queueing = $state.raw<{ items: ContainerDto[]; skipped: number } | null>(null);
 
-	/** A plain click opens the project; with ⌘/Ctrl it is added to (or taken from) the selection, with Shift the rows between. */
+	/**
+	 * A plain click opens the project; with ⌘/Ctrl it is added to (or taken from) the selection, with Shift the rows
+	 * between. The open project is where a selection starts: it is selected along with the first row picked.
+	 */
 	function rowClick(container: ContainerDto, event: MouseEvent) {
-		if (event.metaKey || event.ctrlKey) selection.toggle(container.id);
-		else if (event.shiftKey) selection.range(order, container.id, session.openContainerDto?.id ?? null);
+		const open = session.openContainerDto?.id ?? null;
+		if (event.metaKey || event.ctrlKey) selection.toggle(container.id, order, open);
+		else if (event.shiftKey) selection.range(order, container.id, open);
 		else {
 			selection.clear();
 			session.openContainer(container.id, container.slug);
@@ -156,7 +165,7 @@
 		</label>
 	{/if}
 	{#each groups as entry (entry.group)}
-		<section class="flex flex-none flex-col gap-1" aria-labelledby="{where}-projects-{entry.group}" data-project-group={entry.group}>
+		<section class={["flex flex-none flex-col", compact ? "gap-px" : "gap-1"]} aria-labelledby="{where}-projects-{entry.group}" data-project-group={entry.group}>
 			{#if sidebar}
 				<h3 id="{where}-projects-{entry.group}" class="m-0 flex min-h-8 items-baseline gap-2 px-2 pt-3 text-small font-semibold text-fg-muted">{GROUP_HEADING[entry.group]}<span class="font-normal" data-nav-count>{entry.items.length}</span></h3>
 			{:else}
@@ -174,6 +183,8 @@
 						direct={container.flow === "direct"}
 						agentState={container.agentState}
 						criteria={statusCriteria(container)}
+						ship={statusShip(container)}
+						prs={worktreePrs(container.repos)}
 						statusTitle={container.agentState === "error" ? (container.error ?? undefined) : undefined}
 						additions={container.additions}
 						deletions={container.deletions}
@@ -183,6 +194,7 @@
 						caption={(agentAtWork(container) ? testCaption(container) : null) ?? backgroundCaption(container) ?? caption ?? progress?.current ?? undefined}
 						failing={agentAtWork(container) && testsFailing(container)}
 						{busy}
+						{compact}
 						selected={selection.has(container.id)}
 						queue={queueCaption(container)}
 						dropId={container.id}
@@ -208,8 +220,9 @@
 
 	{#if picked.length > 0}
 		{@const notDone = picked.filter((container) => container.status !== "done").length}
-		<!-- What can be done with the selected rows: for now, queue them for merge. -->
-		<div class={["flex flex-none flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2", sidebar && "mt-3"]} data-selection-bar={picked.length}>
+		<!-- What can be done with the selected rows: for now, queue them for merge. It sticks to the bottom of the list's
+		     scroll area, so "Queue for merge" is in reach however far down the selected rows are. -->
+		<div class={["sticky bottom-2 z-10 flex flex-none flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay", sidebar && "mt-3"]} data-selection-bar={picked.length}>
 			<div class="flex items-center gap-2">
 				<span class="min-w-0 flex-1 truncate text-small text-fg">{picked.length} selected</span>
 				<button type="button" class="min-h-8 rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover" data-selection-clear onclick={() => selection.clear()}>Clear</button>
@@ -264,6 +277,7 @@
 							<SidebarClosedRow
 								title={container.title}
 								closed={relativeTime(container.closedAt)}
+								merged={allPrsMerged(worktreePrs(container.repos))}
 								active={session.view === container.slug}
 								busy={!!store?.isBusy(container.id)}
 								onselect={() => session.openContainer(container.id, container.slug)}

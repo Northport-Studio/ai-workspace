@@ -1,4 +1,6 @@
 import { blockTitle, docIds, isContextual, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
+import { ReportReader } from "#lib/container/report-reader.svelte.ts";
+import type { AgentAccountsState } from "./agent-accounts.svelte.ts";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
 import { getContext, setContext } from "svelte";
@@ -17,6 +19,7 @@ import { ConnectionHealth } from "#lib/realtime/health.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import type { ChatPin } from "#lib/workspace/chat-pin.ts";
+import { GroupOrder, nextProject } from "#lib/workspace/project-groups.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { ContainersState } from "./containers.svelte.ts";
 import { SheetsState, tabName } from "./sheets.svelte.ts";
@@ -118,6 +121,8 @@ export interface SpecRequest {
 	idle?: boolean;
 	/** "Write spec" or "Start work" on feedback entries (one, or several selected together): each then lists the project that was made. */
 	feedbackEntryIds?: string[];
+	/** Called once the feedback entries have been told about the project, so a list showing them can load it. */
+	onlinked?: () => void;
 }
 
 /** Where in a chat a project was proposed: a message and the index of its spec action. */
@@ -184,6 +189,8 @@ export class WorkspaceSession {
 	blockCount = $state(0);
 	/** The workspace's containers, kept live. Set once the row is known. */
 	containerState = $state.raw<ContainersState | null>(null);
+	/** Where each project sits in its sidebar group, steady while its status settles; shared by the sidebar and the Projects page. */
+	readonly projectOrder = new GroupOrder();
 	/** "Create spec →" was pressed: the dialog is open with these blocks as context (none when nothing was selected: the pinned ones still go in). */
 	specRequest = $state.raw<SpecRequest | null>(null);
 	/** A container whose deletion is waiting to be confirmed. */
@@ -369,9 +376,16 @@ export class WorkspaceSession {
 		this.containerState?.clearError();
 		this.closeRequest = { id: containerId, slug, title: this.containerState?.byId(containerId)?.title ?? slug };
 	};
-	/** A project was just closed from this tab: whoever had it open is back on the workspace canvas (the terminal panel shows that view's terminals). */
-	containerClosed(slug: string, toast: string): void {
-		if (this.view === slug) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
+	/** The project to open once this one is closed (`nextProject`); read it before closing, while the project is still listed. */
+	nextAfterClose(containerId: string): string | null {
+		return nextProject(this.containers, containerId, this.projectOrder)?.slug ?? null;
+	}
+	/**
+	 * A project was just closed from this tab: whoever had it open goes on to `next` (from `nextAfterClose`), the next
+	 * project in the sidebar's order, or back to the workspace canvas when no other project is open.
+	 */
+	containerClosed(slug: string, toast: string, next: string | null = null): void {
+		if (this.view === slug) void goto(next && this.containerState?.bySlug(next) ? this.containerHref(next) : `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
 		this.toast(toast);
 	}
 	/** "Take files into the workspace…" on a project: the frame shows the dialog. */
@@ -412,6 +426,17 @@ export class WorkspaceSession {
 
 	/** Live facts for a container block. */
 	containerInfo: (containerId: string) => ContainerInfo | null = (containerId) => this.containerState?.info(containerId) ?? null;
+	/**
+	 * Signing an agent account in again without leaving the page: the chat sidebar's sign-in dialog, while it is
+	 * mounted, with the accounts it follows. A project's "needs signing in again" bar uses it.
+	 */
+	agentSignIn = $state.raw<{ signIn: (provider: string, accountId: string | null) => void; accounts: AgentAccountsState } | null>(null);
+	/** The projects' reports, as report blocks show them (on a doc and on a canvas). */
+	readonly reports = new ReportReader(
+		() => this.containers,
+		(path, container) => this.fileUrl(path, container),
+		() => `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`,
+	);
 	// ── End of extension points ─────────────────────────────────────────
 
 	/** Containers of this workspace, oldest first. */
@@ -1276,6 +1301,7 @@ export class WorkspaceSession {
 			await containers.refresh(id);
 		},
 		chatLog: (id) => session.containerState?.chatLog(id) ?? null,
+		report: (id, title) => session.reports.view(id, title),
 		// A page's own title, description and picture for a link block. Whatever goes wrong, the block just stays as it is.
 		linkPreview: async (url) => {
 			try {

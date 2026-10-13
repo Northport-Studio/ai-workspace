@@ -41,8 +41,15 @@
 		const fromBlock = !!session.specRequest?.specBlock;
 		// Made from feedback entries: each lists the project.
 		const entryIds = session.specRequest?.feedbackEntryIds ?? [];
-		if (entryIds.length) void recordFeedbackLinks(entryIds, { kind: "project", id: container.id }).then((ok) => ok || session.toast(`The project was made, but the feedback ${entryIds.length > 1 ? "entries" : "entry"} could not be told about it.`, "error"));
+		const onlinked = session.specRequest?.onlinked;
+		if (entryIds.length) void recordFeedbackLinks(entryIds, { kind: "project", id: container.id }).then((ok) => (ok ? onlinked?.() : session.toast(`The project was made, but the feedback ${entryIds.length > 1 ? "entries" : "entry"} could not be told about it.`, "error")));
 		session.specRequest = null;
+		if (entryIds.length && container.flow === "direct") {
+			// "Start work" on feedback: the inbox stays open, to go on with the next entry; the entry links the project.
+			const next = container.unstarted ? "its agent starts with your first message or spec.md edit" : "its agent starts working once it is set up";
+			session.toast(`Project "${container.title}" made: ${next}.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
+			return;
+		}
 		if (fromBlock && container.flow === "direct") {
 			// "Start work" on a spec block: the board stays open, and the block shows the project's status and opens it.
 			session.toast(`Project "${container.title}" made: its agent starts working from the spec.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
@@ -92,11 +99,12 @@
 	async function close() {
 		const target = closing;
 		if (!target || !containers) return;
+		const next = session.nextAfterClose(target.id);
 		const ok = await containers.close(target.id, closeRefusal !== null);
 		if (ok) {
 			cancelClose();
-			// Whoever closed it is done with it: back to the board. The project is under "Done" in the sidebar, readable and reopenable.
-			session.containerClosed(target.slug, `Closed "${target.title}". It is under Done on the Projects page, to read or reopen.`);
+			// Whoever closed it is done with it: on to the next project, or back to the board. The project is under "Done" in the sidebar, readable and reopenable.
+			session.containerClosed(target.slug, `Closed "${target.title}". It is under Done on the Projects page, to read or reopen.`, next);
 		} else if (containers.errorCode === "unpushed_changes") {
 			closeRefusal = containers.error;
 		} else if (containers.errorCode === "outputs_cancelled") {

@@ -25,6 +25,7 @@
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import BoardShell from "#lib/board/BoardShell.svelte";
 	import { openBoardScreen, type BoardParts } from "#lib/board/screen.svelte.ts";
+	import { holdCanvas } from "#lib/board/canvas-hold.ts";
 	import { BOARD_CANVAS_KEY } from "#lib/board/board.svelte.ts";
 
 	const session = useSession();
@@ -82,7 +83,8 @@
 		void viewer;
 		void session.sheetId;
 		if (!settled) return;
-		const state = untrack(() => new CanvasState(session.canvasHost));
+		const held = untrack(() => holdCanvas(session.canvasHost, viewer, () => new CanvasState(session.canvasHost)));
+		const state = held.state;
 		canvas = state;
 		const release = untrack(() => {
 			session.setView("canvas");
@@ -90,7 +92,7 @@
 		});
 		return () => {
 			release();
-			state.destroy();
+			held.release();
 			canvas = null;
 		};
 	});
@@ -137,13 +139,18 @@
 			boardScreen = null;
 		};
 	});
-	// The doc in the address; an old tab's link opens the doc that tab became.
+	// The doc in the address, or none (the board's overview); an old tab's link opens the doc that tab became.
 	$effect(() => {
 		const screen = boardScreen;
 		const wantedDoc = page.url.searchParams.get("doc");
 		const docs = screen?.board.docs;
-		if (!screen || !docs?.length) return;
+		if (!screen || !docs) return;
 		untrack(() => {
+			if (!wantedDoc && !legacySheet) {
+				screen.board.docId = null;
+				return;
+			}
+			if (!docs.length) return;
 			if (legacySheet) {
 				const migrated = screen.board.docOfSheet(legacySheet);
 				legacySheet = null;
@@ -389,8 +396,8 @@
 					{#if viewport.phone}
 						<BoardViewSwitch {view} compact onchange={setView} />
 					{:else}
+						<!-- The tabs are on the strip along the bottom: the row keeps the tools, the view switch and zoom. -->
 						<h1 class="sr-only" data-board-heading>{board?.name ?? "Board"}{several && tab ? `, ${tabName(tab)}` : ""}</h1>
-						<BoardTabs {session} onBoard {base} />
 					{/if}
 				{/snippet}
 				<StatDialogs canvas={state} />
@@ -410,5 +417,13 @@
 			{/if}
 		{/key}
 	</div>
+	{#if !viewport.phone}
+		<!-- The board's tabs on a strip of their own along the bottom (40px), as sheets; they scroll sideways when they do not fit. A docked chat column is beside the page; a floating panel's width is kept free at the right. -->
+		<div class="relative flex h-10 flex-none items-stretch border-t border-line bg-bg" data-board-dock>
+			<div class="flex min-w-0 flex-1 items-stretch overflow-x-auto" data-dock-boards><BoardTabs {session} onBoard {base} dock /></div>
+			<!-- An open chat panel stands here (`--chat-cover`): the tabs stop short of it. -->
+			<div class="flex-none" style="width:var(--chat-cover, 0px)" aria-hidden="true" data-dock-cover></div>
+		</div>
+	{/if}
 </div>
 {/if}

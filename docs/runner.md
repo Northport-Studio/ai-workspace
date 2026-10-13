@@ -571,13 +571,24 @@ Pushing a `vX.Y.Z` tag for a minor or patch is optional; a major version
 always gets one.
 
 The API checks a runner's version before it asks for something newer. For
-example "Update when idle" (`runner.update` with `whenIdle`) needs 0.29.0:
+example "Update when idle" (`runner.update` with `whenIdle`) needs 0.30.0:
 the API answers `409 runner_update_when_idle_unsupported` for an older
 runner without asking it, and `/busy` says `listed: false` when the runner
 could not list its work (`runner.busyWork`, 0.26.0), so the page never shows
 an empty list as if nothing ran. A waiting update lives in the runner's
 memory only: it reports `runner.updatePending` when that changes and again
 on every connection, and the API clears the flag when the runner drops.
+
+The compose file a container runner is deployed from (`GET
+/runner-compose.yml`, `deploy/runner-compose.yml`) has a version of its own,
+`RUNNER_COMPOSE_VERSION` in `apps/api/src/lib/install-scripts.ts`. A runner
+update does not change that file, so a change to it reaches a runner only
+when a person redeploys it. **Bump the version by hand in a change to the
+file that a running deployment should pick up** (a new mount, variable or
+setting), in both copies. The runner reports the version it was deployed from
+(`capabilities.composeFile`; files from before it existed count as 1),
+`/v1/runner/releases` serves the current one as `composeVersion`, and the
+Runners page asks the person to redeploy a runner whose file is older.
 
 ## Personal runners
 
@@ -1256,8 +1267,9 @@ that comes up late or a port that frees needs no restart.
 `docker-compose.runner.yml` joins the `yard-proxy` network and each
 project's network itself, because the host's bridge addresses are not its
 own. On a machine where another proxy holds 80 and 443 (Coolify's
-`coolify-proxy`), set `RUNNER_HOSTING_LISTEN` to a free address and use the
-edge or that proxy in front:
+`coolify-proxy`), set **Listen address** in the runner's Hosting settings (or
+`RUNNER_HOSTING_LISTEN`) to a free address and use the edge or that proxy in
+front:
 [hosting.md](hosting.md#runner-behind-coolify).
 
 **What turning it on does:** the runner starts `yard-proxy` on `listen`
@@ -1281,7 +1293,7 @@ runner):
 
 | Variable | `set` flag | Default | Meaning |
 | --- | --- | --- | --- |
-| `RUNNER_HOSTING_LISTEN` | `--listen <host:port>` | `0.0.0.0:443` | where the proxy listens |
+| `RUNNER_HOSTING_LISTEN` | `--listen <host:port>` | Yard's **Listen address**, else `0.0.0.0:443` | where the proxy listens; wins over the address set in Yard (`--listen yard` drops the saved one) |
 | `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY` | `--cert <file> --key <file>` | — | the certificate for TLS `manual` |
 | `RUNNER_HOSTING_ACME_EMAIL` | `--acme-email <email>` | — | the Let's Encrypt account for `http01` / `dns01` |
 | `RUNNER_HOSTING_DNS_TOKEN_FILE` | `--dns-token-file <file>` | — | a 0600 file with a Cloudflare API token that may edit the zone's DNS, for `dns01`; mounted read-only into the proxy |

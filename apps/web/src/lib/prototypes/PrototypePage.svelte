@@ -5,12 +5,12 @@
 	 * board's chats are on the right with the prototype's own chat shown. On a phone the grid is one column, the
 	 * comments a sheet and the chats full screen.
 	 */
-	import SpecDraftHost from "#lib/board/SpecDraftHost.svelte";
 	import { goto } from "$app/navigation";
 	import BoardComposer from "#lib/board/BoardComposer.svelte";
 	import { AvatarStack, Drawer, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
 	import type { BoardParts } from "#lib/board/screen.svelte.ts";
 	import DocChats from "#lib/board/DocChats.svelte";
+	import FileMainPane from "#lib/board/FileMainPane.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
@@ -41,7 +41,7 @@
 	$effect(() => {
 		if (phone && board.shown) {
 			drawer = false;
-			chatsOpen = true;
+			chatsOpen = false;
 		}
 	});
 
@@ -85,6 +85,9 @@
 
 <div class="relative flex min-h-0 min-w-0 flex-1" data-prototype-page={proto.blockId} data-round-shown={proto.shown || undefined} data-making={proto.making ?? undefined}>
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
+		{#if board.shown}
+			<FileMainPane {board} fileUrl={(path) => session.fileUrl(path)} me={session.user.id} back={block ? board.titleOf(block) : "Prototype"} oninsert={(id) => parts.page.insert(id)} />
+		{/if}
 		{#if phone}
 			<header class="frame-stone flex h-14 flex-none items-center gap-1 bg-bg px-1 text-fg" data-board-phone-head data-tap-region>
 				<IconButton label={screen ? "All screens" : `Back to ${board.current?.title || "the board"}`} size={44} onclick={back}><Icon name="arrow-left" size={18} /></IconButton>
@@ -144,16 +147,18 @@
 							onpick={(x, y) => proto.placePin(x, y)}
 							onpin={(id) => proto.openPin(id)}
 							oncomments={() => proto.toggleComments(screen.id)}
-							onadd={() => proto.writeComment(screen.id)}
 							onkept={(kept) => proto.setKept(screen.id, kept)}
 							popover={phone ? undefined : popover}
+							draft={proto.screenDraft}
+							ondraft={(text) => (proto.screenDraft = text)}
+							oncomment={() => proto.commentOnScreen(screen.id)}
 						/>
 						{#snippet popover(style: string)}{@render comments(screen.id, style)}{/snippet}
 					{:else}
 						{#if phone}
-							<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader title={proto.title} subtitle={proto.subtitle} short={proto.short} round={proto.shown} rounds={proto.rounds} making={proto.making} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} phone onround={(n) => proto.showRound(n)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} /></div>
+							<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader title={proto.title} subtitle={proto.subtitle} short={proto.short} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} phone onround={(n) => proto.showRound(n)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} /></div>
 						{:else}
-							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} onspec={() => proto.writeSpec()} />
+							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} onspec={() => proto.writeSpec()} />
 						{/if}
 						{#if block.round < 1}
 							<p class="m-0 flex items-center gap-2 text-small text-fg-muted" data-prototype-first><Spinner size={14} />The first round is being made. Its screens show here as they come in.</p>
@@ -188,12 +193,12 @@
 	</div>
 
 	{#if !phone}
-		<div class={["flex min-h-0 flex-none", chats.activeTab?.kind === "file" ? "w-[460px]" : "w-[420px]"]} style="max-width:40vw">
-			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => parts.page.insert(id)} />
+		<div class="flex min-h-0 w-[420px] flex-none" style="max-width:40vw">
+			<DocChats {session} {board} {chats} onask={ask} />
 		</div>
 	{:else if chatsOpen}
 		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
-			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => parts.page.insert(id)} onclose={() => (chatsOpen = false)} />
+			<DocChats {session} {board} {chats} onask={ask} onclose={() => (chatsOpen = false)} />
 		</div>
 	{/if}
 </div>
@@ -227,7 +232,7 @@
 		canEdit={proto.canComment}
 		{sheet}
 		{style}
-		autofocus={pin?.id === "new" || (!pin && proto.writing)}
+		autofocus={pin?.id === "new"}
 		empty={pin?.id === "new" ? "What should change here?" : proto.canComment ? `No comments on ${name} yet.` : "No comments on this round."}
 		ondraft={(text) => (proto.draft = text)}
 		onsubmit={() => proto.submit(screenId)}
@@ -240,4 +245,3 @@
 	<BoardComposer {composer} onpickfiles={() => picker?.click()} roundChip={proto.roundChip} {phone} />
 {/snippet}
 
-<SpecDraftHost {session} board={parts.board} {composer} files={parts.page.files} />

@@ -244,10 +244,14 @@ export class ChatActionsState {
 	 * account of that agent that is signed out is signed in again rather than a new one added beside it. It runs on
 	 * this workspace's runner when that one is online.
 	 */
-	signIn(provider: AgentProvider): void {
+	signIn(provider: AgentProvider, accountId?: string): void {
 		this.connecting = provider;
 		this.sendNowError = null;
-		void this.accounts.add(provider, { reuseSignedOut: true, workspaceId: this.host.workspaceId() || undefined });
+		const workspaceId = this.host.workspaceId() || undefined;
+		// The account a turn was refused with is the one signed in again, not whichever of that agent is signed out.
+		const account = accountId ? this.accounts.accounts.find((a) => a.id === accountId && a.auth === "login") : undefined;
+		if (account) void this.accounts.signIn(account.id, undefined, workspaceId);
+		else void this.accounts.add(provider, { reuseSignedOut: true, workspaceId });
 	}
 
 	/** "Not now" on the card: it goes, and so does what it said. */

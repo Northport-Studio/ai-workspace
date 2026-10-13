@@ -57,6 +57,8 @@ export const AgentAccount = z
 		isActive: z.boolean(),
 		/** Workspaces this account is pinned to. Non-empty: it runs only there, and is never the provider's default. */
 		workspaces: z.array(z.object({ id: z.string(), name: z.string(), orgName: z.string() })),
+		/** The provider account it is signed in as (its email), as the CLI said at sign-in; null until then and for a key. */
+		email: z.string().nullable(),
 		lastUsedAt: z.string().nullable(),
 		createdAt: z.string(),
 	})
@@ -64,6 +66,9 @@ export const AgentAccount = z
 export type AgentAccount = z.infer<typeof AgentAccount>;
 
 export const AgentAccountWorkspaceParam = z.object({ id: z.string(), ws: z.string() });
+
+/** A new name for an agent account: what settings, the model picker and the usage popover call it. */
+export const RenameAgentAccountBody = z.object({ label: z.string().trim().min(1).max(60) }).meta({ id: "RenameAgentAccountBody" });
 
 export const CreateAgentAccountBody = z
 	.object({
@@ -322,7 +327,7 @@ export const Feedback = z
 		workspaceId: z.string().nullable(),
 		chatId: z.string().nullable(),
 		messageId: z.string().nullable(),
-		status: z.enum(["new", "seen", "done"]),
+		status: z.enum(["new", "seen", "in_progress", "done"]),
 		/** Put away by an instance admin; null while it is in the inbox. */
 		archivedAt: z.string().nullable(),
 		context: FeedbackContext.nullable(),
@@ -479,9 +484,10 @@ export const ChatMessage = z
 		monitorsSkipped: z.array(z.number().int()).default([]),
 		/**
 		 * Set on a failed turn. `auth` means the sender's agent account needs signing in again. `interrupted`: the turn
-		 * was cut off by its runner going away and was not carried on by itself; Resume continues it.
+		 * was cut off by its runner going away and was not carried on by itself; Resume continues it. `accountId`: with
+		 * `auth`, the account that was refused, so the notice signs that one in again.
 		 */
-		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional() }).nullable(),
+		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional(), accountId: z.string().optional() }).nullable(),
 		cancelled: z.boolean(),
 		agent: z.object({ provider: AgentProvider, model: z.string().nullable() }).nullable(),
 		/** System lines about the project's branches. */
@@ -667,6 +673,12 @@ export const CreateChatBody = z
 	.meta({ id: "CreateChatBody" });
 export type CreateChatBody = z.infer<typeof CreateChatBody>;
 
+/** What was linked to a project from its chat since the chat's last message: block ids and repository full names. */
+export const ChatAdded = z
+	.object({ blockIds: z.array(z.string().max(200)).max(50).default([]), repos: z.array(z.string().max(200)).max(20).default([]) })
+	.meta({ id: "ChatAdded" });
+export type ChatAdded = z.infer<typeof ChatAdded>;
+
 export const SendChatBody = z
 	.object({
 		text: z.string().trim().min(1).max(20_000),
@@ -707,6 +719,11 @@ export const SendChatBody = z
 		contextDocs: z.array(ChatContextDoc).max(20).optional(),
 		/** The composer's prototype mode: told to the agent as one line ("For this run: …"). */
 		prototypePrefs: PrototypePrefs.optional(),
+		/**
+		 * A project chat only: the blocks and repositories (full names) linked to the project from the chat since its
+		 * last message. The turn names them as newly added, so the agent acts on them.
+		 */
+		added: ChatAdded.optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "SendChatBody" });
@@ -1169,6 +1186,8 @@ export const Notification = z
 		/** Path in the web app to open. */
 		href: z.string(),
 		readAt: z.string().nullable(),
+		/** When what it asked for was done (by anyone, anywhere): it is read and shown as handled. */
+		settledAt: z.string().nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "Notification" });

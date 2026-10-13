@@ -7,12 +7,13 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { feedbackHeadline, feedbackRequestsText, feedbackRunnerLine } from "@yard/shared";
-	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, Spinner, Status, Tag, TextArea, TextField, Toggle } from "@yard/shared/ui";
-	import { FeedbackInbox, type FeedbackEntry } from "#lib/feedback/inbox.svelte.ts";
+	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, Spinner, Status, Tag, TextArea, TextField, Toggle, type StatusTone } from "@yard/shared/ui";
+	import { FeedbackInbox, type FeedbackEntry, type FeedbackStateFilter } from "#lib/feedback/inbox.svelte.ts";
 	import { useSession, type ContainerFlow } from "#lib/state/workspace.svelte.ts";
 	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
 	import { tabHref } from "#lib/workspace/places.ts";
 	import type { ContextRef } from "#lib/workspace/request.svelte.ts";
+	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	const session = useSession();
@@ -27,7 +28,7 @@
 	});
 
 	const KIND = { feature: "Idea", bug: "Problem", other: "Other" } as const;
-	const STATUS = { new: { label: "New", tone: "info" }, seen: { label: "Seen", tone: "neutral" }, done: { label: "Done", tone: "ok" } } as const;
+	const STATUS = { new: { label: "New", tone: "info" }, seen: { label: "Seen", tone: "neutral" }, in_progress: { label: "In progress", tone: "info" }, done: { label: "Done", tone: "ok" } } as const;
 	const SOURCE = { form: "Form", api: "API", yard: "Yard app" } as const;
 	const EMAIL = [
 		{ value: "optional", label: "Ask, but allow sending without" },
@@ -38,22 +39,46 @@
 		{ value: "inbox", label: inbox.counts.inbox ? `Inbox ${inbox.counts.inbox}` : "Inbox" },
 		{ value: "archived", label: inbox.counts.archived ? `Archived ${inbox.counts.archived}` : "Archived" },
 	]);
+	/** The summary of the list's states, each one a filter: "All 6", "New 3", "Seen 2", "In progress 0", "Done 1". */
+	const states = $derived(
+		(["all", "new", "seen", "in_progress", "done"] as const).map((value) => ({ value, label: `${value === "all" ? "All" : STATUS[value].label} ${inbox.stateCounts[value]}` })),
+	);
+	const shown = $derived(inbox.shown ?? []);
 	const form = $derived(inbox.form);
 	const draft = $derived(inbox.draft);
+	/** Who marked it seen, in progress or done, and when: a person, or the project made from it (started, then merged). */
+	function statusBy(e: FeedbackEntry): string | null {
+		const by = e.statusBy;
+		if (!by || e.status === "new") return null;
+		const when = e.statusAt ? `, ${relativeTime(e.statusAt)}` : "";
+		if (by.project && e.status === "done") return `Done when ${by.project.title} was merged${when}`;
+		if (by.project) return `${STATUS[e.status].label} since ${by.name} started ${by.project.title}${when}`;
+		return `${STATUS[e.status].label} by ${by.name}${when}`;
+	}
+	/** A project made from an entry, as the sidebar says it ("Working", "Needs PR", "Merged"…), while it is open in this workspace. */
+	function projectState(m: FeedbackEntry["made"][number]): { label: string; tone: StatusTone } | null {
+		if (m.kind !== "project" || m.removed) return null;
+		const container = session.containerState?.byId(m.id);
+		return container ? projectStatus(container) : null;
+	}
+	/** Done: it is dealt with, so nothing more is made from it (Prototype, Write spec and Start work are hidden). */
+	const makes = (entries: FeedbackEntry[]) => entries.some((e) => e.status !== "done");
 	const sender = (e: FeedbackEntry) => (e.name && e.email ? `${e.name} <${e.email}>` : (e.name ?? e.email ?? "no name given"));
 
 	// ── Making something from an entry, or from the selected entries together ──
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 	/** What the project dialog's instructions and a prototype's request hold; several entries are shortened evenly to fit. */
 	const INSTRUCTIONS_MAX = 20_000;
+	/** The entries as requests take them: Yard's own feedback names its page by path, so this site's domain goes in front. */
+	const requests = (entries: FeedbackEntry[]) => entries.map((e) => ({ ...e, host: e.source === "yard" ? page.url.host : null }));
 	const PROTOTYPE_MAX = 2000;
-	/** "Write spec" and "Start work": the project dialog, with the entries as its instructions. Nothing is made until it is confirmed there. */
+	/** "Write spec" and "Start work": the project dialog, with the entries as its instructions. Nothing is made until it is confirmed there; after "Start work" the inbox stays open. */
 	function project(entries: FeedbackEntry[], flow: ContainerFlow) {
-		session.specRequest = { blocks: [], from: null, flow, instructions: feedbackRequestsText(entries, INSTRUCTIONS_MAX), feedbackEntryIds: entries.map((e) => e.id) };
+		session.specRequest = { blocks: [], from: null, flow, instructions: feedbackRequestsText(requests(entries), INSTRUCTIONS_MAX), feedbackEntryIds: entries.map((e) => e.id), onlinked: () => void inbox.load() };
 	}
 	/** "Prototype": the context is picked first, with the request to edit above the boards. */
 	let prototyping = $state<{ entries: FeedbackEntry[]; what: string } | null>(null);
-	const askPrototype = (entries: FeedbackEntry[]) => (prototyping = { entries, what: feedbackRequestsText(entries, PROTOTYPE_MAX) });
+	const askPrototype = (entries: FeedbackEntry[]) => (prototyping = { entries, what: feedbackRequestsText(requests(entries), PROTOTYPE_MAX) });
 	const picked = $derived(inbox.selected);
 	async function prototype(refs: ContextRef[]) {
 		const asked = prototyping;
@@ -87,6 +112,8 @@
 		if (!id || !entries || landed === id) return;
 		if (entries.some((e) => e.id === id)) {
 			landed = id;
+			// The state filter would hide it.
+			if (!inbox.shown?.some((e) => e.id === id)) untrack(() => inbox.filter("all"));
 			requestAnimationFrame(() => document.querySelector(`[data-feedback-entry-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" }));
 		} else if (!searched) {
 			// Not in this list: it may have been archived since.
@@ -114,11 +141,16 @@
 		<div class="mx-auto flex w-full max-w-[1000px] flex-col gap-5 px-8 pb-16 pt-6 max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
 			<header class="flex flex-col gap-1">
 				<h1 class="m-0 text-h1 font-bold">Feedback</h1>
-				<p class="m-0 text-body text-fg-muted">What people sent this workspace, from its form and the API. Mark an entry seen when you have read it, done when it is dealt with, and archive it to clear the inbox.</p>
+				<p class="m-0 text-body text-fg-muted">What people sent this workspace, from its form and the API. Mark an entry seen when you have read it, done when it is dealt with, and archive it to clear the inbox. An entry you start work on follows its project: in progress while it runs, done and archived once it is merged.</p>
 			</header>
 
 			<section class="flex flex-col gap-3" aria-label="Entries">
-				<div><Segmented label="Feedback lists" items={views} value={inbox.view} onchange={(v) => inbox.show(v as "inbox" | "archived")} /></div>
+				<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+					<Segmented label="Feedback lists" items={views} value={inbox.view} onchange={(v) => inbox.show(v as "inbox" | "archived")} />
+					{#if inbox.entries?.length}
+						<span data-feedback-states={inbox.state}><Segmented label="Filter by state" items={states} value={inbox.state} onchange={(v) => inbox.filter(v as FeedbackStateFilter)} /></span>
+					{/if}
+				</div>
 				{#if inbox.error}
 					<Banner tone="red">
 						The feedback could not be read: {inbox.error}
@@ -134,14 +166,26 @@
 							{form?.published ? "Share the form's link, or send entries through the API. They show up here." : "Publish the form below and share its link, or send entries through the API. They show up here."}
 						</EmptyState>
 					{/if}
+				{:else if shown.length === 0}
+					<EmptyState title={`No ${STATUS[inbox.state as FeedbackEntry["status"]].label.toLowerCase()} entries`}>
+						None of the {inbox.view === "archived" ? "archived entries" : "entries in the inbox"} is marked {inbox.state}.
+						{#snippet action()}<Button variant="secondary" size="sm" onclick={() => inbox.filter("all")}>Show all</Button>{/snippet}
+					</EmptyState>
 				{:else}
+					{#if inbox.canEdit}
+						<div class="flex items-center gap-[8px] pl-[8px] text-small text-fg-muted" data-feedback-select-all>
+							<Checkbox checked={inbox.allSelected} label={inbox.allSelected ? "Select none" : "Select all"} onchange={(on) => inbox.selectAll(on)} />
+							<span>{inbox.selected.length ? `${inbox.selected.length} of ${shown.length} selected` : "Select all"}</span>
+						</div>
+					{/if}
 					<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0" data-feedback-entries={inbox.view}>
-						{#each inbox.entries as e (e.id)}
+						{#each shown as e (e.id)}
 							<li class={["flex gap-[8px] py-[12px] pr-[14px]", inbox.canEdit ? "pl-[8px]" : "pl-[14px]", landed === e.id && "bg-accent-subtle"]} data-feedback-entry={e.status} data-feedback-source={e.source} data-feedback-entry-id={e.id} data-feedback-landed={landed === e.id || undefined} data-feedback-selected={inbox.selection.has(e.id) || undefined}>
 								{#if inbox.canEdit}<Checkbox checked={inbox.selection.has(e.id)} label={`Select "${feedbackHeadline(e)}"`} onchange={(on) => inbox.toggle(e.id, on)} />{/if}
 								<div class="flex min-w-0 flex-1 flex-col gap-[6px]">
 									<div class="flex flex-wrap items-center gap-[8px]">
 										<Status label={STATUS[e.status].label} tone={STATUS[e.status].tone} />
+										{#if statusBy(e)}<span class="text-small text-fg-muted" data-feedback-status-by={e.statusBy?.project ? "project" : "person"}>{statusBy(e)}</span>{/if}
 										<Tag>{SOURCE[e.source]}</Tag>
 										{#if e.context?.area === "environment"}<Tag>Environment</Tag>{/if}
 										{#if e.context?.by === "agent"}<Tag>Sent by an agent</Tag>{/if}
@@ -160,7 +204,9 @@
 													{#if m.removed}
 														<span class="text-fg-muted">{madeLabel(m)} (removed)</span>
 													{:else if m.kind === "project" && m.slug}
+														{@const state = projectState(m)}
 														<a class="text-accent-text no-underline hover:underline" href={session.containerHref(m.slug)}>{madeLabel(m)}</a>
+														{#if state}<span class="mx-[4px] inline-flex align-middle" data-feedback-made-state={state.label}><Status label={state.label} tone={state.tone} variant="plain" /></span>{/if}
 													{:else}
 														<a class="text-accent-text no-underline hover:underline" href={tabHref(base, m.sheetId)} title={m.title} onclick={() => session.showOnCanvasLater(m.id)}>{madeLabel(m)}</a>
 													{/if}
@@ -171,9 +217,11 @@
 									{/if}
 									{#if inbox.canEdit}
 										<div class="flex flex-wrap gap-[6px]" data-feedback-actions>
-											<Button variant="secondary" size="sm" onclick={() => askPrototype([e])}>Prototype</Button>
-											<Button variant="secondary" size="sm" onclick={() => project([e], "spec")}>Write spec</Button>
-											<Button variant="secondary" size="sm" onclick={() => project([e], "direct")}>Start work</Button>
+											{#if makes([e])}
+												<Button variant="secondary" size="sm" onclick={() => askPrototype([e])}>Prototype</Button>
+												<Button variant="secondary" size="sm" onclick={() => project([e], "spec")}>Write spec</Button>
+												<Button variant="secondary" size="sm" onclick={() => project([e], "direct")}>Start work</Button>
+											{/if}
 											{#each ["new", "seen", "done"] as const as status (status)}
 												{#if status !== e.status}<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => void inbox.setStatus(e.id, status)}>Mark {status}</Button>{/if}
 											{/each}
@@ -186,13 +234,21 @@
 						{/each}
 					</ul>
 					{#if inbox.canEdit && picked.length > 0}
-						<!-- One project or prototype from all the selected entries. It stays in view while the list scrolls under it. -->
+						<!-- One project or prototype from all the selected entries, or the same mark for all of them. It stays in view while the list scrolls under it. -->
 						<div class="sticky bottom-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay" role="group" aria-label="Selected entries" data-feedback-selection-bar={picked.length}>
-							<span class="min-w-0 flex-1 basis-[200px] text-small text-fg" aria-live="polite">{picked.length === 1 ? "1 entry selected. Select more to make one thing from them together." : `${picked.length} entries selected, for one prototype or project`}</span>
-							<div class="flex flex-wrap items-center gap-[6px]">
-								<Button variant="secondary" size="sm" onclick={() => askPrototype(picked)}>Prototype</Button>
-								<Button variant="secondary" size="sm" onclick={() => project(picked, "spec")}>Write spec</Button>
-								<Button variant="secondary" size="sm" onclick={() => project(picked, "direct")}>Start work</Button>
+							<span class="min-w-0 flex-1 basis-[160px] text-small text-fg" aria-live="polite">{picked.length === 1 ? "1 entry selected" : `${picked.length} entries selected`}</span>
+							{#if makes(picked)}
+								<div class="flex flex-wrap items-center gap-[6px]" data-feedback-selection-make>
+									<Button variant="secondary" size="sm" onclick={() => askPrototype(picked)}>Prototype</Button>
+									<Button variant="secondary" size="sm" onclick={() => project(picked, "spec")}>Write spec</Button>
+									<Button variant="secondary" size="sm" onclick={() => project(picked, "direct")}>Start work</Button>
+								</div>
+							{/if}
+							<div class="flex flex-wrap items-center gap-[6px]" data-feedback-selection-mark>
+								{#each ["new", "seen", "done"] as const as status (status)}
+									<Button variant="ghost" size="sm" disabled={inbox.busy !== null || picked.every((e) => e.status === status)} onclick={() => void inbox.markSelected(status)}>Mark {status}</Button>
+								{/each}
+								<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => void inbox.archiveSelected(inbox.view === "inbox")}>{inbox.view === "inbox" ? "Archive" : "Unarchive"}</Button>
 								<Button variant="ghost" size="sm" onclick={() => inbox.clearSelection()}>Clear</Button>
 							</div>
 						</div>

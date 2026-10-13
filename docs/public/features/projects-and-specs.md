@@ -42,8 +42,9 @@ see
 [Finding your way](../getting-started.md#finding-your-way).
 
 - The projects are grouped by what they need: **Needs you** (the agent
-  asked a question, or something failed), **Ready for review**, **Running**
-  and **Drafts**. Within a group the newest is first.
+  asked a question, or something failed), **Drafts**, **Ready for review**
+  and **Running**. Within a group the one that arrived last is first, and a
+  project keeps its place while it stays in its group.
 - A row shows the project's status, how far its steps or criteria are and
   `+N −N`, the lines its branch adds and removes. A draft's row has **Start
   work**, a stopped one **Resume**. The row's **⋯** menu has the rest.
@@ -213,7 +214,9 @@ Merged means every pull request is merged.
 While the work is not done, one row under the stages says what the agent is
 doing and holds what moves the project on: **Stop** while it works,
 **Answer the agent** when it asked, and **Back to draft**, **Mark done** and
-**Resume** when it stopped. There is never more than one filled button on
+**Resume** when it stopped. A project whose agent stopped with every step of
+its progress file done (and `state: done`) says so instead, with **Mark
+done** as the filled button. There is never more than one filled button on
 the page.
 
 Once the agent has written its [report](#the-report), the **Report** card
@@ -340,6 +343,9 @@ To add more context while a project runs:
 - **Attach** uploads files from your computer into the project (at most 50
   per project). They are not put on a board.
 - **Link to project** on a workspace block does the same from the board.
+- In the project's chat, the paperclip's **From a board…** and
+  **Repository…** link a block or a repository from the composer. It shows
+  as a chip there, and your next message tells the agent it was newly added.
 
 The agent reads what you add at its next step: a turn that is already
 running is not interrupted for it, and its next turn is told. Linked blocks
@@ -373,6 +379,9 @@ request on GitHub and offers **Archive note**, which puts the block away. See
 - the project's row, its Progress card, the plan under its spec and the
   line beside **Agent working** all count the same steps, so they always
   show the same numbers;
+- the project moves to Review when a turn of the agent ends well with its
+  task list finished, or with its progress file at `state: done` and every
+  step done;
 - when the work is done the agent writes [the report](#the-report);
 - a progress bar on the Spec card counts the acceptance criteria ticked
   in `spec.md`. The
@@ -442,6 +451,11 @@ report up to date, and the card follows at once for everyone.
 
 The report is kept with the project, up to about 40,000 characters, and
 stays on its page after the project is finished and its files are gone.
+When a project's first report arrives, a large **report** block appears
+beside the project on its board and on the project's canvas; later reports
+update the same block. Pictures in it are read from the project's directory
+(`uploads/x.png`).
+
 Without a report (the agent has not finished, or the project is from before
 reports) the card is not shown. `GET /v1/containers/{id}/report` returns the
 text as Markdown.
@@ -472,6 +486,17 @@ the next step, as its filled button:
    finishes the project: it moves to **Done** on the Projects page. To merge and
    keep the project open, choose **Merge PRs only** from the menu beside it.
 4. **Close project** finishes it without merging.
+
+Until then, a project whose agent is done reads where its branches stand,
+in the sidebar, on the Projects page and in the **Projects** tab of the
+workspace settings, rather than a plain **Done**: **Needs push** (work
+not committed or not on GitHub yet), **Needs PR**, **PR conflicts**,
+**PR open** (GitHub is still checking it), **Mergeable**, and **Merged**
+once every pull request is in. A project that changed nothing reads
+**Done**.
+A project whose pull requests are all merged reads **Merged** even when
+some of its criteria are still open. Yard reads this from the pull
+requests' state on GitHub.
 
 Or let Yard do steps 1 to 3 for you: **Queue for merge**, in the menu
 beside the main button, puts the project in the workspace's
@@ -595,7 +620,10 @@ were queued, on the server: it carries on with every page closed.
 
 - **Queue several at once.** On the Projects page, **⌘-click** (Ctrl-click on
   Windows and Linux) rows to pick them, or **Shift-click** to pick every row
-  between the last one and this one. A plain click still opens a project. A
+  between the last one and this one. When a project is open, it is picked
+  too: Shift-click another row to pick both and every row between, or
+  ⌘-click one to pick it alongside the open one. A plain click still opens a
+  project. A
   bar under the projects says how many are selected and offers **Queue for
   merge**. Only **Done** projects are queued; the bar says how many of the
   selection are not.

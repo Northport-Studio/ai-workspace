@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { AgentAccount, AgentLoginState, Chat } from "@yard/shared/contract";
+import { currentToken } from "./persist.ts";
 import { RpcError } from "./rpc.ts";
 import { createTestRunner, type TestRunner } from "./testing/harness.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
@@ -117,7 +118,8 @@ describe("updating a busy runner", () => {
 		await until(() => !stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner gone");
 		const again = createTestRunner({ RUNNER_DATA_DIR: runner.test.dataDir });
 		restarted.push(again);
-		await again.runner.connect(stack.api.url, runner.token, { backoffMinMs: 40 }).waitUntilConnected(10_000);
+		// As a real restart does: the token the setup token was swapped for, from the data directory.
+		await again.runner.connect(stack.api.url, currentToken(runner.test.dataDir, runner.token), { backoffMinMs: 40 }).waitUntilConnected(10_000);
 		runner = { ...runner, test: again };
 
 		// The turn carries on by itself, told it was cut off, not sent the message again.

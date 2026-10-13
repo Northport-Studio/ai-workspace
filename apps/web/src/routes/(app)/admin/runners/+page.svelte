@@ -269,7 +269,7 @@
 				<Button variant="primary" size="sm" loading={admin.busy === "register"} disabled={name.trim().length < 3} onclick={register}>Register</Button>
 			</DialogFooter>
 		{:else}
-			<DialogHeader title="Start {created.name}" description="Run this on the machine. The token is shown only now." />
+			<DialogHeader title="Start {created.name}" description="Run this on the machine. Its setup token connects the machine once; the machine then gets a token of its own." />
 			<DialogBody>
 				<code class="block select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{created.command}</code>
 			</DialogBody>

@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { decodeHead, workspaceUrlFor, looksBinary, mayBeText, previewKind } from "./preview-kind.ts";
+import { decodeHead, markdownPath, workspaceUrlFor, looksBinary, mayBeText, previewKind } from "./preview-kind.ts";
 
 describe("previewKind", () => {
 	test("markup is code and is never rendered: HTML, XML and SVG are read as text", () => {
@@ -52,6 +52,20 @@ describe("workspaceUrlFor", () => {
 		expect(resolve("../uploads/a.png")).toBe("https://api.test/v1/workspaces/w1/file?path=uploads%2Fa.png&container=c1");
 		expect(resolve("pic.png")).toBe("https://api.test/v1/workspaces/w1/file?path=canvas%2Fpic.png&container=c1");
 		expect(resolve("./pic.png")).toBe("https://api.test/v1/workspaces/w1/file?path=canvas%2Fpic.png&container=c1");
+	});
+
+	test("reads a path in a file under .yard/ from the task directory, as the agent writes it", () => {
+		const report = workspaceUrlFor("https://api.test/v1/workspaces/w1/file?path=.yard%2Freport.md&container=c1");
+		expect(report("uploads/a.png")).toBe("https://api.test/v1/workspaces/w1/file?path=uploads%2Fa.png&container=c1");
+		expect(report("../x.png")).toBeNull();
+	});
+
+	test("given the files there, falls back to the task directory when the path is not a file beside the Markdown file", () => {
+		const files = new Set(["uploads/a.png", "canvas/pic.png", "docs/notes.md"]);
+		const notes = workspaceUrlFor("https://api.test/v1/workspaces/w1/file?path=docs%2Fnotes.md", (path) => files.has(path));
+		expect(notes("uploads/a.png")).toBe("https://api.test/v1/workspaces/w1/file?path=uploads%2Fa.png");
+		expect(notes("missing.png")).toBe("https://api.test/v1/workspaces/w1/file?path=docs%2Fmissing.png");
+		expect(markdownPath("canvas/note.md", "pic.png", (path) => files.has(path))).toBe("canvas/pic.png");
 	});
 
 	test("never leaves the workspace or follows another address", () => {

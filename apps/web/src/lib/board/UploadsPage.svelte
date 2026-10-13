@@ -4,11 +4,12 @@
 	 * where it is used. Rows are moved from here (Move to…); nothing is filed for anyone. The chats stay on the right.
 	 */
 	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
-	import { Button, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, MoveToPopover, UploadsTable } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, MoveToPopover, UploadsTable } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { BoardParts } from "./screen.svelte.ts";
 	import DocChats from "./DocChats.svelte";
+	import FileMainPane from "./FileMainPane.svelte";
 	import { UPLOAD_KINDS, type UploadsState } from "./uploads.svelte.ts";
 
 	interface Props {
@@ -29,12 +30,16 @@
 	const selectedCount = $derived(uploads.selected.size);
 	const moving = $derived(uploads.moving);
 	const options = $derived(uploads.moveOptions);
+	const doomed = $derived(uploads.deleteSummary);
 
 	$effect(() => board.markUploadsSeen());
 </script>
 
 <div class="relative flex min-h-0 min-w-0 flex-1" data-uploads-page>
-	<section class="flex min-h-0 min-w-0 flex-1 flex-col bg-bg" aria-label="Uploads">
+	<section class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" aria-label="Uploads">
+		{#if board.shown}
+			<FileMainPane {board} fileUrl={(path) => session.fileUrl(path)} me={session.user.id} back="Uploads" oninsert={(id) => parts.page.insert(id)} />
+		{/if}
 		<div class="flex h-12 flex-none items-center gap-2 border-b border-line px-4" data-doc-bar>
 			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><span class="truncate">{board.host.boardName()}</span><span aria-hidden="true">/</span><span>Files</span><span aria-hidden="true">/</span><span class="font-medium text-fg">Uploads</span></nav>
 			<span class="flex-1"></span>
@@ -61,15 +66,16 @@
 					{#if selectedCount}
 						<span class="text-small font-medium text-accent-text" data-uploads-selected>{selectedCount} selected</span>
 						<button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" data-uploads-move onclick={(event) => uploads.openMove([...uploads.selected], event.currentTarget as HTMLElement)}><Icon name="folder" size={14} />Move to…</button>
+						{#if !board.readOnly}<button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover hover:text-danger-text" data-uploads-delete onclick={() => uploads.askDelete([...uploads.selected])}><Icon name="trash" size={14} />Delete</button>{/if}
 					{/if}
 				</div>
-				<UploadsTable days={uploads.days} selected={uploads.selected} ontoggle={(id) => uploads.toggle(id)} onmove={board.readOnly ? undefined : (id, anchor) => uploads.openMove([id], anchor)} onopen={(id) => board.openFile(id)} compact={phone} empty={uploads.query || uploads.kind !== "all" || uploads.notMoved ? "Nothing here matches." : "Nothing uploaded yet. Drop files on the side, or attach them in the composer."} />
+				<UploadsTable days={uploads.days} selected={uploads.selected} ontoggle={(id) => uploads.toggle(id)} onmove={board.readOnly ? undefined : (id, anchor) => uploads.openMove([id], anchor)} ondelete={board.readOnly ? undefined : (id) => uploads.askDelete([id])} onopen={(id) => board.openFile(id)} compact={phone} empty={uploads.query || uploads.kind !== "all" || uploads.notMoved ? "Nothing here matches." : "Nothing uploaded yet. Drop files on the side, or attach them in the composer."} />
 			</div>
 		</div>
 	</section>
 	{#if !phone}
-		<div class={["flex min-h-0 flex-none", parts.chats.activeTab?.kind === "file" ? "w-[460px]" : "w-[420px]"]} style="max-width:40vw">
-			<DocChats {session} {board} chats={parts.chats} onask={(text) => ((parts.composer.text = text), void parts.composer.send())} oninsert={(id) => parts.page.insert(id)} />
+		<div class="flex min-h-0 w-[420px] flex-none" style="max-width:40vw">
+			<DocChats {session} {board} chats={parts.chats} onask={(text) => ((parts.composer.text = text), void parts.composer.send())} />
 		</div>
 	{/if}
 </div>
@@ -109,5 +115,15 @@
 		onfoldername={(value) => (uploads.newFolder = value)}
 		onmakefolder={() => uploads.makeFolder()}
 		onclose={() => (uploads.moving = null)}
+	/>
+{/if}
+{#if doomed}
+	<ConfirmDialog
+		title={`Delete ${uploads.deleting?.length === 1 ? `"${doomed.title}"` : doomed.title}?`}
+		body={`${doomed.used.length ? `${uploads.deleting?.length === 1 ? "It is" : "They are"} used in: ${doomed.used.join(", ")}. Those places lose ${uploads.deleting?.length === 1 ? "it" : "them"}. ` : ""}Undo brings ${uploads.deleting?.length === 1 ? "it" : "them"} back, and the workspace history keeps every saved version.`}
+		confirmLabel="Delete"
+		tone="danger"
+		onconfirm={() => uploads.confirmDelete()}
+		oncancel={() => (uploads.deleting = null)}
 	/>
 {/if}

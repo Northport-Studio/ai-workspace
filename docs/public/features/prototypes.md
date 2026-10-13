@@ -7,6 +7,8 @@ group: Plan on the board
 order: 23
 updated: 2026-10-13
 covers:
+  - apps/web/src/lib/prototypes/stage.ts
+  - packages/shared/ui/canvas/PrototypeHeader.svelte
   - apps/web/src/lib/canvas/prototype-blocks.svelte.ts
   - apps/web/src/lib/canvas/BoardPrototypes.svelte
   - apps/web/src/lib/canvas/PrototypeReviewHost.svelte
@@ -15,6 +17,7 @@ covers:
   - packages/shared/ui/canvas/PrototypeBlock.svelte
   - packages/shared/ui/canvas/PrototypeReview.svelte
   - packages/shared/ui/canvas/PrototypeForm.svelte
+  - packages/shared/ui/canvas/PrototypeScreenView.svelte
   - packages/shared/src/canvas/prototype.ts
   - docker/box/yard-canvas.ts
 ---
@@ -79,6 +82,23 @@ as a form. Send your answer and the block is back to **Working**. The
 opened review shows the same question with **Answer**, and a list of the
 board marks the block **Needs you**.
 
+### When there is nothing to go on
+
+With context (linked blocks, a page to start from or attachments) the agent
+builds at once. A request with none of these, or one too vague to build
+from, makes the agent ask first, with questions in the chat: what the page
+is for and who uses it, the platform, and **References**, which you must
+answer:
+
+- **Research similar products and designs**;
+- **Find reference images for me to approve**: the agent saves candidate
+  pictures to `uploads/refs/` and asks you to approve them, each picture an
+  option, before it builds;
+- **No references, just start**.
+
+Meanwhile the block shows **Needs your answers** with **Answer**, which opens
+its chat.
+
 The files are in the workspace, where [Files](files.md) shows them:
 
 ```
@@ -117,12 +137,16 @@ can have several comments, from several people; everyone on the board sees
 them at once. You can edit or delete your own while it is open. There is no
 approve and no reject: a screen is right when nobody has a comment left.
 
+On the prototype's own page, a screen shown large says **Click anywhere on
+the screen to pin a comment to that spot**, and a **Click to comment** label
+follows the pointer over the picture. Click a spot (without dragging) to pin
+a numbered comment there. To comment on the whole screen instead, write in
+**Comment on this screen** under the picture and press **Comment** (or
+Ctrl/⌘+Enter).
+
 A screen shown large zooms like any picture: the wheel with Ctrl or ⌘, a
 pinch, the **+**, **−** and **0** keys, or the controls under it. Drag to
-move a zoomed screen. Click a spot (without dragging) to pin a comment
-there; pins stay on their spot at any zoom. Under the screen, **Add a
-comment** opens its comments ready to write, beside the number of
-comments it has.
+move a zoomed screen. Pins stay on their spot at any zoom.
 
 On a phone the review is one column: each screen with its comments under
 it.
@@ -155,11 +179,11 @@ rounds, read-only, each with the comments it was made from.
 
 ## Make a spec or a project from it
 
-**Create spec** adds a [spec block](canvas.md#specs-on-the-board) joined to
-the prototype and to the blocks the prototype was made from. Its text
-starts with the screens of the current round as pictures, each with its
-open comments, and names the folder. Edit it like any spec, then press
-**Write spec**.
+**Create spec** (**Write spec** on the prototype's page) makes a project that
+writes its spec first: the new-project dialog opens with the prototype as
+context, and the agent writes the spec in that project. A board keeps
+prototypes and docs; specs live in projects. To keep going on the board,
+refine the prototype instead.
 
 **Start work** makes a project straight from the prototype and asks only
 for one line.
@@ -169,6 +193,26 @@ round's folder is copied into the project's directory at the same path, and
 the prototype is listed in the project's context. Comments that are still
 open go with it: the project's first instructions list them per screen, as
 changes still to make. Comments a round already used are not sent.
+
+## Where it stands
+
+A prototype's page says where it stands next to its name, so you do not
+have to work it out from the round number:
+
+- **Making round N**: the agent is making the first round, or the next one
+  after **Refine**.
+- **In review**: the round is in. Beside it, how many comments wait for
+  **Refine**.
+- **Spec written**: a spec block is joined to it, but no project was made
+  from it yet.
+- **In a project**: a project was made from it (or from its spec), or links
+  it. Beside it, the project's name and status; press it to open the
+  project. Several open ones say **In N projects**.
+- **Done**: every project made from it is closed or has its pull requests
+  merged or closed.
+
+A project decides over everything else: once there is one, more comments
+or a new round do not change the stage.
 
 ## As chat context
 

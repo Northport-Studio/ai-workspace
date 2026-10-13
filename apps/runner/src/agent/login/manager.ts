@@ -8,6 +8,7 @@ import { startClaudeLogin } from "./claude.ts";
 import { startCodexLogin } from "./codex.ts";
 import { startCursorLogin } from "./cursor.ts";
 import type { LoginContext, LoginDriver } from "./driver.ts";
+import { readLoginIdentity } from "./identity.ts";
 
 export interface LoginDeps {
 	driver: BoxDriver;
@@ -125,7 +126,9 @@ export class LoginManager {
 						if (!collected) return this.send(attempt, { type: "error", message: "Signed in, but the credentials could not be read back." });
 						// What the CLI offers this account (Codex): the model picker then lists those, not a fixed guess.
 						const models = await this.modelsOf(provider, spec, creds.boxDir);
-						this.send(attempt, { type: "authorized", bundle: collected.bundle, ...(models.length ? { models } : {}) });
+						// Who it signed in as: the API refuses a sign-in again as another provider account.
+						const identity = readLoginIdentity(provider, ctx.credsHostDir);
+						this.send(attempt, { type: "authorized", bundle: collected.bundle, ...(models.length ? { models } : {}), ...(identity ? { identity } : {}) });
 					} catch (err) {
 						log.error("login_finish_failed", { loginId, error: String(err) });
 						this.send(attempt, { type: "error", message: "The sign-in could not be completed." });

@@ -67,7 +67,9 @@ can use it. [Connect a runner](install/runner.md) has the details.
 
 ## Open a workspace
 
-From the workspace switcher in the top bar, choose **Create workspace**, give it a
+From the switcher at the left of the top bar (your organisation and workspace),
+which lists each workspace with how many open projects it has ("3 active
+projects") and its repositories, choose **New workspace**, give it a
 name, pick the runner it lives on (and whether it may use the runner's GPU)
 and, when the organization has several, the storage bucket.
 
@@ -108,7 +110,7 @@ progress** lists the projects and investigations an agent is working on
 (**Open**). The same field is at the bottom of a board when you select
 blocks there; see [the board](features/canvas.md#the-request-field).
 
-A workspace's board opens on a **doc**, with the board's files by kind in the side nav, a composer floating over the doc, and the chats on the right: see [Boards: docs and files](/docs/features/canvas).
+A workspace's board opens on an overview of its docs and projects, with the composer at the bottom to start from what you tick; open a doc to get the board's files by kind in the side nav, a composer floating over the doc, and the chats on the right: see [Boards: docs and files](/docs/features/canvas).
 
 ## Finding your way
 
@@ -129,7 +131,7 @@ every page:
 The **Projects** row lists the projects in the sidebar itself, in place of
 the places, and **Projects** at the top of that list opens the Projects
 page: each project is a card under
-**Needs you**, **Ready for review**, **Running** or **Drafts**. The arrow
+**Needs you**, **Drafts**, **Ready for review** or **Running**. The arrow
 at the top left goes back to the places. Opening a project shows this list
 by itself.
 
@@ -140,20 +142,42 @@ on the edge gives the default width back.
 again, and the choice is kept across reloads. The keys `1` to `4` go to
 Home, the board, Projects and Monitors. On a phone the bottom bar has
 **Home**, **Boards**, **Projects** and **Monitors**; Insights, Apps, Pinned,
-Files, Repositories and the workspace settings are under **Menu**.
+Files, Repositories and the workspace settings are in the switcher's sheet,
+which opens from the organisation and workspace names at the top left.
+On a computer the switcher lists your organisations at its left and the
+workspaces of this one at its right. Rest the pointer on another
+organisation (or move to it with the arrow keys) to see its workspaces
+without leaving the page; click one of them to go there, or click the
+organisation to open its list of workspaces.
 
 **Repositories** opens the workspace settings on the list of connected
 repositories, with **Add a repository**. **People** opens the share dialog,
-and so does **Invite** in the top bar.
+and so does **Invite** in the top bar. The faces beside it are the people
+who have the workspace open: rest the pointer on one to see where they are,
+and **Go to** follows them there. On a phone the faces are one pill that opens
+**Here now**, with **Invite people** at its foot.
 
-Your avatar at the top right opens the account menu: **Account settings**,
-**Appearance**, **Organisation settings** (for admins) and **Sign out**.
+The top bar shows the runner only when it matters: a red **Runner offline**
+chip while it is away (the workspace is read-only until it is back), or a
+yellow **Runner busy** chip while it is close to a limit. The chip opens what
+that means, **Check again**, and the runner's settings. On a phone it is a
+strip under the top bar. A healthy runner is shown in the footer only.
+
+The bell shows how many notifications are unread; its panel filters them by
+**Unread**, **All** and **Needs you**.
+
+Your avatar at the top right, with your organisation's tile on it, opens the
+account panel: you, your organisation with your role, its plan and seats and
+its **Members**, **Runners**, **Billing** and **Settings** (the last two for
+admins), then **Profile and account**, **Notification settings**,
+**API tokens and agents**, the theme, **Docs**, **Keyboard shortcuts**,
+**Send feedback** and **Sign out**.
 Account settings (Profile, Appearance, Agent context, Security, Email,
 Agents, GitHub, Integrations, API keys) open as a dialog over the page you are on; old
 `/account/…` links open it on the dashboard. Organization settings (General,
 Members, Billing, Repositories, Models, Integrations, Storage & git, and for
-admins Usage and API keys) open the same way, from the organization
-switcher, the **Settings** menu or Search; a link to
+admins Usage and API keys) open the same way, from the switcher, the
+account panel, the **Settings** menu or Search; a link to
 `/<organization>/settings/<section>` opens that section over the
 organization's list of workspaces.
 On organization pages the top bar has the **Runners** and **Settings**

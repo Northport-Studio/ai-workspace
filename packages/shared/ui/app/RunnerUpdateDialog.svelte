@@ -15,7 +15,7 @@
 		hidden?: number;
 		/** The runner could say what runs. An older one cannot: the dialog says so instead of showing an empty list. */
 		listed?: boolean;
-		/** The runner can wait for its work to end (0.29.0+): "Update when idle" is offered, and is the default. */
+		/** The runner can wait for its work to end (0.30.0+): "Update when idle" is offered, and is the default. */
 		whenIdle?: boolean;
 		/** Agent turns are among what stops: they resume after the update. */
 		turns?: boolean;

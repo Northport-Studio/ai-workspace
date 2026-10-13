@@ -3,10 +3,11 @@
  * `.bun/`, `.gitignore`) are left out unless asked for. Only a view filter: such files are still there, still open
  * from a link, and can be dragged and searched once shown.
  */
-const KEY = "yard:files-hidden";
+import { isHidden } from "./hidden.ts";
 
-/** A dotfile, or anything inside a dot-folder. */
-export const isHidden = (path: string): boolean => path.split("/").some((part) => part.startsWith("."));
+export { INTERNAL, isHidden, REPORT_PATH } from "./hidden.ts";
+
+const KEY = "yard:files-hidden";
 
 function stored(): boolean {
 	try {

@@ -131,7 +131,10 @@ describe("a workspace's feedback", () => {
 			await dialog.getByRole("button", { name: /^Remove / }).first().waitFor(T);
 			// Set up without starting an agent: the project is the same one either way.
 			await dialog.locator("[data-spec-idle]").click();
-			await alex.waitForURL(/\/c\//, T);
+			// The inbox stays open: the toast offers the project, and the entry links it without a reload.
+			await toast(alex, /made: its agent starts/).getByRole("button", { name: "Open project" }).waitFor(T);
+			expect(alex.url()).toMatch(/\/feedback/);
+			await entry.locator("[data-feedback-made='1']").waitFor(T);
 			const project = (await until("the project is made", containers, (list) => list.length === before + 1)).find((c) => c.instructions.includes("Only for zip exports."))!;
 			expect(project.flow).toBe("direct");
 			expect(project.links).toContain(brief);
@@ -210,6 +213,78 @@ describe("a workspace's feedback", () => {
 			expect(project.instructions).toContain(B);
 			const both = await until("both entries list the project", entriesOf, (list) => [A, B].every((title) => list.find((e) => e.title === title)?.made.length === 1));
 			for (const title of [A, B]) expect(both.find((e) => e.title === title)).toMatchObject({ status: "seen", made: [{ kind: "project", id: project.id }] });
+		}),
+		120_000,
+	);
+
+	test(
+		"Select all, then the selection is marked done and archived together, and each entry says who marked it",
+		journey("feedback-bulk", () => [alex], async () => {
+			const titles = ["Shortcut to the inbox", "Sort by status", "Undo an archive"];
+			for (const title of titles) await e2e.api("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/feedback`, { json: { kind: "feature", title } });
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
+			const view = alex.locator("[data-view='feedback'][data-feedback-loaded='true']");
+			const entry = (title: string) => view.locator("[data-feedback-entry]", { hasText: title });
+			await entry(titles[0]!).waitFor(T);
+			const total = await view.locator("[data-feedback-entry]").count();
+
+			await view.locator("[data-feedback-select-all]").getByRole("checkbox").click();
+			const bar = view.locator(`[data-feedback-selection-bar='${total}']`);
+			await bar.waitFor(T);
+			// Untick all but the three, so the rest of the inbox is left alone.
+			for (const other of await view.locator("[data-feedback-entry]").all()) {
+				const text = (await other.textContent()) ?? "";
+				if (!titles.some((t) => text.includes(t))) await other.getByRole("checkbox").click();
+			}
+			const three = view.locator("[data-feedback-selection-bar='3']");
+			await three.waitFor(T);
+			await three.getByRole("button", { name: "Mark done" }).click();
+			await toast(alex, "3 entries marked done").waitFor(T);
+			for (const title of titles) {
+				await view.locator("[data-feedback-entry='done']", { hasText: title }).waitFor(T);
+				expect(await entry(title).locator("[data-feedback-status-by='person']").textContent()).toContain("Done by Alex Kim");
+			}
+
+			await three.getByRole("button", { name: "Archive" }).click();
+			await toast(alex, "3 entries archived").waitFor(T);
+			for (const title of titles) await entry(title).waitFor({ state: "detached", ...T });
+			expect(await view.locator("[data-feedback-selection-bar]").count()).toBe(0);
+		}),
+		120_000,
+	);
+
+	test(
+		"The list sums up its states, and a state filters it: Select all ticks only what it shows",
+		journey("feedback-states", () => [alex], async () => {
+			const ws = e2e.seeded.workspace!.id;
+			const sent: { id: string }[] = [];
+			for (const title of ["Filter by state", "Done by state", "Count by state"]) sent.push(await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/feedback`, { json: { kind: "feature", title } }));
+			// Two done, so one is left in the Done list once the other is marked new.
+			for (const e of sent.slice(0, 2)) await e2e.api("alex", `/v1/feedback-entries/${e.id}`, { method: "PATCH", json: { status: "done" } });
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
+			const view = alex.locator("[data-view='feedback'][data-feedback-loaded='true']");
+			await view.locator("[data-feedback-entry]", { hasText: "Count by state" }).waitFor(T);
+			const { entries } = await e2e.api<{ entries: { status: string }[] }>("alex", `/v1/workspaces/${ws}/feedback?archived=false`);
+			const count = (status: string) => entries.filter((e) => status === "all" || e.status === status).length;
+			const states = view.getByRole("tablist", { name: "Filter by state" });
+			for (const [status, label] of [["all", "All"], ["new", "New"], ["seen", "Seen"], ["in_progress", "In progress"], ["done", "Done"]] as const) await states.getByRole("tab", { name: `${label} ${count(status)}` }).waitFor(T);
+
+			await states.getByRole("tab", { name: /^Done/ }).click();
+			await view.locator("[data-feedback-states='done']").waitFor(T);
+			await view.locator("[data-feedback-entry]", { hasText: "Count by state" }).waitFor({ state: "detached", ...T });
+			expect(await view.locator("[data-feedback-entry]").count()).toBe(count("done"));
+			expect(await view.locator("[data-feedback-entry]:not([data-feedback-entry='done'])").count()).toBe(0);
+			await view.locator("[data-feedback-select-all]").getByRole("checkbox").click();
+			await view.locator(`[data-feedback-selection-bar='${count("done")}']`).waitFor(T);
+
+			// Marked new, it leaves the Done list and the summary follows.
+			const done = view.locator("[data-feedback-entry]", { hasText: "Filter by state" });
+			await done.getByRole("button", { name: "Mark new" }).click();
+			await done.waitFor({ state: "detached", ...T });
+			await states.getByRole("tab", { name: `Done ${count("done") - 1}` }).waitFor(T);
+			await view.locator(`[data-feedback-selection-bar='${count("done") - 1}']`).waitFor(T);
+			await states.getByRole("tab", { name: /^All/ }).click();
+			await view.locator("[data-feedback-entry='new']", { hasText: "Filter by state" }).waitFor(T);
 		}),
 		120_000,
 	);

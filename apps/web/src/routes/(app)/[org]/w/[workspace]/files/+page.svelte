@@ -7,12 +7,13 @@
 	import { untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, ConfirmDialog, FileFinder, FilePreview, FileTree, FileTreeSection, Icon, RepoFileHead } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, FileFinder, FilePreview, FileTree, FileTreeSection, Icon, RepoFileHead, type FileTreeNode } from "@yard/shared/ui";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
+	import RepoMenu from "#lib/files/RepoMenu.svelte";
 	import "#lib/code/highlight.css";
 	import { fileTarget, type CodeRoot } from "#lib/code/roots.ts";
 	import { useFiles } from "#lib/files/context.ts";
-	import { repoKey } from "#lib/files/repo-nodes.ts";
+	import { repoKey, repoName, splitRepoKey } from "#lib/files/repo-nodes.ts";
 	import { RepoFilesState } from "#lib/files/repo-files.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
 
@@ -90,6 +91,15 @@
 		asked = { path };
 	}
 
+	/** The repository row whose "⋯" menu is open. */
+	let repoMenu = $state.raw<{ node: FileTreeNode; anchor: HTMLElement } | null>(null);
+	const repoMenuUrl = $derived(repoMenu ? repoFiles.githubUrl(repoMenu.node.path, repoMenu.node.dir) : null);
+
+	async function removeRepo() {
+		const result = await repoFiles.confirmRemove();
+		if (result) shell.toast(result.text, result.ok ? "default" : "error");
+	}
+
 	let dirty = $state(false);
 	/** Something that would drop unsaved edits, waiting for the person to confirm. */
 	let pending = $state.raw<{ href: string } | null>(null);
@@ -112,7 +122,7 @@
 	}
 </script>
 
-<!-- The repositories, under the workspace's own files in the same column. Nothing in them is changed here: no menu, no upload. -->
+<!-- The repositories, under the workspace's own files in the same column. Nothing in them is changed here: their menu reads, copies and adds to a canvas; a repository can leave the workspace. -->
 {#snippet repositories(close: () => void)}
 	<FileTreeSection title="Repositories" count={repoFiles.loaded && !repoFiles.error ? repoFiles.repos.length : undefined}>
 		{#if !repoFiles.loaded}
@@ -135,6 +145,7 @@
 					}}
 					ontoggle={(key) => repoFiles.toggle(key)}
 					onadd={shell.canEdit ? (key) => void repoFiles.addToCanvas(key) : undefined}
+					onmenu={(node, anchor) => (repoMenu = { node, anchor })}
 				/>
 			</div>
 		{/if}
@@ -188,6 +199,36 @@
 		onconflict={(id) => shell.openConflict(id)}
 	/>
 </div>
+
+{#if repoMenu && repoMenuUrl}
+	{@const node = repoMenu.node}
+	{@const slug = splitRepoKey(node.path).slug}
+	{@const path = splitRepoKey(node.path).path}
+	<RepoMenu
+		name={node.name}
+		repo={!path}
+		dir={node.dir}
+		githubUrl={repoMenuUrl}
+		anchor={repoMenu.anchor}
+		oncopy={() => void files?.copyPath({ scope: "repo", repo: slug }, path)}
+		onadd={shell.canEdit && path ? () => void repoFiles.addToCanvas(node.path) : undefined}
+		onremove={shell.canEdit && !path ? () => repoFiles.askRemove(slug) : undefined}
+		onclose={() => (repoMenu = null)}
+	/>
+{/if}
+
+{#if repoFiles.removing}
+	{@const name = repoName(repoFiles.removing.repo.repo.fullName)}
+	<ConfirmDialog
+		title={`Remove ${name} from the workspace?`}
+		body={`Its copy in the workspace (~/repos/${repoFiles.removing.repo.repo.slug}) is deleted. The repository on GitHub is not touched, and its blocks stay on the boards. A project that works in it has to be closed first. Add it to a board again to read it here.`}
+		confirmLabel="Remove"
+		tone="danger"
+		busy={repoFiles.removing.busy}
+		onconfirm={() => void removeRepo()}
+		oncancel={() => (repoFiles.removing = null)}
+	/>
+{/if}
 
 {#if pending}
 	<ConfirmDialog title="Discard unsaved changes?" body="The open file has changes that are not saved. Leaving drops them." confirmLabel="Discard changes" tone="danger" onconfirm={leave} oncancel={() => (pending = null)} />

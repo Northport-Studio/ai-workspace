@@ -1,5 +1,5 @@
 {
-  "id": "801ee4e2-907d-4fef-844c-aa179c6a67dd",
+  "id": "35deb497-8dd3-404c-91ff-98234d7a7d63",
   "prevId": "9779065d-d3d4-4542-9c4e-7df78a1e1e81",
   "version": "7",
   "dialect": "postgresql",
@@ -1260,13 +1260,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "update_pending": {
-          "name": "update_pending",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "cpu_threshold": {
           "name": "cpu_threshold",
           "type": "integer",
@@ -1331,6 +1324,12 @@
         "hosting_max_apps": {
           "name": "hosting_max_apps",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hosting_listen": {
+          "name": "hosting_listen",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

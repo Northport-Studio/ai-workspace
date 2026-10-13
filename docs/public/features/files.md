@@ -5,7 +5,7 @@ description: Upload files, preview them on the board, browse and edit a workspac
 section: How-to
 group: Plan on the board
 order: 3
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -68,8 +68,11 @@ on the runner as they happen.
 belongs to a project; a
   dot marks files already there, and the toast's **Show on board** goes to
   the block.
-- The row's menu also copies or moves the file between a project and the
-  workspace.
+- The row's **…** menu (or a right-click on the row) also copies or moves
+  the file between a project and the workspace, and has **Copy path** and
+  **Delete…**. Delete asks first; a folder goes with everything in it, and
+  the file's tabs close. What Yard keeps for itself (a project's folder,
+  `repos/`, `.yard/`) has no Delete.
 
 On a workspace's Files page, **Upload** puts files into the workspace's
 `uploads/` folder without making a block, and **Find a file** lists the
@@ -98,8 +101,14 @@ Changes to a repository are made in a project, on its branch.
   picture is copied into `uploads/` and becomes an image block instead.
   Adding the same file twice shows the block that is already there.
 
+Every row of a repository has a **…** menu too (or right-click): **Open on
+GitHub**, **Copy path**, and **Add to canvas** for a file. The repository's
+own row also has **Remove from workspace…**: after asking, it deletes the
+workspace's copy of the repository (nothing on GitHub changes; its blocks
+stay on the boards). It is refused while a project works in the repository.
+
 A repository shows here once it has been added to a board, and stops showing
-when its last block is removed.
+when its last block is removed or it is removed from the workspace.
 
 ## Editing and saving
 
@@ -112,6 +121,12 @@ A Markdown file (`.md`, `.markdown`) opens rendered. **Preview** and
 remembers which you chose for each file until you close the tab. A link to
 a line of the file opens it in **Source** on that line, and a file with
 unsaved edits stays in **Source**, where you made them.
+
+Pictures and links in a Markdown preview that use a relative path, such as
+`uploads/x.png`, are read from the file's folder first, then from the task
+directory (the workspace, or the project). For a file under `.yard/` (a
+project's report) they are read from the task directory. A relative link
+opens that file in Files.
 
 If someone else, or an agent, changed the same file meanwhile, Yard merges
 the two. When the changes clash, the file keeps its current version and the
@@ -133,6 +148,10 @@ Files and folders whose names start with a dot are left out of the trees.
 Choose **Show hidden files** in the **…** menu of the Files view to show
 them. The setting is remembered in this browser. A link to
 a hidden file still opens it.
+
+A project's tree always lists `.yard/report.md`, the agent's
+[report](projects-and-specs.md); the rest of `.yard/` is Yard's own and is
+never listed.
 
 ## Downloading
 

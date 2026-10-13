@@ -32,6 +32,9 @@ export const agentAccount = pgTable(
 		/** The models the CLI offers this account (Codex), as it last said at sign-in or after a turn; null until it said. */
 		models: jsonb("models").$type<{ id: string; name: string; efforts?: string[] }[]>(),
 		modelsAt: ts("models_at"),
+		/** Who it is signed in as at the provider (the CLI's files say, at sign-in); null until then, and for a key. */
+		identityEmail: text("identity_email"),
+		identityId: text("identity_id"),
 		lastUsedAt: ts("last_used_at"),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
@@ -500,6 +503,8 @@ export const chatQueue = pgTable(
 		contextDocs: jsonb("context_docs").$type<ChatContextDoc[]>(),
 		/** The composer's prototype mode for this run, told to the agent as one line. */
 		prototypePrefs: jsonb("prototype_prefs").$type<PrototypePrefs>(),
+		/** A project chat: the blocks and repositories linked from the chat since its last message, named to the agent as newly added. */
+		added: jsonb("added").$type<{ blockIds: string[]; repos: string[] }>(),
 		createdAt: createdAt(),
 	},
 	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt), index("chat_queue_held_idx").on(t.heldBy)],
@@ -548,9 +553,13 @@ export const notification = pgTable(
 		body: text("body").notNull(),
 		href: text("href").notNull(),
 		readAt: ts("read_at"),
+		/** What it is about (`container-input:<id>`, `conflict:<id>`, …; see `subjects` in lib/notify.ts); null for informational ones. */
+		subject: text("subject"),
+		/** When the thing it asked for was done, by anyone: read and shown as handled from then on. */
+		settledAt: ts("settled_at"),
 		createdAt: createdAt(),
 	},
-	(t) => [index("notification_user_idx").on(t.userId, t.createdAt)],
+	(t) => [index("notification_user_idx").on(t.userId, t.createdAt), index("notification_subject_idx").on(t.subject).where(sql`${t.settledAt} is null`)],
 );
 
 /** What people asked the Yard team for, mostly from an agent's "suggest this" card. */
@@ -566,7 +575,7 @@ export const feedback = pgTable(
 		chatId: text("chat_id"),
 		messageId: text("message_id"),
 		/** Where an instance admin got with it. */
-		status: text("status", { enum: ["new", "seen", "done"] }).notNull().default("new"),
+		status: text("status", { enum: ["new", "seen", "in_progress", "done"] }).notNull().default("new"),
 		/** Put away by an instance admin: out of the inbox, listed under Archived. */
 		archivedAt: ts("archived_at"),
 		/** Where it was sent from: the page, org, workspace and project, app version, viewport; `area` and the workspace's `runner` are filled by the API. */

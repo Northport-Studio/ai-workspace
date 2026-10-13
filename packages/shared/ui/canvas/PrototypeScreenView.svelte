@@ -19,14 +19,18 @@
 <script lang="ts">
 	/*
 	 * One screen of a prototype shown large: "All screens", "1 of 6", the strip of screens, arrows between them, its
-	 * comment count, Kept and Open page; then the picture with its numbered pins, zoomed and moved like any `ZoomImage`;
-	 * under it the zoom controls, "Add a comment" (`onadd`) and the count. Clicking the picture without dragging it asks
-	 * for a pin there (`onpick`, 0–1 of the picture); clicking a pin opens it (`onpin`). The popover of the open pin (or of the new one) is
-	 * `popover`, given where it should sit; on a phone the page shows it as a sheet and the strip is left out.
+	 * comment count, Kept and Open page; then the picture with its numbered pins, zoomed and moved like any `ZoomImage`,
+	 * with the zoom controls under it. Clicking the picture without dragging it asks for a pin there (`onpick`, 0–1 of
+	 * the picture); clicking a pin opens it (`onpin`). A line over the picture says so, and a "Click to comment" label
+	 * follows the pointer over it. The popover of the open pin (or of the new one) is `popover`, given where it should
+	 * sit; on a phone the page shows it as a sheet and the strip is left out. Under the picture, a field for a comment
+	 * on the whole screen (`draft`, `oncomment`), when `oncomment` is given.
 	 */
 	import type { Snippet } from "svelte";
 	import Icon from "../Icon.svelte";
+	import Button from "../Button.svelte";
 	import IconButton from "../IconButton.svelte";
+	import TextArea from "../TextArea.svelte";
 	import ZoomImage from "./ZoomImage.svelte";
 	import type { ZoomPlace } from "./zoom-view.ts";
 
@@ -54,14 +58,38 @@
 		onpick: (x: number, y: number) => void;
 		onpin: (id: string) => void;
 		oncomments: () => void;
-		/** "Add a comment" under the picture: the screen's comments, ready to write. */
-		onadd: () => void;
 		onkept: (kept: boolean) => void;
 		/** The open pin's comments, placed by `style`. */
 		popover?: Snippet<[string]>;
+		/** The comment on the whole screen being written in the field under the picture. */
+		draft?: string;
+		ondraft?: (text: string) => void;
+		/** Saves the field under the picture. Absent: no field. */
+		oncomment?: () => void;
 	}
 
-	let { name, src, index, total, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onpin, oncomments, onadd, onkept, popover }: Props = $props();
+	let { name, src, index, total, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onpin, oncomments, onkept, popover, draft = "", ondraft, oncomment }: Props = $props();
+
+	/** Where the pointer is over the picture's frame, in px, for the "Click to comment" label; null: not over it, or dragging. */
+	let hover = $state<{ x: number; y: number } | null>(null);
+
+	function track(event: PointerEvent) {
+		if (!canEdit || phone || event.pointerType !== "mouse") return;
+		const frame = (event.currentTarget as HTMLElement).querySelector("[data-zoom-frame]");
+		const box = frame?.getBoundingClientRect();
+		const x = box ? event.clientX - box.left : -1;
+		const y = box ? event.clientY - box.top : -1;
+		hover = box && !event.buttons && x >= 0 && y >= 0 && x <= box.width && y <= box.height ? { x, y } : null;
+	}
+
+	function fieldKeys(event: KeyboardEvent) {
+		// The board's shortcuts and the arrows between screens are not for text being written here.
+		event.stopPropagation();
+		if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+			event.preventDefault();
+			if (draft.trim()) oncomment?.();
+		}
+	}
 
 	const prev = $derived(thumbs[thumbs.findIndex((t) => t.id === currentId) - 1]);
 	const next = $derived(thumbs[thumbs.findIndex((t) => t.id === currentId) + 1]);
@@ -108,19 +136,47 @@
 			{@render actions()}
 		</div>
 	{/if}
-	<ZoomImage
-		{src}
-		alt={name}
-		aspect
-		frame="w-full max-h-[78vh]"
-		controls="start"
-		onclick={canEdit ? onpick : undefined}
-		overlay={pinsLayer}
-		floating={popover && !phone ? floating : undefined}
-		{bar}
-	/>
+	{#if canEdit}
+		<p class="m-0 flex min-w-0 items-center gap-2 text-small text-fg-muted" data-screen-pin-hint>
+			<Icon name="pin" size={14} class="flex-none text-accent-text" />
+			<span class="min-w-0">{phone ? "Tap" : "Click"} anywhere on the screen to pin a comment to that spot.</span>
+		</p>
+	{/if}
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="min-w-0" onpointermove={track} onpointerleave={() => (hover = null)}>
+		<ZoomImage
+			{src}
+			alt={name}
+			aspect
+			frame="w-full max-h-[78vh]"
+			controls="start"
+			onclick={canEdit ? onpick : undefined}
+			overlay={pinsLayer}
+			{floating}
+		/>
+	</div>
 	{#if phone}
 		<div class="flex items-center gap-2">{@render actions()}</div>
+	{/if}
+	{#if canEdit && oncomment}
+		<form
+			class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3"
+			aria-label="Comment on {name}"
+			data-screen-comment-box={currentId}
+			onsubmit={(event) => {
+				event.preventDefault();
+				if (draft.trim()) oncomment();
+			}}
+		>
+			<TextArea label="Comment on this screen" value={draft} rows={phone ? 3 : 2} placeholder="What should change on {name}?" oninput={(value) => ondraft?.(value)} onkeydown={fieldKeys} />
+			<div class={["flex min-w-0 gap-2", phone ? "flex-col" : "flex-wrap items-center"]}>
+				<span class="min-w-0 flex-[1_1_16rem] text-small text-fg-muted">For the whole screen. To point at one spot, click it on the screen above.</span>
+				<div class="ml-auto flex flex-none items-center gap-2">
+					{#if comments}<Button variant="secondary" size={phone ? "lg" : "md"} onclick={oncomments}>{comments === 1 ? "Show 1 comment" : `Show ${comments} comments`}</Button>{/if}
+					<Button variant="primary" size={phone ? "lg" : "md"} type="submit" disabled={!draft.trim()}>Comment</Button>
+				</div>
+			</div>
+		</form>
 	{/if}
 </div>
 
@@ -154,21 +210,10 @@
 
 <!-- Outside the zoomed layer, from where the pin is on screen: readable at any zoom. -->
 {#snippet floating(at: ZoomPlace)}
-	{#if popover && (openPin || commentsOpen)}{@render popover(openPin ? placed(openPin, at) : commentsPlace)}{/if}
-{/snippet}
-
-<!-- Under the picture, after the zoom controls. -->
-{#snippet bar()}
-	<!-- On a phone the count and its hint take a line of their own under the buttons. -->
-	<span class={phone ? "contents" : "flex min-w-0 flex-1 items-center gap-2"} data-screen-bar>
-		{#if canEdit}
-			<button type="button" class="inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line bg-transparent px-2.5 text-small font-medium text-fg hover:bg-surface-hover" data-screen-add-comment onclick={onadd}><Icon name="plus" size={14} />Add a comment</button>
-		{/if}
-		<span class={["flex min-w-0 items-baseline gap-1 text-small text-fg-muted", phone ? "basis-full px-1" : "flex-1"]} data-screen-bar-count={comments}>
-			<span class="flex-none text-fg">{comments ? `${comments} comment${comments === 1 ? "" : "s"}` : "No comments yet"}</span>
-			{#if canEdit}<span class="truncate">· or {phone ? "tap" : "click"} the picture to pin one</span>{/if}
-		</span>
-	</span>
+	{#if hover && !openPin}
+		<span class="pointer-events-none absolute z-10 inline-flex items-center gap-1 whitespace-nowrap rounded-control bg-accent px-2 py-1 text-small font-medium text-accent-contrast shadow-overlay" style={`left:${hover.x + 14}px;top:${hover.y + 14}px`} data-screen-pin-cursor><Icon name="comment" size={12} />Click to comment</span>
+	{/if}
+	{#if popover && !phone && (openPin || commentsOpen)}{@render popover(openPin ? placed(openPin, at) : commentsPlace)}{/if}
 {/snippet}
 
 {#snippet actions()}

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { type E2E, snapshotFailure, startE2E } from "./harness.ts";
+import { keepShot } from "./helpers.ts";
 
 let e2e: E2E;
 let org: string;
@@ -30,6 +31,14 @@ describe("agent accounts", () => {
 			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings'])", { state: "detached", ...T });
 			await page.waitForSelector("[data-agent-list] >> text=Signed in", T);
 			await page.waitForSelector("[data-agent-list] >> text=In use", T);
+			// It says which provider account it is signed in as, and takes a name of its own.
+			await page.waitForSelector("[data-agent-list] [data-agent-email] >> text=fake@example.com", T);
+			await page.locator("[data-agent-list] li").last().getByRole("button", { name: "Rename" }).click();
+			const rename = page.locator("[role='dialog'] [data-agent-rename] input");
+			await rename.fill("Work account");
+			await page.keyboard.press("Enter");
+			await page.waitForSelector("[data-agent-list] >> text=Work account", T);
+			await keepShot(page, "agent-account-email");
 		} catch (err) {
 			await snapshotFailure("agent-login", [page]);
 			throw err;

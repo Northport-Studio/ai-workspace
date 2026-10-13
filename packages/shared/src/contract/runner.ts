@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { HostingState, HostingTls } from "../protocol/hosting.ts";
+import { HostingListen, HostingState, HostingTls } from "../protocol/hosting.ts";
 import { RunnerCapabilities } from "../protocol/link.ts";
 import { RUNNER_NAME_PATTERN } from "../slug.ts";
 import { SealedSecret } from "./vault.ts";
@@ -59,6 +59,11 @@ export const Runner = z
 		lastSeenAt: z.string().nullable(),
 		workspaceCount: z.number().int(),
 		createdAt: z.string(),
+		/**
+		 * Not set up yet: no machine has connected with its setup token. Its settings show the setup steps (and the
+		 * token) again until one does. Always false for runners the caller does not manage.
+		 */
+		setupPending: z.boolean(),
 		/** Device pinning; null for runners the caller does not manage (official runners in an org's list). */
 		device: RunnerDevice.nullable(),
 		/** Direct runner domain: where browsers can reach this runner without the relay; null when it has none (or the caller does not manage it). */
@@ -73,7 +78,7 @@ export const Runner = z
 		agentConcurrency: z.number().int().nullable(),
 		/** When new turns wait for the machine's load to come down. */
 		load: RunnerLoadSettings,
-		/** An update waits for the runner to be idle ("Update when idle", runner 0.29.0+): it installs once nothing runs. */
+		/** An update waits for the runner to be idle ("Update when idle", runner 0.30.0+): it installs once nothing runs. */
 		updatePending: z.boolean(),
 		/** Hosting at a glance (the badge on the runner's row); the settings themselves are `…/hosting`. */
 		hosting: z.object({
@@ -147,7 +152,11 @@ export const RetryFailedResult = z.object({ chats: z.number().int(), projects: z
 export const CreatedRunner = z
 	.object({
 		runner: Runner,
-		/** Shown once; only its hash is stored. */
+		/**
+		 * The setup token (`yrs_…`): it connects the machine once, which then gets its own runner token over the link and
+		 * the setup token stops working. Until then the runner's settings can show it again. After a rotation the runner
+		 * took over its link, the new runner token itself (shown only then).
+		 */
 		token: z.string(),
 		/** Ready-to-paste enrolment command for a machine that already has the runner. */
 		command: z.string(),
@@ -185,7 +194,7 @@ export type RunnerBusyItem = z.infer<typeof RunnerBusyItem>;
 /**
  * What a runner is busy with: what the caller may see, and how many other things (in workspaces they cannot see).
  * `listed`: the runner could say (an older one cannot, so an empty `work` says nothing). `whenIdle`: it can wait for
- * its work to end before it updates (0.29.0+). `version`: the build it runs.
+ * its work to end before it updates (0.30.0+). `version`: the build it runs.
  */
 export const RunnerBusy = z
 	.object({ work: z.array(RunnerBusyItem), hidden: z.number().int(), listed: z.boolean(), whenIdle: z.boolean(), version: z.string().nullable() })
@@ -193,7 +202,7 @@ export const RunnerBusy = z
 export type RunnerBusy = z.infer<typeof RunnerBusy>;
 /**
  * `force`: update even while something runs. It stops; agent turns carry on by themselves once the runner is back.
- * `whenIdle`: while something runs, the runner waits and installs the update once nothing does (runner 0.29.0+).
+ * `whenIdle`: while something runs, the runner waits and installs the update once nothing does (runner 0.30.0+).
  */
 export const UpdateRunnerNowBody = z.object({ force: z.boolean().default(false), whenIdle: z.boolean().default(false) }).meta({ id: "UpdateRunnerNowBody" });
 
@@ -229,6 +238,8 @@ export const RunnerReleases = z
 		installScript: z.object({ sh: z.string(), ps1: z.string() }),
 		/** The runner as a container, for hosts that deploy a compose file. */
 		composeFile: z.string(),
+		/** The version of that compose file. A runner deployed from an older one (`capabilities.composeFile`) is told to redeploy it. */
+		composeVersion: z.number().int(),
 	})
 	.meta({ id: "RunnerReleases" });
 export type RunnerReleases = z.infer<typeof RunnerReleases>;
@@ -301,6 +312,8 @@ export const RunnerHosting = z
 		domains: z.array(HostingDomainStatus),
 		tls: HostingTls,
 		maxApps: z.number().int().nullable(),
+		/** Where the proxy listens, as set in Yard; null: the runner's own (`state.listen` says what it uses). */
+		listen: z.string().nullable(),
 		publicSubdomains: z.boolean(),
 		publicMode: z.enum(["proxy", "tunnel"]),
 		publicOrigin: z.string().nullable(),
@@ -325,6 +338,8 @@ export const RunnerHostingBody = z
 		domain: z.string().trim().toLowerCase().max(253).nullable().optional(),
 		tls: HostingTls.default("off"),
 		maxApps: z.number().int().min(1).max(1000).nullable().optional(),
+		/** Where the proxy listens, `host:port`; null: the runner's own. Left out: unchanged. */
+		listen: HostingListen.nullable().optional(),
 		publicSubdomains: z.boolean().default(false),
 		publicMode: z.enum(["proxy", "tunnel"]).default("tunnel"),
 		/** Proxy mode: where the edge reaches this runner, `host:port` or `https://host:port`. */
