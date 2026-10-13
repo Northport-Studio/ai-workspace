@@ -1,22 +1,20 @@
 ---
 title: Feedback
 slug: features/feedback
-description: Send an idea, a problem or anything else to the people who run Yard, from anywhere in the app.
+description: Send an idea, a problem or anything else to the Yard team, from anywhere in the app.
 section: How-to
 group: Work together
 order: 17
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/feedback/**
   - packages/shared/ui/app/FeedbackDialog.svelte
   - apps/api/src/v1/feedback.ts
-  - apps/web/src/routes/(app)/admin/feedback/+page.svelte
   - packages/shared/src/feedback.ts
   - apps/api/src/lib/feedback.ts
 ---
 
-The Feedback button sends a note straight to the people who run your Yard
-instance. Use it for an idea, something that went wrong, or anything else.
+The Feedback button sends a note straight to the Yard team. Use it for an idea, something that went wrong, or anything else.
 
 ## Where to find it
 
@@ -88,14 +86,5 @@ refused and the agent offers the card as before.
 
 ## What happens next
 
-The people who run your Yard see everything sent, with who sent it and
-from which page, and mark each one as seen or done. Reports about the
-environment are labelled **environment** and show the runner's details;
-those an agent sent itself are labelled **sent by an agent**.
-
-On an instance you run, an instance admin can have all of it arrive in a
-workspace as well and work on it there. This is set in **Admin**, under
-**Feedback**, with **Also send to a workspace**. Each item in the admin
-inbox then has **Open in workspace** and lists the projects and
-prototypes made from it: see
-[a workspace's feedback](feedback-inbox.md#yard).
+Feedback you send goes to the Yard team, with who sent it and from which
+page. They read everything and use it to decide what to fix and build next.

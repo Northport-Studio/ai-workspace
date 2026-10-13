@@ -5,7 +5,7 @@ description: One flat price per organization, every feature on every plan, viewe
 section: How-to
 group: Work together
 order: 21
-updated: 2026-10-11
+updated: 2026-10-13
 covers:
   - packages/shared/src/plans.ts
   - packages/shared/src/sizing.ts
@@ -97,17 +97,3 @@ It ends the moment a plan that fits is active, or enough people are
 removed or, on a team plan, made viewers. The owner gets one email when it starts.
 
 While a payment fails and Stripe retries, everyone keeps full access.
-
-## Self-hosted Yard
-
-Billing is off unless the API runs with `BILLING=1`: nothing is limited,
-and viewers are still read-only, which is a role, not billing. To bill,
-also set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, one Stripe price per
-plan and interval (`STRIPE_PRICE_TEAM2_MONTH`, `STRIPE_PRICE_TEAM2_YEAR`,
-`STRIPE_PRICE_TEAM5_MONTH`, `STRIPE_PRICE_TEAM5_YEAR`,
-`STRIPE_PRICE_TEAM10_MONTH`, `STRIPE_PRICE_TEAM10_YEAR`,
-`STRIPE_PRICE_BUSINESS_MONTH`, `STRIPE_PRICE_BUSINESS_YEAR`) with Stripe Tax
-on, and point a Stripe webhook at `<api>/v1/webhooks/stripe` for
-`checkout.session.completed`, `customer.subscription.created`,
-`customer.subscription.updated`, `customer.subscription.deleted` and
-`invoice.payment_failed`.
