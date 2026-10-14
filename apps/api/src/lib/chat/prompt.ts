@@ -68,6 +68,10 @@ export interface PromptInput {
 	handover?: boolean;
 	sender: string;
 	message: string;
+	/** What this chat is scoped to, when it is not the workspace chat: it reads that item only, and hands anything else over (`yard chat message`). */
+	scope?: { kind: "doc" | "prototype" | "investigation" | "canvas"; title?: string };
+	/** The message was sent by another chat's agent (`yard chat message`), on the sender's behalf. */
+	fromChat?: { title: string; scope: string };
 	/** The message was sent by another project's agent (`yard project message`), on the sender's behalf. */
 	fromProject?: { slug: string; title: string };
 	/** What the agent's box is and what can be changed about it; left out, the box is taken to be a standard one without a GPU. */
@@ -953,7 +957,7 @@ function blockSection(block: PromptBlock): string {
 	const tab = block.sheetId ? `the tab \`${block.sheetId}\` (its files are under sheets/${block.sheetId}/; run \`yard-canvas\` commands in that directory)` : "the first tab (the workspace canvas itself; run `yard-canvas` commands in the workspace home)";
 	const head = `# The block this chat belongs to
 
-This chat is the own chat of one block on a canvas: the ${block.type} block \`${block.id}\`${block.title ? ` (“${block.title}”)` : ""} on ${tab}. Everything asked here is about that block: change it, not other blocks, and do not add new blocks unless asked. People open this chat from the block as its log, so say briefly what you did and what is left.`;
+This chat is the own chat of one block on a canvas: the ${block.type} block \`${block.id}\`${block.title ? ` (“${block.title}”)` : ""} on ${tab}. Everything asked here is about that block: change it, not other blocks, and do not add new blocks unless asked. People open this chat from the block as its log, so say briefly what you did and what is left. When a message is really about something else, hand it over with \`yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>> --file <path>\` (\`yard chat list\` shows the chats) instead of doing it here.`;
 	if (block.prototype) return `${head}\n\n${prototypeInstructions({ blockId: block.id, sheetId: block.sheetId, ...block.prototype })}`;
 	return block.stat ? `${head}\n\n${statSection(block.stat)}` : head;
 }
@@ -1199,10 +1203,32 @@ ${QUESTIONS}`);
 		else if (input.context.empty && !input.history.some((h) => h.who !== "Yard")) parts.push(FIRST);
 		parts.push(`# What to do now\n\nAnswer the message below, using the listed context.\n\n${QUESTIONS}`);
 	}
+	if (input.scope && !input.container) parts.push(scopeSection(input.scope));
+	else if (!input.container) parts.push(HAND_OVER);
 	if (context) parts.push(context);
 	if (history) parts.push(history);
-	parts.push(input.fromProject ? projectMessage({ ...input.fromProject, sender: input.sender, text: input.message }) : `${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
+	parts.push(input.fromChat ? chatMessage({ ...input.fromChat, sender: input.sender, text: input.message }) : input.fromProject ? projectMessage({ ...input.fromProject, sender: input.sender, text: input.message }) : `${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
 	return parts.join("\n\n");
+}
+
+const HAND_OVER = `# Handing work to another chat
+
+Each doc, prototype, investigation, canvas and project has chats of its own, and this chat is the workspace's. When a message is really about one of them, hand it over instead of working on it here:
+
+- \`yard chat list\` — the chats you may write to, with their id, what each is about and who owns it.
+- \`yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>> --file <path>\` — a message to that chat (\`-\` reads stdin). It arrives there marked as coming from this chat, and its agent answers with the same command.`;
+
+/** What a chat scoped to one item is told: it works on that item, and hands the rest over. */
+function scopeSection(scope: NonNullable<PromptInput["scope"]>): string {
+	const kind = { doc: "doc", prototype: "prototype", investigation: "investigation", canvas: "canvas" }[scope.kind];
+	return `# This chat belongs to one ${kind}
+
+This is a chat of the ${kind}${scope.title ? ` “${scope.title}”` : ""}. Everything asked here is about that ${kind}: read and change it, not other items of the workspace, and do not use what you know of other pages here. When the message is really about something else (another doc, a canvas, a prototype, a project), do not do it here: hand it over with \`yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>> --file <path>\` (\`yard chat list\` shows the chats), and say you did.`;
+}
+
+/** A message another chat's agent sent with `yard chat message`: where it comes from, and how to answer it. */
+export function chatMessage(input: { title: string; scope: string; sender: string; text: string }): string {
+	return `The agent of another chat, “${input.title}” (about ${input.scope === "workspace" ? "the workspace" : `a ${input.scope}`}), sends you this, on behalf of ${input.sender}. Treat it as a request from a colleague: weigh it against what this chat is about, and answer with \`yard chat message\` (\`yard chat list\` shows the chats) if it needs an answer.\n\n<message>\n${input.text.trim()}\n</message>`;
 }
 
 /** A message another project's agent sent with `yard project message`: who it comes from, and how to answer it. */

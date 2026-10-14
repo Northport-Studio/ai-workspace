@@ -3,7 +3,7 @@ import { REVIEW_EXPLAIN_MARK } from "../review-explain.ts";
 import { compareVersions, effectiveLimits, memoryKillText, newId, RequestError, smallBox } from "@yard/shared";
 import { blockTitle, boardHasDocs, DEFAULT_FILING_RULES, docIds, docSlugs, folderCounts, getBlock, prototypePrefsText, readBlocks, readDocs, readSettings, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
-import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatPlace, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
+import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatFromChat, type ChatPlace, type ChatScopeKind, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
 import type * as Y from "yjs";
@@ -297,6 +297,8 @@ export interface SendInput extends AgentChoice {
 	place?: "quick-start";
 	/** Where the person was when they sent it (page, item, canvas tab): told to the agent for this message only. */
 	location?: ChatPlace;
+	/** Sent by another chat's agent (`yard chat message`): that chat. */
+	fromChat?: ChatFromChat;
 	/** Sent from the "Draft monitors" dialog: the turn's prompt carries the drafting instructions for this choice. */
 	draftMonitors?: DraftMonitorsChoice | null;
 	/** Monitors named as context without a board block (the caller checked they are the workspace's). */
@@ -324,7 +326,17 @@ export interface SendInput extends AgentChoice {
 }
 
 /** A chat bound to a tab and no block: an investigation's own chat. */
-export const isSheetChat = (row: Pick<ChatRow, "blockId" | "sheetId" | "containerId">): boolean => !row.blockId && !!row.sheetId && !row.containerId;
+export const isSheetChat = (row: Pick<ChatRow, "blockId" | "sheetId" | "containerId" | "scope">): boolean => !row.blockId && !!row.sheetId && !row.containerId && row.scope !== "canvas";
+
+/** What a chat is about: a project, a prototype or stat block, an investigation, a canvas or a doc; else the workspace. Old rows are read from their columns. */
+export function chatScopeOf(row: Pick<ChatRow, "blockId" | "sheetId" | "containerId" | "scope" | "docId">): { scope: ChatScopeKind; id: string | null } {
+	if (row.containerId) return { scope: "project", id: row.containerId };
+	if (row.blockId) return { scope: "prototype", id: row.blockId };
+	if (row.scope === "canvas" && row.sheetId) return { scope: "canvas", id: row.sheetId };
+	if (row.sheetId) return { scope: "investigation", id: row.sheetId };
+	if (row.docId) return { scope: "doc", id: row.docId };
+	return { scope: "workspace", id: null };
+}
 
 /**
  * Chats with agents. Every message is queued; the queue drains one turn at a
@@ -506,7 +518,9 @@ export class ChatEngine {
 		}
 	}
 
-	private scopeWhere(workspaceId: string, containerId: string | null) {
+	private scopeWhere(workspaceId: string, containerId: string | null, canvasId?: string | null) {
+		// A canvas's chats: the ones made for that canvas, whole canvas and all its tabs.
+		if (canvasId && !containerId) return and(eq(chat.workspaceId, workspaceId), isNull(chat.containerId), eq(chat.sheetId, canvasId), eq(chat.scope, "canvas"), isNull(chat.blockId));
 		// A block's own chat is not one of the place's chats: it is reached through its block (`ofBlock`). Nor is an
 		// investigation's, which is bound to its tab (`ofSheet`).
 		return and(eq(chat.workspaceId, workspaceId), containerId ? eq(chat.containerId, containerId) : isNull(chat.containerId), isNull(chat.blockId), isNull(chat.sheetId));
@@ -596,16 +610,16 @@ export class ChatEngine {
 	private readonly ensuring = new Map<string, Promise<ChatRow>>();
 
 	/** This person's chat in the workspace (`containerId` null) or a container: their newest open one, made when they have none. */
-	ensure(workspaceId: string, containerId: string | null, userId: string | null): Promise<ChatRow> {
-		const key = `${workspaceId}/${containerId ?? ""}/${userId ?? ""}`;
+	ensure(workspaceId: string, containerId: string | null, userId: string | null, canvasId: string | null = null): Promise<ChatRow> {
+		const key = `${workspaceId}/${containerId ?? ""}/${canvasId ?? ""}/${userId ?? ""}`;
 		let pending = this.ensuring.get(key);
 		if (!pending) {
 			pending = (async () => {
 				const { db } = this.deps;
-				const where = and(this.scopeWhere(workspaceId, containerId), userId ? eq(chat.userId, userId) : isNull(chat.userId), isNull(chat.closedAt));
+				const where = and(this.scopeWhere(workspaceId, containerId, canvasId), userId ? eq(chat.userId, userId) : isNull(chat.userId), isNull(chat.closedAt));
 				const [existing] = await db.select().from(chat).where(where).orderBy(desc(chat.createdAt), desc(chat.id)).limit(1);
 				if (existing) return existing;
-				const [made] = await db.insert(chat).values({ workspaceId, containerId, userId }).returning();
+				const [made] = await db.insert(chat).values({ workspaceId, containerId, userId, ...(canvasId && !containerId ? { sheetId: canvasId, scope: "canvas" as const } : {}) }).returning();
 				this.announceChat(made!);
 				return made!;
 			})().finally(() => this.ensuring.delete(key));
@@ -619,13 +633,14 @@ export class ChatEngine {
 	 * have: a new tab. Their newest is given back instead while nothing was
 	 * written in it, so asking twice does not pile up empty ones.
 	 */
-	async create(workspaceId: string, containerId: string | null, userId: string, place: { boardId?: string; docId?: string; title?: string } = {}): Promise<ChatRow> {
+	async create(workspaceId: string, containerId: string | null, userId: string, place: { boardId?: string; docId?: string; title?: string; canvasId?: string } = {}): Promise<ChatRow> {
 		const { db } = this.deps;
 		// Started from a board's doc (its composer): stored with that board and doc, and its title when one was given.
-		const where = containerId ? {} : { ...(place.boardId ? { boardId: place.boardId } : {}), ...(place.docId ? { docId: place.docId } : {}), ...(place.title ? { blockTitle: place.title } : {}) };
-		const [newest] = await db.select().from(chat).where(and(this.scopeWhere(workspaceId, containerId), eq(chat.userId, userId), isNull(chat.closedAt))).orderBy(desc(chat.createdAt), desc(chat.id)).limit(1);
+		const canvasId = containerId ? null : (place.canvasId ?? null);
+		const where = containerId ? {} : canvasId ? { sheetId: canvasId, scope: "canvas" as const, ...(place.title ? { blockTitle: place.title } : {}) } : { ...(place.boardId ? { boardId: place.boardId } : {}), ...(place.docId ? { docId: place.docId } : {}), ...(place.title ? { blockTitle: place.title } : {}) };
+		const [newest] = await db.select().from(chat).where(and(this.scopeWhere(workspaceId, containerId, canvasId), eq(chat.userId, userId), isNull(chat.closedAt))).orderBy(desc(chat.createdAt), desc(chat.id)).limit(1);
 		if (newest && newest.nextSeq === 1 && !this.isRunning(newest.id) && !(await this.queue(newest.id)).length) {
-			if (!Object.keys(where).length) return newest;
+			if (!Object.keys(where).length || canvasId) return newest;
 			// The empty one is taken for this doc instead of another empty one beside it.
 			const [moved] = await db.update(chat).set({ boardId: place.boardId ?? newest.boardId, docId: place.docId ?? null, blockTitle: place.title ?? null }).where(eq(chat.id, newest.id)).returning();
 			return moved ?? newest;
@@ -654,6 +669,7 @@ export class ChatEngine {
 	async clear(row: ChatRow, userId: string): Promise<ChatRow> {
 		await this.shut(row);
 		if (row.blockId) return this.ensureBlock(row.workspaceId, row.sheetId, row.blockId, userId, row.blockTitle ?? undefined);
+		if (row.scope === "canvas" && row.sheetId) return this.create(row.workspaceId, null, userId, { canvasId: row.sheetId });
 		return this.create(row.workspaceId, row.containerId, userId, { ...(row.boardId ? { boardId: row.boardId } : {}), ...(row.docId ? { docId: row.docId } : {}) });
 	}
 
@@ -701,6 +717,18 @@ export class ChatEngine {
 	turnFromProject(turnId: string): string | null {
 		for (const turn of this.live.values()) if (turn.turnId === turnId && !turn.finished) return turn.item?.fromContainerId ?? null;
 		return null;
+	}
+
+	/** Whether a running turn was started by another chat's agent (`yard chat message`), by its id. Such a turn never wakes another chat. */
+	turnFromChat(turnId: string): boolean {
+		for (const turn of this.live.values()) if (turn.turnId === turnId && !turn.finished) return !!turn.item?.fromChat;
+		return false;
+	}
+
+	/** A chat as another chat's message names it: its id, what it is called and what it is about. */
+	async describe(row: ChatRow): Promise<ChatFromChat> {
+		const summary = await this.summary(row);
+		return { chatId: row.id, title: summary.title ?? "Untitled chat", scope: summary.scope };
 	}
 
 	/** The tab a running turn was sent from (null: the first tab, a project, or a turn that has ended), by the turn's id. */
@@ -765,10 +793,12 @@ export class ChatEngine {
 			owner: row.userId ? { id: row.userId, name: known.get(row.userId) ?? "Someone" } : null,
 			forkedFrom: row.forkedFromId ? { chatId: row.forkedFromId, owner: source?.userId ? { id: source.userId, name: known.get(source.userId) ?? "Someone" } : null, seq: row.forkedSeq ?? 0 } : null,
 			blockId: row.blockId,
-			sheetId: row.blockId || isSheetChat(row) ? row.sheetId : null,
+			sheetId: row.blockId || isSheetChat(row) || row.scope === "canvas" ? row.sheetId : null,
 			blockTitle: row.blockId ? row.blockTitle : null,
 			boardId: await this.boardOf(row, boards),
 			docId: row.containerId ? null : row.docId,
+			scope: chatScopeOf(row).scope,
+			scopeId: chatScopeOf(row).id,
 			// An investigation's chat is called by its question; a chat started with a title (from a doc), by that title.
 			title: row.blockId ? (row.blockTitle ?? null) : isSheetChat(row) && row.blockTitle ? chatTitle(row.blockTitle) : row.blockTitle ? row.blockTitle : first ? chatTitle(first.text) : null,
 			status: row.status,
@@ -783,9 +813,10 @@ export class ChatEngine {
 	 * anyone has written in, and the caller's own even when empty. Closed ones
 	 * are left out. Oldest first.
 	 */
-	async list(workspaceId: string, containerId: string | null, callerId: string, filter: { board?: string; doc?: string | "none" } = {}): Promise<ChatSummary[]> {
-		const rows = await this.deps.db.select().from(chat).where(and(this.scopeWhere(workspaceId, containerId), isNull(chat.closedAt))).orderBy(asc(chat.createdAt), asc(chat.id));
-		const waiting = new Set((await this.deps.db.selectDistinct({ id: chatQueue.chatId }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(this.scopeWhere(workspaceId, containerId))).map((r) => r.id));
+	async list(workspaceId: string, containerId: string | null, callerId: string, filter: { board?: string; doc?: string | "none"; canvas?: string } = {}): Promise<ChatSummary[]> {
+		const canvasId = containerId ? null : (filter.canvas ?? null);
+		const rows = await this.deps.db.select().from(chat).where(and(this.scopeWhere(workspaceId, containerId, canvasId), isNull(chat.closedAt))).orderBy(asc(chat.createdAt), asc(chat.id));
+		const waiting = new Set((await this.deps.db.selectDistinct({ id: chatQueue.chatId }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(this.scopeWhere(workspaceId, containerId, canvasId))).map((r) => r.id));
 		let shown = rows.filter((r) => r.nextSeq > 1 || r.userId === callerId || waiting.has(r.id) || this.isRunning(r.id));
 		// `doc`: the chats of one doc, or ("none") those on the board with no doc.
 		if (filter.doc) shown = shown.filter((r) => (filter.doc === "none" ? !r.docId : r.docId === filter.doc));
@@ -946,6 +977,7 @@ export class ChatEngine {
 			git: meta.git ?? null,
 			...(meta.followUp ? { followUp: meta.followUp } : {}),
 			...(meta.fromProject ? { fromProject: meta.fromProject } : {}),
+			...(meta.fromChat ? { fromChat: meta.fromChat } : {}),
 			...(meta.sentTo ? { sentTo: meta.sentTo } : {}),
 			...(meta.steered ? { steered: true } : {}),
 			...(meta.continued ? { continued: true } : {}),
@@ -981,8 +1013,8 @@ export class ChatEngine {
 	async state(row: ChatRow): Promise<Chat> {
 		const fresh = (await this.byId(row.id)) ?? row;
 		const turn = this.live.get(row.id);
-		const { owner, forkedFrom, blockId, sheetId, blockTitle, boardId, docId } = await this.summary(fresh);
-		return { id: fresh.id, workspaceId: fresh.workspaceId, containerId: fresh.containerId, owner, forkedFrom, blockId, sheetId, blockTitle, boardId, docId, status: fresh.status, ...(await this.messages(row.id)), queue: await this.queue(row.id), live: turn ? this.toLive(turn) : null, background: fresh.background.map(shownBackground) };
+		const { owner, forkedFrom, blockId, sheetId, blockTitle, boardId, docId, scope, scopeId } = await this.summary(fresh);
+		return { id: fresh.id, workspaceId: fresh.workspaceId, containerId: fresh.containerId, owner, forkedFrom, blockId, sheetId, blockTitle, boardId, docId, scope, scopeId, status: fresh.status, ...(await this.messages(row.id)), queue: await this.queue(row.id), live: turn ? this.toLive(turn) : null, background: fresh.background.map(shownBackground) };
 	}
 
 	/** Appends a message and tells everyone watching. */
@@ -1088,7 +1120,7 @@ export class ChatEngine {
 	 * Where the person was when they sent this message, for the prompt: the page kind they report, the canvas tab on
 	 * screen with its sibling tabs, and what else the workspace holds by kind. Read per message and never stored with the chat.
 	 */
-	private async whereOf(userId: string, workspaceId: string, location: ChatPlace | null, place: { sheetId: string | null; name: string; prefix: string } | null, board: { tabs: { name: string; prefix: string }[] } | null, library: PromptLibrary | null): Promise<PromptWhere> {
+	private async whereOf(userId: string, workspaceId: string, location: ChatPlace | null, place: { sheetId: string | null; name: string; prefix: string } | null, board: { tabs: { name: string; prefix: string }[] } | null, library: PromptLibrary | null, scoped: boolean): Promise<PromptWhere> {
 		const { db } = this.deps;
 		const sheet = place?.sheetId ? (await db.select({ kind: canvasSheet.kind }).from(canvasSheet).where(eq(canvasSheet.id, place.sheetId)))[0] : undefined;
 		const page: PromptWhere["page"] = location?.page ?? (library ? "docs" : sheet?.kind === "canvas" || place ? "canvas" : "workspace");
@@ -1102,7 +1134,8 @@ export class ChatEngine {
 			...(page === "canvas" && place ? { tab: { name: location?.tab || place.name, dir: place.prefix } } : page === "doc" || page === "docs" ? { tab: { name: "", dir: board?.tabs[0]?.prefix ?? "" } } : {}),
 			tabs: tabLike && board ? board.tabs.map((tab) => ({ name: tab.name, dir: tab.prefix })) : [],
 			...(library && (page === "doc" || page === "docs") ? { library } : {}),
-			items: {
+			// A chat of one item is not told what else the workspace holds.
+			items: scoped ? undefined : {
 				docs: library ? library.docs.map((d) => ({ id: d.id, title: d.title })) : [],
 				canvases: visible.filter(({ sheet }) => sheet.kind === "canvas").map(({ sheet }) => ({ id: sheet.id, title: sheet.name })),
 				projects,
@@ -1117,7 +1150,7 @@ export class ChatEngine {
 		if (n >= 20) throw new RequestError(409, "queue_full", "Too many messages are waiting. Let the agent catch up first.");
 		const [item] = await db
 			.insert(chatQueue)
-			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], contextBlocks: row.containerId ? [] : (input.contextBlocks ?? []).map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.blockId })), excludedPins: row.containerId ? [] : (input.excludedPins ?? []), sheetId: row.containerId ? null : row.blockId || isSheetChat(row) ? row.sheetId : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, fromContainerId: input.fromContainerId ?? null, place: row.containerId || row.blockId || isSheetChat(row) ? null : (input.place ?? null), location: row.containerId || row.blockId || isSheetChat(row) ? null : (input.location ?? null), draftMonitors: row.containerId || row.blockId || isSheetChat(row) ? null : (input.draftMonitors ?? null), monitorIds: row.containerId || row.blockId ? [] : (input.monitorIds ?? []), statIds: row.containerId || row.blockId ? [] : (input.statIds ?? []), allStats: row.containerId || row.blockId ? false : !!input.allStats, reviewChanges: row.containerId ? (input.reviewChanges ?? []) : [], contextDocs: row.containerId || !input.contextDocs?.length ? null : input.contextDocs, contextCanvases: row.containerId || row.blockId || !input.contextCanvases?.length ? null : input.contextCanvases, prototypePrefs: input.prototypePrefs && Object.keys(input.prototypePrefs).length ? input.prototypePrefs : null, added: row.containerId && (input.added?.blockIds.length || input.added?.repos.length) ? input.added : null })
+			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], contextBlocks: row.containerId ? [] : (input.contextBlocks ?? []).map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.blockId })), excludedPins: row.containerId ? [] : (input.excludedPins ?? []), sheetId: row.containerId ? null : row.blockId || isSheetChat(row) || row.scope === "canvas" ? row.sheetId : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, fromContainerId: input.fromContainerId ?? null, fromChat: input.fromChat ?? null, place: row.containerId || row.blockId || isSheetChat(row) ? null : (input.place ?? null), location: row.containerId || row.blockId || isSheetChat(row) ? null : (input.location ?? null), draftMonitors: row.containerId || row.blockId || isSheetChat(row) ? null : (input.draftMonitors ?? null), monitorIds: row.containerId || row.blockId ? [] : (input.monitorIds ?? []), statIds: row.containerId || row.blockId ? [] : (input.statIds ?? []), allStats: row.containerId || row.blockId ? false : !!input.allStats, reviewChanges: row.containerId ? (input.reviewChanges ?? []) : [], contextDocs: row.containerId || !input.contextDocs?.length ? null : input.contextDocs, contextCanvases: row.containerId || row.blockId || !input.contextCanvases?.length ? null : input.contextCanvases, prototypePrefs: input.prototypePrefs && Object.keys(input.prototypePrefs).length ? input.prototypePrefs : null, added: row.containerId && (input.added?.blockIds.length || input.added?.repos.length) ? input.added : null })
 			.returning();
 		// A chat started on the board takes the doc its first message was written in.
 		if (!row.containerId && !row.blockId && !isSheetChat(row) && !row.docId && input.docId) {
@@ -1376,7 +1409,7 @@ export class ChatEngine {
 			else if (item.resumesTurnId) await this.post(row, { role: "system", text: RESUME_LINES[0]!, meta: { mode: item.mode, resume: true } });
 			// Yard's own request for the review brief's words: one line in the chat, not the digest it carries.
 			else if (item.text.startsWith(REVIEW_EXPLAIN_MARK)) await this.post(row, { role: "system", text: "Yard asked the agent to explain the review digest.", meta: { mode: item.mode } });
-			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, meta: { context, attachments: item.attachments, mode: item.mode, ...(item.excludedPins.length ? { excludedPins: item.excludedPins } : {}), ...(fromProject ? { fromProject } : {}), ...(item.draftMonitors ? { draftMonitors: item.draftMonitors } : {}), ...(item.monitorIds.length ? { monitorIds: item.monitorIds } : {}), ...(item.statIds.length ? { statIds: item.statIds } : {}), ...(item.allStats ? { allStats: true } : {}), ...(item.reviewChanges.length ? { reviewChanges: item.reviewChanges } : {}), ...(item.contextDocs?.length ? { contextDocs: item.contextDocs } : {}), ...(item.contextCanvases?.length ? { contextCanvases: item.contextCanvases } : {}), ...(item.prototypePrefs ? { prototypePrefs: item.prototypePrefs } : {}) } });
+			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, meta: { context, attachments: item.attachments, mode: item.mode, ...(item.excludedPins.length ? { excludedPins: item.excludedPins } : {}), ...(fromProject ? { fromProject } : {}), ...(item.fromChat ? { fromChat: item.fromChat } : {}), ...(item.draftMonitors ? { draftMonitors: item.draftMonitors } : {}), ...(item.monitorIds.length ? { monitorIds: item.monitorIds } : {}), ...(item.statIds.length ? { statIds: item.statIds } : {}), ...(item.allStats ? { allStats: true } : {}), ...(item.reviewChanges.length ? { reviewChanges: item.reviewChanges } : {}), ...(item.contextDocs?.length ? { contextDocs: item.contextDocs } : {}), ...(item.contextCanvases?.length ? { contextCanvases: item.contextCanvases } : {}), ...(item.prototypePrefs ? { prototypePrefs: item.prototypePrefs } : {}) } });
 			else if (item.mode === "implement") await this.post(row, { role: "system", text: `${sender.name} started work on the spec.`, meta: { mode: item.mode } });
 		};
 
@@ -1407,20 +1440,26 @@ export class ChatEngine {
 			// A block's own chat works on its block's tab, whoever writes in it.
 			// An investigation's chat works on its own tab, like a block's chat.
 			const investigates = isSheetChat(row);
-			const fromSheet = row.blockId || investigates ? row.sheetId : item.sheetId;
+			// A chat scoped to an item reads that item only: a canvas chat works on its canvas, whoever writes in it.
+			const scoped = !ctr && chatScopeOf(row).scope !== "workspace";
+			const ownCanvas = !ctr && row.scope === "canvas";
+			const fromSheet = row.blockId || investigates || ownCanvas ? row.sheetId : item.sheetId;
 			const place = ctr ? null : ((fromSheet ? await sheetPlace(db, sender.id, ws.id, fromSheet) : null) ?? (await sheetPlace(db, sender.id, ws.id, null)));
 			if (row.blockId && (place?.sheetId ?? null) !== (row.sheetId ?? null)) throw new RequestError(404, "sheet_not_found", "The tab this block is on is gone, or you may not open it.");
 			if (investigates && place?.sheetId !== row.sheetId) throw new RequestError(404, "sheet_not_found", "The investigation's tab is gone, or you may not open it.");
+			if (ownCanvas && (place?.sheetId ?? null) !== row.sheetId) throw new RequestError(404, "sheet_not_found", "The canvas of this chat is gone, or you may not open it.");
 			const docId = ctr ? docIds.container(ws.id, ctr.slug) : (place?.docId ?? docIds.workspace(ws.id));
 			const runnerId = ws.runnerId;
 			// Context blocks named with their tab: those of this tab are picked like the others, the rest are read from their own tabs.
-			const picked = ctr ? { own: item.contextBlockIds, others: [] } : byTab(place?.sheetId ?? null, item.contextBlockIds, item.contextBlocks);
+			const byPlace = ctr ? { own: item.contextBlockIds, others: [] } : byTab(place?.sheetId ?? null, item.contextBlockIds, item.contextBlocks);
+			// A scoped chat takes no block of another tab or canvas as context.
+			const picked = scoped ? { own: byPlace.own, others: [] } : byPlace;
 			const repoPath = (slug: string) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`);
 			// Nothing picked for a message a person wrote in a workspace or project chat: the context is what their account says it
 			// is then (`Preferences.context`). A selection wins over it; a block's own chat, an investigation, a turn that
 			// writes or carries out a spec, one Yard starts itself and a message from another project's agent read what they always did.
 			const unpicked = picked.own.length === 0 && picked.others.length === 0 && !item.contextCanvases?.length && item.monitorIds.length === 0 && item.statIds.length === 0 && !item.allStats;
-			const chosen = unpicked && item.mode === "chat" && !row.blockId && !investigates && !item.fromContainerId && !item.resumesTurnId && !item.draftMonitors;
+			const chosen = unpicked && item.mode === "chat" && !row.blockId && !investigates && !scoped && !item.fromContainerId && !item.fromChat && !item.resumesTurnId && !item.draftMonitors;
 			const [stored] = chosen ? await db.select({ prefs: userPreference.prefs }).from(userPreference).where(eq(userPreference.userId, sender.id)) : [];
 			const unselected = defaultContext(stored?.prefs.context, !!ctr);
 			const all = unselected === "all";
@@ -1430,7 +1469,7 @@ export class ChatEngine {
 			// An investigation keeps the pins its dialog showed, of every board.
 			const board = ctr || investigates ? null : await boardOfTab(db, sender.id, ws.id, place?.sheetId ?? null);
 			let library: PromptLibrary | null = null;
-			const elsewhere = ctr ? [] : await pinnedElsewhere(db, rooms, runnerId, sender.id, ws.id, docId, investigates ? undefined : board);
+			const elsewhere = ctr || scoped ? [] : await pinnedElsewhere(db, rooms, runnerId, sender.id, ws.id, docId, investigates ? undefined : board);
 			const { context, spec, ownBlock, addedBlocks } = await rooms.read(docId, runnerId, (doc) => ({
 				context: buildContext(doc, picked.own, repoPath, !!ctr, { prefix: place?.prefix ?? "", mirrors, elsewhere, excludedPins: item.excludedPins, all }),
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
@@ -1447,7 +1486,9 @@ export class ChatEngine {
 			}
 			// Canvases given whole: each is read from its own document, when the sender may open it; one that is not a canvas, or gone, gives nothing.
 			if (!ctr && !row.blockId) {
-				for (const ask of item.contextCanvases ?? []) {
+				// A canvas chat reads its own canvas whole (all its tabs), whatever else was asked; another scoped chat, no canvas.
+				const asked: ChatContextCanvas[] = ownCanvas ? [{ sheetId: row.sheetId! }] : scoped ? [] : (item.contextCanvases ?? []);
+				for (const ask of asked) {
 					const canvas = await canvasPlace(db, sender.id, ws.id, ask.sheetId);
 					if (!canvas || context.refs.some((r) => r.id === canvas.sheetId && r.type === "canvas")) continue;
 					const more = await rooms.read(canvas.docId, runnerId, (doc) => canvasContext(doc, repoPath, { sheetId: canvas.sheetId!, name: canvas.name, prefix: canvas.prefix })).catch(() => null);
@@ -1557,7 +1598,8 @@ export class ChatEngine {
 				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec, autoPush: ws.autoPush, autoOpenPr: ws.autoPush && ws.autoOpenPr } : undefined,
 				repos,
 				sheet: place?.sheetId ? { name: place.name, dir: place.prefix } : undefined,
-				...(!ctr && !row.blockId && !investigates ? { where: await this.whereOf(sender.id, ws.id, item.location ?? null, place, board, library) } : {}),
+				...(scoped && !row.blockId && !investigates ? { scope: { kind: ownCanvas ? ("canvas" as const) : ("doc" as const), ...((ownCanvas ? place?.name : library?.docs.find((d) => d.id === row.docId)?.title) ? { title: ownCanvas ? place?.name : library?.docs.find((d) => d.id === row.docId)?.title } : {}) } } : {}),
+				...(!ctr && !row.blockId && !investigates ? { where: await this.whereOf(sender.id, ws.id, item.location ?? null, place, board, library, scoped) } : {}),
 				block,
 				quickStart,
 				...(item.draftMonitors && !ctr && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: place?.sheetId ?? null, existing: await existingMonitorLines(this.deps, ws.id) } } : {}),
@@ -1571,6 +1613,7 @@ export class ChatEngine {
 				// The composer's prototype mode is told with the message, not shown in the chat.
 				message: item.resumesTurnId ? item.text || RESUME_MESSAGE : prototypePrefsText(item.prototypePrefs) ? `${item.text}\n\n${prototypePrefsText(item.prototypePrefs)}` : item.text,
 				...(fromProject && !item.resumesTurnId ? { fromProject: { slug: fromProject.slug, title: fromProject.title } } : {}),
+				...(item.fromChat && !item.resumesTurnId ? { fromChat: { title: item.fromChat.title, scope: item.fromChat.scope } } : {}),
 				environment,
 				// How far it verifies its work: the project's own depth, else the workspace's.
 				verification: { depth: ctr?.verificationDepth ?? ws.verificationDepth, from: ctr?.verificationDepth ? "project" : "workspace" },

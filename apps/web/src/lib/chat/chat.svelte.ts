@@ -1024,6 +1024,8 @@ export class ChatTabs {
 		private readonly registry: ChatRegistry,
 		/** Null for the workspace's chats. */
 		readonly containerId: string | null,
+		/** A canvas (its sheet id): these are that canvas's own chats, which read it whole and nothing else. */
+		readonly canvasId: string | null = null,
 	) {}
 
 	/** Own chats first (in the order they were started, so a new tab opens at their end), then everyone else's by who was active last. */
@@ -1086,7 +1088,7 @@ export class ChatTabs {
 
 	async #fetch(): Promise<boolean> {
 		const ws = this.host.workspaceId();
-		const query = this.containerId ? { container: this.containerId } : {};
+		const query = this.containerId ? { container: this.containerId } : this.canvasId ? { canvas: this.canvasId } : {};
 		try {
 			const [list, mine] = await Promise.all([
 				unwrap(api.GET("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query } })),
@@ -1150,7 +1152,7 @@ export class ChatTabs {
 		this.working = true;
 		try {
 			const ws = this.host.workspaceId();
-			this.add(await unwrap(api.POST("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: this.containerId ? { container: this.containerId } : {} } })));
+			this.add(await unwrap(api.POST("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: this.containerId ? { container: this.containerId } : this.canvasId ? { canvas: this.canvasId } : {} } })));
 			return true;
 		} catch (err) {
 			toasts.show(errorText(err), "error");
@@ -1263,6 +1265,8 @@ export class ChatTabs {
 		if (name === "chat.created") {
 			const summary = payload as ChatSummaryDto;
 			if ((summary.containerId ?? null) !== this.containerId) return;
+			// A canvas's chats are tabs of that canvas only; the workspace's tabs never show them.
+			if (!this.containerId && (this.canvasId ? summary.scope !== "canvas" || summary.scopeId !== this.canvasId : summary.scope === "canvas")) return;
 			// An empty chat of someone else's is not a tab until they write in it.
 			const mine = summary.owner?.id === this.host.user().id;
 			if (mine || summary.messages > 0) this.#upsert(summary);
@@ -1315,6 +1319,8 @@ function summaryOf(chat: ChatDto): ChatSummaryDto {
 		forkedFrom: chat.forkedFrom,
 		boardId: chat.boardId,
 		docId: chat.docId,
+		scope: chat.scope,
+		scopeId: chat.scopeId,
 		blockId: chat.blockId,
 		sheetId: chat.sheetId,
 		blockTitle: chat.blockTitle,
@@ -1346,12 +1352,12 @@ export class ChatRegistry {
 		this.#host = { ...host, forked: (chat) => this.tabs(chat.containerId).add(chat) };
 	}
 
-	/** The tabs of the workspace's chats (`null`) or a container's. */
-	tabs(containerId: string | null): ChatTabs {
-		const key = containerId ?? "";
+	/** The tabs of the workspace's chats (`null`), a container's, or (`canvasId`) one canvas's own chats. */
+	tabs(containerId: string | null, canvasId: string | null = null): ChatTabs {
+		const key = containerId ?? (canvasId ? `canvas:${canvasId}` : "");
 		let tabs = this.#tabs.get(key);
 		if (!tabs) {
-			tabs = new ChatTabs(this.#host, this, containerId);
+			tabs = new ChatTabs(this.#host, this, containerId, containerId ? null : canvasId);
 			this.#tabs.set(key, tabs);
 		}
 		this.#listen();

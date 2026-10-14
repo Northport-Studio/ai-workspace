@@ -23019,6 +23019,7 @@ export interface paths {
             parameters: {
                 query?: {
                     container?: string;
+                    canvas?: string;
                 };
                 header?: never;
                 path: {
@@ -23113,6 +23114,7 @@ export interface paths {
             parameters: {
                 query?: {
                     container?: string;
+                    canvas?: string;
                     board?: string;
                     doc?: "none" | string;
                 };
@@ -23197,6 +23199,7 @@ export interface paths {
             parameters: {
                 query?: {
                     container?: string;
+                    canvas?: string;
                     board?: string;
                     doc?: string;
                 };
@@ -52151,6 +52154,8 @@ export interface components {
             blockTitle: string | null;
             boardId: string | null;
             docId: string | null;
+            scope: components["schemas"]["ChatScopeKind"];
+            scopeId: string | null;
             /** @enum {string} */
             status: "idle" | "running" | "awaiting_input" | "error" | "background";
             messages: components["schemas"]["ChatMessage"][];
@@ -52167,6 +52172,8 @@ export interface components {
             } | null;
             seq: number;
         } | null;
+        /** @enum {string} */
+        ChatScopeKind: "workspace" | "doc" | "prototype" | "project" | "investigation" | "canvas";
         ChatMessage: {
             id: string;
             chatId: string;
@@ -52373,6 +52380,7 @@ export interface components {
             resources?: components["schemas"]["ChatResourcesNotice"];
             followUp?: components["schemas"]["ChatFollowUp"];
             fromProject?: components["schemas"]["ChatProjectRef"];
+            fromChat?: components["schemas"]["ChatFromChat"];
             sentTo?: components["schemas"]["ChatProjectRef"];
             turnUsage: components["schemas"]["ChatTurnUsage"];
             filed?: components["schemas"]["ChatFiledAction"];
@@ -52562,6 +52570,12 @@ export interface components {
             title: string;
             href: string;
         };
+        ChatFromChat: {
+            chatId: string;
+            title: string;
+            /** @enum {string} */
+            scope: "workspace" | "doc" | "prototype" | "project" | "investigation" | "canvas";
+        };
         ChatTurnUsage: {
             inputTokens: number;
             outputTokens: number;
@@ -52626,6 +52640,8 @@ export interface components {
             blockTitle: string | null;
             boardId: string | null;
             docId: string | null;
+            scope: components["schemas"]["ChatScopeKind"];
+            scopeId: string | null;
             title: string | null;
             /** @enum {string} */
             status: "idle" | "running" | "awaiting_input" | "error" | "background";
@@ -52637,6 +52653,7 @@ export interface components {
             boardId?: string;
             docId?: string;
             title?: string;
+            canvasId?: string;
         };
         OpenBlockChatBody: {
             blockId: string;
@@ -52689,6 +52706,7 @@ export interface components {
                 kinds: ("flow" | "cron" | "environment")[];
                 note?: string;
             };
+            location?: components["schemas"]["ChatPlace"];
             boardId?: string;
             docId?: string;
             contextDocs?: components["schemas"]["ChatContextDoc"][];
@@ -52699,6 +52717,14 @@ export interface components {
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;
             effort?: string;
+        };
+        ChatPlace: {
+            /** @enum {string} */
+            page: "workspace" | "docs" | "doc" | "prototypes" | "prototype" | "projects" | "project" | "investigate" | "investigation" | "canvas" | "monitors" | "files" | "other";
+            id?: string;
+            sheetId?: string | null;
+            tab?: string;
+            title?: string;
         };
         ChatContextDoc: {
             docId: string;

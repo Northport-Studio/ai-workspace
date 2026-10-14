@@ -9798,6 +9798,15 @@
 							"null"
 						]
 					},
+					"scope": {
+						"$ref": "#/components/schemas/ChatScopeKind"
+					},
+					"scopeId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"status": {
 						"type": "string",
 						"enum": [
@@ -9844,6 +9853,8 @@
 					"blockTitle",
 					"boardId",
 					"docId",
+					"scope",
+					"scopeId",
 					"status",
 					"messages",
 					"hasMore",
@@ -9887,6 +9898,17 @@
 					"chatId",
 					"owner",
 					"seq"
+				]
+			},
+			"ChatScopeKind": {
+				"type": "string",
+				"enum": [
+					"workspace",
+					"doc",
+					"prototype",
+					"project",
+					"investigation",
+					"canvas"
 				]
 			},
 			"ChatMessage": {
@@ -10737,6 +10759,9 @@
 					"fromProject": {
 						"$ref": "#/components/schemas/ChatProjectRef"
 					},
+					"fromChat": {
+						"$ref": "#/components/schemas/ChatFromChat"
+					},
 					"sentTo": {
 						"$ref": "#/components/schemas/ChatProjectRef"
 					},
@@ -11517,6 +11542,33 @@
 					"href"
 				]
 			},
+			"ChatFromChat": {
+				"type": "object",
+				"properties": {
+					"chatId": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"scope": {
+						"type": "string",
+						"enum": [
+							"workspace",
+							"doc",
+							"prototype",
+							"project",
+							"investigation",
+							"canvas"
+						]
+					}
+				},
+				"required": [
+					"chatId",
+					"title",
+					"scope"
+				]
+			},
 			"ChatTurnUsage": {
 				"type": [
 					"object",
@@ -11815,6 +11867,15 @@
 							"null"
 						]
 					},
+					"scope": {
+						"$ref": "#/components/schemas/ChatScopeKind"
+					},
+					"scopeId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"title": {
 						"type": [
 							"string",
@@ -11852,6 +11913,8 @@
 					"blockTitle",
 					"boardId",
 					"docId",
+					"scope",
+					"scopeId",
 					"title",
 					"status",
 					"messages",
@@ -11873,6 +11936,10 @@
 					"title": {
 						"type": "string",
 						"maxLength": 200
+					},
+					"canvasId": {
+						"type": "string",
+						"maxLength": 40
 					}
 				}
 			},
@@ -12139,6 +12206,9 @@
 							"kinds"
 						]
 					},
+					"location": {
+						"$ref": "#/components/schemas/ChatPlace"
+					},
 					"boardId": {
 						"type": "string",
 						"maxLength": 40
@@ -12187,6 +12257,51 @@
 				},
 				"required": [
 					"text"
+				]
+			},
+			"ChatPlace": {
+				"type": "object",
+				"properties": {
+					"page": {
+						"type": "string",
+						"enum": [
+							"workspace",
+							"docs",
+							"doc",
+							"prototypes",
+							"prototype",
+							"projects",
+							"project",
+							"investigate",
+							"investigation",
+							"canvas",
+							"monitors",
+							"files",
+							"other"
+						]
+					},
+					"id": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
+					},
+					"tab": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"title": {
+						"type": "string",
+						"maxLength": 300
+					}
+				},
+				"required": [
+					"page"
 				]
 			},
 			"ChatContextDoc": {
@@ -48564,6 +48679,15 @@
 						"required": false,
 						"name": "container",
 						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"required": false,
+						"name": "canvas",
+						"in": "query"
 					}
 				],
 				"responses": {
@@ -48661,6 +48785,15 @@
 						},
 						"required": false,
 						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"required": false,
+						"name": "canvas",
 						"in": "query"
 					},
 					{
@@ -48796,6 +48929,15 @@
 						},
 						"required": false,
 						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"required": false,
+						"name": "canvas",
 						"in": "query"
 					},
 					{

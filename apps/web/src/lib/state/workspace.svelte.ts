@@ -1072,7 +1072,12 @@ export class WorkspaceSession {
 
 	/** Everyone's chats where the sidebar is: the workspace's, or the open container's. */
 	get chatTabs(): ChatTabs {
-		return this.chats.tabs(this.chatScope?.containerId ?? null);
+		return this.chats.tabs(this.chatScope?.containerId ?? null, this.chatCanvasId);
+	}
+
+	/** The canvas whose own chats the panel shows: the open canvas page of the workspace (not a project's). Null elsewhere: the workspace chat. */
+	get chatCanvasId(): string | null {
+		return !this.chatScope && this.chatLocation?.page === "canvas" && this.sheetId && this.sheet?.kind === "canvas" ? this.sheetId : null;
 	}
 
 	/** The chat the sidebar shows, once the tabs know which. Its composer (draft, context, attachments) lives on the controller. */
