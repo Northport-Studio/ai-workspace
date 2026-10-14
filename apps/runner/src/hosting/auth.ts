@@ -155,14 +155,3 @@ function randomId(): string {
 	const bytes = crypto.getRandomValues(new Uint8Array(32));
 	return Buffer.from(bytes).toString("base64url");
 }
-
-/** The web app's URL from the API's: `https://api.example.com` → `https://example.com`. */
-export function defaultWebUrl(apiUrl: string): string {
-	try {
-		const u = new URL(apiUrl);
-		if (u.hostname.startsWith("api.")) u.hostname = u.hostname.slice(4);
-		return u.origin;
-	} catch {
-		return apiUrl;
-	}
-}

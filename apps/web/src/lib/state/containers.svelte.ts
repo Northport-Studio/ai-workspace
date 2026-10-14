@@ -24,9 +24,6 @@ export interface ChatLogDto {
 	last: { role: string; text: string }[];
 }
 
-/** Header stages: Explore → Draft → Working → Done. */
-export const STAGE_OF: Record<ContainerDto["status"], number> = { creating: 0, draft: 1, ready: 2, done: 3 };
-
 /** How long events are gathered before one container is read again. */
 const REFETCH_MS = 350;
 const CHAT_LOG_MS = 600;

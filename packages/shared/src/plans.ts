@@ -75,9 +75,3 @@ export function planLabel(plan: Plan | PlanId, interval: PlanInterval = "month")
 	if (p.monthlyCents === 0) return `${p.name} (free)`;
 	return `${p.name} (${euros(priceCents(p, interval))}/${interval})`;
 }
-
-/** "Up to 5 people", "1 person", "11 and more". */
-export function seatsText(plan: Plan): string {
-	if (plan.seats === null) return "11 people and more";
-	return plan.seats === 1 ? "1 person" : `Up to ${plan.seats} people`;
-}

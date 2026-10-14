@@ -20,5 +20,4 @@ export type ErrorBody = z.infer<typeof ErrorBody>;
 export const notFound = (what = "not_found") => new RequestError(404, what);
 export const forbidden = (code = "forbidden") => new RequestError(403, code);
 export const unauthorized = (code = "unauthorized") => new RequestError(401, code);
-export const badRequest = (code: string, message?: string) => new RequestError(400, code, message);
 export const conflict = (code: string, message?: string) => new RequestError(409, code, message);
