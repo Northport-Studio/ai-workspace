@@ -37,6 +37,9 @@ export class NavTree {
 	/** Rows the person hid from the sidebar (their pages still open). Remembered in this browser, per workspace. */
 	hidden = $state.raw<ReadonlySet<NavItemId>>(new Set());
 
+	/** A folded section held open only while its own page is on screen; it folds again when the page changes. */
+	peeked = $state<NavGroup | null>(null);
+
 	#key: string;
 	#hiddenKey: string;
 	/** What `reveal` last saw on screen: it unfolds only when that changes. */
@@ -89,12 +92,19 @@ export class NavTree {
 	}
 
 	folded(kind: NavGroup): boolean {
-		return this.kinds.has(kind);
+		return this.kinds.has(kind) && this.peeked !== kind;
+	}
+
+	/** The section whose page is on screen (or null): shown open for as long as it is, unless it is unfolded anyway. */
+	peek(kind: NavGroup | null): void {
+		const next = kind && this.kinds.has(kind) && !this.hidden.has(kind) ? kind : null;
+		if (next !== this.peeked) this.peeked = next;
 	}
 
 	/** Folds a section to its header, or unfolds it; without `folded`, the other way from now. */
 	fold(kind: NavGroup, folded = !this.folded(kind)): void {
-		if (folded === this.folded(kind)) return;
+		if (this.peeked === kind) this.peeked = null;
+		if (folded === this.kinds.has(kind)) return;
 		const next = new Set(this.kinds);
 		if (folded) next.add(kind);
 		else next.delete(kind);
