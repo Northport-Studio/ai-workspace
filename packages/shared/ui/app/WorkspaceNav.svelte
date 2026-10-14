@@ -50,6 +50,8 @@
 		note?: { label: string; tone?: StatusTone };
 		/** Picked whole for the composer (a check beside its name). */
 		ticked?: boolean;
+		/** In the selection of several rows (⌘/Ctrl- or Shift-click, see `onitemselect`). */
+		selected?: boolean;
 		/** Put away: listed under "Archived". */
 		archived?: boolean;
 		/** Its ⋯ menu is offered. */
@@ -82,6 +84,8 @@
 		onadd?: () => void;
 		/** Names the "+" button: "New doc". */
 		addLabel?: string;
+		/** Drawn under the rows: what can be done with the rows selected in this section. */
+		footer?: Snippet;
 		/** Boards whose items are not known yet (never opened in this browser): "Open <name>" lists them. */
 		pending?: { id: string; name: string; href: string }[];
 	}
@@ -182,6 +186,10 @@
 		onitemrename?: (board: string, item: NavBoardDoc, title: string) => void;
 		/** A row is dragged: the host puts what it stands for on the drag. Rows are not draggable without it. */
 		onitemdrag?: (board: string, item: NavBoardDoc, event: DragEvent) => void;
+		/** A row was clicked with ⌘/Ctrl or Shift: the host selects it (rows of the kinds in `selectable`). The click then goes nowhere. */
+		onitemselect?: (item: NavBoardDoc, event: MouseEvent) => void;
+		/** The kinds of rows that can be selected several at once. */
+		selectable?: NavItemKind[];
 		/** A place, a board or a row was clicked without a modifier key: the host goes there (and closes a drawer). */
 		onnavigate: (href: string) => void;
 		/** "On this tab": the open tab's blocks as a tree. Left out away from a canvas tab. */
@@ -226,6 +234,8 @@
 		onitemrename,
 		onitemdrag,
 		onnavigate,
+		onitemselect,
+		selectable = [],
 		outline,
 		outlineCount,
 		header,
@@ -355,6 +365,7 @@
 	/** The current place is a lichen fill with dark text; the others are stone with a hover. */
 	const CURRENT = "bg-accent font-semibold text-accent-contrast";
 	const OTHER = "text-fg hover:bg-surface-hover";
+	const SELECTED = "bg-surface-active text-fg";
 	/** A count, note or icon on a row: its own colour on stone, the fill's dark text on the current row. */
 	const aside = (current: boolean | undefined, tone = "text-fg-muted") => (current ? "text-accent-contrast" : tone);
 </script>
@@ -379,7 +390,7 @@
 
 {#snippet docRow(board: NavBoard, doc: NavBoardDoc, flat: boolean = false)}
 	{@const kind = doc.kind ?? "doc"}
-	<div class={["group/doc flex items-center rounded-control", row, doc.current ? CURRENT : OTHER, doc.archived && !doc.current && "text-fg-muted"]} data-nav-doc={doc.id} data-nav-kind={kind} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={kind === "doc" && doc.menu ? (doc.ticked ? "on" : "off") : undefined}>
+	<div class={["group/doc flex items-center rounded-control", row, doc.current ? CURRENT : doc.selected ? SELECTED : OTHER, doc.archived && !doc.current && "text-fg-muted"]} data-nav-doc={doc.id} data-nav-kind={kind} data-current={doc.current ? "" : undefined} data-selected={doc.selected ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={kind === "doc" && doc.menu ? (doc.ticked ? "on" : "off") : undefined}>
 		{#if renamingDoc === doc.id}
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
@@ -404,11 +415,12 @@
 				data-sidebar-nav={kind === "research" ? "investigation" : kind}
 				data-nav-investigation={kind === "research" ? doc.id : undefined}
 				data-running={doc.running ? "" : undefined}
-				onclick={(event) => go(event, doc.href)}
+				onclick={(event) => (onitemselect && selectable.includes(kind) && (event.metaKey || event.ctrlKey || event.shiftKey) ? (event.preventDefault(), onitemselect(doc, event)) : go(event, doc.href))}
 				ondragstart={onitemdrag && ((event) => onitemdrag(board.id, doc, event))}
 			>
 				<Icon name={doc.archived ? "archive" : doc.icon} size={14} class={cx("flex-none", aside(doc.current))} />
 				<span class={["min-w-0 flex-1 truncate", doc.untitled && "italic"]} title={doc.title}>{doc.title}</span>
+				{#if doc.selected}<Icon name="check" size={12} class="flex-none text-accent-text" label="Selected" />{/if}
 				{#if doc.ticked}<Icon name="check" size={12} class={cx("flex-none", aside(doc.current, "text-accent-text"))} label="Picked whole" />{/if}
 				{#if doc.note}<span class={["flex-none text-small font-normal", aside(doc.current, TONE[doc.note.tone ?? "neutral"])]} data-nav-note>{doc.note.label}</span>{/if}
 				{#if doc.running}<span class={["size-2 flex-none rounded-full", doc.current ? "bg-accent-contrast" : "bg-accent"]} aria-hidden="true"></span><span class="sr-only">, running</span>{/if}
@@ -509,6 +521,7 @@
 			{#if !live.length && !archived.length && !section.pending?.length}
 				<span class={["flex items-center text-small text-fg-muted", row, roomy ? "pl-[36px]" : "pl-[24px]"]} data-nav-empty={section.id}>None yet</span>
 			{/if}
+			{#if section.footer}{@render section.footer()}{/if}
 			{#each section.pending ?? [] as pending (pending.id)}
 				<a href={pending.href} class={[LINK, row, "text-small text-fg-muted hover:bg-surface-hover hover:text-fg", roomy ? "pl-[36px]" : "pl-[24px]"]} data-nav-board-open={pending.id} onclick={(event) => go(event, pending.href)}>
 					<Icon name="chevron-right" size={14} class="flex-none" /><span class="min-w-0 flex-1 truncate">Open {pending.name}</span>
