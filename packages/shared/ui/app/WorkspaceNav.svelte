@@ -44,7 +44,7 @@
 		naming?: boolean;
 		/** How many chats it has, at the right. */
 		chats?: number;
-		/** Still being worked on: a dot at the right. */
+		/** Still being worked on: a spinner at the right, and its title greyed in italics. */
 		running?: boolean;
 		/** A few words at the right, with a tone: a project's "needs you". */
 		note?: { label: string; tone?: StatusTone };
@@ -128,6 +128,7 @@
 	import { tick } from "svelte";
 	import { BOARD_ICONS } from "../../src/contract/sheet.ts";
 	import { cx } from "../cx.ts";
+	import Spinner from "../Spinner.svelte";
 	import Menu from "../controls/Menu.svelte";
 	import MenuDivider from "../controls/MenuDivider.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
@@ -150,6 +151,8 @@
 		kinds?: NavKindSection[];
 		/** A kind section's header was pressed: fold it or unfold it. */
 		onkindfold?: (kind: NavKindSection["id"]) => void;
+		/** The "Customize sidebar" button at the head of the lower places was pressed. Omit to leave the button out. */
+		oncustomize?: () => void;
 		/** At the foot: Repositories, People, Settings. */
 		foot?: NavFootRow[];
 		/** A foot row without an address was pressed. */
@@ -206,6 +209,7 @@
 		boards = [],
 		lower,
 		kinds = [],
+		oncustomize,
 		onkindfold,
 		foot = [],
 		onfoot,
@@ -408,10 +412,10 @@
 				ondragstart={onitemdrag && ((event) => onitemdrag(board.id, doc, event))}
 			>
 				<Icon name={doc.archived ? "archive" : doc.icon} size={14} class={cx("flex-none", aside(doc.current))} />
-				<span class={["min-w-0 flex-1 truncate", doc.untitled && "italic"]} title={doc.title}>{doc.title}</span>
+				<span class={["min-w-0 flex-1 truncate", (doc.untitled || doc.running) && "italic", doc.running && (doc.current ? "opacity-70" : "text-fg-muted")]} title={doc.title}>{doc.title}</span>
 				{#if doc.ticked}<Icon name="check" size={12} class={cx("flex-none", aside(doc.current, "text-accent-text"))} label="Picked whole" />{/if}
 				{#if doc.note}<span class={["flex-none text-small font-normal", aside(doc.current, TONE[doc.note.tone ?? "neutral"])]} data-nav-note>{doc.note.label}</span>{/if}
-				{#if doc.running}<span class={["size-2 flex-none rounded-full", doc.current ? "bg-accent-contrast" : "bg-accent"]} aria-hidden="true"></span><span class="sr-only">, running</span>{/if}
+				{#if doc.running}<Spinner size={10} tone={doc.current ? "current" : "accent"} class="flex-none" />{/if}
 				{#if doc.naming}<span class={["flex-none text-small font-normal", aside(doc.current)]} data-doc-naming>naming…</span>{/if}
 				{#if doc.chats}<span class={["flex-none text-small font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
 			</a>
@@ -688,6 +692,11 @@
 			<nav class="mt-2 flex flex-none flex-col gap-0.5" aria-label="Monitors and apps" data-sidebar-section="lower">
 				{#each lower as place (place.id)}{@render placeRow(place)}{/each}
 			</nav>
+			{#if oncustomize}
+				<div class="mt-1 flex flex-none justify-end" data-sidebar-customize>
+					<IconButton label="Customize sidebar" size={variant === "drawer" ? 44 : 24} onclick={oncustomize}><Icon name="sliders" size={14} /></IconButton>
+				</div>
+			{/if}
 
 			{#each kinds as section (section.id)}{@render kindSection(section)}{/each}
 

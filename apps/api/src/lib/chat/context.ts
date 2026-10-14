@@ -1,4 +1,4 @@
-import { archivedIds, type Block, docSlugs, getDoc, hasNoteText, isContextual, noteFilePath, markdownReferenceIds, noteFragmentName, pageFragment, pageReferenceIds, readBlocks, readDocs, readEdges, readSettings, specLinks, treeNodes, pendingComments, PROTOTYPE_MANIFEST, roundDir, splitContextIds } from "@yard/shared/canvas";
+import { archivedIds, type Block, docSlugs, getDoc, hasNoteText, isContextual, noteFilePath, markdownReferenceIds, noteFragmentName, pageFragment, pageReferenceIds, readBlocks, readDocs, readEdges, readSettings, specLinks, treeNodes, pendingComments, changeLogLines, PROTOTYPE_MANIFEST, roundDir, splitContextIds } from "@yard/shared/canvas";
 import type { ChatContextDoc, ChatContextRef, Preferences } from "@yard/shared/contract";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import type * as Y from "yjs";
@@ -496,6 +496,7 @@ export function buildContext(doc: Y.Doc, picked: string[], repoPath: (slug: stri
 				}
 				if (dropped.length) out.lines.push(`  - not kept, left out (and dropped from the next round): ${dropped.map((screen) => `“${screen.name}” [${screen.id}]`).join(", ")}`);
 				if (block.sources.length) out.lines.push(`  - made from: ${block.sources.slice(0, 30).join(", ")}`);
+				for (const line of changeLogLines(block.changes, block.screens)) out.lines.push(`  - ${line}`);
 				break;
 			}
 			case "tree": {

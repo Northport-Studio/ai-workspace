@@ -90,6 +90,7 @@ export { default as NavItemMenu, NAV_ITEM_KIND, type NavItemKind, type NavItemTa
 export { default as QuickStartRow } from "./app/QuickStartRow.svelte";
 export { default as GettingStartedGuide, type GuideGroup, type GuideRow } from "./app/GettingStartedGuide.svelte";
 export { default as RunnerBusyList, type RunnerBusyRow } from "./app/RunnerBusyList.svelte";
+export { default as SidebarCustomizeDialog, type SidebarCustomizeItem } from "./app/SidebarCustomizeDialog.svelte";
 export { default as RunnerUpdateDialog } from "./app/RunnerUpdateDialog.svelte";
 export type { FileReference } from "./app/FilePeek.svelte";
 export { default as FileDialog, type FileDialogFacts, type FileDialogMenuItem, type FileDialogUse } from "./app/FileDialog.svelte";

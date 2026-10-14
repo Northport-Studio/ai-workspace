@@ -29,7 +29,7 @@
     "check:tokens": "bun run scripts/check-tokens.ts",
     "capture": "bun apps/web/scripts/capture.ts",
     "demo": "bun apps/web/scripts/demo.ts",
-    "e2e": "bun test ./e2e --timeout 180000",
+    "e2e": "bun run scripts/e2e-changed.ts --all --no-build",
     "e2e:changed": "bun run scripts/e2e-changed.ts",
     "e2e:step": "bun run scripts/e2e-changed.ts --base HEAD --quick"
   },

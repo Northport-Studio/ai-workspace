@@ -13,16 +13,17 @@
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
 	import { untrack } from "svelte";
-	import { ListRow, NavItemMenu, WorkspaceNav, type ListItem, type NavBoardDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type StatusTone } from "@yard/shared/ui";
+	import { ListRow, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavBoardDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type StatusTone } from "@yard/shared/ui";
 	import { boardDocsProps } from "#lib/board/nav-props.svelte.ts";
 	import { boardHref } from "#lib/board/screen.svelte.ts";
 	import { outlineItems } from "#lib/canvas/list-rows.ts";
 	import { formatKeys } from "#lib/hotkeys.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
-			import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { investigationOf } from "./investigations.ts";
-		import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
-	import type { NavTree } from "./nav-tree.svelte.ts";
+	import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
+	import type { NavItemId, NavTree } from "./nav-tree.svelte.ts";
+	import { projectGroup, type ProjectGroup } from "./project-groups.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
 
 	interface Props {
@@ -74,11 +75,18 @@
 		{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" },
 		variant === "beside" ? { id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: layout.filesOpen, onselect: () => layout.toggleFiles() } : { id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
 	]);
-	const lower = $derived<NavPlace[]>([
+	const lowerAll = $derived<NavPlace[]>([
 		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, current: place === "monitors", count: monitors?.count, note: monitors?.note },
 		{ id: "insights", label: "Insights", icon: "table", href: `${base}/insights`, current: place === "insights" },
 		{ id: "apps", label: "Apps", icon: "globe", href: `${base}/apps`, current: place === "apps", note: apps ? { label: `${apps} running`, tone: "neutral" } : undefined },
 		{ id: "feedback", label: "Feedback", icon: "feedback", href: `${base}/feedback`, current: place === "feedback" },
+	]);
+	/** What the person hid is not listed; the pages still open by address. */
+	const lower = $derived(lowerAll.filter((place) => !tree.isHidden(place.id as NavItemId)));
+	let customizing = $state(false);
+	const customizable = $derived<SidebarCustomizeItem[]>([
+		...lowerAll.map((place) => ({ id: place.id, label: place.label, icon: place.icon, group: "places" as const, hidden: tree.isHidden(place.id as NavItemId) })),
+		...(["docs", "prototypes", "projects", "research"] as const).map((id) => ({ id, label: { docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Research" }[id], icon: { docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
 	]);
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
@@ -141,8 +149,15 @@
 			for (const doc of boardDocs ?? []) docs.push({ ...doc, board: board.id });
 			for (const row of boardPrototypes ?? []) prototypes.push({ ...row, board: board.id });
 		}
-		const projects = session.containers.map((container) => ({ ...projectRow(session, container, openProject?.id === container.id), board: first }));
-		return { docs, prototypes, projects, research, canvases, pending };
+		// Needs you first, then done, then drafts, then what is still running; each keeps its order within.
+		const rank: Record<ProjectGroup, number> = { needs_you: 0, review: 1, drafts: 2, running: 3 };
+		const projects = session.containers
+			.map((container) => ({ row: { ...projectRow(session, container, openProject?.id === container.id), board: first }, rank: rank[projectGroup(container)] }))
+			.sort((a, b) => a.rank - b.rank)
+			.map((entry) => entry.row);
+		// What is still working goes last; the rest keeps its order.
+		const idle = <T extends { running?: boolean }>(list: T[]): T[] => [...list.filter((row) => !row.running), ...list.filter((row) => row.running)];
+		return { docs, prototypes: idle(prototypes), projects, research: idle(research), canvases, pending };
 	});
 	const kinds = $derived.by<NavKindSection[]>(() => {
 		const { docs, prototypes, projects, research, canvases, pending } = sections;
@@ -154,13 +169,13 @@
 		const add = canEdit && !!session.work;
 		const addDoc = openDocs?.onadddoc;
 		const fold = (id: NavKindSection["id"]) => tree.folded(id);
-		return [
+		return ([
 			{ id: "docs", label: "Docs", items: docs, pending, folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
 			{ id: "prototypes", label: "Prototypes", items: prototypes, pending, folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
 			{ id: "projects", label: "Projects", items: projects, folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined },
 			{ id: "research", label: "Research", items: research, folded: fold("research"), addLabel: "New research", onadd: add ? start("investigate") : undefined },
 			{ id: "canvases", label: "Canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && openBoard ? newCanvas : undefined },
-		];
+		] satisfies NavKindSection[]).filter((section) => !tree.isHidden(section.id));
 	});
 	/** "+" on Canvases: a new canvas on the open board, opened at once. */
 	async function newCanvas() {
@@ -242,6 +257,7 @@
 	{places}
 	{lower}
 	{kinds}
+	oncustomize={() => (customizing = true)}
 	onkindfold={(kind) => tree.fold(kind)}
 	{foot}
 	onfoot={footRow}
@@ -258,6 +274,10 @@
 	outline={tab ? outlineSection : undefined}
 	{outlineCount}
 />
+
+{#if customizing}
+	<SidebarCustomizeDialog items={customizable} ontoggle={(id, hidden) => tree.setHidden(id as NavItemId, hidden)} onreset={() => tree.showAll()} onclose={() => (customizing = false)} />
+{/if}
 
 {#snippet itemMenu({ board, item, anchor, onclose, rename }: NavItemMenuArgs)}
 	{@const model = items.menu(board.id, item, rename)}
