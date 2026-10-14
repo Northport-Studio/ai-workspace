@@ -13,7 +13,7 @@ export type NavGroup = NavKindSection["id"];
 
 const KEY = "yard:nav-tree";
 const KNOWN_KEY = "yard:nav-known";
-const KINDS: readonly NavGroup[] = ["docs", "prototypes", "projects", "research"];
+const KINDS: readonly NavGroup[] = ["docs", "prototypes", "projects", "research", "canvases"];
 
 interface Stored {
 	/** Kinds folded to their header. */

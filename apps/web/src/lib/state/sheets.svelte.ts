@@ -42,7 +42,12 @@ export class SheetsState {
 
 	/** The tabs of a board, in the order of its bottom bar. */
 	tabsOf(boardId: string): SheetDto[] {
-		return this.items.filter((sheet) => sheet.boardId === boardId);
+		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind !== "canvas");
+	}
+
+	/** The canvases of a board (sheets of kind `canvas`): content of their own, not tabs of the bottom bar. */
+	canvasesOf(boardId: string): SheetDto[] {
+		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind === "canvas");
 	}
 
 	/** The board a tab is on; null is the workspace canvas, on the first board. */
@@ -82,8 +87,8 @@ export class SheetsState {
 	}
 
 	/** Adds a tab to a board (the first board when none is named), after its others. Resolves to it, or rejects with a readable message. */
-	async create(name: string, boardId?: string): Promise<SheetDto> {
-		const sheet = await unwrap(api.POST("/v1/workspaces/{ws}/sheets", { params: { path: { ws: this.workspaceId } }, body: { name, ...(boardId ? { boardId } : {}) } }));
+	async create(name: string, boardId?: string, kind?: "tab" | "canvas"): Promise<SheetDto> {
+		const sheet = await unwrap(api.POST("/v1/workspaces/{ws}/sheets", { params: { path: { ws: this.workspaceId } }, body: { name, ...(boardId ? { boardId } : {}), ...(kind ? { kind } : {}) } }));
 		await this.load();
 		return sheet;
 	}
