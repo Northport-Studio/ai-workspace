@@ -85,13 +85,6 @@ describe("NavTree", () => {
 		expect(tree.folded("projects")).toBe(false);
 	});
 
-	test("what a board lists is remembered per workspace", () => {
-		const tree = new NavTree("ws1");
-		tree.remember("b1", [{ id: "d1", title: "Plan", href: "/x", icon: "file-text" }], []);
-		expect(new NavTree("ws1").known.b1?.docs[0]?.title).toBe("Plan");
-		expect(new NavTree("ws2").known.b1).toBeUndefined();
-	});
-
 	test("a broken stored value is ignored", () => {
 		store.set("yard:nav-tree:ws1", "{not json");
 		const tree = new NavTree("ws1");

@@ -4,8 +4,8 @@
 	 * and under it the repositories that are on its boards, which are read here. A repository file is changed in a
 	 * project, on its branch; an old link to a project's files goes there.
 	 *
-	 * The bare address opens the Files panel beside the sidebar, on Home. This full editor is what a link to a file
-	 * (`?path=`, `?dir=`, `?root=`) opens, the file dialog's "Open beside", and `?editor`.
+	 * A page of its own, like a project's Files tab: the tree on the left, the viewer and editor on the right. A link
+	 * to a file (`?path=`, `?dir=`, `?root=`) and the file dialog's "Open beside" open it on that file.
 	 */
 	import { untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
@@ -19,22 +19,13 @@
 	import { repoKey, repoName, splitRepoKey } from "#lib/files/repo-nodes.ts";
 	import { RepoFilesState } from "#lib/files/repo-files.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
+	import { recordVisit } from "#lib/workspace/recent.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
 
 	const shell = useShell();
 	const session = useSession();
 	const workspaceId = $derived(shell.workspace.id);
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
-
-	/** Nothing asked for: the Files panel opens, on Home. */
-	const bare = $derived(!["path", "dir", "root", "editor"].some((key) => page.url.searchParams.has(key)));
-	$effect(() => {
-		if (!bare) return;
-		untrack(() => {
-			session.layout.setFiles(true);
-			void goto(`${base}/home`, { replaceState: true });
-		});
-	});
 
 	$effect(() => untrack(() => shell.setView("files")));
 	const root: CodeRoot = { scope: "workspace" };
@@ -115,6 +106,15 @@
 		if (result) shell.toast(result.text, result.ok ? "default" : "error");
 	}
 
+	/** A file opened here is a visit: Home's "Recently opened" lists it. */
+	function visit(path: string) {
+		recordVisit({ kind: "file", id: path, workspace: workspaceId, title: path.split("/").pop() || path });
+	}
+	$effect(() => {
+		const wanted = wantedFile?.path;
+		if (wanted) untrack(() => visit(wanted));
+	});
+
 	let dirty = $state(false);
 	/** Something that would drop unsaved edits, waiting for the person to confirm. */
 	let pending = $state.raw<{ href: string } | null>(null);
@@ -186,7 +186,6 @@
 	{/if}
 {/snippet}
 
-{#if !bare}
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="files">
 		<div class="flex flex-none items-center gap-3 border-b border-line bg-bg px-6 py-4 max-sm:flex-wrap max-sm:gap-2 max-sm:px-4 max-sm:py-3">
 			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -209,13 +208,15 @@
 			roomy
 			aside={repositories}
 			pane={repoFiles.current ? repoFile : null}
-			onpick={() => repoFiles.clear()}
+			onpick={(path) => {
+				repoFiles.clear();
+				visit(path);
+			}}
 			toast={(text, tone) => shell.toast(text, tone)}
 			ondirtychange={(value) => (dirty = value)}
 			onconflict={(id) => shell.openConflict(id)}
 		/>
 	</div>
-{/if}
 
 {#if repoMenu && repoMenuUrl}
 	{@const node = repoMenu.node}

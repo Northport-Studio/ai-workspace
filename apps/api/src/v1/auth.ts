@@ -217,5 +217,7 @@ export function mergePreferences(stored: Preferences, change: Preferences): Pref
 	for (const key of ["layout", "files", "canvas", "context"] as const) {
 		if (change[key]) next[key] = { ...stored[key], ...change[key] } as never;
 	}
+	// A list, not a section: what is sent is the whole list.
+	if (change.recent) next.recent = change.recent;
 	return next;
 }

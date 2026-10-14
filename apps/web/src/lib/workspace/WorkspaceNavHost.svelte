@@ -1,8 +1,7 @@
 <script lang="ts">
 	/*
-	 * The one sidebar of a workspace, the same tree on every page: Home and Files (the Files panel beside the
-	 * sidebar; a page of its own in a drawer), then Monitors, Insights, Apps and Feedback, then Docs, Prototypes,
-	 * Projects and Research as sections of their own, each listing every item of the workspace across boards (every
+	 * The one sidebar of a workspace, the same tree on every page: Home and Files (a page of its own), then Monitors, Insights, Apps and Feedback, then Docs, Prototypes,
+	 * Projects and Investigate as sections of their own, each listing every item of the workspace across boards (every
 	 * row with a ⋯ menu and draggable into the work composer, each section with a "+" that starts the composer in its
 	 * mode), and at the foot Repositories, People, Settings and the runner's state. Boards are not in the sidebar: a
 	 * board is reached from an item's own link. On a canvas tab the tab's blocks follow as a tree ("On this tab").
@@ -28,6 +27,7 @@
 	import type { NavItemId, NavTree } from "./nav-tree.svelte.ts";
 	import { projectGroup, type ProjectGroup } from "./project-groups.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
+	import { recordVisit } from "./recent.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -72,11 +72,9 @@
 	}
 
 	// ── Places ──────────────────────────────────────────────────────────
-	// Beside the page, Files is the panel beside the sidebar; a drawer has no room for it and goes to the Files page.
-	const layout = $derived(session.layout);
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" },
-		variant === "beside" ? { id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: layout.filesOpen, onselect: () => layout.toggleFiles() } : { id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
+		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
 	]);
 	const lowerAll = $derived<NavPlace[]>([
 		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, current: place === "monitors", count: monitors?.count, note: monitors?.note },
@@ -89,7 +87,7 @@
 	let customizing = $state(false);
 	const customizable = $derived<SidebarCustomizeItem[]>([
 		...lowerAll.map((place) => ({ id: place.id, label: place.label, icon: place.icon, group: "places" as const, hidden: tree.isHidden(place.id as NavItemId) })),
-		...(["docs", "prototypes", "projects", "research", "canvases"] as const).map((id) => ({ id, label: { docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Research", canvases: "Canvases" }[id], icon: { docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
+		...(["docs", "prototypes", "projects", "research", "canvases"] as const).map((id) => ({ id, label: { docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Investigate", canvases: "Canvases" }[id], icon: { docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
 	]);
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
@@ -118,15 +116,14 @@
 	const screen = $derived(onBoard ? session.board : null);
 	const openDocs = $derived(screen ? boardDocsProps(screen) : null);
 	const openPrototypes = $derived(screen ? prototypeRows(screen, base) : null);
+	/** Another board is on screen: what the boards hold is read again. */
 	$effect(() => {
-		const board = openBoard;
-		const docs = openDocs?.docs;
-		const prototypes = openPrototypes;
-		if (board && docs && prototypes) untrack(() => tree.remember(board.id, docs, prototypes));
+		void openBoard?.id;
+		untrack(() => void sheets?.loadItems());
 	});
 	/** The open project, on its own page. */
 	const openProject = $derived(place === "project" ? session.openContainerDto : null);
-	/** Every doc, prototype, project and piece of research of the workspace, across boards. A board not seen open lists what it did when last seen. */
+	/** Every doc, prototype, project and investigation of the workspace, across boards. Boards not on screen are listed from the server. */
 	const sections = $derived.by(() => {
 		const all = sheets?.boards ?? [];
 		const first = all[0]?.id ?? "";
@@ -134,7 +131,6 @@
 		const prototypes: NavBoardDoc[] = [];
 		const research: NavBoardDoc[] = [];
 		const canvases: NavBoardDoc[] = [];
-		const pending: { id: string; name: string; href: string }[] = [];
 		for (const board of all) {
 			const tabs = sheets!.tabsOf(board.id);
 			const isOpen = openBoard?.id === board.id;
@@ -145,10 +141,9 @@
 				if (item) research.push({ id: item.sheetId, title: item.title, href: tabHref(base, item.sheetId), icon: "search", kind: "research", current: place === "board" && session.sheetId === item.sheetId, running: item.state === "running", menu: true, board: board.id });
 			}
 			for (const sheet of sheets!.canvasesOf(board.id)) sheet.id && canvases.push({ id: sheet.id, title: sheet.name || "Canvas", href: tabHref(base, sheet.id), icon: "grid", kind: "canvas", current: place === "board" && session.sheetId === sheet.id, menu: true, board: board.id });
-			const known = tree.known[board.id];
-			const boardDocs = isOpen && openDocs ? openDocs.docs : known?.docs.map((doc) => ({ ...doc, current: false, href: boardHref(base, tab?.id ?? null, { doc: doc.id }) }));
-			const boardPrototypes = isOpen && openPrototypes ? openPrototypes : known?.prototypes.map((row) => ({ ...row, current: false, href: prototypeHref(base, board.id, row.id) }));
-			if (!boardDocs && !boardPrototypes) pending.push({ id: board.id, name: board.name, href: tabHref(base, tab?.id ?? null) });
+			const held = sheets!.boardItems.find((items) => items.boardId === board.id);
+			const boardDocs = isOpen && openDocs ? openDocs.docs : held?.docs.map((doc): NavBoardDoc => ({ id: doc.id, title: doc.title, href: boardHref(base, tab?.id ?? null, { doc: doc.id }), icon: "file-text", untitled: doc.untitled, archived: doc.archived, menu: true }));
+			const boardPrototypes = isOpen && openPrototypes ? openPrototypes : held?.prototypes.map((row): NavBoardDoc => ({ id: row.id, title: row.title, href: prototypeHref(base, board.id, row.id), icon: "monitor", kind: "prototype", archived: row.archived, menu: true }));
 			for (const doc of boardDocs ?? []) docs.push({ ...doc, board: board.id });
 			for (const row of boardPrototypes ?? []) prototypes.push({ ...row, board: board.id });
 		}
@@ -160,10 +155,10 @@
 			.map((entry) => entry.row);
 		// What is still working goes last; the rest keeps its order.
 		const idle = <T extends { running?: boolean }>(list: T[]): T[] => [...list.filter((row) => !row.running), ...list.filter((row) => row.running)];
-		return { docs, prototypes: idle(prototypes), projects, research: idle(research), canvases, pending };
+		return { docs, prototypes: idle(prototypes), projects, research: idle(research), canvases };
 	});
 	const kinds = $derived.by<NavKindSection[]>(() => {
-		const { docs, prototypes, projects, research, canvases, pending } = sections;
+		const { docs, prototypes, projects, research, canvases } = sections;
 		/** "+" starts the composer in the mode of the kind. */
 		const start = (mode: WorkMode) => () => {
 			session.work?.start({ mode });
@@ -173,10 +168,10 @@
 		const addDoc = openDocs?.onadddoc;
 		const fold = (id: NavKindSection["id"]) => tree.folded(id);
 		return ([
-			{ id: "docs", label: "Docs", items: docs, pending, folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
-			{ id: "prototypes", label: "Prototypes", items: prototypes, pending, folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
-			{ id: "projects", label: "Projects", items: projects, folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
-			{ id: "research", label: "Research", items: research, folded: fold("research"), addLabel: "New research", onadd: add ? start("investigate") : undefined },
+			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: docs, folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
+			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: prototypes, folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
+			{ id: "projects", label: "Projects", href: `${base}/projects`, current: place === "projects", items: projects, folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
+			{ id: "research", label: "Investigate", href: `${base}/investigate`, current: place === "investigate", items: research, folded: fold("research"), addLabel: "New investigation", onadd: add ? start("investigate") : undefined },
 			{ id: "canvases", label: "Canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && openBoard ? newCanvas : undefined },
 		] satisfies NavKindSection[]).filter((section) => !tree.isHidden(section.id));
 	});
@@ -192,7 +187,7 @@
 			session.toast(error instanceof Error ? error.message : "The canvas could not be created", "error");
 		}
 	}
-	/** The open doc, prototype, project or research: its section unfolds, once. */
+	/** The open doc, prototype, project or investigation: its section unfolds, once. */
 	$effect(() => {
 		const { docs, prototypes, projects, research, canvases } = sections;
 		const lists = { docs, prototypes, projects, research, canvases } as const;
@@ -202,6 +197,16 @@
 			if (row) (found = [kind, row.id]);
 		}
 		untrack(() => tree.reveal(found?.[0] ?? null, found?.[1] ?? null));
+	});
+	/** The item on screen is a visit: Home's "Recently opened" lists it. Only the sidebar beside the page records. */
+	$effect(() => {
+		if (variant !== "beside") return;
+		const { docs, prototypes, projects, research } = sections;
+		const kinds = [["doc", docs], ["prototype", prototypes], ["project", projects], ["research", research]] as const;
+		for (const [kind, rows] of kinds) {
+			const row = rows.find((item) => item.current);
+			if (row) untrack(() => recordVisit({ kind, id: row.id, workspace: workspace.id, board: kind === "project" ? undefined : row.board, title: row.title }));
+		}
 	});
 	// ── Several projects at once: the merge queue ───────────────────────
 	// ⌘/Ctrl-click toggles a project, Shift-click selects the rows between; a bar under the list queues the Done ones.

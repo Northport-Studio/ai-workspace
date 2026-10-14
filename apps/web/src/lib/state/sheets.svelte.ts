@@ -5,6 +5,7 @@ import { errorText } from "./nav.ts";
 export type SheetDto = components["schemas"]["Sheet"];
 export type BoardDto = components["schemas"]["Board"];
 export type BoardMembersDto = components["schemas"]["BoardMembers"];
+export type BoardItemsDto = components["schemas"]["BoardItems"];
 
 /** What the first tab of the first board is called while it still has the name it was made with. */
 export const FIRST_TAB_NAME = "Main";
@@ -23,6 +24,8 @@ export class SheetsState {
 	items = $state.raw<SheetDto[]>([]);
 	/** The boards, in sidebar order. */
 	boards = $state.raw<BoardDto[]>([]);
+	/** What each board holds (docs, prototypes), read from the server: boards not on screen are listed from it. */
+	boardItems = $state.raw<BoardItemsDto[]>([]);
 	loaded = $state(false);
 	error = $state<string | null>(null);
 	#reading: Promise<void> | null = null;
@@ -76,6 +79,7 @@ export class SheetsState {
 					this.boards = boards;
 					this.loaded = true;
 					this.error = null;
+					void this.loadItems();
 				} while (this.#again);
 			} catch (err) {
 				this.error = errorText(err);
@@ -84,6 +88,16 @@ export class SheetsState {
 			}
 		})();
 		return this.#reading;
+	}
+
+	/** Reads what every board holds again. Quiet: a failed read keeps what was there. */
+	async loadItems(): Promise<void> {
+		try {
+			const { boards } = await unwrap(api.GET("/v1/workspaces/{ws}/board-items", { params: { path: { ws: this.workspaceId } } }));
+			this.boardItems = boards;
+		} catch {
+			// Kept as it was.
+		}
 	}
 
 	/** Adds a tab to a board (the first board when none is named), after its others. Resolves to it, or rejects with a readable message. */
