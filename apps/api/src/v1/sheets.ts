@@ -151,11 +151,14 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 							const text = fragmentToMarkdown(pageFragment(doc, meta.id)).replace(/[#>*_`\[\]()!-]/g, " ").replace(/\s+/g, " ").trim();
 							return { id: meta.id, title: meta.title || "Untitled", untitled: !meta.title || meta.naming !== "named", archived: !!meta.archived, excerpt: text.slice(0, 220), createdAt: meta.createdAt ?? null };
 						}),
-						prototypes: readBlocks(doc).flatMap((block) => {
-							if (block.type !== "prototype") return [];
-							const shown = block.screens.find((screen) => isKept(screen) && !screen.capture) ?? block.screens[0];
-							return [{ id: block.id, title: block.title || "Prototype", archived: !!block.archived, round: block.round, image: shown?.image ?? null }];
-						}),
+						// Newest first: the sidebar shows the same order for the open board, whichever source it reads.
+						prototypes: readBlocks(doc)
+							.toSorted((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || a.id.localeCompare(b.id))
+							.flatMap((block) => {
+								if (block.type !== "prototype") return [];
+								const shown = block.screens.find((screen) => isKept(screen) && !screen.capture) ?? block.screens[0];
+								return [{ id: block.id, title: block.title || "Prototype", archived: !!block.archived, round: block.round, image: shown?.image ?? null }];
+							}),
 					}))
 					.catch(() => null);
 				if (items) out.push({ boardId: board.id, ...items });
