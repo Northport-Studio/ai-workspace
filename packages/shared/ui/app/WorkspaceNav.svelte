@@ -4,7 +4,7 @@
 	import type { StatusTone } from "../Status.svelte";
 	import type { NavItemKind } from "./NavItemMenu.svelte";
 
-	/** A place of the workspace: Home and Files at the top; Monitors, Insights, Apps and Feedback under the boards. */
+	/** A place of the workspace: Home and Files at the top, then Monitors, Insights, Apps and Feedback, above the content sections. */
 	export interface NavPlace {
 		id: string;
 		label: string;
@@ -54,6 +54,8 @@
 		archived?: boolean;
 		/** Its ⋯ menu is offered. */
 		menu?: boolean;
+		/** The board it lives on (rows of a kind section). */
+		board?: string;
 	}
 
 	/** One of the four groups a board unfolds into, each folding on its own. */
@@ -66,6 +68,22 @@
 		count?: number;
 		/** Only its header shows. */
 		folded?: boolean;
+	}
+
+	/** A top-level kind of thing in the sidebar: every doc, prototype, project or piece of research of the workspace, across boards. */
+	export interface NavKindSection {
+		id: NavBoardGroup["id"];
+		label: string;
+		/** Its rows, each with the `board` it lives on. */
+		items: NavBoardDoc[];
+		/** Only its header shows. */
+		folded?: boolean;
+		/** "+" beside its label: starts the composer in this kind's mode. */
+		onadd?: () => void;
+		/** Names the "+" button: "New doc". */
+		addLabel?: string;
+		/** Boards whose items are not known yet (never opened in this browser): "Open <name>" lists them. */
+		pending?: { id: string; name: string; href: string }[];
 	}
 
 	/** A board in the sidebar. Its tabs are along the top of the board. */
@@ -122,11 +140,16 @@
 		open: boolean;
 		/** `beside` the page; a `drawer` over it (always open, roomier rows). */
 		variant?: "beside" | "drawer";
-		/** Home and Files, above the boards. */
+		/** Home and Files, at the top. */
 		places: NavPlace[];
-		boards: NavBoard[];
-		/** Under the boards, past a line: Monitors, Insights, Apps, Feedback. */
+		/** Boards: listed (as a section) only when there are some; the workspace sidebar leaves them out. */
+		boards?: NavBoard[];
+		/** Under Home and Files: Monitors, Insights, Apps, Feedback. */
 		lower: NavPlace[];
+		/** Docs, Prototypes, Projects and Research, each its own expandable section. */
+		kinds?: NavKindSection[];
+		/** A kind section's header was pressed: fold it or unfold it. */
+		onkindfold?: (kind: NavKindSection["id"]) => void;
 		/** At the foot: Repositories, People, Settings. */
 		foot?: NavFootRow[];
 		/** A foot row without an address was pressed. */
@@ -180,8 +203,10 @@
 		open,
 		variant = "beside",
 		places,
-		boards,
+		boards = [],
 		lower,
+		kinds = [],
+		onkindfold,
 		foot = [],
 		onfoot,
 		runner = null,
@@ -352,13 +377,13 @@
 	{/if}
 {/snippet}
 
-{#snippet docRow(board: NavBoard, doc: NavBoardDoc)}
+{#snippet docRow(board: NavBoard, doc: NavBoardDoc, flat: boolean = false)}
 	{@const kind = doc.kind ?? "doc"}
 	<div class={["group/doc flex items-center rounded-control", row, doc.current ? CURRENT : OTHER, doc.archived && !doc.current && "text-fg-muted"]} data-nav-doc={doc.id} data-nav-kind={kind} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={kind === "doc" && doc.menu ? (doc.ticked ? "on" : "off") : undefined}>
 		{#if renamingDoc === doc.id}
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
-				class={["my-0.5 ml-[44px] mr-1 h-7 min-w-0 flex-1 rounded-control border border-focus bg-surface px-1.5 text-small text-fg", roomy && "ml-[60px]"]}
+				class={["my-0.5 mr-1 h-7 min-w-0 flex-1 rounded-control border border-focus bg-surface px-1.5 text-small text-fg", flat ? (roomy ? "ml-[36px]" : "ml-[24px]") : roomy ? "ml-[60px]" : "ml-[44px]"]}
 				value={doc.untitled ? "" : doc.title}
 				placeholder="Untitled"
 				aria-label={`Rename ${doc.title}`}
@@ -373,7 +398,7 @@
 		{:else}
 			<a
 				href={doc.href}
-				class={[LINK, "self-stretch text-small", roomy ? "pl-[60px]" : "pl-[44px]", doc.current ? "text-accent-contrast" : "text-fg"]}
+				class={[LINK, "self-stretch text-small", flat ? (roomy ? "pl-[36px]" : "pl-[24px]") : roomy ? "pl-[60px]" : "pl-[44px]", doc.current ? "text-accent-contrast" : "text-fg"]}
 				aria-current={doc.current ? "page" : undefined}
 				draggable={onitemdrag ? "true" : undefined}
 				data-sidebar-nav={kind === "research" ? "investigation" : kind}
@@ -449,6 +474,48 @@
 			{/if}
 		{/if}
 	{/if}
+{/snippet}
+
+<!-- A kind section: its header folds it (chevron, name, count) with its "+"; then every row of the workspace. -->
+{#snippet kindSection(section: NavKindSection)}
+	{@const live = section.items.filter((item) => !item.archived)}
+	{@const archived = section.items.filter((item) => item.archived)}
+	{@const shown = archivedOpen.has(section.id) || archived.some((item) => item.current)}
+	<section class="flex flex-none flex-col gap-px" aria-label={section.label} data-sidebar-section={section.id} data-nav-kind-section={section.id} data-folded={section.folded ? "" : undefined}>
+		<div class={["flex items-center gap-1 pr-1 pt-2", row]}>
+			<button
+				type="button"
+				class={["flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-control border-none bg-transparent pl-0 pr-2 text-left text-small font-semibold text-fg-muted hover:bg-surface-hover hover:text-fg", !onkindfold && "pointer-events-none"]}
+				aria-expanded={!section.folded}
+				data-nav-section-fold={section.id}
+				onclick={() => onkindfold?.(section.id)}
+			>
+				<span class={["grid flex-none place-items-center", roomy ? "w-8" : "w-5"]}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></span>
+				<h2 class="m-0 min-w-0 flex-1 truncate text-small font-semibold">{section.label}</h2>
+				<span class="flex-none font-normal" data-nav-count>{live.length}</span>
+			</button>
+			{#if section.onadd}<span class="flex" data-nav-kind-add={section.id}><IconButton label={section.addLabel ?? `New ${section.label}`} size={roomy ? 44 : 28} onclick={section.onadd}><Icon name="plus" size={16} /></IconButton></span>{/if}
+		</div>
+		{#if !section.folded}
+			{#each live as item (item.id)}{@render docRow({ id: item.board ?? "", name: "", href: "" }, item, true)}{/each}
+			{#if archived.length}
+				<button type="button" class={["flex items-center gap-2 rounded-control border-none bg-transparent pr-2 text-left text-small text-fg-muted hover:bg-surface-hover", row, roomy ? "pl-[36px]" : "pl-[24px]"]} aria-expanded={shown} data-nav-archived={section.id} onclick={() => toggleArchived(section.id)}>
+					<Icon name={shown ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
+					<span class="min-w-0 flex-1 truncate">Archived</span>
+					<span class="flex-none">{archived.length}</span>
+				</button>
+				{#if shown}{#each archived as item (item.id)}{@render docRow({ id: item.board ?? "", name: "", href: "" }, item, true)}{/each}{/if}
+			{/if}
+			{#if !live.length && !archived.length && !section.pending?.length}
+				<span class={["flex items-center text-small text-fg-muted", row, roomy ? "pl-[36px]" : "pl-[24px]"]} data-nav-empty={section.id}>None yet</span>
+			{/if}
+			{#each section.pending ?? [] as pending (pending.id)}
+				<a href={pending.href} class={[LINK, row, "text-small text-fg-muted hover:bg-surface-hover hover:text-fg", roomy ? "pl-[36px]" : "pl-[24px]"]} data-nav-board-open={pending.id} onclick={(event) => go(event, pending.href)}>
+					<Icon name="chevron-right" size={14} class="flex-none" /><span class="min-w-0 flex-1 truncate">Open {pending.name}</span>
+				</a>
+			{/each}
+		{/if}
+	</section>
 {/snippet}
 
 {#snippet boardRows()}
@@ -579,13 +646,13 @@
 		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
 		{#each places as place (place.id)}{@render railLink(place)}{/each}
 		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
+		{#each lower as place (place.id)}{@render railLink(place)}{/each}
+		{#if boards.length}<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>{/if}
 		{#each boards as board (board.id)}
 			<a href={board.href} class={["grid size-10 flex-none place-items-center rounded-control no-underline", board.current || within(board) ? "bg-accent text-accent-contrast" : "text-fg hover:bg-surface-hover"]} aria-label="Board {board.name}" data-tip={board.name} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" data-nav-board={board.id} data-nav-board-icon={board.icon ?? "board"} onclick={(event) => go(event, board.href)}>
 				<Icon name={board.icon ?? "board"} size={20} />
 			</a>
 		{/each}
-		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
-		{#each lower as place (place.id)}{@render railLink(place)}{/each}
 		<span class="min-h-2 flex-1"></span>
 		{@render footRail()}
 		{#if runner}
@@ -618,14 +685,18 @@
 				{/each}
 			</nav>
 
-			<section class="flex flex-none flex-col gap-0.5" aria-label="Boards" data-sidebar-section="boards" data-folded={folded.boards ? "" : undefined}>
-				{@render sectionHead("boards", "Boards", boards.length ? { label: `${boards.length}`, tone: "neutral" } : null, onaddboard, "New board", "data-new-board")}
-				{#if !folded.boards}{@render boardRows()}{/if}
-			</section>
-
-			<nav class="mt-2 flex flex-none flex-col gap-0.5 border-t border-line pt-2" aria-label="Monitors and apps" data-sidebar-section="lower">
+			<nav class="mt-2 flex flex-none flex-col gap-0.5" aria-label="Monitors and apps" data-sidebar-section="lower">
 				{#each lower as place (place.id)}{@render placeRow(place)}{/each}
 			</nav>
+
+			{#each kinds as section (section.id)}{@render kindSection(section)}{/each}
+
+			{#if boards.length || onaddboard}
+				<section class="flex flex-none flex-col gap-0.5" aria-label="Boards" data-sidebar-section="boards" data-folded={folded.boards ? "" : undefined}>
+					{@render sectionHead("boards", "Boards", boards.length ? { label: `${boards.length}`, tone: "neutral" } : null, onaddboard, "New board", "data-new-board")}
+					{#if !folded.boards}{@render boardRows()}{/if}
+				</section>
+			{/if}
 
 			{#if outline}
 				<section class="mt-3 flex flex-none flex-col gap-0.5 border-t border-line" aria-label="On this tab" data-sidebar-section="outline">

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BoardList, BoardViewSwitch, Composer, Icon, IconButton, ListRow, ListSection, InvestigationBar, NavItemMenu, ProjectStateCard, WorkRow, WorkspaceNav, type BoardView, type ComposerChip, type ProjectState, type ListGroup, type ListItem, type NavBoard, type NavBoardDoc, type NavBoardGroup, type NavFootRow, type NavItemMenuArgs, type NavItemTarget, type NavPlace, type WorkMode } from "@yard/shared/ui";
+	import { BoardList, BoardViewSwitch, Composer, Icon, IconButton, ListRow, ListSection, InvestigationBar, NavItemMenu, ProjectStateCard, WorkRow, WorkspaceNav, type BoardView, type ComposerChip, type ProjectState, type ListGroup, type ListItem, type NavBoard, type NavBoardDoc, type NavBoardGroup, type NavFootRow, type NavItemMenuArgs, type NavKindSection, type NavItemTarget, type NavPlace, type WorkMode } from "@yard/shared/ui";
 	import type { BoardIcon } from "@yard/shared/contract";
 	import Demo from "../Demo.svelte";
 
@@ -26,6 +26,14 @@
 		{ id: "insights", label: "Insights", icon: "table", href: "#insights", current: current === "insights", count: 3 },
 		{ id: "apps", label: "Apps", icon: "globe", href: "#apps", current: current === "apps", note: { label: "2 running", tone: "neutral" } },
 		{ id: "feedback", label: "Feedback", icon: "feedback", href: "#feedback", current: current === "feedback", note: { label: "5 new", tone: "warn" } },
+	]);
+	/** The content sections: every doc, prototype, project and piece of research of the workspace, across boards. */
+	let kindFolded = $state<Record<string, boolean>>({ research: true });
+	const kinds = $derived<NavKindSection[]>([
+		{ id: "docs", label: "Docs", folded: kindFolded.docs, addLabel: "New doc", onadd: () => (navNote = "new doc"), items: [{ id: "d1", title: "Launch plan", href: "#doc-d1", icon: "file-text", board: "dev", current: current === "doc-d1" }, { id: "d2", title: "Onboarding notes", href: "#doc-d2", icon: "file-text", board: "support", chats: 2 }] },
+		{ id: "prototypes", label: "Prototypes", folded: kindFolded.prototypes, addLabel: "New prototype", onadd: () => (navNote = "new prototype"), items: [{ id: "p1", title: "Checkout flow", href: "#proto-p1", icon: "monitor", kind: "prototype", board: "dev" }], pending: [{ id: "stats", name: "Stats", href: "#board:stats" }] },
+		{ id: "projects", label: "Projects", folded: kindFolded.projects, addLabel: "New project", onadd: () => (navNote = "new project"), items: [{ id: "pr1", title: "Restructure nav", href: "#project-pr1", icon: "layers", kind: "project", board: "dev", running: true }, { id: "pr2", title: "Billing export", href: "#project-pr2", icon: "layers", kind: "project", board: "dev", note: { label: "needs you", tone: "warn" } }] },
+		{ id: "research", label: "Research", folded: kindFolded.research, addLabel: "New research", onadd: () => (navNote = "new research"), items: [{ id: "r1", title: "How do teams use boards?", href: "#research-r1", icon: "search", kind: "research", board: "dev" }] },
 	]);
 	const foot: NavFootRow[] = [
 		{ id: "repositories", label: "Repositories", icon: "repo", count: 1 },
@@ -193,7 +201,7 @@
 
 <Demo
 	name="WorkspaceNav"
-	note="the one sidebar of a workspace, the same tree on every page, on stone (frame-stone) with the current place a lichen fill: Home with the collapse button and Files (a toggle for the Files panel beside it), then Boards, which folds from its header like a VS Code section. Each board has a chevron that unfolds it without going there into Docs, Prototypes, Projects and Research, each with its count and folding on its own (a project that needs you says so in the warning colour, a dot while something runs; the open doc lichen, chat counts at the right, + New doc, archived docs folded away; a board not loaded yet offers Open the board). Every row has a ⋯ menu (NavItemMenu) and drags into the work composer. + and a menu on each board (Rename, Change icon, Move, Access, Delete; never Access or Delete on the first), a lock on a board only some people can open. Past a line, Monitors, Insights, Apps and Feedback with their status; the open tab's blocks as a tree on a canvas tab, and at the foot Repositories, People and Settings as icons with the runner's state; the second one is resized by its right edge; collapsed it is a rail of icons; last: {navNote}"
+	note="the one sidebar of a workspace, the same tree on every page, on stone (frame-stone) with the current place a lichen fill: Home with the collapse button and Files (a toggle for the Files panel beside it), then Monitors, Insights, Apps and Feedback, then Docs, Prototypes, Projects and Research as sections of their own (each folds from its header with its count and a + that starts the composer in its mode, and lists every item of the workspace; a board not seen yet offers Open the board). Boards, when given, follow as a VS Code-style section (the workspace sidebar leaves it out). Each board has a chevron that unfolds it without going there into Docs, Prototypes, Projects and Research, each with its count and folding on its own (a project that needs you says so in the warning colour, a dot while something runs; the open doc lichen, chat counts at the right, + New doc, archived docs folded away; a board not loaded yet offers Open the board). Every row has a ⋯ menu (NavItemMenu) and drags into the work composer. + and a menu on each board (Rename, Change icon, Move, Access, Delete; never Access or Delete on the first), a lock on a board only some people can open. The places show their status; the open tab's blocks as a tree on a canvas tab, and at the foot Repositories, People and Settings as icons with the runner's state; the second one is resized by its right edge; collapsed it is a rail of icons; last: {navNote}"
 	surface="deep"
 >
 	{#snippet children(theme)}
@@ -220,6 +228,8 @@
 					onitemrename={(board, item, title) => (navNote = `rename ${item.id} of ${board}: ${title}`)}
 					onitemdrag={(board, item, event) => (event.dataTransfer?.setData("text/plain", item.title), (navNote = `drag ${item.id} of ${board}`))}
 					{lower}
+					{kinds}
+					onkindfold={(kind) => (kindFolded = { ...kindFolded, [kind]: !kindFolded[kind] })}
 					{foot}
 					onfoot={(id) => (navNote = id)}
 					runner={{ label: "Runner connected", tone: "ok", title: "runner-hel-1" }}
@@ -230,7 +240,7 @@
 				/>
 			</div>
 			<div class="flex border border-line">
-				<WorkspaceNav open {places} {boards} {lower} {foot} runner={{ label: "Runner connected", tone: "ok" }} onnavigate={(href) => (current = href.slice(1))} folded={{ boards: false }} onfold={() => {}} ontoggle={() => {}} width={navWidth} resize={{ min: 200, max: 480, onresize: (width) => (navWidth = width), onend: () => (navNote = `width ${navWidth}`), onreset: () => (navWidth = 232) }} />
+				<WorkspaceNav open {places} {lower} {kinds} {foot} runner={{ label: "Runner connected", tone: "ok" }} onnavigate={(href) => (current = href.slice(1))} folded={{ boards: false }} onfold={() => {}} ontoggle={() => {}} width={navWidth} resize={{ min: 200, max: 480, onresize: (width) => (navWidth = width), onend: () => (navNote = `width ${navWidth}`), onreset: () => (navWidth = 232) }} />
 			</div>
 			<div class="flex border border-line">
 				<WorkspaceNav open={false} {places} {boards} {lower} {foot} runner={{ label: "Runner offline", tone: "danger" }} onnavigate={(href) => (current = href.slice(1))} ontoggle={() => {}} />

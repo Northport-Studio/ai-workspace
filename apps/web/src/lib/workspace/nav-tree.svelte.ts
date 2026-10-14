@@ -1,151 +1,103 @@
 /**
- * What the workspace's sidebar tree has folded: its Boards section (folded like VS Code's), the boards unfolded to
- * their groups, and the groups under a board (Docs, Prototypes, Projects, Research) folded to their header. Going to
- * a board, or to a project of a board, unfolds the way to it; nothing the person folded opens again until they go
- * somewhere inside it. Remembered in this browser, per workspace. The layout owns one, for the sidebar and a narrow
- * window's drawer.
+ * What the workspace's sidebar tree has folded: its kind sections (Docs, Prototypes, Projects, Research), each folded
+ * to its header or not. Going to an item unfolds the section it is in, once; nothing the person folded opens again
+ * until they go to another item of it. Remembered in this browser, per workspace (an older tree's board folds are
+ * ignored). The layout owns one, for the sidebar and a narrow window's drawer.
+ *
+ * It also keeps what each board seen open lists (`known`), so the sections can list the docs and prototypes of boards
+ * that are not on screen: those are remembered per workspace too, as they were when last seen.
  */
-import type { NavBoardDoc, NavBoardGroup } from "@yard/shared/ui";
+import type { NavBoardDoc, NavKindSection } from "@yard/shared/ui";
 
-export type NavSection = "boards";
-export type NavGroup = NavBoardGroup["id"];
+export type NavGroup = NavKindSection["id"];
 
 const KEY = "yard:nav-tree";
+const KNOWN_KEY = "yard:nav-known";
+const KINDS: readonly NavGroup[] = ["docs", "prototypes", "projects", "research"];
 
 interface Stored {
-	folded?: Partial<Record<NavSection, boolean>>;
-	boards?: string[];
-	/** Folded groups, as `<board>:<group>`. */
-	groups?: string[];
+	/** Kinds folded to their header. */
+	kinds?: string[];
 }
 
-function read(key: string): Stored {
+function read(key: string): unknown {
 	try {
 		const raw = localStorage.getItem(key);
-		const parsed = raw ? (JSON.parse(raw) as unknown) : null;
-		return parsed && typeof parsed === "object" ? (parsed as Stored) : {};
+		return raw ? (JSON.parse(raw) as unknown) : null;
 	} catch {
-		return {};
+		return null;
 	}
 }
 
-const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : []);
-
-/** What a board seen open lists, for when it is unfolded away from it: its docs and its prototypes. */
+/** What a board seen open lists, for when it is not on screen: its docs and its prototypes. */
 export interface KnownBoard {
 	docs: NavBoardDoc[];
 	prototypes: NavBoardDoc[];
 }
 
 export class NavTree {
-	/** Folded sections: their rows are hidden, their header stays with a short summary. */
-	sections = $state<Record<NavSection, boolean>>({ boards: false });
-	/** Boards unfolded to their groups. */
-	boards = $state.raw<ReadonlySet<string>>(new Set());
-	/** Groups folded to their header, as `<board>:<group>`. */
-	groups = $state.raw<ReadonlySet<string>>(new Set());
+	/** Kinds folded to their header. */
+	kinds = $state.raw<ReadonlySet<NavGroup>>(new Set());
 
-	/** What each board seen open in this page's life lists: a board unfolded later shows it without being opened. Not remembered. */
+	/** What each board seen open lists: a section shows it without the board being opened. */
 	known = $state.raw<Readonly<Record<string, KnownBoard>>>({});
 
 	#key: string;
-	/** What `follow` and `reveal` last saw on screen: they unfold only when that changes. */
-	#board: string | null = null;
-	#project: string | null = null;
+	#knownKey: string;
+	/** What `reveal` last saw on screen: it unfolds only when that changes. */
+	#item: string | null = null;
 
 	/** `workspace`: the workspace's id, so each one keeps its own tree. */
 	constructor(workspace: string) {
 		this.#key = `${KEY}:${workspace}`;
+		this.#knownKey = `${KNOWN_KEY}:${workspace}`;
 		const stored = read(this.#key);
-		this.sections = { boards: stored.folded?.boards === true };
-		this.boards = new Set(strings(stored.boards));
-		this.groups = new Set(strings(stored.groups));
+		const kinds = stored && typeof stored === "object" ? (stored as Stored).kinds : undefined;
+		this.kinds = new Set((Array.isArray(kinds) ? kinds : []).filter((kind): kind is NavGroup => KINDS.includes(kind as NavGroup)));
+		const known = read(this.#knownKey);
+		if (known && typeof known === "object" && !Array.isArray(known)) this.known = known as Record<string, KnownBoard>;
 	}
 
 	#save(): void {
 		try {
-			localStorage.setItem(this.#key, JSON.stringify({ folded: this.sections, boards: [...this.boards], groups: [...this.groups] } satisfies Stored));
+			localStorage.setItem(this.#key, JSON.stringify({ kinds: [...this.kinds] } satisfies Stored));
 		} catch {
 			// Not remembered, then.
 		}
 	}
 
-	folded(section: NavSection): boolean {
-		return this.sections[section];
+	folded(kind: NavGroup): boolean {
+		return this.kinds.has(kind);
 	}
 
-	fold(section: NavSection, folded = !this.sections[section]): void {
-		this.sections = { ...this.sections, [section]: folded };
+	/** Folds a section to its header, or unfolds it; without `folded`, the other way from now. */
+	fold(kind: NavGroup, folded = !this.folded(kind)): void {
+		if (folded === this.folded(kind)) return;
+		const next = new Set(this.kinds);
+		if (folded) next.add(kind);
+		else next.delete(kind);
+		this.kinds = next;
 		this.#save();
 	}
 
-	expanded(board: string): boolean {
-		return this.boards.has(board);
-	}
-
-	/** Unfolds a board to its groups, or folds it; without `open`, the other way from now. */
-	toggleBoard(board: string, open = !this.boards.has(board)): void {
-		if (open === this.boards.has(board)) return;
-		const next = new Set(this.boards);
-		if (open) next.add(board);
-		else next.delete(board);
-		this.boards = next;
-		this.#save();
-	}
-
-	groupFolded(board: string, group: NavGroup): boolean {
-		return this.groups.has(`${board}:${group}`);
-	}
-
-	/** Folds a group of a board to its header, or unfolds it; without `folded`, the other way from now. */
-	foldGroup(board: string, group: NavGroup, folded = !this.groupFolded(board, group)): void {
-		if (folded === this.groupFolded(board, group)) return;
-		const next = new Set(this.groups);
-		if (folded) next.add(`${board}:${group}`);
-		else next.delete(`${board}:${group}`);
-		this.groups = next;
-		this.#save();
-	}
-
-	/** What a board on screen lists, for when it is unfolded away from it. */
+	/** What a board on screen lists, for when it is not on screen. */
 	remember(board: string, docs: NavBoardDoc[], prototypes: NavBoardDoc[]): void {
 		const before = this.known[board];
 		const same = (a: NavBoardDoc[] | undefined, b: NavBoardDoc[]) => !!a && a.length === b.length && a.every((doc, i) => doc.id === b[i]!.id && doc.title === b[i]!.title && doc.archived === b[i]!.archived && doc.untitled === b[i]!.untitled && doc.chats === b[i]!.chats);
 		if (same(before?.docs, docs) && same(before?.prototypes, prototypes)) return;
 		this.known = { ...this.known, [board]: { docs, prototypes } };
-	}
-
-	/**
-	 * The board on screen (its id, on any of its pages). Going to one unfolds its section and its row, once: folding it
-	 * again holds until the person goes to another. The open project's board is unfolded by `reveal` instead, from the
-	 * sidebar, which knows which board that is.
-	 */
-	follow(board: string | null, _project?: string | null): void {
-		let changed = false;
-		if (board && board !== this.#board) changed = this.#unfold(board);
-		this.#board = board;
-		if (changed) this.#save();
-	}
-
-	/** The open project (its slug) is under `board`: going to it unfolds the board and its Projects, once. */
-	reveal(project: string | null, board: string | null): void {
-		if (project === this.#project) return;
-		this.#project = project;
-		if (!project || !board) return;
-		let changed = this.#unfold(board);
-		if (this.groupFolded(board, "projects")) {
-			const next = new Set(this.groups);
-			next.delete(`${board}:projects`);
-			this.groups = next;
-			changed = true;
+		try {
+			localStorage.setItem(this.#knownKey, JSON.stringify(this.known));
+		} catch {
+			// Kept for this page's life only.
 		}
-		if (changed) this.#save();
 	}
 
-	#unfold(board: string): boolean {
-		let changed = false;
-		if (this.sections.boards) (this.sections = { ...this.sections, boards: false }), (changed = true);
-		if (!this.boards.has(board)) (this.boards = new Set([...this.boards, board])), (changed = true);
-		return changed;
+	/** The item on screen (`id`, of `kind`): going to it unfolds its section, once; folding it again holds until another item. */
+	reveal(kind: NavGroup | null, id: string | null): void {
+		const key = kind && id ? `${kind}:${id}` : null;
+		if (key === this.#item) return;
+		this.#item = key;
+		if (kind && this.folded(kind)) this.fold(kind, false);
 	}
 }
