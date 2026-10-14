@@ -112,7 +112,6 @@
 	mentions={draft.mentions}
 	onmentionref={(id) => draft.mention(id)}
 	chips={draft.chips}
-	chipsNote={draft.chipsNote}
 	onremovechip={(id) => draft.remove(id)}
 	onaddchip={() => (draft.picking = true)}
 	addChipLabel="Drag in docs, files, prototypes, projects, investigations"

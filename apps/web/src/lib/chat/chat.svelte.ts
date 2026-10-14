@@ -51,6 +51,8 @@ export type SubmitChoice = AgentChoice & Pick<SendOptions, "boardId" | "docId">;
 
 export interface SendOptions extends AgentChoice {
 	contextBlockIds?: string[];
+	/** Pinned blocks left out of this message's context (the pin chips the person unselected). */
+	excludedPins?: string[];
 	/** Context blocks from other tabs than the open one, each with its tab. */
 	blocks?: { sheetId: string | null; blockId: string }[];
 	/** Paths of uploaded files. */
@@ -513,7 +515,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.boardId ? { boardId: options.boardId } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.contextCanvases?.length ? { contextCanvases: options.contextCanvases } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], ...(options.excludedPins?.length && !this.containerId ? { excludedPins: options.excludedPins } : {}), sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.boardId ? { boardId: options.boardId } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.contextCanvases?.length ? { contextCanvases: options.contextCanvases } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -614,8 +616,10 @@ export class ChatController {
 		this.attachments = [];
 		this.monitors = [];
 		this.added = [];
+		const excludedPins = this.excludedPins;
+		this.excludedPins = [];
 		const newly = added.length ? { blockIds: added.flatMap((a) => (a.kind === "block" ? [a.id] : [])), repos: added.flatMap((a) => (a.kind === "repository" ? [a.name ?? a.label] : [])) } : undefined;
-		const item = await this.#send(text, { ...choice, ...(newly ? { added: newly } : {}), contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
+		const item = await this.#send(text, { ...choice, excludedPins, ...(newly ? { added: newly } : {}), contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
 		if (!item && this.problem) {
 			if (!this.draft) this.draft = draft;
 			if (!this.monitors.length) this.monitors = monitors;
@@ -873,6 +877,9 @@ export class ChatController {
 	}
 
 	// ── Composer ────────────────────────────────────────────────────────
+
+	/** Pinned blocks the next message leaves out (set by the work composer's Ask; one message only). */
+	excludedPins: string[] = [];
 
 	setContext(blocks: ChatContextBlock[]): void {
 		this.context = blocks;

@@ -1038,7 +1038,7 @@ export class WorkspaceSession {
 	 * "Ask in chat" from the request bar: this person's own chat opens with the blocks as its context. Typed text is sent
 	 * at once (with the files); without any, the composer takes the focus. Resolves to whether the chat took it.
 	 */
-	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = []): Promise<boolean> {
+	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = [], excludedPins: string[] = []): Promise<boolean> {
 		this.layout.setRightOpen(true);
 		if (this.layout.chat === "minimised") this.layout.setChat("open");
 		const tabs = this.chatTabs;
@@ -1048,6 +1048,7 @@ export class WorkspaceSession {
 		const chat = this.chats.controller(tabs.mineId, tabs.containerId);
 		// Blocks of the tab on screen go by id; one from another tab names its tab.
 		chat.setContext(refs.map((ref) => ({ id: ref.id, label: ref.title.slice(0, 22) || "Untitled", ...(ref.sheetId !== this.sheetId ? { sheetId: ref.sheetId } : {}) })));
+		chat.excludedPins = excludedPins;
 		if (!text) {
 			if (attachments.length) chat.attachments = attachments.map((file, i) => ({ id: `ask-${i}-${file.path}`, name: file.name, path: file.path }));
 			requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']")?.focus());

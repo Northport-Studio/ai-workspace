@@ -99,7 +99,7 @@ export type DefaultProjectContext = z.infer<typeof DefaultProjectContext>;
 /** A thing pinned to the sidebar's Pinned section: what a `WorkRef` of the web app stands for. */
 export const NavPin = z
 	.object({
-		kind: z.enum(["doc", "prototype", "project", "research", "block", "file"]),
+		kind: z.enum(["doc", "prototype", "project", "research", "block", "file", "repo"]),
 		id: z.string().min(1).max(200),
 		label: z.string().max(300),
 		boardId: z.string().max(200).nullable().optional(),
@@ -107,6 +107,8 @@ export const NavPin = z
 		blockType: z.string().max(40).optional(),
 		/** A workspace file's path. */
 		path: z.string().max(1024).optional(),
+		/** A repository's id. */
+		repoId: z.string().max(200).optional(),
 	})
 	.meta({ id: "NavPin" });
 export type NavPin = z.infer<typeof NavPin>;

@@ -9,11 +9,12 @@ import type { NavKindSection } from "@yard/shared/ui";
 export type NavGroup = NavKindSection["id"];
 
 const KEY = "yard:nav-tree";
-const KINDS: readonly NavGroup[] = ["pinned", "docs", "prototypes", "projects", "research", "canvases"];
+const KINDS: readonly NavGroup[] = ["pinned", "docs", "prototypes", "projects", "research", "canvases", "repos"];
 const HIDDEN_KEY = "yard:nav-hidden";
+const ORDER_KEY = "yard:nav-order";
 
 /** The sidebar rows a person can hide: the lower places and the kind sections. */
-export const HIDEABLE = ["monitors", "insights", "apps", "feedback", "pinned", "docs", "prototypes", "projects", "research", "canvases"] as const;
+export const HIDEABLE = ["monitors", "insights", "apps", "feedback", "pinned", "docs", "prototypes", "projects", "research", "canvases", "repos"] as const;
 export type NavItemId = (typeof HIDEABLE)[number];
 
 interface Stored {
@@ -40,8 +41,12 @@ export class NavTree {
 	/** A folded section held open only while its own page is on screen; it folds again when the page changes. */
 	peeked = $state<NavGroup | null>(null);
 
+	/** The order the person gave their rows: ids, first to last. A row not listed keeps its default place after those. */
+	order = $state.raw<readonly string[]>([]);
+
 	#key: string;
 	#hiddenKey: string;
+	#orderKey: string;
 	/** What `reveal` last saw on screen: it unfolds only when that changes. */
 	#item: string | null = null;
 
@@ -49,6 +54,9 @@ export class NavTree {
 	constructor(workspace: string) {
 		this.#key = `${KEY}:${workspace}`;
 		this.#hiddenKey = `${HIDDEN_KEY}:${workspace}`;
+		this.#orderKey = `${ORDER_KEY}:${workspace}`;
+		const order = read(this.#orderKey);
+		if (Array.isArray(order)) this.order = order.filter((id): id is NavItemId => HIDEABLE.includes(id as NavItemId));
 		const hidden = read(this.#hiddenKey);
 		if (Array.isArray(hidden)) this.hidden = new Set(hidden.filter((id): id is NavItemId => HIDEABLE.includes(id as NavItemId)));
 		const stored = read(this.#key);
@@ -86,6 +94,41 @@ export class NavTree {
 		this.hidden = next;
 		try {
 			localStorage.setItem(this.#hiddenKey, JSON.stringify([...next]));
+		} catch {
+			// Kept for this page's life only.
+		}
+	}
+
+	/** `rows` in the person's order; rows they never placed keep their given order after the placed ones. */
+	sorted<T extends { id: string }>(rows: readonly T[]): T[] {
+		const rank = (id: string) => {
+			const at = this.order.indexOf(id);
+			return at < 0 ? Number.MAX_SAFE_INTEGER : at;
+		};
+		return rows.map((row, index) => ({ row, index })).sort((a, b) => rank(a.row.id) - rank(b.row.id) || a.index - b.index).map((entry) => entry.row);
+	}
+
+	/** Moves `id` one place up (`-1`) or down (`1`) among `ids`, the rows as listed now. */
+	move(ids: readonly string[], id: string, by: -1 | 1): void {
+		const from = ids.indexOf(id);
+		const to = from + by;
+		if (from < 0 || to < 0 || to >= ids.length) return;
+		const next = [...ids];
+		next.splice(to, 0, ...next.splice(from, 1));
+		this.order = [...next, ...this.order.filter((other) => !next.includes(other))];
+		try {
+			localStorage.setItem(this.#orderKey, JSON.stringify(this.order));
+		} catch {
+			// Kept for this page's life only.
+		}
+	}
+
+	/** Back to the default order. */
+	resetOrder(): void {
+		if (!this.order.length) return;
+		this.order = [];
+		try {
+			localStorage.removeItem(this.#orderKey);
 		} catch {
 			// Kept for this page's life only.
 		}
