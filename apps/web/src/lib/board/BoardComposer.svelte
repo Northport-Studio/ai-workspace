@@ -109,7 +109,7 @@
 		onfiles={(files) => composer.addFiles(files)}
 		{phone}
 		disabled={board.readOnly}
-		modelLabel={ask ? agent.label : undefined}
+		modelLabel={composer.takesModel ? agent.label : undefined}
 		onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
 		waiting={queued}
 		onremovequeued={board.readOnly ? undefined : (id) => void target?.unqueue(id)}

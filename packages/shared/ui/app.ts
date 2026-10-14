@@ -12,7 +12,7 @@ export { default as ChatMessage, type ChatLogTone, type ChatRole } from "./app/C
 export { default as ChatList } from "./app/ChatList.svelte";
 export { default as ChatRail } from "./app/ChatRail.svelte";
 export { default as ChatTabs, chatTabState, type ChatTab } from "./app/ChatTabs.svelte";
-export { default as Composer, type ComposerAttachment, type QueuedMessage } from "./app/Composer.svelte";
+export { default as Composer, type ComposerAttachment, type ComposerAttachSource, type QueuedMessage } from "./app/Composer.svelte";
 export { default as InvestigationBar } from "./app/InvestigationBar.svelte";
 export { default as WorkRow } from "./app/WorkRow.svelte";
 export { default as RequestField, REQUEST_KINDS, type RequestBranchLine, type RequestChip, type RequestKind } from "./app/RequestField.svelte";
