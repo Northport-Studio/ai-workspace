@@ -386,6 +386,13 @@
 								"$ref": "#/components/schemas/DefaultProjectContext"
 							}
 						}
+					},
+					"recent": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RecentItem"
+						},
+						"maxItems": 60
 					}
 				}
 			},
@@ -401,6 +408,61 @@
 				"enum": [
 					"project",
 					"pinned"
+				]
+			},
+			"RecentItem": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"doc",
+							"prototype",
+							"project",
+							"research",
+							"file"
+						]
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500
+					},
+					"workspace": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 64
+					},
+					"board": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"title": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"at": {
+						"type": "string",
+						"maxLength": 40
+					},
+					"count": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 100000
+					},
+					"since": {
+						"type": "string",
+						"maxLength": 40
+					}
+				},
+				"required": [
+					"kind",
+					"id",
+					"workspace",
+					"title",
+					"at",
+					"count",
+					"since"
 				]
 			},
 			"UpdatePreferencesBody": {
@@ -492,6 +554,13 @@
 								"$ref": "#/components/schemas/DefaultProjectContext"
 							}
 						}
+					},
+					"recent": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RecentItem"
+						},
+						"maxItems": 60
 					}
 				}
 			},

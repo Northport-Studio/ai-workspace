@@ -23,6 +23,7 @@
 		import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 	import type { NavTree } from "./nav-tree.svelte.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
+	import { recordVisit } from "./recent.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -163,6 +164,16 @@
 			if (row) (found = [kind, row.id]);
 		}
 		untrack(() => tree.reveal(found?.[0] ?? null, found?.[1] ?? null));
+	});
+	/** The item on screen is a visit: Home's "Recently opened" lists it. Only the sidebar beside the page records. */
+	$effect(() => {
+		if (variant !== "beside") return;
+		const { docs, prototypes, projects, research } = sections;
+		const kinds = [["doc", docs], ["prototype", prototypes], ["project", projects], ["research", research]] as const;
+		for (const [kind, rows] of kinds) {
+			const row = rows.find((item) => item.current);
+			if (row) untrack(() => recordVisit({ kind, id: row.id, workspace: workspace.id, board: kind === "project" ? undefined : row.board, title: row.title }));
+		}
 	});
 	/** What a row's ⋯ menu and a drag do with it. */
 	const items = $derived(new NavItemActions(session, base, navigate));

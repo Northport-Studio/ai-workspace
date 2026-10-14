@@ -50060,11 +50060,23 @@ export interface components {
                 workspace?: components["schemas"]["DefaultWorkspaceContext"];
                 project?: components["schemas"]["DefaultProjectContext"];
             };
+            recent?: components["schemas"]["RecentItem"][];
         };
         /** @enum {string} */
         DefaultWorkspaceContext: "workspace" | "pinned";
         /** @enum {string} */
         DefaultProjectContext: "project" | "pinned";
+        RecentItem: {
+            /** @enum {string} */
+            kind: "doc" | "prototype" | "project" | "research" | "file";
+            id: string;
+            workspace: string;
+            board?: string;
+            title: string;
+            at: string;
+            count: number;
+            since: string;
+        };
         UpdatePreferencesBody: {
             layout?: {
                 leftOpen?: boolean;
@@ -50092,6 +50104,7 @@ export interface components {
                 workspace?: components["schemas"]["DefaultWorkspaceContext"];
                 project?: components["schemas"]["DefaultProjectContext"];
             };
+            recent?: components["schemas"]["RecentItem"][];
         };
         EmailPreferences: {
             security: boolean;

@@ -102,6 +102,26 @@ export type DefaultProjectContext = z.infer<typeof DefaultProjectContext>;
  * the agent reads when nothing is selected. Every field is optional; what
  * is not set keeps its default.
  */
+/** One thing this person opened in a workspace: a doc, prototype, project, investigation or file. */
+export const RecentItem = z
+	.object({
+		kind: z.enum(["doc", "prototype", "project", "research", "file"]),
+		/** The doc's, block's, project's or tab's id; a file's path. */
+		id: z.string().min(1).max(500),
+		workspace: z.string().min(1).max(64),
+		/** The board a doc or prototype is on. */
+		board: z.string().max(64).optional(),
+		title: z.string().max(200),
+		/** When it was last opened. */
+		at: z.string().max(40),
+		/** How often it was opened since `since`. */
+		count: z.number().int().min(1).max(100000),
+		/** Where the count starts: it begins again after 30 days. */
+		since: z.string().max(40),
+	})
+	.meta({ id: "RecentItem" });
+export type RecentItem = z.infer<typeof RecentItem>;
+
 export const Preferences = z
 	.object({
 		layout: z
@@ -145,6 +165,8 @@ export const Preferences = z
 				project: DefaultProjectContext,
 			})
 			.partial(),
+		/** What this person opened last, newest first, across workspaces. Replaced whole by a change. */
+		recent: z.array(RecentItem).max(60),
 	})
 	.partial()
 	.meta({ id: "Preferences" });

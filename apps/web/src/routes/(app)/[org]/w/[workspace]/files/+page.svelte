@@ -19,6 +19,7 @@
 	import { repoKey, repoName, splitRepoKey } from "#lib/files/repo-nodes.ts";
 	import { RepoFilesState } from "#lib/files/repo-files.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
+	import { recordVisit } from "#lib/workspace/recent.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
 
 	const shell = useShell();
@@ -104,6 +105,15 @@
 		const result = await repoFiles.confirmRemove();
 		if (result) shell.toast(result.text, result.ok ? "default" : "error");
 	}
+
+	/** A file opened here is a visit: Home's "Recently opened" lists it. */
+	function visit(path: string) {
+		recordVisit({ kind: "file", id: path, workspace: workspaceId, title: path.split("/").pop() || path });
+	}
+	$effect(() => {
+		const wanted = wantedFile?.path;
+		if (wanted) untrack(() => visit(wanted));
+	});
 
 	let dirty = $state(false);
 	/** Something that would drop unsaved edits, waiting for the person to confirm. */
@@ -198,7 +208,10 @@
 			roomy
 			aside={repositories}
 			pane={repoFiles.current ? repoFile : null}
-			onpick={() => repoFiles.clear()}
+			onpick={(path) => {
+				repoFiles.clear();
+				visit(path);
+			}}
 			toast={(text, tone) => shell.toast(text, tone)}
 			ondirtychange={(value) => (dirty = value)}
 			onconflict={(id) => shell.openConflict(id)}
