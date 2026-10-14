@@ -359,8 +359,11 @@ have yet. Agents do the same from the project's terminal with
 A worktree made with plain `git worktree add` is one Yard does not know about.
 
 Beside the card, choose **Uncommitted changes**, **All changes** or a single
-commit to read its diff file by file. An uncommitted change to one file can
-be discarded. Viewers, and everyone while the runner is offline, can read
+commit to read its diff file by file. Shift-click a second commit to select
+the commits between them: the files and diffs then show their combined
+change, from before the oldest to the newest, under a heading such as
+"3 commits · abc1234..def5678". A plain click selects one commit again. An
+uncommitted change to one file can be discarded. Viewers, and everyone while the runner is offline, can read
 diffs but not change anything.
 
 The first few files open by themselves. Lockfiles, minified files and very

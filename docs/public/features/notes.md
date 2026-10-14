@@ -57,7 +57,13 @@ it. A link you removed with **Unlink** stays removed as you type on.
 Type `/` at the start of an empty line to choose what the line becomes:
 Text, Heading 1, Heading 2, Heading 3, Bulleted list, Numbered list, To-do,
 Quote, Code, Divider, or Image or file. Keep typing to filter the list, use
-the arrow keys and `Enter` to pick, or `Esc` to close it.
+the arrow keys and `Enter` to pick, or `Esc` to close it. These block options
+only appear on an otherwise empty line; a `/` inside a word (`a/b`) opens
+nothing.
+
+In a project's spec or a board's doc, `/` also opens after a space in a line
+of text, for a mention: "See /repo" offers **Mention a repository…**, and
+the repository you pick goes in the line where the `/` was.
 
 ## Checklists
 

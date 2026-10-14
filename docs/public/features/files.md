@@ -122,6 +122,12 @@ remembers which you chose for each file until you close the tab. A link to
 a line of the file opens it in **Source** on that line, and a file with
 unsaved edits stays in **Source**, where you made them.
 
+Pictures and links in a Markdown preview that use a relative path, such as
+`uploads/x.png`, are read from the file's folder first, then from the task
+directory (the workspace, or the project). For a file under `.yard/` (a
+project's report) they are read from the task directory. A relative link
+opens that file in Files.
+
 If someone else, or an agent, changed the same file meanwhile, Yard merges
 the two. When the changes clash, the file keeps its current version and the
 clash waits for review; the footer shows a conflicts count.
@@ -142,6 +148,10 @@ Files and folders whose names start with a dot are left out of the trees.
 Choose **Show hidden files** in the **…** menu of the Files view to show
 them. The setting is remembered in this browser. A link to
 a hidden file still opens it.
+
+A project's tree always lists `.yard/report.md`, the agent's
+[report](projects-and-specs.md); the rest of `.yard/` is Yard's own and is
+never listed.
 
 ## Downloading
 

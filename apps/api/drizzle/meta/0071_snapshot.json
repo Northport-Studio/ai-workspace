@@ -1,5 +1,5 @@
 {
-  "id": "258b3b6c-7551-4575-a370-792a4f4441b6",
+  "id": "c9165627-d239-4621-80e1-6d26d4cc161c",
   "prevId": "d26c3f12-edea-49a4-891b-d751d1a668df",
   "version": "7",
   "dialect": "postgresql",
@@ -2409,13 +2409,6 @@
           "notNull": true,
           "default": false
         },
-        "pr_project_context": {
-          "name": "pr_project_context",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "auto_resume": {
           "name": "auto_resume",
           "type": "boolean",
@@ -3227,6 +3220,18 @@
         "models_at": {
           "name": "models_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "identity_email": {
+          "name": "identity_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "identity_id": {
+          "name": "identity_id",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -4124,6 +4129,12 @@
         },
         "prototype_prefs": {
           "name": "prototype_prefs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "added": {
+          "name": "added",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false

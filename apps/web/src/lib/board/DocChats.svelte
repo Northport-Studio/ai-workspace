@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
-	 * The right column of a board: chat tabs (each on the doc it was started on), the work started from the composer
-	 * and files opened beside them. The history lists every chat of the board by doc.
+	 * The right column of a board: chat tabs (each on the doc it was started on) and the work started from the
+	 * composer. Files open in the main pane (`FileMainPane`), not here. The history lists every chat of the board by doc.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
@@ -13,7 +13,6 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { BoardState } from "./board.svelte.ts";
 	import { NEW_CHAT, tabKey, type DocChatsState, type SideTab } from "./doc-chats.svelte.ts";
-	import FilePreviewPane from "./FilePreviewPane.svelte";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -21,12 +20,11 @@
 		chats: DocChatsState;
 		/** A suggested question was pressed (an empty chat): it is asked from the composer. */
 		onask: (text: string) => void;
-		oninsert: (blockId: string) => void;
 		/** A phone: full screen, with a close button. */
 		onclose?: () => void;
 	}
 
-	let { session, board, chats, onask, oninsert, onclose }: Props = $props();
+	let { session, board, chats, onask, onclose }: Props = $props();
 
 	const me = $derived(session.user.id);
 	const tab = $derived(chats.activeTab);
@@ -90,10 +88,6 @@
 	});
 
 	function label(t: SideTab): { text: string; icon: "chat" | "loader" | "file" | "grid" | "layers"; spin: boolean; badge?: string; dot: boolean } {
-		if (t.kind === "file") {
-			const block = board.canvas.byId.get(t.id);
-			return { text: block ? board.titleOf(block) : "File", icon: "file", spin: false, dot: false };
-		}
 		if (t.kind === "project") {
 			const project = chats.projectOf(t.id);
 			return { text: project?.title ?? "Project", icon: project?.working ? "loader" : "layers", spin: !!project?.working, dot: false };
@@ -134,7 +128,6 @@
 			: ["Sum up the docs of this board", "Which projects are still open, and where do they stand?", "What should we start next?"],
 	);
 	const project = $derived(tab?.kind === "project" ? chats.projectOf(tab.id) : null);
-	const fileBlock = $derived(tab?.kind === "file" ? board.canvas.byId.get(tab.id) : undefined);
 </script>
 
 {#snippet filed(message: import("#lib/chat/chat.svelte.ts").ChatMessageDto)}
@@ -174,7 +167,7 @@
 						{#if l.badge}<span class="flex-none rounded-control border border-line px-1 text-small font-normal text-fg-muted" data-tab-doc-badge>{l.badge}</span>{/if}
 						{#if l.dot}<span class="size-1.5 flex-none rounded-full bg-accent-text" data-tab-new aria-label="New answer"></span>{/if}
 					</button>
-					<button type="button" class="mr-1 grid size-5 flex-none place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted opacity-0 hover:bg-surface-hover group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Close ${l.text}`} onclick={() => chats.close(tabKey(t))}><Icon name="close" size={10} /></button>
+					<button type="button" class="mr-1 grid size-5 flex-none place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted opacity-0 hover:bg-surface-hover group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Close tab: ${l.text}`} title="Close tab" onclick={() => chats.close(tabKey(t))}><Icon name="close" size={10} /></button>
 					{#if on}<span class="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent-text"></span>{/if}
 				</div>
 			{/each}
@@ -192,7 +185,7 @@
 			<span class="min-w-0 flex-1">This chat is on <strong>{chats.elsewhere.title}</strong>. You have {docTitle} open.</span>
 			<button type="button" class="inline-flex h-7 flex-none items-center gap-1 rounded-control border border-line bg-bg px-2 text-small text-fg hover:bg-surface-hover" data-open-doc-chats onclick={() => chats.showDocChats()}><Icon name="chat" size={12} />{docTitle}'s chats</button>
 		</div>
-	{:else if tab?.kind !== "file" && board.current}
+	{:else if board.current}
 		<div class="flex h-8 flex-none items-center gap-2 border-b border-line px-3 text-small text-fg-muted" data-chat-on-doc>
 			<Icon name="file-text" size={12} />On <span class="font-medium text-fg">{docTitle}</span>
 			<span class="flex-1"></span>
@@ -228,13 +221,7 @@
 	{/if}
 
 	<div class="relative flex min-h-0 flex-1 flex-col" data-side-body={tab?.kind ?? "new"}>
-		{#if tab?.kind === "file"}
-			{#if fileBlock}
-				<FilePreviewPane {board} block={fileBlock} fileUrl={(path) => session.fileUrl(path)} {me} oninsert={() => oninsert(fileBlock.id)} />
-			{:else}
-				<p class="m-0 p-4 text-small text-fg-muted">This file is not on the board any more.</p>
-			{/if}
-		{:else if !tab || chats.active === NEW_CHAT}
+		{#if !tab || chats.active === NEW_CHAT}
 			<div class="flex min-h-0 flex-1 flex-col justify-end gap-2 p-3" data-chat-empty>
 				<h3 class="m-0 text-body font-semibold">New chat on {docTitle}</h3>
 				<p class="m-0 text-small text-fg-muted">Questions you send from the composer are answered here. Reply here to keep a thread going.</p>
@@ -264,10 +251,8 @@
 		{/if}
 	</div>
 
-	{#if tab?.kind !== "file"}
-		<form class="flex flex-none items-center gap-2 border-t border-line p-3" data-chat-reply onsubmit={(event) => (event.preventDefault(), void sendReply())}>
+	<form class="flex flex-none items-center gap-2 border-t border-line p-3" data-chat-reply onsubmit={(event) => (event.preventDefault(), void sendReply())}>
 			<input class="h-10 min-w-0 flex-1 rounded-control border border-line-strong bg-bg px-3 text-body text-fg outline-none placeholder:text-fg-muted focus:border-accent" placeholder={controller ? "Reply in this chat" : `Ask about ${docTitle}`} aria-label="Reply in this chat" bind:value={reply} disabled={board.readOnly} />
 			<IconButton label="Send reply" size={40} variant="outline" disabled={!reply.trim()} onclick={() => void sendReply()}><Icon name="send" size={14} /></IconButton>
 		</form>
-	{/if}
 </aside>

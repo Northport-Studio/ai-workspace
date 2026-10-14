@@ -1,4 +1,6 @@
 import { blockTitle, docIds, isContextual, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
+import { ReportReader } from "#lib/container/report-reader.svelte.ts";
+import type { AgentAccountsState } from "./agent-accounts.svelte.ts";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
 import { getContext, setContext } from "svelte";
@@ -424,6 +426,17 @@ export class WorkspaceSession {
 
 	/** Live facts for a container block. */
 	containerInfo: (containerId: string) => ContainerInfo | null = (containerId) => this.containerState?.info(containerId) ?? null;
+	/**
+	 * Signing an agent account in again without leaving the page: the chat sidebar's sign-in dialog, while it is
+	 * mounted, with the accounts it follows. A project's "needs signing in again" bar uses it.
+	 */
+	agentSignIn = $state.raw<{ signIn: (provider: string, accountId: string | null) => void; accounts: AgentAccountsState } | null>(null);
+	/** The projects' reports, as report blocks show them (on a doc and on a canvas). */
+	readonly reports = new ReportReader(
+		() => this.containers,
+		(path, container) => this.fileUrl(path, container),
+		() => `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`,
+	);
 	// ── End of extension points ─────────────────────────────────────────
 
 	/** Containers of this workspace, oldest first. */
@@ -1288,6 +1301,7 @@ export class WorkspaceSession {
 			await containers.refresh(id);
 		},
 		chatLog: (id) => session.containerState?.chatLog(id) ?? null,
+		report: (id, title) => session.reports.view(id, title),
 		// A page's own title, description and picture for a link block. Whatever goes wrong, the block just stays as it is.
 		linkPreview: async (url) => {
 			try {

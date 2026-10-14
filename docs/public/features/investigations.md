@@ -5,7 +5,7 @@ description: Ask a question about your code and get the answer on a board tab of
 section: How-to
 group: Plan on the board
 order: 24
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - packages/shared/src/contract/investigation.ts
   - apps/api/src/v1/investigations.ts
@@ -58,7 +58,8 @@ run as context. See [monitors](monitors.md#view).
 
 An investigation's tab is an ordinary tab with three additions:
 
-- A search icon marks it in the row of tabs. In the sidebar it is a row of
+- A search icon marks it among the board's tabs, on the strip along the
+  bottom of the canvas ([board tabs](canvas.md#board-tabs)). In the sidebar it is a row of
   its own under its board, with a dot while the agent works.
 - A bar over the canvas says how it stands (below).
 - The chat at the right is the investigation's own chat, headed by the

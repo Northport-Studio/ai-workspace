@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, type NavMenuItem, TopNav, ContextSwitcher, RunnerChip, type RunnerChipKind, PresenceStack, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatList, ChatRail, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, type NavMenuItem, TopNav, ContextSwitcher, RunnerChip, type RunnerChipKind, PresenceStack, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatList, ChatRail, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab, QueuedMessages, RunnerUpdateDialog } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -484,6 +484,8 @@
 		},
 		{ note: "error, no runner", state: { phase: "error", url: null, userCode: null, error: "Signing in needs a runner, and none of yours is online." }, runnersHref: "#AgentLoginPanel" },
 	];
+	/** Which RunnerUpdateDialog demo is open. */
+	let updateDialog = $state<"busy" | "old" | null>(null);
 </script>
 
 <Demo name="TopNav" note="the one top bar: the logo, one organisation / workspace switcher, the runner only when it matters, Search in the middle, then who is here, Invite, notifications and the account; an organisation's pages add their menus, which fold into a Menu panel on a narrow bar ({topEvent})" column>
@@ -653,6 +655,7 @@
 	<div class="flex w-[230px] flex-col gap-[2px]">
 		<SidebarClosedRow title="Undo for bulk delete" closed="2 days ago" onselect={() => (closedAction = "open")} onreopen={() => (closedAction = "reopen")} ondelete={() => (closedAction = "delete")} />
 		<SidebarClosedRow title="Asset grid keyboard navigation and focus rings across every view" closed="yesterday" active onselect={() => (closedAction = "open")} onreopen={() => (closedAction = "reopen")} ondelete={() => (closedAction = "delete")} />
+		<SidebarClosedRow title="Bulk select in the asset grid" closed="3 days ago" merged onselect={() => {}} onreopen={() => {}} ondelete={() => {}} />
 		<SidebarClosedRow title="Billing banner copy" closed="just now" busy onselect={() => {}} onreopen={() => {}} ondelete={() => {}} />
 		<SidebarClosedRow title="Research notes" closed="Mar 3, 2026" onselect={() => (closedAction = "open")} />
 	</div>
@@ -708,6 +711,9 @@
 		<SidebarContainerRow title="Merge queue: resolving conflicts" status="done" agentState="running" additions={88} deletions={12} active={false} queue={{ label: "Resolving conflicts", tone: "amber" }} caption="Merging origin/main into ctr/search" onselect={() => {}} />
 		<SidebarContainerRow title="Merge queue: waiting for CI" status="done" agentState="idle" additions={12} deletions={3} active={false} queue={{ label: "Waiting for CI", tone: "accent" }} onselect={() => {}} />
 		<SidebarContainerRow title="Merge queue: failed" status="done" agentState="idle" additions={12} deletions={3} active={false} queue={{ label: "Merge failed", tone: "red" }} onselect={() => {}} />
+		<!-- Every worktree pull request merged: "Merged"; one still open keeps "Done". -->
+		<SidebarContainerRow title="Pull requests merged" status="done" agentState="idle" additions={40} deletions={6} active={false} prs={[{ state: "merged" }, { state: "merged" }]} onselect={() => {}} />
+		<SidebarContainerRow title="One merged, one open" status="done" agentState="idle" additions={40} deletions={6} active={false} prs={[{ state: "merged" }, { state: "open" }]} onselect={() => {}} />
 	</div>
 	<div class="flex flex-col gap-[6px] self-start">
 		<span class="font-mono text-small text-fg-muted">containerStatusInfo()</span>
@@ -970,6 +976,24 @@
 			onpickmodel={() => {}}
 		/>
 	</div>
+</Demo>
+
+<Demo name="QueuedMessages" note="messages waiting for the agent's turn, over a composer (the chat panel's and a doc's): Edit, Steer, × to take one back, Clear all with two or more; someone else's shows their name and has no buttons; one being edited says so">
+	{#snippet children()}
+		<div class="w-[420px] max-w-full">
+			<QueuedMessages
+				queued={[
+					{ id: "a", text: "Also keep Undo working after a bulk delete", steerable: true, editable: true },
+					{ id: "b", text: "Then run the tests", editing: true },
+					{ id: "c", text: "Sam: and the empty state", removable: false, editable: false, steerable: false },
+				]}
+				onremovequeued={() => {}}
+				onclearqueued={() => {}}
+				onsteerqueued={() => {}}
+				oneditqueued={() => {}}
+			/>
+		</div>
+	{/snippet}
 </Demo>
 
 <Demo name="ModelPicker" note="panel content only; the page positions it above the model pill">
@@ -1421,6 +1445,28 @@
 		/>
 	</div>
 </Demo>
+
+<Demo name="RunnerUpdateDialog" note="updating a busy runner: what runs, with links to its chat, and Update when idle (the default), Stop and update or Cancel; a runner too old to list its work offers only Stop and update">
+	<Button variant="secondary" size="sm" onclick={() => (updateDialog = "busy")}>Busy runner</Button>
+	<Button variant="secondary" size="sm" onclick={() => (updateDialog = "old")}>Older runner</Button>
+</Demo>
+
+{#if updateDialog === "busy"}
+	<RunnerUpdateDialog
+		runner="northport-gpu-01"
+		rows={[
+			{ title: "Bulk select in the asset library", what: "Agent turn", since: "for 4 min", href: "#RunnerUpdateDialog" },
+			{ title: "Billing portal", what: "Terminal", since: "for 1 h 12 min" },
+		]}
+		hidden={1}
+		turns
+		onidle={() => (updateDialog = null)}
+		onforce={() => (updateDialog = null)}
+		oncancel={() => (updateDialog = null)}
+	/>
+{:else if updateDialog === "old"}
+	<RunnerUpdateDialog runner="old-nuc" version="0.26.0" rows={[]} listed={false} whenIdle={false} onidle={() => (updateDialog = null)} onforce={() => (updateDialog = null)} oncancel={() => (updateDialog = null)} />
+{/if}
 
 <Demo name="RunnerRow" note="official, pro, org, personal; below the minimum size; offline; a data directory problem; deployed from an older compose file; trailing actions; hosting on a domain, hosting-only, a free subdomain, the public edge" column>
 	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU, 16 GB, included in plan" workspaces={1} online />

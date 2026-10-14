@@ -20,7 +20,7 @@
  */
 import { z } from "zod";
 
-export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup", "mirror", "tree", "flow", "cron", "insight", "environment", "spec", "prototype", "stat"]);
+export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup", "mirror", "tree", "flow", "cron", "insight", "environment", "spec", "prototype", "stat", "report"]);
 export type BlockType = z.infer<typeof BlockType>;
 
 export const Highlight = z.object({
@@ -189,6 +189,12 @@ export const ContainerBlock = z.object({
 	links: z.array(z.string()).default([]),
 });
 export const ChatLogBlock = z.object({ ...base, type: z.literal("chatlog"), containerId: z.string(), title: z.string() });
+/**
+ * A project's report (`.yard/report.md`), shown large: put beside the project on the board it came from and on the
+ * project's own canvas when its first report arrives. It holds only the project: the report is read from the API, so
+ * a later report shows in the same block.
+ */
+export const ReportBlock = z.object({ ...base, type: z.literal("report"), containerId: z.string(), slug: z.string(), title: z.string() });
 /**
  * A placeholder that asks which repository to add; replaced by the repo block once chosen. Old documents may hold
  * one of kind `context` (it used to offer groups of other workspaces): that one is read as an empty group, see `upgradeBlock`.
@@ -381,7 +387,7 @@ export const StatBlock = z.object({
 	viz: StatViz.optional().catch(undefined),
 });
 
-export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock, MirrorBlock, TreeBlock, FlowMonitorBlock, CronMonitorBlock, InsightMonitorBlock, EnvironmentBlock, SpecBlock, PrototypeBlock, StatBlock]);
+export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock, MirrorBlock, TreeBlock, FlowMonitorBlock, CronMonitorBlock, InsightMonitorBlock, EnvironmentBlock, SpecBlock, PrototypeBlock, StatBlock, ReportBlock]);
 export type Block = z.infer<typeof Block>;
 export type BlockOf<T extends BlockType> = Extract<Block, { type: T }>;
 
@@ -406,8 +412,9 @@ export const DEFAULT_WIDTH: Record<BlockType, number> = {
 	spec: 340,
 	prototype: 520,
 	stat: 300,
+	report: 560,
 };
-export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220, container: 270 };
+export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220, container: 270, report: 560 };
 /**
  * The height a new block is given, for kinds that otherwise size themselves: a repository starts with room for its
  * projects and the top of its files. Unlike `DEFAULT_HEIGHT`, a block stored without a height keeps sizing itself.
@@ -448,6 +455,7 @@ export const MIN_SIZE: Record<BlockType, { w: number; h: number }> = {
 	spec: { w: 240, h: 140 },
 	prototype: { w: 320, h: 200 },
 	stat: { w: 200, h: 110 },
+	report: { w: 320, h: 200 },
 };
 
 /**
@@ -593,6 +601,8 @@ export function blockTitle(block: Block): string {
 			return block.kind === "repo" ? "Add a repository" : "Group";
 		case "chatlog":
 			return `Chat log · ${block.title}`;
+		case "report":
+			return `Report · ${block.title}`;
 		case "mirror":
 			return "Shown from another sheet";
 		case "tree":

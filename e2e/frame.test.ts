@@ -527,11 +527,13 @@ describe("a steady frame", () => {
 				expect(canvas.x).toBeGreaterThanOrEqual(board.sidebar.x + board.sidebar.width - 1);
 				expect(canvas.x + canvas.width).toBeLessThanOrEqual(board.chat.x + 1);
 				expect(await page.locator("[data-floating]").count()).toBe(0);
-				// The board's tabs are first in its top row; the bar under the canvas holds no tabs.
-				expect(await page.locator("[data-view-row] [data-sheet-tabs] [data-sheet-tab]").evaluateAll((els) => els.map((el) => el.textContent?.trim().replace(/\s*\d+$/, "")))).toEqual(["Main"]);
-				expect(await page.locator("[data-canvas-dock] [data-sheet-tab], [data-dock-boards]").count()).toBe(0);
-				const tabsBox = await box(page, "[data-view-row] [data-sheet-tabs]");
+				// The board's tabs are on a strip of their own along the bottom, as sheets; the top row keeps the tools.
+				expect(await page.locator("[data-board-dock] [data-dock-boards] [data-sheet-tabs] [data-sheet-tab]").evaluateAll((els) => els.map((el) => el.textContent?.trim().replace(/\s*\d+$/, "")))).toEqual(["Main"]);
+				expect(await page.locator("[data-view-row] [data-sheet-tab]").count()).toBe(0);
+				const tabsBox = await box(page, "[data-board-dock] [data-sheet-tabs]");
 				expect(Math.round(tabsBox.x - board.rowX)).toBeLessThanOrEqual(12);
+				expect(tabsBox.y).toBeGreaterThan(canvas.y + canvas.height - 2);
+				expect(Math.round((await box(page, "[data-board-dock]")).height)).toBe(40);
 
 				// Home and the Projects page, from the rail: pages without a board's row or tabs.
 				await page.locator("[data-sidebar='left'] [data-sidebar-nav='home']").click();
@@ -707,32 +709,22 @@ describe("a steady frame", () => {
 				await page.keyboard.press("Escape");
 				await page.locator("[data-dialog='workspace-settings']").waitFor({ state: "detached", ...T });
 
-				// The bar under the board holds no tabs: only, while the chat is minimised, the one chat button at its right.
-				const dock = page.locator("[data-canvas-dock]");
-				const tabs = page.locator("[data-view-row] [data-sheet-tabs]");
+				// The tabs are on the strip along the bottom of the board, and stop short of the chat column.
+				const tabs = page.locator("[data-board-dock] [data-sheet-tabs]");
 				await page.locator("[data-chat-window='open']").waitFor(T);
-				expect(await dock.count()).toBe(0);
-				expect(await page.locator("[data-dock-boards]").count()).toBe(0);
-				await page.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
-				const [tabsBox, chats] = [await box(page, "[data-view-row] [data-sheet-tabs]"), await box(page, "[data-canvas-dock] [data-chat-bar]")];
-				expect(tabsBox.y).toBeLessThan(chats.y);
-				expect(await dock.locator("[data-chat-bar]").count()).toBe(1);
-				expect(Math.round((await box(page, "[data-canvas-dock]")).height)).toBe(40);
-				await dock.getByRole("button", { name: /^Open chat/ }).click();
-				await page.locator("[data-chat-window='open']").waitFor(T);
-				// With the chat open the bar is gone: the board has its room.
-				expect(await dock.count()).toBe(0);
+				const strip = await box(page, "[data-board-dock]");
+				expect(strip.x + strip.width).toBeLessThanOrEqual((await box(page, "[data-chat-window='open'][data-chat-docked]")).x + 1);
 				await tabs.getByRole("button", { name: "New tab" }).click();
 				const added = await until("a new tab, opened", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => !!sheet && sheet !== "first");
 				await until("its tab is the open one", () => tabs.locator("[data-sheet-tab][data-active]").getAttribute("data-sheet-tab"), (id) => id === added);
 				// The address follows the open tab (it is written once the tab is shown).
 				await until("the tab is in the address", () => new URL(page.url()).searchParams.get("sheet"), (sheet) => sheet === added);
-				// A tab's menu opens downward, under the row.
+				// A tab's menu opens upward, over the strip; the open tab has its line on top.
 				await tabs.locator(`[data-sheet-tab='${added}']`).hover();
 				await tabs.locator(`[data-sheet-tab='${added}'] [data-sheet-menu-button]`).click();
 				const menuItem = page.locator("[data-sheet-command='rename']");
 				await menuItem.waitFor(T);
-				expect((await menuItem.boundingBox())!.y).toBeGreaterThan((await box(page, "[data-view-row]")).y + (await box(page, "[data-view-row]")).height - 8);
+				expect((await menuItem.boundingBox())!.y).toBeLessThan((await box(page, "[data-board-dock]")).y);
 				await page.keyboard.press("Escape");
 				await menuItem.waitFor({ state: "detached", ...T });
 				// The board in the sidebar counts its tabs.

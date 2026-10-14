@@ -159,6 +159,8 @@ export const AgentLoginEvent = z.discriminatedUnion("type", [
 		bundle: z.string(),
 		sealed: SealedBundle.optional(),
 		models: z.array(AgentModelInfo).max(100).optional(),
+		/** Who it signed in as at the provider, when the CLI's files say: the email, and the provider's id for the person. */
+		identity: z.object({ email: z.string().max(200).nullable(), accountId: z.string().min(1).max(200) }).optional(),
 	}),
 	z.object({ type: z.literal("error"), message: z.string() }),
 ]);

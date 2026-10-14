@@ -284,7 +284,6 @@ uses what was saved and only does what is still missing.
 | Flag | What it does |
 | --- | --- |
 | `--token <token>` | Connect the runner with this token. Without it, the saved one is used, or the setup asks for it. |
-| `--api <url>` | With `--token`: the API to connect to, for a self-hosted Yard. Default: `https://api.useyard.app`. |
 | `--data-dir <path>` | The runner's data directory (see above). |
 | `--service` / `--no-service` | Install the background service, or run in this terminal. Without either, a terminal is asked (Enter: the service); a run without a terminal stays in the foreground, as in a container. |
 | `--mode docker` or `--mode direct` | How workspaces run. Asked the first time when not given; saved for later. |
@@ -408,7 +407,6 @@ default. The token is only shown by its first and last characters.
 | `yard runner config set token <token>` | Checks the new token with Yard first and saves it only when Yard accepts it; a refused token leaves the old one. Without a value it asks (hidden). |
 | `yard runner config set mode docker` | Checks Docker (and offers to install it, as in the setup), builds the workspace image, then switches. |
 | `yard runner config set mode direct` | Asks you to confirm, as the setup does (`--yes` skips it). |
-| `yard runner config set api <url>` | Another API, for a self-hosted Yard. The token is checked against it first. |
 | `yard runner config set data-dir <path>` | Points the service at another data directory that already has a runner. Nothing is moved; the old service is removed. For a new directory, set a runner up there with `yard runner up --data-dir <path>`. |
 
 After a change the service is restarted and followed until the runner is
@@ -470,14 +468,24 @@ checks it, replaces `yard` and restarts every runner service on the
 machine. `yard update --check`
 only says whether there is one.
 
-Organization admins can also choose **Update** next to an online runner on
-the Runners page. If something is running on it (an agent turn, a terminal,
-work the agent left in the background), Yard first lists what will stop: the
-project or chat, what runs, and for how long. **Stop and update** updates it
-anyway. The agent turns it stopped carry on by themselves once the runner is
-back, whatever the workspace's **Carry on interrupted work when the runner is back** setting says;
-terminals and background work are not started again. Runners too old for that
-button need one `yard update` on the machine first.
+You can also choose **Update** next to an online runner on the Runners page:
+organization admins for the organization's runners, and you for your own
+personal runners. If something is running on it (an agent turn, a terminal,
+work the agent left in the background), Yard first lists it: each project or
+workspace, what runs there, and for how long, with a link to its chat when
+there is one. Then you choose:
+
+- **Update when idle** (the default) waits for that work to end. The runner
+  shows **Updates when idle** and installs the update once nothing runs on
+  it. **Cancel update** next to it drops the wait.
+- **Stop and update** updates it now. The agent turns it stopped carry on by
+  themselves once the runner is back, whatever the workspace's **Carry on
+  interrupted work when the runner is back** setting says; terminals and
+  background work are not started again.
+
+A runner older than 0.30.0 can't wait, and one older than 0.26.0 can't say
+what is running: Yard says so and offers only **Stop and update**. Runners
+too old for the Update button need one `yard update` on the machine first.
 
 To have a runner install new builds by itself, between jobs, set
 `RUNNER_AUTO_UPDATE=1` in its environment before installing the service.
@@ -795,7 +803,7 @@ few seconds does nothing. When the load is critical, the runner also pauses
 workspaces nobody is using and starts them again once it is back to normal;
 a workspace someone stopped stays stopped. Changes apply at once, without a
 restart. The same dialog lists the runner's queue, with **Retry all
-failed**. Organization admins, instance admins and the owner of a personal
+failed**. Organization admins and the owner of a personal
 runner can change these settings. Runners before 0.12.0 have no load gate:
 update them first.
 | `RUNNER_TRASH_HOURS` | `24` | How long a deleted project's files are kept on the machine (0 = keep). |

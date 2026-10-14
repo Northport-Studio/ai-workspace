@@ -80,9 +80,11 @@
 		ontoggle: (open: boolean) => void;
 		/** Where the details open from the ring: below it by default, above it in a composer. */
 		placement?: Placement;
+		/** The agent account the turns run with: its name and the provider email it is signed in as. */
+		account?: { label: string; email?: string | null } | null;
 	}
 
-	let { totals, windows = [], observedAt = null, now, open, ontoggle, placement = "bottom-end" }: Props = $props();
+	let { totals, windows = [], observedAt = null, now, open, ontoggle, placement = "bottom-end", account = null }: Props = $props();
 
 	let anchor = $state<HTMLButtonElement | null>(null);
 
@@ -135,6 +137,11 @@
 {#if open && !hidden}
 	<Popover {anchor} {placement} width={264} label="AI usage" onclose={() => ontoggle(false)}>
 		<div class="flex flex-col gap-2.5 text-small text-fg-muted" data-usage-details>
+			{#if account}
+				<div class="min-w-0 truncate border-b border-line pb-[9px] text-small text-fg" data-usage-account title={account.email ? `${account.label} · ${account.email}` : account.label}>
+					<span class="font-semibold">{account.label}</span>{#if account.email}<span class="text-fg-muted"> · {account.email}</span>{/if}
+				</div>
+			{/if}
 			{#if shown.length}
 				<div class="flex flex-col gap-[8px]" data-usage-limits>
 					<div class="flex items-baseline justify-between gap-2 text-small">

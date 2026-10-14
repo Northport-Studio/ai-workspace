@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { TestRun } from "@yard/shared/contract";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
-import { container, org, runner, testRunResult, workspace } from "../db/schema/index.ts";
+import { chat, chatMessage, container, org, runner, testRunResult, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -105,5 +105,17 @@ describe("test runs", () => {
 		expect(byId["ctr-1:run-e"]).toMatchObject({ total: null, totalKind: null });
 		expect(byId["ctr-1:run-b"]).toMatchObject({ total: 40, totalKind: "exact" });
 		expect(byId["ctr-1:run-c"]).toMatchObject({ state: "stopped" });
+	});
+
+	test("a run started in a turn belongs to that turn's chat; another chat of the project does not get it", async () => {
+		const { db } = t.deps;
+		const [mine] = await db.insert(chat).values({ workspaceId: wsId, containerId: ctrId }).returning();
+		await db.insert(chat).values({ workspaceId: wsId, containerId: ctrId });
+		await db.insert(chatMessage).values({ chatId: mine!.id, seq: 1, role: "agent", text: "Ran the suite.", meta: { turnId: "evc_turn1" } });
+		await report(ours, run({ id: "ctr-1:run-f", command: "bun run lint", label: "lint", processId: "evc_turn1:4242" }));
+		await report(ours, run({ id: "ctr-1:run-g", command: "bun run lint", label: "lint", processId: null }));
+		const byId = Object.fromEntries((await listed()).map((r) => [r.id, r]));
+		expect(byId["ctr-1:run-f"]).toMatchObject({ turnId: "evc_turn1", chatId: mine!.id });
+		expect(byId["ctr-1:run-g"]?.chatId).toBeUndefined();
 	});
 });
