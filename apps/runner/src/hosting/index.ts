@@ -31,6 +31,7 @@ import {
 	directProofMessage,
 	EDGE_SIGNATURE_HEADER,
 	edgeSignature,
+	type HostingBehindProxy,
 	type HostingSettings,
 	type HostingState,
 	type HostedInstanceStatus,
@@ -54,7 +55,7 @@ import { RUNNER_VERSION } from "../version.ts";
 import { Apps, type Probe } from "./apps.ts";
 import { ForwardAuth } from "./auth.ts";
 import { DbBrowser } from "./db.ts";
-import { connectNetwork, containerName, type Docker, dockerAvailable, dockerCli, networkGateway, portHolder, portTakenMessage } from "./docker.ts";
+import { connectNetwork, containerName, type Docker, dockerAvailable, dockerCli, hostProcessOn, networkGateway, portHolder, portOwner, portTakenMessage } from "./docker.ts";
 import { EdgeServer } from "./edge.ts";
 import { AppLogs } from "./logs.ts";
 import { preflight } from "./preflight.ts";
@@ -62,6 +63,8 @@ import { domainOf, type HostingProxy, ownDomains, Proxy, PROXY_CONTAINER, PROXY_
 import { TunnelClient } from "./tunnel.ts";
 
 export const DEFAULT_MAX_APPS = 20;
+/** Where a runner behind another proxy listens first (on 127.0.0.1); the next free port when it is taken. */
+export const BEHIND_PROXY_PORT = 8443;
 
 /** What `hosting.json` in the hosting directory holds: the last settings and state, for the CLI. */
 export interface HostingSnapshot {
@@ -112,6 +115,8 @@ export interface HostingOptions {
 	/** Tests: the first retry delay after a failed configure, and how long a start waits for a running one. */
 	retryMs?: number;
 	startWaitMs?: number;
+	/** Tests: names the host process that listens on `host:port` (default: `ss`). */
+	hostProcess?: (host: string, port: number) => Promise<string | null>;
 	/** Tests: a stand-in Docker, proxy, health probe and source fetcher, and ports. */
 	docker?: Docker;
 	proxy?: (dir: string, docker: Docker) => HostingProxy;
@@ -299,12 +304,45 @@ export class Hosting {
 		}
 	}
 
-	private async apply(s: HostingSettings): Promise<void> {
+	/**
+	 * Another party already holds the port the proxy wants (a container, or a process of the host): the runner goes
+	 * behind it on its own. Only where the operator did not choose the listen address. Null: nothing to do.
+	 */
+	private async detectBehind(s: HostingSettings): Promise<HostingBehindProxy | null> {
+		const wanted = [this.listenPort(), ...(s.tls === "http01" ? [80] : [])].filter(Boolean);
+		for (const port of wanted) {
+			const owner = await portOwner(this.docker, this.listenHost(), port, PROXY_CONTAINER, this.o.hostProcess ?? hostProcessOn);
+			if (!owner) continue;
+			const upstream = `127.0.0.1:${await this.freePort(BEHIND_PROXY_PORT)}`;
+			const gateway = await networkGateway(this.docker, "bridge");
+			const named = owner.kind === "unknown" && owner.name === "unknown process" ? "another process" : owner.name;
+			return {
+				owner: named,
+				ownerKind: owner.kind,
+				upstream,
+				bridgeUpstream: gateway ? `${gateway}:${upstream.slice(upstream.lastIndexOf(":") + 1)}` : null,
+				reason: `Port ${port} is held by ${named}, so this runner listens on ${upstream} and your proxy forwards to it.`,
+			};
+		}
+		return null;
+	}
+
+	/** The first port from `start` that nothing listens on (on the host's loopback and as a container's published port). */
+	private async freePort(start: number): Promise<number> {
+		for (let port = start; port < start + 50; port++) {
+			if (await portOwner(this.docker, "127.0.0.1", port, PROXY_CONTAINER, this.o.hostProcess ?? hostProcessOn)) continue;
+			return port;
+		}
+		return start;
+	}
+
+	private async apply(requested: HostingSettings): Promise<void> {
 		const before = this.settings;
-		this.settings = s;
+		let s = requested;
+		this.settings = requested;
 		const chosen = hostingListen(this.o.local, s.listen);
 		this.listen = chosen.listen;
-		this.update({ listen: chosen.listen, listenFrom: chosen.from });
+		this.update({ listen: chosen.listen, listenFrom: chosen.from, behindProxy: null });
 		try {
 			if (!s.enabled) {
 				if (before?.enabled || this.proxy || this.edge) await this.disable();
@@ -323,8 +361,18 @@ export class Hosting {
 				this.stopTunnel();
 				this.update({ proxy: "off", ports: s.edge && this.edge ? [`${this.listenHost()}:${this.edge.port}`] : [], certificate: s.edge && this.o.local.cert ? "manual" : "none", lastError: s.edge ? null : `Docker is not available on this machine (${probe.reason}): apps cannot run (yard runner hosting doctor).` });
 				// The daemon may only be late (a reboot, a busy host).
-				if (!s.edge) this.scheduleRetry(s);
+				if (!s.edge) this.scheduleRetry(requested);
 				return;
+			}
+			// Ports held by someone else, and no listen address chosen: go behind that proxy (loopback, TLS off, no :80).
+			if (!s.edge && chosen.from === "default") {
+				const behind = await this.detectBehind(s);
+				if (behind) {
+					this.listen = behind.upstream;
+					s = { ...s, tls: "off" };
+					this.update({ listen: behind.upstream, behindProxy: behind });
+					log.info("hosting_behind_proxy", { owner: behind.owner, kind: behind.ownerKind, upstream: behind.upstream });
+				}
 			}
 			this.update({ proxy: "starting" });
 			mkdirSync(this.o.dataDir, { recursive: true, mode: 0o700 });
@@ -353,6 +401,7 @@ export class Hosting {
 				domain: isEdge ? null : s.domain,
 				domains: isEdge ? [] : (s.domains ?? []),
 				listen: this.listen,
+				behind: !!this.current.behindProxy,
 				tls: s.tls,
 				cert: this.o.local.cert,
 				key: this.o.local.key,
@@ -417,7 +466,7 @@ export class Hosting {
 			log.error("hosting_configure_failed", { error: message });
 			this.update({ proxy: "down", lastError: message.slice(0, 1000) });
 			// A port that frees or an image that pulls after all: tried again without a restart.
-			if (this.settings === s) this.scheduleRetry(s);
+			if (this.settings === requested) this.scheduleRetry(requested);
 		}
 	}
 

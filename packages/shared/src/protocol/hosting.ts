@@ -291,6 +291,30 @@ export const HostingSettings = z.object({
 });
 export type HostingSettings = z.infer<typeof HostingSettings>;
 
+/** Whether `host` (no port) is an address only this machine or its private networks reach: loopback, RFC 1918, link-local, or a Docker bridge. */
+export function isPrivateHost(host: string): boolean {
+	const h = host.replace(/^\[|\]$/g, "").toLowerCase();
+	if (h === "localhost" || h === "::1") return true;
+	const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+	if (!m) return false;
+	const [a, b] = [Number(m[1]), Number(m[2])];
+	if ([a, b, Number(m[3]), Number(m[4])].some((n) => n > 255)) return false;
+	return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+}
+
+/** Why a runner runs behind another proxy, as detected: who holds the port, and where this runner listens for it. */
+export const HostingBehindProxy = z.object({
+	/** The container or process that holds :443 (or :80), as named by `docker ps` or `ss`. */
+	owner: z.string().max(200),
+	ownerKind: z.enum(["container", "process", "unknown"]),
+	/** Where the other proxy sends traffic to: this runner's listen address. */
+	upstream: z.string().max(300),
+	/** The Docker bridge gateway address (`172.17.0.1:8443`) a containerised front proxy can reach, when there is one. */
+	bridgeUpstream: z.string().max(300).nullish(),
+	reason: z.string().max(400),
+});
+export type HostingBehindProxy = z.infer<typeof HostingBehindProxy>;
+
 /** How a runner's hosting is doing, as it reports in `hosting.state` (shown live on its settings). */
 export const HostingState = z
 	.object({
@@ -315,6 +339,8 @@ export const HostingState = z
 		/** The listen address in use, and where it came from. Runners before 0.29 do not send them. */
 		listen: z.string().max(300).nullish(),
 		listenFrom: HostingListenFrom.nullish(),
+		/** Set when the runner found another proxy on :443 (or :80) and runs behind it on its own. Runners before 0.40 do not send it. */
+		behindProxy: HostingBehindProxy.nullish(),
 	})
 	.meta({ id: "HostingState" });
 export type HostingState = z.infer<typeof HostingState>;

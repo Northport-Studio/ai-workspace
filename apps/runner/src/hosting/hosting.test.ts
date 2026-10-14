@@ -17,7 +17,7 @@ import type { HostingLocal } from "../config.ts";
 import { type ApiChannel, RpcError, RpcRegistry } from "../rpc.ts";
 import { appAlias } from "./apps.ts";
 import { DbBrowser, checkReadQuery, parseCsv, parseMysqlXml, redisRows } from "./db.ts";
-import { type Docker, dockerAvailable, parsePublishedPorts, portHolder } from "./docker.ts";
+import { type Docker, dockerAvailable, parsePublishedPorts, parseSs, portHolder, portOwner } from "./docker.ts";
 import { FakeDocker } from "../testing/fake-docker.ts";
 import { Hosting, type HostingOptions } from "./index.ts";
 import { AppLogs, RING_LINES } from "./logs.ts";
@@ -74,7 +74,7 @@ const settings = (over: Partial<HostingSettings> = {}): HostingSettings => ({ en
 
 function hostingWith(docker: Docker, api: FakeApi, dir = mkdtempSync(join(tmpdir(), "yard-hosting-")), over: Partial<HostingOptions> = {}) {
 	const registry = new RpcRegistry();
-	const hosting = new Hosting({ dataDir: dir, local: local(), api: () => api, runnerId: () => "rnr_test", device: () => null, keys: () => [], docker, internalPort: 0, probe: { http: async () => true, tcp: async () => true }, pollMs: 10, ...over });
+	const hosting = new Hosting({ dataDir: dir, local: local(), api: () => api, runnerId: () => "rnr_test", device: () => null, keys: () => [], docker, internalPort: 0, probe: { http: async () => true, tcp: async () => true }, pollMs: 10, hostProcess: async () => null, ...over });
 	hosting.register(registry);
 	return { hosting, registry, call: rpc(registry), dir };
 }
@@ -520,29 +520,88 @@ describe("a start that finds no apps", () => {
 		}
 	});
 
-	test("the listen address set in Yard moves the proxy off a taken port; the machine's own wins over it", async () => {
-		const api = fakeApi();
-		const docker = new FakeDocker();
+	test("ss output names the process that listens on a port", async () => {
+		const ss = ['LISTEN 0 511 0.0.0.0:443 0.0.0.0:* users:(("nginx",pid=812,fd=6),("nginx",pid=813,fd=6))', 'LISTEN 0 4096 127.0.0.1:5432 0.0.0.0:*', 'LISTEN 0 4096 [::]:80 [::]:* users:(("caddy",pid=9,fd=7))'].join("\n");
+		expect(parseSs(ss, 443)).toBe("nginx");
+		expect(parseSs(ss, 80)).toBe("caddy");
+		expect(parseSs(ss, 5432, "0.0.0.0")).toBe("unknown process");
+		expect(parseSs(ss, 5432, "10.0.0.5")).toBeNull();
+		expect(parseSs(ss, 8443)).toBeNull();
+		expect(await portOwner(new FakeDocker(), "0.0.0.0", 443, "yard-proxy", async () => "docker-proxy")).toEqual({ kind: "unknown", name: "docker-proxy" });
+	});
+
+	test("a taken port with no listen address chosen: the runner goes behind that proxy on loopback, TLS off, no :80", async () => {
 		const ps = "coolify-proxy\t0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp";
+		const docker = new FakeDocker();
 		docker.handler = (args) => (args[0] === "ps" ? { code: 0, stdout: ps, stderr: "" } : null);
-		const { hosting, call } = hostingWith(docker, api, undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
+		const { hosting, call } = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
 		try {
-			const taken = await call("hosting.configure", settings());
-			expect(taken.result).toMatchObject({ proxy: "down", listen: "0.0.0.0:443", listenFrom: "default" });
-			expect(taken.result.lastError).toContain("Hosting settings in Yard");
-			const moved = await call("hosting.configure", settings({ listen: "127.0.0.1:8443" }));
-			expect(moved.result).toMatchObject({ proxy: "up", lastError: null, listen: "127.0.0.1:8443", listenFrom: "yard", ports: ["127.0.0.1:8443"] });
-			expect(docker.calls.find((c) => c[0] === "run" && c.includes("yard-proxy"))).toContain("127.0.0.1:8443:8000");
+			const state = await call("hosting.configure", settings({ tls: "http01" }));
+			expect(state.result).toMatchObject({ proxy: "up", lastError: null, listen: "127.0.0.1:8443", listenFrom: "default", ports: ["127.0.0.1:8443"], certificate: "none" });
+			expect(state.result.behindProxy).toMatchObject({ owner: "coolify-proxy", ownerKind: "container", upstream: "127.0.0.1:8443" });
+			const run = docker.calls.find((c) => c[0] === "run" && c.includes("yard-proxy"))!;
+			expect(run).toContain("127.0.0.1:8443:8000");
+			expect(run.join(" ")).not.toContain("0.0.0.0");
+			expect(run.join(" ")).not.toContain(":80:");
 		} finally {
 			hosting.stop();
 		}
-		const own = hostingWith(new FakeDocker(), fakeApi(), undefined, { local: local({ listen: "127.0.0.1:9443", listenFrom: "env" }) });
+	});
+
+	test("a host process (nginx) on :443 is named and the runner goes behind it, taking the next port when 8443 is taken", async () => {
+		const docker = new FakeDocker();
+		const hostProcess = async (_host: string, port: number) => (port === 443 ? "nginx" : port === 8443 ? "something" : null);
+		const { hosting, call } = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }), hostProcess });
 		try {
-			const state = await own.call("hosting.configure", settings({ listen: "127.0.0.1:8443" }));
-			expect(state.result).toMatchObject({ proxy: "up", listen: "127.0.0.1:9443", listenFrom: "env" });
+			const state = await call("hosting.configure", settings());
+			expect(state.result.behindProxy).toMatchObject({ owner: "nginx", ownerKind: "process", upstream: "127.0.0.1:8444" });
+			expect(state.result.listen).toBe("127.0.0.1:8444");
 		} finally {
-			own.hosting.stop();
+			hosting.stop();
 		}
+	});
+
+	test("free ports: the old path, unchanged (0.0.0.0:443, HTTP-01, no behind-proxy state)", async () => {
+		const docker = new FakeDocker();
+		const { hosting, call } = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
+		try {
+			const state = await call("hosting.configure", settings({ tls: "http01" }));
+			expect(state.result).toMatchObject({ proxy: "up", listen: "0.0.0.0:443", certificate: "acme", ports: ["0.0.0.0:443", "0.0.0.0:80"] });
+			expect(state.result.behindProxy ?? null).toBeNull();
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("an explicitly chosen listen address is kept, and detection never picks 0.0.0.0", async () => {
+		const ps = "coolify-proxy\t0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp";
+		const docker = new FakeDocker();
+		docker.handler = (args) => (args[0] === "ps" ? { code: 0, stdout: ps, stderr: "" } : null);
+		const moved = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
+		try {
+			const state = await moved.call("hosting.configure", settings({ listen: "127.0.0.1:9443" }));
+			expect(state.result).toMatchObject({ proxy: "up", listen: "127.0.0.1:9443", listenFrom: "yard" });
+			expect(state.result.behindProxy ?? null).toBeNull();
+		} finally {
+			moved.hosting.stop();
+		}
+		const machine = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "machine" }) });
+		try {
+			const state = await machine.call("hosting.configure", settings());
+			expect(state.result).toMatchObject({ proxy: "down", listen: "0.0.0.0:443" });
+			expect(state.result.lastError).toContain("port 443 is taken by coolify-proxy");
+			expect(state.result.behindProxy ?? null).toBeNull();
+		} finally {
+			machine.hosting.stop();
+		}
+	});
+
+	test("behind another proxy the catch-all takes only the verified domains", () => {
+		const base = { domain: "apps.example.com", listen: "127.0.0.1:8443", tls: "off" as const, edge: null, edgeServer: null, tunnelPort: 7481, daemonUrl: "http://172.30.0.1:7480", authPath: "/a", edgeAuthPath: "/e" };
+		const behind = hostingConfig({ ...base, behind: true }) as { http: { routers: Record<string, { rule: string }> } };
+		expect(behind.http.routers["yard-catchall"]!.rule).toBe("HostRegexp(`^(?:[a-z0-9-]+\\.)*(?:apps\\.example\\.com)$`)");
+		const open = hostingConfig(base) as { http: { routers: Record<string, { rule: string }> } };
+		expect(open.http.routers["yard-catchall"]!.rule).toBe("HostRegexp(`^.+$`)");
 	});
 
 	test("a start during a running configure waits for it", async () => {

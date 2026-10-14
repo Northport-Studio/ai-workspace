@@ -50662,6 +50662,14 @@ export interface components {
             listen?: string | null;
             /** @enum {string|null} */
             listenFrom?: "env" | "machine" | "yard" | "default" | null;
+            behindProxy?: {
+                owner: string;
+                /** @enum {string} */
+                ownerKind: "container" | "process" | "unknown";
+                upstream: string;
+                bridgeUpstream?: string | null;
+                reason: string;
+            } | null;
         } | null;
         RunnerHostingBody: {
             enabled: boolean;

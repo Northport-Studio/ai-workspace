@@ -55,6 +55,8 @@ export interface ProxySettings {
 	/** Every verified domain of this runner (the default among them): an app's host may be under any of them. */
 	domains?: string[];
 	listen: string;
+	/** Behind another proxy: hosts outside the verified domains are refused here, before any routing. */
+	behind?: boolean;
 	tls: HostingTls;
 	cert?: string | null;
 	key?: string | null;
@@ -183,12 +185,15 @@ export function staticConfig(s: ProxySettings): object {
 /** The runner's own routes: its pages, the origin proof, the catch-all, the middlewares, the edge server. */
 export function hostingConfig(s: ProxySettings): object {
 	const daemon = "yard-hosting";
+	// Behind another proxy the catch-all takes the verified domains only: any other Host never reaches the runner's pages.
+	const domains = ownDomains(s);
+	const catchAll = s.behind && domains.length > 0 ? `HostRegexp(\`^(?:[a-z0-9-]+\\.)*(?:${domains.map(escapeRegex).join("|")})$\`)` : "HostRegexp(`^.+$`)";
 	const routers: Record<string, object> = {
 		// A proxy-mode origin proves it is this runner (the API checks it like a direct address), over https and plain.
 		"yard-proof": { rule: "PathPrefix(`/.well-known/yard-runner`)", entryPoints: ["web"], service: daemon, priority: 2000, tls: {} },
 		"yard-proof-plain": { rule: "PathPrefix(`/.well-known/yard-runner`)", entryPoints: ["web"], service: daemon, priority: 2000 },
-		"yard-catchall": { rule: "HostRegexp(`^.+$`)", entryPoints: ["web"], service: daemon, priority: 1 },
-		"yard-catchall-tls": { rule: "HostRegexp(`^.+$`)", entryPoints: ["web"], service: daemon, priority: 1, tls: {} },
+		"yard-catchall": { rule: catchAll, entryPoints: ["web"], service: daemon, priority: 1 },
+		"yard-catchall-tls": { rule: catchAll, entryPoints: ["web"], service: daemon, priority: 1, tls: {} },
 	};
 	// The runner's own names under each verified domain; the default keeps the router name it always had.
 	ownDomains(s).forEach((d, i) => {
