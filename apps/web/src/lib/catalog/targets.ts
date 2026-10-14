@@ -157,9 +157,9 @@ const OPEN_PROTOTYPE: Step[] = [
 
 /** A board's doc once its document is in and its page is drawn. */
 const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
-/** The sidebar open (the board unfolded to its docs) and the board's Files panel beside the doc, then the doc. */
+/** The sidebar open (the board unfolded to its docs) then the doc. */
 const BOARD_OPEN: Step[] = [
-	{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true, filesOpen: true })] },
+	{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })] },
 	// A board opens on its overview: its first doc is opened from the tree (a phone's drawer).
 	{ waitFor: "[data-board-overview-page], [data-doc-page]" },
 	{ unless: [DOC_READY, [{ clickOr: ["[data-sidebar='left'] [data-nav-doc] a:visible >> nth=0", "[data-sidebar-open]", "[data-projects-drawer] [data-nav-doc] a >> nth=0"] }]] },

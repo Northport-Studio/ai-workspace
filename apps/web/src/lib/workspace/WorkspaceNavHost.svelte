@@ -1,7 +1,6 @@
 <script lang="ts">
 	/*
-	 * The one sidebar of a workspace, the same tree on every page: Home and Files (the Files panel beside the
-	 * sidebar; a page of its own in a drawer), then Monitors, Insights, Apps and Feedback, then Docs, Prototypes,
+	 * The one sidebar of a workspace, the same tree on every page: Home and Files (a page of its own), then Monitors, Insights, Apps and Feedback, then Docs, Prototypes,
 	 * Projects and Research as sections of their own, each listing every item of the workspace across boards (every
 	 * row with a ⋯ menu and draggable into the work composer, each section with a "+" that starts the composer in its
 	 * mode), and at the foot Repositories, People, Settings and the runner's state. Boards are not in the sidebar: a
@@ -68,11 +67,9 @@
 	}
 
 	// ── Places ──────────────────────────────────────────────────────────
-	// Beside the page, Files is the panel beside the sidebar; a drawer has no room for it and goes to the Files page.
-	const layout = $derived(session.layout);
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" },
-		variant === "beside" ? { id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: layout.filesOpen, onselect: () => layout.toggleFiles() } : { id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
+		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
 	]);
 	const lower = $derived<NavPlace[]>([
 		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, current: place === "monitors", count: monitors?.count, note: monitors?.note },
