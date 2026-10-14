@@ -2,8 +2,8 @@
  * The rows under a board in the workspace sidebar, and what their ⋯ menu (`NavItemMenu`) and a drag do with them.
  *
  * - **Groups**: Docs, Prototypes, Projects and Research. The sidebar lists each kind across the
- *   workspace's boards. Docs and prototypes are known for the board on screen, and for a board seen open earlier
- *   ; projects are the workspace's own and belong to no board.
+ *   workspace's boards. Docs and prototypes are known for the board on screen and for boards
+ *   held in the sidebar; projects are the workspace's own and belong to no board.
  * - **What a row stands for** is a `WorkRef`: the chip it becomes in the work composer, and the `yard/ref` drag.
  * - **The menu's commands** act through what is open: the work draft (`session.work`), the board on screen and its
  *   chat column (`session.board`), the workspace chat (`session.chat`). A command that needs the board's chat column
