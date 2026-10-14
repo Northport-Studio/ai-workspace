@@ -224,6 +224,12 @@ Files already in the workspace or a project are attached by typing `@` and
 part of the name (see below); nothing is uploaded, the agent is told where
 they are.
 
+In a project's chat the paperclip is a menu: **Files…** attaches files as
+above, **From a board…** picks blocks from a board, and **Repository…** picks
+a repository. A block or repository you pick is linked to the project and
+shows as a chip in the composer; your next message tells the agent it was
+newly added.
+
 ## Commands, files and dictation
 
 - Type `/` at the start of a message for commands: `/stop` stops the
@@ -261,8 +267,8 @@ now** next to it runs your turn right away, on top of what the runner is
 already doing. **Change limit** opens the runner's settings, where **Agents
 at once** says how many turns it runs before the next ones wait; the link
 shows for people who manage the runner (organization admins, or its owner
-for a personal runner). On a runner shared by every organization, turns
-start in order and only an instance admin sees either link.
+for a personal runner). On a runner Yard shares between organizations,
+turns start in order and neither link shows.
 
 ### Steering a queued message
 
@@ -339,7 +345,8 @@ is back**; the chat then waits for its owner to press **Resume**.
 A ring in the composer, before **Send**, shows the AI usage. Press it for
 the details: what the conversation used (input, output and prompt-cache
 tokens, the number of turns, and the cost when the agent reports one, as
-Claude Code does). Resting on a reply shows what that one turn used. The
+Claude Code does). The details start with the agent account in use and the
+provider account it is signed in as ("Claude 2 · x@example.com"). The
 ring appears once the conversation has used something.
 
 When your agent account reports its plan limits (a Claude subscription: the
@@ -353,6 +360,10 @@ key, Codex and Cursor show tokens (and cost when reported) only. See
 [agents](agents.md#plan-limits).
 
 ## Replies
+
+Resting the pointer on a message, yours or the agent's, shows how long ago
+it was sent and, for a reply, what that turn used ("5m ago · 3.2k tokens");
+the full date is in its tooltip.
 
 A reply shows the agent's text and, folded underneath, the steps it took
 (files read and changed, commands run) and its plan. When the agent looked
@@ -390,7 +401,10 @@ same chips appear in notes and specs, where the link stays an ordinary
 Markdown link.
 
 If your agent account was signed out, the reply says so with **Sign in
-again**.
+again**, which opens the sign-in dialog right on the chat's page for that
+account. Once the account is signed in again (there, or from settings in
+another tab), the notice turns into "Signed in again" with **Try again**,
+which sends the message once more.
 
 ## Subagents
 

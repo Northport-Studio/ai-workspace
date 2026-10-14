@@ -488,6 +488,20 @@ describe("a project from selection to merged pull request, then closed, reopened
 				if (process.env.REPORT_SHOTS) await alex.screenshot({ path: join(process.env.REPORT_SHOTS, "report-lightbox.png") });
 				await alex.keyboard.press("Escape");
 				await until("the lightbox is closed", () => alex.getByRole("dialog").count(), (n) => n === 0);
+				// The first report went up large beside the project on its board; the rewrite updated that block, it added none.
+				const board = await alex.context().newPage();
+				await board.goto(wsUrl, { waitUntil: "domcontentloaded" });
+				const block = board.locator("[data-report-block]");
+				await until("the report block shows the rewritten report", () => block.locator("h3").innerText().catch(() => ""), (title) => title === "Bulk select in the asset grid");
+				expect(await block.count()).toBe(1);
+				await until("its picture loads", () => block.locator("a[data-chat-image='uploads/report-bulk-bar.png'] img").evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (width) => width === 2);
+				if (process.env.REPORT_SHOTS) {
+					await board.locator("[data-canvas-topbar]").getByRole("button", { name: "Fit" }).click();
+					await board.waitForTimeout(400);
+					await board.screenshot({ path: join(process.env.REPORT_SHOTS, "report-block.png") });
+					await block.screenshot({ path: join(process.env.REPORT_SHOTS, "report-block-close.png") });
+				}
+				await board.close();
 			}
 			// The other person sees it finished too.
 			expect(await projectFrames(hannah).count()).toBe(0);
@@ -1308,7 +1322,7 @@ describe("the other ways a project can go", () => {
 			await fit(hannah);
 			await row(hannah, slugB).hover();
 			expect(await row(hannah, slugB).getByRole("button", { name: /^(Actions for|Close project|Stop agent)/ }).count()).toBe(0);
-			await note(hannah, "Open questions").first().click({ position: { x: 120, y: 10 } });
+			await note(hannah, "Open questions").first().click({ position: { x: 30, y: 6 } });
 			const actions = hannah.locator("[aria-label='Block actions']");
 			await actions.waitFor(T);
 			expect(await blockActionNames(actions)).toEqual(["Expand", "Ask the agent"]);
@@ -1365,7 +1379,7 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 			// One block pinned: with nothing selected it is all a new project starts from.
 			const pinned = note(alex, "Open questions").first();
 			const pinnedId = (await pinned.getAttribute("data-bid"))!;
-			await pinned.click({ position: { x: 120, y: 10 } });
+			await pinned.click({ position: { x: 30, y: 6 } });
 			await selectionAction(alex, "pin");
 			await byId(alex, pinnedId).locator("[data-pin-marker]").waitFor(T);
 			await alex.keyboard.press("Escape");
@@ -1418,7 +1432,7 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 			try {
 				await canvasPage.waitForSelector(CANVAS_READY, T);
 				await fit(canvasPage);
-				await byId(canvasPage, pinnedId).click({ position: { x: 120, y: 10 } });
+				await byId(canvasPage, pinnedId).click({ position: { x: 30, y: 6 } });
 				await selectionAction(canvasPage, "pin");
 				await until("unpinned", () => byId(canvasPage, pinnedId).locator("[data-pin-marker]").count(), (n) => n === 0);
 			} finally {

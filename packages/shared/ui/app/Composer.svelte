@@ -40,6 +40,7 @@
 	import MenuItem from "../controls/MenuItem.svelte";
 	import Status from "../Status.svelte";
 	import ComposerSuggest from "./ComposerSuggest.svelte";
+	import QueuedMessages from "./QueuedMessages.svelte";
 	import DictationButton from "./DictationButton.svelte";
 	import UsageMeter, { type UsageTotals, type UsageWindow } from "./UsageMeter.svelte";
 	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerSuggestion } from "./composer-assist.ts";
@@ -99,8 +100,14 @@
 		rows?: number;
 		/** Focus the text box when it appears (the first field of a dialog). */
 		autofocus?: boolean;
+		/**
+		 * Turns the paperclip into a menu: "Files…", then "From a board…" and "Repository…", which call this with their
+		 * kind and an element to anchor a menu to (with `attachFrom` after them). Left out, the paperclip picks files, or
+		 * opens "This device", `@` and `attachFrom` when there are any.
+		 */
+		onaddcontext?: (kind: "board" | "repository", anchor: HTMLElement) => void;
 		/** What the conversation used and the plan limits, as a ring before the send buttons; left out, there is none. */
-		usage?: { totals: UsageTotals | null; windows?: UsageWindow[]; observedAt?: string | null; now: number; open: boolean; ontoggle: (open: boolean) => void };
+		usage?: { totals: UsageTotals | null; windows?: UsageWindow[]; observedAt?: string | null; now: number; open: boolean; ontoggle: (open: boolean) => void; account?: { label: string; email?: string | null } | null };
 	}
 
 	let {
@@ -135,6 +142,7 @@
 		sendLabel = "Send",
 		rows = 3,
 		autofocus = false,
+		onaddcontext,
 		usage,
 	}: Props = $props();
 
@@ -145,15 +153,19 @@
 
 	let field: HTMLTextAreaElement | undefined = $state();
 	let picker: HTMLInputElement | undefined = $state();
+	let attachButton: HTMLButtonElement | undefined = $state();
+	let attachMenu = $state(false);
 	let dragDepth = $state(0);
-	let attachMenu = $state<HTMLElement | null>(null);
 
 	/** `@` names a file already in the workspace: offered in the attach menu when there are files to name. */
 	const canMention = $derived(files.length > 0 && !!onmention);
+	/** The paperclip opens a menu when there is more than this device to attach from. */
+	const hasMenu = $derived(!!onaddcontext || attachFrom.length > 0 || canMention);
 
-	function attach(button: HTMLElement) {
-		if (attachFrom.length === 0 && !canMention) picker?.click();
-		else attachMenu = attachMenu ? null : button;
+	function addContext(kind: "files" | "board" | "repository") {
+		attachMenu = false;
+		if (kind === "files") picker?.click();
+		else if (attachButton) onaddcontext?.(kind, attachButton);
 	}
 
 	/** "A file in the workspace": an `@` at the end of the text opens the file list. */
@@ -168,7 +180,6 @@
 	}
 
 	const canSend = $derived(!disabled && (value.trim().length > 0 || attachments.length > 0));
-	const removable = $derived(onremovequeued ? queued.filter((m) => m.removable !== false).length : 0);
 
 	// Grow with the content from `rows` up to the cap (MAX_ROWS, or `maxHeight`), then scroll.
 	const cap = $derived(Math.max(LINE + PAD, Math.round(maxHeight ?? MAX_ROWS * LINE + PAD)));
@@ -288,50 +299,7 @@
 			<span class="min-w-0 truncate">{busyText}</span>
 		</div>
 	{/if}
-	{#if queued.length > 0}
-		<div class="flex max-h-32 flex-none flex-col gap-1 overflow-y-auto" aria-label="Queued messages">
-			<div class="flex items-center justify-between gap-1.5">
-				<span class="text-small font-medium text-fg-muted">{queued.length} queued</span>
-				{#if onclearqueued && removable > 1}
-					<button type="button" onclick={onclearqueued} class="min-h-6 flex-none rounded-control border-none bg-transparent px-1.5 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg">Clear all</button>
-				{/if}
-			</div>
-			{#each queued as message (message.id)}
-				<div class={cx("flex min-h-8 items-center gap-1.5 rounded-control py-0.5 pl-2 pr-1 text-small text-fg-muted", message.editing ? "bg-accent-subtle" : "bg-surface-hover")} data-queued-message data-queued-editing={message.editing ? "" : undefined}>
-					<span class="min-w-0 flex-1 truncate" title={message.text}>{message.text}</span>
-					{#if message.editing}
-						<span class="flex-none text-small text-fg-muted">Editing</span>
-					{:else if oneditqueued && (message.editable ?? message.removable !== false) && !message.steering}
-						<button
-							type="button"
-							aria-label="Edit queued message"
-							title="Change its words; it keeps its place in the queue"
-							onclick={() => oneditqueued(message.id)}
-							class="flex min-h-6 flex-none items-center gap-1 rounded-control border-none bg-transparent px-1.5 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-active hover:text-fg"
-						>
-							<Icon name="pencil" size={14} /><span class="max-sm:hidden">Edit</span>
-						</button>
-					{/if}
-					{#if message.steering}
-						<span class="flex-none text-small text-fg-muted">Steering…</span>
-					{:else if onsteerqueued && message.steerable !== false && !message.editing}
-						<button
-							type="button"
-							aria-label="Send now without stopping"
-							title="Push into the running turn: the agent reads it at its next step"
-							onclick={() => onsteerqueued(message.id)}
-							class="flex min-h-6 flex-none items-center gap-1 rounded-control border-none bg-transparent px-1.5 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-active hover:text-fg"
-						>
-							<Icon name="steer" size={14} /><span class="max-sm:hidden">Steer</span>
-						</button>
-					{/if}
-					{#if onremovequeued && message.removable !== false && !message.steering}
-						<button type="button" aria-label="Remove queued message" onclick={() => onremovequeued(message.id)} class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-active hover:text-fg"><Icon name="close" size={14} /></button>
-					{/if}
-				</div>
-			{/each}
-		</div>
-	{/if}
+	{#if queued.length > 0}<QueuedMessages {queued} {onremovequeued} {onclearqueued} {onsteerqueued} {oneditqueued} />{/if}
 
 	{#if editing}
 		<div class="flex items-center gap-1.5 text-small text-fg-muted" data-composer-editing>
@@ -425,33 +393,44 @@
 				</button>
 			{/if}
 			<button
+				bind:this={attachButton}
 				type="button"
 				{disabled}
-				aria-label="Attach files"
-				title="Attach files"
-				aria-haspopup={attachFrom.length || canMention ? "menu" : undefined}
-				aria-expanded={attachFrom.length || canMention ? !!attachMenu : undefined}
+				aria-label={onaddcontext ? "Attach" : "Attach files"}
+				title={onaddcontext ? "Attach files, a board's blocks or a repository" : "Attach files"}
+				aria-haspopup={hasMenu ? "menu" : undefined}
+				aria-expanded={hasMenu ? attachMenu : undefined}
 				data-composer-attach
-				onclick={(e) => attach(e.currentTarget)}
+				onclick={() => (hasMenu ? (attachMenu = !attachMenu) : picker?.click())}
 				class="grid size-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
 			>
 				<Icon name="paperclip" size={16} />
 			</button>
 			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-composer-picker onchange={picked} />
-			{#if attachMenu}
-				<Menu anchor={attachMenu} placement="top-start" width={240} label="Attach from" onclose={() => (attachMenu = null)}>
-					<MenuItem onselect={() => ((attachMenu = null), picker?.click())}>
+			{#if attachMenu && hasMenu}
+				<Menu anchor={attachButton ?? null} placement="top-start" width={240} label="Attach" onclose={() => (attachMenu = false)}>
+					<MenuItem onselect={() => addContext("files")}>
 						{#snippet leading()}<Icon name="upload" size={16} class="flex-none text-fg-muted" />{/snippet}
-						<span data-attach-from="device">This device</span>
+						<span data-composer-add="files" data-attach-from="device">{onaddcontext ? "Files…" : "This device"}</span>
 					</MenuItem>
-					{#if canMention}
-						<MenuItem onselect={() => ((attachMenu = null), void startMention())}>
+					{#if canMention && !onaddcontext}
+						<MenuItem onselect={() => ((attachMenu = false), void startMention())}>
 							{#snippet leading()}<Icon name="folder" size={16} class="flex-none text-fg-muted" />{/snippet}
 							<span data-attach-from="workspace">A file in the workspace <span class="text-fg-muted">@</span></span>
 						</MenuItem>
 					{/if}
+					{#if onaddcontext}
+						<MenuItem onselect={() => addContext("board")}>
+							{#snippet leading()}<Icon name="grid" size={16} class="flex-none text-fg-muted" />{/snippet}
+							<span data-composer-add="board">From a board…</span>
+						</MenuItem>
+						<MenuItem onselect={() => addContext("repository")}>
+							{#snippet leading()}<Icon name="folder" size={16} class="flex-none text-fg-muted" />{/snippet}
+							<span data-composer-add="repository">Repository…</span>
+						</MenuItem>
+					{/if}
 					{#each attachFrom as source (source.id)}
-						<MenuItem onselect={() => ((attachMenu = null), source.run())}>
+						<MenuItem onselect={() => ((attachMenu = false), source.run())}>
 							{#snippet leading()}<Icon name={source.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
 							<span data-attach-from={source.id}>{source.label}</span>
 						</MenuItem>
@@ -460,7 +439,7 @@
 			{/if}
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
 			<div class="flex-1"></div>
-			{#if usage}<UsageMeter totals={usage.totals} windows={usage.windows} observedAt={usage.observedAt} now={usage.now} open={usage.open} ontoggle={usage.ontoggle} placement="top-end" />{/if}
+			{#if usage}<UsageMeter totals={usage.totals} windows={usage.windows} observedAt={usage.observedAt} now={usage.now} open={usage.open} ontoggle={usage.ontoggle} account={usage.account} placement="top-end" />{/if}
 			{#if working && editing}
 				<button
 					type="button"

@@ -88,7 +88,7 @@
 			<Icon name="layers" size={16} class="flex-none text-fg-muted" />
 			<Tag>Prototype</Tag>
 			{#if round > 0}<span class="inline-flex h-6 flex-none items-center whitespace-nowrap rounded-control bg-surface-active px-2 text-small font-semibold text-fg" data-prototype-round-label>Round {round}</span>{/if}
-			{#if working}<Status label="Working" tone="info" />{:else if asking}<Status label="Needs you" tone="warn" />{:else if error}<Status label="Error" tone="danger" />{/if}
+			{#if working}<Status label="Working" tone="info" />{:else if asking}<Status label={has ? "Needs you" : "Needs your answers"} tone="warn" />{:else if error}<Status label="Error" tone="danger" />{/if}
 			{#if has}<span class="min-w-0 truncate text-small text-fg-muted" data-prototype-count>{count(screens.length, "screen", "screens")}</span>{/if}
 			<span class="min-w-0 flex-1"></span>
 			{#if onopen && has}
@@ -117,7 +117,7 @@
 			{:else if asking}
 				<!-- The question is asked in the block's chat, which is not on screen: the block says it, and where to answer. -->
 				<div class="flex min-w-0 flex-none flex-col gap-1 rounded-control border border-line bg-bg-subtle px-2.5 py-2" role="status" data-prototype-asking>
-					<span class="text-small font-semibold text-fg">{has ? `The agent has a question before round ${round + 1}` : "The agent has a question before the first round"}</span>
+					<span class="text-small font-semibold text-fg">{has ? `The agent has a question before round ${round + 1}` : "The agent needs your answers before the first round"}</span>
 					{#each asking.questions.slice(0, 3) as question, index (index)}
 						<span class="line-clamp-3 min-w-0 break-words text-small text-fg" data-prototype-question>{question}</span>
 					{/each}

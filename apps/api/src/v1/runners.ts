@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, RequestError, sha256Hex } from "@yard/shared";
-import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateStarted, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
+import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateResult, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
 import { directProofMessage } from "@yard/shared/protocol";
 import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { Context } from "hono";
@@ -62,9 +62,18 @@ const updateOrg = createRoute({
 	method: "post",
 	path: "/orgs/{org}/runners/{id}/update",
 	tags,
-	summary: "Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back.",
+	summary:
+		"Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back. With `whenIdle` it answers `{ pending: true }` and the runner installs once nothing runs (runner 0.30.0+; an older one: 409 `runner_update_when_idle_unsupported`).",
 	request: { params: OrgParam.extend({ id: z.string() }), body: { content: { "application/json": { schema: UpdateRunnerNowBody } }, required: false } },
-	responses: { 200: jsonRes(RunnerUpdateStarted), ...errorResponses },
+	responses: { 200: jsonRes(RunnerUpdateResult), ...errorResponses },
+});
+const cancelUpdateOrg = createRoute({
+	method: "post",
+	path: "/orgs/{org}/runners/{id}/cancel-update",
+	tags,
+	summary: "Drop an update that waits for an organization runner to be idle (org admins)",
+	request: { params: OrgParam.extend({ id: z.string() }) },
+	responses: { 200: jsonRes(Runner), ...errorResponses },
 });
 const busyOrg = createRoute({
 	method: "get",
@@ -78,9 +87,17 @@ const updateAny = createRoute({
 	method: "post",
 	path: "/admin/runners/{id}/update",
 	tags,
-	summary: "Have any online runner install the newest build and restart (instance admins). `force` as for an organization runner.",
+	summary: "Have any online runner install the newest build and restart (instance admins). `force` and `whenIdle` as for an organization runner.",
 	request: { params: z.object({ id: z.string() }), body: { content: { "application/json": { schema: UpdateRunnerNowBody } }, required: false } },
-	responses: { 200: jsonRes(RunnerUpdateStarted), ...errorResponses },
+	responses: { 200: jsonRes(RunnerUpdateResult), ...errorResponses },
+});
+const cancelUpdateAny = createRoute({
+	method: "post",
+	path: "/admin/runners/{id}/cancel-update",
+	tags,
+	summary: "Drop an update that waits for any runner to be idle (instance admins)",
+	request: { params: z.object({ id: z.string() }) },
+	responses: { 200: jsonRes(Runner), ...errorResponses },
 });
 const DeviceParams = OrgParam.extend({ id: z.string() });
 const deviceRoute = (action: "approve" | "reject" | "reset", official: boolean) =>
@@ -128,6 +145,23 @@ const meDevice = (action: "approve" | "reject" | "reset") =>
 	});
 const meSetDirect = createRoute({ method: "put", path: "/me/runners/{id}/direct", tags, summary: "Give a pinned personal runner its own https address; checked at once", request: { params: MeParam, body: jsonBody(SetRunnerDirectBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 const meClearDirect = createRoute({ method: "delete", path: "/me/runners/{id}/direct", tags, summary: "Stop using the personal runner's own address", request: { params: MeParam }, responses: { 200: jsonRes(Runner), ...errorResponses } });
+const meUpdateNow = createRoute({
+	method: "post",
+	path: "/me/runners/{id}/update",
+	tags,
+	summary: "Have an online personal runner install the newest build and restart. `force` and `whenIdle`, and the 409 `runner_busy` answer, as for an organization runner.",
+	request: { params: MeParam, body: { content: { "application/json": { schema: UpdateRunnerNowBody } }, required: false } },
+	responses: { 200: jsonRes(RunnerUpdateResult), ...errorResponses },
+});
+const meBusy = createRoute({
+	method: "get",
+	path: "/me/runners/{id}/busy",
+	tags,
+	summary: "What runs on a personal runner now and an update would stop. Work in workspaces the caller cannot see is only counted.",
+	request: { params: MeParam },
+	responses: { 200: jsonRes(RunnerBusy), ...errorResponses },
+});
+const meCancelUpdate = createRoute({ method: "post", path: "/me/runners/{id}/cancel-update", tags, summary: "Drop an update that waits for a personal runner to be idle", request: { params: MeParam }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 const meVerifyDirect = createRoute({ method: "post", path: "/me/runners/{id}/direct/verify", tags, summary: "Check now that the personal runner's address answers as this runner", request: { params: MeParam }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 // Hosting (docs/hosting.md): the same three for an org's runner, a personal one and an official one, with the permissions of the runner's other settings.
 const hostingRoutes = <P extends z.ZodObject>(prefix: string, who: string, params: P) => ({
@@ -190,6 +224,8 @@ type RunnerRow = typeof runner.$inferSelect;
 
 /** The first runner that takes its turn limit from the API (`runner.setConcurrency`, and a waiting turn started on request). */
 export const MIN_CONCURRENCY_VERSION = "0.9.0";
+/** Runners from this build on can wait for their work to end before they update (`runner.update` with `whenIdle`). */
+export const WHEN_IDLE_VERSION = "0.30.0";
 /** The first runner with a load gate (`runner.setLoadPolicy`). */
 export const MIN_LOAD_VERSION = "0.12.0";
 
@@ -246,6 +282,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		othersCanEdit: row.scope === "personal" && row.othersCanEdit,
 		agentConcurrency: row.agentConcurrency,
 		load: loadPolicyOf(row),
+		updatePending: row.updatePending,
 		hosting: {
 			enabled: row.hostingEnabled,
 			domain: row.hostingDomain,
@@ -314,14 +351,24 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		return { ...(await instructions(updated!, token, viewerId)), delivered, fromEnv };
 	}
 
+	/** The build an online runner runs now (its hello), else the last one it reported. */
+	const versionOf = (row: RunnerRow): string | null => links.version(row.id) ?? row.version;
+	/** Whether the runner can wait for its work to end before it updates (`runner.update` with `whenIdle`). */
+	const canWaitForIdle = (row: RunnerRow): boolean => {
+		const version = versionOf(row);
+		return !!version && compareVersions(version, WHEN_IDLE_VERSION) >= 0;
+	};
+
 	/**
 	 * What runs on the runner now, as `viewerId` may see it: each hold's workspace, project and chat when they may open
-	 * that workspace; the others only counted. An older runner cannot say: it reports nothing, and its update refuses
-	 * while busy as before.
+	 * that workspace; the others only counted. An older runner cannot say (`listed` false): its list is empty whatever
+	 * runs, and its update refuses while busy as before.
 	 */
-	async function busyWork(row: RunnerRow, viewerId: string): Promise<{ work: RunnerBusyItem[]; hidden: number }> {
-		if (!links.isOnline(row.id)) return { work: [], hidden: 0 };
-		const found = await links.call(row.id, "runner.busyWork", {}, { timeoutMs: 15_000 }).catch(() => ({ work: [] }));
+	async function busyWork(row: RunnerRow, viewerId: string): Promise<z.infer<typeof RunnerBusy>> {
+		const info = { whenIdle: canWaitForIdle(row), version: versionOf(row) };
+		if (!links.isOnline(row.id)) return { work: [], hidden: 0, listed: false, ...info };
+		const found = await links.call(row.id, "runner.busyWork", {}, { timeoutMs: 15_000 }).catch(() => null);
+		if (!found) return { work: [], hidden: 0, listed: false, ...info };
 		const work: RunnerBusyItem[] = [];
 		let hidden = 0;
 		const access = new Map<string, Awaited<ReturnType<typeof workspaceAccess>>>();
@@ -339,29 +386,58 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			const [project] = hold.container ? await db.select({ id: container.id, slug: container.slug, title: container.title }).from(container).where(and(eq(container.workspaceId, hold.workspaceId), eq(container.slug, hold.container), isNull(container.deletedAt))) : [];
 			work.push({ kind: hold.kind, workspace: { id: seen.workspace.id, name: seen.workspace.name, slug: seen.workspace.slug }, project: project ?? null, chatId: hold.turnId ? deps.chats.chatOfTurn(hold.turnId) : null, since: hold.since });
 		}
-		return { work, hidden };
+		return { work, hidden, listed: true, ...info };
 	}
 
 	/**
 	 * Asks an online runner to install the newest build and restart. Runners built before this call existed do not know
 	 * it. While something runs it refuses with what that is, unless `force`: then the turns running there are marked to
-	 * carry on once it is back, whatever their workspace's "carry on interrupted work" says, and it updates anyway.
+	 * carry on once it is back, whatever their workspace's "carry on interrupted work" says, and it updates anyway. With
+	 * `whenIdle` a busy runner keeps the update until its last work ends and answers `{ pending: true }`; one too old for
+	 * that is refused before it is asked (an older runner ignores the field and would refuse as busy, or update at once).
 	 */
-	async function updateRunner(row: RunnerRow, viewerId: string, force = false) {
+	async function updateRunner(row: RunnerRow, viewerId: string, options: { force?: boolean; whenIdle?: boolean } = {}) {
+		const force = options.force === true;
+		const whenIdle = !force && options.whenIdle === true;
 		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This runner is offline. It can be updated once it reconnects.");
+		if (whenIdle && !canWaitForIdle(row)) throw new RequestError(409, "runner_update_when_idle_unsupported", `This runner (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
 		if (force) deps.chats.markForResume(row.id);
 		try {
 			// The download happens before the answer.
-			return await links.call(row.id, "runner.update", force ? { force } : {}, { timeoutMs: 10 * 60_000 });
+			const result = await links.call(row.id, "runner.update", force ? { force } : whenIdle ? { whenIdle } : {}, { timeoutMs: 10 * 60_000 });
+			const pending = "pending" in result;
+			if (pending !== row.updatePending) await db.update(runner).set({ updatePending: pending }).where(eq(runner.id, row.id));
+			return result;
 		} catch (err) {
 			const code = (err as { code?: string }).code;
 			if (force) deps.chats.unmarkForResume(row.id);
 			if (code === "unknown_method") throw new RequestError(409, "runner_update_unsupported", `This runner (${row.version ?? "an older build"}) predates updates from the app. Run yard update on its machine once; after that it can be updated from here.`);
+			if (whenIdle && code === "invalid_params") throw new RequestError(409, "runner_update_when_idle_unsupported", `This runner (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
 			if (code === "runner_busy") throw new RequestError(409, code, (err as Error).message, await busyWork(row, viewerId));
 			if (code && ["up_to_date", "update_unavailable", "update_in_progress"].includes(code)) throw new RequestError(409, code, (err as Error).message);
 			throw err;
 		}
 	}
+
+	/** Drops an update that waits for the runner to be idle. A runner too old to wait has none to drop. */
+	async function cancelUpdate(row: RunnerRow): Promise<void> {
+		if (links.isOnline(row.id) && canWaitForIdle(row)) await links.call(row.id, "runner.cancelUpdate", {}, { timeoutMs: 15_000 });
+		await db.update(runner).set({ updatePending: false }).where(eq(runner.id, row.id));
+	}
+
+	// What the runner says about a waiting update. It is kept in memory only, so a runner that drops has none any more;
+	// one that still has one says so again as it connects.
+	links.on("runner.updatePending", async (runnerId, p) => {
+		await db.update(runner).set({ updatePending: p.pending }).where(eq(runner.id, runnerId));
+	});
+	links.onStatus(async (runnerId, online) => {
+		if (online) return;
+		await db
+			.update(runner)
+			.set({ updatePending: false })
+			.where(and(eq(runner.id, runnerId), eq(runner.updatePending, true)))
+			.catch(() => {});
+	});
 
 	/**
 	 * Saves how many agent turns the runner runs at once and tells an online runner, so turns that were waiting start
@@ -752,17 +828,17 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		return c.json(await retryFailed(await anyRunner(scope.workspace.runnerId), await userRow(scope.auth.user.id), scope.workspace.id), 200);
 	});
 
-	/** The optional body of an update: `force`. */
-	const forceOf = async (c: Context): Promise<boolean> => {
+	/** The optional body of an update: `force`, `whenIdle`. */
+	const updateBodyOf = async (c: Context): Promise<{ force: boolean; whenIdle: boolean }> => {
 		const raw = await c.req.json().catch(() => ({}));
 		const parsed = UpdateRunnerNowBody.safeParse(raw ?? {});
-		return parsed.success ? parsed.data.force : false;
+		return parsed.success ? parsed.data : { force: false, whenIdle: false };
 	};
 
 	v1.openapi(updateOrg, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param");
 		const row = await orgRunner(c, orgRef, id);
-		return c.json(await updateRunner(row, requireAuth(c).user.id, await forceOf(c)), 200);
+		return c.json(await updateRunner(row, requireAuth(c).user.id, await updateBodyOf(c)), 200);
 	});
 
 	v1.openapi(busyOrg, async (c) => {
@@ -771,13 +847,43 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		return c.json(await busyWork(row, requireAuth(c).user.id), 200);
 	});
 
+	v1.openapi(cancelUpdateOrg, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		const row = await orgRunner(c, orgRef, id);
+		await cancelUpdate(row);
+		return c.json(await fresh(row.id), 200);
+	});
+
+	v1.openapi(meUpdateNow, async (c) => {
+		const { row, me } = await myRunner(c, c.req.valid("param").id);
+		return c.json(await updateRunner(row, me, await updateBodyOf(c)), 200);
+	});
+
+	v1.openapi(meBusy, async (c) => {
+		const { row, me } = await myRunner(c, c.req.valid("param").id);
+		return c.json(await busyWork(row, me), 200);
+	});
+
+	v1.openapi(meCancelUpdate, async (c) => {
+		const { row, me } = await myRunner(c, c.req.valid("param").id);
+		await cancelUpdate(row);
+		return c.json(await fresh(row.id, me), 200);
+	});
+
 	v1.openapi(updateAny, async (c) => {
 		const auth = requireInstanceAdmin(c);
-		const [row] = await db.select().from(runner).where(eq(runner.id, c.req.valid("param").id));
-		if (!row) throw new RequestError(404, "runner_not_found");
-		const result = await updateRunner(row, auth.user.id, await forceOf(c));
-		await audit(deps, c, { actorId: auth.user.id, action: "runner.updated", targetKind: "runner", targetId: row.id, payload: { from: result.from, to: result.to } });
+		const row = await anyRunner(c.req.valid("param").id);
+		const body = await updateBodyOf(c);
+		const result = await updateRunner(row, auth.user.id, body);
+		await audit(deps, c, { actorId: auth.user.id, action: "runner.updated", targetKind: "runner", targetId: row.id, payload: "pending" in result ? { whenIdle: true } : { from: result.from, to: result.to, force: body.force } });
 		return c.json(result, 200);
+	});
+
+	v1.openapi(cancelUpdateAny, async (c) => {
+		requireInstanceAdmin(c);
+		const row = await anyRunner(c.req.valid("param").id);
+		await cancelUpdate(row);
+		return c.json(await fresh(row.id), 200);
 	});
 
 	// ---- hosting ----

@@ -2,6 +2,7 @@
 	import { onMount } from "svelte";
 	import { page } from "$app/state";
 	import { AuthShell, Banner, Button, Icon, PageHeader, SettingsLayout, Skeleton, TextField } from "@yard/shared/ui";
+	import FeedbackButton from "#lib/feedback/FeedbackButton.svelte";
 	import { admin, ADMIN_SECTIONS } from "#lib/admin/admin.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 
@@ -25,7 +26,10 @@
 {:else if admin.claim.isAdmin}
 	<div class="min-h-dvh bg-bg text-fg pad-safe">
 		<div class="mx-auto box-content flex max-w-[1100px] flex-col gap-[22px] px-[16px] pb-[60px] pt-[24px] md:px-[32px] md:pt-[36px]" data-page="admin">
-			<a href="/app" class="-mb-[8px] inline-flex min-h-6 items-center gap-1 self-start text-small text-fg-muted no-underline hover:text-fg"><Icon name="chevron-left" size={16} />Back to app</a>
+			<div class="-mb-[8px] flex items-center justify-between gap-2">
+				<a href="/app" class="inline-flex min-h-6 items-center gap-1 self-start text-small text-fg-muted no-underline hover:text-fg"><Icon name="chevron-left" size={16} />Back to app</a>
+				<FeedbackButton where={{}} />
+			</div>
 			<PageHeader title="Admin" description="This instance as a whole: counts and settings, never the contents of anyone's workspaces." />
 			{#if admin.error}<Banner tone="red">{admin.error}</Banner>{/if}
 			<SettingsLayout {items} label="Admin">

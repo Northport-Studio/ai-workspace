@@ -28,7 +28,7 @@ export const HERO = {
 	secondary: { label: "Read the docs", href: "/docs" },
 	note: "Early access: we let teams in a few at a time.",
 	/** The hero screenshot, from `bun run capture -- --marketing` (light and dark). */
-	shot: { name: "board", alt: "The Yard board: notes, a screenshot, a repository and a code excerpt on a shared board, with the selection bar offering Write spec, and the workspace agent's chat floating at the bottom right." },
+	shot: { name: "board", alt: "A Yard board open on a doc: the board's docs and files in a side nav on the left, the doc with cards of notes, a link, a repository and a code excerpt in the middle with the composer under it, and a chat on the doc in a column on the right." },
 };
 
 /** The walkthrough video slot. Not rendered until there is a video (`url` empty). */
@@ -40,25 +40,34 @@ export const DEMO_VIDEO = {
 	caption: "Yard from board to pull request, in one take",
 };
 
-/** How it works: four steps, one row each on one sheet. */
-export const HOW = {
+/** A step's screenshot, from `bun run capture -- --marketing` (light and dark), as `Shot` draws it. */
+export interface HowShot {
+	name: string;
+	alt: string;
+}
+
+/** How it works: four steps, one row each on one sheet; a step with a `shot` shows that picture of the product under it. */
+export const HOW: { heading: string; steps: { title: string; body: string; shot?: HowShot }[] } = {
 	heading: "How it works",
 	steps: [
 		{
 			title: "Collect the context on the board",
-			body: "Notes, screenshots, files, links and repositories with the exact lines that matter, on one board your team edits together in real time.",
+			body: "Notes, screenshots, files, links and repositories with the exact lines that matter, in docs your team edits together in real time, with the agent's chats beside them.",
 		},
 		{
 			title: "Write the spec",
-			body: "Select the blocks and choose Write spec. The agent drafts spec.md with a goal, a plan and acceptance criteria, and asks when something is missing. Edit it together until it says what you want.",
+			body: "Ask for a spec from the doc's composer. The agent drafts spec.md with a goal, a plan and acceptance criteria, and asks when something is missing. Edit it together until it says what you want.",
+			shot: { name: "spec", alt: "A project's spec to review: its goal, the context it used and its acceptance criteria in an editor, Start work at the bottom, and the project agent's chat beside it." },
 		},
 		{
 			title: "The agent works in its own container",
-			body: "Start work and the agent implements the spec on its own branch, in a container on your runner. Under the spec you see its plan, the criteria it has met and the checks it ran.",
+			body: "Start work and the agent implements the spec on its own branch, in a container on your runner. You follow its plan and the criteria it meets, and when it is done its report says what changed and what it checked.",
+			shot: { name: "report", alt: "A finished project's page: the steps Spec, Work, Review and Merged, the agent's report with its summary, what changed, the checks and notes for the reviewer, and the project agent's chat beside it." },
 		},
 		{
 			title: "You review and push",
 			body: "Read the diff, ask for changes in the chat, then push the branch and open the pull request with your own GitHub account. The agent never pushes.",
+			shot: { name: "git", alt: "A project's Git tab: the worktree's branch with Push and Fetch, its commits in a list, and the diff of every change since the base branch." },
 		},
 	],
 };

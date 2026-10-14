@@ -11,6 +11,17 @@ export interface ZoomView {
 	y: number;
 }
 
+/** Where the picture is drawn in its frame now, in frame pixels: its top left corner (`x`, `y`) and its size at the current zoom (`w` by `h`); the frame's own size (`fw` by `fh`). */
+export interface ZoomPlace {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	fw: number;
+	fh: number;
+	scale: number;
+}
+
 /** The frame (`w` by `h`) and the picture's own size (`pw` by `ph`), all in pixels. */
 export interface ZoomBox {
 	w: number;

@@ -1,7 +1,7 @@
 import type { TestRun } from "@yard/shared/contract";
 import { testRunFinished, testRunLine } from "@yard/shared/tests";
-import { and, desc, eq, isNotNull } from "drizzle-orm";
-import { container, testRunResult, workspace } from "../db/schema/index.ts";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { chat, chatMessage, container, testRunResult, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 
 /** At most this many ended runs are kept per project, in memory and in what a project lists. */
@@ -52,10 +52,10 @@ export class TestRuns {
 		}
 		const key = `${p.workspaceId}:${containerId ?? ""}`;
 		if (containerId) await this.#load(p.workspaceId, containerId);
-		const run = await this.#withEstimate(p.workspaceId, p.run);
 		const held = this.#held.get(key) ?? new Map<string, Held>();
 		this.#held.set(key, held);
-		const before = held.get(run.id)?.run;
+		const before = held.get(p.run.id)?.run;
+		const run = await this.#withChat(containerId, await this.#withEstimate(p.workspaceId, p.run), before);
 		// A late report of a run that already ended changes nothing.
 		if (before && before.state !== "running") return;
 		held.set(run.id, { run, at: Date.now() });
@@ -67,6 +67,31 @@ export class TestRuns {
 		this.#trim(held);
 		const runs = this.#list(held);
 		for (const fn of this.changed) fn(p.workspaceId, containerId, runs, run);
+	}
+
+	/**
+	 * The turn and chat a run of the agent's belongs to, read from its process id (`<turnId>:<pid>`): the chat of the
+	 * live turn, else the chat that still runs it or has its reply. Looked up once per run.
+	 */
+	async #withChat(containerId: string | null, run: TestRun, before: TestRun | undefined): Promise<TestRun> {
+		if (before?.chatId) return { ...run, turnId: before.turnId, chatId: before.chatId };
+		const turnId = run.processId?.split(":")[0];
+		if (!turnId || !containerId) return run;
+		let chatId = this.deps.chats.chatOfTurn(turnId);
+		if (!chatId) {
+			const [running] = await this.deps.db.select({ id: chat.id }).from(chat).where(and(eq(chat.containerId, containerId), eq(chat.turnId, turnId))).limit(1);
+			chatId = running?.id ?? null;
+		}
+		if (!chatId) {
+			const [reply] = await this.deps.db
+				.select({ id: chatMessage.chatId })
+				.from(chatMessage)
+				.innerJoin(chat, eq(chat.id, chatMessage.chatId))
+				.where(and(eq(chat.containerId, containerId), sql`${chatMessage.meta}->>'turnId' = ${turnId}`))
+				.limit(1);
+			chatId = reply?.id ?? null;
+		}
+		return chatId ? { ...run, turnId, chatId } : { ...run, turnId };
 	}
 
 	/** A total the tool did not announce: that of the last run of the same command in the same repository that ran to its end. */

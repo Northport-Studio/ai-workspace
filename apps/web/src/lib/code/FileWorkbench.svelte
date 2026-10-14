@@ -13,7 +13,7 @@
 	import { untrack, type Snippet } from "svelte";
 	import { Button, ConfirmDialog, cx, FilePathBar, FilePreview, FileTree, FileTreeSection, Icon, ImageViewer, PaperPane, Skeleton, Spinner, ViewSwitch, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
 	import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
-	import { workspaceUrlFor } from "#lib/files/preview-kind.ts";
+	import { markdownPath, workspaceUrlFor } from "#lib/files/preview-kind.ts";
 	import { useFiles } from "#lib/files/context.ts";
 	import FileMenu from "#lib/files/FileMenu.svelte";
 	import FilesViewMenu from "#lib/files/FilesViewMenu.svelte";
@@ -161,7 +161,13 @@
 	const mdHtml = $derived.by(() => {
 		if (!markdown || mdView !== "preview") return "";
 		void fenced;
-		return renderMarkdown(bench.draft, { workspaceUrl: workspaceUrlFor(rawFileUrl(workspaceId, root, markdown)) });
+		// Pictures and links are read from the file's folder, or the task directory (`markdownPath`); a link to a file of
+		// this root opens it here, in Files.
+		const listed = new Set(bench.files);
+		const exists = (path: string) => listed.has(path);
+		const file = markdown;
+		const fileHref = files ? (text: string) => ((path) => (path && exists(path) ? files.fileHref(root, path) : null))(markdownPath(file, text, exists)) : undefined;
+		return renderMarkdown(bench.draft, { workspaceUrl: workspaceUrlFor(rawFileUrl(workspaceId, root, markdown), exists), fileHref });
 	});
 	$effect(() => {
 		const text = markdown && mdView === "preview" ? bench.draft : null;

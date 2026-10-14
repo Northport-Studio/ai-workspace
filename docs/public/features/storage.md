@@ -5,7 +5,7 @@ description: Where workspace files are kept in your R2, S3 or GCS buckets, which
 section: How-to
 group: Connect and configure
 order: 15
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/web/src/lib/org-settings/StorageSection.svelte
   - apps/web/src/lib/settings/BucketsPanel.svelte
@@ -31,9 +31,9 @@ Storage settings are for organization admins, under **Settings**, **Storage & gi
 - **Google Cloud Storage** (with HMAC keys)
 - any **S3-compatible** service
 
-A Yard instance may also offer buckets of its own, shown as "provided by
-this instance". With **Yard managed** chosen, your files go to the
-instance's default bucket.
+Yard can also provide buckets of its own; lists mark them "provided by
+this instance". With **Yard managed** chosen, your files go to Yard's
+default bucket.
 
 ## Your organization's bucket
 

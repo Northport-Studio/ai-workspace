@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export { containerStatusInfo, criteriaLabel, criteriaSentence, openCriteriaCount, shipState, SHIP_STATUS, type ContainerAgentState, type ContainerShip, type ContainerShipRepo, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo } from "./container-status.ts";
+	export { allPrsMerged, containerStatusInfo, criteriaLabel, criteriaSentence, openCriteriaCount, shipState, SHIP_STATUS, type ContainerAgentState, type ContainerShip, type ContainerShipRepo, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo, type ContainerStatusPr, worktreePrs } from "./container-status.ts";
 </script>
 
 <script lang="ts">
@@ -11,7 +11,7 @@
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
 	import Status, { type StatusTone } from "../Status.svelte";
-	import { containerStatusInfo, type ContainerAgentState, type ContainerShip, type ContainerStatus, type ContainerStatusCriteria } from "./container-status.ts";
+	import { containerStatusInfo, type ContainerAgentState, type ContainerShip, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusPr } from "./container-status.ts";
 
 	interface Props {
 		title: string;
@@ -24,6 +24,8 @@
 		criteria?: ContainerStatusCriteria | null;
 		/** Where a done project's branches stand (`shipState`): it reads "Needs push", "Needs PR", "Mergeable", "Merged"… instead of "Done". */
 		ship?: ContainerShip | null;
+		/** Its worktrees\' pull requests: all merged reads "Merged" once it is done. */
+		prs?: readonly ContainerStatusPr[] | null;
 		/** Tooltip on the status label: why the agent stopped. */
 		statusTitle?: string;
 		additions: number;
@@ -87,6 +89,7 @@
 		agentState,
 		criteria = null,
 		ship = null,
+		prs = null,
 		statusTitle,
 		additions,
 		deletions,
@@ -114,7 +117,7 @@
 		peek = false,
 	}: Props = $props();
 
-	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria, ship }));
+	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria, ship, prs }));
 	const LEGACY: Record<string, StatusTone> = { accent: "info", amber: "warn", red: "danger" };
 	const queueTone = $derived<StatusTone | null>(queue ? (LEGACY[queue.tone] ?? (queue.tone as StatusTone)) : null);
 

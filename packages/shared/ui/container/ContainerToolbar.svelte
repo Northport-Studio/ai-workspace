@@ -5,7 +5,7 @@
 <script lang="ts">
 	import Icon from "../Icon.svelte";
 	import Status from "../Status.svelte";
-	import { containerStatusInfo, type ContainerAgentState, type ContainerStatusCriteria } from "../app/container-status.ts";
+	import { containerStatusInfo, type ContainerAgentState, type ContainerStatusCriteria, type ContainerStatusPr } from "../app/container-status.ts";
 	import { cx } from "../cx.ts";
 
 	interface Props {
@@ -17,6 +17,8 @@
 		agentState: ContainerAgentState;
 		/** The spec's criteria: a done project with some still open (and not accepted) says how many are open. */
 		criteria?: ContainerStatusCriteria | null;
+		/** Its worktrees\' pull requests: all merged reads "Merged" once it is done. */
+		prs?: readonly ContainerStatusPr[] | null;
 		/** Tooltip on the status: why the agent stopped. */
 		statusTitle?: string;
 		/** Agent line, e.g. "Agent running, step 3 of 6". Hidden when empty. */
@@ -43,7 +45,7 @@
 		onmenu?: (anchor: HTMLElement) => void;
 	}
 
-	let { title, status, direct = false, agentState, criteria = null, statusTitle, agentText, agentFailing = false, additions, deletions, worktrees, onback, ontitle, renaming = false, onrenameend, renameHint, class: klass = "", onmenu }: Props = $props();
+	let { title, status, direct = false, agentState, criteria = null, prs = null, statusTitle, agentText, agentFailing = false, additions, deletions, worktrees, onback, ontitle, renaming = false, onrenameend, renameHint, class: klass = "", onmenu }: Props = $props();
 
 	let titleInput = $state<HTMLInputElement | null>(null);
 	let editing = $state(false);
@@ -73,7 +75,7 @@
 		}
 	}
 
-	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria }));
+	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria, prs }));
 
 	const BUTTON = "inline-grid h-8 min-w-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg";
 	const lines = $derived([`+${additions} −${deletions}`, ...worktrees].join("\n"));

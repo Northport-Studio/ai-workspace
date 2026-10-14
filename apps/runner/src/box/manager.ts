@@ -83,6 +83,8 @@ export class BoxManager {
 	private readonly specs = new Map<string, BoxSpec>();
 	private sweeper: ReturnType<typeof setInterval> | null = null;
 	onStatus?: (spec: BoxSpec, running: boolean, info?: BoxStatusInfo) => void;
+	/** Called (on a later tick) when the last hold is released and nothing holds a box any more: a waiting update installs then. */
+	onIdle?: () => void;
 	/**
 	 * Which workspaces asked for the GPU. Kept on disk so a box restarted after an idle stop comes back the same.
 	 * `stopped`: who stopped each box that is down, so a box a person stopped is never started again by the runner.
@@ -314,6 +316,8 @@ export class BoxManager {
 			this.holds.delete(id);
 			this.busy.set(boxId, Math.max(0, (this.busy.get(boxId) ?? 1) - 1));
 			this.touch(boxId);
+			// Not from inside the release: whoever released it may still be cleaning up.
+			if (this.onIdle && !this.anyBusy()) setTimeout(() => this.onIdle?.(), 0);
 		};
 	}
 

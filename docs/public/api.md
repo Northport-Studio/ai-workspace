@@ -4,7 +4,7 @@ slug: api
 description: Yard's HTTP API, generated from its OpenAPI document; authenticating with API keys, scopes, limits and errors.
 section: Reference
 order: 1
-updated: 2026-10-10
+updated: 2026-10-13
 covers:
   - apps/api/src/app.ts
   - apps/api/src/lib/api-keys.ts
@@ -19,8 +19,7 @@ API serves.
 ## Base address
 
 Every route lives under `/v1` on the API's origin, for example
-`https://api.useyard.app/v1/health` (a self-hosted Yard uses its own
-`PUBLIC_API_URL`). Requests and answers are JSON.
+`https://api.useyard.app/v1/health`. Requests and answers are JSON.
 
 ## Authenticating
 
@@ -48,7 +47,6 @@ revoked. The `yard` CLI gets its own key when you run `yard login`.
 | `read` | `GET` requests. |
 | `write` | Every other method. |
 | `runners` | Managing runners (`/v1/orgs/{org}/runners`). |
-| `admin` | Instance administration (`/v1/admin`); only on an instance admin's personal key. |
 
 Some things can never be done with a key, whatever its scopes: managing
 keys, sessions, passwords, passkeys and two-step sign-in, agent sign-ins,

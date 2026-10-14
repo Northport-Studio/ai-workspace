@@ -12,11 +12,16 @@
  *   prototype, Spec starts a project that writes its spec first (the spec lives in that project, not on the board), Refine makes a prototype's next round. Each but Ask opens a tab
  *   of its own in the right column.
  * - Offline, the message is kept as a draft (per doc, in this browser) and sent when the connection is back.
+ * - **Ask** goes with the agent, model and effort picked (`agent`, remembered per workspace as in the main chat). While
+ *   the chat it goes to (`target`) works, what is written is queued or steered into the turn, and that chat's queue
+ *   shows over the composer, each message editable in the box.
  */
 import { untrack } from "svelte";
 import { type Block, isKept, type PrototypePrefs, updateBlock } from "@yard/shared/canvas";
 import type { DocComposerAttachKind, DocComposerAttachment, DocComposerContextItem, DocComposerMode, DocComposerPrefs, DocComposerSearchItem } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
+import type { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
+import type { ChatController } from "#lib/chat/chat.svelte.ts";
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
 import { captureScreen } from "#lib/chat/screen-capture.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
@@ -85,8 +90,8 @@ export class DocComposerState {
 	/** A draft kept while offline, waiting to go. */
 	queued = $state(false);
 	readonly dictation: Dictation;
-	/** The model pill was pressed: the agent and model picker hangs off it. */
-	modelAnchor = $state<HTMLElement | null>(null);
+	/** The agent, model and effort Ask and Prototype send with: the board's one pick, shared with its chats' reply box. */
+	readonly agent: AgentChoiceState;
 	#seq = 0;
 	#stop: () => void;
 	/** The turn of the message sent was seen running or queued. */
@@ -100,6 +105,7 @@ export class DocComposerState {
 		readonly refine: { blockId: () => string | null; send: (overall: string, attachments: string[]) => Promise<boolean> } | null = null,
 	) {
 		this.dictation = new Dictation(() => session.workspace?.orgId ?? null);
+		this.agent = chats.agent;
 		if (refine) this.mode = "refine";
 		this.#stop = $effect.root(() => {
 			// The draft of each doc is kept in this browser, so a reload or going offline loses nothing.
@@ -465,7 +471,35 @@ export class DocComposerState {
 
 	// ── Sending ──────────────────────────────────────────────────────────
 
+	/**
+	 * The chat Ask goes to, when it is there already: the chat shown, when it is on the open doc (as `chatForAsk` picks
+	 * it). Null when Ask would start a new one.
+	 */
+	get target(): ChatController | null {
+		const tab = this.chats.activeTab;
+		if (tab?.kind !== "chat") return null;
+		const chat = this.session.chatTabs.chats.find((c) => c.id === tab.id);
+		if (!chat || (this.chats.docOf(chat) !== this.board.docId && this.chats.elsewhere)) return null;
+		return this.session.chats.controller(tab.id, null);
+	}
+
+	/** A queued message of the target chat is in the box being edited: the box shows that chat's draft. */
+	get editing(): boolean {
+		return this.mode === "ask" && !!this.target?.editing;
+	}
+
+	/** What the box shows: the message being written, or the queued one being edited. */
+	get shownText(): string {
+		return this.editing ? this.target!.draft : this.text;
+	}
+
+	setText(value: string): void {
+		if (this.editing) this.target!.draft = value;
+		else this.text = value;
+	}
+
 	get canSend(): boolean {
+		if (this.editing) return !this.board.readOnly && !!this.target!.draft.trim();
 		if (this.board.readOnly || this.busy || this.uploading) return false;
 		const files = this.attachments.some((a) => a.state === "ready");
 		return !!this.text.trim() || files || (this.mode === "refine" && !!this.refine) || (this.mode === "spec" && this.context.length > 0);
@@ -473,7 +507,8 @@ export class DocComposerState {
 
 	/** While an answer is on its way: Stop, and where it answers. */
 	get sending(): { line: string } | null {
-		const id = this.sendingTo;
+		const target = this.mode === "ask" ? this.target : null;
+		const id = this.sendingTo ?? (target && (target.running || target.queue.length > 0) ? target.id : null);
 		if (!id) return null;
 		const chat = this.session.chatTabs.chats.find((c) => c.id === id);
 		return { line: `Answering in the chat · ${chat?.title || "New chat"}` };
@@ -486,9 +521,26 @@ export class DocComposerState {
 
 	async stop(): Promise<void> {
 		const id = this.sendingTo;
-		if (!id) return;
+		if (!id) return void (await this.target?.stop());
 		await this.session.chats.peek(id)?.stop();
 		this.#settle(id);
+	}
+
+	// ── The target chat's queue ──────────────────────────────────────────
+
+	/** "Edit" on a queued message: its words come into the box, and Send saves them in its place. */
+	editQueued(itemId: string): void {
+		this.target?.editQueued(itemId);
+	}
+
+	cancelEdit(): void {
+		this.target?.cancelEdit();
+	}
+
+	/** Steer: what is written goes into the running turn at its next step (queued when the turn cannot take it). */
+	async steer(): Promise<boolean> {
+		if (this.mode !== "ask" || !this.canSend) return false;
+		return this.#ask(this.text.trim(), true);
 	}
 
 	get #attachmentPaths(): string[] {
@@ -496,6 +548,11 @@ export class DocComposerState {
 			const block = a.state === "ready" && a.blockId ? this.board.canvas.byId.get(a.blockId) : undefined;
 			return block && "file" in block && block.file ? [block.file] : [];
 		});
+	}
+
+	/** `/discard`: the message, its files and what was left out of the context, emptied. */
+	discard(): void {
+		this.#reset();
 	}
 
 	#reset(): void {
@@ -519,6 +576,7 @@ export class DocComposerState {
 			this.session.toast("Offline: kept as a draft, sent when you're back.");
 			return false;
 		}
+		if (this.editing) return this.target!.saveEdit();
 		const text = this.text.trim();
 		this.busy = true;
 		try {
@@ -546,13 +604,14 @@ export class DocComposerState {
 		}
 	}
 
-	async #ask(text: string): Promise<boolean> {
+	async #ask(text: string, steer = false): Promise<boolean> {
 		const chatId = await this.chats.chatForAsk();
 		if (!chatId) return false;
 		const chat = this.session.chats.controller(chatId, null);
 		const body = text || `Here ${this.attachments.length === 1 ? "is a file" : "are some files"}.`;
 		this.chats.markStarting(chatId, true);
-		const ok = await chat.send(body, { ...this.chats.agent.choice, contextBlockIds: this.contextBlockIds, contextDocs: this.contextDocs, boardId: this.board.host.boardId(), ...(this.board.docId ? { docId: this.board.docId } : {}), attachments: this.#attachmentPaths });
+		const options = { ...this.agent.choice, contextBlockIds: this.contextBlockIds, contextDocs: this.contextDocs, boardId: this.board.host.boardId(), ...(this.board.docId ? { docId: this.board.docId } : {}), attachments: this.#attachmentPaths };
+		const ok = steer ? await chat.sendAndSteer(body, options) : await chat.send(body, options);
 		if (!ok) {
 			this.chats.markStarting(chatId, false);
 			if (chat.problem) this.session.toast(chat.problem.message, "error");
@@ -629,7 +688,7 @@ export class DocComposerState {
 		};
 		const made = await this.board.canvas.prototypes.request(text, this.contextBlockIds, {
 			prefs,
-			choice: this.chats.agent.choice,
+			choice: this.agent.choice,
 			contextDocs: this.contextDocs,
 			attachments: this.#attachmentPaths,
 			boardId: this.board.host.boardId(),

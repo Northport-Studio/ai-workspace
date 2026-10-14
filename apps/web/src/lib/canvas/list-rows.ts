@@ -26,6 +26,7 @@ const KIND: Record<BlockType, string> = {
 	spec: "Spec",
 	prototype: "Prototype",
 	stat: "Stat",
+	report: "Report",
 };
 
 const ICON: Record<BlockType, IconName> = {
@@ -48,6 +49,7 @@ const ICON: Record<BlockType, IconName> = {
 	spec: "file-text",
 	prototype: "grid",
 	stat: "table",
+	report: "file-text",
 };
 
 export const blockKind = (type: BlockType): string => KIND[type];

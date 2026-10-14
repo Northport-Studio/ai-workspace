@@ -5,7 +5,7 @@
 	 * counts as the sidebar has them, no search field). ⌘/Ctrl- and Shift-click select several; with Done ones among
 	 * them, a bar queues them for merge.
 	 */
-	import { Icon, Menu, MenuDivider, MenuItem, SidebarClosedRow, SidebarContainerRow, Status } from "@yard/shared/ui";
+	import { allPrsMerged, Icon, Menu, MenuDivider, MenuItem, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs } from "@yard/shared/ui";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
@@ -184,6 +184,7 @@
 						agentState={container.agentState}
 						criteria={statusCriteria(container)}
 						ship={statusShip(container)}
+						prs={worktreePrs(container.repos)}
 						statusTitle={container.agentState === "error" ? (container.error ?? undefined) : undefined}
 						additions={container.additions}
 						deletions={container.deletions}
@@ -276,6 +277,7 @@
 							<SidebarClosedRow
 								title={container.title}
 								closed={relativeTime(container.closedAt)}
+								merged={allPrsMerged(worktreePrs(container.repos))}
 								active={session.view === container.slug}
 								busy={!!store?.isBusy(container.id)}
 								onselect={() => session.openContainer(container.id, container.slug)}
