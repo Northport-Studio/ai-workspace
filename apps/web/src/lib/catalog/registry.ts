@@ -31,6 +31,8 @@ import { covers as specsCovers } from "./sections/specs.covers.ts";
 import Stats from "./sections/Stats.svelte";
 import { covers as statsCovers } from "./sections/stats.covers.ts";
 import Prototypes from "./sections/Prototypes.svelte";
+import Review from "./sections/Review.svelte";
+import { covers as reviewCovers } from "./sections/review.covers.ts";
 import { covers as prototypesCovers } from "./sections/prototypes.covers.ts";
 
 export interface CatalogSection {
@@ -59,5 +61,6 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "navigation", title: "Navigation and lists", blurb: "The workspace's one sidebar, a phone's places, and blocks as a list: a tab's list view, the sidebar's outline and the Pinned page.", component: Navigation, covers: navigationCovers },
 	{ id: "specs", title: "Specs and adding", blurb: "A spec as a block on a board, opened in its panel, the thin lines to the blocks it is about, and the one Add menu.", component: Specs, covers: specsCovers },
 	{ id: "stats", title: "Stats and Quick start", blurb: "A stat as a block on a board in each of its states, the form that adds one, and Getting started: the guide Home shows, and its rows.", component: Stats, covers: statsCovers },
+	{ id: "review", title: "Review digest", blurb: "A project's pull request read for review: the brief (what changed, before you deploy, read these first, everything else) and the ledger of changes by structure, with folds that show their proofs.", component: Review, covers: reviewCovers },
 	{ id: "prototypes", title: "Prototypes", blurb: "A prototype as a block on a board: its gallery of screens in each state, the review it opens into, and the form that starts one.", component: Prototypes, covers: prototypesCovers },
 ];

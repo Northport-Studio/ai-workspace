@@ -157,6 +157,9 @@ const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
 /** The sidebar open (the board's side nav), then the doc. */
 const BOARD_OPEN: Step[] = [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })] }, { waitFor: DOC_READY }];
 
+/** Start work and wait for the scripted agent to finish: the project is then in review. */
+const REVIEW_DONE: Step[] = [{ waitFor: "[data-spec-actions] button, [data-view='container'][data-container-status='done']" }, { clickIfPresent: "[data-spec-actions] button:text-is('Start work')" }, { waitFor: "[data-view='container'][data-container-status='done'] [data-project-card='report'][data-report-state='read']", long: true }];
+
 export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// ── Marketing screenshots (`--marketing`) ──────────────────────
 	// The board as it opens: a doc in the main column with its side nav, and the doc's chats in the column at the right.
@@ -183,9 +186,14 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		only: "desktop",
 		steps: [{ waitFor: "[data-spec-actions] button, [data-view='container'][data-container-status='done']" }, { clickIfPresent: "[data-spec-actions] button:text-is('Start work')" }, { waitFor: "[data-view='container'][data-container-status='done'] [data-project-card='report'][data-report-state='read']", long: true }, { hover: "[data-project-card='report'] [data-report-title]" }, { gone: "[aria-live='polite'] > [role='status']" }],
 	},
+	// A project in review: the digest the runner computed of the scripted agent's commits, in each of the three tabs.
+	{ id: "project-review-brief", path: "/:org/w/:workspace/c/:container?review=brief", waitFor: "[data-review-section='brief']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-review-headline]", long: true }, { hover: "[data-review-card='read-first']" }] },
+	{ id: "project-review-structure", path: "/:org/w/:workspace/c/:container?review=structure", waitFor: "[data-review-section='structure']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-review-ledger]", long: true }, { click: "[data-ledger-row] button[aria-pressed] >> nth=0" }, { waitFor: "[data-change-detail]" }, { hover: "[data-review-stats]" }] },
+	{ id: "project-review-diff", path: "/:org/w/:workspace/c/:container?review=diff", waitFor: "[data-review-section='diff']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-plain-diff]", long: true }, { hover: "[data-plain-range]" }] },
 	{ id: "marketing-git", marketing: "git", path: "/:org/w/:workspace/c/:container?tab=git", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
 	{ id: "design-system", path: "/design-system", waitFor: "[data-component='Button']" },
 	{ id: "design-system-primitives", path: "/design-system?section=primitives", waitFor: "[data-component='Button']" },
+	{ id: "design-system-review", path: "/design-system?section=review", waitFor: "[data-component='ReviewLedger'] [data-review-ledger]" },
 	{ id: "design-system-controls", path: "/design-system?section=controls", waitFor: "main" },
 	{ id: "design-system-app", path: "/design-system?section=app", waitFor: "main" },
 	{ id: "design-system-chat-tabs", path: "/design-system?section=app#ChatTabs", waitFor: "[data-component='ChatForkConfirm'] [data-chat-fork]" },

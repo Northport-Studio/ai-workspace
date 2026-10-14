@@ -1,0 +1,1 @@
+export const covers = ["ReviewKind", "ReviewHeadline", "WhatChangedCard", "BeforeDeployCard", "StructureDiff", "ReadFirstList", "EverythingElse", "ReviewMeaning", "ReviewLedger", "ChangeDetailPanel"];
