@@ -5,9 +5,11 @@
 	 * bottom, as on a doc: tick docs here (or anything in the side nav, or with @) and start creating without opening one.
 	 */
 	import type { Snippet } from "svelte";
+	import { goto } from "$app/navigation";
 	import { Button, Icon, IconButton, Menu, MenuDivider, MenuItem, Spinner, Status } from "@yard/shared/ui";
 	import type { DocMeta } from "@yard/shared/canvas";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { tabHref } from "#lib/workspace/places.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import type { BoardState } from "./board.svelte.ts";
@@ -35,6 +37,17 @@
 	let menu = $state.raw<HTMLElement | null>(null);
 	let menuDoc = $state.raw<DocMeta | null>(null);
 
+	/** "New canvas": a canvas on this board, opened at once. */
+	async function newCanvas() {
+		if (!session.sheets) return;
+		try {
+			const made = await session.sheets.create("Canvas", board.host.boardId(), "canvas");
+			await goto(tabHref(base, made.id));
+		} catch (error) {
+			session.toast(error instanceof Error ? error.message : "The canvas could not be created", "error");
+		}
+	}
+
 	function docLine(doc: DocMeta): string {
 		const placed = board.placed(doc.id).length;
 		const talks = chats.chatsOn(doc.id).length;
@@ -61,7 +74,10 @@
 					<p class="m-0 text-body text-fg-muted">Docs of this board and the workspace's projects. Open one, or tick what to start from and write below.</p>
 				</div>
 				{#if !board.readOnly && ready}
-					<span class="flex flex-none" data-overview-new-doc><Button variant="primary" onclick={() => void board.addDoc()}><Icon name="plus" size={14} />New doc</Button></span>
+					<span class="flex flex-none gap-2" data-overview-new-doc>
+						<Button variant="primary" onclick={() => void board.addDoc()}><Icon name="plus" size={14} />New doc</Button>
+						{#if session.canEdit && session.sheets}<span data-overview-new-canvas><Button onclick={() => void newCanvas()}><Icon name="grid" size={14} />New canvas</Button></span>{/if}
+					</span>
 				{/if}
 			</header>
 
