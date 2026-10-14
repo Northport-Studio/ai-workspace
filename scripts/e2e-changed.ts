@@ -9,7 +9,9 @@
  *   bun run e2e:changed --dry-run           print what would run and why, run nothing
  *   bun run e2e:changed --list              print the map: which areas run each e2e file, and unmapped files
  *   bun run e2e:changed --no-build          do not rebuild the web app when it is older than its sources
- *   bun run e2e:changed -- <bun test args>  passed on to `bun test`
+ *   bun run e2e:changed --all              every file (what `bun run e2e` does)
+ *   bun run e2e:changed --jobs 8            how many files run at once (default: 6, or fewer with fewer CPUs; 1 = one after another)
+ *   bun run e2e:changed -- <bun test args>  passed on to `bun test`; e2e/x.test.ts paths among them are the files to run
  *
  * Which files map to which journeys is e2e/coverage.ts; the logic is scripts/lib/e2e-select.ts.
  * Docs-only changes run nothing. A changed file the map does not know runs everything and is
@@ -85,7 +87,9 @@ const changed = base
 	: [];
 const selection = base ? selectE2E({ changed, e2e: e2eFiles, rules: RULES, imports }) : null;
 const quick = flag("quick") && !!selection?.all;
-const files = selection ? (flag("quick") ? quickFiles(selection, e2eFiles) : selection.files) : e2eFiles;
+// Files named after `--` are what runs, as with `bun test`; `--all` runs every file.
+const named = passThrough.filter((a) => a.endsWith(".test.ts")).map((a) => e2eName(a.replace(/^\.\//, ""))).filter((n): n is string => !!n && e2eFiles.includes(n));
+const files = flag("all") ? e2eFiles : named.length ? named : selection ? (flag("quick") ? quickFiles(selection, e2eFiles) : selection.files) : e2eFiles;
 
 // --- say what will run and why -----------------------------------------------------------------------------
 if (base && selection) {
@@ -145,5 +149,36 @@ if (!flag("no-build")) {
 	}
 }
 
-const test = Bun.spawnSync(["bun", "test", ...files.map((name) => `./e2e/${name}.test.ts`), "--timeout", "180000", ...passThrough], { cwd: root, stdout: "inherit", stderr: "inherit", stdin: "inherit" });
-process.exit(test.exitCode ?? 1);
+// Every file boots its own stack (own ports, own data dir, own browser), so files run side by side, each in its own
+// `bun test` process (bun's own --parallel crashes on these files). A process is a whole stack plus Chromium:
+// a few per CPU core is the limit, not the core count.
+const cpus = navigator.hardwareConcurrency || 4;
+const asked = Number(opt("jobs"));
+const jobs = Math.max(1, Math.min(files.length, Number.isFinite(asked) && asked > 0 ? asked : Math.min(6, Math.floor(cpus / 2) || 1)));
+const bunArgs = ["--timeout", "180000", ...passThrough.filter((a) => !a.endsWith(".test.ts"))];
+
+if (jobs === 1) {
+	const test = Bun.spawnSync(["bun", "test", ...files.map((name) => `./e2e/${name}.test.ts`), ...bunArgs], { cwd: root, stdout: "inherit", stderr: "inherit", stdin: "inherit" });
+	process.exit(test.exitCode ?? 1);
+}
+
+console.log(`Running ${jobs} files at a time (--jobs 1 for one after another). Each file's output is printed when it finishes.\n`);
+// The biggest files first: they are the slowest, so they should not be what is left at the end.
+const queue = [...files].sort((a, b) => statSync(join(root, "e2e", `${b}.test.ts`)).size - statSync(join(root, "e2e", `${a}.test.ts`)).size);
+const results: { name: string; code: number; seconds: number }[] = [];
+const started = Date.now();
+async function worker(): Promise<void> {
+	for (let name = queue.shift(); name; name = queue.shift()) {
+		const t0 = Date.now();
+		const proc = Bun.spawn(["bun", "test", `./e2e/${name}.test.ts`, ...bunArgs], { cwd: root, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+		const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+		const seconds = Math.round((Date.now() - t0) / 1000);
+		results.push({ name, code, seconds });
+		const tail = code === 0 ? "" : `\n${(out + err).trimEnd()}\n`;
+		console.log(`${code === 0 ? "PASS" : "FAIL"} ${name} (${seconds}s) [${results.length}/${files.length}]${tail}`);
+	}
+}
+await Promise.all(Array.from({ length: jobs }, worker));
+const failed = results.filter((r) => r.code !== 0);
+console.log(`\n${results.length - failed.length} of ${results.length} files passed in ${Math.round((Date.now() - started) / 1000)}s.${failed.length ? ` Failed: ${failed.map((f) => f.name).join(", ")}` : ""}`);
+process.exit(failed.length ? 1 : 0);
