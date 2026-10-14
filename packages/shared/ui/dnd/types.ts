@@ -3,6 +3,7 @@
  * address (`data.href`, put on the drag by the row that is dragged) becomes a link block, a link card or a link in
  * the files of its target; a file with a path becomes a file or image block.
  */
+import { docReferenceOfItem } from "./entity.ts";
 import { baseType, type DragItem } from "./item.ts";
 import { registerItemType, type ItemTypeDescriptor } from "./registry.ts";
 
@@ -25,9 +26,14 @@ function linked(type: string, label: string, icon: string): ItemTypeDescriptor {
 		asDocNode: (item, context) => {
 			const block = baseType(item.type) === "block" || item.type === "prototype";
 			const sameBoard = !item.source.boardId || !context?.boardId || item.source.boardId === context.boardId;
+			// A block or prototype of this board is placed as the block itself.
 			if (block && sameBoard) return { node: "reference", attrs: { kind: "block", target: item.id, title: item.label } };
-			if (item.type === "doc" && sameBoard) return { node: "reference", attrs: { kind: "doc", target: item.id, title: item.label } };
+			// Everything else is a live reference to the object by id (a project, a canvas, a branch, a pull request).
 			const url = hrefOf(item);
+			// From another board a doc or block is not here: its address is what still works.
+			if (url && !sameBoard) return { node: "reference", attrs: { kind: "link", target: url, title: item.label } };
+			const ref = docReferenceOfItem(item, context?.slugOf);
+			if (ref && !(block && ref.kind === "block")) return { node: "reference", attrs: ref };
 			return url ? { node: "reference", attrs: { kind: "link", target: url, title: item.label } } : null;
 		},
 		asFile: (item) => {
@@ -47,6 +53,9 @@ export const BUILTIN_TYPES: ItemTypeDescriptor[] = [
 	linked("board", "Board", "board"),
 	linked("monitor", "Monitor", "activity"),
 	linked("repo", "Repository", "repo"),
+	linked("repo-branch", "Branch", "branch"),
+	linked("repo-pr", "Pull request", "pull-request"),
+	linked("repo-commit", "Commit", "commit"),
 	linked("chat", "Chat", "chat"),
 	linked("block", "Block", "square"),
 	{
@@ -59,7 +68,14 @@ export const BUILTIN_TYPES: ItemTypeDescriptor[] = [
 			const title = path.split("/").pop() || path;
 			return IMAGE.test(path) ? { type: "image", fields: { title, file: path } } : { type: "file", fields: { title, file: path } };
 		},
-		asDocNode: (item) => (item.source.path ? { node: "reference", attrs: { kind: IMAGE.test(item.source.path) ? "image" : "file", target: item.source.path, title: item.label } } : null),
+		asDocNode: (item, context) => {
+			// A file of a repository names repo, ref and path, so the reference stays live.
+			if (item.source.repoId) {
+				const ref = docReferenceOfItem(item, context?.slugOf);
+				if (ref) return { node: "reference", attrs: ref };
+			}
+			return item.source.path ? { node: "reference", attrs: { kind: IMAGE.test(item.source.path) ? "image" : "file", target: item.source.path, title: item.label } } : null;
+		},
 		asFile: (item) => (item.source.path ? { name: item.label, path: item.source.path } : null),
 		asRef: (item) => ({ label: item.label, mention: `@${item.label}` }),
 	},
