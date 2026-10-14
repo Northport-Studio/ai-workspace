@@ -17,5 +17,5 @@ export {
 	type ItemTypeDescriptor,
 	type Refusal,
 } from "./dnd/registry.ts";
-export { HOLD_MS } from "./dnd/hold.ts";
+export { createHoldTracker, HOLD_MS, type HoldTracker } from "./dnd/hold.ts";
 export { BUILTIN_TYPES, registerBuiltinItemTypes } from "./dnd/types.ts";

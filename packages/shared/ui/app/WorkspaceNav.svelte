@@ -5,7 +5,7 @@
 	import type { NavItemKind } from "./NavItemMenu.svelte";
 	import { refsOfDrop, type WorkRef } from "./composer/work.ts";
 	import { dragKinds } from "../dnd/item.ts";
-	import { HOLD_MS } from "../dnd/hold.ts";
+	import { createHoldTracker } from "../dnd/hold.ts";
 
 	/** A place of the workspace: Home and Files at the top, then Monitors, Insights, Apps and Feedback, above the content sections. */
 	export interface NavPlace {
@@ -387,16 +387,25 @@
 	let hover = $state<{ id: string; armed: boolean } | null>(null);
 	/** Where in Pinned a dropped ref would go: an index among its rows; null while not over it. */
 	let pinAt = $state<number | null>(null);
-	let holdTimer: ReturnType<typeof setTimeout> | null = null;
-	const isRefDrag = (event: DragEvent) => dragKinds(event.dataTransfer?.types).items;
-	function endDrag() {
-		if (holdTimer) clearTimeout(holdTimer);
-		holdTimer = null;
-		hover = null;
-		pinAt = null;
-	}
 	/** The row whose hold already opened its target, so a long hold opens it once. */
 	let opened: string | null = null;
+	/** The shared hold machine: a row is armed after `HOLD_MS`, and its target is opened once (`onholdopen`). */
+	const hold = createHoldTracker({
+		onchange: (state) => (hover = state),
+		onarm: (id) => {
+			const target = holdTargets.get(id);
+			if (target && onholdopen && opened !== id) {
+				opened = id;
+				onholdopen(target);
+			}
+		},
+	});
+	const holdTargets = new Map<string, NavBoardDoc>();
+	const isRefDrag = (event: DragEvent) => dragKinds(event.dataTransfer?.types).items;
+	function endDrag() {
+		hold.end();
+		pinAt = null;
+	}
 	/**
 	 * An item is over a row. Dropped at once, it is added at the target's natural place (`onattachdrop`). Held for
 	 * `HOLD_MS`, the target is opened (`onholdopen`), so the item can be placed exactly on its page.
@@ -407,21 +416,11 @@
 		const pin = pinnedIndex !== null && !!onpindrop;
 		if (!attach && !pin) return;
 		if (hover?.id !== doc.id) {
-			if (holdTimer) clearTimeout(holdTimer);
-			hover = { id: doc.id, armed: false };
 			opened = null;
-			if (attach || onholdopen) {
-				holdTimer = setTimeout(() => {
-					if (hover?.id !== doc.id) return;
-					hover = { id: doc.id, armed: true };
-					if (onholdopen && opened !== doc.id) {
-						opened = doc.id;
-						onholdopen(doc);
-					}
-				}, HOLD_MS);
-			}
+			holdTargets.set(doc.id, doc);
+			hold.over(doc.id);
 		}
-		if (attach && (hover.armed || pinnedIndex === null)) {
+		if (attach && (hover?.armed || pinnedIndex === null)) {
 			event.preventDefault();
 			event.stopPropagation();
 			pinAt = null;
@@ -454,11 +453,7 @@
 	function leaveRow(event: DragEvent, doc: NavBoardDoc) {
 		// Moving onto a child of the row is not leaving it.
 		if ((event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) return;
-		if (hover?.id === doc.id) {
-			if (holdTimer) clearTimeout(holdTimer);
-			holdTimer = null;
-			hover = null;
-		}
+		hold.leave(doc.id);
 	}
 	/** Over the Pinned section's header or its empty space: the end of the list. */
 	function overPinned(event: DragEvent, count: number) {
