@@ -1443,6 +1443,8 @@ export class ChatEngine {
 			// A chat scoped to an item reads that item only: a canvas chat works on its canvas, whoever writes in it.
 			const scoped = !ctr && chatScopeOf(row).scope !== "workspace";
 			const ownCanvas = !ctr && row.scope === "canvas";
+			// A doc's chat is about the doc: the pins of the tab it was sent from are another item's context.
+			const docScoped = !ctr && chatScopeOf(row).scope === "doc";
 			const fromSheet = row.blockId || investigates || ownCanvas ? row.sheetId : item.sheetId;
 			const place = ctr ? null : ((fromSheet ? await sheetPlace(db, sender.id, ws.id, fromSheet) : null) ?? (await sheetPlace(db, sender.id, ws.id, null)));
 			if (row.blockId && (place?.sheetId ?? null) !== (row.sheetId ?? null)) throw new RequestError(404, "sheet_not_found", "The tab this block is on is gone, or you may not open it.");
@@ -1452,8 +1454,9 @@ export class ChatEngine {
 			const runnerId = ws.runnerId;
 			// Context blocks named with their tab: those of this tab are picked like the others, the rest are read from their own tabs.
 			const byPlace = ctr ? { own: item.contextBlockIds, others: [] } : byTab(place?.sheetId ?? null, item.contextBlockIds, item.contextBlocks);
-			// A scoped chat takes no block of another tab or canvas as context.
-			const picked = scoped ? { own: byPlace.own, others: [] } : byPlace;
+			// A scoped chat takes no block of another tab or canvas as context. An investigation is the exception for what it was
+			// started from: the blocks its dialog picked are its question's input, from whichever tabs they were.
+			const picked = scoped && !investigates ? { own: byPlace.own, others: [] } : byPlace;
 			const repoPath = (slug: string) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`);
 			// Nothing picked for a message a person wrote in a workspace or project chat: the context is what their account says it
 			// is then (`Preferences.context`). A selection wins over it; a block's own chat, an investigation, a turn that
@@ -1469,9 +1472,11 @@ export class ChatEngine {
 			// An investigation keeps the pins its dialog showed, of every board.
 			const board = ctr || investigates ? null : await boardOfTab(db, sender.id, ws.id, place?.sheetId ?? null);
 			let library: PromptLibrary | null = null;
-			const elsewhere = ctr || scoped ? [] : await pinnedElsewhere(db, rooms, runnerId, sender.id, ws.id, docId, investigates ? undefined : board);
+			// An investigation's first turn keeps the pins its dialog showed, of every board; after that it reads its own tab only.
+			const startsInvestigation = investigates && ((await db.select({ n: sql<number>`count(*)::int` }).from(chatMessage).where(eq(chatMessage.chatId, row.id)))[0]?.n ?? 0) <= 1;
+			const elsewhere = ctr || (scoped && !startsInvestigation) ? [] : await pinnedElsewhere(db, rooms, runnerId, sender.id, ws.id, docId, investigates ? undefined : board);
 			const { context, spec, ownBlock, addedBlocks } = await rooms.read(docId, runnerId, (doc) => ({
-				context: buildContext(doc, picked.own, repoPath, !!ctr, { prefix: place?.prefix ?? "", mirrors, elsewhere, excludedPins: item.excludedPins, all }),
+				context: buildContext(doc, picked.own, repoPath, !!ctr, { prefix: place?.prefix ?? "", mirrors, elsewhere, excludedPins: docScoped ? readBlocks(doc).filter((b) => b.pinned).map((b) => b.id) : item.excludedPins, all }),
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
 				ownBlock: row.blockId ? getBlock(doc, row.blockId) : null,
 				// Blocks linked from a project's chat since its last message: named to the agent as newly added.

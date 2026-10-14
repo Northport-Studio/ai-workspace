@@ -16763,14 +16763,14 @@ export interface paths {
         };
         trace?: never;
     };
-    "/v1/boards/{id}/members": {
+    "/v1/sheets/{id}/members": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Who is on a board's list */
+        /** Who may open a sheet (a canvas, or a tab with its docs), and who is on its list */
         get: {
             parameters: {
                 query?: never;
@@ -16855,7 +16855,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/boards/{id}/members/{user}": {
+    "/v1/sheets/{id}/access": {
         parameters: {
             query?: never;
             header?: never;
@@ -16863,7 +16863,103 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Put someone on a board's list, or change their role there */
+        /** Open a sheet to the workspace, or restrict it to its list */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetSheetAccessBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BoardMembers"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sheets/{id}/members/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put someone on a sheet's list, or change their role there */
         put: {
             parameters: {
                 query?: never;
@@ -16946,7 +17042,7 @@ export interface paths {
             };
         };
         post?: never;
-        /** Take someone off a board's list */
+        /** Take someone off a sheet's list */
         delete: {
             parameters: {
                 query?: never;
@@ -51302,6 +51398,8 @@ export interface components {
             /** @enum {string} */
             kind: "tab" | "investigation" | "canvas";
             investigation: components["schemas"]["SheetInvestigation"];
+            /** @enum {string} */
+            access: "workspace" | "restricted";
         };
         SheetInvestigation: {
             question: string;
@@ -51382,6 +51480,10 @@ export interface components {
             email: string;
             /** @enum {string} */
             role: "editor" | "viewer";
+        };
+        SetSheetAccessBody: {
+            /** @enum {string} */
+            access: "workspace" | "restricted";
         };
         SetBoardMemberBody: {
             /** @enum {string} */
