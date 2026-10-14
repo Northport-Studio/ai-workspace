@@ -17,7 +17,7 @@ export { default as RepoSelect, type RepoChoice } from "./app/RepoSelect.svelte"
 export { default as LinkedWorkBand, type LinkedWork } from "./app/LinkedWorkBand.svelte";
 export { default as StartWorkButton } from "./app/StartWorkButton.svelte";
 export { default as WorkDockHead } from "./app/WorkDockHead.svelte";
-export { PREF_ALSO, PREF_DIRECTIONS, PREF_KINDS, PREF_LOOKS, REF_DRAG_TYPE, refKey, refOfDrop, setRefDrag, specFirstLine, WORK_MODES, workAction, type ComposerPrefs, type WorkMode, type WorkRef } from "./app/composer/work.ts";
+export { BLOCK_DRAG_TYPE, PREF_ALSO, PREF_DIRECTIONS, PREF_KINDS, PREF_LOOKS, REF_DRAG_TYPE, refKey, refOfDrop, setRefDrag, specFirstLine, WORK_MODES, workAction, type ComposerPrefs, type WorkMode, type WorkRef } from "./app/composer/work.ts";
 export { default as InvestigationBar } from "./app/InvestigationBar.svelte";
 export { default as WorkRow } from "./app/WorkRow.svelte";
 export { default as CommandPalette, type CommandPaletteItem, type CommandPaletteSection } from "./app/CommandPalette.svelte";
@@ -84,7 +84,6 @@ export { default as UploadsTable, type UploadRow } from "./app/UploadsTable.svel
 export { default as MoveToPopover, type MoveToOption } from "./app/MoveToPopover.svelte";
 export { default as FilingRulesDialog } from "./app/FilingRulesDialog.svelte";
 export { default as FiledCard } from "./app/FiledCard.svelte";
-export { default as BoardFiles, BLOCK_DRAG_TYPE, type BoardNavFile, type BoardNavGroup } from "./app/BoardFiles.svelte";
 export { default as ProjectStateCard, type ProjectState, type ProjectStateStep } from "./app/ProjectStateCard.svelte";
 export { default as WorkspaceNav, type NavBoard, type NavBoardDoc, type NavBoardGroup, type NavFootRow, type NavItemMenuArgs, type NavPlace } from "./app/WorkspaceNav.svelte";
 export { default as NavItemMenu, NAV_ITEM_KIND, type NavItemKind, type NavItemTarget } from "./app/NavItemMenu.svelte";

@@ -1,1 +1,1 @@
-export const covers = ["BoardFiles", "WorkDockHead", "StartWorkButton", "DocEmbed", "UploadsTable", "MoveToPopover", "FiledCard", "FilingRulesDialog", "DocQuestion", "DocAnswered", "RepoSelect", "LinkedWorkBand"];
+export const covers = ["WorkDockHead", "StartWorkButton", "DocEmbed", "UploadsTable", "MoveToPopover", "FiledCard", "FilingRulesDialog", "DocQuestion", "DocAnswered", "RepoSelect", "LinkedWorkBand"];

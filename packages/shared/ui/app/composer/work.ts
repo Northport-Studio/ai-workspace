@@ -71,6 +71,9 @@ export const PREF_ALSO = [
 	["dialogs", "Dialogs"],
 ] as const;
 
+/** The data type a block carries while it is dragged into a doc: the block's id. */
+export const BLOCK_DRAG_TYPE = "application/x-yard-block";
+
 /** The drag payload of anything that can be context for work: a sidebar row, a Files row, a chat tab. Its data is a `WorkRef` as JSON. */
 export const REF_DRAG_TYPE = "yard/ref";
 
@@ -98,6 +101,8 @@ export const refKey = (ref: Pick<WorkRef, "kind" | "id">): string => `${ref.kind
 export function setRefDrag(data: DataTransfer | null, ref: WorkRef): void {
 	if (!data) return;
 	data.setData(REF_DRAG_TYPE, JSON.stringify(ref));
+	// A block (a prototype is one) can also be placed in a doc.
+	if (ref.kind === "block" || ref.kind === "prototype") data.setData(BLOCK_DRAG_TYPE, ref.id);
 	data.setData("text/plain", ref.label);
 	data.effectAllowed = "copyLink";
 }

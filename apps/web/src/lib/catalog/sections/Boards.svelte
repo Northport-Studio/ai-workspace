@@ -1,6 +1,5 @@
 <script lang="ts">
 	import {
-		BoardFiles,
 		Composer,
 		DocAnswered,
 		DocEmbed,
@@ -9,8 +8,6 @@
 		FilingRulesDialog,
 		MoveToPopover,
 		UploadsTable,
-		type BoardNavFile,
-		type BoardNavGroup,
 		StartWorkButton,
 		WorkDockHead,
 		LinkedWorkBand,
@@ -37,21 +34,6 @@
 
 	const SHOT = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="gray" fill-opacity="0.12"/><rect x="8" y="8" width="36" height="84" fill="gray" fill-opacity="0.3"/><rect x="52" y="8" width="100" height="14" fill="gray" fill-opacity="0.3"/>${[0, 1, 2].map((i) => `<rect x="${52 + i * 34}" y="30" width="30" height="24" fill="gray" fill-opacity="0.22"/>`).join("")}</svg>`)}`;
 
-	// ── Files ──
-	let navQuery = $state("");
-	let ticked = $state.raw<ReadonlySet<string>>(new Set(["hero"]));
-	let folded = $state.raw<ReadonlySet<string>>(new Set(["notes", "links"]));
-	const uploaded = $derived<BoardNavFile[]>([
-		{ id: "board-sections", title: "board-sections.png", icon: "image", thumb: SHOT, fresh: true, ticked: ticked.has("board-sections") },
-		{ id: "notes-call", title: "notes-call-oct-12.pdf", icon: "file", meta: "380 KB" },
-	]);
-	const groups = $derived<BoardNavGroup[]>([
-		{ id: "images", label: "Images", icon: "image", count: 2, folded: folded.has("images"), files: [{ id: "hero", title: "hero.png", icon: "image", thumb: SHOT, ticked: ticked.has("hero") }, { id: "today", title: "board-today.png", icon: "image", thumb: SHOT, open: true }] },
-		{ id: "files", label: "Files", icon: "file", count: 2, folded: folded.has("files"), files: [{ id: "pdf", title: "pricing-research.pdf", icon: "file", meta: "2.1 MB" }, { id: "csv", title: "pricing-tiers.csv", icon: "file", fresh: true }] },
-		{ id: "notes", label: "Notes", icon: "note", count: 9, folded: folded.has("notes"), files: [] },
-		{ id: "research", label: "Research", icon: "folder", count: 3, folded: folded.has("research"), files: [{ id: "f1", title: "editors-compared", icon: "folder", folder: { count: 3 }, fresh: true }, { id: "md", title: "editors-compared.md", icon: "note", depth: 1, fresh: true }] },
-		{ id: "links", label: "Links", icon: "link", count: 7, folded: folded.has("links"), files: [] },
-	]);
 	const toggle = (set: ReadonlySet<string>, id: string) => {
 		const next = new Set(set);
 		if (!next.delete(id)) next.add(id);
@@ -117,31 +99,6 @@
 	let moveAnchor = $state<HTMLElement | null>(null);
 	let rulesOpen = $state(false);
 </script>
-
-<Demo name="BoardFiles" note="a board's files, inside the board: a panel at the right of the doc page (Files, with filter, upload and close; a search; Uploads unfolded with its newest files and N new; the kinds folding, Research as its folders; open rows tinted, ticked rows checked; drop or paste on it) and a phone's bottom sheet with the board's name and Take a photo or pick a file" surface="deep">
-	{#snippet children()}
-		<div class="flex gap-6">
-			<div class="flex h-[620px] w-[288px] flex-col bg-bg">
-				<BoardFiles
-					query={navQuery}
-					onquery={(v) => (navQuery = v)}
-					uploads={{ count: 23, fresh: 3, href: "#uploads", files: uploaded }}
-					onuploads={(event) => (event.preventDefault(), (note = "uploads"))}
-					{groups}
-					onfold={(id) => (folded = toggle(folded, id))}
-					onfileopen={(id) => (note = `open ${id}`)}
-					onfiletick={(id) => (ticked = toggle(ticked, id))}
-					onfiles={(files) => (note = `${files.length} dropped`)}
-					onclose={() => (note = "closed")}
-					draggable
-				/>
-			</div>
-			<div class="flex h-[620px] w-[390px] flex-col bg-surface">
-				<BoardFiles variant="sheet" board="Development" query="" onquery={noop} uploads={{ count: 23, fresh: 3, href: "#uploads", files: uploaded }} {groups} onfold={(id) => (folded = toggle(folded, id))} onfileopen={(id) => (note = `open ${id}`)} onfiletick={(id) => (ticked = toggle(ticked, id))} onfiles={(files) => (note = `${files.length} picked`)} onclose={() => (note = "closed")} />
-			</div>
-		</div>
-	{/snippet}
-</Demo>
 
 <Demo name="Composer" note="the work variant floating over a doc (the dock): its head, the doc not in context, repository and file chips (a repository's branch), the modes, where the project goes, Create a spec first and the button that follows it; Prototype with Specify; Refine on an open round; offline" surface="deep" column>
 	<div class="flex w-full max-w-[760px] flex-col gap-6">
