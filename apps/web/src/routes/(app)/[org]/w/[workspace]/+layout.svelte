@@ -15,12 +15,11 @@
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import { chatCover, chatDocks, FILES_PANEL, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
+	import { chatCover, chatDocks, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
 	import { fileDialog } from "#lib/files/file-dialog.svelte.ts";
 	import FileDialogHost from "#lib/files/FileDialogHost.svelte";
 	import { FilesPanelState } from "#lib/files/files-panel.svelte.ts";
-	import FilesPanelHost from "#lib/files/FilesPanelHost.svelte";
-	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
+		import AppTopBar from "#lib/workspace/AppTopBar.svelte";
 	import CanvasDock from "#lib/workspace/CanvasDock.svelte";
 	import ChatWindow from "#lib/workspace/ChatWindow.svelte";
 	import { githubResultText } from "#lib/state/github.svelte.ts";
@@ -157,12 +156,11 @@
 	const navTree = $derived(workspaceId ? new NavTree(workspaceId) : null);
 	/** A narrow window and a phone have no room for the sidebar or its rail: it is a drawer from ☰ in the top bar. */
 	const drawerMode = $derived(viewport.narrow);
-	/** The workspace's files beside the sidebar ("Files" in it), or a bottom sheet where the sidebar is a drawer. */
+	/** What the file dialog knows about a file (where it is, who made it, what refers to it): listed while a file is open in it. */
 	const filesPanel = $derived(session && workspaceId ? new FilesPanelState(session) : null);
-	const filesOpen = $derived(!!layout?.filesOpen && workspace?.status === "ready");
 	$effect(() => {
 		const panel = filesPanel;
-		if (panel && filesOpen) return untrack(() => panel.start());
+		if (panel && fileDialog.subject && workspace?.status === "ready") return untrack(() => panel.start());
 	});
 	// A file open in the dialog belongs to the workspace it was opened in.
 	$effect(() => {
@@ -453,12 +451,6 @@
 				{#if !settingUp && !drawerMode}
 					<WorkspaceNavHost {session} open={projectsOpen} variant="beside" base={viewBase} {place} tree={navTree!} monitors={session.monitorsNav} apps={runningApps.count} people={people.count} onpeople={() => (shareOpen = true)} ontoggle={(open) => layout.setSidebar(open)} width={navSidebarWidth(rowWidth, layout.sidebarWidth)} resize={sidebarResize} />
 				{/if}
-				<!-- The workspace's files, between the sidebar and the page; the page stays open beside them. -->
-				{#if !settingUp && !drawerMode && filesOpen && filesPanel}
-					<div class="flex min-h-0 flex-none" style:width="{FILES_PANEL}px" data-files-panel>
-						<FilesPanelHost {session} panel={filesPanel} base={viewBase} onclose={() => layout.setFiles(false)} />
-					</div>
-				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
 					<!-- The page and the bottom bar under it; a floating chat panel stands on the bar's bottom edge. -->
@@ -561,11 +553,6 @@
 				/>
 			{/if}
 			{#if session.work}<WorkDock draft={session.work} />{/if}
-			{#if drawerMode && filesOpen && filesPanel}
-				<Sheet title="Files" bare placement="bottom" data={{ "data-files-sheet": "" }} onclose={() => layout.setFiles(false)}>
-					<FilesPanelHost {session} panel={filesPanel} base={viewBase} variant="sheet" onclose={() => layout.setFiles(false)} />
-				</Sheet>
-			{/if}
 			{#if fileDialog.subject && filesPanel}
 				{#key fileDialog.subject}
 					<FileDialogHost {session} subject={fileDialog.subject} panel={filesPanel} onclose={() => fileDialog.close()} />

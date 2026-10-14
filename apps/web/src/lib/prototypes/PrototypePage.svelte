@@ -28,6 +28,8 @@
 	const phone = $derived(viewport.phone);
 	const block = $derived(proto.block);
 	const screen = $derived(proto.screen);
+	/** "Delete": the layout's confirm dialog asks, then the prototype goes and the page with it. */
+	const ondelete = $derived(proto.canEdit && block ? () => (board.deletingPrototype = { id: block.id, title: proto.title }) : undefined);
 	const saved = $derived(board.canvas.sync === "synced" ? "Saved" : board.canvas.sync === "connecting" ? "Opening…" : "Offline");
 
 	let chatsOpen = $state(false);
@@ -92,7 +94,7 @@
 					<IconButton label="Next screen" size={44} disabled={index >= proto.thumbs.length} onclick={() => step(1)}><Icon name="chevron-right" size={18} /></IconButton>
 				{:else}
 					<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label="The prototype's chat" data-phone-chats onclick={() => (chatsOpen = true)}><Icon name="chat" size={18} /></button>
-					<IconButton label="Files" size={44} onclick={() => session.layout.setFiles(true)}><Icon name="folder" size={18} /></IconButton>
+					<IconButton label="Files" size={44} onclick={() => void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`)}><Icon name="folder" size={18} /></IconButton>
 				{/if}
 			</header>
 		{:else}
@@ -148,9 +150,9 @@
 						{#snippet popover(style: string)}{@render comments(screen.id, style)}{/snippet}
 					{:else}
 						{#if phone}
-							<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader title={proto.title} subtitle={proto.subtitle} short={proto.short} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} phone onround={(n) => proto.showRound(n)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} /></div>
+							<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader title={proto.title} subtitle={proto.subtitle} short={proto.short} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} phone onround={(n) => proto.showRound(n)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} {ondelete} /></div>
 						{:else}
-							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} onspec={() => proto.writeSpec()} />
+							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} onspec={() => proto.writeSpec()} {ondelete} />
 						{/if}
 						{#if block.round < 1}
 							<p class="m-0 flex items-center gap-2 text-small text-fg-muted" data-prototype-first><Spinner size={14} />The first round is being made. Its screens show here as they come in.</p>

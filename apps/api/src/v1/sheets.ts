@@ -1,7 +1,8 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, compareVersions, ErrorBody, notFound, RequestError } from "@yard/shared";
-import { docIds } from "@yard/shared/canvas";
-import { Board, BoardIcon, BoardMembers, CreateBoardBody, CreatedBoard, CreateSheetBody, DocNameSuggestions, DocNameSuggestionsBody, MigrateDocsResult, Ok, SetBoardMemberBody, Sheet, SheetList, UpdateBoardBody, UpdateSheetBody } from "@yard/shared/contract";
+import { docIds, isKept, pageFragment, readBlocks, readDocs } from "@yard/shared/canvas";
+import { fragmentToMarkdown } from "@yard/shared/doc";
+import { Board, BoardIcon, BoardItemsList, BoardMembers, CreateBoardBody, CreatedBoard, CreateSheetBody, DocNameSuggestions, DocNameSuggestionsBody, MigrateDocsResult, Ok, SetBoardMemberBody, Sheet, SheetList, UpdateBoardBody, UpdateSheetBody } from "@yard/shared/contract";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { canvasBoard, canvasBoardMember, canvasSheet, orgMember, user } from "../db/schema/index.ts";
@@ -19,6 +20,7 @@ const IdParam = z.object({ id: z.string() });
 export { MIN_SHEETS_VERSION } from "../lib/sheets.ts";
 
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/sheets", tags, summary: "The sheets of the workspace canvas the caller may open, the first one first", request: { params: WsParam }, responses: { 200: jsonRes(SheetList), ...errorResponses } });
+const boardItems = createRoute({ method: "get", path: "/workspaces/{ws}/board-items", tags, summary: "The docs and prototypes of every board the caller may open", request: { params: WsParam }, responses: { 200: jsonRes(BoardItemsList), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/workspaces/{ws}/sheets", tags, summary: "Add a sheet to the workspace canvas", request: { params: WsParam, body: jsonBody(CreateSheetBody) }, responses: { 200: jsonRes(Sheet), ...errorResponses } });
 const update = createRoute({ method: "patch", path: "/sheets/{id}", tags, summary: "Rename a sheet or move it", request: { params: IdParam, body: jsonBody(UpdateSheetBody) }, responses: { 200: jsonRes(Sheet), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/sheets/{id}", tags, summary: "Delete a sheet (its files are archived in the workspace's history)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
@@ -129,6 +131,39 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ sheets: [first, ...rows.map((r) => toDto(r.sheet, r, people))], boards: mine.map((b) => boardDto(b.board, b)) }, 200);
 	});
 
+	v1.openapi(boardItems, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		const boards = await ensureBoards(db, scope.workspace.id);
+		const mine = await visibleBoards(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role });
+		const rows = await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role });
+		const runnerId = scope.workspace.runnerId;
+		const out: z.infer<typeof BoardItemsList>["boards"] = [];
+		// A board's docs and prototypes are in its first tab's document; a runner that is offline gives none.
+		if (runnerId && deps.links.isOnline(runnerId)) {
+			for (const { board } of mine) {
+				const known = boards.find((b) => b.id === board.id);
+				const firstTab = known?.first ? null : rows.find(({ sheet }) => sheet.boardId === board.id && sheet.kind === "tab")?.sheet;
+				if (!known?.first && !firstTab) continue;
+				const docId = known?.first ? docIds.workspace(scope.workspace.id) : docIds.sheet(scope.workspace.id, firstTab!.id);
+				const items = await deps.rooms
+					.read(docId, runnerId, (doc) => ({
+						docs: readDocs(doc).map((meta) => {
+							const text = fragmentToMarkdown(pageFragment(doc, meta.id)).replace(/[#>*_`\[\]()!-]/g, " ").replace(/\s+/g, " ").trim();
+							return { id: meta.id, title: meta.title || "Untitled", untitled: !meta.title || meta.naming !== "named", archived: !!meta.archived, excerpt: text.slice(0, 220), createdAt: meta.createdAt ?? null };
+						}),
+						prototypes: readBlocks(doc).flatMap((block) => {
+							if (block.type !== "prototype") return [];
+							const shown = block.screens.find((screen) => isKept(screen) && !screen.capture) ?? block.screens[0];
+							return [{ id: block.id, title: block.title || "Prototype", archived: !!block.archived, round: block.round, image: shown?.image ?? null }];
+						}),
+					}))
+					.catch(() => null);
+				if (items) out.push({ boardId: board.id, ...items });
+			}
+		}
+		return c.json({ boards: out }, 200);
+	});
+
 	v1.openapi(create, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		const body = c.req.valid("json");
@@ -139,7 +174,7 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		if (!board || !standing) throw notFound("board_not_found");
 		if (!canEditWorkspace(standing.boardRole)) throw new RequestError(403, "forbidden", "You have view-only access to this board.");
 		const position = await sheetRoom(scope);
-		const [row] = await db.insert(canvasSheet).values({ workspaceId: scope.workspace.id, boardId: board.id, name: body.name, position, createdBy: scope.auth.user.id }).returning();
+		const [row] = await db.insert(canvasSheet).values({ workspaceId: scope.workspace.id, boardId: board.id, name: body.name, position, createdBy: scope.auth.user.id, kind: body.kind ?? "tab" }).returning();
 		changed(scope.workspace.id);
 		const made = (await sheetAccess(db, scope.auth.user.id, row!.id))!;
 		return c.json(toDto(row!, { role: made.sheetRole, canManage: made.canManage }, await names([row!.createdBy])), 200);

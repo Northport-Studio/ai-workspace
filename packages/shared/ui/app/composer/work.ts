@@ -79,7 +79,7 @@ export const REF_DRAG_TYPE = "yard/ref";
 
 /** Something work starts from, as a chip of the work composer and as the `yard/ref` drag payload. */
 export interface WorkRef {
-	kind: "doc" | "prototype" | "project" | "research" | "block" | "board" | "monitor" | "file" | "repo" | "chat";
+	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "board" | "monitor" | "file" | "repo" | "chat";
 	id: string;
 	label: string;
 	/** The board it belongs to (a doc, a prototype, a block). */

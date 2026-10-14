@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BoardList, BoardViewSwitch, Composer, Icon, IconButton, ListRow, ListSection, InvestigationBar, NavItemMenu, ProjectStateCard, WorkRow, WorkspaceNav, type BoardView, type ComposerChip, type ProjectState, type ListGroup, type ListItem, type NavBoard, type NavBoardDoc, type NavBoardGroup, type NavFootRow, type NavItemMenuArgs, type NavKindSection, type NavItemTarget, type NavPlace, type WorkMode } from "@yard/shared/ui";
+	import { BoardList, BoardViewSwitch, Composer, Icon, IconButton, ListRow, ListSection, InvestigationBar, NavItemMenu, SectionOverview, ProjectStateCard, WorkRow, WorkspaceNav, type BoardView, type ComposerChip, type ProjectState, type ListGroup, type ListItem, type NavBoard, type NavBoardDoc, type NavBoardGroup, type NavFootRow, type NavItemMenuArgs, type NavKindSection, type NavItemTarget, type NavPlace, type WorkMode } from "@yard/shared/ui";
 	import type { BoardIcon } from "@yard/shared/contract";
 	import Demo from "../Demo.svelte";
 
@@ -31,9 +31,9 @@
 	let kindFolded = $state<Record<string, boolean>>({ research: true });
 	const kinds = $derived<NavKindSection[]>([
 		{ id: "docs", label: "Docs", folded: kindFolded.docs, addLabel: "New doc", onadd: () => (navNote = "new doc"), items: [{ id: "d1", title: "Launch plan", href: "#doc-d1", icon: "file-text", board: "dev", current: current === "doc-d1" }, { id: "d2", title: "Onboarding notes", href: "#doc-d2", icon: "file-text", board: "support", chats: 2 }] },
-		{ id: "prototypes", label: "Prototypes", folded: kindFolded.prototypes, addLabel: "New prototype", onadd: () => (navNote = "new prototype"), items: [{ id: "p1", title: "Checkout flow", href: "#proto-p1", icon: "monitor", kind: "prototype", board: "dev" }], pending: [{ id: "stats", name: "Stats", href: "#board:stats" }] },
+		{ id: "prototypes", label: "Prototypes", folded: kindFolded.prototypes, addLabel: "New prototype", onadd: () => (navNote = "new prototype"), items: [{ id: "p1", title: "Checkout flow", href: "#proto-p1", icon: "monitor", kind: "prototype", board: "dev" }] },
 		{ id: "projects", label: "Projects", folded: kindFolded.projects, addLabel: "New project", onadd: () => (navNote = "new project"), items: [{ id: "pr1", title: "Restructure nav", href: "#project-pr1", icon: "layers", kind: "project", board: "dev", running: true }, { id: "pr2", title: "Billing export", href: "#project-pr2", icon: "layers", kind: "project", board: "dev", note: { label: "needs you", tone: "warn" } }] },
-		{ id: "research", label: "Research", folded: kindFolded.research, addLabel: "New research", onadd: () => (navNote = "new research"), items: [{ id: "r1", title: "How do teams use boards?", href: "#research-r1", icon: "search", kind: "research", board: "dev" }] },
+		{ id: "research", label: "Investigate", folded: kindFolded.research, addLabel: "New investigation", onadd: () => (navNote = "new research"), items: [{ id: "r1", title: "How do teams use boards?", href: "#research-r1", icon: "search", kind: "research", board: "dev" }] },
 	]);
 	const foot: NavFootRow[] = [
 		{ id: "repositories", label: "Repositories", icon: "repo", count: 1 },
@@ -81,8 +81,8 @@
 			groups: groupsOf("support", { docs: undefined, prototypes: undefined, projects: [], research: [{ id: "inv1", title: "Why do sign-ins fail on Safari?", href: "#inv1", icon: "search", kind: "research", current: current === "inv1", running: true, menu: true }] }),
 		},
 	]);
-	function groupsOf(board: string, rows: Record<NavBoardGroup["id"], NavBoardDoc[] | undefined>): NavBoardGroup[] {
-		const LABEL = { docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Research" } as const;
+	function groupsOf(board: string, rows: Partial<Record<NavBoardGroup["id"], NavBoardDoc[] | undefined>>): NavBoardGroup[] {
+		const LABEL = { docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Investigate" } as const;
 		return (["docs", "prototypes", "projects", "research"] as const).map((id) => ({ id, label: LABEL[id], items: rows[id], folded: navGroups.has(`${board}:${id}`) }));
 	}
 	function foldGroup(board: string, group: string) {
@@ -201,7 +201,7 @@
 
 <Demo
 	name="WorkspaceNav"
-	note="the one sidebar of a workspace, the same tree on every page, on stone (frame-stone) with the current place a lichen fill: Home with the collapse button and Files (a toggle for the Files panel beside it), then Monitors, Insights, Apps and Feedback, then Docs, Prototypes, Projects and Research as sections of their own (each folds from its header with its count and a + that starts the composer in its mode, and lists every item of the workspace; a board not seen yet offers Open the board). Boards, when given, follow as a VS Code-style section (the workspace sidebar leaves it out). Each board has a chevron that unfolds it without going there into Docs, Prototypes, Projects and Research, each with its count and folding on its own (a project that needs you says so in the warning colour, a dot while something runs; the open doc lichen, chat counts at the right, + New doc, archived docs folded away; a board not loaded yet offers Open the board). Every row has a ⋯ menu (NavItemMenu) and drags into the work composer. + and a menu on each board (Rename, Change icon, Move, Access, Delete; never Access or Delete on the first), a lock on a board only some people can open. The places show their status; the open tab's blocks as a tree on a canvas tab, and at the foot Repositories, People and Settings as icons with the runner's state; the second one is resized by its right edge; collapsed it is a rail of icons; last: {navNote}"
+	note="the one sidebar of a workspace, the same tree on every page, on stone (frame-stone) with the current place a lichen fill: Home with the collapse button and Files (a toggle for the Files panel beside it), then Monitors, Insights, Apps and Feedback, then Docs, Prototypes, Projects and Investigate as sections of their own (each folds from its header with its count and a + that starts the composer in its mode, and lists every item of the workspace. Boards, when given, follow as a VS Code-style section (the workspace sidebar leaves it out). Each board has a chevron that unfolds it without going there into Docs, Prototypes, Projects and Research, each with its count and folding on its own (a project that needs you says so in the warning colour, a dot while something runs; the open doc lichen, chat counts at the right, + New doc, archived docs folded away; a board not loaded yet offers Open the board). Every row has a ⋯ menu (NavItemMenu) and drags into the work composer. + and a menu on each board (Rename, Change icon, Move, Access, Delete; never Access or Delete on the first), a lock on a board only some people can open. The places show their status; the open tab's blocks as a tree on a canvas tab, and at the foot Repositories, People and Settings as icons with the runner's state; the second one is resized by its right edge; collapsed it is a rail of icons; last: {navNote}"
 	surface="deep"
 >
 	{#snippet children(theme)}
@@ -429,6 +429,24 @@
 		<ListRow item={{ id: "c-1", title: "UI rules", icon: "layers", pinned: true }} compact expanded />
 		<ListRow item={{ id: "c-2", title: "Tokens only", icon: "note" }} compact depth={1} selected />
 		<ListRow item={{ id: "c-3", title: "Add bulk select to the asset library", icon: "file-text", state: { label: "Draft", tone: "neutral" } }} compact />
+	</div>
+</Demo>
+
+<Demo name="SectionOverview" note="the overview page of a sidebar section (Docs, Prototypes, Projects, Investigate): its items as cards with a preview, an excerpt or a state, a search field once there is more than one, a New button and an empty state; each card links to its item and keeps the ⋯ menu" surface="deep" column>
+	<div class="flex h-[420px] w-full max-w-[860px] overflow-hidden rounded-panel border border-line bg-canvas">
+		<SectionOverview
+			kind="docs"
+			title="Docs"
+			icon="file-text"
+			lead="Write things down with the agent."
+			newLabel="New doc"
+			onnew={() => (navNote = "new doc from overview")}
+			empty="No docs yet."
+			items={[
+				{ id: "o1", title: "Launch plan", href: "#o1", excerpt: "Goals for the quarter, who owns what and the dates we agreed on with support.", meta: ["created 2d ago", "2 chats"] },
+				{ id: "o2", title: "Untitled", href: "#o2", untitled: true, excerpt: "Empty so far.", meta: ["created just now"] },
+			]}
+		/>
 	</div>
 </Demo>
 

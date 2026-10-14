@@ -128,6 +128,8 @@ export class BoardState {
 	docId = $state<string | null>(null);
 	/** The doc whose deletion waits to be confirmed. */
 	deleting = $state.raw<DocMeta | null>(null);
+	/** The prototype a "Delete prototype?" is asked for, from wherever it was asked. */
+	deletingPrototype = $state.raw<{ id: string; title: string } | null>(null);
 	/** Bumped whenever a page changes: what reads pages (counts, placed in) reads it. */
 	revision = $state(0);
 	/** The file shown in the main pane over the page (a doc, Uploads, a prototype), by block id; `null` for the page itself. */
@@ -303,6 +305,14 @@ export class BoardState {
 		if (!this.canvas.editBoard((doc, origin) => void deleteDoc(doc, docId, origin), "delete doc")) return;
 		if (this.docId === docId) this.overview();
 		this.host.toast(`Deleted "${meta?.title || "Untitled"}"`);
+	}
+
+	/** Deletes a prototype's block from the board, for everyone. */
+	removePrototype(blockId: string): void {
+		const title = this.deletingPrototype?.title ?? "Prototype";
+		this.deletingPrototype = null;
+		this.canvas.deleteBlocks([blockId]);
+		this.host.toast(`Deleted "${title}"`);
 	}
 
 	/** Puts a doc away under "Archived", or brings it back to the board's docs. */

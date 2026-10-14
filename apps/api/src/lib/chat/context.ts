@@ -217,6 +217,39 @@ export function docContext(doc: Y.Doc, wanted: readonly ChatContextDoc[], prefix
 	return out;
 }
 
+/** A canvas given as context lists at most this many blocks; past it the rest is counted. */
+const CANVAS_LINES = 150;
+/** The notes of one canvas are inlined up to this many characters together; each file is read for the rest. */
+const CANVAS_TEXT = 40_000;
+
+/** What a canvas given whole as context brings: its description, and how many blocks it has. */
+export interface CanvasContext extends BuiltContext {
+	/** Top-level blocks that are context (not archived). */
+	items: number;
+}
+
+/**
+ * Describes a whole canvas (a `canvas` sheet's document) for a prompt: every contextual block that is not archived, and
+ * what is inside its groups, through `buildContext` (notes inlined, images and files as paths under `prefix`). The
+ * canvas is one item: its blocks come back with no refs of their own, only one for the canvas (`sheetId`, `name`).
+ */
+export function canvasContext(doc: Y.Doc, repoPath: (slug: string) => string | null, options: { sheetId: string; name: string; prefix: string }): CanvasContext {
+	const all = readBlocks(doc);
+	const archived = archivedIds(all);
+	const top = all.filter((b) => !b.parent && isContextual(b) && !archived.has(b.id));
+	const built = buildContext(doc, top.map((b) => b.id), repoPath, false, { prefix: options.prefix, otherTab: options.name });
+	const lines = built.lines.length > CANVAS_LINES ? [...built.lines.slice(0, CANVAS_LINES), `- … ${built.lines.length - CANVAS_LINES} more blocks (read ${options.prefix} for the rest)`] : built.lines;
+	let budget = CANVAS_TEXT;
+	const notes = built.notes.flatMap((note) => {
+		if (budget <= 0) return [];
+		const text = note.text.length > budget ? `${note.text.slice(0, budget)}\n…(truncated; read the file for the rest)` : note.text;
+		budget -= note.text.length;
+		return [{ ...note, text }];
+	});
+	// One chip for the canvas: its blocks are not offered one by one.
+	return { ...built, lines, notes, refs: [{ id: options.sheetId, type: "canvas", title: options.name }], items: top.length };
+}
+
 /** Adds the blocks picked on another tab (`buildContext` of that tab's document with `otherTab`) to a request's context. A block listed already is not listed twice. */
 export function addContext(into: BuiltContext, more: BuiltContext, sheetId: string | null | undefined): void {
 	const tagged = (line: string) => line.match(/ \[block ([^\]]+)\]$/)?.[1];

@@ -219,5 +219,7 @@ export function mergePreferences(stored: Preferences, change: Preferences): Pref
 	}
 	// Pins are kept per workspace: a workspace's list given replaces the stored one.
 	if (change.pins) next.pins = { ...stored.pins, ...change.pins };
+	// A list, not a section: what is sent is the whole list.
+	if (change.recent) next.recent = change.recent;
 	return next;
 }

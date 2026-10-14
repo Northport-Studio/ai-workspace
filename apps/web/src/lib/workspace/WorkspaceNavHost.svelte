@@ -1,8 +1,7 @@
 <script lang="ts">
 	/*
-	 * The one sidebar of a workspace, the same tree on every page: Home and Files (the Files panel beside the
-	 * sidebar; a page of its own in a drawer), then Monitors, Insights, Apps and Feedback, then Docs, Prototypes,
-	 * Projects and Research as sections of their own, each listing every item of the workspace across boards (every
+	 * The one sidebar of a workspace, the same tree on every page: Home and Files (a page of its own), then Monitors, Insights, Apps and Feedback, then Docs, Prototypes,
+	 * Projects and Investigate as sections of their own, each listing every item of the workspace across boards (every
 	 * row with a ⋯ menu and draggable into the work composer, each section with a "+" that starts the composer in its
 	 * mode), and at the foot Repositories, People, Settings and the runner's state. Boards are not in the sidebar: a
 	 * board is reached from an item's own link. On a canvas tab the tab's blocks follow as a tree ("On this tab").
@@ -19,13 +18,17 @@
 	import { outlineItems } from "#lib/canvas/list-rows.ts";
 	import { formatKeys } from "#lib/hotkeys.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
+	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { pinKey, refOfPin } from "#lib/state/pins.ts";
 	import { investigationOf } from "./investigations.ts";
 	import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
+	import { ProjectSelection } from "./project-selection.svelte.ts";
+	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import type { NavItemId, NavTree } from "./nav-tree.svelte.ts";
 	import { projectGroup, type ProjectGroup } from "./project-groups.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
+	import { recordVisit } from "./recent.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -70,11 +73,9 @@
 	}
 
 	// ── Places ──────────────────────────────────────────────────────────
-	// Beside the page, Files is the panel beside the sidebar; a drawer has no room for it and goes to the Files page.
-	const layout = $derived(session.layout);
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" },
-		variant === "beside" ? { id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: layout.filesOpen, onselect: () => layout.toggleFiles() } : { id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
+		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
 	]);
 	const lowerAll = $derived<NavPlace[]>([
 		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, current: place === "monitors", count: monitors?.count, note: monitors?.note },
@@ -87,7 +88,7 @@
 	let customizing = $state(false);
 	const customizable = $derived<SidebarCustomizeItem[]>([
 		...lowerAll.map((place) => ({ id: place.id, label: place.label, icon: place.icon, group: "places" as const, hidden: tree.isHidden(place.id as NavItemId) })),
-		...(["pinned", "docs", "prototypes", "projects", "research"] as const).map((id) => ({ id, label: { pinned: "Pinned", docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Research" }[id], icon: { pinned: "pin", docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
+		...(["pinned", "docs", "prototypes", "projects", "research", "canvases"] as const).map((id) => ({ id, label: { pinned: "Pinned", docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Investigate", canvases: "Canvases" }[id], icon: { pinned: "pin", docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
 	]);
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
@@ -116,22 +117,21 @@
 	const screen = $derived(onBoard ? session.board : null);
 	const openDocs = $derived(screen ? boardDocsProps(screen) : null);
 	const openPrototypes = $derived(screen ? prototypeRows(screen, base) : null);
+	/** Another board is on screen: what the boards hold is read again. */
 	$effect(() => {
-		const board = openBoard;
-		const docs = openDocs?.docs;
-		const prototypes = openPrototypes;
-		if (board && docs && prototypes) untrack(() => tree.remember(board.id, docs, prototypes));
+		void openBoard?.id;
+		untrack(() => void sheets?.loadItems());
 	});
 	/** The open project, on its own page. */
 	const openProject = $derived(place === "project" ? session.openContainerDto : null);
-	/** Every doc, prototype, project and piece of research of the workspace, across boards. A board not seen open lists what it did when last seen. */
+	/** Every doc, prototype, project and investigation of the workspace, across boards. Boards not on screen are listed from the server. */
 	const sections = $derived.by(() => {
 		const all = sheets?.boards ?? [];
 		const first = all[0]?.id ?? "";
 		const docs: NavBoardDoc[] = [];
 		const prototypes: NavBoardDoc[] = [];
 		const research: NavBoardDoc[] = [];
-		const pending: { id: string; name: string; href: string }[] = [];
+		const canvases: NavBoardDoc[] = [];
 		for (const board of all) {
 			const tabs = sheets!.tabsOf(board.id);
 			const isOpen = openBoard?.id === board.id;
@@ -141,22 +141,22 @@
 				const item = investigationOf(sheet, sheets);
 				if (item) research.push({ id: item.sheetId, title: item.title, href: tabHref(base, item.sheetId), icon: "search", kind: "research", current: place === "board" && session.sheetId === item.sheetId, running: item.state === "running", menu: true, board: board.id });
 			}
-			const known = tree.known[board.id];
-			const boardDocs = isOpen && openDocs ? openDocs.docs : known?.docs.map((doc) => ({ ...doc, current: false, href: boardHref(base, tab?.id ?? null, { doc: doc.id }) }));
-			const boardPrototypes = isOpen && openPrototypes ? openPrototypes : known?.prototypes.map((row) => ({ ...row, current: false, href: prototypeHref(base, board.id, row.id) }));
-			if (!boardDocs && !boardPrototypes) pending.push({ id: board.id, name: board.name, href: tabHref(base, tab?.id ?? null) });
+			for (const sheet of sheets!.canvasesOf(board.id)) sheet.id && canvases.push({ id: sheet.id, title: sheet.name || "Canvas", href: tabHref(base, sheet.id), icon: "grid", kind: "canvas", current: place === "board" && session.sheetId === sheet.id, menu: true, board: board.id });
+			const held = sheets!.boardItems.find((items) => items.boardId === board.id);
+			const boardDocs = isOpen && openDocs ? openDocs.docs : held?.docs.map((doc): NavBoardDoc => ({ id: doc.id, title: doc.title, href: boardHref(base, tab?.id ?? null, { doc: doc.id }), icon: "file-text", untitled: doc.untitled, archived: doc.archived, menu: true }));
+			const boardPrototypes = isOpen && openPrototypes ? openPrototypes : held?.prototypes.map((row): NavBoardDoc => ({ id: row.id, title: row.title, href: prototypeHref(base, board.id, row.id), icon: "monitor", kind: "prototype", archived: row.archived, menu: true }));
 			for (const doc of boardDocs ?? []) docs.push({ ...doc, board: board.id });
 			for (const row of boardPrototypes ?? []) prototypes.push({ ...row, board: board.id });
 		}
 		// Needs you first, then done, then drafts, then what is still running; each keeps its order within.
 		const rank: Record<ProjectGroup, number> = { needs_you: 0, review: 1, drafts: 2, running: 3 };
 		const projects = session.containers
-			.map((container) => ({ row: { ...projectRow(session, container, openProject?.id === container.id), board: first }, rank: rank[projectGroup(container)] }))
+			.map((container) => ({ row: { ...projectRow(session, container, openProject?.id === container.id), selected: selection.has(container.id), board: first }, rank: rank[projectGroup(container)] }))
 			.sort((a, b) => a.rank - b.rank)
 			.map((entry) => entry.row);
 		// What is still working goes last; the rest keeps its order.
 		const idle = <T extends { running?: boolean }>(list: T[]): T[] => [...list.filter((row) => !row.running), ...list.filter((row) => row.running)];
-		return { docs, prototypes: idle(prototypes), projects, research: idle(research), pending };
+		return { docs, prototypes: idle(prototypes), projects, research: idle(research), canvases };
 	});
 	/** The person's pins as rows: each resolved against what the sidebar lists; a pin whose target is gone is left out. */
 	const pinnedRows = $derived.by<NavBoardDoc[]>(() => {
@@ -181,7 +181,7 @@
 	/** A row of a section with its pin icon when pinned. */
 	const mark = (list: NavBoardDoc[], kind: "doc" | "prototype" | "project" | "research") => list.map((item) => (pinnedKeys.has(`${kind}:${item.id}`) ? { ...item, pinned: true } : item));
 	const kinds = $derived.by<NavKindSection[]>(() => {
-		const { docs, prototypes, projects, research, pending } = sections;
+		const { docs, prototypes, projects, research, canvases } = sections;
 		/** "+" starts the composer in the mode of the kind. */
 		const start = (mode: WorkMode) => () => {
 			session.work?.start({ mode });
@@ -192,23 +192,82 @@
 		const fold = (id: NavKindSection["id"]) => tree.folded(id);
 		return ([
 			{ id: "pinned", label: "Pinned", items: pinnedRows, folded: fold("pinned") },
-			{ id: "docs", label: "Docs", items: mark(docs, "doc"), pending, folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
-			{ id: "prototypes", label: "Prototypes", items: mark(prototypes, "prototype"), pending, folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
-			{ id: "projects", label: "Projects", items: mark(projects, "project"), folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined },
-			{ id: "research", label: "Research", items: mark(research, "research"), folded: fold("research"), addLabel: "New research", onadd: add ? start("investigate") : undefined },
+			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs, "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
+			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: mark(prototypes, "prototype"), folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
+			{ id: "projects", label: "Projects", href: `${base}/projects`, current: place === "projects", items: mark(projects, "project"), folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
+			{ id: "research", label: "Investigate", href: `${base}/investigate`, current: place === "investigate", items: mark(research, "research"), folded: fold("research"), addLabel: "New investigation", onadd: add ? start("investigate") : undefined },
+			{ id: "canvases", label: "Canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && openBoard ? newCanvas : undefined },
 		] satisfies NavKindSection[]).filter((section) => !tree.isHidden(section.id));
 	});
-	/** The open doc, prototype, project or research: its section unfolds, once. */
+	/** "+" on Canvases: a new canvas on the open board, opened at once. */
+	async function newCanvas() {
+		const board = openBoard;
+		if (!board || !sheets) return;
+		try {
+			const made = await sheets.create("Canvas", board.id, "canvas");
+			if (variant !== "beside") ontoggle(false);
+			await navigate(tabHref(base, made.id));
+		} catch (error) {
+			session.toast(error instanceof Error ? error.message : "The canvas could not be created", "error");
+		}
+	}
+	/** The open doc, prototype, project or investigation: its section unfolds, once. */
 	$effect(() => {
-		const { docs, prototypes, projects, research } = sections;
-		const lists = { docs, prototypes, projects, research } as const;
+		const { docs, prototypes, projects, research, canvases } = sections;
+		const lists = { docs, prototypes, projects, research, canvases } as const;
 		let found: [NavKindSection["id"], string] | null = null;
-		for (const kind of ["docs", "prototypes", "projects", "research"] as const) {
+		for (const kind of ["docs", "prototypes", "projects", "research", "canvases"] as const) {
 			const row = lists[kind].find((item) => item.current);
 			if (row) (found = [kind, row.id]);
 		}
 		untrack(() => tree.reveal(found?.[0] ?? null, found?.[1] ?? null));
 	});
+	/** The item on screen is a visit: Home's "Recently opened" lists it. Only the sidebar beside the page records. */
+	$effect(() => {
+		if (variant !== "beside") return;
+		const { docs, prototypes, projects, research } = sections;
+		const kinds = [["doc", docs], ["prototype", prototypes], ["project", projects], ["research", research]] as const;
+		for (const [kind, rows] of kinds) {
+			const row = rows.find((item) => item.current);
+			if (row) untrack(() => recordVisit({ kind, id: row.id, workspace: workspace.id, board: kind === "project" ? undefined : row.board, title: row.title }));
+		}
+	});
+	// ── Several projects at once: the merge queue ───────────────────────
+	// ⌘/Ctrl-click toggles a project, Shift-click selects the rows between; a bar under the list queues the Done ones.
+	const store = $derived(session.containerState);
+	const selection = new ProjectSelection();
+	const projectIds = $derived(session.containers.map((container) => container.id));
+	$effect(() => selection.prune(projectIds));
+	const picked = $derived(selection.ordered(projectIds).map((id) => session.containers.find((container) => container.id === id)!));
+	/** Done projects not in the queue yet (a failed one is retried). */
+	const queueable = (container: ContainerDto) => container.status === "done" && (!container.mergeQueue || container.mergeQueue.state === "failed");
+	const pickedDone = $derived(picked.filter(queueable));
+	let queueing = $state.raw<{ items: ContainerDto[]; skipped: number } | null>(null);
+
+	function selectProject(item: NavBoardDoc, event: MouseEvent) {
+		const open = openProject?.id ?? null;
+		if (event.shiftKey && !(event.metaKey || event.ctrlKey)) selection.range(projectIds, item.id, open);
+		else selection.toggle(item.id, projectIds, open);
+	}
+	function askQueue() {
+		if (pickedDone.length === 0) session.toast("Only Done projects can be queued for merge.", "error");
+		else queueing = { items: pickedDone, skipped: picked.length - pickedDone.length };
+	}
+	async function queue(options: { method: "merge" | "squash" | "rebase"; closeAfter: boolean }) {
+		if (!store || !queueing) return;
+		const list = queueing.items;
+		const skipped = await store.enqueueMerge(
+			list.map((container) => container.id),
+			options,
+		);
+		queueing = null;
+		if (!skipped) return session.toast(store.error ?? "The projects could not be queued.", "error");
+		selection.clear();
+		const queued = list.length - skipped.length;
+		const left = skipped.length ? `. ${skipped.length} not queued: ${skipped[0]!.reason}` : "";
+		session.toast(queued === 1 ? `Queued "${list.find((item) => !skipped.some((s) => s.containerId === item.id))?.title}" for merge${left}` : `Queued ${queued} projects for merge${left}`, queued ? undefined : "error");
+	}
+
 	/** What a row's ⋯ menu and a drag do with it. */
 	const items = $derived(new NavItemActions(session, base, navigate));
 
@@ -272,6 +331,8 @@
 	onfoot={footRow}
 	{runner}
 	{itemMenu}
+	selectable={["project"]}
+	onitemselect={selectProject}
 	onitemrename={(board, item, title) => items.rename(board, item, title)}
 	onitemdrag={(board, item, event) => items.drag(board, item, event)}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
@@ -286,6 +347,37 @@
 	outline={tab ? outlineSection : undefined}
 	{outlineCount}
 />
+
+{#snippet selectionBar()}
+	{@const notDone = picked.length - picked.filter((container) => container.status === "done").length}
+	<div class="sticky bottom-2 z-10 mx-1 mt-1 flex flex-none flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay" data-selection-bar={picked.length}>
+		<div class="flex items-center gap-2">
+			<span class="min-w-0 flex-1 truncate text-small text-fg">{picked.length} selected</span>
+			<button type="button" class="min-h-8 rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover" data-selection-clear onclick={() => selection.clear()}>Clear</button>
+		</div>
+		{#if notDone > 0}
+			<span class="text-small text-fg-muted" data-selection-note>{notDone === picked.length ? "None of them is done: only Done projects can be queued." : `${notDone} ${notDone === 1 ? "is" : "are"} not done and ${notDone === 1 ? "is" : "are"} left out.`}</span>
+		{/if}
+		{#if canEdit}
+			<button type="button" class="h-9 w-full rounded-control border border-line-strong bg-surface px-3 text-body font-medium text-fg hover:bg-surface-hover disabled:opacity-60" disabled={pickedDone.length === 0 || !!store?.busy?.startsWith("queue:")} data-queue-selected onclick={askQueue}>Queue {pickedDone.length || ""} for merge</button>
+		{/if}
+	</div>
+{/snippet}
+
+{#if queueing}
+	<QueueMergeDialog
+		titles={queueing.items.map((container) => container.title)}
+		skipped={queueing.skipped}
+		waitForChecks={!!workspace.mergeQueueWaitForChecks}
+		busy={!!store?.busy?.startsWith("queue:")}
+		onconfirm={(options) => void queue(options)}
+		oncancel={() => (queueing = null)}
+		onsettings={() => {
+			queueing = null;
+			void openSettings("general");
+		}}
+	/>
+{/if}
 
 {#if customizing}
 	<SidebarCustomizeDialog items={customizable} ontoggle={(id, hidden) => tree.setHidden(id as NavItemId, hidden)} onreset={() => tree.showAll()} onclose={() => (customizing = false)} />

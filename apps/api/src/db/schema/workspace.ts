@@ -140,9 +140,10 @@ export const canvasSheet = pgTable(
 		 * `investigation`: a tab an agent posts what it found onto, answering `question` in the chat `chatId` (a chat bound
 		 * to this tab: `chat.sheet_id` with no `block_id`). `state` follows that chat's turns: `running` while one works,
 		 * `finished` when it ended with blocks on the tab, `failed` (with `error`) when it did not. `blocksPosted`: the
-		 * blocks on the tab when its last turn ended. All null for an ordinary tab.
+		 * blocks on the tab when its last turn ended. All null for an ordinary tab. `canvas`: a free-form canvas given whole as
+		 * context; it has none of the fields above.
 		 */
-		kind: text("kind", { enum: ["tab", "investigation"] }).notNull().default("tab"),
+		kind: text("kind", { enum: ["tab", "investigation", "canvas"] }).notNull().default("tab"),
 		question: text("question"),
 		chatId: text("chat_id"),
 		state: text("state", { enum: ["running", "finished", "failed"] }),

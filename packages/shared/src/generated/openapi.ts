@@ -16231,6 +16231,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{ws}/board-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The docs and prototypes of every board the caller may open */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BoardItemsList"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sheets/{id}": {
         parameters: {
             query?: never;
@@ -49971,6 +50063,7 @@ export interface components {
             pins?: {
                 [key: string]: components["schemas"]["NavPin"][];
             };
+            recent?: components["schemas"]["RecentItem"][];
         };
         /** @enum {string} */
         DefaultWorkspaceContext: "workspace" | "pinned";
@@ -49985,6 +50078,17 @@ export interface components {
             sheetId?: string | null;
             blockType?: string;
             path?: string;
+        };
+        RecentItem: {
+            /** @enum {string} */
+            kind: "doc" | "prototype" | "project" | "research" | "file";
+            id: string;
+            workspace: string;
+            board?: string;
+            title: string;
+            at: string;
+            count: number;
+            since: string;
         };
         UpdatePreferencesBody: {
             layout?: {
@@ -50016,6 +50120,7 @@ export interface components {
             pins?: {
                 [key: string]: components["schemas"]["NavPin"][];
             };
+            recent?: components["schemas"]["RecentItem"][];
         };
         EmailPreferences: {
             security: boolean;
@@ -51191,7 +51296,7 @@ export interface components {
                 name: string;
             } | null;
             /** @enum {string} */
-            kind: "tab" | "investigation";
+            kind: "tab" | "investigation" | "canvas";
             investigation: components["schemas"]["SheetInvestigation"];
         };
         SheetInvestigation: {
@@ -51216,9 +51321,32 @@ export interface components {
         };
         /** @enum {string|null} */
         BoardIcon: "board" | "grid" | "layers" | "list" | "table" | "note" | "pencil" | "image" | "code" | "terminal" | "branch" | "activity" | "monitor" | "server" | "globe" | "chat" | "megaphone" | "mail" | "users" | "folder" | "pin" | "bell" | "key" | "home" | null;
+        BoardItemsList: {
+            boards: components["schemas"]["BoardItems"][];
+        };
+        BoardItems: {
+            boardId: string;
+            docs: {
+                id: string;
+                title: string;
+                untitled: boolean;
+                archived: boolean;
+                excerpt: string;
+                createdAt: string | null;
+            }[];
+            prototypes: {
+                id: string;
+                title: string;
+                archived: boolean;
+                round: number;
+                image: string | null;
+            }[];
+        };
         CreateSheetBody: {
             name: string;
             boardId?: string;
+            /** @enum {string} */
+            kind?: "tab" | "canvas";
         };
         UpdateSheetBody: {
             name?: string;
@@ -52564,6 +52692,7 @@ export interface components {
             boardId?: string;
             docId?: string;
             contextDocs?: components["schemas"]["ChatContextDoc"][];
+            contextCanvases?: components["schemas"]["ChatContextCanvas"][];
             prototypePrefs?: components["schemas"]["PrototypePrefs"];
             added?: components["schemas"]["ChatAdded"];
             /** @enum {string} */
@@ -52575,6 +52704,9 @@ export interface components {
             docId: string;
             whole: boolean;
             sections?: string[];
+        };
+        ChatContextCanvas: {
+            sheetId: string;
         };
         PrototypePrefs: {
             /** @enum {string} */

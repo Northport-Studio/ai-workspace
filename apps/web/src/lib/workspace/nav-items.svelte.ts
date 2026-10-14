@@ -2,8 +2,8 @@
  * The rows under a board in the workspace sidebar, and what their ⋯ menu (`NavItemMenu`) and a drag do with them.
  *
  * - **Groups**: Docs, Prototypes, Projects and Research. The sidebar lists each kind across the
- *   workspace's boards. Docs and prototypes are known for the board on screen, and for a board seen open earlier
- *   (`NavTree.known`); projects are the workspace's own and belong to no board.
+ *   workspace's boards. Docs and prototypes are known for the board on screen and for boards
+ *   held in the sidebar; projects are the workspace's own and belong to no board.
  * - **What a row stands for** is a `WorkRef`: the chip it becomes in the work composer, and the `yard/ref` drag.
  * - **The menu's commands** act through what is open: the work draft (`session.work`), the board on screen and its
  *   chat column (`session.board`), the workspace chat (`session.chat`). A command that needs the board's chat column
@@ -14,6 +14,7 @@ import { tick } from "svelte";
 import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
 import { setRefDrag, type NavBoardDoc, type NavItemKind, type NavItemTarget, type WorkRef } from "@yard/shared/ui";
+import { queueCaption } from "#lib/container/merge-queue.ts";
 import type { BoardScreen } from "#lib/board/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { copyText } from "#lib/state/nav.ts";
@@ -34,9 +35,17 @@ export function projectRow(session: WorkspaceSession, container: ContainerDto, c
 		kind: "project",
 		current,
 		running: container.agentState === "running",
-		note: container.agentState === "awaiting_input" ? { label: "needs you", tone: "warn" } : undefined,
+		note: queueNote(container) ?? (container.agentState === "awaiting_input" ? { label: "needs you", tone: "warn" } : undefined),
 		menu: true,
 	};
+}
+
+const QUEUE_TONE = { accent: "neutral", amber: "warn", red: "danger" } as const;
+
+/** Where a project is in the merge queue, in a few words at the right of its row. */
+function queueNote(container: ContainerDto): NavBoardDoc["note"] {
+	const caption = queueCaption(container);
+	return caption ? { label: caption.label, tone: QUEUE_TONE[caption.tone] } : undefined;
 }
 
 /** The prototypes of a board on screen, as rows. */
@@ -311,7 +320,7 @@ export class NavItemActions {
 			return;
 		}
 		// Research is an investigation's tab: its name is the tab's.
-		if (kind === "research") {
+		if (kind === "research" || kind === "canvas") {
 			void this.session.sheets?.rename(item.id, title);
 			return;
 		}
@@ -404,7 +413,7 @@ export class NavItemActions {
 			onmention: mention ? () => mention.set(mention.draft ? `${mention.draft.replace(/\s*$/, " ")}@${item.title} ` : `@${item.title} `) : undefined,
 			onreference: targets.length ? (target) => this.#reference(boardId, item, target.id) : undefined,
 			oncopylink: () => void copyText(new URL(item.href, window.location.origin).href).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error")),
-			onrename: kind === "block" || kind === "file" ? undefined : (kind === "project" || kind === "research" ? !session.canEdit : !canEdit && !away) ? undefined : rename,
+			onrename: kind === "block" || kind === "file" ? undefined : (kind === "project" || kind === "research" || kind === "canvas" ? !session.canEdit : !canEdit && !away) ? undefined : rename,
 			onduplicate: kind === "doc" && canEdit && doc ? () => this.#duplicate(loaded!, item.id) : kind === "doc" && away ? docThere((screen) => this.#duplicate(screen, item.id)) : undefined,
 			ontick: kind === "doc" && !item.archived ? (loaded ? () => loaded.board.picked.toggleDoc(item.id) : away ? docThere((screen) => screen.board.picked.toggleDoc(item.id)) : undefined) : undefined,
 			onarchive:
@@ -416,7 +425,15 @@ export class NavItemActions {
 							? () => session.closeContainer(project.id, project.slug)
 							: undefined,
 			ondelete:
-				kind === "doc" && canEdit && doc
+				kind === "canvas" && session.canEdit
+					? () => void session.sheets?.remove(item.id)
+					: kind === "prototype" && canEdit
+						? () => {
+								loaded!.board.deletingPrototype = { id: item.id, title: item.title };
+							}
+						: kind === "prototype" && away
+							? there((screen) => (screen.board.deletingPrototype = { id: item.id, title: item.title }))
+							: kind === "doc" && canEdit && doc
 					? () => {
 							loaded!.board.deleting = doc;
 						}

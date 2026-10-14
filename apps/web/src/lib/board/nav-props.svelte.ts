@@ -42,7 +42,6 @@ export function boardDocsProps(screen: BoardScreen): BoardDocsProps {
 			icon: "file-text",
 			current: !away && d.id === board.docId,
 			untitled: !d.title || d.naming !== "named",
-			naming: d.naming !== "named",
 			chats: chats.chatsOn(d.id).length || undefined,
 			ticked: board.picked.isDoc(d.id),
 			archived: !!d.archived,

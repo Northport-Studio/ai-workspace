@@ -41,8 +41,6 @@
 		current?: boolean;
 		/** Still "Untitled" (or naming itself): in italics. */
 		untitled?: boolean;
-		/** Choosing its own name: "naming…" at the right. */
-		naming?: boolean;
 		/** How many chats it has, at the right. */
 		chats?: number;
 		/** Still being worked on: a spinner at the right, and its title greyed in italics. */
@@ -51,6 +49,8 @@
 		note?: { label: string; tone?: StatusTone };
 		/** Picked whole for the composer (a check beside its name). */
 		ticked?: boolean;
+		/** In the selection of several rows (⌘/Ctrl- or Shift-click, see `onitemselect`). */
+		selected?: boolean;
 		/** Put away: listed under "Archived". */
 		archived?: boolean;
 		/** Its ⋯ menu is offered. */
@@ -65,7 +65,7 @@
 
 	/** One of the four groups a board unfolds into, each folding on its own. */
 	export interface NavBoardGroup {
-		id: "docs" | "prototypes" | "projects" | "research";
+		id: "docs" | "prototypes" | "projects" | "research" | "canvases";
 		label: string;
 		/** Its rows; left out while they are not known (a board not loaded yet: "Open the board" instead). */
 		items?: NavBoardDoc[];
@@ -83,12 +83,16 @@
 		items: NavBoardDoc[];
 		/** Only its header shows. */
 		folded?: boolean;
+		/** The section's overview page: its heading is a link to it, and the chevron alone folds the list. */
+		href?: string;
+		/** On screen: the heading is the lichen row. */
+		current?: boolean;
 		/** "+" beside its label: starts the composer in this kind's mode. */
 		onadd?: () => void;
 		/** Names the "+" button: "New doc". */
 		addLabel?: string;
-		/** Boards whose items are not known yet (never opened in this browser): "Open <name>" lists them. */
-		pending?: { id: string; name: string; href: string }[];
+		/** Drawn under the rows: what can be done with the rows selected in this section. */
+		footer?: Snippet;
 	}
 
 	/** A board in the sidebar. Its tabs are along the top of the board. */
@@ -196,6 +200,10 @@
 		onattachdrop?: (target: NavBoardDoc, ref: WorkRef) => void;
 		/** Whether things can be attached to this row (a doc, a project, research). */
 		attachable?: (target: NavBoardDoc) => boolean;
+		/** A row was clicked with ⌘/Ctrl or Shift: the host selects it (rows of the kinds in `selectable`). The click then goes nowhere. */
+		onitemselect?: (item: NavBoardDoc, event: MouseEvent) => void;
+		/** The kinds of rows that can be selected several at once. */
+		selectable?: NavItemKind[];
 		/** A place, a board or a row was clicked without a modifier key: the host goes there (and closes a drawer). */
 		onnavigate: (href: string) => void;
 		/** "On this tab": the open tab's blocks as a tree. Left out away from a canvas tab. */
@@ -244,6 +252,8 @@
 		onattachdrop,
 		attachable,
 		onnavigate,
+		onitemselect,
+		selectable = [],
 		outline,
 		outlineCount,
 		header,
@@ -455,6 +465,7 @@
 	/** The current place is a lichen fill with dark text; the others are stone with a hover. */
 	const CURRENT = "bg-accent font-semibold text-accent-contrast";
 	const OTHER = "text-fg hover:bg-surface-hover";
+	const SELECTED = "bg-surface-active text-fg";
 	/** A count, note or icon on a row: its own colour on stone, the fill's dark text on the current row. */
 	const aside = (current: boolean | undefined, tone = "text-fg-muted") => (current ? "text-accent-contrast" : tone);
 </script>
@@ -482,12 +493,13 @@
 	{@const armed = hover?.id === doc.id && hover.armed && !!onattachdrop && (attachable?.(doc) ?? false)}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class={["group/doc relative flex items-center rounded-control", row, doc.current ? CURRENT : OTHER, doc.archived && !doc.current && "text-fg-muted", armed && "outline outline-2 -outline-offset-2 outline-focus", pinnedIndex !== null && pinAt === pinnedIndex && "shadow-[0_-2px_0_0_var(--color-focus)]", pinnedIndex !== null && pinAt === pinnedIndex + 1 && pinAt === pinnedCount && "shadow-[0_2px_0_0_var(--color-focus)]"]}
+		class={["group/doc relative flex items-center rounded-control", row, doc.current ? CURRENT : doc.selected ? SELECTED : OTHER, doc.archived && !doc.current && "text-fg-muted", armed && "outline outline-2 -outline-offset-2 outline-focus", pinnedIndex !== null && pinAt === pinnedIndex && "shadow-[0_-2px_0_0_var(--color-focus)]", pinnedIndex !== null && pinAt === pinnedIndex + 1 && pinAt === pinnedCount && "shadow-[0_2px_0_0_var(--color-focus)]"]}
 		ondragover={(event) => overRow(event, doc, pinnedIndex, event.currentTarget)}
 		ondragleave={(event) => leaveRow(event, doc)}
 		ondrop={(event) => dropOnRow(event, doc, pinnedIndex)}
 		data-drop={armed ? "attach" : undefined}
 		data-nav-doc={doc.id} data-nav-kind={kind} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={kind === "doc" && doc.menu ? (doc.ticked ? "on" : "off") : undefined}
+		data-selected={doc.selected ? "" : undefined}
 		data-pinned={doc.pinned ? "" : undefined}
 	>
 		{#if renamingDoc === doc.id}
@@ -514,7 +526,7 @@
 				data-sidebar-nav={kind === "research" ? "investigation" : kind}
 				data-nav-investigation={kind === "research" ? doc.id : undefined}
 				data-running={doc.running ? "" : undefined}
-				onclick={(event) => go(event, doc.href)}
+				onclick={(event) => (onitemselect && selectable.includes(kind) && (event.metaKey || event.ctrlKey || event.shiftKey) ? (event.preventDefault(), onitemselect(doc, event)) : go(event, doc.href))}
 				ondragstart={onitemdrag && ((event) => onitemdrag(board.id, doc, event))}
 				ondragend={endDrag}
 			>
@@ -522,10 +534,10 @@
 				<span class={["min-w-0 flex-1 truncate", (doc.untitled || doc.running) && "italic", doc.running && (doc.current ? "opacity-70" : "text-fg-muted")]} title={doc.title}>{doc.title}</span>
 				{#if doc.pinned}<Icon name="pin" size={12} class={cx("flex-none", aside(doc.current))} label="Pinned" />{/if}
 				{#if armed}<span class={["flex-none text-small font-normal", aside(doc.current, "text-accent-text")]} data-nav-drop-hint>Add to {doc.title}</span>{/if}
+				{#if doc.selected}<Icon name="check" size={12} class="flex-none text-accent-text" label="Selected" />{/if}
 				{#if doc.ticked}<Icon name="check" size={12} class={cx("flex-none", aside(doc.current, "text-accent-text"))} label="Picked whole" />{/if}
 				{#if doc.note}<span class={["flex-none text-small font-normal", aside(doc.current, TONE[doc.note.tone ?? "neutral"])]} data-nav-note>{doc.note.label}</span>{/if}
 				{#if doc.running}<Spinner size={10} tone={doc.current ? "current" : "accent"} class="flex-none" />{/if}
-				{#if doc.naming}<span class={["flex-none text-small font-normal", aside(doc.current)]} data-doc-naming>naming…</span>{/if}
 				{#if doc.chats}<span class={["flex-none text-small font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
 			</a>
 			{#if doc.menu && itemMenu}
@@ -607,17 +619,37 @@
 		ondrop={pinnedHere ? dropPinned : undefined}
 	>
 		<div class={["flex items-center gap-1 pr-1 pt-2", row]}>
-			<button
-				type="button"
-				class={["flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-control border-none bg-transparent pl-0 pr-2 text-left text-small font-semibold text-fg-muted hover:bg-surface-hover hover:text-fg", !onkindfold && "pointer-events-none"]}
-				aria-expanded={!section.folded}
-				data-nav-section-fold={section.id}
-				onclick={() => onkindfold?.(section.id)}
-			>
-				<span class={["grid flex-none place-items-center", roomy ? "w-8" : "w-5"]}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></span>
-				<h2 class="m-0 min-w-0 flex-1 truncate text-small font-semibold">{section.label}</h2>
-				<span class="flex-none font-normal" data-nav-count>{live.length}</span>
-			</button>
+			{#if section.href}
+				<!-- The chevron folds; the heading is a link to the section's overview page. -->
+				<div class={["flex min-w-0 flex-1 items-center self-stretch rounded-control text-small font-semibold", section.current ? CURRENT : OTHER]} data-current={section.current ? "" : undefined}>
+					<button
+						type="button"
+						class={["grid flex-none place-items-center self-stretch rounded-control border-none bg-transparent text-inherit", roomy ? "w-8" : "w-5", !onkindfold && "pointer-events-none"]}
+						aria-expanded={!section.folded}
+						aria-label="{section.folded ? 'Unfold' : 'Fold'} {section.label}"
+						data-nav-section-fold={section.id}
+						onclick={() => onkindfold?.(section.id)}
+					>
+						<Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} />
+					</button>
+					<a href={section.href} class="flex min-w-0 flex-1 items-center gap-1.5 self-stretch pr-2 text-inherit no-underline" aria-current={section.current ? "page" : undefined} data-nav-section-link={section.id} onclick={(event) => go(event, section.href!)}>
+						<h2 class="m-0 min-w-0 flex-1 truncate text-small font-semibold">{section.label}</h2>
+						<span class="flex-none font-normal" data-nav-count>{live.length}</span>
+					</a>
+				</div>
+			{:else}
+				<button
+					type="button"
+					class={["flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-control border-none bg-transparent pl-0 pr-2 text-left text-small font-semibold text-fg-muted hover:bg-surface-hover hover:text-fg", !onkindfold && "pointer-events-none"]}
+					aria-expanded={!section.folded}
+					data-nav-section-fold={section.id}
+					onclick={() => onkindfold?.(section.id)}
+				>
+					<span class={["grid flex-none place-items-center", roomy ? "w-8" : "w-5"]}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></span>
+					<h2 class="m-0 min-w-0 flex-1 truncate text-small font-semibold">{section.label}</h2>
+					<span class="flex-none font-normal" data-nav-count>{live.length}</span>
+				</button>
+			{/if}
 			{#if section.onadd}<span class="flex" data-nav-kind-add={section.id}><IconButton label={section.addLabel ?? `New ${section.label}`} size={roomy ? 44 : 28} onclick={section.onadd}><Icon name="plus" size={16} /></IconButton></span>{/if}
 		</div>
 		{#if !section.folded}
@@ -630,14 +662,10 @@
 				</button>
 				{#if shown}{#each archived as item (item.id)}{@render docRow({ id: item.board ?? "", name: "", href: "" }, item, true)}{/each}{/if}
 			{/if}
-			{#if !live.length && !archived.length && !section.pending?.length}
+			{#if !live.length && !archived.length}
 				<span class={["flex items-center text-small text-fg-muted", row, roomy ? "pl-[36px]" : "pl-[24px]"]} data-nav-empty={section.id}>{pinnedHere && onpindrop ? "Drag things here to pin them" : "None yet"}</span>
 			{/if}
-			{#each section.pending ?? [] as pending (pending.id)}
-				<a href={pending.href} class={[LINK, row, "text-small text-fg-muted hover:bg-surface-hover hover:text-fg", roomy ? "pl-[36px]" : "pl-[24px]"]} data-nav-board-open={pending.id} onclick={(event) => go(event, pending.href)}>
-					<Icon name="chevron-right" size={14} class="flex-none" /><span class="min-w-0 flex-1 truncate">Open {pending.name}</span>
-				</a>
-			{/each}
+			{#if section.footer}{@render section.footer()}{/if}
 		{/if}
 	</section>
 {/snippet}
