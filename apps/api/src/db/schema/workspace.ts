@@ -33,6 +33,8 @@ export const workspace = pgTable(
 		autoApproveSpec: boolean("auto_approve_spec").notNull().default(false),
 		autoPush: boolean("auto_push").notNull().default(false),
 		autoOpenPr: boolean("auto_open_pr").notNull().default(false),
+		/** Pull requests Yard opens say where they come from: the project's link, the agent's summary from the chat and the spec. Off: only the change itself. */
+		prProjectContext: boolean("pr_project_context").notNull().default(false),
 		/** A chat whose turn was cut off by its runner going offline carries on by itself when the runner is back. */
 		autoResume: boolean("auto_resume").notNull().default(true),
 		/** How far its agents go to verify their work (`VerificationDepth`), told to them in their prompt. */

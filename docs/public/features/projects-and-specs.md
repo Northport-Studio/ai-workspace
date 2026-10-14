@@ -568,11 +568,13 @@ If you send the agent a message in a finished project, the project reads
 the agent is doing right now, and its page offers **Stop** instead
 of merge and close. When the turn ends it reads **Done** again.
 
-A pull request opened from Yard says which project it comes from, carries
-the agent's own summary of the change, the commits and the spec, and, when
-a project changes several repositories, lists the project's other pull
-requests under **Related pull requests** so a reviewer finds the rest of
-the change.
+A pull request opened from Yard lists its commits and, when a project
+changes several repositories, the project's other pull requests under
+**Related pull requests**, so a reviewer finds the rest of the change. By
+default it says nothing about Yard. A workspace owner can turn on **Say
+where pull requests come from** (workspace settings, **General**,
+**Automation**): pull requests then also link to their project, carry the
+agent's own summary of the change from the chat, and the spec.
 
 From a finished project you can also choose **Continue working** or
 **Start a new project…**, which opens Write spec with the same blocks.
@@ -589,7 +591,7 @@ worktrees once the pull requests are merged, never unpushed work.
 ## Automation
 
 A workspace owner can let Yard take these steps by itself, in the workspace
-settings under **General**, **Automation**. All three are off at first.
+settings under **General**, **Automation**. All of them are off at first.
 
 - **Approve specs automatically.** When the agent has written a project's
   spec and has no questions, work starts at once, as if the project's author
@@ -603,6 +605,9 @@ settings under **General**, **Automation**. All three are off at first.
 - **Open pull requests automatically.** After the push, every repository
   that has no pull request yet gets one. This needs **Push automatically**,
   so turning it on turns that on too.
+- **Say where pull requests come from.** Pull requests opened from Yard,
+  by hand or automatically, also link to their project, carry the agent's
+  summary from the chat and the spec. Off: they describe only the change.
 
 Each step runs as the person whose agent turn just ended, with their GitHub
 account, and the chat says what was done. Nothing is pushed while the agent

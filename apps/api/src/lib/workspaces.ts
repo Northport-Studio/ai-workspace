@@ -128,6 +128,7 @@ export class Workspaces {
 			autoApproveSpec: row.autoApproveSpec,
 			autoPush: row.autoPush,
 			autoOpenPr: row.autoOpenPr,
+			prProjectContext: row.prProjectContext,
 			autoResume: row.autoResume,
 			verificationDepth: row.verificationDepth,
 			mergeQueueWaitForChecks: row.mergeQueueWaitForChecks,
