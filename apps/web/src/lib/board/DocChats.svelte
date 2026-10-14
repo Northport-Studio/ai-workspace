@@ -1,14 +1,16 @@
 <script lang="ts">
 	/*
-	 * The right column of a board: chat tabs (each on the doc it was started on) and the work started from the
-	 * composer. Files open in the main pane (`FileMainPane`), not here. The history lists every chat of the board by doc.
+	 * The right column of a board: chat tabs (each on the doc it was started on) and the work started from the work
+	 * composer, on the shared `ChatTabs` with "+", the history (every chat of the board by doc) and the button that hides
+	 * the column. Under them, what a chat here reads and does; at the bottom the chat composer, on "This doc".
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
-	import { Composer, FiledCard, FilingRulesDialog, Icon, IconButton, Spinner, type ComposerAttachSource, type ComposerCommand } from "@yard/shared/ui";
+	import { ChatTabs, Composer, FiledCard, FilingRulesDialog, Icon, IconButton, Spinner, type ChatTab, type ComposerAttachSource } from "@yard/shared/ui";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
+	import { chatCommands } from "#lib/chat/composer-commands.ts";
 	import type { ChatController } from "#lib/chat/chat.svelte.ts";
 	import { appendDictated } from "#lib/chat/dictation.svelte.ts";
 	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
@@ -29,9 +31,12 @@
 		onask: (text: string) => void;
 		/** A phone: full screen, with a close button. */
 		onclose?: () => void;
+		/** The button at the end of the tabs: the column is hidden. */
+		oncollapse?: () => void;
+		collapseShortcut?: string;
 	}
 
-	let { session, board, chats, onask, onclose }: Props = $props();
+	let { session, board, chats, onask, onclose, oncollapse, collapseShortcut }: Props = $props();
 
 	const me = $derived(session.user.id);
 	const tab = $derived(chats.activeTab);
@@ -46,7 +51,6 @@
 			.map((line) => line.replace(/^\s*[-*]\s*/, "").replace(/`/g, "").trim())
 			.filter(Boolean),
 	);
-	let historyAnchor = $state<HTMLElement>();
 
 	/** A block's chat (a prototype's) is found when its tab has none yet. */
 	let blockChatIds = $state.raw<Record<string, string>>({});
@@ -119,6 +123,19 @@
 		return { text: entry.label, icon: entry.working ? "loader" : "chat", spin: entry.working, badge: docId && docId !== board.docId ? board.docs.find((d) => d.id === docId)?.title || "Untitled" : undefined, dot: entry.fresh && chats.active !== tabKey(t) };
 	}
 
+	/** The tabs as `ChatTabs` shows them: a new chat first while one is being written. */
+	const tabList = $derived<ChatTab[]>([
+		...(chats.active === NEW_CHAT ? [{ id: NEW_CHAT, label: "New chat", owner: session.user.name, ownerId: me, mine: true, icon: "chat" as const }] : []),
+		...chats.tabs.map((t): ChatTab => {
+			const l = label(t);
+			return { id: tabKey(t), label: l.text, owner: session.user.name, ownerId: me, mine: true, closable: true, icon: l.icon, spin: l.spin, badge: l.badge, fresh: l.dot };
+		}),
+	]);
+	function selectTab(id: string) {
+		const found = chats.tabs.find((t) => tabKey(t) === id);
+		if (found) chats.show(found);
+	}
+
 	const onDoc = $derived(chats.chatsOn(board.docId));
 	const others = $derived(tab?.kind === "chat" ? onDoc.filter((c) => c.id !== tab.id).length : onDoc.length);
 
@@ -187,19 +204,21 @@
 
 	let composerEl = $state<HTMLElement>();
 	const composerButton = (name: string) => composerEl?.querySelector<HTMLElement>(`[data-composer-${name}]`) ?? null;
-	const commands = $derived.by((): ComposerCommand[] => {
+	const commands = $derived.by(() => {
 		const chat = controller?.chat;
-		return [
-			...(chat?.running ? [{ name: "stop", summary: "Stop the agent's turn", run: () => void chat.stop() }] : []),
-			{ name: "model", summary: "Choose the agent and model", run: () => (pickerAnchor = composerButton("model")) },
-			{ name: "attach", summary: "Attach files from this device", run: () => composerButton("picker")?.click() },
-			...(canCaptureScreen() ? [{ name: "screenshot", summary: "Attach a screenshot of a screen, window or tab", run: () => void screenshot() }] : []),
-			{ name: "new", summary: `Start another chat on ${docTitle}`, run: () => chats.newChat() },
-			{ name: "discard", summary: "Empty the message and its attachments", run: () => {
+		return chatCommands({
+			running: !!chat?.running,
+			stop: () => void chat?.stop(),
+			model: () => (pickerAnchor = composerButton("model")),
+			attach: () => composerButton("picker")?.click(),
+			screenshot: canCaptureScreen() ? () => void screenshot() : undefined,
+			newChat: () => chats.newChat(),
+			newChatSummary: `Start another chat on ${docTitle}`,
+			discard: () => {
 				setDraft("");
 				for (const entry of chat?.attachments ?? []) chat?.removeAttachment(entry.id);
-			} },
-		];
+			},
+		});
 	});
 
 	const queued = $derived(
@@ -241,33 +260,14 @@
 {/if}
 
 <aside class="relative flex h-full min-h-0 w-full flex-col border-l border-line bg-surface" aria-label="Chats" data-doc-chats>
-	<div class="flex h-12 flex-none items-stretch border-b border-line" data-doc-chat-tabs>
-		<div class="flex min-w-0 flex-1 items-stretch overflow-x-auto" role="tablist" aria-label="Chats and files">
-			{#if chats.active === NEW_CHAT}
-				<button type="button" role="tab" aria-selected="true" class="relative flex flex-none items-center gap-1.5 border-none bg-transparent px-3 text-small font-semibold text-fg" data-side-tab="new">
-					<Icon name="chat" size={14} />New chat<span class="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent-text"></span>
-				</button>
-			{/if}
-			{#each chats.tabs as t (tabKey(t))}
-				{@const l = label(t)}
-				{@const on = chats.active === tabKey(t)}
-				<div class="group relative flex flex-none items-center" data-side-tab={tabKey(t)} data-active={on ? "" : undefined}>
-					<button type="button" role="tab" aria-selected={on} class={["flex h-full max-w-[220px] items-center gap-1.5 border-none bg-transparent pl-3 pr-1 text-small", on ? "font-semibold text-fg" : "text-fg-muted hover:text-fg"]} onclick={() => chats.show(t)}>
-						<Icon name={l.icon} size={14} class={l.spin ? "flex-none animate-spin" : "flex-none"} />
-						<span class="min-w-0 truncate">{l.text}</span>
-						{#if l.badge}<span class="flex-none rounded-control border border-line px-1 text-small font-normal text-fg-muted" data-tab-doc-badge>{l.badge}</span>{/if}
-						{#if l.dot}<span class="size-1.5 flex-none rounded-full bg-accent-text" data-tab-new aria-label="New answer"></span>{/if}
-					</button>
-					<button type="button" class="mr-1 grid size-5 flex-none place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted opacity-0 hover:bg-surface-hover group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Close tab: ${l.text}`} title="Close tab" onclick={() => chats.close(tabKey(t))}><Icon name="close" size={10} /></button>
-					{#if on}<span class="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent-text"></span>{/if}
-				</div>
-			{/each}
+	<div class="flex flex-none items-center" data-doc-chat-tabs>
+		<div class="min-w-0 flex-1">
+			<ChatTabs tabs={tabList} selected={chats.active} onselect={selectTab} onclose={(id) => (id === NEW_CHAT ? undefined : chats.close(id))} onnew={() => chats.newChat()} newAt="end" onhistory={() => (chats.historyOpen = !chats.historyOpen)} historyOpen={chats.historyOpen} {oncollapse} {collapseShortcut} tall refOf={(id) => {
+				const t = chats.tabs.find((other) => tabKey(other) === id);
+				return t?.kind === "chat" ? { kind: "chat", id: t.id, label: label(t).text } : t?.kind === "project" ? { kind: "project", id: t.id, label: label(t).text } : null;
+			}} />
 		</div>
-		<div class="flex flex-none items-center gap-0.5 px-1.5">
-			<IconButton label="New chat on this doc" size={28} onclick={() => chats.newChat()}><Icon name="plus" size={14} /></IconButton>
-			<span bind:this={historyAnchor}><IconButton label="All chats by doc" size={28} active={chats.historyOpen} onclick={() => (chats.historyOpen = !chats.historyOpen)}><Icon name="history" size={14} /></IconButton></span>
-			{#if onclose}<IconButton label="Close chats" size={36} onclick={onclose}><Icon name="close" size={16} /></IconButton>{/if}
-		</div>
+		{#if onclose}<span class="flex h-12 flex-none items-center border-b border-line pr-1.5"><IconButton label="Close chats" size={36} onclick={onclose}><Icon name="close" size={16} /></IconButton></span>{/if}
 	</div>
 
 	{#if chats.elsewhere}
@@ -277,10 +277,10 @@
 			<button type="button" class="inline-flex h-7 flex-none items-center gap-1 rounded-control border border-line bg-bg px-2 text-small text-fg hover:bg-surface-hover" data-open-doc-chats onclick={() => chats.showDocChats()}><Icon name="chat" size={12} />{docTitle}'s chats</button>
 		</div>
 	{:else if board.current}
-		<div class="flex h-8 flex-none items-center gap-2 border-b border-line px-3 text-small text-fg-muted" data-chat-on-doc>
-			<Icon name="file-text" size={12} />On <span class="font-medium text-fg">{docTitle}</span>
-			<span class="flex-1"></span>
-			<button type="button" class="inline-flex items-center gap-1 border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg" onclick={() => (chats.historyOpen = true)}>{others ? `${others} more chat${others === 1 ? "" : "s"} on it` : "no other chats"}<Icon name="chevron-down" size={10} /></button>
+		<!-- What a chat here reads and does; the other chats on the doc are in the history. -->
+		<div class="flex flex-none items-start gap-2 border-b border-line px-3 py-2 text-small text-fg-muted" data-chat-on-doc>
+			<Icon name="file-text" size={12} class="mt-0.5 flex-none" /><span class="min-w-0 flex-1" data-chat-focus>Focused on this doc · reads the board, repos and files · edits the doc</span>
+			{#if others}<button type="button" class="inline-flex flex-none items-center gap-1 border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg" onclick={() => (chats.historyOpen = true)}>{others} more<Icon name="chevron-down" size={10} /></button>{/if}
 		</div>
 	{/if}
 
@@ -345,7 +345,7 @@
 	<div bind:this={composerEl} class="flex flex-none flex-col border-t border-line p-3" data-chat-reply>
 		<Composer
 			value={draft}
-			placeholder={controller ? "Reply in this chat" : `Ask about ${docTitle}`}
+			placeholder={controller ? "Reply in this chat" : board.current ? "Ask, or tell it what to change in this doc…" : `Ask about ${docTitle}`}
 			rows={1}
 			maxHeight={200}
 			working={!!replyChat?.running}
@@ -371,6 +371,8 @@
 			{commands}
 			files={files?.paths ?? []}
 			onmention={(path) => void mention(path)}
+			chips={board.current && !project ? [{ id: "doc", label: "This doc", icon: "file-text", accent: true }] : []}
+			onaddchip={() => composerButton("mention")?.click()}
 			dictation={{ listening: chats.dictation.listening, supported: chats.dictation.supported, busy: chats.dictation.transcribing, ontoggle: dictate }}
 		/>
 	</div>

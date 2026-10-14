@@ -19,6 +19,8 @@
 		meta?: string;
 		/** A line of the tree that is not a file ("Listing files…", why a folder could not be listed): said, not picked. */
 		note?: "plain" | "error";
+		/** A small tag at the end of the row, for what the row is: a board's folder, a read-only repository. */
+		tag?: string;
 	}
 </script>
 
@@ -66,9 +68,13 @@
 		ondelete?: () => void;
 		/** Escape on a row: nothing is picked any more. */
 		onclear?: () => void;
+		/** The pointer rests on a file row (its row element), or left it (`null`): the caller may show a preview beside it. */
+		onhover?: (node: FileTreeNode, row: HTMLElement | null) => void;
+		/** File rows can be dragged (HTML drag and drop): the caller puts what the drag carries on `event.dataTransfer`. */
+		ondragrow?: (node: FileTreeNode, event: DragEvent) => void;
 	}
 
-	let { nodes, selected = "", tone = "paper", label = "Files", icons = false, onselect, ontoggle, onadd, onmenu, onrowpointerdown, busy = null, selection, onpick, ondelete, onclear }: Props = $props();
+	let { nodes, selected = "", tone = "paper", label = "Files", icons = false, onselect, ontoggle, onadd, onmenu, onrowpointerdown, busy = null, selection, onpick, ondelete, onclear, onhover, ondragrow }: Props = $props();
 
 	const BADGES = { A: "bg-ok-bg text-ok-text", M: "bg-warn-bg text-warn-text", D: "bg-danger-bg text-danger-text", C: "bg-danger-bg text-danger-text" };
 	const BADGE_LABELS = { A: "Added", M: "Modified", D: "Deleted", C: "Conflict: two versions wait for a decision" };
@@ -167,6 +173,14 @@
 					onkeydown={(event) => keydown(event, node)}
 					oncontextmenu={(event) => contextmenu(event, node)}
 					onpointerdown={(event) => !node.dir && !picking(event) && onrowpointerdown?.(node, event)}
+					draggable={ondragrow && !node.dir ? "true" : undefined}
+					ondragstart={(event) => {
+						if (!ondragrow || node.dir) return;
+						onhover?.(node, null);
+						ondragrow(node, event);
+					}}
+					onpointerenter={(event) => !node.dir && onhover?.(node, event.currentTarget)}
+					onpointerleave={() => !node.dir && onhover?.(node, null)}
 				>
 					{#if icons}
 						<span class="grid size-4 flex-none place-items-center text-fg-muted">{#if node.dir}<Icon name={node.open ? "chevron-down" : "chevron-right"} size={14} />{/if}</span>
@@ -175,6 +189,9 @@
 						<Icon name={node.open ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
 					{/if}
 					<span class={cx("min-w-0 flex-1 truncate", icons && !node.dir && "font-mono")}>{node.name}</span>
+					{#if node.tag}
+						<span class="flex-none rounded-control border border-line px-1 font-sans text-small font-medium leading-4 text-fg-muted" data-file-tag={node.tag}>{node.tag}</span>
+					{/if}
 					{#if node.meta}
 						<span class="flex-none font-sans text-small font-normal text-fg-muted">{node.meta}</span>
 					{/if}

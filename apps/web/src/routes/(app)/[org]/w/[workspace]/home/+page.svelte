@@ -1,7 +1,8 @@
 <script lang="ts">
 	/*
-	 * Home: say what you want (the request field, with the pinned blocks as its context), then what needs you and what
-	 * is in progress. While the getting-started guide is open, Home is the guide.
+	 * Home: what do you want to work on (the work composer, on the workspace's one draft: what is written here is what
+	 * the dock shows elsewhere), then what needs you and what is in progress. While the getting-started guide is open,
+	 * Home is the guide.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
@@ -10,38 +11,22 @@
 	import { containerProgress, statusCriteria, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import GettingStarted from "#lib/workspace/GettingStarted.svelte";
-	import { HOME_PLACEHOLDER, homeRequest, shareRequest } from "#lib/workspace/home.svelte.ts";
+	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { investigationsOf } from "#lib/workspace/investigations.ts";
 	import { tabHref } from "#lib/workspace/places.ts";
 	import { projectGroup, projectStatus } from "#lib/workspace/project-groups.ts";
-	import { RequestDraft } from "#lib/workspace/request.svelte.ts";
-	import RequestFieldHost from "#lib/workspace/RequestFieldHost.svelte";
+	import WorkComposer from "#lib/workspace/WorkComposer.svelte";
 
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 	const workspace = $derived(session.workspace!);
 	$effect(() => untrack(() => session.setView("home")));
 
-	// svelte-ignore state_referenced_locally
-	const draft = new RequestDraft({ session, base: () => base, showPinned: true });
-	// Something asked for the field with a kind set (the palette's "Write spec", a row of the guide, `/spec`).
-	$effect(() => {
-		const wanted = homeRequest.take();
-		if (!wanted) return;
-		untrack(() => {
-			draft.kind = wanted.kind;
-			if (wanted.text) draft.text = wanted.text;
-			if (wanted.refs?.length) draft.added = wanted.refs;
-			focusField = true;
-		});
-	});
-	let focusField = $state(false);
-	// While the guide is open (neither hidden nor complete), Home is the guide; a row of it brings the field up over it.
+	const draft = $derived(session.work);
+	const PLACEHOLDER = "Fix the overlap in the sign-in dialog. Plan the onboarding flow. Find out why sign-in is slow.";
+	// While the guide is open (neither hidden nor complete), Home is the guide; a row of it brings the composer up over it.
 	const guide = $derived(!!session.quickStart);
 	let asking = $state(false);
-	$effect(() => {
-		if (homeRequest.pending) asking = true;
-	});
 
 	const store = $derived(session.containerState);
 	const loading = $derived(!store?.loaded);
@@ -77,22 +62,25 @@
 		<div class="mx-auto flex w-full max-w-[880px] flex-col gap-6 px-8 pb-16 pt-8 max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
 			{#if guide}
 				{#if asking}
-					<section class="flex flex-col gap-3" aria-label="What do you want to do?" data-home-ask>
-						<h2 class="m-0 text-h3 font-bold">What do you want to do?</h2>
-						<RequestFieldHost {session} {draft} layout="cards" placeholder={HOME_PLACEHOLDER} autofocus onclose={() => (asking = false)} />
+					<section class="flex flex-col gap-3" aria-label="What do you want to work on?" data-home-ask>
+						<h2 class="m-0 text-h3 font-bold">What do you want to work on?</h2>
+						{#if draft}<WorkComposer {draft} inline placeholder={PLACEHOLDER} autofocus rows={3} onescape={() => (asking = false)} />{/if}
 					</section>
 				{/if}
 				<GettingStarted
 					{session}
 					onrequest={(kind) => {
-						draft.kind = kind;
+						if (draft) {
+							draft.mode = kind === "spec" ? "work" : kind;
+							draft.specFirst = kind === "spec";
+						}
 						asking = true;
 					}}
 					oninvite={() => (shareRequest.open = true)}
 				/>
 			{:else}
-				<h1 class="m-0 text-h1 font-bold">What do you want to do?</h1>
-				<RequestFieldHost {session} {draft} layout="cards" placeholder={HOME_PLACEHOLDER} autofocus={focusField} />
+				<h1 class="m-0 text-h1 font-bold">What do you want to work on?</h1>
+				{#if draft}<WorkComposer {draft} inline placeholder={PLACEHOLDER} rows={3} />{/if}
 			{/if}
 
 			{#if guide}

@@ -1,6 +1,7 @@
 /**
  * What a composer offers while someone types: `/commands` at the start of the
- * text and `@files` anywhere after a space. Plain functions; the composers
+ * text, and `@` anywhere after a space: things to add as context (docs, blocks,
+ * repositories) and workspace files. Plain functions; the composers
  * keep which entry is highlighted. Ported from Eye of Horus's `mentions.ts`.
  */
 
@@ -16,7 +17,15 @@ export interface ComposerCommand {
 	insert?: string;
 }
 
-export type ComposerSuggestion = { kind: "command"; command: ComposerCommand } | { kind: "file"; path: string };
+/** Something `@` adds to the context as a chip, rather than as text: a doc, a block, a repository. */
+export interface ComposerRef {
+	id: string;
+	label: string;
+	/** Said at the right of its row: "Docs", "Uploads", "Repository". */
+	group?: string;
+}
+
+export type ComposerSuggestion = { kind: "command"; command: ComposerCommand } | { kind: "ref"; ref: ComposerRef } | { kind: "file"; path: string };
 
 /** The `@token` right before the caret (after the start or whitespace); `start` is the index of the `@`. */
 export function currentMention(value: string, caret: number): { start: number; query: string } | null {
@@ -45,15 +54,28 @@ export function filterFiles(files: readonly string[], query: string, limit = 8):
 		.slice(0, limit);
 }
 
-/** What to offer for the text and caret, or nothing. */
-export function suggestionsFor(value: string, caret: number, commands: readonly ComposerCommand[], files: readonly string[]): ComposerSuggestion[] {
+/** Refs whose label contains `query`, labels that start with it first. */
+export function filterRefs(refs: readonly ComposerRef[], query: string, limit = 8): ComposerRef[] {
+	const q = query.toLowerCase();
+	if (!q) return refs.slice(0, limit);
+	return refs
+		.filter((ref) => ref.label.toLowerCase().includes(q))
+		.sort((a, b) => Number(!a.label.toLowerCase().startsWith(q)) - Number(!b.label.toLowerCase().startsWith(q)))
+		.slice(0, limit);
+}
+
+/** What to offer for the text and caret, or nothing. After `@`: the refs first, then the files. */
+export function suggestionsFor(value: string, caret: number, commands: readonly ComposerCommand[], files: readonly string[], refs: readonly ComposerRef[] = []): ComposerSuggestion[] {
 	const command = commands.length ? currentCommand(value, caret) : null;
 	if (command) {
 		const q = command.query.toLowerCase();
 		return commands.filter((c) => c.name.toLowerCase().startsWith(q)).map((c) => ({ kind: "command", command: c }));
 	}
-	const mention = files.length ? currentMention(value, caret) : null;
-	if (mention) return filterFiles(files, mention.query).map((path) => ({ kind: "file", path }));
+	const mention = files.length || refs.length ? currentMention(value, caret) : null;
+	if (mention) {
+		const found = filterRefs(refs, mention.query).map((ref): ComposerSuggestion => ({ kind: "ref", ref }));
+		return [...found, ...filterFiles(files, mention.query, Math.max(0, 8 - found.length)).map((path): ComposerSuggestion => ({ kind: "file", path }))];
+	}
 	return [];
 }
 
@@ -70,6 +92,8 @@ export function applySuggestion(value: string, caret: number, item: ComposerSugg
 	if (!mention) return { value, caret };
 	const before = value.slice(0, mention.start);
 	const after = value.slice(caret);
+	// A ref becomes a chip: the typed `@query` goes.
+	if (item.kind === "ref") return { value: before + after.replace(/^\s+/, ""), caret: before.length };
 	const token = `@${item.path} `;
 	return { value: before + token + after.replace(/^\s+/, ""), caret: before.length + token.length };
 }

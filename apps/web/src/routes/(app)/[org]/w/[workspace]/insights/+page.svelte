@@ -10,7 +10,7 @@
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
-	import type { ContextRef } from "#lib/workspace/request.svelte.ts";
+	import type { ContextRef } from "#lib/workspace/context-ref.ts";
 
 	const session = useSession();
 	const workspace = $derived(session.workspace!);

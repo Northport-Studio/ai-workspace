@@ -11,6 +11,10 @@ const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator
  */
 export const KEYS = {
 	palette: "Mod+K",
+	/** The work composer, from anywhere: ⇧⌘J is the chat's minimise. */
+	compose: "Mod+J",
+	/** A doc's chat column, hidden or shown. */
+	docChat: "Mod+.",
 	addMenu: "Shift+A",
 	addNote: "N",
 	connectRepo: "Shift+R",

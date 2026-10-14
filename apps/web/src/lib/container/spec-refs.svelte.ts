@@ -121,6 +121,9 @@ export class SpecReferences implements EditorReferences {
 				const known = this.host.container().repos.some((repo) => repo.slug === code.repo) || !!this.#repoBlock(code.repo);
 				return known ? { kind: "code", title, label: "Code", meta: where } : { kind: "code", title, label: "Code", meta: `${where}, not attached to this task`, missing: true };
 			}
+			case "doc":
+				// A doc lives on its board, not on a task's canvas: it reads as its title.
+				return { kind: "doc", title, label: "Doc", meta: "a doc of the board" };
 		}
 	}
 
@@ -165,6 +168,8 @@ export class SpecReferences implements EditorReferences {
 				if (target) return void goto(target.href);
 				return canvas.host.toast("That file cannot be opened here.");
 			}
+			case "doc":
+				return canvas.host.toast("That doc is on its board, not on this task's canvas.");
 		}
 	}
 

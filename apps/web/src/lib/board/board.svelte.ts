@@ -10,6 +10,7 @@ import * as Y from "yjs";
 import {
 	addDoc,
 	archiveDoc,
+	setDocRepo,
 	autoNameDoc,
 	type Block,
 	blockTitle,
@@ -326,6 +327,11 @@ export class BoardState {
 	}
 
 	/** Puts a doc away under "Archived", or brings it back to the board's docs. */
+	/** The repository selector of a doc: a repository on or off for the work started from it. */
+	setRepo(docId: string, repoId: string, on: boolean): void {
+		this.canvas.editBoard((doc, origin) => void setDocRepo(doc, docId, repoId, on, origin), on ? "repo on" : "repo off");
+	}
+
 	archive(docId: string, archived = true): void {
 		const meta = this.docs.find((d) => d.id === docId);
 		if (!this.canvas.editBoard((doc, origin) => void archiveDoc(doc, docId, archived, origin), archived ? "archive doc" : "restore doc")) return;

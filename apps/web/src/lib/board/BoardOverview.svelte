@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * A board with no doc open: its docs (and the archived ones) and the workspace's projects, so nothing is opened for
-	 * the person on the way in. A doc or a project is one click away; "New doc" starts one. The composer floats over the
+	 * the person on the way in. A doc or a project is one click away; "New doc" starts one. "Start work" floats over the
 	 * bottom, as on a doc: tick docs here (or anything in the side nav, or with @) and start creating without opening one.
 	 */
 	import type { Snippet } from "svelte";
@@ -18,13 +18,11 @@
 		board: BoardState;
 		chats: DocChatsState;
 		phone?: boolean;
-		/** The composer, floating over the bottom of the page. */
-		composer?: Snippet;
-		/** "Files N" in the bar: the board's Files panel, pressed while it is open. */
-		files?: { count: number; open: boolean; ontoggle: () => void };
+		/** "Start work", floating over the bottom of the page. */
+		start?: Snippet;
 	}
 
-	let { session, board, chats, phone = false, composer, files }: Props = $props();
+	let { session, board, chats, phone = false, start }: Props = $props();
 	let composerHeight = $state(0);
 
 	const base = $derived(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`);
@@ -53,15 +51,10 @@
 			<span class="text-small font-medium text-accent-text" data-picked-count>{board.picked.count} picked</span>
 			<button type="button" class="border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-picked-clear onclick={() => board.picked.clear()}>Clear</button>
 		{/if}
-		{#if files}
-			<button type="button" class={["inline-flex flex-none items-center gap-1.5 rounded-control border px-2.5 text-small font-medium text-fg", phone ? "h-10" : "h-8", files.open ? "border-line-strong bg-surface-active" : "border-line-strong bg-surface hover:bg-surface-hover"]} aria-pressed={files.open} aria-label="Files, {files.count}" data-doc-files onclick={files.ontoggle}>
-				<Icon name="folder" size={14} />Files<span class="font-normal text-fg-muted">{files.count}</span>
-			</button>
-		{/if}
 	</div>
 
 	<div class="min-h-0 flex-1 overflow-y-auto" data-doc-scroll>
-		<div class={["mx-auto flex max-w-[860px] flex-col gap-8 pt-8", phone ? "px-4" : "px-8"]} style="padding-bottom:{composer ? composerHeight + 40 : 64}px">
+		<div class={["mx-auto flex max-w-[860px] flex-col gap-8 pt-8", phone ? "px-4" : "px-8"]} style="padding-bottom:{start ? composerHeight + 40 : 64}px">
 			<header class="flex flex-wrap items-start gap-x-6 gap-y-3">
 				<div class="flex min-w-0 flex-1 basis-[280px] flex-col gap-1">
 					<h1 class="m-0 text-h2 font-bold">{board.host.boardName()}</h1>
@@ -170,9 +163,9 @@
 		</div>
 	</div>
 
-	{#if composer && ready}
+	{#if start && ready}
 		<div class={["pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center", phone ? "px-2 pb-2" : "px-6 pb-5"]} data-overview-composer-dock>
-			<div class="pointer-events-auto w-full max-w-[720px]" bind:clientHeight={composerHeight}>{@render composer()}</div>
+			<div class="pointer-events-auto w-full max-w-[720px]" bind:clientHeight={composerHeight}>{@render start()}</div>
 		</div>
 	{/if}
 </section>

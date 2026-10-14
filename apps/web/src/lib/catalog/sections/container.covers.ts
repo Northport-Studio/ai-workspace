@@ -15,7 +15,6 @@ export const covers = [
 	"GitCard",
 	"GitOperationDialog",
 	"ImageViewer",
-	"InstructionsField",
 	"PaperFileTree",
 	"PaperPane",
 	"PageCard",

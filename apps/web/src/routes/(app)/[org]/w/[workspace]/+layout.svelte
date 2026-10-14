@@ -3,7 +3,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
-	import { Button, Drawer, Spinner, type PresencePerson } from "@yard/shared/ui";
+	import { Button, Drawer, Sheet, Spinner, type PresencePerson } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import DocDeleteDialog from "#lib/board/DocDeleteDialog.svelte";
@@ -11,11 +11,15 @@
 	import { closeConnectRepos, CONNECT_REPOS_PARAM, connectReposReturn, openConnectRepos } from "#lib/repos/connect.ts";
 	import ConnectReposDialog from "#lib/repos/ConnectReposDialog.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { formatKeys, hotkeys } from "#lib/hotkeys.svelte.ts";
+	import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import { chatCover, chatDocks, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
+	import { chatCover, chatDocks, FILES_PANEL, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
+	import { fileDialog } from "#lib/files/file-dialog.svelte.ts";
+	import FileDialogHost from "#lib/files/FileDialogHost.svelte";
+	import { FilesPanelState } from "#lib/files/files-panel.svelte.ts";
+	import FilesPanelHost from "#lib/files/FilesPanelHost.svelte";
 	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
 	import CanvasDock from "#lib/workspace/CanvasDock.svelte";
 	import ChatWindow from "#lib/workspace/ChatWindow.svelte";
@@ -44,6 +48,9 @@
 	import { presenceWhere, runnerChip } from "#lib/workspace/top-bar.ts";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
+	import WorkDock from "#lib/workspace/WorkDock.svelte";
+	import { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
+	import type { WorkRef } from "@yard/shared/ui";
 	import ArchivedWorkspace from "#lib/archived/ArchivedWorkspace.svelte";
 	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
@@ -157,6 +164,18 @@
 	});
 	/** A narrow window and a phone have no room for the sidebar or its rail: it is a drawer from ☰ in the top bar. */
 	const drawerMode = $derived(viewport.narrow);
+	/** The workspace's files beside the sidebar ("Files" in it), or a bottom sheet where the sidebar is a drawer. */
+	const filesPanel = $derived(session && workspaceId ? new FilesPanelState(session) : null);
+	const filesOpen = $derived(!!layout?.filesOpen && workspace?.status === "ready");
+	$effect(() => {
+		const panel = filesPanel;
+		if (panel && filesOpen) return untrack(() => panel.start());
+	});
+	// A file open in the dialog belongs to the workspace it was opened in.
+	$effect(() => {
+		void workspaceId;
+		return () => fileDialog.close();
+	});
 	// Going somewhere (a doc or a project picked in the drawer) closes the drawer.
 	$effect(() => {
 		void page.url.pathname;
@@ -239,9 +258,33 @@
 		return { ...chosen, project: projectChatReads(chosen.project, scope ? session?.containerState?.byId(scope.containerId) : null) };
 	});
 	const chatPlace = $derived(chatPlaceLabel({ place, project: !!session?.chatScope, focus: session?.chatFocus, defaults: chatDefaults }));
+	// Starting work: one draft for the workspace, so what is written stays while the person moves around it.
+	const ready = $derived(workspace?.status === "ready");
+	$effect(() => {
+		const current = session;
+		if (!current || !ready) return;
+		const draft = untrack(() => new WorkDraft(current));
+		current.work = draft;
+		return () => {
+			draft.dispose();
+			if (current.work === draft) current.work = null;
+		};
+	});
+	/** What ⌘J starts from: the board or the monitor on screen. A doc is not added by itself: the dock offers it. */
+	function seed(): WorkRef[] {
+		if (!session) return [];
+		if (place === "board" && !session.board?.board.docId) {
+			const board = session.sheets?.boardOf(session.sheetId);
+			if (board) return [{ kind: "board", id: board.id, label: board.name, boardId: board.id }];
+		}
+		const monitor = page.url.pathname.slice(viewBase.length).match(/^\/monitors\/(flows|cron)\/([^/]+)/);
+		if (monitor) return [{ kind: "monitor", id: decodeURIComponent(monitor[2]!), label: document.title.split(" · ")[0] || "Monitor" }];
+		return [];
+	}
 	$effect(() =>
 		hotkeys.register([
 			{ keys: "Mod+B", label: "Show or collapse the sidebar", group: "Workspace", run: () => void (layout && viewport.narrow ? (layout.drawer = !layout.drawer) : layout?.toggleSidebar()) },
+			{ keys: KEYS.compose, label: "Start work", group: "Workspace", whileTyping: true, when: () => !!session?.work, run: () => session!.work!.open(session!.work!.dock === "closed" ? seed() : []) },
 		]),
 	);
 	const needsYou = $derived((session?.containers ?? []).filter((c) => c.agentState === "awaiting_input").length);
@@ -416,6 +459,12 @@
 				{#if !settingUp && !drawerMode}
 					<WorkspaceNavHost {session} open={projectsOpen} variant="beside" base={viewBase} {place} tree={navTree!} monitors={session.monitorsNav} apps={runningApps.count} people={people.count} onpeople={() => (shareOpen = true)} ontoggle={(open) => layout.setSidebar(open)} width={navSidebarWidth(rowWidth, layout.sidebarWidth)} resize={sidebarResize} />
 				{/if}
+				<!-- The workspace's files, between the sidebar and the page; the page stays open beside them. -->
+				{#if !settingUp && !drawerMode && filesOpen && filesPanel}
+					<div class="flex min-h-0 flex-none" style:width="{FILES_PANEL}px" data-files-panel>
+						<FilesPanelHost {session} panel={filesPanel} base={viewBase} onclose={() => layout.setFiles(false)} />
+					</div>
+				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
 					<!-- The page and the bottom bar under it; a floating chat panel stands on the bar's bottom edge. -->
@@ -516,6 +565,17 @@
 						session?.connectReposClosed();
 					}}
 				/>
+			{/if}
+			{#if session.work}<WorkDock draft={session.work} />{/if}
+			{#if drawerMode && filesOpen && filesPanel}
+				<Sheet title="Files" bare placement="bottom" data={{ "data-files-sheet": "" }} onclose={() => layout.setFiles(false)}>
+					<FilesPanelHost {session} panel={filesPanel} base={viewBase} variant="sheet" onclose={() => layout.setFiles(false)} />
+				</Sheet>
+			{/if}
+			{#if fileDialog.subject && filesPanel}
+				{#key fileDialog.subject}
+					<FileDialogHost {session} subject={fileDialog.subject} panel={filesPanel} onclose={() => fileDialog.close()} />
+				{/key}
 			{/if}
 			<PaletteHost {palette} />
 			{#if nav.newOpen}

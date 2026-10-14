@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		Composer,
 		Button,
 		CodeView,
 		CommitBox,
@@ -12,7 +13,6 @@
 		FilePathBar,
 		GitCard,
 		ImageViewer,
-		InstructionsField,
 		PaperFileTree,
 		PaperPane,
 		PlanBar,
@@ -40,7 +40,7 @@
 		ZoomButtons,
 		type CommitListItem,
 		type DiffLine,
-		type InstructionsAttachment,
+		type ComposerAttachment,
 		type PaperFileNode,
 		type PlanPhase,
 		type PlanStep,
@@ -224,8 +224,9 @@
 	let zoom = $state(1);
 
 	// Create spec dialog
+	let specFirstDemo = $state(true);
 	let instr = $state("Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo.");
-	let attachments = $state<InstructionsAttachment[]>([
+	let attachments = $state<ComposerAttachment[]>([
 		{ id: "a1", name: "notes-1.pdf" },
 		{ id: "a2", name: "bulk-select-sketch.png", progress: 0.42 },
 	]);
@@ -626,24 +627,28 @@
 	<ZoomButtons {zoom} onzoomin={() => (zoom = Math.min(3, zoom + 0.25))} onzoomout={() => (zoom = Math.max(0.5, zoom - 0.25))} />
 </Demo>
 
-<Demo name="InstructionsField" note="toolbar formats the selection; paste or drop files; attachment chips; / for commands, @ for files, the mic dictates" column>
+<Demo name="Composer" note="the new-project dialog's text field is the work composer with Work only: paste or drop files, attachment chips, / for commands, @ for files, the mic, the model; Create a spec first decides how the project starts and the button's word" column>
 	<div class="max-w-[560px]">
-		<InstructionsField
+		<Composer
+			variant="work"
+			rows={4}
 			value={instr}
 			placeholder="What should this project do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
 			{attachments}
 			oninput={(v) => (instr = v)}
-			onattach={() => (attachments = [...attachments, { id: `a${Date.now()}`, name: `notes-${attachments.length + 1}.pdf` }])}
-			onfiles={(files) => (attachments = [...attachments, ...files.map((f, i) => ({ id: `f${Date.now()}-${i}`, name: f.name }))])}
+			onsend={() => {}}
+			onattach={(files) => (attachments = [...attachments, ...files.map((f, i) => ({ id: `f${Date.now()}-${i}`, name: f.name }))])}
 			onremoveattachment={(id) => (attachments = attachments.filter((a) => a.id !== id))}
 			commands={[{ name: "attach", summary: "Attach files from this device" }, { name: "model", summary: "Choose the agent and model" }]}
 			files={["apps/web/src/users/BulkActionBar.tsx", "apps/web/src/assets/AssetGrid.tsx", "docs/bulk-select.md"]}
 			onmention={(path) => (attachments = [...attachments, { id: `m${Date.now()}`, name: path.split("/").pop()! }])}
+			modelLabel="Claude Opus, high"
+			onpickmodel={() => {}}
 			dictation={{ listening: false, supported: true, ontoggle: () => {} }}
+			mode="work"
+			specFirst={specFirstDemo}
+			onspecfirst={(on) => (specFirstDemo = on)}
 		/>
-	</div>
-	<div class="max-w-[560px]">
-		<InstructionsField value="" attachments={[]} oninput={() => {}} onattach={() => {}} onfiles={() => {}} onremoveattachment={() => {}} />
 	</div>
 </Demo>
 

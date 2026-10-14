@@ -17,30 +17,28 @@
 		DialogHeader,
 		Icon,
 		Modal,
-		ModelPicker,
 		Popover,
-		Segmented,
 		SelectionChips,
 		TextField,
 		WorktreeChecklist,
 		ProjectBranchChoice,
 		type ComposerAttachment,
-		type ComposerCommand,
-		type PickerAgent,
 		type WorktreeMode,
 		type WorktreeRepo,
 	} from "@yard/shared/ui";
+	import { workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
+	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
+	import { workCommands } from "#lib/chat/composer-commands.ts";
 	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
 	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 	import type { ProjectSource } from "#lib/canvas/repo-refs.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { BranchChoices } from "./branch-choice.svelte.ts";
-	import { AgentAccountsState, pickerModels } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { ContainerFlow, SpecRequest, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { uploadFile } from "#lib/uploads.ts";
 	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
-	import type { ContextRef } from "#lib/workspace/request.svelte.ts";
+	import type { ContextRef } from "#lib/workspace/context-ref.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -86,14 +84,12 @@
 	/** Spec first, or start right away. The person can change it here whichever button opened the dialog. */
 	let chosen = $state<ContainerFlow>(untrack(() => flow));
 	const direct = $derived(chosen === "direct");
-	const FLOWS = [
-		{ value: "spec", label: "Spec first" },
-		{ value: "direct", label: "Start right away" },
-	];
 	const title = $derived(idle ? "Create branch" : direct ? "Start work" : "Write spec");
 	/** The short forms fold the context and the repositories away until "Change what it uses" is pressed. */
 	const short = $derived(brief && !specBlock);
 	let details = $state(false);
+	/** The work composer takes the instructions: not on a spec block, in the short form or for a branch only. */
+	const composerShown = $derived(!short && !specBlock && !idle);
 	const what = $derived(direct ? "with its own worktrees, and starts working right away" : "with its own worktrees and spec.md");
 	let chips = $state.raw(untrack(() => blocks));
 	/** Blocks added with "Edit context", from any board and tab. */
@@ -185,31 +181,9 @@
 	}
 
 	// ── Agent and model ─────────────────────────────────────────────────
-	const agents = new AgentAccountsState();
-	void agents.load();
-	/** Set once the person picks: until then the workspace's default (or their first connected agent) is used. */
-	let choice = $state.raw<{ provider: string; model: string } | null>(null);
-	let effortChoice = $state<string | null>(null);
-	let pickerAnchor = $state<HTMLElement | null>(null);
-
-	const connected = $derived(agents.catalog.filter((agent) => agents.activeFor(agent.provider, workspace.id)));
-	const provider = $derived(choice?.provider ?? (workspace.defaultAgent && connected.some((agent) => agent.provider === workspace.defaultAgent) ? workspace.defaultAgent : (connected[0]?.provider ?? null)));
-	const current = $derived(agents.catalog.find((agent) => agent.provider === provider) ?? null);
-	const model = $derived((choice?.model ?? (provider === workspace.defaultAgent ? workspace.defaultModel : null)) || (current?.defaultModel ?? ""));
-	const effort = $derived(effortChoice ?? (provider === workspace.defaultAgent ? (workspace.defaultEffort ?? "") : ""));
-	const pickerAgents = $derived<PickerAgent[]>(
-		agents.catalog
-			// The scripted agent only shows where it is signed in (tests and demos).
-			.filter((agent) => agent.provider !== "fake" || agents.activeFor(agent.provider, workspace.id))
-			.map((agent) => ({ id: agent.provider, label: agent.name, connected: !!agents.activeFor(agent.provider, workspace.id), models: pickerModels(agent) })),
-	);
-	const agentLabel = $derived(
-		!agents.loaded
-			? "Agent…"
-			: current
-				? [current.name, current.models.find((m) => m.id === model && m.id)?.name, current.efforts.includes(effort) ? effort : ""].filter(Boolean).join(", ")
-				: "No agent connected",
-	);
+	// The workspace's one pick, as every composer has it: until the person picks, the workspace's default is used.
+	const agent = untrack(() => workspaceAgent(session));
+	void agent.load();
 
 	// ── @files, /commands and dictation ─────────────────────────────────
 	// The workspace's files: a mentioned one is attached, so the new project gets a copy.
@@ -219,10 +193,14 @@
 		if (attachments.some((item) => item.path === path)) return;
 		attachments = [...attachments, { id: `mention-${++attachmentSeq}`, name: path.split("/").pop() || path, path }];
 	}
-	const commands: ComposerCommand[] = [
-		{ name: "attach", summary: "Attach files from this device", run: () => fileInput?.click() },
-		{ name: "model", summary: "Choose the agent and model", run: () => (pickerAnchor = document.querySelector<HTMLElement>("[data-dialog='create-spec'] [data-agent-pill]")) },
-	];
+	const commands = workCommands({
+		modes: ["work"],
+		mode: () => {},
+		spec: () => (chosen = "spec"),
+		model: () => (agent.anchor = document.querySelector<HTMLElement>("[data-dialog='create-spec'] [data-composer-model]")),
+		attach: () => fileInput?.click(),
+		discard: () => ((instructions = ""), (attachments = [])),
+	});
 	const dictation = new Dictation(() => workspace.orgId);
 	$effect(() => () => dictation.stop());
 
@@ -299,8 +277,8 @@
 			}),
 			attachments: attachments.flatMap((item) => item.path ?? []),
 			...(fromChat ? { fromChat } : {}),
-			// Only what was picked here is sent; otherwise the workspace's defaults apply.
-			...((choice || effortChoice) && provider ? { provider: provider as NonNullable<ContainerDto["agent"]["provider"]>, model: model || undefined, effort: effort || undefined } : {}),
+			// Only what was picked is sent; otherwise the workspace's defaults apply.
+			...(agent.body as { provider?: NonNullable<ContainerDto["agent"]["provider"]>; model?: string; effort?: string }),
 		});
 		creating = false;
 		if (container) oncreated(container);
@@ -346,34 +324,33 @@
 					<Button variant="ghost" size="sm" onclick={() => (details = !details)}><span data-spec-details>{details ? "Hide the details" : "Change what it uses"}</span></Button>
 				</div>
 			{/if}
-			{#if !short && !specBlock && !idle}
-			<!-- The chat's composer: attach, dictate, @files and /commands; its send button creates the project. The agent is picked in the footer. -->
-			<div data-spec-instructions>
+			{#if composerShown}
+			<!-- The work composer: attach, dictate, @files, /commands and the model; "Create a spec first" is how the project starts, and its button creates it. -->
+			<div data-spec-instructions data-spec-flow>
 				<Composer
+					variant="work"
 					autofocus
 					rows={4}
 					maxHeight={260}
 					value={instructions}
 					placeholder="What should this project do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
-					working={false}
-					sendLabel={direct ? "Start work" : "Create"}
 					{attachments}
 					oninput={(value) => (instructions = value)}
 					onsend={() => void create()}
-					onstop={() => {}}
 					onattach={attach}
 					onremoveattachment={(id) => (attachments = attachments.filter((item) => item.id !== id))}
 					{commands}
 					files={workspaceFiles.paths}
 					onmention={mention}
+					modelLabel={agent.label}
+					onpickmodel={(anchor) => agent.toggle(anchor)}
 					dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: () => dictation.toggle((phrase) => (instructions = appendDictated(instructions, phrase))) }}
+					mode="work"
+					specFirst={!direct}
+					onspecfirst={(on) => (chosen = on ? "spec" : "direct")}
+					sending={creating}
+					blocked={canCreate || creating ? null : uploading ? "Waiting for the files to upload." : branchMissing ? "Pick the branch for each repository first." : null}
 				/>
-			</div>
-			<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[6px]" data-spec-flow>
-				<Segmented label="How the project starts" items={FLOWS} value={chosen} onchange={(value) => (chosen = value as ContainerFlow)} />
-				<p class="m-0 min-w-[200px] flex-1 text-small text-fg-muted">
-					{direct ? "The agent starts working in the worktrees as soon as the project is set up. No spec." : "The agent writes spec.md for you to review, then you press Start work."}
-				</p>
 			</div>
 			{/if}
 			{#if !short || details}
@@ -447,16 +424,21 @@
 			{/if}
 		</DialogBody>
 		<DialogFooter justify="between">
-			<button
-				type="button"
-				class="flex h-8 min-w-0 items-center gap-[6px] rounded-control border border-line-strong bg-transparent px-[9px] text-small text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg"
-				aria-haspopup="dialog"
-				aria-expanded={pickerAnchor !== null}
-				data-agent-pill
-				onclick={(event) => (pickerAnchor = pickerAnchor ? null : event.currentTarget)}
-			>
-				<span class="truncate">{agentLabel}</span><Icon name="chevron-down" size={16} />
-			</button>
+			{#if composerShown}
+				<span></span>
+			{:else}
+				<!-- Without the composer (a spec block, the short form, a branch only), the model is picked here. -->
+				<button
+					type="button"
+					class="flex h-8 min-w-0 items-center gap-[6px] rounded-control border border-line-strong bg-transparent px-[9px] text-small text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg"
+					aria-haspopup="dialog"
+					aria-expanded={agent.anchor !== null}
+					data-agent-pill
+					onclick={(event) => agent.toggle(event.currentTarget)}
+				>
+					<span class="truncate">{agent.label}</span><Icon name="chevron-down" size={16} />
+				</button>
+			{/if}
 			<div class="flex min-w-0 flex-wrap items-center justify-end gap-[8px]">
 				<Button variant="ghost" size="sm" disabled={creating} onclick={() => onclose()}>Cancel</Button>
 				{#if idle}
@@ -465,7 +447,9 @@
 				{#if !short && !specBlock}
 					<Button variant="secondary" size="sm" disabled={!canCreateIdle} title={empty ? "Sets an empty project up with its worktrees, without instructions or a spec. Its agent starts with the first chat message or spec.md edit." : "Sets the project up with its worktrees. The agent starts with the first chat message or spec.md edit."} onclick={() => void create(false)}><span data-spec-idle>{empty ? "Create empty project" : "Create without starting"}</span></Button>
 				{/if}
-				<Button variant="primary" size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>{direct ? "Start work" : specBlock ? "Write spec" : "Create project"}</Button>
+				{#if !composerShown || empty}
+					<Button variant="primary" size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>{direct ? "Start work" : specBlock ? "Write spec" : "Create project"}</Button>
+				{/if}
 				{/if}
 			</div>
 		</DialogFooter>
@@ -512,24 +496,6 @@
 	</Popover>
 {/if}
 
-{#if pickerAnchor}
-	<Popover anchor={pickerAnchor} placement="top-start" width={300} padding={8} maxHeight={360} label="Agent and model" onclose={() => (pickerAnchor = null)}>
-		{#if pickerAgents.length}
-			<ModelPicker
-				agents={pickerAgents}
-				agent={provider ?? ""}
-				{model}
-				{effort}
-				efforts={current?.efforts ?? []}
-				onselect={(agent, modelId) => {
-					choice = { provider: agent, model: modelId };
-					pickerAnchor = null;
-				}}
-				oneffort={(value) => (effortChoice = value)}
-				onconnect={() => window.open("/account#agents", "_blank", "noopener")}
-			/>
-		{:else}
-			<p class="m-0 p-[6px] text-small text-fg-muted">No agents are available. <a href="/account#agents" class="text-accent-text underline">Connect one in your account.</a></p>
-		{/if}
-	</Popover>
+{#if agent.anchor}
+	<AgentPickerPopover {agent} anchor={agent.anchor} onclose={() => (agent.anchor = null)} />
 {/if}

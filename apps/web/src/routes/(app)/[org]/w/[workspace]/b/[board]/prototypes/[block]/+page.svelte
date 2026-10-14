@@ -61,7 +61,7 @@
 				base,
 				away: true,
 				prototypeId: id,
-				refine: { blockId: () => id, send: (overall, attachments) => pageState?.refine(overall, attachments) ?? Promise.resolve(false) },
+				refine: { blockId: () => id, chip: () => pageState?.roundChip, send: (overall, attachments) => pageState?.refine(overall, attachments) ?? Promise.resolve(false) },
 			});
 			pageState = new PrototypePageState(opened.parts, session, id, {
 				screen: () => page.url.searchParams.get("screen"),

@@ -1020,6 +1020,13 @@
 		instance.chain().insertContentAt(instance.state.doc.content.size, { type: "paragraph" }).focus("end").scrollIntoView().run();
 	}
 
+	/** "Add reference" in a doc's header: a new line at the end with "/" typed in it, so the menu of what to add opens there. */
+	export function slashAtEnd(): void {
+		writeBelow();
+		const instance = editor;
+		if (instance?.isEditable) instance.chain().insertContent("/").scrollIntoView().run();
+	}
+
 	// ── Blocks: the handle, its menu, drag and drop ─────────────────────────
 
 	interface Held {
@@ -2241,6 +2248,14 @@
 	:global(.ProseMirror-focused.paper-doc .doc-card.ProseMirror-selectednode > *) {
 		outline: 2px solid var(--color-focus);
 		outline-offset: 2px;
+	}
+	/* A pick written in place of the agent's question: a bar at its left, and where it came from under it. */
+	:global(.paper-doc > p.doc-answered) {
+		border-left: 3px solid var(--color-accent-text);
+		padding-left: 14px;
+	}
+	:global(.paper-doc .doc-answered-note) {
+		display: block;
 	}
 	:global(.paper-doc .note-mention) {
 		user-select: none;

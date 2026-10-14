@@ -14,8 +14,8 @@
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
 	import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 	import { hotkeys } from "#lib/hotkeys.svelte.ts";
-	import { RequestDraft, selectionRefs } from "#lib/workspace/request.svelte.ts";
-	import RequestFieldHost from "#lib/workspace/RequestFieldHost.svelte";
+	import { selectionRefs, workRef } from "#lib/workspace/context-ref.ts";
+	import WorkComposer from "#lib/workspace/WorkComposer.svelte";
 	import StatDialogs from "#lib/canvas/StatDialogs.svelte";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import TabDraftsLine from "#lib/monitors/TabDraftsLine.svelte";
@@ -303,9 +303,22 @@
 		});
 	});
 
-	// The request field of this board: the selection is its context, with what "Edit context" adds. "R" opens it with nothing selected.
-	// svelte-ignore state_referenced_locally
-	const draft = new RequestDraft({ session, base: () => base, showPinned: false, selection: () => selectionRefs(session), deselect: (id) => canvas?.select([...canvas.selection].filter((other) => other !== id)) });
+	// The work composer over the canvas: the selection is in its context, and a prototype is made on this tab. "R" opens it with nothing selected.
+	$effect(() => {
+		const work = session.work;
+		const state = canvas;
+		if (!work || !state || (boardScreen && !canvasTab)) return;
+		return untrack(() =>
+			work.usePlace({
+				get boardId() {
+					return session.sheets?.boardOf(session.sheetId)?.id ?? session.sheets?.firstBoard?.id ?? "first";
+				},
+				selection: () => selectionRefs(session).map((ref) => workRef(ref)),
+				deselect: (id) => state.select([...state.selection].filter((other) => other !== id)),
+				prototype: async (send) => !!(await state.prototypes.request(send.text, send.blocks.map((block) => block.blockId), { choice: send.choice, attachments: send.attachments })),
+			}),
+		);
+	});
 	let requesting = $state(false);
 	$effect(() =>
 		hotkeys.register([{ keys: "R", label: "New request", group: "Board", when: () => !!canvas && !canvas.readOnly, run: () => void (requesting = true) }]),
@@ -360,7 +373,7 @@
 {/if}
 
 {#if boardScreen && !canvasTab}
-	<BoardShell {session} board={boardScreen.board} page={boardScreen.page} chats={boardScreen.chats} composer={boardScreen.composer} />
+	<BoardShell {session} board={boardScreen.board} page={boardScreen.page} chats={boardScreen.chats} />
 {:else}
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={barWidth} data-view="canvas" data-investigation={investigation?.state} data-board-view={view} data-sheet={session.sheetId ?? "first"}>
 	{#if viewport.phone}
@@ -374,7 +387,9 @@
 				{@const state = canvas}
 				<WorkspaceCanvas {canvas} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!viewport.phone} end={viewport.phone ? undefined : viewSwitch} request={session.workspace?.role === "viewer" ? undefined : requestField} requestOpen={requesting} onrequestopen={() => (requesting = true)} />
 				{#snippet requestField()}
-					<RequestFieldHost {session} {draft} layout="bar" placeholder={state.contextualSelection.length ? "Say what should happen with the selection." : "Say what you want. Select blocks to give it context."} autofocus={requesting && state.contextualSelection.length === 0} onclose={state.contextualSelection.length === 0 || viewport.phone ? () => (requesting = false) : undefined} onsent={(kind) => ((requesting = false), kind !== "chat" && state.select([]))} />
+					{#if session.work}
+						<WorkComposer draft={session.work} inline rows={1} placeholder={state.contextualSelection.length ? "Say what should happen with the selection." : "Say what you want. Select blocks to give it context."} autofocus={requesting && state.contextualSelection.length === 0} onescape={state.contextualSelection.length === 0 || viewport.phone ? () => (requesting = false) : undefined} onsent={() => ((requesting = false), state.select([]))} />
+					{/if}
 				{/snippet}
 				{#snippet drafts()}
 					{#if investigation}

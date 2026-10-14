@@ -29,7 +29,7 @@
 	import ClosedProject from "#lib/container/ClosedProject.svelte";
 	import ProjectProgress from "#lib/container/ProjectProgress.svelte";
 	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
-	import type { ContextRef } from "#lib/workspace/request.svelte.ts";
+	import type { ContextRef } from "#lib/workspace/context-ref.ts";
 	import SpecActions from "#lib/container/SpecActions.svelte";
 	import { BLOCK_KIND, gitLadder, isMade, pinnedLine, PROJECT_STAGES, projectStage, specOutline, startedLine, worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";

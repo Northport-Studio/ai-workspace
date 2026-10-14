@@ -3,7 +3,7 @@
  * looked at, and the box a drag draws around several blocks.
  */
 import type { Rect } from "#lib/canvas/geometry.ts";
-import type { ContextRef } from "./request.svelte.ts";
+import type { ContextRef } from "./context-ref.ts";
 
 /** A "whole thing" of the workspace: all of one kind of block at once. */
 export type WholeThing = "pinned" | "repositories" | "monitors" | "insights";

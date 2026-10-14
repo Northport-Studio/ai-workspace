@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { FileDragGhost, FileFinder, FileTree, FileTreeSection, RepoFileHead, type FileFinderGroup, type FileTreeNode } from "@yard/shared/ui";
+	import { FileDialog, FileDragGhost, FileFinder, FilesPanel, FileTree, FileTreeSection, RepoFileHead, type FileFinderGroup, type FileTreeNode } from "@yard/shared/ui";
 	import { SvelteSet } from "svelte/reactivity";
 	import Demo from "../Demo.svelte";
 
@@ -72,6 +72,25 @@
 		{ path: "billing/", name: "The runner is offline.", depth: 1, dir: false, note: "error" },
 	]);
 
+	// The Files panel beside the sidebar: each board's folder, uploads, the repositories (read-only), monitors, sources.
+	let panelQuery = $state("");
+	const panelNodes: FileTreeNode[] = [
+		{ path: "development", name: "development", depth: 0, dir: true, open: true, meta: "board" },
+		{ path: "development/rethinking-the-board.md", name: "rethinking-the-board.md", depth: 1, dir: false, icon: "file-text" },
+		{ path: "development/prototypes", name: "prototypes", depth: 1, dir: true, open: false },
+		{ path: "development/research", name: "research", depth: 1, dir: true, open: false },
+		{ path: "uploads", name: "uploads", depth: 0, dir: true, open: true },
+		{ path: "uploads/sketch.png", name: "sketch.png", depth: 1, dir: false, meta: "182 KB" },
+		{ path: "repos", name: "repos", depth: 0, dir: true, open: true },
+		{ path: "repos/ai-workspace", name: "ai-workspace", depth: 1, dir: true, open: false, icon: "repo", meta: "read-only" },
+		{ path: "monitors", name: "monitors", depth: 0, dir: true, open: false },
+		{ path: "sources", name: "sources", depth: 0, dir: true, open: false },
+	];
+	// The file dialog over the page.
+	let dialogOpen = $state(false);
+	let dialogMode = $state<"preview" | "edit">("preview");
+	let dialogDirty = $state(false);
+
 	let finding = $state("read");
 	const finderGroups = $derived<FileFinderGroup[]>(
 		finding.trim()
@@ -141,5 +160,36 @@
 		<div class="flex h-[260px] w-[460px] max-w-full items-start justify-end">
 			<FileFinder class="w-[260px]" query={theme === "light" ? finding : ""} groups={finderGroups} onquery={(value) => (finding = value)} onpick={(id) => ((last = `open ${id}`), (finding = ""))} />
 		</div>
+	{/snippet}
+</Demo>
+
+<Demo name="FilesPanel" note="the workspace's files beside the sidebar: filter, one tree (boards, uploads, repos read-only, monitors, sources) and the note that projects keep their own; last: {last}" surface="deep">
+	<div class="h-[420px] w-[288px]">
+		<FilesPanel nodes={panelNodes} query={panelQuery} onquery={(value) => (panelQuery = value)} onselect={(path) => (last = `open ${path}`)} ontoggle={(path) => (last = `fold ${path}`)} onupload={() => (last = "upload")} onclose={() => (last = "close the panel")} />
+	</div>
+</Demo>
+
+<Demo name="FileDialog" note="a file opened over the page: Preview or Edit, Unsaved and Save (⌘S), the facts beside it, and Use it: for what is open" surface="deep">
+	{#snippet children(theme)}
+		<button type="button" class="h-9 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" onclick={() => theme === "light" && (dialogOpen = true)}>Open notes.md</button>
+		{#if theme === "light" && dialogOpen}
+			<FileDialog
+				name="notes.md"
+				location="development/notes.md"
+				kind="Markdown"
+				mode={dialogMode}
+				onmode={(mode) => (dialogMode = mode)}
+				dirty={dialogDirty}
+				onsave={() => ((dialogDirty = false), (last = "saved"))}
+				onbeside={() => (last = "open beside")}
+				onclose={() => (dialogOpen = false)}
+				facts={{ where: "Development board · doc “Rethinking the board”", edited: "2 h ago by you", refs: [{ id: "doc_1", label: "Rethinking the board", icon: "file-text" }], openNow: "Doc “Rethinking the board”, its chat “Pain points”" }}
+				uses={[{ id: "chat", label: "Attach to chat", detail: "Pain points", icon: "paperclip" }, { id: "doc", label: "Add to this doc", icon: "file-text" }]}
+				onuse={(id) => (last = `use ${id}`)}
+				oncopy={() => (last = "copy path")}
+			>
+				<textarea class="h-full min-h-[240px] w-full resize-none border-0 bg-transparent p-4 font-mono text-small text-fg outline-none" readonly={dialogMode === "preview"} oninput={() => (dialogDirty = true)}>{"# Notes\n\n- Start from the doc."}</textarea>
+			</FileDialog>
+		{/if}
 	{/snippet}
 </Demo>

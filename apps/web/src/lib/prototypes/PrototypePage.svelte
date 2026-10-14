@@ -1,20 +1,18 @@
 <script lang="ts">
 	/*
 	 * A prototype's page: its head (rounds, where it is used, Insert into a doc, Start work, Write spec) over the grid of
-	 * its screens, or one screen large with its pins (`?screen=`); the composer floats over the bottom with Refine; the
+	 * its screens, or one screen large with its pins (`?screen=`); "Start work" floats over the bottom and opens the work composer, with Refine; the
 	 * board's chats are on the right with the prototype's own chat shown. On a phone the grid is one column, the
 	 * comments a sheet and the chats full screen.
 	 */
 	import { goto } from "$app/navigation";
-	import BoardComposer from "#lib/board/BoardComposer.svelte";
-	import { AvatarStack, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
+	import { AvatarStack, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner, StartWorkButton } from "@yard/shared/ui";
+	import { askOnBoard } from "#lib/board/work-place.ts";
 	import type { BoardParts } from "#lib/board/screen.svelte.ts";
 	import DocChats from "#lib/board/DocChats.svelte";
-	import FileMainPane from "#lib/board/FileMainPane.svelte";
+	import BlockFileDialog from "#lib/board/BlockFileDialog.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import BoardFilesPanel from "#lib/board/BoardFilesPanel.svelte";
-	import { Sheet } from "@yard/shared/ui";
 	import type { PrototypePageState } from "./prototype-page.svelte.ts";
 
 	interface Props {
@@ -27,22 +25,15 @@
 
 	const board = $derived(parts.board);
 	const chats = $derived(parts.chats);
-	const composer = $derived(parts.composer);
 	const phone = $derived(viewport.phone);
 	const block = $derived(proto.block);
 	const screen = $derived(proto.screen);
 	const saved = $derived(board.canvas.sync === "synced" ? "Saved" : board.canvas.sync === "connecting" ? "Opening…" : "Offline");
 
-	let picker = $state<HTMLInputElement>();
-	/** A phone: the board's files as a bottom sheet. */
-	let filesSheet = $state(false);
 	let chatsOpen = $state(false);
 	let composerHeight = $state(0);
 	$effect(() => {
-		if (phone && board.shown) {
-			filesSheet = false;
-			chatsOpen = false;
-		}
+		if (phone && board.shown) chatsOpen = false;
 	});
 
 	let gridWidth = $state(0);
@@ -62,11 +53,12 @@
 	});
 
 	function ask(text: string) {
-		composer.mode = "ask";
-		composer.text = text;
-		void composer.send();
+		void askOnBoard(session, board, chats, { text, blocks: [{ sheetId: session.sheetId, blockId: proto.blockId }], docIds: [], attachments: [], choice: chats.agent.choice });
 		chatsOpen = phone;
 	}
+	/** "Start work ⌘J" floats over the page while the work composer is closed: Refine is its mode while a round is open. */
+	const work = $derived(session.work);
+	const startWork = $derived(!!work && work.dock === "closed" && !board.readOnly);
 
 	function back() {
 		if (screen) proto.openScreen(null);
@@ -86,7 +78,7 @@
 <div class="relative flex min-h-0 min-w-0 flex-1" data-prototype-page={proto.blockId} data-round-shown={proto.shown || undefined} data-making={proto.making ?? undefined}>
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
 		{#if board.shown}
-			<FileMainPane {board} fileUrl={(path) => session.fileUrl(path)} me={session.user.id} back={block ? board.titleOf(block) : "Prototype"} oninsert={(id) => parts.page.insert(id)} />
+			<BlockFileDialog {session} {board} />
 		{/if}
 		{#if phone}
 			<header class="frame-stone flex h-14 flex-none items-center gap-1 bg-bg px-1 text-fg" data-board-phone-head data-tap-region>
@@ -100,7 +92,7 @@
 					<IconButton label="Next screen" size={44} disabled={index >= proto.thumbs.length} onclick={() => step(1)}><Icon name="chevron-right" size={18} /></IconButton>
 				{:else}
 					<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label="The prototype's chat" data-phone-chats onclick={() => (chatsOpen = true)}><Icon name="chat" size={18} /></button>
-					<IconButton label="Files" size={44} onclick={() => (filesSheet = true)}><Icon name="folder" size={18} /></IconButton>
+					<IconButton label="Files" size={44} onclick={() => session.layout.setFiles(true)}><Icon name="folder" size={18} /></IconButton>
 				{/if}
 			</header>
 		{:else}
@@ -185,18 +177,14 @@
 			{/if}
 		</div>
 
-		{#if block}
+		{#if block && startWork && work}
 			<div class={["pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center", phone ? "px-2 pb-2" : "px-6 pb-5"]} data-doc-composer-dock>
-				<div class="pointer-events-auto w-full max-w-[720px]" bind:clientHeight={composerHeight}>{@render composerView()}</div>
+				<div class="flex justify-center" bind:clientHeight={composerHeight}><StartWorkButton label={proto.roundChip ? "Refine or start work" : "Start work"} draft={!!work.text.trim() || work.refs.length > 0} onclick={() => work.open()} /></div>
 			</div>
 		{/if}
 	</div>
 
 	{#if !phone}
-		<!-- The board's files stay open beside a prototype, with it marked open. -->
-		<div class="flex min-h-0 w-[288px] flex-none max-[1100px]:hidden" data-files-panel>
-			<BoardFilesPanel {session} />
-		</div>
 		<div class="flex min-h-0 w-[420px] flex-none" style="max-width:40vw">
 			<DocChats {session} {board} {chats} onask={ask} />
 		</div>
@@ -211,18 +199,6 @@
 	{@const id = proto.commentsOf ?? screen?.id}
 	{#if id}{@render comments(id, "", true)}{/if}
 {/if}
-
-{#if phone && filesSheet}
-	<Sheet title="Files" bare placement="bottom" data={{ "data-board-files-sheet": "" }} onclose={() => (filesSheet = false)}>
-		<BoardFilesPanel {session} variant="sheet" onclose={() => (filesSheet = false)} onopened={() => (filesSheet = false)} />
-	</Sheet>
-{/if}
-
-<input bind:this={picker} type="file" multiple hidden onchange={(event) => {
-	const input = event.currentTarget as HTMLInputElement;
-	composer.addFiles([...(input.files ?? [])]);
-	input.value = "";
-}} />
 
 {#snippet comments(screenId: string, style: string, sheet = false)}
 	{@const pin = proto.openPinView}
@@ -245,7 +221,4 @@
 	/>
 {/snippet}
 
-{#snippet composerView()}
-	<BoardComposer {composer} onpickfiles={() => picker?.click()} roundChip={proto.roundChip} {phone} />
-{/snippet}
 

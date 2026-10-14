@@ -4,7 +4,7 @@
  * a tab of another doc's chat says which doc, and the history lists every chat of the board by doc.
  */
 import { untrack } from "svelte";
-import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
+import { type AgentChoiceState, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 import type { ChatSummaryDto } from "#lib/chat/chat.svelte.ts";
 import { Dictation } from "#lib/chat/dictation.svelte.ts";
 import { api, unwrap } from "#lib/api.ts";
@@ -84,7 +84,7 @@ export class DocChatsState {
 		readonly board: BoardState,
 	) {
 		const workspace = session.workspace!;
-		this.agent = new AgentChoiceState(workspace.id, () => ({ provider: this.session.workspace?.defaultAgent ?? null, model: this.session.workspace?.defaultModel ?? null, effort: this.session.workspace?.defaultEffort ?? null }));
+		this.agent = workspaceAgent(this.session);
 		void this.agent.load();
 		this.dictation = new Dictation(() => this.session.workspace?.orgId ?? null);
 		this.#stop = $effect.root(() => {
