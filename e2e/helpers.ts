@@ -223,10 +223,10 @@ export function journey(name: string, pages: () => (Page | undefined)[], run: ()
 	};
 }
 
-/** The tabs of the open board: in the top row of the board, or on a phone the row above the tools. */
-export const SHEET_TABS = ":is([data-view-row], [data-board-tabs-row]) [data-sheet-tabs]";
+/** The tabs of the open board: on the strip along the bottom of the board, or on a phone the row above the tools. */
+export const SHEET_TABS = ":is([data-board-dock], [data-board-tabs-row]) [data-sheet-tabs]";
 
-/** Back to the workspace's first board from anywhere in it: its row in the sidebar, then its first tab in the board's top row. */
+/** Back to the workspace's first board from anywhere in it: its row in the sidebar, then its first tab on the board's strip of tabs. */
 export async function toFirstBoard(page: Page): Promise<void> {
 	await showProjects(page, "boards");
 	await page.locator("[data-sidebar='left'] [data-nav-board] [data-sidebar-nav='board'], [data-sidebar='left'] [data-sidebar-nav='board'][data-nav-board]").first().click();

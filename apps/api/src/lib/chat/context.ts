@@ -11,7 +11,7 @@ const MISSING = "not checked out in this task (it is not one of the repositories
 /** Nodes of a tree block told to the agent; past this many the rest is counted. */
 const TREE_LIMIT = 80;
 
-const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP", mirror: "MIRROR", tree: "TREE", flow: "FLOW", cron: "CRON MONITOR", insight: "INSIGHT BOARD", environment: "ENVIRONMENT", spec: "SPEC", prototype: "PROTOTYPE", stat: "STAT" };
+const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP", mirror: "MIRROR", tree: "TREE", flow: "FLOW", cron: "CRON MONITOR", insight: "INSIGHT BOARD", environment: "ENVIRONMENT", spec: "SPEC", prototype: "PROTOTYPE", stat: "STAT", report: "REPORT" };
 
 export const titleOf = (block: Block): string => {
 	if (block.type === "code") return `${block.path}${block.from ? `:${block.from}-${block.to ?? block.from}` : ""}`;
@@ -19,6 +19,12 @@ export const titleOf = (block: Block): string => {
 	if (block.type === "mirror") return "Shown from another sheet";
 	return block.title || (block.type === "note" ? "Untitled note" : block.type);
 };
+
+/** What the agent is told a block is called: a note by its first heading or line, as in the context list. */
+export function blockName(doc: Y.Doc, block: Block): string {
+	const noteText = hasNoteText(block) ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(block.id))) : null;
+	return (noteText !== null ? titleFromMarkdown(noteText, "") : "") || titleOf(block);
+}
 
 /**
  * What a mirror on the sheet stands for: its source block, read from the source's own sheet by the caller (and only

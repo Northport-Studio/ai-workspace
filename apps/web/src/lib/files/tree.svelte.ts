@@ -8,13 +8,11 @@ import { SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
 import { eventTouches, rootQuery, treeRows, type CodeRoot } from "#lib/code/roots.ts";
 import { hub } from "#lib/realtime/hub.ts";
-import { fileView } from "./view-options.svelte.ts";
+import { fileView, INTERNAL } from "./view-options.svelte.ts";
 
 type Badge = NonNullable<FileTreeNode["badge"]>;
 
 const RELOAD_MS = 300;
-/** The runner's own bookkeeping (block metadata, run state): not something to browse beside a canvas. */
-const INTERNAL = /^\.yard(\/|$)/;
 
 export class FileTreeState {
 	files = $state.raw<string[]>([]);

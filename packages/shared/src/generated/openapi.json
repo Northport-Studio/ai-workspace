@@ -1764,6 +1764,9 @@
 					"load": {
 						"$ref": "#/components/schemas/RunnerLoadSettings"
 					},
+					"updatePending": {
+						"type": "boolean"
+					},
 					"hosting": {
 						"type": "object",
 						"properties": {
@@ -1859,6 +1862,7 @@
 					"othersCanEdit",
 					"agentConcurrency",
 					"load",
+					"updatePending",
 					"hosting",
 					"token"
 				]
@@ -2481,6 +2485,16 @@
 					}
 				}
 			},
+			"RunnerUpdateResult": {
+				"anyOf": [
+					{
+						"$ref": "#/components/schemas/RunnerUpdateStarted"
+					},
+					{
+						"$ref": "#/components/schemas/RunnerUpdatePending"
+					}
+				]
+			},
 			"RunnerUpdateStarted": {
 				"type": "object",
 				"properties": {
@@ -2505,10 +2519,28 @@
 					"restart"
 				]
 			},
+			"RunnerUpdatePending": {
+				"type": "object",
+				"properties": {
+					"pending": {
+						"type": "boolean",
+						"enum": [
+							true
+						]
+					}
+				},
+				"required": [
+					"pending"
+				]
+			},
 			"UpdateRunnerNowBody": {
 				"type": "object",
 				"properties": {
 					"force": {
+						"type": "boolean",
+						"default": false
+					},
+					"whenIdle": {
 						"type": "boolean",
 						"default": false
 					}
@@ -2525,11 +2557,26 @@
 					},
 					"hidden": {
 						"type": "integer"
+					},
+					"listed": {
+						"type": "boolean"
+					},
+					"whenIdle": {
+						"type": "boolean"
+					},
+					"version": {
+						"type": [
+							"string",
+							"null"
+						]
 					}
 				},
 				"required": [
 					"work",
-					"hidden"
+					"hidden",
+					"listed",
+					"whenIdle",
+					"version"
 				]
 			},
 			"RunnerBusyItem": {
@@ -6747,6 +6794,14 @@
 						],
 						"maxLength": 200
 					},
+					"turnId": {
+						"type": "string",
+						"maxLength": 100
+					},
+					"chatId": {
+						"type": "string",
+						"maxLength": 100
+					},
 					"source": {
 						"type": "string",
 						"enum": [
@@ -9195,6 +9250,12 @@
 							]
 						}
 					},
+					"email": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"lastUsedAt": {
 						"type": [
 							"string",
@@ -9213,6 +9274,7 @@
 					"auth",
 					"isActive",
 					"workspaces",
+					"email",
 					"lastUsedAt",
 					"createdAt"
 				]
@@ -9250,6 +9312,19 @@
 				},
 				"required": [
 					"provider"
+				]
+			},
+			"RenameAgentAccountBody": {
+				"type": "object",
+				"properties": {
+					"label": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					}
+				},
+				"required": [
+					"label"
 				]
 			},
 			"AgentLoginState": {
@@ -10293,6 +10368,9 @@
 							},
 							"interrupted": {
 								"type": "boolean"
+							},
+							"accountId": {
+								"type": "string"
 							}
 						},
 						"required": [
@@ -11759,6 +11837,9 @@
 					"prototypePrefs": {
 						"$ref": "#/components/schemas/PrototypePrefs"
 					},
+					"added": {
+						"$ref": "#/components/schemas/ChatAdded"
+					},
 					"provider": {
 						"type": "string",
 						"enum": [
@@ -11864,6 +11945,29 @@
 							]
 						},
 						"maxItems": 4
+					}
+				}
+			},
+			"ChatAdded": {
+				"type": "object",
+				"properties": {
+					"blockIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 200
+						},
+						"maxItems": 50,
+						"default": []
+					},
+					"repos": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 200
+						},
+						"maxItems": 20,
+						"default": []
 					}
 				}
 			},
@@ -22074,6 +22178,9 @@
 					"load": {
 						"$ref": "#/components/schemas/RunnerLoadSettings"
 					},
+					"updatePending": {
+						"type": "boolean"
+					},
 					"hosting": {
 						"type": "object",
 						"properties": {
@@ -22187,6 +22294,7 @@
 					"othersCanEdit",
 					"agentConcurrency",
 					"load",
+					"updatePending",
 					"hosting",
 					"token",
 					"org"
@@ -30216,7 +30324,7 @@
 				"tags": [
 					"runners"
 				],
-				"summary": "Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back.",
+				"summary": "Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back. With `whenIdle` it answers `{ pending: true }` and the runner installs once nothing runs (runner 0.30.0+; an older one: 409 `runner_update_when_idle_unsupported`).",
 				"parameters": [
 					{
 						"schema": {
@@ -30251,7 +30359,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/RunnerUpdateStarted"
+									"$ref": "#/components/schemas/RunnerUpdateResult"
 								}
 							}
 						}
@@ -30417,12 +30525,110 @@
 				}
 			}
 		},
-		"/v1/admin/runners/{id}/update": {
+		"/v1/orgs/{org}/runners/{id}/cancel-update": {
 			"post": {
 				"tags": [
 					"runners"
 				],
-				"summary": "Have any online runner install the newest build and restart (instance admins). `force` as for an organization runner.",
+				"summary": "Drop an update that waits for an organization runner to be idle (org admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Runner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/update": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Have an online personal runner install the newest build and restart. `force` and `whenIdle`, and the 409 `runner_busy` answer, as for an organization runner.",
 				"parameters": [
 					{
 						"schema": {
@@ -30449,7 +30655,377 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/RunnerUpdateStarted"
+									"$ref": "#/components/schemas/RunnerUpdateResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/busy": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "What runs on a personal runner now and an update would stop. Work in workspaces the caller cannot see is only counted.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerBusy"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/cancel-update": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Drop an update that waits for a personal runner to be idle",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Runner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}/update": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Have any online runner install the newest build and restart (instance admins). `force` and `whenIdle` as for an organization runner.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": false,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateRunnerNowBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerUpdateResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}/cancel-update": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Drop an update that waits for any runner to be idle (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Runner"
 								}
 							}
 						}
@@ -43789,7 +44365,7 @@
 					{
 						"schema": {
 							"type": "string",
-							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64})$"
+							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|range:[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
 						},
 						"required": true,
 						"name": "target",
@@ -43929,7 +44505,7 @@
 					{
 						"schema": {
 							"type": "string",
-							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64})$"
+							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|range:[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
 						},
 						"required": true,
 						"name": "target",
@@ -45745,6 +46321,104 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"agent accounts"
+				],
+				"summary": "Rename an agent account",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RenameAgentAccountBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AgentAccount"
 								}
 							}
 						}

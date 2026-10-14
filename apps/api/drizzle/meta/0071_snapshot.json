@@ -1,5 +1,5 @@
 {
-  "id": "c9e2b11f-a679-4856-88b6-7d6689eeabca",
+  "id": "c9165627-d239-4621-80e1-6d26d4cc161c",
   "prevId": "d26c3f12-edea-49a4-891b-d751d1a668df",
   "version": "7",
   "dialect": "postgresql",
@@ -1157,18 +1157,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "token_rotated_at": {
-          "name": "token_rotated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "token_rotated_by": {
-          "name": "token_rotated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "setup_token_hash": {
           "name": "setup_token_hash",
           "type": "text",
@@ -1467,19 +1455,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "runner_token_rotated_by_user_id_fk": {
-          "name": "runner_token_rotated_by_user_id_fk",
-          "tableFrom": "runner",
-          "tableTo": "user",
-          "columnsFrom": [
-            "token_rotated_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "runner_owner_id_user_id_fk": {
@@ -3248,6 +3223,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "identity_email": {
+          "name": "identity_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "identity_id": {
+          "name": "identity_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "last_used_at": {
           "name": "last_used_at",
           "type": "timestamp with time zone",
@@ -4142,6 +4129,12 @@
         },
         "prototype_prefs": {
           "name": "prototype_prefs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "added": {
+          "name": "added",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false

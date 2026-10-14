@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, FeedbackDialog, FooterButton, Icon, IconButton } from "@yard/shared/ui";
+	import { Button, FooterButton, Icon, IconButton } from "@yard/shared/ui";
 	import { feedback, type FeedbackWhere } from "./feedback.svelte.ts";
 
 	interface Props {
@@ -11,7 +11,7 @@
 	let { where, variant = "icon" }: Props = $props();
 </script>
 
-<!-- The Send feedback button and its dialog. -->
+<!-- The Send feedback button. Its dialog is FeedbackHost's, in the app layout. -->
 <!-- In the footer it gives way on a phone, where the bar has no room: the top bar's Menu offers it there. -->
 <span class={variant === "footer" ? "contents max-sm:hidden" : "flex flex-none"} data-feedback-button>
 	{#if variant === "row"}
@@ -24,6 +24,3 @@
 		</IconButton>
 	{/if}
 </span>
-{#if feedback.open}
-	<FeedbackDialog kind={feedback.kind} title={feedback.title} body={feedback.body} page={feedback.page} sending={feedback.sending} error={feedback.error} onchange={(v) => feedback.change(v)} onsubmit={() => void feedback.send()} onclose={() => (feedback.open = false)} />
-{/if}

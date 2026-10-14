@@ -1,13 +1,14 @@
 import { containerBranch, criterionKey, isValidContainerSlug, progressFinished, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { listAttachments } from "./container-attachments.ts";
 import { boardOfTab, pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheets.ts";
-import { addBlock, Block, CanvasSettings, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
+import { addBlock, Block, boardHasDocs, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerArchive, ContainerOutputs, ContainerReport, ContainerStatus, ContainerStatusEvent, FileConflict, MergeOutputsResult, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, titleFromMarkdown } from "@yard/shared/doc";
 import { byTab, projectLinks } from "./chat/context.ts";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
+import type * as Y from "yjs";
 import type { CreateContainerBody } from "@yard/shared/contract";
 import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas } from "../db/schema/index.ts";
 import { criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
@@ -1484,7 +1485,7 @@ export class Containers {
 		const changed = additions !== row.additions || deletions !== row.deletions || criteriaChanged || progress !== undefined || report !== undefined || gitState(rows) !== gitState(await this.repoRows(row.id));
 		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}), ...(report !== undefined ? { report, reportAt: report === null ? null : new Date() } : {}) }, { quiet: true });
 		if (progress !== undefined) this.publishProgress(next);
-		if (report !== undefined) this.publishReport(next);
+		if (report !== undefined) this.reportChanged(row, next);
 		if (changed || adopted) this.announce(next);
 		// The pull requests say which criteria are open, and are drafts until none are.
 		if (criteriaChanged && rows.some(({ link }) => link.prState === "open" && link.prNumber)) this.syncCriteriaPullsSoon(next);
@@ -1564,8 +1565,15 @@ export class Containers {
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.progress", { workspaceId: row.workspaceId, containerId: row.id, progress: row.progress ?? null });
 	}
 
+	/** A report written or removed: everyone's cards read it again, and a first one goes up large beside the project (`placeReport`). */
+	private reportChanged(before: ContainerRow, row: ContainerRow): void {
+		this.publishReport(row);
+		if (before.report || !row.report) return;
+		void this.placeReport(row).catch((err) => console.error(JSON.stringify({ tag: "report_block_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
+	}
+
 	private publishReport(row: ContainerRow): void {
-		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.report", { workspaceId: row.workspaceId, containerId: row.id, reportAt: row.report ? (row.reportAt?.toISOString() ?? null) : null });
+		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.report", { workspaceId: row.workspaceId, containerId: row.id, container: row.slug, reportAt: row.report ? (row.reportAt?.toISOString() ?? null) : null });
 	}
 
 	/** The project's report, as the agent wrote it. Read from the project's row: a closed project still has it. */
@@ -1981,6 +1989,46 @@ export class Containers {
 		return this.set(row.id, { chatLogBlockId: blockId });
 	}
 
+	/**
+	 * Puts a report block on the board the project came from (`sourceSheetId`) and on the project's own canvas. The
+	 * block holds only the project: it reads the report from the API, so a later report shows in the same block.
+	 * Once per document: a board that already has one for this project keeps it. On the board it goes beside the
+	 * project's block (its spec block, its chat log) or a block it was made from, or on a board with docs in the first doc that places the spec
+	 * block or a block it links; a board with neither gets none (a block dropped in an empty spot would only pile up).
+	 */
+	async placeReport(row: ContainerRow): Promise<string[]> {
+		const { rooms } = this.deps;
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const W = DEFAULT_WIDTH.report;
+		const H = DEFAULT_HEIGHT.report ?? 560;
+		/** `beside`: the block it goes next to; `board`: on a board, where a report with no place there is left out. */
+		const place = (doc: Y.Doc, beside: Block | undefined, board: boolean): string | null => {
+			const blocks = readBlocks(doc);
+			if (blocks.some((b) => b.type === "report" && b.containerId === row.id)) return null;
+			const near = [row.specBlockId, ...row.links].filter((b): b is string => !!b);
+			const target = boardHasDocs(doc) ? readDocs(doc).find((meta) => pageBlockIds(pageFragment(doc, meta.id)).some((b) => near.includes(b))) : undefined;
+			if (board && !beside && !target) return null;
+			const spot = beside ? { x: beside.x + beside.w + 24, y: beside.y } : null;
+			const free = spot && !blocks.some((b) => !b.parent && b.x < spot.x + W && b.x + b.w > spot.x && b.y < spot.y + H && b.y + (b.h ?? 120) > spot.y);
+			const at = spot && free ? spot : emptySpot(blocks, W, H);
+			const id = addBlock(doc, { type: "report", x: at.x, y: at.y, w: W, h: H, containerId: row.id, slug: row.slug, title: row.title, by: "Agent" }).id;
+			if (target) placeInDoc(doc, target.id, [id], "end");
+			return id;
+		};
+		const added: string[] = [];
+		const board = await rooms.edit(docIds.sheet(ws.id, row.sourceSheetId), runnerId, (doc) => {
+			const blocks = readBlocks(doc);
+			// Beside the project's own block, else a block it was made from.
+			const beside = blocks.find((b) => (row.blockId && b.id === row.blockId) || (row.specBlockId && b.id === row.specBlockId) || (b.type === "chatlog" && b.containerId === row.id)) ?? blocks.find((b) => !b.parent && row.links.includes(b.id));
+			return place(doc, beside, true);
+		});
+		if (board) added.push(board);
+		const own = await rooms.edit(docIds.container(ws.id, row.slug), runnerId, (doc) => place(doc, undefined, false));
+		if (own) added.push(own);
+		return added;
+	}
+
 	/** Work that exists only in this container's worktrees. */
 	private async unsavedWork(row: ContainerRow): Promise<string[]> {
 		await this.refresh(row).catch(() => {});
@@ -2289,7 +2337,7 @@ export class Containers {
 			if (!(await workspaces.hostedBy(runnerId, p.workspaceId))) return;
 			const row = await this.bySlug(p.workspaceId, p.container);
 			if (!row || row.closedAt || (row.report ?? null) === p.report) return;
-			this.publishReport(await this.set(row.id, { report: p.report, reportAt: p.report === null ? null : new Date() }, { quiet: true }));
+			this.reportChanged(row, await this.set(row.id, { report: p.report, reportAt: p.report === null ? null : new Date() }, { quiet: true }));
 		});
 
 		// Commits and edits inside a container change what its cards show.
@@ -2356,7 +2404,8 @@ export class Containers {
 		}
 
 		workspaces.counters.push(async (workspaceId) => {
-			const rows = await db.select({ agentState: container.agentState }).from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt)));
+			// Closed projects stay listed in the sidebar's folded section, but the count is of the open ones.
+			const rows = await db.select({ agentState: container.agentState }).from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt), isNull(container.closedAt)));
 			return { containerCount: rows.length, agentWorking: rows.some((r) => r.agentState === "running") };
 		});
 	}

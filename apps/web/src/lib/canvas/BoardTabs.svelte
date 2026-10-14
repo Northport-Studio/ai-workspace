@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * The tabs of the open board, first in the row at the top of the board: pick one, "+" for a new one, double-click to rename,
+	 * The tabs of the open board, on a strip along the bottom of a canvas (or a row of their own over a phone's tools): pick one, "+" for a new one, double-click to rename,
 	 * and each tab's menu for its name, order and deleting. The boards themselves, and who may open each, are in the sidebar.
 	 */
 	import { goto } from "$app/navigation";
@@ -16,9 +16,11 @@
 		onBoard: boolean;
 		/** The workspace's address, the board's. */
 		base: string;
+		/** On the strip along the bottom of a canvas (`SheetTabs`' `dock`). */
+		dock?: boolean;
 	}
 
-	let { session, onBoard, base }: Props = $props();
+	let { session, onBoard, base, dock = false }: Props = $props();
 
 	const sheets = $derived(session.sheets);
 	/** The board whose tabs these are: the open tab's (the first board until the list is read). */
@@ -80,6 +82,7 @@
 
 <SheetTabs
 	{tabs}
+	{dock}
 	active={onBoard ? session.sheetId : undefined}
 	canCreate={session.canEdit && !creating && !!sheets}
 	{renaming}

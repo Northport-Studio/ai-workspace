@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your runne
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-10-12
+updated: 2026-10-13
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -161,7 +161,7 @@ the edge (the organization's **Usage** page shows it). Each name takes up to
 the answer is `429` and the visitor retries later. Request bodies are capped
 at 50 MB. Starting an app that would need an eleventh name is refused: reset
 an app you no longer need first (resetting without keeping data frees its
-name). Yard's admins can suspend a name or an organization that is used for
+name). The Yard team can suspend a name or an organization that is used for
 abuse; it then answers "not found".
 
 Names on yrd.sh share one domain, so until `yrd.sh` is on the Public Suffix

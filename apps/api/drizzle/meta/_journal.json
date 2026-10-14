@@ -502,8 +502,22 @@
     {
       "idx": 71,
       "version": "7",
-      "when": 1791926897243,
-      "tag": "0071_nice_captain_britain",
+      "when": 1791926848015,
+      "tag": "0071_colorful_vulture",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1791929643769,
+      "tag": "0072_freezing_gargoyle",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1791936039306,
+      "tag": "0073_hesitant_sunspot",
       "breakpoints": true
     }
   ]

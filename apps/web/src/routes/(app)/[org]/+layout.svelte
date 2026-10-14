@@ -11,6 +11,7 @@
 	import { LAST_ORG_KEY } from "#lib/state/nav.ts";
 	import { OrgState, setOrgState } from "#lib/state/orgs.svelte.ts";
 	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
+	import { feedback } from "#lib/feedback/feedback.svelte.ts";
 	import AccountSettingsDialog from "#lib/account/AccountSettingsDialog.svelte";
 	import RunnerSettingsDialog from "#lib/runners/RunnerSettingsDialog.svelte";
 	import { parseRunnerTab, RUNNER_PARAM, RUNNER_TAB_PARAM, runnerSettingsUrl } from "#lib/runners/settings-param.ts";
@@ -123,7 +124,7 @@
 {:else}
 	<div class="flex min-h-dvh flex-col bg-bg text-fg pad-safe">
 		{#if !inWorkspace}
-			<AppTopBar {nav} orgSlug={slug} org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null} {admin} {links} home={path === base} onsearch={() => palette.show()}>
+			<AppTopBar {nav} orgSlug={slug} org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null} {admin} {links} home={path === base} onsearch={() => palette.show()} onfeedback={() => feedback.show({ orgId: org.org?.id })}>
 				{#snippet menus()}
 					<NavMenu
 						id="runners"

@@ -1,0 +1,1 @@
+ALTER TABLE "runner" ADD COLUMN "update_pending" boolean DEFAULT false NOT NULL;

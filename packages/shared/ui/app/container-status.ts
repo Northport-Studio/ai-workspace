@@ -3,7 +3,7 @@ export type ContainerAgentState = "idle" | "running" | "awaiting_input" | "error
 
 export interface ContainerStatusInfo {
 	/** Which case this is, for what a caller styles or words differently per case. */
-	kind: "needs_input" | "setup_failed" | "error" | "stopped" | "creating" | "draft" | "working" | "background" | "done" | "done_open";
+	kind: "needs_input" | "setup_failed" | "error" | "stopped" | "creating" | "draft" | "working" | "background" | "done" | "done_open" | "merged";
 	label: string;
 	tone: "ok" | "warn" | "danger" | "info" | "neutral";
 	/** Position in Explore → Draft → Working → Done (0–3). */
@@ -59,6 +59,21 @@ export interface ContainerStatusCriteria {
 	accepted?: boolean;
 }
 
+/** A worktree's pull request, as far as the status needs it. */
+export interface ContainerStatusPr {
+	state: "open" | "closed" | "merged";
+}
+
+/** Whether every pull request of a project's worktrees is merged, and it has at least one. */
+export function allPrsMerged(prs: readonly ContainerStatusPr[] | null | undefined): boolean {
+	return !!prs?.length && prs.every((pr) => pr.state === "merged");
+}
+
+/** The pull requests of a project's worktrees, from its repositories as the API gives them. */
+export function worktreePrs(repos: readonly { mode?: string; pr?: ContainerStatusPr | null }[] | null | undefined): ContainerStatusPr[] {
+	return (repos ?? []).flatMap((repo) => (repo.mode === "worktree" && repo.pr ? [repo.pr] : []));
+}
+
 /** How many criteria a done project still has open that nobody accepted: 0 when it is fully ticked, has none, or was accepted. */
 export function openCriteriaCount(criteria: ContainerStatusCriteria | null | undefined): number {
 	if (!criteria || criteria.accepted) return 0;
@@ -105,13 +120,16 @@ const STAGE: Record<ContainerStatus, number> = { creating: 0, draft: 1, ready: 2
  * background" at the Draft, Working and Done stages until the agent picks it up.
  * A draft reads "Draft" only while no agent is at it: a turn that runs there (a chat message after a Stop, a question
  * about the spec) reads "Working", as it does at the Done stage, and the stage stays Draft.
+ * `prs`: a done project whose worktree pull requests are all merged (at least one) reads "Merged"; one merged and
+ * another open or closed stays "Done". Derived from the pull requests, never stored.
  */
-export function containerStatusInfo(status: ContainerStatus, options: { direct?: boolean; agentState: ContainerAgentState; criteria?: ContainerStatusCriteria | null; ship?: ContainerShip | null }): ContainerStatusInfo {
-	const { direct = false, agentState, criteria, ship = null } = options;
+export function containerStatusInfo(status: ContainerStatus, options: { direct?: boolean; agentState: ContainerAgentState; criteria?: ContainerStatusCriteria | null; ship?: ContainerShip | null; prs?: readonly ContainerStatusPr[] | null }): ContainerStatusInfo {
+	const { direct = false, agentState, criteria, ship = null, prs } = options;
 	const stageIndex = STAGE[status];
 	if (agentState === "background" && status !== "creating") return { kind: "background", label: "Working in background", tone: "info", stageIndex };
 	if (status === "done") {
 		if (agentState === "running") return { kind: "working", label: "Working", tone: "info", stageIndex };
+		if (allPrsMerged(prs)) return { kind: "merged", label: "Merged", tone: "ok", stageIndex };
 		const open = openCriteriaCount(criteria);
 		if (open > 0) return { kind: "done_open", label: `${open} ${open === 1 ? "criterion" : "criteria"} open`, tone: "warn", stageIndex, ...(ship && { ship }) };
 		return ship ? { kind: "done", ...SHIP_STATUS[ship], stageIndex, ship } : { kind: "done", label: "Done", tone: "ok", stageIndex };

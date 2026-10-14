@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { untrack } from "svelte";
+	import { type Snippet, untrack } from "svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
-	import { clampView, fittedSize, fittedView, isFitted, minScale, movable, ZOOM_MAX, zoomAt, type ZoomBox, type ZoomView } from "./zoom-view.ts";
+	import { clampView, fittedSize, fittedView, isFitted, minScale, movable, ZOOM_MAX, zoomAt, type ZoomBox, type ZoomPlace, type ZoomView } from "./zoom-view.ts";
 
 	const STEP = 1.5;
+	/** How far, in pixels, a pointer may move between down and up and still be a click rather than a drag. */
+	const CLICK_SLOP = 4;
 
 	interface Props {
 		src: string;
@@ -12,9 +14,21 @@
 		/** Classes of the frame, its height above all: the picture opens fitted on its shorter side within it. */
 		frame?: string;
 		class?: string;
+		/** The frame takes the picture's proportions, its height capped by a `max-h-…` in `frame`; a wide picture then shows whole. */
+		aspect?: boolean;
+		/** Drawn over the picture, inside the zoomed layer, at the picture's size: children placed in percent move and grow with it. Gets the zoom (1 is fitted). */
+		overlay?: Snippet<[number]>;
+		/** Drawn over the frame, outside the zoomed layer and not clipped by it (a popover): gets where the picture is now. */
+		floating?: Snippet<[ZoomPlace]>;
+		/** A click on the picture that did not drag it, at `x`, `y` (0–1 across and down the picture). Clicks on buttons in `overlay` are theirs. */
+		onclick?: (x: number, y: number) => void;
+		/** Where the − / % / + buttons sit in the row under the picture: at its end (after the hint), at its start, or not shown. */
+		controls?: "end" | "start" | "none";
+		/** The rest of the row under the picture, in place of the hint; the row wraps, so a child with `basis-full` takes a line of its own. */
+		bar?: Snippet;
 	}
 
-	let { src, alt, frame: frameClass = "h-[62vh]", class: klass = "" }: Props = $props();
+	let { src, alt, frame: frameClass = "h-[62vh]", class: klass = "", aspect = false, overlay, floating, onclick, controls = "end", bar }: Props = $props();
 
 	let frame = $state<HTMLElement | null>(null);
 	let img = $state<HTMLImageElement | null>(null);
@@ -28,6 +42,8 @@
 	/** Pointers that are down on the frame: one drags, two pinch. */
 	const pointers = new Map<number, { x: number; y: number }>();
 	let pinch: { distance: number; scale: number } | null = null;
+	/** Where the pointer went down, while it may still be a click. */
+	let press: { id: number; x: number; y: number } | null = null;
 
 	const box = $derived<ZoomBox>({ w: fw, h: fh, pw: natural.w, ph: natural.h });
 	let loaded = $state(false);
@@ -36,6 +52,7 @@
 	const moves = $derived(can.x || can.y);
 	const fitted = $derived(isFitted(view, box));
 	const percent = $derived(Math.round(view.scale * 100));
+	const place = $derived<ZoomPlace>({ x: view.x, y: view.y, w: drawn.w * view.scale, h: drawn.h * view.scale, fw, fh, scale: view.scale });
 	const control = "grid size-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent";
 
 	// Another screen starts fitted.
@@ -100,8 +117,12 @@
 		return () => el.removeEventListener("wheel", wheel);
 	});
 
+	/** A button or field in the overlay (a pin) keeps its own clicks. */
+	const own = (event: Event) => event.target instanceof Element && !!event.target.closest("button, a, input, textarea, [contenteditable]");
+
 	function down(event: PointerEvent) {
-		if (event.button !== 0) return;
+		if (event.button !== 0 || own(event)) return;
+		press = pointers.size === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
 		pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 		if (pointers.size === 2) {
 			const [a, b] = [...pointers.values()];
@@ -115,6 +136,7 @@
 		const last = pointers.get(event.pointerId);
 		if (!last) return;
 		pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+		if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) >= CLICK_SLOP) press = null;
 		if (pinch && pointers.size === 2) {
 			const [a, b] = [...pointers.values()];
 			const rect = frame!.getBoundingClientRect();
@@ -124,6 +146,14 @@
 		}
 	}
 	function up(event: PointerEvent) {
+		const click = event.type === "pointerup" && press?.id === event.pointerId && pointers.size === 1 && Math.hypot(event.clientX - press.x, event.clientY - press.y) < CLICK_SLOP;
+		press = null;
+		if (click && onclick && place.w > 0 && place.h > 0) {
+			const at = within(event);
+			const x = (at.x - place.x) / place.w;
+			const y = (at.y - place.y) / place.h;
+			if (x >= 0 && x <= 1 && y >= 0 && y <= 1) onclick(x, y);
+		}
 		pointers.delete(event.pointerId);
 		if (pointers.size < 2) pinch = null;
 		if (pointers.size === 0) dragging = false;
@@ -145,15 +175,16 @@
 	}
 </script>
 
-<!-- A picture to look into: it opens fitted on its shorter side and centred, so it fills the frame; the wheel or a drag moves along the rest. Zoom with the buttons, a pinch, Ctrl or ⌘ and the wheel, or a double click. -->
-<div class={cx("min-w-0", klass)} data-zoom-image data-zoom={percent}>
+<!-- A picture to look into: it opens fitted on its shorter side and centred, so it fills the frame; the wheel or a drag moves along the rest. Zoom with the buttons, a pinch, Ctrl or ⌘ and the wheel, or a double click (when a click does not pick a spot). -->
+<div class={cx("relative min-w-0", klass)} data-zoom-image data-zoom={percent}>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<div
 		bind:this={frame}
 		role="img"
 		aria-label="{alt}. Zoom with plus and minus, move with the arrow keys."
 		tabindex="0"
-		class={cx("relative block overflow-hidden rounded-control border border-line bg-bg-subtle outline-none focus-visible:shadow-selected", frameClass, moves ? (dragging ? "cursor-grabbing" : "cursor-grab") : "cursor-zoom-in")}
+		class={cx("relative block overflow-hidden rounded-control border border-line bg-bg-subtle outline-none focus-visible:shadow-selected", frameClass, dragging ? "cursor-grabbing" : onclick ? "cursor-crosshair" : moves ? "cursor-grab" : "cursor-zoom-in")}
+		style:aspect-ratio={aspect ? (natural.w > 0 && natural.h > 0 ? `${natural.w} / ${natural.h}` : "16 / 10") : undefined}
 		style:touch-action={can.x && can.y ? "none" : can.y ? "pan-x" : "pan-y"}
 		data-zoom-frame
 		data-zoom-fitted={fitted ? "" : undefined}
@@ -161,31 +192,51 @@
 		onpointermove={move}
 		onpointerup={up}
 		onpointercancel={up}
-		ondblclick={(event) => (fitted ? zoom(2, within(event)) : fit())}
+		ondblclick={(event) => {
+			if (onclick || own(event)) return;
+			if (fitted) zoom(2, within(event));
+			else fit();
+		}}
 		onkeydown={key}
 	>
-		<img
-			bind:this={img}
-			{src}
-			alt=""
-			draggable="false"
-			class={cx("absolute left-0 top-0 block max-w-none select-none", !loaded && "invisible")}
+		<div
+			class={cx("absolute left-0 top-0", !loaded && "invisible")}
 			style:width="{drawn.w}px"
 			style:height="{drawn.h}px"
 			style:transform="translate({view.x}px, {view.y}px) scale({view.scale})"
 			style:transform-origin="0 0"
-			onload={() => {
-				// A picture without a size of its own (an SVG with only a viewBox) fills the frame.
-				loaded = true;
-				if (img) natural = { w: img.naturalWidth, h: img.naturalHeight };
-			}}
-		/>
+			data-zoom-layer
+		>
+			<img
+				bind:this={img}
+				{src}
+				alt=""
+				draggable="false"
+				class="block size-full max-w-none select-none"
+				onload={() => {
+					// A picture without a size of its own (an SVG with only a viewBox) fills the frame.
+					loaded = true;
+					if (img) natural = { w: img.naturalWidth, h: img.naturalHeight };
+				}}
+			/>
+			{#if overlay}{@render overlay(view.scale)}{/if}
+		</div>
 	</div>
 	<!-- Under the picture, not over it: a corner of the screen being reviewed is never covered. -->
-	<div class="mt-1 flex min-w-0 items-center gap-0.5" data-zoom-controls>
-		<span class="min-w-0 flex-1 truncate text-small text-fg-muted">{moves ? "Drag or scroll to move the picture." : "Double-click or pinch to zoom."}</span>
+	{#if controls !== "none" || bar}
+		<div class={cx("mt-1 flex min-w-0 items-center", controls === "start" ? "gap-2" : "gap-0.5", bar && "flex-wrap gap-y-1")} data-zoom-controls>
+			{#if controls === "start"}{@render buttons()}{/if}
+			{#if bar}{@render bar()}{:else}<span class="min-w-0 flex-1 truncate text-small text-fg-muted">{moves ? "Drag or scroll to move the picture." : "Double-click or pinch to zoom."}</span>{/if}
+			{#if controls === "end"}{@render buttons()}{/if}
+		</div>
+	{/if}
+	{#if floating}{@render floating(place)}{/if}
+</div>
+
+{#snippet buttons()}
+	<span class="flex flex-none items-center gap-0.5">
 		<button type="button" class={control} aria-label="Zoom out" title="Zoom out (−)" disabled={view.scale <= minScale(box) + 0.001} data-zoom-out onclick={() => zoom(view.scale / STEP)}><Icon name="minus" size={16} /></button>
 		<button type="button" class="h-8 min-w-12 flex-none rounded-control border-none bg-transparent px-1 text-small tabular-nums text-fg hover:bg-surface-hover disabled:hover:bg-transparent" aria-label="Fit the picture, now at {percent} percent" title="Fit (0)" disabled={fitted} data-zoom-fit onclick={fit}>{percent}%</button>
 		<button type="button" class={control} aria-label="Zoom in" title="Zoom in (+)" disabled={view.scale >= ZOOM_MAX} data-zoom-in onclick={() => zoom(view.scale * STEP)}><Icon name="plus" size={16} /></button>
-	</div>
-</div>
+	</span>
+{/snippet}

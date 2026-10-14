@@ -13,10 +13,12 @@
 		canManage: boolean;
 		/** "Update available: 0.14.2 to 0.15.0", "Updating to …"; null when it is current. */
 		updateNotice?: string | null;
-		/** "Update now" is offered (an online org runner behind the newest build). */
+		/** "Update now" is offered (an online runner behind the newest build). */
 		canUpdate?: boolean;
 		updateBusy?: boolean;
 		onupdate?: () => void;
+		/** "Cancel update", while an update waits for the runner to be idle. */
+		oncancelupdate?: () => void;
 		accessBusy?: boolean;
 		onotherscanedit?: (value: boolean) => void;
 		onremove?: () => void;
@@ -24,7 +26,7 @@
 		onqueue?: () => void;
 	}
 
-	let { runner, queue, canManage, updateNotice = null, canUpdate = false, updateBusy = false, onupdate, accessBusy = false, onotherscanedit, onremove, onqueue }: Props = $props();
+	let { runner, queue, canManage, updateNotice = null, canUpdate = false, updateBusy = false, onupdate, oncancelupdate, accessBusy = false, onotherscanedit, onremove, onqueue }: Props = $props();
 
 	const host = $derived(queue?.host ?? null);
 	const limit = $derived(runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY);
@@ -83,9 +85,11 @@
 	<SettingsSection title="Version">
 		<SettingRow
 			label={runner.version ? `Yard runner ${runner.version}` : "Yard runner"}
-			description={updateNotice ?? (runner.version ? "Up to date." : "It says its version once it has connected.")}
+			description={runner.updatePending ? "Updates once nothing runs on it." : updateNotice ?? (runner.version ? "Up to date." : "It says its version once it has connected.")}
 		>
-			{#if canUpdate && onupdate}
+			{#if runner.updatePending && oncancelupdate}
+				<span data-runner-update><Button variant="ghost" size="sm" onclick={oncancelupdate}>Cancel update</Button></span>
+			{:else if canUpdate && onupdate}
 				<span data-runner-update><Button variant="primary" size="sm" loading={updateBusy} onclick={onupdate}>Update now</Button></span>
 			{/if}
 		</SettingRow>

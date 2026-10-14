@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { AgentAccountRow, AgentAddPanel, AgentLoginPanel, Banner, Button, ConfirmDialog, DialogBody, DialogHeader, EmptyState, Icon, Menu, MenuItem, Modal, SettingsHeading, Skeleton } from "@yard/shared/ui";
+	import { AgentAccountRow, AgentAddPanel, AgentLoginPanel, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, TextField, Icon, Menu, MenuItem, Modal, SettingsHeading, Skeleton } from "@yard/shared/ui";
 	import { type AgentAccount, AgentAccountsState, API_KEY_HINT } from "#lib/state/agent-accounts.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { copyText, LAST_ORG_KEY } from "#lib/state/nav.ts";
@@ -12,6 +12,24 @@
 	let addOpen = $state(false);
 	let removing = $state<AgentAccount | null>(null);
 	let removeBusy = $state(false);
+	/** The account being renamed, and the name typed for it. */
+	let renaming = $state<AgentAccount | null>(null);
+	let newLabel = $state("");
+
+	function startRename(account: AgentAccount) {
+		renaming = account;
+		newLabel = account.label;
+	}
+
+	async function confirmRename() {
+		const account = renaming;
+		const label = newLabel.trim();
+		if (!account || !label) return;
+		if (await agents.rename(account.id, label)) {
+			renaming = null;
+			toasts.show(`Renamed to ${label}`);
+		}
+	}
 
 	/** The Runners page of the org that was open last: a sign-in needs one of its runners. */
 	const runnersHref = $derived.by(() => {
@@ -109,6 +127,8 @@
 						onreplace={() => agents.startReplace(account)}
 						onuse={account.workspaces.length ? undefined : () => useAccount(account)}
 						onremove={() => (removing = account)}
+						onrename={() => startRename(account)}
+						email={account.email}
 					/>
 				</li>
 			{/each}
@@ -161,6 +181,21 @@
 				/>
 			</div>
 		</DialogBody>
+	</Modal>
+{/if}
+
+{#if renaming}
+	<Modal label="Rename {renaming.label}" width={400} onclose={() => (renaming = null)}>
+		<DialogHeader title="Rename {renaming.label}" description="The name settings, the model picker and the chat's usage show for it." />
+		<DialogBody>
+			<div class="pb-[8px] pt-[6px]" data-agent-rename>
+				<TextField label="Name" value={newLabel} autofocus error={agents.error} oninput={(v) => (newLabel = v.slice(0, 60))} onenter={() => void confirmRename()} />
+			</div>
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="ghost" onclick={() => (renaming = null)}>Cancel</Button>
+			<Button variant="primary" disabled={!newLabel.trim() || agents.busy} loading={agents.busy} onclick={() => void confirmRename()}>Rename</Button>
+		</DialogFooter>
 	</Modal>
 {/if}
 

@@ -130,6 +130,26 @@ describe("agent accounts", () => {
 		expect(JSON.stringify(copies)).not.toContain("fake-oauth-token");
 	}, 90_000);
 
+	test("an account knows who it is signed in as; signed in again as someone else it is refused and keeps its sign-in; it can be renamed", async () => {
+		const account = (await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts.find((a) => a.id === accountId)!;
+		expect(account.email).toBe("fake@example.com");
+		const before = (await stack.api.deps.sealed.copies("user", alex.id, `agent:${accountId}`))[0]!.digest;
+
+		await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login`, { json: {} });
+		await until(async () => (await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login`)).phase === "awaiting_code", 10_000, "the sign-in URL");
+		await alex.json(`/v1/agent-accounts/${accountId}/login/code`, { json: { code: "letmein as sam" } });
+		await until(async () => (await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login`)).phase === "error", 10_000, "refused");
+		expect((await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login`)).error).toBe("Signed in as sam@example.com, but this account is fake@example.com. Add it as a new account instead.");
+		const after = (await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts.find((a) => a.id === accountId)!;
+		expect(after).toMatchObject({ status: "active", email: "fake@example.com" });
+		expect((await stack.api.deps.sealed.copies("user", alex.id, `agent:${accountId}`))[0]!.digest).toBe(before);
+
+		// Its own name, for settings and the usage popover; not an empty one, and not someone else's account.
+		expect((await alex.json<AgentAccount>(`/v1/agent-accounts/${accountId}`, { method: "PATCH", json: { label: "Work" } })).label).toBe("Work");
+		expect((await alex.request(`/v1/agent-accounts/${accountId}`, { method: "PATCH", json: { label: "  " } })).status).toBe(400);
+		await alex.json(`/v1/agent-accounts/${accountId}`, { method: "PATCH", json: { label: account.label } });
+	}, 60_000);
+
 	test("an API key is an account too: ready at once, sealed, and handed to the turn instead of a sign-in", async () => {
 		const key = "sk-ant-api03-not-a-real-key-0123456789";
 		// The browser seals the key for each vault of the person's orgs; the API never sees it.

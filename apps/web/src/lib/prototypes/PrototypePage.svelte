@@ -6,9 +6,11 @@
 	 * comments a sheet and the chats full screen.
 	 */
 	import { goto } from "$app/navigation";
-	import { AvatarStack, DocComposer, Drawer, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
+	import BoardComposer from "#lib/board/BoardComposer.svelte";
+	import { AvatarStack, Drawer, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
 	import type { BoardParts } from "#lib/board/screen.svelte.ts";
 	import DocChats from "#lib/board/DocChats.svelte";
+	import FileMainPane from "#lib/board/FileMainPane.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
@@ -39,7 +41,7 @@
 	$effect(() => {
 		if (phone && board.shown) {
 			drawer = false;
-			chatsOpen = true;
+			chatsOpen = false;
 		}
 	});
 
@@ -83,6 +85,9 @@
 
 <div class="relative flex min-h-0 min-w-0 flex-1" data-prototype-page={proto.blockId} data-round-shown={proto.shown || undefined} data-making={proto.making ?? undefined}>
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
+		{#if board.shown}
+			<FileMainPane {board} fileUrl={(path) => session.fileUrl(path)} me={session.user.id} back={block ? board.titleOf(block) : "Prototype"} oninsert={(id) => parts.page.insert(id)} />
+		{/if}
 		{#if phone}
 			<header class="frame-stone flex h-14 flex-none items-center gap-1 bg-bg px-1 text-fg" data-board-phone-head data-tap-region>
 				<IconButton label={screen ? "All screens" : `Back to ${board.current?.title || "the board"}`} size={44} onclick={back}><Icon name="arrow-left" size={18} /></IconButton>
@@ -188,12 +193,12 @@
 	</div>
 
 	{#if !phone}
-		<div class={["flex min-h-0 flex-none", chats.activeTab?.kind === "file" ? "w-[460px]" : "w-[420px]"]} style="max-width:40vw">
-			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => parts.page.insert(id)} />
+		<div class="flex min-h-0 w-[420px] flex-none" style="max-width:40vw">
+			<DocChats {session} {board} {chats} onask={ask} />
 		</div>
 	{:else if chatsOpen}
 		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
-			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => parts.page.insert(id)} onclose={() => (chatsOpen = false)} />
+			<DocChats {session} {board} {chats} onask={ask} onclose={() => (chatsOpen = false)} />
 		</div>
 	{/if}
 </div>
@@ -237,48 +242,6 @@
 {/snippet}
 
 {#snippet composerView()}
-	<DocComposer
-		text={composer.text}
-		ontext={(value) => (composer.text = value)}
-		placeholder={composer.placeholder}
-		chip={composer.chip}
-		roundChip={proto.roundChip}
-		context={composer.context}
-		contextOpen={composer.contextOpen}
-		oncontextopen={(open) => ((composer.contextOpen = open), open && ((composer.attachOpen = false), composer.openSearch(false)))}
-		onremovecontext={(id) => composer.removeContext(id)}
-		notRead={composer.notRead}
-		attachments={composer.attachmentViews}
-		onremoveattachment={(id) => composer.removeAttachment(id)}
-		onretry={(id) => composer.retry(id)}
-		transcribed={composer.transcribed}
-		attachOpen={composer.attachOpen}
-		onattachopen={(open) => ((composer.attachOpen = open), open && (composer.contextOpen = false))}
-		onattach={(kind) => void composer.attachFrom(kind, () => picker?.click())}
-		search={{ open: composer.search.open, query: composer.search.query, items: composer.searchItems, active: composer.search.active }}
-		onsearch={(open) => composer.openSearch(open)}
-		onsearchquery={(query) => (composer.search = { ...composer.search, query, active: 0 })}
-		onsearchpick={(id) => composer.pick(id)}
-		onsearchmove={(by) => composer.moveSearch(by)}
-		modes={composer.modes}
-		mode={composer.mode}
-		onmode={(mode) => (composer.mode = mode)}
-		specify={{ open: composer.specifyOpen, prefs: composer.prefs, summary: composer.specifySummary }}
-		onspecify={(open) => (composer.specifyOpen = open)}
-		onprefs={(prefs) => composer.setPrefs(prefs)}
-		canSend={composer.canSend}
-		sending={composer.sending}
-		onsend={() => void composer.send()}
-		onstop={() => void composer.stop()}
-		offline={!composer.online}
-		queued={composer.queued && composer.online}
-		expanded={composer.expanded}
-		onexpand={() => (composer.expanded = !composer.expanded)}
-		dictating={composer.dictation.listening}
-		ondictate={() => composer.dictate()}
-		onfiles={(files) => composer.addFiles(files)}
-		{phone}
-		disabled={board.readOnly}
-	/>
+	<BoardComposer {composer} onpickfiles={() => picker?.click()} roundChip={proto.roundChip} {phone} />
 {/snippet}
 

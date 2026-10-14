@@ -343,6 +343,9 @@ To add more context while a project runs:
 - **Attach** uploads files from your computer into the project (at most 50
   per project). They are not put on a board.
 - **Link to project** on a workspace block does the same from the board.
+- In the project's chat, the paperclip's **From a board…** and
+  **Repository…** link a block or a repository from the composer. It shows
+  as a chip there, and your next message tells the agent it was newly added.
 
 The agent reads what you add at its next step: a turn that is already
 running is not interrupted for it, and its next turn is told. Linked blocks
@@ -448,6 +451,11 @@ report up to date, and the card follows at once for everyone.
 
 The report is kept with the project, up to about 40,000 characters, and
 stays on its page after the project is finished and its files are gone.
+When a project's first report arrives, a large **report** block appears
+beside the project on its board and on the project's canvas; later reports
+update the same block. Pictures in it are read from the project's directory
+(`uploads/x.png`).
+
 Without a report (the agent has not finished, or the project is from before
 reports) the card is not shown. `GET /v1/containers/{id}/report` returns the
 text as Markdown.
@@ -486,6 +494,9 @@ not committed or not on GitHub yet), **Needs PR**, **PR conflicts**,
 **PR open** (GitHub is still checking it), **Mergeable**, and **Merged**
 once every pull request is in. A project that changed nothing reads
 **Done**.
+A project whose pull requests are all merged reads **Merged** even when
+some of its criteria are still open. Yard reads this from the pull
+requests' state on GitHub.
 
 Or let Yard do steps 1 to 3 for you: **Queue for merge**, in the menu
 beside the main button, puts the project in the workspace's

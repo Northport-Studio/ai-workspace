@@ -1,10 +1,12 @@
 <script lang="ts">
 	/*
-	 * A board on screen: the open doc (or, with none open, all docs and projects) with the composer floating over it, and the chats (and files opened beside
-	 * them) on the right. The side nav is the workspace sidebar's board level (`WorkspaceNavHost`). On a phone the side
+	 * A board on screen: the open doc (or, with none open, all docs and projects) with the composer floating over it (or
+	 * a file opened over it), and the chats on the right. The side nav is the workspace sidebar's board level (`WorkspaceNavHost`). On a phone the side
 	 * nav is a drawer behind ☰, the composer a bottom sheet and the chats full screen.
 	 */
-	import { DocComposer, Drawer, Icon, IconButton } from "@yard/shared/ui";
+	import { untrack } from "svelte";
+	import { Drawer, Icon, IconButton } from "@yard/shared/ui";
+	import BoardComposer from "./BoardComposer.svelte";
 	import BoardSpecPanel from "#lib/canvas/BoardSpecPanel.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -14,6 +16,7 @@
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";
 	import DocChats from "./DocChats.svelte";
+	import FileMainPane from "./FileMainPane.svelte";
 	import DocPage from "./DocPage.svelte";
 	import BoardOverview from "./BoardOverview.svelte";
 	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
@@ -34,18 +37,21 @@
 	let chatsOpen = $state(false);
 	/** The drawer's own level: the board's docs and files, or "← workspace" for the places. */
 	const drawerLevel = new NavLevel();
-	// A file opened from the drawer is shown with the chats, full screen.
+	// A file opened from the drawer or a chat is shown full screen, in the main pane: the drawer and the chats give way.
 	$effect(() => {
 		if (phone && board.shown) {
 			drawer = false;
-			chatsOpen = true;
+			chatsOpen = false;
 		}
 	});
 	// Another doc (one opened, or a new one) is shown behind the drawer: the drawer gives way to it.
 	let lastDoc: string | null | undefined;
 	$effect(() => {
 		const id = board.docId;
-		if (lastDoc !== undefined && id !== lastDoc) drawer = false;
+		if (lastDoc !== undefined && id !== lastDoc) {
+			drawer = false;
+			untrack(() => board.closeFile());
+		}
 		lastDoc = id;
 	});
 	const phone = $derived(viewport.phone);
@@ -61,7 +67,7 @@
 	// The right panel's left edge is dragged to resize it; the layout keeps the width asked for and fits it to the board.
 	const layout = $derived(session.layout);
 	let shellWidth = $state(0);
-	const panelWidth = $derived(docPanelWidth(shellWidth, layout.docPanelWidth, chats.activeTab?.kind === "file"));
+	const panelWidth = $derived(docPanelWidth(shellWidth, layout.docPanelWidth));
 	const panelMax = $derived(docPanelWidth(shellWidth, DOC_PANEL.max));
 	let resizing = $state(false);
 	let origin = { x: 0, width: 0 };
@@ -115,6 +121,9 @@
 				<BoardSpecPanel canvas={board.canvas} block={openSpec} variant="full" />
 			</div>
 		{/if}
+		{#if board.shown}
+			<FileMainPane {board} fileUrl={(path) => session.fileUrl(path)} me={session.user.id} back={board.current?.title || "Untitled"} oninsert={(id) => page.insert(id)} />
+		{/if}
 		{#if board.docId}
 			<DocPage {board} docState={page} people={session.everyone} {saved} {phone} picked={{ count: board.picked.count, onclear: () => board.picked.clear() }}>
 				{#snippet composer()}{@render composerView()}{/snippet}
@@ -128,7 +137,7 @@
 
 	{#if !phone}
 		<div class="relative flex min-h-0 flex-none" style:width="{panelWidth}px" data-doc-panel>
-			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => page.insert(id)} />
+			<DocChats {session} {board} {chats} onask={ask} />
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 			<div
 				role="separator"
@@ -152,7 +161,7 @@
 		</div>
 	{:else if chatsOpen}
 		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
-			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => page.insert(id)} onclose={() => (chatsOpen = false)} />
+			<DocChats {session} {board} {chats} onask={ask} onclose={() => (chatsOpen = false)} />
 		</div>
 	{/if}
 </div>
@@ -170,47 +179,5 @@
 }} />
 
 {#snippet composerView()}
-	<DocComposer
-		text={composer.text}
-		ontext={(value) => (composer.text = value)}
-		placeholder={composer.placeholder}
-		chip={composer.chip}
-		context={composer.context}
-		contextOpen={composer.contextOpen}
-		oncontextopen={(open) => ((composer.contextOpen = open), open && ((composer.attachOpen = false), composer.openSearch(false)))}
-		onremovecontext={(id) => composer.removeContext(id)}
-		notRead={composer.notRead}
-		attachments={composer.attachmentViews}
-		onremoveattachment={(id) => composer.removeAttachment(id)}
-		onretry={(id) => composer.retry(id)}
-		transcribed={composer.transcribed}
-		attachOpen={composer.attachOpen}
-		onattachopen={(open) => ((composer.attachOpen = open), open && (composer.contextOpen = false))}
-		onattach={(kind) => void composer.attachFrom(kind, () => picker?.click())}
-		search={{ open: composer.search.open, query: composer.search.query, items: composer.searchItems, active: composer.search.active }}
-		onsearch={(open) => composer.openSearch(open)}
-		onsearchquery={(query) => (composer.search = { ...composer.search, query, active: 0 })}
-		onsearchpick={(id) => composer.pick(id)}
-		onsearchmove={(by) => composer.moveSearch(by)}
-		modes={composer.modes}
-		mode={composer.mode}
-		onmode={(mode) => (composer.mode = mode)}
-		specify={{ open: composer.specifyOpen, prefs: composer.prefs, summary: composer.specifySummary }}
-		onspecify={(open) => (composer.specifyOpen = open)}
-		onprefs={(prefs) => composer.setPrefs(prefs)}
-		canSend={composer.canSend}
-		sending={composer.sending}
-		onsend={() => void composer.send()}
-		onstop={() => void composer.stop()}
-		offline={!composer.online}
-		queued={composer.queued && composer.online}
-		expanded={composer.expanded}
-		onexpand={() => (composer.expanded = !composer.expanded)}
-		dictating={composer.dictation.listening}
-		ondictate={() => composer.dictate()}
-		onfiles={(files) => composer.addFiles(files)}
-		{phone}
-		disabled={board.readOnly}
-	/>
+	<BoardComposer {composer} onpickfiles={() => picker?.click()} {phone} />
 {/snippet}
-

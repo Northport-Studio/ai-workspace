@@ -24,7 +24,7 @@
 	import NetworkTab from "./settings/NetworkTab.svelte";
 	import QueueTab from "./settings/QueueTab.svelte";
 	import SecurityTab from "./settings/SecurityTab.svelte";
-	import { updateRunner } from "./update.ts";
+	import { cancelRunnerUpdate, updateRunner } from "./update.ts";
 
 	interface Props {
 		runners: RunnersState;
@@ -125,7 +125,7 @@
 	});
 	const latest = $derived(runners.releases?.latest?.version ?? null);
 	const updateNotice = $derived(runnerUpdateNotice(runner, latest, runners.updating[runner.id]?.to));
-	const canUpdate = $derived(runner.kind === "org" && runner.online && !runners.updating[runner.id] && !!runnerUpdateNotice(runner, latest));
+	const canUpdate = $derived(runner.online && !runners.updating[runner.id] && !!runnerUpdateNotice(runner, latest));
 	const rotateBody = $derived(
 		runner.online
 			? `${runner.name} is online. It gets the new token over its connection, saves it and stays connected: there is nothing to do on the machine.\n\nThe old token stops working right away.`
@@ -328,8 +328,9 @@
 				{canManage}
 				{updateNotice}
 				{canUpdate}
-				updateBusy={runners.updateBusy === runner.id}
+				updateBusy={runners.updateBusy === runner.id && !runners.updateMode}
 				onupdate={() => void updateRunner(runners, runner)}
+				oncancelupdate={() => void cancelRunnerUpdate(runners, runner)}
 				{accessBusy}
 				onotherscanedit={(v) => setOthersCanEdit(v)}
 				onremove={() => (confirmRemove = true)}

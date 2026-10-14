@@ -229,11 +229,19 @@ export function prototypePrefsText(prefs: PrototypePrefs | null | undefined): st
 	return lines.length ? `For this run: ${lines.join(" ")}` : "";
 }
 
-/** What a new prototype's agent is asked, as the first message of the block's chat. `prefs`: the composer's choices for this run. */
-export function prototypeRequestMessage(input: { what: string; from?: string; phone?: boolean; blocks?: readonly string[] }, prefs?: PrototypePrefs | null): string {
+/** The line a prototype request carries when it has nothing to go on: the agent asks first instead of building. */
+export const PROTOTYPE_NO_CONTEXT = "No context was given: no linked blocks, no page to start from and no attachments.";
+
+/**
+ * What a new prototype's agent is asked, as the first message of the block's chat. `prefs`: the composer's choices for
+ * this run. `attachments`: how many files go with the message. A request with no blocks, no page and no attachments
+ * says so, and the agent asks what it needs before the first round.
+ */
+export function prototypeRequestMessage(input: { what: string; from?: string; phone?: boolean; blocks?: readonly string[]; attachments?: number }, prefs?: PrototypePrefs | null): string {
 	const lines = [`Make a prototype: ${input.what.trim()}`];
 	if (input.from?.trim()) lines.push("", `Start from this page: ${input.from.trim()}`);
 	if (input.blocks?.length) lines.push("", `It is made from ${count(input.blocks.length, "block", "blocks")} on the board, listed as context: ${input.blocks.map((title) => `“${title}”`).join(", ")}.`);
+	if (!input.from?.trim() && !input.blocks?.length && !input.attachments) lines.push("", PROTOTYPE_NO_CONTEXT);
 	if (input.phone) lines.push("", "Also render every screen at phone size (390x844).");
 	const chosen = prototypePrefsText(prefs);
 	if (chosen) lines.push("", chosen);

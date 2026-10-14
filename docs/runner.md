@@ -570,6 +570,15 @@ outright: it degrades with a clear message until the runner is updated.
 Pushing a `vX.Y.Z` tag for a minor or patch is optional; a major version
 always gets one.
 
+The API checks a runner's version before it asks for something newer. For
+example "Update when idle" (`runner.update` with `whenIdle`) needs 0.30.0:
+the API answers `409 runner_update_when_idle_unsupported` for an older
+runner without asking it, and `/busy` says `listed: false` when the runner
+could not list its work (`runner.busyWork`, 0.26.0), so the page never shows
+an empty list as if nothing ran. A waiting update lives in the runner's
+memory only: it reports `runner.updatePending` when that changes and again
+on every connection, and the API clears the flag when the runner drops.
+
 The compose file a container runner is deployed from (`GET
 /runner-compose.yml`, `deploy/runner-compose.yml`) has a version of its own,
 `RUNNER_COMPOSE_VERSION` in `apps/api/src/lib/install-scripts.ts`. A runner

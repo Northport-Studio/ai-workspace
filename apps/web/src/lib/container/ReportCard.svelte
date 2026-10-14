@@ -16,6 +16,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { ProjectReport } from "./project-report.svelte.ts";
+	import { reportSrc } from "./report-reader.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -46,8 +47,6 @@
 	const files = $derived(closed || !session.workspace ? null : chatFilesOf(session.workspace.id, container.slug));
 	$effect(() => files?.use());
 
-	/** A plain path inside the project's directory: nothing absolute, nothing that climbs out. */
-	const inside = (path: string) => !!path && !/^[a-z][a-z0-9+.-]*:/i.test(path) && !path.startsWith("/") && !path.startsWith("~") && !path.split("/").includes("..");
 	const hrefOf = $derived.by(() => {
 		const current = files;
 		const slug = container.slug;
@@ -57,15 +56,7 @@
 			return target ? fileHref(base, slug, target) : null;
 		};
 	});
-	const srcOf = $derived.by(() => {
-		const slug = container.slug;
-		const archived = closed;
-		return (text: string) => {
-			const path = text.replace(/^(\.\/)+/, "");
-			if (!inside(path)) return null;
-			return archived ? session.fileUrl(`.archived/${slug}/${path}`) : session.fileUrl(path, slug);
-		};
-	});
+	const srcOf = $derived(reportSrc((path, slug) => session.fileUrl(path, slug), container));
 
 	const parts = $derived(report.text ? reportParts(report.text) : null);
 	/** Bumped when highlighted code for the report becomes available. */
