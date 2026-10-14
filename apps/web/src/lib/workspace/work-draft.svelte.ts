@@ -220,8 +220,9 @@ export class WorkDraft {
 
 	/** A composer on the page itself (Home): ⌘J goes to it. */
 	useInline(field: HTMLTextAreaElement): () => void {
-		this.inline = [...this.inline, field];
-		return () => (this.inline = this.inline.filter((other) => other !== field));
+		// Called from an effect: reading the list there too would make the effect depend on what it writes.
+		untrack(() => (this.inline = [...this.inline, field]));
+		return () => untrack(() => (this.inline = this.inline.filter((other) => other !== field)));
 	}
 
 	/**
