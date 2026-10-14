@@ -383,8 +383,10 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   task list finished, or with its progress file at `state: done` and every
   step done;
 - when the work is done the agent writes [the report](#the-report);
-- a progress bar on the Spec card counts the acceptance criteria ticked
-  in `spec.md`. The
+- the **Criteria** card, beside Progress, counts the acceptance criteria
+  ticked in `spec.md` with a bar, then lists them: met ones with the
+  commits they were checked on, open ones with the agent's reason, the
+  open ones first when there are more than six. The
   agent ticks a criterion only once it is met and verified; one it cannot
   meet or check stays unticked with an `Open:` note saying why, and the
   spec shows that reason beside its checkbox. A criterion that fails only
