@@ -93,12 +93,12 @@
 		{ id: "feedback", label: "Feedback", icon: "feedback", href: `${base}/feedback`, current: place === "feedback", count: session.feedbackNew || undefined },
 	]);
 	/** What the person hid is not listed; the pages still open by address. */
-	const lower = $derived(lowerAll.filter((place) => !tree.isHidden(place.id as NavItemId)));
+	const lower = $derived(tree.sorted(lowerAll.filter((place) => !tree.isHidden(place.id as NavItemId))));
 	let customizing = $state(false);
-	const customizable = $derived<SidebarCustomizeItem[]>([
+	const customizable = $derived<SidebarCustomizeItem[]>(tree.sorted([
 		...lowerAll.map((place) => ({ id: place.id, label: place.label, icon: place.icon, group: "places" as const, hidden: tree.isHidden(place.id as NavItemId) })),
 		...(["pinned", "docs", "prototypes", "projects", "research", "repos", "canvases"] as const).map((id) => ({ id, label: { pinned: "Pinned", docs: "Docs", prototypes: "Prototypes", projects: "Work", research: "Investigate", repos: "Repositories", canvases: "Canvases" }[id], icon: { pinned: "pin", docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search", repos: "repo", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
-	]);
+	]));
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
 		{ id: "people", label: "People", icon: "users", count: people || undefined },
@@ -213,7 +213,7 @@
 		const add = canEdit && !!session.work;
 		const addDoc = openDocs?.onadddoc;
 		const fold = (id: NavKindSection["id"]) => tree.folded(id);
-		return ([
+		return tree.sorted<NavKindSection>([
 			{ id: "pinned", label: "Pinned", items: pinnedRows, folded: fold("pinned") },
 			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs, "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
 			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: mark(prototypes, "prototype"), folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
@@ -221,7 +221,7 @@
 			{ id: "research", label: "Investigate", href: `${base}/investigate`, current: place === "investigate", items: mark(research, "research"), folded: fold("research"), addLabel: "New investigation", onadd: add ? start("investigate") : undefined },
 			{ id: "repos", label: "Repositories", items: pinnedRepos, folded: fold("repos") },
 			{ id: "canvases", label: "Canvases", href: `${base}/canvases`, current: place === "canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && openBoard ? newCanvas : undefined },
-		] satisfies NavKindSection[]).filter((section) => !tree.isHidden(section.id));
+		]).filter((section) => !tree.isHidden(section.id));
 	});
 	/** "+" on Canvases: a new canvas on the open board, opened at once. */
 	async function newCanvas() {
@@ -406,7 +406,7 @@
 {/if}
 
 {#if customizing}
-	<SidebarCustomizeDialog items={customizable} ontoggle={(id, hidden) => tree.setHidden(id as NavItemId, hidden)} onreset={() => tree.showAll()} onclose={() => (customizing = false)} />
+	<SidebarCustomizeDialog items={customizable} ontoggle={(id, hidden) => tree.setHidden(id as NavItemId, hidden)} onmove={(ids, id, by) => tree.move(ids, id, by)} onreset={() => (tree.showAll(), tree.resetOrder())} onclose={() => (customizing = false)} />
 {/if}
 
 {#snippet itemMenu({ board, item, anchor, onclose, rename }: NavItemMenuArgs)}
