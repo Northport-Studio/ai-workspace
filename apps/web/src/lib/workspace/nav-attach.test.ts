@@ -65,3 +65,12 @@ describe("routeDrop", () => {
 		expect(routeDrop({ kind: "prototype", id: "p" }, { kind: "doc", id: "d" })).toBe("rejected");
 	});
 });
+
+describe("routeDrop of a repository", () => {
+	const repo = { kind: "repo", id: "r1" } as const;
+	test("goes into a doc and a project, not into research", () => {
+		expect(routeDrop({ kind: "doc", id: "d" }, repo)).toBe("doc");
+		expect(routeDrop({ kind: "project", id: "p" }, repo)).toBe("project");
+		expect(routeDrop({ kind: "research", id: "x" }, repo)).toBe("rejected");
+	});
+});

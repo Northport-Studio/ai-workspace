@@ -77,7 +77,7 @@
 
 	/** A top-level kind of thing in the sidebar: every doc, prototype, project or piece of research of the workspace, across boards. */
 	export interface NavKindSection {
-		id: NavBoardGroup["id"] | "pinned";
+		id: NavBoardGroup["id"] | "pinned" | "repos";
 		label: string;
 		/** Its rows, each with the `board` it lives on. */
 		items: NavBoardDoc[];
@@ -143,6 +143,7 @@
 	import MenuItem from "../controls/MenuItem.svelte";
 	import Popover from "../controls/Popover.svelte";
 	import Icon from "../Icon.svelte";
+	import Button from "../Button.svelte";
 	import IconButton from "../IconButton.svelte";
 
 	interface Props {
@@ -219,6 +220,10 @@
 		resize?: { min: number; max: number; onresize: (width: number) => void; onend: () => void; onreset: () => void };
 		/** The keys that collapse and show it, for the button's tooltip. */
 		toggleKeys?: string;
+		/** "Start work", the primary button above the places: starts the work composer with only the pinned items. Left out for viewers. */
+		onstartwork?: () => void;
+		/** The keys that open the work composer, shown on the button. */
+		startWorkKeys?: string;
 	}
 
 	let {
@@ -260,6 +265,8 @@
 		ontoggle,
 		width = 232,
 		resize,
+		onstartwork,
+		startWorkKeys,
 		toggleKeys,
 	}: Props = $props();
 
@@ -827,6 +834,13 @@
 			</div>
 		{/if}
 		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden p-2" data-nav-scroll>
+			{#if onstartwork}
+				<div class="mb-2 flex flex-none" data-sidebar-start-work>
+					<Button variant="primary" size={variant === "drawer" ? "lg" : "md"} full onclick={onstartwork}>
+						<Icon name="plus" size={14} />Start work{#if startWorkKeys}<span class="ml-auto text-small font-normal opacity-80">{startWorkKeys}</span>{/if}
+					</Button>
+				</div>
+			{/if}
 			<nav aria-label="Places" class="flex flex-none flex-col gap-0.5" data-sidebar-section="nav">
 				{#each places as place, index (place.id)}
 					<div class="flex items-center gap-1">

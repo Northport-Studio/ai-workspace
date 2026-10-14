@@ -260,10 +260,14 @@ export class WorkspaceSession {
 	draftMonitors: (() => void) | null = () => monitorUi.draftMonitors({ sheetId: null });
 	/** What the sidebar's Monitors row says at its right: how many there are, or a few words ("6 to merge"). */
 	monitorsNav = $state.raw<{ count?: number; note?: { label: string; tone?: "ok" | "warn" | "danger" | "info" | "neutral" } } | null>(null);
+	/** How many entries of the Feedback inbox are new, for the sidebar's Feedback row; undefined until read. */
+	feedbackNew = $state<number | undefined>(undefined);
 	/** The tab the board page shows, while it does: what the sidebar's "On this tab" is drawn from. */
 	openTab = $state.raw<OpenTab | null>(null);
 	/** A board on screen as docs (its page or its Uploads): the sidebar shows its docs and files by kind. */
 	board = $state.raw<BoardScreen | null>(null);
+	/** "Delete prototype?" asked from a page where the prototype's board is not on screen (an overview): confirming opens the board and deletes there. */
+	awayPrototypeDelete = $state.raw<{ title: string; confirm: () => void } | null>(null);
 	/** How many blocks the open board shows at its top level, for its tab in the bottom bar; undefined away from the board. */
 	boardCount = $state<number | undefined>(undefined);
 	/** The board tab that was open last in this page's life: where "the board" (the key 2, the palette) goes back to. */
@@ -1039,7 +1043,7 @@ export class WorkspaceSession {
 	 * "Ask in chat" from the request bar: this person's own chat opens with the blocks as its context. Typed text is sent
 	 * at once (with the files); without any, the composer takes the focus. Resolves to whether the chat took it.
 	 */
-	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = []): Promise<boolean> {
+	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = [], excludedPins: string[] = []): Promise<boolean> {
 		this.layout.setRightOpen(true);
 		if (this.layout.chat === "minimised") this.layout.setChat("open");
 		const tabs = this.chatTabs;
@@ -1049,6 +1053,7 @@ export class WorkspaceSession {
 		const chat = this.chats.controller(tabs.mineId, tabs.containerId);
 		// Blocks of the tab on screen go by id; one from another tab names its tab.
 		chat.setContext(refs.map((ref) => ({ id: ref.id, label: ref.title.slice(0, 22) || "Untitled", ...(ref.sheetId !== this.sheetId ? { sheetId: ref.sheetId } : {}) })));
+		chat.excludedPins = excludedPins;
 		if (!text) {
 			if (attachments.length) chat.attachments = attachments.map((file, i) => ({ id: `ask-${i}-${file.path}`, name: file.name, path: file.path }));
 			requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']")?.focus());

@@ -7,6 +7,7 @@ import { corsMiddleware } from "./middleware/cors.ts";
 import { keepAlive } from "./middleware/keepalive.ts";
 import { securityHeaders } from "./middleware/headers.ts";
 import { originGuard } from "./middleware/origin-guard.ts";
+import { requestLog } from "./middleware/request-log.ts";
 import { installPs1, installSh, runnerCompose } from "./lib/install-scripts.ts";
 import { installV1Routes } from "./v1/index.ts";
 import { registerFeedbackFormHtmlRoutes } from "./v1/feedback-inbox.ts";
@@ -46,6 +47,7 @@ export const OPENAPI_INFO = {
 export function createApp(deps: AppDeps): App {
 	const app = newRouter();
 
+	app.use("*", requestLog(deps.env));
 	app.use("*", securityHeaders(deps.env));
 	app.use("*", corsMiddleware(deps.env));
 	// Long git and transfer requests answer at once and stay alive through proxies; they run through the app again.

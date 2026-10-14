@@ -50074,13 +50074,14 @@ export interface components {
         DefaultProjectContext: "project" | "pinned";
         NavPin: {
             /** @enum {string} */
-            kind: "doc" | "prototype" | "project" | "research" | "block" | "file";
+            kind: "doc" | "prototype" | "project" | "research" | "block" | "file" | "repo";
             id: string;
             label: string;
             boardId?: string | null;
             sheetId?: string | null;
             blockType?: string;
             path?: string;
+            repoId?: string;
         };
         RecentItem: {
             /** @enum {string} */

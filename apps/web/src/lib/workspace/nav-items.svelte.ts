@@ -20,6 +20,7 @@ import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { copyText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "./time.ts";
+import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { attachTargetOf, closure, routeDrop, type RefGraph } from "./nav-attach.ts";
 
 /** A prototype's own page. */
@@ -54,6 +55,8 @@ export function prototypeRows(screen: BoardScreen, base: string): NavBoardDoc[] 
 	const boardId = board.host.boardId();
 	return board.canvas.blocks
 		.filter((block) => block.type === "prototype" && !block.archived)
+		// Newest first, the same order the server lists a board's prototypes in, so a row does not move when the list is read from the other source.
+		.toSorted((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || a.id.localeCompare(b.id))
 		.map((block) => ({ id: block.id, title: board.titleOf(block) || "Prototype", href: prototypeHref(base, boardId, block.id), icon: "monitor", kind: "prototype", current: screen.prototypeId === block.id, running: !!board.canvas.prototypes.working(block as Extract<Block, { type: "prototype" }>), menu: true }));
 }
 
@@ -200,17 +203,18 @@ export class NavItemActions {
 		const { board } = screen;
 		const title = board.docs.find((doc) => doc.id === target)?.title || "Untitled";
 		const sameBoard = board.host.boardId() === boardId;
-		const placed = sameBoard && kindOf(item) === "prototype" ? board.place([item.id], "end", target) : this.#link(screen, item, target);
+		const repo = kindOf(item) === "repo" ? sourcesOf(this.session.workspace!.id).repos.find((mounted) => mounted.repo.id === item.id)?.repo : undefined;
+		const placed = repo ? this.#link(screen, item, target, { kind: "repo", target: repo.slug, title: repo.fullName }) : sameBoard && kindOf(item) === "prototype" ? board.place([item.id], "end", target) : this.#link(screen, item, target);
 		if (placed) this.session.toast(`Referenced "${item.title}" in "${title}"`);
 	}
 
-	#link(screen: BoardScreen, item: NavBoardDoc, target: string): boolean {
-		const url = new URL(item.href, window.location.origin).href;
+	#link(screen: BoardScreen, item: NavBoardDoc, target: string, as?: { kind: string; target: string; title: string }): boolean {
+		const url = as?.target ?? new URL(item.href, window.location.origin).href;
 		return screen.board.canvas.editBoard((doc, origin) => {
 			const card = new Y.XmlElement("reference");
-			card.setAttribute("kind", "link");
+			card.setAttribute("kind", as?.kind ?? "link");
 			card.setAttribute("target", url);
-			card.setAttribute("title", item.title);
+			card.setAttribute("title", as?.title ?? item.title);
 			const page = pageFragment(doc, target);
 			doc.transact(() => page.insert(page.length, [card]), origin);
 		}, "reference");
@@ -244,7 +248,7 @@ export class NavItemActions {
 		const route = routeDrop(target, source);
 		if (route === "rejected" || !attachTargetOf(target)) return void session.toast(`${source.label} cannot be added to ${target.label}`, "error");
 		if (route === "project") return this.#attachToProject(target, source);
-		const item: NavBoardDoc = { id: source.id, title: source.label, href: this.#hrefOf(source), icon: "file-text", kind: source.kind === "doc" || source.kind === "prototype" || source.kind === "project" || source.kind === "research" ? source.kind : "doc" };
+		const item: NavBoardDoc = { id: source.id, title: source.label, href: this.#hrefOf(source), icon: "file-text", kind: source.kind === "doc" || source.kind === "prototype" || source.kind === "project" || source.kind === "research" || source.kind === "repo" ? source.kind : "doc" };
 		if (target.kind !== "doc") return void session.toast("Research takes links in its own chat, not by drop yet", "error");
 		const boardId = target.boardId ?? session.sheets?.boards[0]?.id ?? "";
 		const screen = await this.#open(boardId, this.#boardHref(boardId));
@@ -396,7 +400,7 @@ export class NavItemActions {
 					if (kind !== "doc") mentionIn(screen);
 				}),
 			onopenbeside:
-				kind === "research" && !research?.chatId
+				kind === "repo" || (kind === "research" && !research?.chatId)
 					? undefined
 					: () =>
 							void (kind === "doc" ? this.#open(boardId, this.#boardHref(boardId)) : column()).then((screen) => {
@@ -413,7 +417,7 @@ export class NavItemActions {
 			onmention: mention ? () => mention.set(mention.draft ? `${mention.draft.replace(/\s*$/, " ")}@${item.title} ` : `@${item.title} `) : undefined,
 			onreference: targets.length ? (target) => this.#reference(boardId, item, target.id) : undefined,
 			oncopylink: () => void copyText(new URL(item.href, window.location.origin).href).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error")),
-			onrename: kind === "block" || kind === "file" ? undefined : (kind === "project" || kind === "research" || kind === "canvas" ? !session.canEdit : !canEdit && !away) ? undefined : rename,
+			onrename: kind === "block" || kind === "file" || kind === "repo" ? undefined : (kind === "project" || kind === "research" || kind === "canvas" ? !session.canEdit : !canEdit && !away) ? undefined : rename,
 			onduplicate: kind === "doc" && canEdit && doc ? () => this.#duplicate(loaded!, item.id) : kind === "doc" && away ? docThere((screen) => this.#duplicate(screen, item.id)) : undefined,
 			ontick: kind === "doc" && !item.archived ? (loaded ? () => loaded.board.picked.toggleDoc(item.id) : away ? docThere((screen) => screen.board.picked.toggleDoc(item.id)) : undefined) : undefined,
 			onarchive:
@@ -432,7 +436,15 @@ export class NavItemActions {
 								loaded!.board.deletingPrototype = { id: item.id, title: item.title };
 							}
 						: kind === "prototype" && away
-							? there((screen) => (screen.board.deletingPrototype = { id: item.id, title: item.title }))
+							? () => {
+									session.awayPrototypeDelete = {
+										title: item.title,
+										confirm: there((screen) => {
+											screen.board.deletingPrototype = { id: item.id, title: item.title };
+											screen.board.removePrototype(item.id);
+										}),
+									};
+								}
 							: kind === "doc" && canEdit && doc
 					? () => {
 							loaded!.board.deleting = doc;

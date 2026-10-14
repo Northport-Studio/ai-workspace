@@ -5,6 +5,7 @@
 	import { isOrgAdmin } from "@yard/shared";
 	import type { ChatPlace } from "@yard/shared/contract";
 	import { Button, Drawer, Sheet, Spinner, type PresencePerson } from "@yard/shared/ui";
+	import { api } from "#lib/api.ts";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import DocDeleteDialog from "#lib/board/DocDeleteDialog.svelte";
@@ -230,6 +231,22 @@
 	/** A wide window has the chat as a column at the right of the page, so it covers nothing. */
 	const chatDocked = $derived(chatDocks(viewport.width));
 	/** A board's page has its chats as a column of its own (`DocChats`): no chat button or panel over it. */
+	// The sidebar's Feedback row: how many inbox entries are new. Read again on every move between places.
+	$effect(() => {
+		void place;
+		const id = workspaceId;
+		const current = session;
+		if (!id || !current) return;
+		let stale = false;
+		api.GET("/v1/workspaces/{ws}/feedback", { params: { path: { ws: id }, query: { archived: "false" } } })
+			.then((res) => {
+				if (stale || !res.data) return;
+				current.feedbackNew = res.data.entries.filter((entry) => entry.status === "new").length;
+			})
+			.catch(() => {});
+		return () => (stale = true);
+	});
+
 	const boardOn = $derived((place === "board" || place === "uploads" || place === "prototype") && !!session?.board);
 	const cover = $derived(!layout || viewport.phone || chatDocked ? 0 : chatCover(layout.chat, frameWidth, layout.chatSize));
 	/** The row the page shares with the sidebar and the docked chat. */

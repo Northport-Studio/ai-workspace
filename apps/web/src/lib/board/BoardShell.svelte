@@ -7,7 +7,7 @@
 	 */
 	import { projectsLinkedTo } from "#lib/container/project-page.ts";
 	import { untrack } from "svelte";
-	import { StartWorkButton, type LinkedWork } from "@yard/shared/ui";
+	import type { LinkedWork } from "@yard/shared/ui";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { containerProgress } from "#lib/container/progress.ts";
 	import { hotkeys, KEYS, formatKeys } from "#lib/hotkeys.svelte.ts";
@@ -122,9 +122,13 @@
 	const chatHidden = $derived(!phone && layout.docChatHidden);
 	$effect(() => hotkeys.register([{ keys: KEYS.docChat, label: "Hide or show the doc's chat", group: "Board", whileTyping: true, when: () => !phone, run: () => layout.toggleDocChat() }]));
 
-	/** "Start work ⌘J" floats over the page while the work composer is closed or minimised. */
+	/** "Start work" in the doc's header: the composer opens with this doc (and its repositories) as chips. */
 	const work = $derived(session.work);
-	const startWork = $derived(!!work && work.dock === "closed" && !board.readOnly);
+	const startWork = $derived(!!work && !board.readOnly);
+	function startDocWork() {
+		work?.addDoc();
+		work?.open();
+	}
 </script>
 
 <div class="relative flex min-h-0 min-w-0 flex-1" data-board-shell={board.docId ?? ""} bind:clientWidth={shellWidth}>
@@ -150,13 +154,10 @@
 				repos={{ list: repos, ontoggle: (id, on) => board.setRepo(board.docId!, id, on), onconnect: () => void openSettings("repositories") }}
 				chatHidden={chatHidden ? { count: chatCount, onshow: () => layout.setDocChat(true) } : null}
 				{linked}
-			>
-				{#snippet start()}{@render startView()}{/snippet}
-			</DocPage>
+				onstartwork={startWork ? startDocWork : undefined}
+			/>
 		{:else}
-			<BoardOverview {session} {board} {chats} {phone}>
-				{#snippet start()}{@render startView()}{/snippet}
-			</BoardOverview>
+			<BoardOverview {session} {board} {chats} {phone} />
 		{/if}
 	</div>
 
@@ -191,8 +192,3 @@
 	{/if}
 </div>
 
-{#snippet startView()}
-	{#if startWork && work}
-		<div class="flex justify-center"><StartWorkButton draft={!!work.text.trim() || work.refs.length > 0} onclick={() => work.open()} /></div>
-	{/if}
-{/snippet}
