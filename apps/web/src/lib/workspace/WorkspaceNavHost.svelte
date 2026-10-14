@@ -72,6 +72,12 @@
 		return started;
 	}
 
+	/** "Start work": the composer opens with only the pinned items as context. */
+	function startWork() {
+		session.work?.open();
+		if (variant !== "beside") ontoggle(false);
+	}
+
 	// ── Places ──────────────────────────────────────────────────────────
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" },
@@ -343,6 +349,8 @@
 	{width}
 	{resize}
 	{toggleKeys}
+	onstartwork={canEdit && session.work ? startWork : undefined}
+	startWorkKeys={formatKeys("Mod+J")}
 	{header}
 	outline={tab ? outlineSection : undefined}
 	{outlineCount}

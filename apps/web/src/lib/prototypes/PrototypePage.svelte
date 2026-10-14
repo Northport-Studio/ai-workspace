@@ -6,7 +6,7 @@
 	 * comments a sheet and the chats full screen.
 	 */
 	import { goto } from "$app/navigation";
-	import { AvatarStack, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner, StartWorkButton } from "@yard/shared/ui";
+	import { AvatarStack, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
 	import { askOnBoard } from "#lib/board/work-place.ts";
 	import type { BoardParts } from "#lib/board/screen.svelte.ts";
 	import DocChats from "#lib/board/DocChats.svelte";
@@ -58,9 +58,12 @@
 		void askOnBoard(session, board, chats, { text, blocks: [{ sheetId: session.sheetId, blockId: proto.blockId }], docIds: [], attachments: [], choice: chats.agent.choice });
 		chatsOpen = phone;
 	}
-	/** "Start work ⌘J" floats over the page while the work composer is closed: Refine is its mode while a round is open. */
+	/** "Start work" in the header opens the work composer with this prototype as a chip: Refine is its mode while a round is open. */
 	const work = $derived(session.work);
-	const startWork = $derived(!!work && work.dock === "closed" && !board.readOnly);
+	function compose() {
+		if (!work) return;
+		work.open([{ kind: "prototype", id: proto.blockId, label: proto.title || "Prototype", sheetId: session.sheetId, boardId: board.host.boardId() }]);
+	}
 
 	function back() {
 		if (screen) proto.openScreen(null);
@@ -150,9 +153,9 @@
 						{#snippet popover(style: string)}{@render comments(screen.id, style)}{/snippet}
 					{:else}
 						{#if phone}
-							<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader title={proto.title} subtitle={proto.subtitle} short={proto.short} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} phone onround={(n) => proto.showRound(n)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} {ondelete} /></div>
+							<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader title={proto.title} subtitle={proto.subtitle} short={proto.short} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} phone onround={(n) => proto.showRound(n)} oninsert={() => proto.insert()} oncompose={work ? compose : undefined} composeLabel={proto.roundChip ? "Refine or start work" : "Start work"} {ondelete} /></div>
 						{:else}
-							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} onspec={() => proto.writeSpec()} {ondelete} />
+							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} oncompose={work ? compose : undefined} composeLabel={proto.roundChip ? "Refine or start work" : "Start work"} onspec={() => proto.writeSpec()} {ondelete} />
 						{/if}
 						{#if block.round < 1}
 							<p class="m-0 flex items-center gap-2 text-small text-fg-muted" data-prototype-first><Spinner size={14} />The first round is being made. Its screens show here as they come in.</p>
@@ -201,11 +204,6 @@
 			{/if}
 		</div>
 
-		{#if block && startWork && work}
-			<div class={["pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center", phone ? "px-2 pb-2" : "px-6 pb-5"]} data-doc-composer-dock>
-				<div class="flex justify-center" bind:clientHeight={composerHeight}><StartWorkButton label={proto.roundChip ? "Refine or start work" : "Start work"} draft={!!work.text.trim() || work.refs.length > 0} onclick={() => work.open()} /></div>
-			</div>
-		{/if}
 	</div>
 
 	{#if !phone}

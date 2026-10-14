@@ -22,6 +22,8 @@
 		saved: string;
 		/** "Start work", floating over the bottom of the column. */
 		start?: Snippet;
+		/** "Start work" in the header: the work composer opens with this doc as a chip. */
+		onstartwork?: () => void;
 		/** What is ticked on the board: "N picked · Clear" in the bar. */
 		picked?: { count: number; onclear: () => void };
 		/** A phone: a shorter bar (the breadcrumb, the chats, ⋯), narrower margins. */
@@ -36,7 +38,7 @@
 		linked?: LinkedWork[];
 	}
 
-	let { board, docState, people, saved, start, picked, phone = false, chats, repos, chatHidden = null, linked = [] }: Props = $props();
+	let { board, docState, people, saved, start, onstartwork, picked, phone = false, chats, repos, chatHidden = null, linked = [] }: Props = $props();
 
 	const meta = $derived(board.current);
 	const canvas = $derived(board.canvas);
@@ -103,6 +105,9 @@
 		{#if picked?.count && !phone}
 			<span class="text-small font-medium text-accent-text" data-picked-count>{picked.count} picked</span>
 			<button type="button" class="mr-2 border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-picked-clear onclick={picked.onclear}>Clear</button>
+		{/if}
+		{#if onstartwork && !board.readOnly && meta}
+			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border-none bg-accent px-3 text-small font-medium text-accent-contrast hover:bg-accent-hover" data-doc-start-work onclick={onstartwork}><Icon name="play" size={14} />{phone ? "" : "Start work"}</button>
 		{/if}
 		{#if repos && !phone}<RepoSelect repos={repos.list} ontoggle={repos.ontoggle} onconnect={repos.onconnect} disabled={board.readOnly} />{/if}
 		{#if !phone && !board.readOnly && meta}
