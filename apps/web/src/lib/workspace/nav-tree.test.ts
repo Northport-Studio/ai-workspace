@@ -16,24 +16,24 @@ beforeAll(async () => {
 beforeEach(() => store.clear());
 
 describe("NavTree", () => {
-	test("starts with both sections unfolded and nothing open under them", () => {
+	test("starts with Boards unfolded, no board unfolded and every group unfolded", () => {
 		const tree = new NavTree("ws1");
 		expect(tree.folded("boards")).toBe(false);
-		expect(tree.folded("work")).toBe(false);
 		expect(tree.boards.size).toBe(0);
-		expect(tree.projects).toBe(false);
+		expect(tree.groupFolded("b1", "docs")).toBe(false);
 	});
 
 	test("the fold state survives a reload, per workspace", () => {
 		const tree = new NavTree("ws1");
-		tree.fold("work");
+		tree.fold("boards");
 		tree.toggleBoard("b1");
-		tree.toggleProjects(true);
+		tree.foldGroup("b1", "prototypes");
 		const again = new NavTree("ws1");
-		expect(again.folded("work")).toBe(true);
+		expect(again.folded("boards")).toBe(true);
 		expect(again.expanded("b1")).toBe(true);
-		expect(again.projects).toBe(true);
-		expect(new NavTree("ws2").folded("work")).toBe(false);
+		expect(again.groupFolded("b1", "prototypes")).toBe(true);
+		expect(again.groupFolded("b1", "docs")).toBe(false);
+		expect(new NavTree("ws2").folded("boards")).toBe(false);
 	});
 
 	test("going to a board unfolds Boards and the board", () => {
@@ -55,17 +55,19 @@ describe("NavTree", () => {
 		expect(tree.expanded("b1")).toBe(true);
 	});
 
-	test("opening a project unfolds Work and Projects, once", () => {
+	test("opening a project unfolds its board and the board's Projects, once", () => {
 		const tree = new NavTree("ws1");
-		tree.fold("work");
-		tree.follow(null, "p1");
-		expect(tree.folded("work")).toBe(false);
-		expect(tree.projects).toBe(true);
-		tree.toggleProjects(false);
-		tree.follow(null, "p1");
-		expect(tree.projects).toBe(false);
-		tree.follow(null, "p2");
-		expect(tree.projects).toBe(true);
+		tree.fold("boards");
+		tree.foldGroup("b1", "projects");
+		tree.reveal("p1", "b1");
+		expect(tree.folded("boards")).toBe(false);
+		expect(tree.expanded("b1")).toBe(true);
+		expect(tree.groupFolded("b1", "projects")).toBe(false);
+		tree.foldGroup("b1", "projects");
+		tree.reveal("p1", "b1");
+		expect(tree.groupFolded("b1", "projects")).toBe(true);
+		tree.reveal("p2", "b1");
+		expect(tree.groupFolded("b1", "projects")).toBe(false);
 	});
 
 	test("a broken stored value is ignored", () => {
