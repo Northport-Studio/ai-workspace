@@ -114,7 +114,7 @@
 	{/snippet}
 </Demo>
 
-<Demo name="DocComposer" note="the composer floating over a doc: ready with context and files (one uploading, one too large), the agent and model pill, / commands, the context list open, Attach open, Prototype with Specify; while the agent answers, its queue (edit, steer, take back, clear), Steer, Queue and Stop; offline, and a phone's one row" surface="deep" column>
+<Demo name="DocComposer" note="the composer floating over a doc: ready with context and files (one uploading, one too large), the agent and model pill in Ask and Prototype, dictation, / commands, the context list open, Attach open, Prototype with Specify; while the agent answers, its queue (edit, steer, take back, clear), Steer, Queue and Stop; offline, and a phone's one row" surface="deep" column>
 	{#snippet children(theme)}
 		<div class="flex w-full max-w-[720px] flex-col gap-6">
 			<DocComposer
@@ -147,8 +147,9 @@
 				canSend
 				onsend={() => (note = "send")}
 				onfiles={(files) => (note = `${files.length} files`)}
-				modelLabel="Claude Opus, High"
+				modelLabel={mode === "ask" || mode === "prototype" ? "Claude Opus, High" : undefined}
 				onpickmodel={() => (note = "pick the agent and model")}
+				ondictate={() => (note = "dictate")}
 				commands={[
 					{ name: "model", summary: "Choose the agent and model", run: () => (note = "/model") },
 					{ name: "attach", summary: "Attach files from this device", run: () => (note = "/attach") },

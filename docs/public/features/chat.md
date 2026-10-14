@@ -213,7 +213,10 @@ take a repository and blocks from any board and tab. See
 ## Attachments
 
 Attach files with the **Attach files** button in the composer, by pasting, or by dropping them on the
-composer. They upload into the workspace and the agent can open them. A file
+composer. Where there is more to attach from than your device, the button
+opens a menu: **This device**, **A file in the workspace** (starts an `@`
+search) and, in a board's chats, **A screenshot** of a screen, window or tab
+you share. They upload into the workspace and the agent can open them. A file
 can be at most 50 MB, or 200 MB when the organization has a storage bucket.
 On a board that keeps [docs](canvas.md#docs), what you attach also lands in
 the board's Uploads.
@@ -231,7 +234,7 @@ newly added.
 
 - Type `/` at the start of a message for commands: `/stop` stops the
   agent's turn, `/model` opens the agent and model picker, `/attach` opens
-  the file picker, `/spec <what it should do>` opens Home's request field
+  the file picker, `/screenshot` (in a board's chats) attaches a screenshot, `/spec <what it should do>` opens Home's request field
   set to **Write a spec**, with that text and the selected blocks as context
   (see [projects and specs](projects-and-specs.md#create-a-spec)), `/new` starts another chat in a new tab, `/clear` clears the
   conversation, and `/discard` empties the message, its attachments and

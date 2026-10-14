@@ -550,7 +550,7 @@
 			running: current.running,
 			stop: () => void current.stop(),
 			model: () => (pickerAnchor = composerButton("model")),
-			attach: () => composerButton("attach")?.click(),
+			attach: () => composerButton("picker")?.click(),
 			spec: session.canEdit ? () => specFromDraft() : undefined,
 			newChat: canAct ? () => void tabs.create() : undefined,
 			fork: canAct && !current.mine ? () => current.startOwn(agent.choice) : undefined,

@@ -46,6 +46,9 @@ export interface AgentChoice {
 	effort?: string;
 }
 
+/** What `submit` sends with besides the composer's own: the agent, and the board's doc the message was written on. */
+export type SubmitChoice = AgentChoice & Pick<SendOptions, "boardId" | "docId">;
+
 export interface SendOptions extends AgentChoice {
 	contextBlockIds?: string[];
 	/** Context blocks from other tabs than the open one, each with its tab. */
@@ -531,7 +534,7 @@ export class ChatController {
 	}
 
 	/** Sends what is in the composer with the chosen agent. The draft comes back if the send is refused. */
-	async submit(choice: AgentChoice = {}): Promise<boolean> {
+	async submit(choice: SubmitChoice = {}): Promise<boolean> {
 		if (this.editing) return this.saveEdit();
 		return (await this.#submit(choice)) !== null;
 	}
@@ -540,7 +543,7 @@ export class ChatController {
 	 * Sends what is in the composer straight into the running turn: it is queued, then steered. When the turn cannot
 	 * take it now, it stays queued and runs next.
 	 */
-	async steerDraft(choice: AgentChoice = {}): Promise<boolean> {
+	async steerDraft(choice: SubmitChoice = {}): Promise<boolean> {
 		const item = await this.#submit(choice);
 		return item ? this.steer(item.id) : false;
 	}
@@ -591,7 +594,7 @@ export class ChatController {
 	}
 
 	/** `submit`, answering with the queued item (null when nothing was queued). */
-	async #submit(choice: AgentChoice): Promise<ChatQueueItemDto | null> {
+	async #submit(choice: SubmitChoice): Promise<ChatQueueItemDto | null> {
 		if (this.uploading) {
 			toasts.show("Wait for the upload to finish.");
 			return null;

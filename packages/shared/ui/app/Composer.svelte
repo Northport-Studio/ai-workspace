@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { IconName } from "../icons.ts";
+
 	export interface ComposerAttachment {
 		id: string;
 		name: string;
@@ -19,6 +21,14 @@
 		editable?: boolean;
 		/** Its words are in the box being edited. */
 		editing?: boolean;
+	}
+
+	/** One more place the paperclip attaches from, beside this device: a workspace file, a screenshot, a link. */
+	export interface ComposerAttachSource {
+		id: string;
+		label: string;
+		icon: IconName;
+		run: () => void;
 	}
 </script>
 
@@ -53,6 +63,8 @@
 		onsend: () => void;
 		onstop: () => void;
 		onattach: (files: File[]) => void;
+		/** Other places to attach from: the paperclip then opens a menu, with this device first. */
+		attachFrom?: ComposerAttachSource[];
 		onremoveattachment: (id: string) => void;
 		/** Receives the pill element so the parent can anchor the model picker to it. */
 		onpickmodel?: (anchor: HTMLElement) => void;
@@ -90,7 +102,8 @@
 		autofocus?: boolean;
 		/**
 		 * Turns the paperclip into a menu: "Files…", then "From a board…" and "Repository…", which call this with their
-		 * kind and an element to anchor a menu to. Left out, the paperclip picks files.
+		 * kind and an element to anchor a menu to (with `attachFrom` after them). Left out, the paperclip picks files, or
+		 * opens "This device", `@` and `attachFrom` when there are any.
 		 */
 		onaddcontext?: (kind: "board" | "repository", anchor: HTMLElement) => void;
 		/** What the conversation used and the plan limits, as a ring before the send buttons; left out, there is none. */
@@ -109,6 +122,7 @@
 		onsend,
 		onstop,
 		onattach,
+		attachFrom = [],
 		onremoveattachment,
 		onpickmodel,
 		onremovequeued,
@@ -141,13 +155,29 @@
 	let picker: HTMLInputElement | undefined = $state();
 	let attachButton: HTMLButtonElement | undefined = $state();
 	let attachMenu = $state(false);
+	let dragDepth = $state(0);
+
+	/** `@` names a file already in the workspace: offered in the attach menu when there are files to name. */
+	const canMention = $derived(files.length > 0 && !!onmention);
+	/** The paperclip opens a menu when there is more than this device to attach from. */
+	const hasMenu = $derived(!!onaddcontext || attachFrom.length > 0 || canMention);
 
 	function addContext(kind: "files" | "board" | "repository") {
 		attachMenu = false;
 		if (kind === "files") picker?.click();
 		else if (attachButton) onaddcontext?.(kind, attachButton);
 	}
-	let dragDepth = $state(0);
+
+	/** "A file in the workspace": an `@` at the end of the text opens the file list. */
+	async function startMention() {
+		const next = `${value}${value && !/\s$/.test(value) ? " " : ""}@`;
+		oninput(next);
+		dismissed = false;
+		await tick();
+		field?.focus();
+		field?.setSelectionRange(next.length, next.length);
+		caret = next.length;
+	}
 
 	const canSend = $derived(!disabled && (value.trim().length > 0 || attachments.length > 0));
 
@@ -368,20 +398,43 @@
 				{disabled}
 				aria-label={onaddcontext ? "Attach" : "Attach files"}
 				title={onaddcontext ? "Attach files, a board's blocks or a repository" : "Attach files"}
-				aria-haspopup={onaddcontext ? "menu" : undefined}
-				aria-expanded={onaddcontext ? attachMenu : undefined}
+				aria-haspopup={hasMenu ? "menu" : undefined}
+				aria-expanded={hasMenu ? attachMenu : undefined}
 				data-composer-attach
-				onclick={() => (onaddcontext ? (attachMenu = !attachMenu) : picker?.click())}
+				onclick={() => (hasMenu ? (attachMenu = !attachMenu) : picker?.click())}
 				class="grid size-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
 			>
 				<Icon name="paperclip" size={16} />
 			</button>
-			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" onchange={picked} />
-			{#if attachMenu && onaddcontext}
-				<Menu anchor={attachButton ?? null} placement="top-start" width={220} label="Attach" onclose={() => (attachMenu = false)}>
-					<MenuItem onselect={() => addContext("files")}><span data-composer-add="files">Files…</span></MenuItem>
-					<MenuItem onselect={() => addContext("board")}><span data-composer-add="board">From a board…</span></MenuItem>
-					<MenuItem onselect={() => addContext("repository")}><span data-composer-add="repository">Repository…</span></MenuItem>
+			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-composer-picker onchange={picked} />
+			{#if attachMenu && hasMenu}
+				<Menu anchor={attachButton ?? null} placement="top-start" width={240} label="Attach" onclose={() => (attachMenu = false)}>
+					<MenuItem onselect={() => addContext("files")}>
+						{#snippet leading()}<Icon name="upload" size={16} class="flex-none text-fg-muted" />{/snippet}
+						<span data-composer-add="files" data-attach-from="device">{onaddcontext ? "Files…" : "This device"}</span>
+					</MenuItem>
+					{#if canMention && !onaddcontext}
+						<MenuItem onselect={() => ((attachMenu = false), void startMention())}>
+							{#snippet leading()}<Icon name="folder" size={16} class="flex-none text-fg-muted" />{/snippet}
+							<span data-attach-from="workspace">A file in the workspace <span class="text-fg-muted">@</span></span>
+						</MenuItem>
+					{/if}
+					{#if onaddcontext}
+						<MenuItem onselect={() => addContext("board")}>
+							{#snippet leading()}<Icon name="grid" size={16} class="flex-none text-fg-muted" />{/snippet}
+							<span data-composer-add="board">From a board…</span>
+						</MenuItem>
+						<MenuItem onselect={() => addContext("repository")}>
+							{#snippet leading()}<Icon name="folder" size={16} class="flex-none text-fg-muted" />{/snippet}
+							<span data-composer-add="repository">Repository…</span>
+						</MenuItem>
+					{/if}
+					{#each attachFrom as source (source.id)}
+						<MenuItem onselect={() => ((attachMenu = false), source.run())}>
+							{#snippet leading()}<Icon name={source.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
+							<span data-attach-from={source.id}>{source.label}</span>
+						</MenuItem>
+					{/each}
 				</Menu>
 			{/if}
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}

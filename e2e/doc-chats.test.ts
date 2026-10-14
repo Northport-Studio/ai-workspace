@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, openDoc } from "./helpers.ts";
+import { journey, keepShot, openDoc } from "./helpers.ts";
 
 /**
  * Chats belong to the doc they were started on: a question from a doc's composer makes a chat stored with that doc,
  * listed under it in "All chats by doc" and under the doc's row in the side nav. Its tab says which doc when another
  * doc is open, with a banner that leads to the open doc's chats. A turn that fails offers Retry; one that is stopped
- * says what it did and offers Continue.
+ * says what it did and offers Continue. The box under a chat is the full composer: the model pill and its picker, the
+ * paperclip's menu (this device, a workspace file with @), files attached to the reply, and Enter sends it in that chat.
  */
 let e2e: E2E;
 let alex: Page;
@@ -144,6 +145,43 @@ describe("chats per doc", () => {
 			await alex.locator("[data-doc-chats] [data-chat-stopped='board']").waitFor({ timeout: 30_000 });
 			expect(await alex.locator("[data-doc-chats] [data-chat-stopped='board']").innerText()).toMatch(/You stopped it after \d+ steps?\. Nothing was changed\./);
 			expect(await alex.locator("[data-doc-chats] [data-chat-stopped='board'] button:has-text('Continue')").count()).toBe(1);
+		}),
+	);
+
+	test(
+		"the reply box under a chat picks the model, attaches from this device or the workspace, and sends the files with the reply",
+		journey("doc-chats-reply", () => [alex], async () => {
+			const reply = alex.locator("[data-doc-chats] [data-chat-reply]");
+			const box = reply.locator("textarea");
+			await reply.locator("[data-composer-model]").click();
+			const picker = alex.locator("[data-chat-picker]");
+			await picker.waitFor(T);
+			await keepShot(alex, "doc-chats-reply-model");
+			await alex.keyboard.press("Escape");
+			await picker.waitFor({ state: "detached", ...T });
+			// The paperclip opens its menu: a workspace file starts an @ search in the box.
+			await reply.locator("[data-composer-attach]").click();
+			expect(await alex.locator("[data-attach-from='device']").count()).toBe(1);
+			await keepShot(alex, "doc-chats-reply-attach");
+			await alex.locator("[data-attach-from='workspace']").click();
+			await until("the box asks for a file", () => box.inputValue(), (v) => v.endsWith("@"));
+			await box.fill("");
+			await reply.locator("input[data-composer-picker]").setInputFiles([{ name: "reply-notes.txt", mimeType: "text/plain", buffer: Buffer.from("Sam's notes\n") }]);
+			await until("the file is uploaded", () => reply.locator("[role='progressbar']").count(), (n) => n === 0, 15_000);
+			expect(await reply.innerText()).toContain("reply-notes.txt");
+			await box.fill("@@say The notes are read.");
+			await keepShot(alex, "doc-chats-reply-ready");
+			await box.press("Enter");
+			await until("the answer is in", () => alex.locator("[data-doc-chats] :text('The notes are read.')").count(), (n) => n > 0, 30_000);
+			const tab = await alex.locator("[data-doc-chats] [data-side-tab][data-active]").getAttribute("data-side-tab");
+			const full = await e2e.api<{ messages: { role: string; text: string; attachments: string[] }[] }>("alex", `/v1/chats/${tab!.slice("chat:".length)}`);
+			const sent = full.messages.findLast((m) => m.role === "user")!;
+			expect(sent.text).toContain("The notes are read.");
+			expect(sent.attachments.some((path) => path.endsWith("reply-notes.txt"))).toBe(true);
+			// The doc's own composer has the same pick on its model pill, in Ask.
+			await alex.locator("[data-doc-composer] [data-composer-text]").click();
+			await alex.locator("[data-doc-composer] [data-composer-model]").waitFor(T);
+			await keepShot(alex, "doc-composer-model");
 		}),
 	);
 
