@@ -24,7 +24,20 @@
 	}
 </script>
 
-{#if board && doc}
+{#if session.awayPrototypeDelete && !board?.deletingPrototype}
+	{@const away = session.awayPrototypeDelete}
+	<ConfirmDialog
+		title={`Delete "${away.title}"?`}
+		body="It goes for everyone, with its rounds and comments. A doc that placed it will show a missing block. The files it was made from are not touched."
+		confirmLabel="Delete prototype"
+		tone="danger"
+		onconfirm={() => {
+			session.awayPrototypeDelete = null;
+			away.confirm();
+		}}
+		oncancel={() => (session.awayPrototypeDelete = null)}
+	/>
+{:else if board && doc}
 	<ConfirmDialog
 		title={`Delete "${doc.title || "Untitled"}"?`}
 		body="It goes for everyone, with its page. The files placed in it stay in the board's library, and the doc stays in the workspace history. To keep it out of the way instead, archive it."
