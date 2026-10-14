@@ -5,7 +5,7 @@ description: Gather blocks into named frames on the board, nest them, and decide
 section: How-to
 group: Plan on the board
 order: 10
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/lib/canvas/frames.ts
   - apps/web/src/lib/canvas/blocks/Context.svelte
@@ -29,7 +29,7 @@ frame. (Frames used to be called groups; the agent's tools still say group.)
 
 ## Making a frame
 
-- Select the blocks and press `⌘/Ctrl+G`, or **Frame** under **More** over the request field.
+- Select the blocks and press `⌘/Ctrl+G`, or **Frame** under **More** over the work composer.
   A frame is drawn around them, where they are.
 - Choose **Add** in the toolbar, then **Frame**, or press `⌘/Ctrl+G` with
   nothing selected, for an empty frame. Then drag blocks into it.
@@ -97,10 +97,11 @@ into the workspace. See [projects and specs](projects-and-specs.md).
 Agents work from context: the blocks you point them at.
 
 - **Your selection.** Select blocks and the chat's context line and
-  **Write spec** use them. A selected frame brings everything inside it.
+  the [work composer](canvas.md#work-composer) use them: they show as its
+  chips. A selected frame brings everything inside it.
 - **Nothing selected.** On the workspace board only the pinned blocks are
-  the chat's context, and **Write spec** and **Start work without a spec**
-  start from them alone. In a project, everything linked to it is. For the
+  the chat's context, and work you start goes with them alone: the work
+  composer says **and N pinned** after its chips. In a project, everything linked to it is. For the
   chat, you can choose the other for your account: the whole workspace on
   a board, or only the pinned blocks in a project
   ([account preferences](account-preferences.md#default-context)).

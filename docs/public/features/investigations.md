@@ -5,17 +5,17 @@ description: Ask a question about your code and get the answer on a board tab of
 section: How-to
 group: Plan on the board
 order: 24
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - packages/shared/src/contract/investigation.ts
   - apps/api/src/v1/investigations.ts
   - apps/api/src/lib/chat/investigations.ts
   - apps/api/src/lib/chat/prompt.ts
   - packages/shared/ui/app/InvestigationBar.svelte
-  - packages/shared/ui/app/RequestField.svelte
+  - packages/shared/ui/app/composer/**
   - apps/web/src/lib/workspace/investigation.svelte.ts
   - apps/web/src/lib/workspace/investigations.ts
-  - apps/web/src/lib/workspace/request.svelte.ts
+  - apps/web/src/lib/workspace/work-draft.svelte.ts
   - apps/web/src/lib/workspace/PageWithChat.svelte
   - apps/web/src/lib/workspace/chat-pin.ts
   - apps/web/src/routes/(app)/*/w/*/+page.svelte
@@ -29,21 +29,23 @@ start work, write a spec or build a prototype.
 
 ## Ask
 
-Use the request field on **Home** or on a board (see
-[the board](canvas.md#the-request-field)):
+Use the [work composer](canvas.md#work-composer), on **Home** or with
+**Start work** (`⌘J`) on any page:
 
 1. Write the question, for example "Why is sign-in slow?".
-2. Check the context. On Home it starts with your pinned blocks; on a board
-   it is what you selected. **Edit context** picks blocks from any board.
-3. Choose **Investigate** under what you get, and press **Investigate**.
+2. Check the context: the chips (what you added, and on a board what is
+   ticked or selected) and "and N pinned". **+** picks blocks from any board;
+   **Attach**, then **A repository**, adds a repository.
+3. Choose **Investigate** and press **Investigate**.
 
-Yard makes a tab on the board and opens it. Asked from a board, the tab is on
-that board; asked from Home, on the first board. The tab is named after the
-first line of the question. You need edit access, and the runner has to be
+Yard makes a tab on the board the target button names (the board you are on,
+else the first) and opens it. The tab is named after the first line of the
+question. You need edit access, and the runner has to be
 online.
 
 The repositories the agent reads are put on the tab as repository blocks
-from the start. They are the repository blocks in the context. With none in
+from the start. They are the repositories in the context (repository chips
+and repository blocks), read-only. With none in
 the context, they are the repositories you pinned. The agent reads those
 (and a repository the question names); when the answer needs another one, it
 asks before reading it, as an open question or a question card. See
@@ -79,7 +81,7 @@ The agent posts, in this order:
    and what a person has to decide.
 
 Then it lays the tab out. The blocks are ordinary blocks: move them, edit the
-notes, pin one, or select some and use the request field as on any tab.
+notes, pin one, or select some and use the work composer as on any tab.
 
 ## The bar over the tab
 
@@ -127,7 +129,8 @@ stay in the workspace's [history](history.md).
   It makes no project, no branch, no worktree and no pull request.
 - It writes only to its own tab.
 - It runs with your agent account, like any chat. The agent and model are
-  the ones chosen in the request field, or the workspace's defaults.
+  the ones chosen with the work composer's model pill, or the workspace's
+  defaults.
 
 ## Through the API
 

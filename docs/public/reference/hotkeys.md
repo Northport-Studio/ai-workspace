@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, in a workspace, on the board, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
@@ -17,6 +17,9 @@ covers:
   - packages/shared/ui/app/Composer.svelte
   - apps/web/src/lib/terminal/session.svelte.ts
   - apps/web/src/lib/workspace/views.svelte.ts
+  - apps/web/src/lib/workspace/WorkDock.svelte
+  - apps/web/src/lib/board/BoardShell.svelte
+  - packages/shared/ui/app/FileDialog.svelte
 ---
 
 On a Mac, `⌘` stands in for `Ctrl` everywhere below unless a row says
@@ -30,10 +33,13 @@ and on the Files view. Inside a terminal or the code editor,
 
 | Keys | What they do |
 | --- | --- |
-| `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a board's or a tab's name, a block's title, a settings page or an action (Go to Pinned, Go to files, New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
+| `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a board's or a tab's name, a block's title, a settings page or an action (Go to projects, Go to Pinned, Go to files, New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
 | `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. |
+| `⌘J` (Mac) or `Ctrl+J` | **Start work**: open the floating work composer over the page. On a board's overview or canvas it adds the board as context, on a monitor's page the monitor; a doc is offered with **Add this doc** instead. It works while you type too. On Home, or on a board's canvas with its composer open, it puts the cursor in that composer instead. See [start work from anywhere](../features/canvas.md#start-work). |
+| `Esc` | In the floating work composer: minimise it to its **Start work** pill. Your draft stays. |
 | `⇧⌘J` (Mac) or `Ctrl+Shift+J` | Minimise the chat to its button in the bottom bar, or open it again (a column beside the page on a window 1150px and wider, a panel over it below that). |
 | `⌘B` (Mac) or `Ctrl+B` | Collapse the left sidebar (the places and the boards) to a rail, or expand it. The choice holds on every page and is kept across reloads (below 900px wide: open or close it as a drawer; on a phone: the list of boards). |
+| `⌘.` (Mac) or `Ctrl+.` | On a doc or a board's overview: hide the chats column beside it, or show it again. The choice is kept in this browser. Not on a phone. |
 | `←` `→`, `Home` | On the edge of the left sidebar or of a board's chats column: resize it by 16 pixels; `Home` goes back to the default width. |
 
 The account menu (your avatar, top right) leads to **Account settings**,
@@ -61,7 +67,7 @@ chat.
 | --- | --- |
 | `V` | Select mode: click blocks to select them, drag to box-select. |
 | `H` | Hand mode: drag anywhere to move around. |
-| `R` | New request: open the request field with nothing selected. |
+| `R` | Open the work composer with nothing selected. With blocks selected it is already open, with them as context. |
 | hold `Space` | Pan while held, in either mode. |
 | `⌘/Ctrl+A` | Select every block. |
 | `Esc` | Clear the selection, or close an expanded block. |
@@ -119,14 +125,15 @@ a quote and ` ``` ` for code.
 | `⌘/Ctrl+Enter` | While the agent is working: steer the message into the running turn instead of queueing it (Claude Code). |
 | `Shift+Enter` | A new line in the message. |
 | `←` `→` `↑` `↓` | On a resize handle of the chat window (its top edge, left edge or top-left corner): resize it by 20 pixels. |
-| `Enter` or `⌘/Ctrl+Enter` | In **Write spec**: create the project (`Shift+Enter` is a new line). |
+| `⌘/Ctrl+Enter` | In a work composer (**Start work**, Home, the board): start the work. `Enter` is a new line there. |
+| `⌘/Ctrl+Enter` | In the **Write spec** or **Start work** dialog: create the project. `Enter` is a new line there. |
 | `⌘/Ctrl+Enter` | In the note under the agent's questions: send the answers. `Enter` is a new line there. |
 
 ## In files
 
 | Keys | What they do |
 | --- | --- |
-| `⌘/Ctrl+S` | Save the file you are editing. |
+| `⌘/Ctrl+S` | Save the file you are editing, in the Files view or in a file's dialog. |
 
 ## In terminals
 

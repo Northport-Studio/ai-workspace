@@ -5,15 +5,16 @@ description: Connect GitHub repositories to your organization, add them to board
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
   - apps/web/src/lib/canvas/repo-branch.svelte.ts
   - apps/web/src/lib/canvas/repo-branch-tags.ts
   - apps/web/src/lib/canvas/repo-block-menu.ts
-  - apps/web/src/lib/workspace/request.svelte.ts
-  - packages/shared/ui/app/RequestField.svelte
+  - apps/web/src/lib/workspace/work-draft.svelte.ts
+  - apps/web/src/lib/workspace/WorkComposer.svelte
+  - packages/shared/ui/app/composer/ComposerChips.svelte
   - apps/web/src/lib/canvas/repo-refs.svelte.ts
   - apps/api/src/lib/github/pulls.ts
   - apps/web/src/lib/canvas/blocks/Repo.svelte
@@ -203,14 +204,15 @@ branch from another one, or an existing branch as it is (see
 **Create empty project** makes the project with its branches and starts no
 agent; when exactly one other branch is picked, the project is named after it.
 
-The request bar on a board offers the same choice without the dialog. With
-**Work now** or **Write a spec** chosen, each repository chip shows where the
-project starts, `new from main` by default. Click it to pick **A new branch
+The [work composer](canvas.md#work-composer) offers the same choice without
+the dialog. With **Work** chosen, each repository chip (one you added, or a
+repository block among the chips) shows where the project starts, `new from
+main` by default. Click it for **Where the project starts**: **A new branch
 from main** or **An existing branch, as it is**, from a searchable list with
-each branch's last commit. The line under the bar names the start and the
-merge branch, for example "An agent works on `feat/onboarding-flow` as it is,
-then opens a pull request into `main`." An existing branch still to be
-picked holds the request until it is.
+each branch's last commit, and "Either way, the pull request goes into
+`main`, the default branch." An existing branch still to be picked holds the
+project until it is: the line under the composer says "Pick the branch for
+…, or go back to a new branch."
 
 ## Read-only repositories
 

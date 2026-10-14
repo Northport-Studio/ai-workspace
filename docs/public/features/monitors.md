@@ -5,7 +5,7 @@ description: Health checks for any address, flows that check your APIs step by s
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-10-12
+updated: 2026-10-14
 covers:
   - packages/monitors/src/*.ts
   - packages/shared/src/contract/monitors.ts
@@ -182,7 +182,7 @@ sent over https to public addresses only.
 
 ## The Monitors view {#view}
 
-**Monitors** is a place in the workspace's sidebar, under **Work** (key `4`,
+**Monitors** is a place in the workspace's sidebar, below the boards (key `4`,
 or **Go to monitors** in the command palette). Beside it the sidebar says
 "2 failing" when checks fail; otherwise "3 waiting" when drafts on boards or
 monitors of a project wait for you; otherwise nothing.

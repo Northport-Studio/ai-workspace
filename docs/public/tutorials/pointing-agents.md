@@ -1,14 +1,16 @@
 ---
 title: Pointing an agent at blocks
 slug: tutorials/pointing-agents
-description: Give an agent exactly the context it needs: selected blocks as chips, pinned blocks, groups, the design system, a repository or one file.
+description: Give an agent exactly the context it needs: selected blocks as chips, pinned blocks, frames, the design system, a repository or one file.
 section: Tutorials
 order: 3
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - packages/shared/ui/app/ContextChips.svelte
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/docs/demos/context-chips.svelte.ts
+  - packages/shared/ui/app/composer/ComposerChips.svelte
+  - packages/shared/ui/app/composer/ComposerAttachMenu.svelte
 ---
 
 An agent works from what you give it. In Yard that is the board: what you
@@ -24,6 +26,12 @@ Try it here, on sample data:
 ```demo context-chips
 ```
 
+Starting work works the same way: the [work
+composer](../features/canvas.md#work-composer) shows its context as chips,
+and **+** opens the context picker to add more. Drag a row from the
+sidebar, a block from the canvas, a row of the Files panel or a chat tab
+onto it ("Drop to add as context") to add that too.
+
 ## Pin what always matters
 
 Some blocks belong in every conversation: the product brief, the design
@@ -35,12 +43,12 @@ from another.
 
 ## Point at the design system
 
-Keep the design system on the board as a group: the component list, a
-screenshot of the tokens, a link to the live catalogue. Pin the group, or
+Keep the design system on the board as a frame: the component list, a
+screenshot of the tokens, a link to the live catalogue. Pin the frame, or
 select it when you ask for UI work, and say so in the message:
 
 ```text
-Build the bulk-select bar with the components in the design system group.
+Build the bulk-select bar with the components in the design system frame.
 No new colours: use the tokens.
 ```
 
@@ -53,11 +61,11 @@ No new colours: use the tokens.
   the question is about it.
 - In a project's spec, type `@` to mention a block, a file or a repository
   by name.
-- In a project's chat, the paperclip's **From a board…** and **Repository…**
-  link a block or a repository to the project; the next message tells the
+- In a project's chat, **Attach** then **A board** or **A repository**
+  links a block or a repository to the project; the next message tells the
   agent it was newly added.
 
-## Group what belongs together
+## Frame what belongs together
 
 A frame is one piece of context. Gather the note, the mockups and the
 research for one feature into a frame, and selecting the frame selects all

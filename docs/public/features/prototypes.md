@@ -5,9 +5,11 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan on the board
 order: 23
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/lib/prototypes/stage.ts
+  - apps/web/src/lib/prototypes/PrototypePage.svelte
+  - apps/web/src/lib/board/work-place.ts
   - packages/shared/ui/canvas/PrototypeHeader.svelte
   - apps/web/src/lib/canvas/prototype-blocks.svelte.ts
   - apps/web/src/lib/canvas/BoardPrototypes.svelte
@@ -33,15 +35,18 @@ does not use real data.
 
 ## Start one
 
-There are three ways.
+There are four ways.
 
-- In the [request field](canvas.md#the-request-field), on Home or on a
-  board: say what to mock, choose **Prototype** and press **Build
-  prototype**. On a board the selected blocks (a note, a support thread, a
-  repository) are its context and the block goes on the open tab; from Home
-  it goes on the first tab of the first board. There is no form. Only
-  blocks of that tab are joined to the prototype: blocks picked from other
-  tabs and files attached to the request do not go along yet.
+- In the [work composer](canvas.md#work-composer), on Home or with **Start
+  work** (`⌘J`) on any page: say what to mock, choose **Prototype** and
+  press **Build prototype**. It is made on the board the target button
+  names. On that board's doc or overview it is made there with the chips
+  (docs, ticked things, attached files) as its context, and opens as a tab of
+  the chat column; on a canvas the selected blocks (a note, a
+  support thread, a repository) are its context and the block goes on the
+  open tab. From anywhere else it goes on the first tab of the target board,
+  joined to the blocks among the chips; files attached there do not go along
+  yet. There is no form.
 - Press **Add**, then **Prototype**.
 - Ask in the chat: "prototype bulk select on the assets page".
 - From a finished [investigation](investigations.md): **Build prototype**.
@@ -151,7 +156,8 @@ move a zoomed screen. Pins stay on their spot at any zoom.
 On a phone the review is one column: each screen with its comments under
 it.
 
-A prototype asked for from the composer can say what it is for that run:
+A prototype asked for from the work composer can say what it is for that run
+(**Specify**):
 the kind of thing (web app, mobile app, dashboard, landing page, email,
 slides…), how many directions, how finished it looks (wireframe, product
 styles or polished), and which states to show too (empty states, errors,
@@ -171,6 +177,11 @@ next round in `round-<n+1>/`:
 The block says **Working** meanwhile, and the round you were looking at
 stays until the new one is in. A comment you write while the agent works is
 kept for the round after.
+
+On the prototype's own page, the **Refine or start work** button at the
+bottom (or `⌘J`) opens the work composer on **Refine** while a round is open,
+with a chip such as "Round 24 · 6 comments": what you write goes with the
+comments as an overall comment, and the composer can send without words.
 
 When the round is in, the comments it used are history. They are no longer
 counted and are not sent again. In the review they are folded under **Used
