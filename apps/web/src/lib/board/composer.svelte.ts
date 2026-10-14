@@ -20,9 +20,10 @@ import { untrack } from "svelte";
 import { type Block, isKept, type PrototypePrefs, updateBlock } from "@yard/shared/canvas";
 import type { DocComposerAttachKind, DocComposerAttachment, DocComposerContextItem, DocComposerMode, DocComposerPrefs, DocComposerSearchItem } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
-import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
+import type { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 import type { ChatController } from "#lib/chat/chat.svelte.ts";
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
+import { captureScreen } from "#lib/chat/screen-capture.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import type { CreateContainerInput } from "#lib/state/containers.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -89,7 +90,7 @@ export class DocComposerState {
 	/** A draft kept while offline, waiting to go. */
 	queued = $state(false);
 	readonly dictation: Dictation;
-	/** The agent, model and effort Ask sends with: the workspace's defaults until one is picked. */
+	/** The agent, model and effort Ask and Prototype send with: the board's one pick, shared with its chats' reply box. */
 	readonly agent: AgentChoiceState;
 	#seq = 0;
 	#stop: () => void;
@@ -104,8 +105,7 @@ export class DocComposerState {
 		readonly refine: { blockId: () => string | null; send: (overall: string, attachments: string[]) => Promise<boolean> } | null = null,
 	) {
 		this.dictation = new Dictation(() => session.workspace?.orgId ?? null);
-		this.agent = new AgentChoiceState(session.workspace!.id, () => ({ provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null }));
-		void this.agent.load();
+		this.agent = chats.agent;
 		if (refine) this.mode = "refine";
 		this.#stop = $effect.root(() => {
 			// The draft of each doc is kept in this browser, so a reload or going offline loses nothing.
@@ -443,22 +443,15 @@ export class DocComposerState {
 			return;
 		}
 		if (kind === "screenshot") {
-			try {
-				const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-				const video = document.createElement("video");
-				video.srcObject = stream;
-				await video.play();
-				const canvas = document.createElement("canvas");
-				canvas.width = video.videoWidth;
-				canvas.height = video.videoHeight;
-				canvas.getContext("2d")?.drawImage(video, 0, 0);
-				for (const track of stream.getTracks()) track.stop();
-				const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-				if (blob) this.addFiles([new File([blob], `Screenshot ${new Date().toLocaleTimeString().replace(/:/g, ".")}.png`, { type: "image/png" })]);
-			} catch {
-				this.session.toast("No screenshot: the screen was not shared.", "error");
-			}
+			const shot = await captureScreen().catch(() => null);
+			if (shot) this.addFiles([shot]);
+			else this.session.toast("No screenshot: the screen was not shared.", "error");
 		}
+	}
+
+	/** Ask and Prototype send with the agent and model picked here; Work, Spec and Refine run with the project's or prototype's own. */
+	get takesModel(): boolean {
+		return this.mode === "ask" || this.mode === "prototype";
 	}
 
 	dictate(): void {
@@ -695,6 +688,7 @@ export class DocComposerState {
 		};
 		const made = await this.board.canvas.prototypes.request(text, this.contextBlockIds, {
 			prefs,
+			choice: this.agent.choice,
 			contextDocs: this.contextDocs,
 			attachments: this.#attachmentPaths,
 			boardId: this.board.host.boardId(),

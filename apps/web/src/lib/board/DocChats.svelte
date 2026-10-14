@@ -6,9 +6,16 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
-	import { FiledCard, FilingRulesDialog, Icon, IconButton, Spinner } from "@yard/shared/ui";
+	import { Composer, FiledCard, FilingRulesDialog, Icon, IconButton, Spinner, type ComposerAttachSource, type ComposerCommand } from "@yard/shared/ui";
+	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import type { ChatController } from "#lib/chat/chat.svelte.ts";
+	import { appendDictated } from "#lib/chat/dictation.svelte.ts";
+	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
+	import { chatRelativePath } from "#lib/chat/file-refs.ts";
+	import { canCaptureScreen, captureScreen } from "#lib/chat/screen-capture.ts";
+	import { homePath } from "#lib/code/roots.ts";
+	import { isWorkspacePath } from "@yard/shared/doc";
 	import { api, unwrap } from "#lib/api.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { BoardState } from "./board.svelte.ts";
@@ -30,7 +37,6 @@
 	const tab = $derived(chats.activeTab);
 	// With no doc open (all docs and projects), the chats are on the board.
 	const docTitle = $derived(board.current ? board.current.title || "Untitled" : "this board");
-	let reply = $state("");
 	let rulesOpen = $state(false);
 	/** Linked from a "Filed" card in this page's life, by message. */
 	let linked = $state.raw<ReadonlySet<string>>(new Set());
@@ -82,6 +88,14 @@
 		}
 		return null;
 	});
+	/** Pictures a chat's tool calls read load from its own directory: the project's, or the workspace home. Agents give them absolute paths in the box. */
+	const srcOf = $derived.by(() => {
+		const container = controller?.container ? (session.containers.find((c) => c.id === controller.container)?.slug ?? null) : null;
+		return (text: string) => {
+			const path = chatRelativePath(text, container);
+			return path && isWorkspacePath(path) ? session.fileUrl(path, container) : null;
+		};
+	});
 	$effect(() => {
 		const current = controller?.chat;
 		if (current && !current.loaded) untrack(() => void current.load());
@@ -108,26 +122,103 @@
 	const onDoc = $derived(chats.chatsOn(board.docId));
 	const others = $derived(tab?.kind === "chat" ? onDoc.filter((c) => c.id !== tab.id).length : onDoc.length);
 
-	async function sendReply() {
-		const text = reply.trim();
-		const current = controller?.chat;
-		if (!text) return;
-		if (!current) {
-			onask(text);
-			reply = "";
-			return;
-		}
-		reply = "";
-		const ok = await current.send(text, { boardId: board.host.boardId(), ...(board.docId ? { docId: board.docId } : {}) });
-		if (!ok) reply = text;
+	// ── The reply composer: the agent and model, files, dictation, /commands ─────────
+	const agent = $derived(chats.agent);
+	let pickerAnchor = $state<HTMLElement | null>(null);
+	/** Waiting for a block's or a project's chat to be found: nothing can be written yet. */
+	const waiting = $derived(!!tab && tab.kind !== "chat" && !controller);
+	/** The chat the reply box writes in: none yet for a new chat. */
+	const replyChat = $derived(controller?.chat);
+	const draft = $derived(controller ? controller.chat.draft : chats.draft);
+	function setDraft(value: string) {
+		if (controller) controller.chat.draft = value;
+		else chats.draft = value;
 	}
+	/** Where the message is written: a chat with no doc yet is kept with it. */
+	const where = $derived({ boardId: board.host.boardId(), ...(board.docId ? { docId: board.docId } : {}) });
+
+	/** The chat a reply goes to: the one shown, or for a new chat one made now, with what was written moved into it. */
+	async function ensureChat(): Promise<ChatController | null> {
+		if (controller) return controller.chat;
+		if (waiting) return null;
+		const id = await chats.create();
+		if (!id) return null;
+		const chat = session.chats.controller(id, null);
+		chat.draft = chats.draft;
+		chats.draft = "";
+		return chat;
+	}
+
+	async function sendReply(steer = false) {
+		const chat = await ensureChat();
+		if (!chat) return;
+		const choice = { ...agent.choice, ...where };
+		if (steer) await chat.steerDraft(choice);
+		else await chat.submit(choice);
+	}
+
+	async function attach(files: File[]) {
+		(await ensureChat())?.attach(files);
+	}
+
+	const project = $derived(tab?.kind === "project" ? chats.projectOf(tab.id) : null);
+	/** `@` offers the files of the chat's directory: the project's for its tab, else the workspace's. */
+	const files = $derived(tab?.kind === "project" ? (project ? chatFilesOf(session.workspace!.id, project.slug) : null) : chatFilesOf(session.workspace!.id, null));
+	$effect(() => {
+		const current = files;
+		if (current) return untrack(() => current.use());
+	});
+	async function mention(path: string) {
+		const chat = await ensureChat();
+		const root = project ? ({ scope: "container", container: project.slug } as const) : ({ scope: "workspace" } as const);
+		chat?.addPaths([{ name: path.split("/").pop() || path, path: homePath(root, path) }]);
+	}
+
+	function dictate() {
+		chats.dictation.toggle((phrase) => setDraft(appendDictated(draft, phrase)));
+	}
+
+	async function screenshot() {
+		const shot = await captureScreen().catch(() => null);
+		if (shot) await attach([shot]);
+		else session.toast("No screenshot: the screen was not shared.", "error");
+	}
+	const attachFrom = $derived<ComposerAttachSource[]>(canCaptureScreen() ? [{ id: "screenshot", label: "A screenshot", icon: "monitor", run: () => void screenshot() }] : []);
+
+	let composerEl = $state<HTMLElement>();
+	const composerButton = (name: string) => composerEl?.querySelector<HTMLElement>(`[data-composer-${name}]`) ?? null;
+	const commands = $derived.by((): ComposerCommand[] => {
+		const chat = controller?.chat;
+		return [
+			...(chat?.running ? [{ name: "stop", summary: "Stop the agent's turn", run: () => void chat.stop() }] : []),
+			{ name: "model", summary: "Choose the agent and model", run: () => (pickerAnchor = composerButton("model")) },
+			{ name: "attach", summary: "Attach files from this device", run: () => composerButton("picker")?.click() },
+			...(canCaptureScreen() ? [{ name: "screenshot", summary: "Attach a screenshot of a screen, window or tab", run: () => void screenshot() }] : []),
+			{ name: "new", summary: `Start another chat on ${docTitle}`, run: () => chats.newChat() },
+			{ name: "discard", summary: "Empty the message and its attachments", run: () => {
+				setDraft("");
+				for (const entry of chat?.attachments ?? []) chat?.removeAttachment(entry.id);
+			} },
+		];
+	});
+
+	const queued = $derived(
+		(controller?.chat.queue ?? []).map((item) => ({
+			id: item.id,
+			text: `${item.held ? "Waiting for AI usage: " : ""}${item.author.id === me ? item.text : `${item.author.name}: ${item.text}`}`,
+			removable: item.author.id === me || session.isOwner,
+			steerable: !!controller?.chat.live?.canSteer && item.steerable && !item.pending && (item.author.id === me || session.isOwner),
+			steering: item.steering,
+			editable: item.editable && !item.pending && (item.author.id === me || session.isOwner),
+			editing: controller?.chat.editing?.id === item.id,
+		})),
+	);
 
 	const suggestions = $derived(
 		board.current
 			? [`What's still missing before we write the spec?`, `Sum up what ${docTitle === "Untitled" ? "this doc" : docTitle} says`, "Which screens does this touch?"]
 			: ["Sum up the docs of this board", "Which projects are still open, and where do they stand?", "What should we start next?"],
 	);
-	const project = $derived(tab?.kind === "project" ? chats.projectOf(tab.id) : null);
 </script>
 
 {#snippet filed(message: import("#lib/chat/chat.svelte.ts").ChatMessageDto)}
@@ -242,7 +333,7 @@
 			{#if controller}
 				{#key controller.chat}
 					<div class="flex min-h-0 flex-1 flex-col">
-						<ChatFeed chat={controller.chat} {me} intro="" board {filed} onanswer={() => controller?.chat.openQuestions && void controller.chat.answer(controller.chat.openQuestions.questions)} fileSrc={(path) => session.fileUrl(path)} runnerOnline={session.runnerOnline} />
+						<ChatFeed chat={controller.chat} {me} intro="" board {filed} onanswer={() => controller?.chat.openQuestions && void controller.chat.answer(controller.chat.openQuestions.questions)} fileSrc={srcOf} runnerOnline={session.runnerOnline} />
 					</div>
 				{/key}
 			{:else}
@@ -251,8 +342,38 @@
 		{/if}
 	</div>
 
-	<form class="flex flex-none items-center gap-2 border-t border-line p-3" data-chat-reply onsubmit={(event) => (event.preventDefault(), void sendReply())}>
-			<input class="h-10 min-w-0 flex-1 rounded-control border border-line-strong bg-bg px-3 text-body text-fg outline-none placeholder:text-fg-muted focus:border-accent" placeholder={controller ? "Reply in this chat" : `Ask about ${docTitle}`} aria-label="Reply in this chat" bind:value={reply} disabled={board.readOnly} />
-			<IconButton label="Send reply" size={40} variant="outline" disabled={!reply.trim()} onclick={() => void sendReply()}><Icon name="send" size={14} /></IconButton>
-		</form>
+	<div bind:this={composerEl} class="flex flex-none flex-col border-t border-line p-3" data-chat-reply>
+		<Composer
+			value={draft}
+			placeholder={controller ? "Reply in this chat" : `Ask about ${docTitle}`}
+			rows={1}
+			maxHeight={200}
+			working={!!replyChat?.running}
+			disabled={board.readOnly || waiting}
+			busy={replyChat?.live?.queuedReason === "load" ? "Runner busy" : null}
+			modelLabel={agent.label}
+			attachments={replyChat?.attachments ?? []}
+			{queued}
+			oninput={setDraft}
+			onsend={() => void sendReply()}
+			onstop={() => void replyChat?.stop()}
+			onattach={(list) => void attach(list)}
+			{attachFrom}
+			onremoveattachment={(id) => replyChat?.removeAttachment(id)}
+			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
+			onremovequeued={replyChat ? (id) => void replyChat.unqueue(id) : undefined}
+			onclearqueued={replyChat ? () => void replyChat.clearQueue(session.isOwner) : undefined}
+			onsteerqueued={replyChat ? (id) => void replyChat.steer(id) : undefined}
+			oneditqueued={replyChat ? (id) => replyChat.editQueued(id) : undefined}
+			editing={!!replyChat?.editing}
+			oncanceledit={() => replyChat?.cancelEdit()}
+			onsteer={replyChat?.mine && replyChat.live?.canSteer ? () => void sendReply(true) : undefined}
+			{commands}
+			files={files?.paths ?? []}
+			onmention={(path) => void mention(path)}
+			dictation={{ listening: chats.dictation.listening, supported: chats.dictation.supported, busy: chats.dictation.transcribing, ontoggle: dictate }}
+		/>
+	</div>
 </aside>
+
+{#if pickerAnchor}<AgentPickerPopover {agent} anchor={pickerAnchor} onclose={() => (pickerAnchor = null)} />{/if}

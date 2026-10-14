@@ -4392,6 +4392,9 @@
 					"autoOpenPr": {
 						"type": "boolean"
 					},
+					"prProjectContext": {
+						"type": "boolean"
+					},
 					"autoResume": {
 						"type": "boolean"
 					},
@@ -4496,6 +4499,7 @@
 					"autoApproveSpec",
 					"autoPush",
 					"autoOpenPr",
+					"prProjectContext",
 					"autoResume",
 					"verificationDepth",
 					"mergeQueueWaitForChecks",
@@ -4805,6 +4809,9 @@
 						"type": "boolean"
 					},
 					"autoOpenPr": {
+						"type": "boolean"
+					},
+					"prProjectContext": {
 						"type": "boolean"
 					},
 					"autoResume": {

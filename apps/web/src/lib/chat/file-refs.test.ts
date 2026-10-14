@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { FileIndex, parseFileRef } from "./file-refs.ts";
+import { chatRelativePath, FileIndex, parseFileRef } from "./file-refs.ts";
 
 describe("parseFileRef", () => {
 	test("reads a path, without `./` and with the line it points at", () => {
@@ -78,5 +78,22 @@ describe("FileIndex", () => {
 		expect(home.resolve("~/notes.md")).toEqual({ root: "", path: "notes.md" });
 		expect(home.resolve("/home/ws-1/canvas/blk_1.md:2")).toEqual({ root: "", path: "canvas/blk_1.md", line: 2 });
 		expect(home.resolve("/home/ws-1/missing.md")).toBeNull();
+	});
+});
+
+describe("chatRelativePath", () => {
+	test("an absolute path in the box is read from the workspace home", () => {
+		expect(chatRelativePath("/home/yws-k62f1mt0/workspace/prototypes/ast-diff/round-3/shots/go.png", null)).toBe("prototypes/ast-diff/round-3/shots/go.png");
+		expect(chatRelativePath("~/workspace/uploads/a.png", null)).toBe("uploads/a.png");
+	});
+	test("in a project, only a path in its own directory", () => {
+		expect(chatRelativePath("/home/yws-1/workspace/fix-x/uploads/a.png", "fix-x")).toBe("uploads/a.png");
+		expect(chatRelativePath("/home/yws-1/workspace/other/uploads/a.png", "fix-x")).toBeNull();
+	});
+	test("relative paths stay, anything else is refused", () => {
+		expect(chatRelativePath("./uploads/a.png", null)).toBe("uploads/a.png");
+		expect(chatRelativePath("/etc/passwd", null)).toBeNull();
+		expect(chatRelativePath("/home/yws-1/workspace/../x.png", null)).toBeNull();
+		expect(chatRelativePath("~/x.png", null)).toBeNull();
 	});
 });
