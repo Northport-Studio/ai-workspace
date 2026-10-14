@@ -11,7 +11,7 @@
 	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, statusShip, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { projectState } from "./project-card.ts";
-	import { GROUP_HEADING, groupProjects, SIDEBAR_HEADING, type ProjectGroup } from "./project-groups.ts";
+	import { GROUP_HEADING, groupProjects, projectStatus, SIDEBAR_HEADING, type ProjectGroup } from "./project-groups.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import { relativeTime } from "./time.ts";
@@ -34,6 +34,16 @@
 	let stateOf = $state<string | null>(null);
 	/** A compact row's status as an icon: waiting on you, working, ready. */
 	const ROW_ICON: Record<ProjectGroup, { name: IconName; spin?: boolean; tone?: StatusTone }> = { needs_you: { name: "chat", tone: "warn" }, running: { name: "loader", spin: true }, review: { name: "pull-request" }, drafts: { name: "file-text" } };
+
+	/**
+	 * The sidebar row's few words on where a project stands: the stage it is at before its work is done (Draft,
+	 * Stopped), and, once done, where its branches stand on the way to merged (Needs push, Needs PR, PR open,
+	 * Mergeable, Merged). Working and waiting projects say it with their icon and caption, so they get none.
+	 */
+	function stateNote(container: ContainerDto): string | null {
+		const { kind, label } = projectStatus(container);
+		return kind === "draft" || kind === "stopped" || kind === "done" || kind === "done_open" || kind === "merged" ? label : null;
+	}
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containers);
@@ -190,8 +200,8 @@
 					<SidebarContainerRow
 						{roomy}
 						inset={sidebar ? (roomy ? 48 : 34) : undefined}
-						icon={sidebar ? ROW_ICON[entry.group] : null}
-						note={sidebar ? (queueCaption(container)?.label ?? null) : null}
+						icon={sidebar ? (projectStatus(container).kind === "merged" ? { name: "check-circle", tone: "ok" } : ROW_ICON[entry.group]) : null}
+						note={sidebar ? (queueCaption(container)?.label ?? stateNote(container)) : null}
 						card={sidebar ? stateCard : undefined}
 						oninfo={sidebar ? () => (stateOf = container.id) : undefined}
 						title={container.title}
