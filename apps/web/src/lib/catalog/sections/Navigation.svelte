@@ -32,7 +32,7 @@
 	const kinds = $derived<NavKindSection[]>([
 		{ id: "docs", label: "Docs", folded: kindFolded.docs, addLabel: "New doc", onadd: () => (navNote = "new doc"), items: [{ id: "d1", title: "Launch plan", href: "#doc-d1", icon: "file-text", board: "dev", current: current === "doc-d1" }, { id: "d2", title: "Onboarding notes", href: "#doc-d2", icon: "file-text", board: "support", chats: 2 }] },
 		{ id: "prototypes", label: "Prototypes", folded: kindFolded.prototypes, addLabel: "New prototype", onadd: () => (navNote = "new prototype"), items: [{ id: "p1", title: "Checkout flow", href: "#proto-p1", icon: "monitor", kind: "prototype", board: "dev" }] },
-		{ id: "projects", label: "Projects", folded: kindFolded.projects, addLabel: "New project", onadd: () => (navNote = "new project"), items: [{ id: "pr1", title: "Restructure nav", href: "#project-pr1", icon: "layers", kind: "project", board: "dev", running: true }, { id: "pr2", title: "Billing export", href: "#project-pr2", icon: "layers", kind: "project", board: "dev", note: { label: "needs you", tone: "warn" } }] },
+		{ id: "projects", label: "Work", folded: kindFolded.projects, addLabel: "New work", onadd: () => (navNote = "new project"), items: [{ id: "pr1", title: "Restructure nav", href: "#project-pr1", icon: "layers", kind: "project", board: "dev", running: true }, { id: "pr2", title: "Billing export", href: "#project-pr2", icon: "layers", kind: "project", board: "dev", note: { label: "needs you", tone: "warn" } }] },
 		{ id: "research", label: "Investigate", folded: kindFolded.research, addLabel: "New investigation", onadd: () => (navNote = "new research"), items: [{ id: "r1", title: "How do teams use boards?", href: "#research-r1", icon: "search", kind: "research", board: "dev" }] },
 	]);
 	const foot: NavFootRow[] = [
@@ -82,7 +82,7 @@
 		},
 	]);
 	function groupsOf(board: string, rows: Partial<Record<NavBoardGroup["id"], NavBoardDoc[] | undefined>>): NavBoardGroup[] {
-		const LABEL = { docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Investigate" } as const;
+		const LABEL = { docs: "Docs", prototypes: "Prototypes", projects: "Work", research: "Investigate" } as const;
 		return (["docs", "prototypes", "projects", "research"] as const).map((id) => ({ id, label: LABEL[id], items: rows[id], folded: navGroups.has(`${board}:${id}`) }));
 	}
 	function foldGroup(board: string, group: string) {

@@ -7,9 +7,9 @@
  *   its spec before any code), Prototype makes a prototype, Investigate opens an investigation, and Refine makes an
  *   open prototype's next round.
  * - **What it reads** is the chips: docs, prototypes, projects, research, blocks, the board, a monitor, files and
- *   repositories, added with `+`, `@`, a drop or a page's "Add this doc". Nothing is added by itself but the board
- *   or monitor ⌘J was pressed on: a doc on screen is offered with a banner instead. On a board's canvas the
- *   selection is read too, as chips of its own.
+ *   repositories, added with `+`, `@`, a drop or a page's "Add this doc". Nothing is added by itself but the pinned
+ *   blocks of the target board (chips, all in until unselected). A page's own "Start work" adds that page's item;
+ *   the dock never offers the doc on screen. The board's bar also reads the canvas selection, as chips of its own.
  * - **Where** a project, prototype or investigation goes is the target board: the board on screen, else the first.
  * - **The page on screen** (`place`) lends what only it can do: asking in the doc's chat column, making a prototype
  *   on its canvas, refining its round. Without one, Ask goes to the workspace chat and a prototype is made on the
@@ -71,6 +71,8 @@ export interface WorkSend {
 	canvasIds?: string[];
 	/** Uploaded files, by workspace path. */
 	attachments: string[];
+	/** Pinned blocks the person unselected. */
+	excludedPins?: string[];
 	choice: AgentChoice;
 	prefs: ComposerPrefs;
 	/** Into the running turn of the chat it goes to. */
@@ -84,7 +86,7 @@ export interface WorkSend {
 export interface WorkPlace {
 	/** The board on screen: the default target. */
 	boardId: string;
-	/** The doc on screen: offered with "Add this doc" while it is not a chip. */
+	/** The doc on screen: its own "Start work" adds it (`addDoc`). */
 	doc?: { id: string; title: string; repos: () => WorkRef[] } | null;
 	/** What a doc says, sent with a project's instructions (a project cannot open the board's doc). */
 	docText?: (docId: string) => string;
@@ -135,8 +137,8 @@ export class WorkDraft {
 	place = $state.raw<WorkPlace | null>(null);
 	/** The floating dock: open, minimised to its pill, or closed. */
 	dock = $state<"closed" | "open" | "minimised">("closed");
-	/** "Not in context" was dismissed for this doc. */
-	dismissedDoc = $state<string | null>(null);
+	/** Pinned blocks the person unselected: not sent with this draft (`excludedPins`). */
+	excludedPins = $state.raw<string[]>([]);
 	/** Composers on the page itself (Home): ⌘J focuses the first instead of opening the dock. */
 	inline = $state.raw<HTMLTextAreaElement[]>([]);
 	/** The dock's text box, to focus it again. */
@@ -281,15 +283,18 @@ export class WorkDraft {
 		for (const repo of doc.repos()) this.add(repo);
 	}
 
-	/** The doc on screen is not a chip, and the banner saying so was not dismissed. */
-	get docOutside(): { id: string; title: string } | null {
-		const doc = this.place?.doc;
-		if (!doc || this.has({ kind: "doc", id: doc.id }) || this.dismissedDoc === doc.id) return null;
-		return { id: doc.id, title: doc.title || "Untitled" };
+	/** The pinned blocks of the target board that are still selected: chips of their own, all in unless unselected. */
+	get pins(): { id: string; label: string }[] {
+		const out = new Set(this.excludedPins);
+		return this.session.pinnedIndex.entriesOn(this.target ?? undefined).filter(({ block }) => !out.has(block.id)).map(({ block, title }) => ({ id: block.id, label: title }));
 	}
 
-	/** The canvas selection, as refs that are not chips already. */
+	/**
+	 * The canvas selection, as refs that are not chips already. Only the board's own bar (a composer on the page) reads
+	 * it: the dock opened from the nav or ⌘J attaches nothing the page has.
+	 */
 	get #selected(): WorkRef[] {
+		if (this.inline.length === 0) return [];
 		const keys = new Set(this.refs.map(refKey));
 		return (this.place?.selection?.() ?? []).filter((ref) => !keys.has(refKey(ref)));
 	}
@@ -300,6 +305,10 @@ export class WorkDraft {
 	}
 
 	remove(key: string): void {
+		if (key.startsWith(PIN_PREFIX)) {
+			this.excludedPins = [...new Set([...this.excludedPins, key.slice(PIN_PREFIX.length)])];
+			return;
+		}
 		const selected = this.#selected.find((ref) => refKey(ref) === key);
 		if (selected) return this.place?.deselect?.(selected.id);
 		this.refs = this.refs.filter((ref) => refKey(ref) !== key);
@@ -339,11 +348,12 @@ export class WorkDraft {
 
 	get chips(): ComposerChip[] {
 		const open = this.branchChoices.open?.repoId;
-		return this.context.map((ref) => {
+		const pins = this.pins.map((pin): ComposerChip => ({ id: `${PIN_PREFIX}${pin.id}`, label: pin.label || "Untitled", icon: "note" }));
+		return [...pins, ...this.context.map((ref) => {
 			const repoId = ref.kind === "repo" || ref.kind === "block" ? ref.repoId : undefined;
 			const branch = this.#makesProject && repoId && this.#worktreeRepo(repoId) ? { branch: { label: this.branchLabel(repoId), open: open === repoId } } : {};
 			return { id: refKey(ref), label: ref.label || "Untitled", icon: REF_ICON[ref.kind], kind: ref.kind === "repo" ? "repo" : undefined, ...branch };
-		});
+		})];
 	}
 
 	showBranch(key: string, anchor: HTMLElement): void {
@@ -366,12 +376,6 @@ export class WorkDraft {
 	get #repos(): { repoId: string; mode: "worktree" | "readonly" }[] {
 		const mounted = sourcesOf(this.session.workspace!.id).repos;
 		return this.#repoIds.map((repoId) => ({ repoId, mode: mounted.find((entry) => entry.repo.id === repoId)?.readOnly ? "readonly" : "worktree" }));
-	}
-
-	/** "and 2 pinned": pinned blocks of the target board go with every project and chat. */
-	get chipsNote(): string | undefined {
-		const pins = this.session.pinnedIndex.entriesOn(this.target ?? undefined).length;
-		return pins > 0 ? `and ${pins} pinned` : undefined;
 	}
 
 	// ── @ and Attach ─────────────────────────────────────────────────────
@@ -486,7 +490,7 @@ export class WorkDraft {
 		this.specifyOpen = false;
 		this.prefs = { also: [] };
 		this.queued = false;
-		this.dismissedDoc = null;
+		this.excludedPins = [];
 		this.branchChoices.reset();
 	}
 
@@ -599,7 +603,7 @@ export class WorkDraft {
 			...(sourceDoc ? { docId: sourceDoc.id } : {}),
 			...(linkedItems.length ? { linkedItems } : {}),
 			blocks: message.blocks,
-			excludedPins: [],
+			excludedPins: this.excludedPins,
 			repos: projectRepos(this.#repos, (repoId) => this.branchChoices.body(repoId)),
 			attachments: message.attachments,
 			...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">),
@@ -617,7 +621,7 @@ export class WorkDraft {
 		const made = await unwrap(
 			api.POST("/v1/workspaces/{ws}/investigations", {
 				params: { path: { ws: session.workspace!.id } },
-				body: { question: this.#withNames(message.text), blocks: message.blocks, excludedPins: [], repos: this.#repos.map((repo) => ({ repoId: repo.repoId, mode: "readonly" as const })), attachments: message.attachments, ...(this.target ? { boardId: this.target } : {}), ...(this.agent.body as object) },
+				body: { question: this.#withNames(message.text), blocks: message.blocks, excludedPins: this.excludedPins, repos: this.#repos.map((repo) => ({ repoId: repo.repoId, mode: "readonly" as const })), attachments: message.attachments, ...(this.target ? { boardId: this.target } : {}), ...(this.agent.body as object) },
 			}),
 		);
 		await session.sheets?.load();
@@ -625,6 +629,8 @@ export class WorkDraft {
 		return true;
 	}
 }
+
+const PIN_PREFIX = "pin:";
 
 const REF_ICON: Record<WorkRef["kind"], ComposerChip["icon"]> = {
 	doc: "file-text",

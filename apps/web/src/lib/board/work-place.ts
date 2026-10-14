@@ -20,7 +20,7 @@ export interface RefinePlace {
 }
 
 /** Asks in the board's chat column: the chat shown when it is on the open doc, else a new one. */
-export async function askOnBoard(session: WorkspaceSession, board: BoardState, chats: DocChatsState, send: Pick<WorkSend, "text" | "blocks" | "docIds" | "canvasIds" | "attachments" | "choice" | "steer">): Promise<boolean> {
+export async function askOnBoard(session: WorkspaceSession, board: BoardState, chats: DocChatsState, send: Pick<WorkSend, "text" | "blocks" | "docIds" | "canvasIds" | "attachments" | "excludedPins" | "choice" | "steer">): Promise<boolean> {
 	const chatId = await chats.chatForAsk();
 	if (!chatId) return false;
 	const chat = session.chats.controller(chatId, null);
@@ -34,6 +34,7 @@ export async function askOnBoard(session: WorkspaceSession, board: BoardState, c
 		boardId: board.host.boardId(),
 		...(board.docId ? { docId: board.docId } : {}),
 		attachments: send.attachments,
+		...(send.excludedPins?.length ? { excludedPins: send.excludedPins } : {}),
 	};
 	const ok = send.steer ? await chat.sendAndSteer(body, options) : await chat.send(body, options);
 	if (!ok) {
@@ -103,6 +104,7 @@ export function boardPlace(session: WorkspaceSession, board: BoardState, chats: 
 					choice: send.choice,
 					contextDocs: send.docIds.map((docId) => ({ docId, whole: true })),
 					attachments: send.attachments,
+					...(send.excludedPins?.length ? { excludedPins: send.excludedPins } : {}),
 					boardId: boardId(),
 					...(board.docId ? { docId: board.docId } : {}),
 					onchat: (chatId, blockId) => chats.show({ kind: "block", id: blockId, chatId }),

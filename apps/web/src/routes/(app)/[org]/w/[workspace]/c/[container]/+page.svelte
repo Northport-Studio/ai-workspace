@@ -633,7 +633,7 @@
 	{#if container && status && specStatus}
 		<header class="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-bg px-4 py-2 md:min-h-14 md:px-6" data-project-header data-no-clip="project header">
 			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-3 max-sm:basis-full">
-				<a href={`${base}/projects`} class="inline-flex flex-none items-center text-body text-fg-muted no-underline hover:underline max-sm:min-h-11" data-project-crumb>Projects</a>
+				<a href={`${base}/projects`} class="inline-flex flex-none items-center text-body text-fg-muted no-underline hover:underline max-sm:min-h-11" data-project-crumb>Work</a>
 				<span class="flex-none text-fg-muted" aria-hidden="true">/</span>
 				{#if renaming}
 					{@render nameField("h-9 text-body font-semibold")}
