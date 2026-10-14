@@ -555,11 +555,11 @@ export class Agents {
 	// ---- sign-in -----------------------------------------------------------------------
 
 	/** Runners this person may run a sign-in on: their orgs' own, their personal ones, and official ones, unless hosting-only. Online ones only. */
-	private async runnersOf(userId: string): Promise<{ id: string; name: string; scope: "official" | "org" | "personal" }[]> {
+	private async runnersOf(userId: string): Promise<{ id: string; name: string; scope: "official" | "org" | "personal"; orgId: string | null }[]> {
 		const { db } = this.deps;
 		const orgIds = (await db.select({ orgId: orgMember.orgId }).from(orgMember).where(eq(orgMember.userId, userId))).map((r) => r.orgId);
 		return db
-			.select({ id: runner.id, name: runner.name, scope: runner.scope })
+			.select({ id: runner.id, name: runner.name, scope: runner.scope, orgId: runner.orgId })
 			.from(runner)
 			.where(
 				and(
@@ -587,14 +587,19 @@ export class Agents {
 			return { runner: chosen, runners };
 		}
 		if (!runners[0]) throw new RequestError(409, "no_runner_online", "Signing in needs a runner, and none of yours is online.");
-		const home = by.workspaceId ? await this.workspaceRunner(userId, by.workspaceId) : null;
-		return { runner: runners.find((r) => r.id === home) ?? runners[0], runners };
+		const home = by.workspaceId ? await this.workspaceHome(userId, by.workspaceId) : null;
+		const homeRunner = runners.find((r) => r.id === home?.runnerId);
+		if (homeRunner) return { runner: homeRunner, runners };
+		// The workspace's own runner is not available: prefer a runner of the workspace's org, never another org's
+		// (two runners must not serve one workspace, and a box of it may already live on the same machine).
+		const sameOrg = home?.orgId ? online.find((r) => r.scope === "org" && r.orgId === home.orgId) : undefined;
+		return { runner: sameOrg ? { id: sameOrg.id, name: sameOrg.name } : runners[0], runners };
 	}
 
 	/** The runner a workspace runs on, when this person may open the workspace. A hint only: a stranger's id gives null. */
-	private async workspaceRunner(userId: string, workspaceId: string): Promise<string | null> {
+	private async workspaceHome(userId: string, workspaceId: string): Promise<{ runnerId: string | null; orgId: string } | null> {
 		const scope = await workspaceAccess(this.deps.db, userId, workspaceId);
-		return scope?.workspace.runnerId ?? null;
+		return scope ? { runnerId: scope.workspace.runnerId ?? null, orgId: scope.org.id } : null;
 	}
 
 	loginState(accountId: string): AgentLoginState {
