@@ -64,6 +64,23 @@ describe("agent sign-in runner", () => {
 		}
 	});
 
+	test("the workspace's runner offline: another runner of its org beats a personal one and other orgs' runners", async () => {
+		const orgId = (await t.deps.db.select({ orgId: workspace.orgId }).from(workspace))[0]!.orgId;
+		const otherOrgId = ((await (await alex.post("/v1/orgs", { name: "Overiit" })).json()) as { id: string }).id;
+		const [sibling] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-02", tokenHash: "h-box-02", version: "0.19.0" }).returning();
+		const [foreign] = await t.deps.db.insert(runner).values({ scope: "org", orgId: otherOrgId, name: "overiit-1", tokenHash: "h-overiit", version: "0.19.0" }).returning();
+		offline.add(orgRunnerId);
+		try {
+			const state = await start(alex, { workspaceId: wsId });
+			expect(state.runner?.id).toBe(sibling!.id);
+			expect(state.runner?.id).not.toBe(foreign!.id);
+		} finally {
+			offline.delete(orgRunnerId);
+			offline.add(sibling!.id);
+			offline.add(foreign!.id);
+		}
+	});
+
 	test("an explicit runner wins over the workspace", async () => {
 		expect((await start(alex, { workspaceId: wsId, runnerId: personalId })).runner?.id).toBe(personalId);
 	});
