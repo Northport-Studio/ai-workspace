@@ -2,11 +2,11 @@
 	/*
 	 * The work composer on the workspace's one draft (`WorkDraft`): the shared `Composer` in its `work` variant, with what
 	 * it needs from the app: the agent picker hanging from its model pill, the branch of a repository chip, the context
-	 * picker behind "+" and "A board", the repositories behind "A repository", and drops of anything with a `yard/ref`.
+	 * picker behind "+" and "A board", the repositories behind "A repository", and drops of any dragged item.
 	 * The dock, Home and the board's bar all mount it.
 	 */
 	import type { Snippet } from "svelte";
-	import { Composer, Icon, Menu, MenuItem, Popover, ProjectBranchChoice, REF_DRAG_TYPE, refOfDrop, type WorkMode, type WorkRef } from "@yard/shared/ui";
+	import { Composer, Icon, Menu, MenuItem, Popover, ProjectBranchChoice, dragKinds, refsOfDrop, type WorkMode, type WorkRef } from "@yard/shared/ui";
 	import { branchTags } from "#lib/canvas/repo-branch-tags.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { workCommands } from "#lib/chat/composer-commands.ts";
@@ -117,10 +117,9 @@
 	onaddchip={() => (draft.picking = true)}
 	addChipLabel="Drag in docs, files, prototypes, projects, investigations"
 	onbranch={(id, anchor) => draft.showBranch(id, anchor)}
-	accepts={(types) => types.includes(REF_DRAG_TYPE)}
+	accepts={(types) => dragKinds(types).items}
 	ondropdata={(data) => {
-		const ref = refOfDrop(data);
-		if (ref) draft.add(ref);
+		for (const ref of refsOfDrop(data)) draft.add(ref);
 	}}
 	dictation={{ listening: draft.dictation.listening, supported: draft.dictation.supported, busy: draft.dictation.transcribing, ontoggle: () => draft.dictate() }}
 	offline={!draft.online}

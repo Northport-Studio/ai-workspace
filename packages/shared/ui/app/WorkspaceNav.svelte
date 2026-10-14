@@ -3,7 +3,9 @@
 	import type { IconName } from "../icons.ts";
 	import type { StatusTone } from "../Status.svelte";
 	import type { NavItemKind } from "./NavItemMenu.svelte";
-	import { REF_DRAG_TYPE, refOfDrop, type WorkRef } from "./composer/work.ts";
+	import { refsOfDrop, type WorkRef } from "./composer/work.ts";
+	import { dragKinds } from "../dnd/item.ts";
+	import { HOLD_MS } from "../dnd/hold.ts";
 
 	/** A place of the workspace: Home and Files at the top, then Monitors, Insights, Apps and Feedback, above the content sections. */
 	export interface NavPlace {
@@ -198,6 +200,8 @@
 		onpindrop?: (ref: WorkRef, at?: number) => void;
 		/** A ref was held over a row for a moment and dropped: attach it to the row. Absent: rows are not drop targets. */
 		onattachdrop?: (target: NavBoardDoc, ref: WorkRef) => void;
+		/** An item was held over a row long enough: open what the row stands for, so the item can be dropped on its page. */
+		onholdopen?: (target: NavBoardDoc) => void;
 		/** Whether things can be attached to this row (a doc, a project, research). */
 		attachable?: (target: NavBoardDoc) => boolean;
 		/** A row was clicked with ⌘/Ctrl or Shift: the host selects it (rows of the kinds in `selectable`). The click then goes nowhere. */
@@ -250,6 +254,7 @@
 		onitemdrag,
 		onpindrop,
 		onattachdrop,
+		onholdopen,
 		attachable,
 		onnavigate,
 		onitemselect,
@@ -378,21 +383,24 @@
 	// ── Dropping refs: into Pinned, or held over a row to attach ─────────
 	/** How many rows Pinned lists, for the line under its last row. */
 	const pinnedCount = $derived(kinds.find((section) => section.id === "pinned")?.items.filter((item) => !item.archived).length ?? 0);
-	/** Held over a row this long, a dragged ref is going to be attached to it. */
-	const HOLD_MS = 600;
 	/** The row a ref is held over, and whether it has been held long enough to attach. */
 	let hover = $state<{ id: string; armed: boolean } | null>(null);
 	/** Where in Pinned a dropped ref would go: an index among its rows; null while not over it. */
 	let pinAt = $state<number | null>(null);
 	let holdTimer: ReturnType<typeof setTimeout> | null = null;
-	const isRefDrag = (event: DragEvent) => !!event.dataTransfer?.types.includes(REF_DRAG_TYPE);
+	const isRefDrag = (event: DragEvent) => dragKinds(event.dataTransfer?.types).items;
 	function endDrag() {
 		if (holdTimer) clearTimeout(holdTimer);
 		holdTimer = null;
 		hover = null;
 		pinAt = null;
 	}
-	/** A ref is over a row: it is held there for `HOLD_MS` before the row takes it. */
+	/** The row whose hold already opened its target, so a long hold opens it once. */
+	let opened: string | null = null;
+	/**
+	 * An item is over a row. Dropped at once, it is added at the target's natural place (`onattachdrop`). Held for
+	 * `HOLD_MS`, the target is opened (`onholdopen`), so the item can be placed exactly on its page.
+	 */
 	function overRow(event: DragEvent, doc: NavBoardDoc, pinnedIndex: number | null, element: HTMLElement) {
 		if (!isRefDrag(event)) return;
 		const attach = !!onattachdrop && (attachable?.(doc) ?? false);
@@ -401,9 +409,19 @@
 		if (hover?.id !== doc.id) {
 			if (holdTimer) clearTimeout(holdTimer);
 			hover = { id: doc.id, armed: false };
-			if (attach) holdTimer = setTimeout(() => (hover = hover?.id === doc.id ? { id: doc.id, armed: true } : hover), HOLD_MS);
+			opened = null;
+			if (attach || onholdopen) {
+				holdTimer = setTimeout(() => {
+					if (hover?.id !== doc.id) return;
+					hover = { id: doc.id, armed: true };
+					if (onholdopen && opened !== doc.id) {
+						opened = doc.id;
+						onholdopen(doc);
+					}
+				}, HOLD_MS);
+			}
 		}
-		if (hover.armed && attach) {
+		if (attach && (hover.armed || pinnedIndex === null)) {
 			event.preventDefault();
 			event.stopPropagation();
 			pinAt = null;
@@ -421,16 +439,16 @@
 		const armed = hover?.id === doc.id && hover.armed;
 		const at = pinAt;
 		endDrag();
-		const ref = refOfDrop(event.dataTransfer);
-		if (!ref) return;
-		if (armed && onattachdrop && attachable?.(doc)) {
+		const refs = refsOfDrop(event.dataTransfer);
+		if (!refs.length) return;
+		if (onattachdrop && attachable?.(doc) && (armed || pinnedIndex === null)) {
 			event.preventDefault();
 			event.stopPropagation();
-			onattachdrop(doc, ref);
+			for (const ref of refs) onattachdrop(doc, ref);
 		} else if (pinnedIndex !== null && onpindrop) {
 			event.preventDefault();
 			event.stopPropagation();
-			onpindrop(ref, at ?? pinnedIndex);
+			onpindrop(refs[0]!, at ?? pinnedIndex);
 		}
 	}
 	function leaveRow(event: DragEvent, doc: NavBoardDoc) {
@@ -451,7 +469,7 @@
 	function dropPinned(event: DragEvent) {
 		const at = pinAt;
 		endDrag();
-		const ref = refOfDrop(event.dataTransfer);
+		const ref = refsOfDrop(event.dataTransfer)[0];
 		if (!ref || !onpindrop) return;
 		event.preventDefault();
 		onpindrop(ref, at ?? undefined);

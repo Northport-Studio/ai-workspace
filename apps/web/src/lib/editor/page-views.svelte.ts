@@ -11,7 +11,7 @@ import { NodeSelection, Plugin, TextSelection, type EditorState, type Transactio
 import { Decoration, DecorationSet, type EditorView, type NodeView } from "@tiptap/pm/view";
 import { mount, unmount } from "svelte";
 import { moveIntoCards, questionAttrs, questionOf, referenceOf, type DocQuestion, type Reference } from "@yard/shared/doc";
-import { BLOCK_DRAG_TYPE, DocAnswered, DocQuestion as DocQuestionCard, type DocEmbedData } from "@yard/shared/ui";
+import { dragKinds, DocAnswered, DocQuestion as DocQuestionCard, type DocEmbedData } from "@yard/shared/ui";
 import { relativeTime } from "#lib/workspace/time.ts";
 import type { EditorFiles } from "./attachments.svelte.ts";
 import CardsView from "./CardsView.svelte";
@@ -487,7 +487,7 @@ export const placedKeys = () =>
 				new Plugin({
 					props: {
 						// A row of the side nav carries its block's id as text too: the page places the block, the editor must not type the id.
-						handleDrop: (_view, event) => [...((event as DragEvent).dataTransfer?.types ?? [])].includes(BLOCK_DRAG_TYPE),
+						handleDrop: (_view, event) => dragKinds((event as DragEvent).dataTransfer?.types).items,
 						handleTextInput: (view, _from, _to, text) => {
 							const at = placedAround(view.state);
 							if (!at) return false;
