@@ -74,7 +74,7 @@ describe("the spec page", () => {
 
 			// The header: where the page is, that the spec waits for a review, and that what is typed is saved.
 			const head = view().locator("[data-project-header]");
-			expect(await head.locator("[data-project-crumb]").innerText()).toBe("Projects");
+			expect(await head.locator("[data-project-crumb]").innerText()).toBe("Work");
 			expect(await head.locator("[data-project-crumb]").getAttribute("href")).toMatch(/\/projects$/);
 			expect(await head.locator("[data-project-title]").innerText()).toBe("Keyboard shortcuts for the asset grid");
 			expect(await head.locator("[data-status-pill]").innerText()).toBe("Spec to review");

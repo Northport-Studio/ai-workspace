@@ -5,9 +5,9 @@ import { flatten, fuzzyScore, rank, SECTION_LIMIT, type PaletteCommand } from ".
 const command = (section: string, title: string, extra: Partial<PaletteCommand> = {}): PaletteCommand => ({ id: `${section}:${title}`, section, title, run: () => {}, ...extra });
 
 const COMMANDS: PaletteCommand[] = [
-	command("Projects", "Asset grid keyboard navigation", { suggested: true }),
-	command("Projects", "Billing export", { suggested: true }),
-	command("Projects", "Old onboarding", { hint: "closed" }),
+	command("Work", "Asset grid keyboard navigation", { suggested: true }),
+	command("Work", "Billing export", { suggested: true }),
+	command("Work", "Old onboarding", { hint: "closed" }),
 	command("Blocks", "Release notes"),
 	command("Settings", "Workspace settings · Runner", { keywords: "workspace" }),
 	command("Settings", "Runners", { keywords: "organization machines" }),
@@ -35,7 +35,7 @@ describe("fuzzyScore", () => {
 
 describe("rank", () => {
 	test("nothing typed: the recent projects, then the quick actions", () => {
-		expect(rank(COMMANDS, " ").map((section) => section.section)).toEqual(["Projects", "Actions"]);
+		expect(rank(COMMANDS, " ").map((section) => section.section)).toEqual(["Work", "Actions"]);
 		expect(titles("")).toEqual(["Asset grid keyboard navigation", "Billing export", "New note", "Connect repository"]);
 	});
 

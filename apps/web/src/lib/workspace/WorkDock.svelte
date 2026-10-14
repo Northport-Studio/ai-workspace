@@ -18,7 +18,6 @@
 
 	const phone = $derived(viewport.phone);
 	const inline = $derived(draft.inline.length > 0);
-	const outside = $derived(draft.docOutside);
 	/** Where the grip moved it from the bottom centre (px). */
 	let offset = $state({ x: 0, y: 0 });
 	let origin: { x: number; y: number; from: { x: number; y: number } } | null = null;
@@ -45,7 +44,6 @@
 		onminimise={() => draft.minimise()}
 		onclose={() => draft.close()}
 		ongrip={phone ? undefined : grip}
-		outside={outside ? { title: outside.title, onadd: () => draft.addDoc(), ondismiss: () => (draft.dismissedDoc = outside.id) } : null}
 	/>
 {/snippet}
 
