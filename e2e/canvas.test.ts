@@ -15,7 +15,7 @@ let hannah: Page;
 /** The canvas area on screen, under the toolbar row (the same for both: same window, same panels). */
 let area: { x: number; y: number; width: number; height: number };
 const ids = { brief: "", questions: "", thread: "", rules: "", repo: "", code: "" };
-/** How many blocks are on the canvas itself by now. The seed puts six there: the seeded project has no block of its own (it is a row in the sidebar). A project made by an API that adds a chat-log block makes it seven. */
+/** How many blocks are on the canvas itself by now. The seed puts six there: the seeded project has no block of its own (it is a row of the Projects page). A project made by an API that adds a chat-log block makes it seven. */
 let onCanvas = 6;
 /** Requests either page made for groups of other workspaces. There is no such library: none may ever be made. */
 const libraryRequests: string[] = [];
@@ -43,10 +43,10 @@ afterAll(async () => {
 
 const both = () => [alex, hannah];
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
-/** What the request field's count says of the selection ("2 selected"); empty when nothing is selected. */
+/** What the board's bar says of the selection ("2 selected"); empty when nothing is selected. */
 const selectionBar = (page: Page) => page.locator("[data-board-request] [data-selection-count]").innerText().then((text) => text.trim()).catch(() => "");
-/** The blocks the request field has as chips, by their titles. */
-const requestChips = (page: Page) => page.locator("[data-board-request] [data-request-field='bar'] [data-request-chip]").allInnerTexts();
+/** The blocks the board's work composer has as chips, by their titles. */
+const requestChips = (page: Page) => page.locator("[data-board-request] [data-composer='work'] [data-composer-chip]").allInnerTexts();
 const editable = (page: Page, id: string) => byId(page, id).locator(".ProseMirror").getAttribute("contenteditable");
 /** The expanded block's pane beside the canvas: where a note is written. */
 const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");
@@ -149,8 +149,9 @@ describe("the workspace canvas, shared by two people", () => {
 				expect(await byId(page, ids.repo).locator("[data-repo-menu]").count()).toBe(1);
 				const code = await byId(page, ids.code).innerText();
 				for (const part of ["File", "Read-only", "apps/web/src/users/BulkActionBar.tsx", ":1–14", "From northport/atlas"]) expect(code).toContain(part);
-				// The seeded project is on the Projects page (the sidebar has its row "Projects") and nothing on the canvas: no frame, no tiles, no "drop to link".
-				await page.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").first().waitFor({ timeout: 10_000 });
+				// The seeded project is on the Projects page (reached from the palette: the sidebar has no "Projects" row) and nothing on the canvas: no frame, no tiles, no "drop to link".
+				await page.locator("[data-sidebar='left'] [data-sidebar-nav='home']").first().waitFor({ timeout: 10_000 });
+				expect(await page.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").count()).toBe(0);
 				expect(await page.locator("[data-sidebar='left'] :is([data-container-row], [data-rail-project])").count()).toBe(0);
 				const canvas = await page.locator("[data-canvas-layer]").innerText();
 				for (const gone of ["PROJECT CANVAS", "LINKED FROM THE WORKSPACE", "drop to link", "worktrees\nBulk select", "DRAFT"]) expect(canvas).not.toContain(gone);
@@ -414,13 +415,13 @@ describe("the workspace canvas, shared by two people", () => {
 			// The other person sees an outline around it.
 			await until("hannah sees what alex selected", () => hannah.locator("[data-canvas-area] > span.border-2").count(), (n) => n === 1);
 
-			await until("the request field counts one", () => selectionBar(alex), (text) => text === "1 selected");
+			await until("the bar counts one", () => selectionBar(alex), (text) => text === "1 selected");
 			expect((await requestChips(alex)).length).toBe(1);
 			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: CODE_LABEL });
 			expect(await selectionOf(alex)).toEqual([ids.thread, ids.code].sort());
 			// No action bar for more than one block; the bar counts both.
 			expect(await alex.getByRole("toolbar", { name: "Block actions" }).count()).toBe(0);
-			await until("the request field counts two", () => selectionBar(alex), (text) => text === "2 selected");
+			await until("the bar counts two", () => selectionBar(alex), (text) => text === "2 selected");
 			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: CODE_LABEL });
 			expect(await selectionOf(alex)).toEqual([ids.thread]);
 
@@ -429,7 +430,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("everything selected", () => selectionOf(alex), (s) => s.length === all);
 			await alex.keyboard.press("Escape");
 			await until("selection cleared", () => selectionOf(alex), (s) => s.length === 0);
-			// With nothing selected, no request field floats over the board.
+			// With nothing selected, no work composer floats over the board.
 			expect(await alex.locator("[data-canvas-selection-bar]").count()).toBe(0);
 
 			// A marquee from empty canvas over the brief and the frame below it, from above the brief's right end (the
@@ -446,8 +447,8 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.mouse.up();
 			await until("the marquee's selection", () => selectionOf(alex), (s) => JSON.stringify(s) === JSON.stringify([ids.brief, ids.rules].sort()));
 			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-focus").count()).toBe(0);
-			await until("the request field counts two", () => selectionBar(alex), (text) => text === "2 selected");
-			// What is selected is named: each block is a chip of the request field.
+			await until("the bar counts two", () => selectionBar(alex), (text) => text === "2 selected");
+			// What is selected is named: each block is a chip of the work composer.
 			expect((await requestChips(alex)).join(" | ")).toContain("UI rules");
 			await alex.keyboard.press("Escape");
 

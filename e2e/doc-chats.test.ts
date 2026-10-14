@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, openBoardFiles, openDoc } from "./helpers.ts";
+import { journey, keepShot, openDoc, openFilesPanel } from "./helpers.ts";
 
 /**
  * Chats belong to the doc they were started on: a question from a doc's composer makes a chat stored with that doc,
@@ -132,9 +132,10 @@ describe("chats per doc", () => {
 			const embed = alex.locator(`${DOC_READY} [data-doc-embed]`, { hasText: "editors-compared" }).first();
 			await embed.waitFor(T);
 			expect(await embed.innerText()).toContain("New");
-			// Filed under Research in the board's Files panel, as a folder of its own.
-			await openBoardFiles(alex);
-			await alex.locator("[data-board-files-panel] [data-file-group='research'] [data-file-group-count]:not(:text-is('0'))").waitFor(T);
+			// Filed in the board's folder of the Files panel, found by its name.
+			const panel = await openFilesPanel(alex);
+			await panel.locator("[data-files-filter]").fill("editors-compared");
+			await panel.locator("[data-file-row*='editors-compared']").first().waitFor(T);
 		}),
 	);
 

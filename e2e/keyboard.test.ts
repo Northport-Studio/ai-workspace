@@ -73,14 +73,19 @@ test(
 		await page.locator("[data-canvas]").focus();
 		await page.keyboard.press("Control+a");
 		await until("blocks selected", () => page.locator("[data-board-request] [data-selection-count]").innerText().catch(() => ""), (text) => /^\d+ selected$/.test(text.trim()));
-		// The request field has them as its context. Its kinds are one radio group: Tab reaches the chosen one, the arrows move.
-		const field = "[data-board-request] [data-request-field='bar']";
-		await tabTo(page, `${field} [data-request-text]`, 200);
+		// The board's work composer has them as its context. Its modes are one radio group: Tab reaches the chosen one, the
+		// arrows move. A spec is Work with "Create a spec first" switched on.
+		const field = "[data-board-request] [data-composer='work']";
+		await tabTo(page, `${field} [data-composer-text]`, 200);
 		await page.keyboard.type("Keyboard only project");
-		await tabTo(page, `${field} [data-request-kind='work']`, 200);
-		await page.keyboard.press("ArrowRight");
-		await until("Write spec is the kind", () => page.locator(field).getAttribute("data-request-kind-chosen"), (kind) => kind === "spec");
-		await tabTo(page, `${field} [data-request-submit] button:text-is('Write spec')`, 200);
+		await tabTo(page, `${field} [data-composer-mode][tabindex='0']`, 200);
+		const mode = () => page.locator(`${field} [data-composer-mode-now]`).getAttribute("data-composer-mode-now");
+		for (let i = 0; i < 5 && (await mode()) !== "work"; i++) await page.keyboard.press("ArrowRight");
+		await until("Work is the mode", mode, (now) => now === "work", 10_000);
+		await tabTo(page, `${field} [data-composer-spec-first] [role='switch']`, 200);
+		if ((await page.locator(`${field} [data-composer-spec-first]`).getAttribute("data-composer-spec-first")) !== "on") await page.keyboard.press("Space");
+		await until("a spec comes first", () => page.locator(`${field} [data-composer-spec-first]`).getAttribute("data-composer-spec-first"), (on) => on === "on");
+		await tabTo(page, `${field} [data-composer-submit='work']:has-text('Start with a spec')`, 200);
 		await page.keyboard.press("Enter");
 		// Straight to the project: no dialog asks again.
 		await page.waitForURL(/\/c\/[^/?]+/, { timeout: 60_000 });

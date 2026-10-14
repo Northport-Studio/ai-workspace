@@ -38,7 +38,7 @@ describe("spec blocks", () => {
 	let before: Ctr[] = [];
 
 	test(
-		"A selection offers the request field; a spec block is joined to each block linked to it by a thin line, opened with those blocks as chips",
+		"A selection offers the work composer; a spec block is joined to each block linked to it by a thin line, opened with those blocks as chips",
 		journey("spec-create", () => [alex], async () => {
 			before = await containers();
 			// Nothing is selected: nothing floats over the board.
@@ -48,20 +48,21 @@ describe("spec blocks", () => {
 			await byId(alex, thread).click({ position: { x: 12, y: 12 } });
 			await alex.keyboard.up("Shift");
 			await until("two blocks selected", () => selectionOf(alex), (ids) => ids.length === 2);
-			// The request field takes the selection bar's place: the selected blocks as chips, what to ask for, and one
-			// primary button (Start work, until another kind is picked). Pin is in the selection's "More" menu.
+			// The work composer takes the selection bar's place: the selected blocks as chips, what to ask for, and one
+			// primary button (Start work, until another mode is picked). Pin is in the selection's "More" menu.
 			const field = boardRequest(alex);
 			await field.waitFor(T);
 			expect((await alex.locator("[data-board-request] [data-selection-count]").innerText()).trim()).toBe("2 selected");
-			expect(await field.locator("[data-request-chip]").count()).toBe(2);
-			expect(await field.locator("[data-request-kind]").evaluateAll((els) => els.map((el) => el.getAttribute("data-request-kind")))).toEqual(["work", "spec", "prototype", "investigate", "chat"]);
-			expect((await field.locator("[data-request-submit] button").innerText()).trim()).toBe("Start work");
+			expect(await field.locator("[data-composer-chip]").count()).toBe(2);
+			expect(await field.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "prototype", "investigate"]);
+			expect(await field.locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
+			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start work/);
 			await alex.locator("[data-selection-more]").click();
 			expect((await alex.locator("[data-selection-action='pin']").innerText()).trim()).toBe("Pin");
 			await alex.keyboard.press("Escape");
 			await alex.locator("[data-selection-action='pin']").waitFor({ state: "detached", ...T });
 
-			// "Create spec" is not offered on a selection any more ("Write spec" in the field makes the project at once):
+			// "Create spec" is not offered on a selection any more ("Create a spec first" in the composer makes the project at once):
 			// a spec block is added from "Add", and the blocks it is about are linked from its panel, one press each.
 			const blocksBefore = await alex.locator(TOP).count();
 			await addOnCanvas(alex.locator("[data-canvas-toolbar]"), "Spec");
@@ -197,7 +198,7 @@ describe("spec blocks", () => {
 			expect(await panel(alex).getByRole("button", { name: "Open project" }).count()).toBe(1);
 			await panel(alex).locator("[data-spec-close]").click();
 			await panel(alex).waitFor({ state: "detached", ...T });
-			// A spec added from "Add" is put under what is there, and selected the request field lies over its foot: the
+			// A spec added from "Add" is put under what is there, and selected the work composer lies over its foot: the
 			// block's own actions, above it, open the project too.
 			expect(await block.getByRole("button", { name: "Open project" }).count()).toBe(1);
 			await barOf(alex, specId).getByRole("button", { name: "More actions" }).click();
@@ -242,10 +243,10 @@ describe("spec blocks", () => {
 			const known = new Set((await containers()).map((c) => c.id));
 			await byId(alex, brief).locator("[data-note-head]").click();
 			await until("one block selected", () => selectionOf(alex), (ids) => ids.length === 1 && ids[0] === brief);
-			// The board's request field, with the block as its chip: one line, and the project is made at once (no dialog).
+			// The board's work composer, with the block as its chip: one line, and the project is made at once (no dialog).
 			// (The field comes up a moment after the press, so a double-click on a block still opens it.)
 			await boardRequest(alex).waitFor({ timeout: 15_000 });
-			expect(await boardRequest(alex).locator("[data-request-chip]").count()).toBe(1);
+			expect(await boardRequest(alex).locator("[data-composer-chip]").count()).toBe(1);
 			await requestFromBoard(alex, "work", "Tidy the asset grid");
 			const list = await until("the project without a spec block", containers, (all) => all.some((c) => !known.has(c.id)), 30_000);
 			const direct = list.find((c) => !known.has(c.id))!;

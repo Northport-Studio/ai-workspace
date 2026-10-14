@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { organize, organizeSummary, type OrganizeItem } from "../packages/shared/src/canvas/index.ts";
 import { servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
 import { type E2E, startE2E, until, addOnCanvas, blockAction } from "./harness.ts";
-import { boxOf, byId, caretToEnd, drag, grip, journey, layout, newProject, openCanvas, posOf, selectionOf, toFirstBoard, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
+import { boardRequest, boxOf, byId, caretToEnd, drag, grip, journey, layout, newProject, openCanvas, posOf, selectionOf, toFirstBoard, TOP, topCount, viewOf, WIDE, workMode } from "./helpers.ts";
 
 /**
  * The canvas's own tools, with two people on it: a note is written in the pane beside the canvas (never on the
@@ -266,7 +266,7 @@ describe("canvas tools", () => {
 	);
 
 	test(
-		"the request field takes the selection bar's place: centred at the bottom, clear of the tools, the chat and the sidebar, never moving the tools, with the selection as chips, four kinds and one primary; Pin and Frame are in More, and R opens it with nothing selected",
+		"the work composer takes the selection bar's place: centred at the bottom, clear of the tools, the chat and the sidebar, never moving the tools, with the selection as chips, four modes and one primary; Pin and Frame are in More, and R opens it with nothing selected",
 		journey("tools-selection-bar", both, async () => {
 			await alex.keyboard.press("Escape");
 			const at = await boxOf(tools(alex));
@@ -283,20 +283,22 @@ describe("canvas tools", () => {
 			expect(area.y + area.height - (centred.y + centred.height)).toBeLessThan(40);
 			const apart = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
 			for (const beside of ["[data-chat-window]", "[data-sidebar='left']"]) expect({ beside, apart: apart(centred, await boxOf(alex.locator(beside).first())) }).toEqual({ beside, apart: true });
-			// The field: the two blocks as chips, the four kinds with "Work now" chosen, and the one primary, whose word follows the kind.
-			const field = alex.locator("[data-board-request] [data-request-field='bar']");
-			expect((await field.locator("[data-request-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-request-chip")!))).sort()).toEqual([brief, thread].sort());
-			expect(await field.locator("[data-request-kind]").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-request-kind")}:${el.getAttribute("aria-checked")}`))).toEqual(["work:true", "spec:false", "prototype:false", "investigate:false", "chat:false"]);
-			expect((await field.locator("[data-request-submit] button").innerText()).trim()).toBe("Start work");
-			for (const [kind, word] of [["spec", "Write spec"], ["prototype", "Build prototype"], ["investigate", "Investigate"], ["work", "Start work"]] as const) {
-				await field.locator(`[data-request-kind='${kind}']`).click();
-				await until(`the button says ${word}`, async () => (await field.locator("[data-request-submit] button").innerText()).trim(), (t) => t === word);
+			// The work composer: the two blocks as chips, the four modes with Work chosen, and the one primary, whose word
+			// follows the mode (and, for Work, "Create a spec first").
+			const field = boardRequest(alex);
+			const submit = () => field.locator("[data-composer-submit]").innerText().then((t) => t.replace(/\s*⌘↵\s*$/, "").trim());
+			expect((await field.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!))).sort()).toEqual([`block:${brief}`, `block:${thread}`].sort());
+			expect(await field.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-composer-mode")}:${el.getAttribute("aria-checked")}`))).toEqual(["ask:false", "work:true", "prototype:false", "investigate:false"]);
+			expect(await submit()).toBe("Start work");
+			for (const [kind, word] of [["spec", "Start with a spec"], ["prototype", "Build prototype"], ["investigate", "Investigate"], ["work", "Start work"]] as const) {
+				await workMode(field, kind);
+				await until(`the button says ${word}`, submit, (t) => t === word);
 			}
 			// Nothing is sent without words.
-			expect(await field.locator("[data-request-submit] button").isDisabled()).toBe(true);
-			await field.locator("[data-request-edit-context] button").waitFor();
+			expect(await field.locator("[data-composer-submit]").isDisabled()).toBe(true);
+			await field.locator("[data-composer-chip-add]").waitFor();
 			// A chip's × takes its block out of the selection.
-			await field.locator(`[data-request-chip='${thread}']`).getByRole("button").click();
+			await field.locator(`[data-composer-chip='block:${thread}']`).getByRole("button").click();
 			await until("the thread is not selected any more", () => selectionOf(alex), (ids) => ids.join() === brief);
 			await byId(alex, thread).click({ position: { x: 100, y: 12 }, modifiers: ["Shift"] });
 			await until("two blocks selected again", () => selectionOf(alex), (ids) => ids.length === 2);
@@ -317,10 +319,10 @@ describe("canvas tools", () => {
 			const zoomBox = await boxOf(alex.locator("[data-canvas-zoom]"));
 			expect(zoomBox.x + zoomBox.width).toBeGreaterThan(area.x + area.width - 20);
 			expect(zoomBox.y + zoomBox.height).toBeLessThanOrEqual(area.y);
-			// "Ask in chat" with no words: the board chat opens with the two blocks as its context and the focus in its composer.
-			await field.locator("[data-request-kind='chat']").click();
-			await until("the button says Ask in chat", async () => (await field.locator("[data-request-submit] button").innerText()).trim(), (t) => t === "Ask in chat");
-			await field.locator("[data-request-submit] button").click();
+			// Ask with no words: the board chat opens with the two blocks as its context and the focus in its composer.
+			await workMode(field, "ask");
+			await until("the button says Ask", submit, (t) => t === "Ask");
+			await field.locator("[data-composer-submit]").click();
 			const chat = alex.locator("[data-chat-window='open']");
 			await until("the chat has both blocks as context", () => chat.locator("[data-context-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-context-chip")!).sort().join()), (ids) => ids === [brief, thread].sort().join());
 			await until("the composer has the focus", () => alex.evaluate(() => document.activeElement?.getAttribute("aria-label")), (label) => label === "Message");
@@ -329,12 +331,12 @@ describe("canvas tools", () => {
 			await alex.keyboard.press("Escape");
 			await until("nothing selected", () => selectionOf(alex), (ids) => ids.length === 0);
 			await alex.locator("[data-canvas-selection-bar]").waitFor({ state: "detached", timeout: 5000 });
-			// "R" opens the field with nothing selected: no chips, and a way to put it away again.
+			// "R" opens the composer with nothing selected: no chips, and a way to put it away again.
 			await alex.keyboard.press("r");
 			await field.waitFor({ timeout: 5000 });
-			expect(await field.locator("[data-request-chip]").count()).toBe(0);
+			expect(await field.locator("[data-composer-chip]").count()).toBe(0);
 			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-more]").count()).toBe(0);
-			await until("the text has the focus", () => field.locator("[data-request-text]").evaluate((el) => el === document.activeElement), Boolean, 5000);
+			await until("the text has the focus", () => field.locator("[data-composer-text]").evaluate((el) => el === document.activeElement), Boolean, 5000);
 			await field.getByRole("button", { name: "Close" }).click();
 			await alex.locator("[data-canvas-selection-bar]").waitFor({ state: "detached", timeout: 5000 });
 
@@ -749,9 +751,9 @@ describe("canvas tools", () => {
 				return false;
 			}, Boolean, 15_000);
 
-			// A new project starts on Home, whose request field has what is always included as a chip.
+			// A new project starts on Home, whose work composer says what is always included: the pinned block, after the chips.
 			await newProject(alex);
-			await until("the field names the pinned block", () => alex.locator("[data-view='home'] [data-request-field] [data-request-chip][data-pinned]").allInnerTexts(), (chips) => chips.length === 1 && chips[0]!.includes("Support thread"), 15_000);
+			await until("the composer counts the pinned block", () => alex.locator("[data-view='home'] [data-composer='work'] [data-composer-chips-note]").first().innerText().catch(() => ""), (note) => note.trim() === "and 1 pinned", 15_000);
 			await toFirstBoard(alex);
 
 			await byId(alex, thread).click({ position: { x: 100, y: 12 } });

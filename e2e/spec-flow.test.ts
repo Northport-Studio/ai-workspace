@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until, blockActionNames } from "./harness.ts";
-import { boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestFromBoard, selectionAction, setRole, specTab, toast, toFirstBoard } from "./helpers.ts";
+import { boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestFromBoard, selectionAction, setRole, specTab, startFrom, toast, toFirstBoard, workMode } from "./helpers.ts";
 
 /**
  * A project (a "container" in code, routes and the API) from start to
@@ -202,22 +202,23 @@ let idB = "";
 
 describe("a project from selection to merged pull request, then closed, reopened and deleted", () => {
 	test(
-		"select blocks, Write spec in the board's request field: the agent drafts spec.md; the project opens as its spec page and shows up for everyone, without a chat-log block",
+		"select blocks, Start with a spec in the board's work composer: the agent drafts spec.md; the project opens as its spec page and shows up for everyone, without a chat-log block",
 		journey("spec-create", pages, async () => {
 			await note(alex, "Bulk select in the asset library").first().click({ position: { x: 40, y: 12 } });
 			await top(alex).filter({ hasText: "support.northport.dev" }).first().click({ position: { x: 30, y: 10 }, modifiers: ["Shift"] });
 			// The repository's block is part of the selection: the project gets a worktree of every repository its context names.
 			await top(alex).filter({ hasText: "northport/atlas" }).filter({ hasNotText: "support.northport.dev" }).first().click({ position: { x: 30, y: 10 }, modifiers: ["Shift"] });
-			// Selecting shows the request field with what is selected as its context; there is no dialog any more.
+			// Selecting shows the work composer with what is selected as its context; there is no dialog any more.
 			const field = boardRequest(alex);
 			await field.waitFor(T);
-			await until("three chips", () => field.locator("[data-request-chip]").count(), (n) => n === 3);
+			await until("three chips", () => field.locator("[data-composer-chip]").count(), (n) => n === 3);
 			expect(await alex.locator("[data-board-request] [data-selection-count]").innerText()).toBe("3 selected");
-			await field.locator("[data-request-kind='spec']").click();
-			expect((await field.locator("[data-request-submit] button").innerText()).trim()).toBe("Write spec");
+			// A spec is Work with "Create a spec first" on.
+			await workMode(field, "spec");
+			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start with a spec/);
 			// The field is the chat composer: no format toolbar.
 			expect(await field.getByRole("button", { name: "Bold" }).count()).toBe(0);
-			expect(await field.locator("[data-request-model]").innerText()).toContain("Scripted agent");
+			expect(await field.locator("[data-composer-model]").innerText()).toContain("Scripted agent");
 
 			// The row says WRITING SPEC from the moment the API answers; the page then moves to the project.
 			const writing = listOf(alex).waitForSelector("[data-view='projects'] [data-container-row][data-status='creating']", T);
@@ -1327,8 +1328,8 @@ describe("the other ways a project can go", () => {
 			await actions.waitFor(T);
 			expect(await blockActionNames(actions)).toEqual(["Expand", "Ask the agent"]);
 			expect(await hannah.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
-			// A viewer starts nothing: selecting shows no request field, and the Projects page has no "New project".
-			expect(await hannah.locator("[data-board-request], [data-request-field]").count()).toBe(0);
+			// A viewer starts nothing: selecting shows no work composer, and the Projects page has no "New project".
+			expect(await hannah.locator("[data-board-request] [data-composer], [data-view='canvas'] [data-composer='work']").count()).toBe(0);
 			expect(await listOf(hannah).locator("[data-view='projects'] [data-new-project]").count()).toBe(0);
 			// A badge still follows the block to its projects, but its menu neither links, unlinks nor archives.
 			await hannah.keyboard.press("Escape");
@@ -1366,12 +1367,12 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 	};
 	/** The bar a phone keeps the chat behind; it says what the agent is doing. */
 	const chatBar = (page: Page) => page.locator("[data-chat-window='minimised'] [data-chat-bar]");
-	const home = (page: Page) => page.locator("[data-view='home'] [data-request-field]").first();
+	const home = (page: Page) => page.locator("[data-view='home'] [data-composer='work']").first();
 	let slugC = "";
 	let created: Ctr;
 
 	test(
-		"New project with nothing picked starts from the pinned blocks alone: they are the request's chips on Home, the project links exactly them, and its chat is beside its page",
+		"New project with nothing picked starts from the pinned blocks alone: Home's composer says \"and 1 pinned\" (pins are not chips), the project links exactly them, and its chat is beside its page",
 		journey("spec-pinned-only", pages, async () => {
 			await backToCanvas(alex);
 			await fit(alex);
@@ -1385,21 +1386,21 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 			await alex.keyboard.press("Escape");
 			await until("nothing is selected", () => alex.locator("[data-board-request]").count(), (n) => n === 0);
 
-			// "New project" on the Projects page goes to Home, where the request field has the pinned blocks as its context
-			// and nothing else. The same field starts the work right away, or writes a spec first.
+			// "New project" on the Projects page goes to Home, where the work composer has no chips: the pinned blocks go with
+			// every project, which it says after the chips ("and 1 pinned"). The same composer starts the work right away, or
+			// writes a spec first.
 			await newProject(alex);
 			const field = home(alex);
-			await until("the pinned block is the only chip", () => field.locator("[data-request-chip]").allInnerTexts(), (chips) => chips.length === 1 && chips[0]!.includes("Open questions"));
-			expect(await field.locator("[data-request-chip][data-pinned]").count()).toBe(1);
-			expect(await field.locator("[data-request-context]").innerText()).toContain("Your pinned blocks");
-			await field.locator("[data-request-kind='work']").click();
-			expect((await field.locator("[data-request-submit] button").innerText()).trim()).toBe("Start work");
-			await field.locator("[data-request-kind='spec']").click();
-			expect((await field.locator("[data-request-submit] button").innerText()).trim()).toBe("Write spec");
+			await until("the pinned block is the note", async () => ((await field.locator("[data-composer-chips-note]").count()) ? (await field.locator("[data-composer-chips-note]").innerText()).trim() : ""), (text) => text === "and 1 pinned");
+			expect(await field.locator("[data-composer-chip]").count()).toBe(0);
+			await workMode(field, "work");
+			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start work/);
+			await workMode(field, "spec");
+			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start with a spec/);
 			// Nothing to send yet: the button waits for the request.
-			expect(await field.locator("[data-request-submit] button").isDisabled()).toBe(true);
-			await field.locator("[data-request-text]").fill("Pinned only task. Start from what is pinned.");
-			await field.locator("[data-request-submit] button").click();
+			expect(await field.locator("[data-composer-submit]").isDisabled()).toBe(true);
+			await field.locator("[data-composer-text]").fill("Pinned only task. Start from what is pinned.");
+			await field.locator("[data-composer-submit]").click();
 			await alex.waitForURL(/\/c\/pinned-only-task[^/?]*$/, T);
 			slugC = new URL(alex.url()).pathname.split("/").pop()!;
 			created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugC}`);
@@ -1885,10 +1886,7 @@ describe("a project without a repository, and a project started from a finished 
 			await alex.waitForSelector("[data-view='container'][data-container-status='done']", T);
 			expect(await stage(alex, source.slug)).toBe("Done");
 			await newProject(alex);
-			const field = alex.locator("[data-view='home'] [data-request-field]").first();
-			await field.locator("[data-request-kind='spec']").click();
-			await field.locator("[data-request-text]").fill("Sidebar project. Start fresh.");
-			await field.locator("[data-request-submit] button").click();
+			await startFrom(alex.locator("[data-view='home'] [data-composer='work']").first(), "spec", "Sidebar project. Start fresh.");
 			await alex.waitForURL(/\/c\/sidebar-project[^/?]*$/, T);
 			const fresh = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${new URL(alex.url()).pathname.split("/").pop()!}`);
 			await until("its draft", () => containerOf(fresh.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
@@ -1980,7 +1978,7 @@ test(
 );
 
 test(
-	"with a block selected the request field waits for a request; the agent then works from the context and says which it used",
+	"with a block selected the work composer waits for a request; the agent then works from the context and says which it used",
 	async () => {
 		const page = await openCanvas(e2e, "alex");
 		try {
@@ -1988,16 +1986,16 @@ test(
 			const field = boardRequest(page);
 			await field.waitFor(T);
 			expect(await page.locator("[data-board-request] [data-selection-count]").innerText()).toBe("1 selected");
-			await field.locator("[data-request-kind='spec']").click();
-			// (The dialog's "No instructions" box went with the dialog on a selection: the field asks for a request, however short.)
-			expect(await field.locator("[data-request-text]").inputValue()).toBe("");
-			const send = field.locator("[data-request-submit] button");
+			await workMode(field, "spec");
+			// (The dialog's "No instructions" box went with the dialog on a selection: the composer asks for a request, however short.)
+			expect(await field.locator("[data-composer-text]").inputValue()).toBe("");
+			const send = field.locator("[data-composer-submit]");
 			expect(await send.isDisabled()).toBe(true);
-			await field.locator("[data-request-text]").fill("Use the context.");
-			await until("Write spec is enabled", () => send.isDisabled(), (disabled) => !disabled);
-			await field.locator("[data-request-text]").fill("");
+			await field.locator("[data-composer-text]").fill("Use the context.");
+			await until("Start with a spec is enabled", () => send.isDisabled(), (disabled) => !disabled);
+			await field.locator("[data-composer-text]").fill("");
 			await until("disabled again", () => send.isDisabled(), Boolean);
-			await field.locator("[data-request-text]").fill("Use the context.");
+			await field.locator("[data-composer-text]").fill("Use the context.");
 			await send.click();
 			await page.waitForURL(/\/c\/[^/?]+$/, T);
 			const slug = new URL(page.url()).pathname.split("/").pop()!;

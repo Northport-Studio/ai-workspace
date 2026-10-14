@@ -1,14 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, openBoardFiles, openDoc } from "./helpers.ts";
+import { boardGroup, dock, journey, keepShot, openDock, openDoc, startFrom } from "./helpers.ts";
 
 /**
- * A prototype as a page of its own: made from the composer's Prototype mode, it opens from the board's Files panel with its
- * round, where it is used, Insert into a doc, Start work and Write spec, and per screen its comments and Kept / Not
+ * A prototype as a page of its own: made from the work composer's Prototype mode (⌘J on a doc, with "Add this doc"), it is listed under its
+ * board's Prototypes in the sidebar and opens from there with its round, where it is used, Insert into a doc, Start work and Write spec, and per screen its comments and Kept / Not
  * kept. A comment and a reply are saved on their screen; on one screen shown large, zoomed in or not, a drag moves the
  * picture and a click adds a numbered pin at that spot that is still there after a reload, and a field under the
- * picture comments on the whole screen. Refine makes the next round from the kept screens' comments and leaves out the screens
+ * picture comments on the whole screen. The page has no composer of its own: "Start work" opens the work composer, whose
+ * Refine mode (picked while a round is open) makes the next round from the kept screens' comments and leaves out the screens
  * that are not kept; placed in a doc, the prototype shows only its kept screens; Write spec opens the spec dialog.
  */
 let e2e: E2E;
@@ -32,32 +33,27 @@ describe("prototype page", () => {
 	test(
 		"made from the composer, it opens as its own page with its round, Used in, its three actions and, per screen, comments and Kept / Not kept",
 		journey("prototype-page-open", () => [alex], async () => {
-			await alex.locator("[data-composer-text]").click();
-			await alex.locator("[data-composer-mode='prototype']").click();
-			await alex.locator("[data-composer-text]").fill("Bulk select in the asset library");
-			await alex.locator("[data-composer-send]").click();
-			await openBoardFiles(alex);
-			await until("the prototype is in the Files panel", () => alex.locator("[data-board-files-panel] [data-file-group='prototypes'] [data-file-group-count]").innerText(), (n) => n === "1", 60_000);
-			const group = alex.locator("[data-board-files-panel] [data-file-group='prototypes']");
-			if ((await group.locator("> button").getAttribute("aria-expanded")) === "false") await group.locator("> button").click();
-			await until("round 1 is in", () => group.locator("[data-board-file]").innerText(), (t) => t.includes("round 1"), 60_000);
-			// Opening it keeps the board as it is: its row in the Files panel never goes away on the way (the board is not loaded again).
-			const id = (await group.locator("[data-board-file]").getAttribute("data-board-file"))!;
-			await alex.evaluate((blockId) => {
-				const w = window as unknown as { __rowGone?: boolean; __watch?: MutationObserver };
-				w.__rowGone = false;
-				w.__watch = new MutationObserver(() => {
-					if (!document.querySelector(`[data-board-file="${blockId}"]`)) w.__rowGone = true;
-				});
-				w.__watch.observe(document.body, { childList: true, subtree: true });
-			}, id);
-			await group.locator("[data-board-file] [data-file-open]").click();
-			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor(T);
+			const composer = await openDock(alex);
+			// The doc is not in the context by itself: "Add this doc" adds it.
+			await alex.locator("[data-work-dock-add-doc]").click();
+			await composer.locator("[data-composer-chip^='doc:']").waitFor(T);
+			await startFrom(composer, "prototype", "Bulk select in the asset library");
+			await alex.keyboard.press("Escape");
+			// Listed under the board's Prototypes in the sidebar; its row opens its page.
+			const tree = await boardGroup(alex, "prototypes");
+			const row = tree.locator("[data-nav-doc][data-nav-kind='prototype']").first();
+			await row.waitFor({ timeout: 60_000 });
+			const id = (await row.getAttribute("data-nav-doc"))!;
+			await row.locator("a").first().click();
+			await alex.locator(`${PAGE}[data-prototype-page='${id}']`).waitFor(T);
+			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor({ timeout: 90_000 });
 			protoUrl = alex.url();
-			expect(await alex.evaluate(() => (window as unknown as { __rowGone?: boolean }).__rowGone)).toBe(false);
-			// The Files panel shows where the page is: this prototype is the open one; and in the sidebar no doc is.
-			await until("the prototype is open in the Files panel", () => alex.locator(`[data-board-files-panel] [data-board-file="${id}"]`).getAttribute("data-open"), (open) => open === "");
-			expect(await alex.locator("[data-sidebar='left'] [data-nav-doc][data-current]").count()).toBe(0);
+			// The sidebar shows where the page is: this prototype is the open row, and no doc is.
+			await until("the prototype is the open row", () => tree.locator(`[data-nav-doc='${id}']`).getAttribute("data-current"), (open) => open === "");
+			expect(await alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc'][data-current]").count()).toBe(0);
+			// No composer docked on the page: "Start work" opens the work composer, with Refine while the round is open.
+			expect(await alex.locator(`${PAGE} [data-composer]`).count()).toBe(0);
+			await alex.locator(`${PAGE} [data-start-work]`).waitFor(T);
 			expect(await alex.locator("[data-round-switcher]").innerText()).toMatch(/Round \d+\s+of \d+/);
 			// Where it stands, beside its name: nothing made from it yet (while the agent's turn ends, the round after is in the making).
 			expect(await alex.locator(`${PAGE} [data-prototype-stage]`).first().getAttribute("data-prototype-stage")).toMatch(/^(In review|Making round \d+)$/);
@@ -163,10 +159,14 @@ describe("prototype page", () => {
 			const commented = await cards.nth(1).getAttribute("data-screen-card");
 			await last.locator("[data-screen-kept]").click();
 			await until("the screen is not kept", () => last.getAttribute("data-kept"), (v) => v === "false");
-			await alex.locator("[data-composer-text]").click();
-			await alex.locator("[data-composer-mode='refine']").click();
-			await alex.locator("[data-composer-text]").fill("Calmer overall.");
-			await alex.locator("[data-composer-send]").click();
+			await alex.locator(`${PAGE} [data-start-work]`).click();
+			const composer = dock(alex);
+			await composer.waitFor(T);
+			// Refine is a mode here, and the one picked while the round is open and nothing is written.
+			await composer.locator("[data-composer-mode='refine'][aria-checked='true']").waitFor(T);
+			await composer.locator("[data-composer-text]").fill("Calmer overall.");
+			expect(await composer.locator("[data-composer-submit]").innerText()).toMatch(/^Refine/);
+			await composer.locator("[data-composer-submit]").click();
 			const before = Number((await alex.locator(PAGE).getAttribute("data-round-shown")) ?? "1");
 			await until("the next round is being made", () => alex.locator(PAGE).getAttribute("data-making"), (v) => v === String(before + 1), 20_000);
 			await until("the next round is in", () => alex.locator("[data-round-switcher]").innerText(), (t) => t.includes(`Round ${before + 1}`), 90_000);
@@ -195,17 +195,13 @@ describe("prototype page", () => {
 		}),
 	);
 	test(
-		"Write spec opens the new-project dialog and makes a project that writes the spec; nothing is added to the board's Specs",
+		"Write spec opens the new-project dialog and makes a project that writes the spec",
 		journey("prototype-page-write-spec", () => [alex], async () => {
 			await alex.goto(protoUrl.split("?")[0]!);
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor(T);
-			const specs = () => alex.locator("[data-board-files-panel] [data-file-group='specs'] [data-file-group-count]").innerText().catch(() => "0");
-			const before = Number(await specs());
 			await alex.locator(`${PAGE} button:has-text('Write spec')`).click();
 			const create = alex.locator("[role='dialog'][aria-label='Write spec']");
 			await create.waitFor(T);
-			// The spec is written in the project, not as a file of the board.
-			expect(Number(await specs())).toBe(before);
 			await create.getByRole("button", { name: "Write spec", exact: true }).click();
 			await alex.waitForURL(/\/c\/[^/?]+$/, { timeout: 30_000 });
 			// Back on the prototype, it says a project was made from it.

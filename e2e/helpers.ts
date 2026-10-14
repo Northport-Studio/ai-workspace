@@ -130,17 +130,43 @@ export async function setRole(e2e: E2E, who: Who, role: "viewer" | "editor"): Pr
 }
 
 /**
- * "New project" on the Projects page: it goes to Home, where the request field asks what the project is for. Work that
- * starts from blocks on a board uses the board's own field (`boardRequest`), which has the selection as its context.
+ * "New project" on the Projects page: it goes to Home, where the work composer asks what the project is for. Work that
+ * starts from blocks on a board uses the board's own bar (`boardRequest`), which has the selection as its context.
  */
 export async function newProject(page: Page): Promise<void> {
 	await showProjects(page);
 	await page.locator("[data-view='projects'] [data-new-project] button").click();
-	await page.locator("[data-view='home'] [data-request-field]").first().waitFor({ timeout: 20_000 });
+	await page.locator("[data-view='home'] [data-composer='work']").first().waitFor({ timeout: 20_000 });
 }
 
-/** The request field of the board: shown while blocks are selected (or after "R"). */
-export const boardRequest = (page: Page) => page.locator("[data-board-request] [data-request-field='bar']");
+/** The work composer of the board's bar: shown while blocks are selected (or after "R"). */
+export const boardRequest = (page: Page) => page.locator("[data-board-request] [data-composer='work']");
+
+/** What the work composer starts: the old request kinds, where "spec" is Work with "Create a spec first" on. */
+export type WorkKind = "ask" | "work" | "spec" | "prototype" | "investigate";
+
+/**
+ * Sets a work composer (`[data-composer='work']`: the dock, Home's, the board's bar) to start `kind`: picks its mode and,
+ * for Work, sets "Create a spec first" (on for "spec", off for "work").
+ */
+export async function workMode(composer: Locator, kind: WorkKind): Promise<void> {
+	const mode = kind === "spec" ? "work" : kind;
+	await composer.locator(`[data-composer-mode='${mode}']`).click();
+	if (mode !== "work") return;
+	const toggle = composer.locator("[data-composer-spec-first]");
+	await toggle.waitFor({ timeout: 10_000 });
+	const on = (await toggle.getAttribute("data-composer-spec-first")) === "on";
+	if (on !== (kind === "spec")) await toggle.getByRole("switch").click();
+	await composer.locator(`[data-composer-spec-first='${kind === "spec" ? "on" : "off"}']`).waitFor({ timeout: 10_000 });
+}
+
+/** Writes in a work composer and starts what it is set to (its primary button: "Start work", "Ask", "Investigate", …). */
+export async function startFrom(composer: Locator, kind: WorkKind, text: string): Promise<void> {
+	await composer.waitFor({ timeout: 15_000 });
+	await workMode(composer, kind);
+	await composer.locator("[data-composer-text]").fill(text);
+	await composer.locator("[data-composer-submit]").click();
+}
 
 /** An entry of the selection's "More" menu on a board: Pin, Frame, Show on sheet, Draft monitors. */
 export async function selectionAction(page: Page, action: "pin" | "frame" | "show-on-sheet" | "draft-monitors"): Promise<void> {
@@ -149,16 +175,23 @@ export async function selectionAction(page: Page, action: "pin" | "frame" | "sho
 }
 
 /**
- * Asks for something from the board's request field with what is selected as its context: picks the kind, writes the
- * request and submits. There is no dialog: work and spec go to the new project's page, a prototype is a block on the
- * tab, an investigation a new tab.
+ * Asks for something from the board's bar with what is selected as its context: picks the mode (a spec is Work with
+ * "Create a spec first"), writes the request and starts it. There is no dialog: work and spec go to the new project's
+ * page, a prototype is a block on the tab, an investigation a new tab.
  */
 export async function requestFromBoard(page: Page, kind: "work" | "spec" | "prototype" | "investigate", text: string): Promise<void> {
-	const field = boardRequest(page);
-	await field.waitFor({ timeout: 15_000 });
-	await field.locator(`[data-request-kind='${kind}']`).click();
-	await field.locator("[data-request-text]").fill(text);
-	await field.locator("[data-request-submit] button").click();
+	await startFrom(boardRequest(page), kind, text);
+}
+
+/** The floating work composer (⌘J, "Start work"), open. */
+export const dock = (page: Page) => page.locator("[data-work-dock='open'], [data-work-dock='sheet']").locator("[data-composer='work']");
+
+/** Opens the floating work composer with ⌘J (Control+J off a Mac) and waits for it. */
+export async function openDock(page: Page): Promise<Locator> {
+	await page.keyboard.press("ControlOrMeta+j");
+	const composer = dock(page);
+	await composer.waitFor({ timeout: 15_000 });
+	return composer;
 }
 
 /**
@@ -244,7 +277,6 @@ export async function showProjects(page: Page, section: "projects" | "boards" = 
 	const width = page.viewportSize()?.width ?? 1440;
 	if (section === "projects") {
 		if (!(await page.locator("[data-view='projects']").count())) {
-			if (width < 900) await showProjects(page, "boards");
 			await openProjectsPage(page);
 		}
 		await page.locator("[data-view='projects'] [data-projects-list]").waitFor({ timeout: 20_000 });
@@ -261,25 +293,39 @@ export async function showProjects(page: Page, section: "projects" | "boards" = 
 	await page.locator("[data-projects-panel='open']").waitFor({ timeout: 20_000 });
 }
 
-/** The Projects page from the sidebar: the Projects row's name (or the rail's icon) goes there; its chevron only unfolds the projects. */
+/** The Projects page: it has no row in the sidebar any more, the palette's "Go to projects" goes there. */
 export async function openProjectsPage(page: Page): Promise<void> {
-	await page.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").first().click();
+	await viaPalette(page, "Go to projects");
 }
 
-/** The sidebar's tree with the projects unfolded under the Projects row (a narrow window's drawer is opened first). */
-export async function unfoldProjects(page: Page): Promise<void> {
+/**
+ * A group of a board in the sidebar's tree ("docs", "prototypes", "projects", "research"), unfolded: the board's row is
+ * unfolded first (the first board without `board`). Returns the board's tree under its row.
+ */
+export async function boardGroup(page: Page, group: "docs" | "prototypes" | "projects" | "research", board?: string): Promise<Locator> {
 	await showProjects(page, "boards");
 	const sidebar = page.locator("[data-sidebar='left']").first();
-	if (await sidebar.locator("[data-sidebar-section='work'][data-folded]").count()) await sidebar.locator("[data-nav-section-fold='work']").click();
-	if (!(await sidebar.locator("[data-nav-children='projects']").count())) await sidebar.locator("[data-nav-place-expand='projects']").click();
-	await sidebar.locator("[data-nav-children='projects'] [data-nav-projects]").waitFor({ timeout: 20_000 });
+	if (await sidebar.locator("[data-sidebar-section='boards'][data-folded]").count()) await sidebar.locator("[data-nav-section-fold='boards']").click();
+	const row = board ? sidebar.locator(`div[data-nav-board='${board}']`) : sidebar.locator("div[data-nav-board]").first();
+	await row.waitFor({ timeout: 20_000 });
+	const id = (await row.getAttribute("data-nav-board"))!;
+	if ((await row.getAttribute("data-expanded")) === null) await row.locator("[data-nav-board-expand]").click();
+	const children = sidebar.locator(`[data-nav-board-docs='${id}']`);
+	const header = children.locator(`[data-nav-group='${group}']`);
+	await header.waitFor({ timeout: 20_000 });
+	if ((await header.getAttribute("data-folded")) !== null) await header.click();
+	await children.locator(`[data-nav-group='${group}']:not([data-folded])`).waitFor({ timeout: 10_000 });
+	return children;
 }
 
-/** The board's Files panel beside its doc page (on a phone, its sheet), opened from "Files" in the doc's bar. */
-export async function openBoardFiles(page: Page): Promise<void> {
-	if (await page.locator("[data-board-files-panel]").count()) return;
-	await page.locator("[data-doc-files]").first().click();
-	await page.locator("[data-board-files-panel]").first().waitFor({ timeout: 20_000 });
+/** The workspace's Files panel beside the sidebar, opened from "Files" at the top of the sidebar. */
+export async function openFilesPanel(page: Page): Promise<Locator> {
+	const panel = page.locator("[data-files-panel-body]").first();
+	if (await panel.count()) return panel;
+	await showProjects(page, "boards");
+	await page.locator("[data-sidebar='left'] [data-sidebar-nav='files']").first().click();
+	await panel.waitFor({ timeout: 20_000 });
+	return panel;
 }
 
 /**

@@ -482,7 +482,7 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"the sidebar sits beside the board, the files and a project alike; collapsing it holds on every page and across a reload; its rail has the places and the boards, no projects",
+		"the sidebar sits beside the board, the files and a project alike; collapsing it holds on every page and across a reload; its rail has Home, Files, the boards and the lower places, no projects",
 		journey("workspace-sidebar-pins", pages, async () => {
 			const wide = { width: 1440, height: 900 };
 			const page = await e2e.open("alex", "/:org/w/:workspace", wide);
@@ -512,23 +512,30 @@ describe("the workspace frame", () => {
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
 				await page.waitForSelector(CANVAS_READY, T);
 				await rail.waitFor(T);
+				// The bare /files is the Files panel beside the sidebar, on Home.
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/files`, { waitUntil: "domcontentloaded" });
+				await page.locator("[data-files-panel-body]").waitFor(T);
 				await rail.waitFor(T);
 				await page.reload({ waitUntil: "domcontentloaded" });
 				await rail.waitFor(T);
-				// The rail has Home, a board and the work places, each an icon, and the foot's rows; no project is in it.
-				expect(await rail.locator("[data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "board", "projects", "monitors", "insights", "apps", "feedback", "pinned", "files"]);
+				// The rail has Home and Files, a board, and Monitors, Insights, Apps and Feedback, each an icon, and the foot's rows; no project is in it.
+				expect(await rail.locator("[data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "files", "board", "monitors", "insights", "apps", "feedback"]);
 				expect(await rail.locator("[data-sidebar-foot]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-foot")))).toEqual(["repositories", "people", "settings"]);
 				expect(await rail.locator("[data-rail-project], [data-container-row]").count()).toBe(0);
-				// Files is a place of Work: the rail marks it there, and Monitors once it is open.
-				expect(await rail.locator("[aria-current='page']").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["files"]);
+				// Files is a toggle for its panel: pressed while the panel is open; Monitors is marked once it is open.
+				await page.locator("[data-files-panel-body]").waitFor(T);
+				expect(await rail.locator("[data-sidebar-nav='files']").getAttribute("aria-pressed")).toBe("true");
 				await rail.locator("[data-sidebar-nav='monitors']").click();
 				await page.locator("[data-view='monitors']").waitFor(T);
 				expect(await rail.locator("[aria-current='page']").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["monitors"]);
-				// A project marks Projects.
+				await rail.locator("[data-sidebar-nav='files']").click();
+				await page.locator("[data-files-panel-body]").waitFor({ state: "detached", ...T });
+				expect(await rail.locator("[data-sidebar-nav='files']").getAttribute("aria-pressed")).toBe("false");
+				// A project marks the board it belongs to (filled; the page is the project's, not the board's).
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${project.slug}`, { waitUntil: "domcontentloaded" });
 				await page.locator("[data-view='container']").waitFor(T);
-				await until("Projects is the place", () => rail.locator("[aria-current='page']").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav"))), (ids) => ids.join() === "projects");
+				await until("its board is marked", () => rail.locator("[data-sidebar-nav='board']").first().evaluate((el) => el.classList.contains("bg-accent")), Boolean);
+				expect(await rail.locator("[aria-current='page']").count()).toBe(0);
 				await rail.locator("[data-sidebar-nav='board']").click();
 				await page.waitForSelector(CANVAS_READY, T);
 			} finally {
@@ -544,8 +551,8 @@ describe("the workspace frame", () => {
 			// (A project's own views are another journey's subject: only that the frame holds around one.)
 			const views: [path: string, ready: string][] = [
 				["", CANVAS_READY],
-				["/files", "[data-file-workbench] :is([data-code-editor][data-ready='true'] .view-line, [data-workbench-md-preview])"],
-				["/home", "[data-view='home'] [data-request-field='cards']"],
+				["/files?editor", "[data-file-workbench] :is([data-code-editor][data-ready='true'] .view-line, [data-workbench-md-preview])"],
+				["/home", "[data-view='home'] [data-composer='work']"],
 				["/projects", "[data-view='projects'] [data-projects-list]"],
 				["/monitors", "[data-view='monitors'] [data-monitors-list]"],
 				[`/c/${e2e.seeded.container!.slug}`, "[data-view='container']"],
@@ -927,15 +934,16 @@ describe("the workspace frame", () => {
 			await openPalette();
 			await search.fill("write spec");
 			await alex.keyboard.press("Enter");
-			// "Write spec" goes to Home with that kind chosen and what was selected on the board as chips: no dialog.
-			await alex.waitForURL(/\/home$/, T);
-			const spec = alex.locator("[data-view='home'] [data-request-field='cards']");
+			// "Write spec" brings up the work composer (the board's bar, with a selection) on Work with "Create a spec first"
+			// on, and what was selected on the board as a chip: no dialog.
+			const spec = alex.locator("[data-work-dock='open'] [data-composer='work'], [data-board-request] [data-composer='work']").first();
 			await spec.waitFor(T);
-			expect(await spec.getAttribute("data-request-kind-chosen")).toBe("spec");
-			expect((await spec.locator("[data-request-submit] button").innerText()).trim()).toBe("Write spec");
-			expect(await spec.locator("[data-request-chip]:not([data-pinned])").count()).toBe(1);
+			await until("Work is the mode", () => spec.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now"), (mode) => mode === "work");
+			expect(await spec.locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("on");
+			expect(await spec.locator("[data-composer-submit]").innerText()).toMatch(/^Start with a spec/);
+			expect(await spec.locator(`[data-composer-chip='block:${note}']`).count()).toBe(1);
 			expect(await alex.locator("[data-dialog='create-spec']").count()).toBe(0);
-			await alex.goBack();
+			await alex.keyboard.press("Escape");
 			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 
 			// The other quick actions, each by its dialog or page.
@@ -977,7 +985,7 @@ describe("the workspace frame", () => {
 			await palette.waitFor({ state: "detached", ...T });
 
 			// On the Files view and a project's Git tab; not in the code editor, whose Ctrl+K is its own.
-			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/files`, { waitUntil: "domcontentloaded" });
+			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/files?editor`, { waitUntil: "domcontentloaded" });
 			// A Markdown file opens rendered: its Source is the editor.
 			await alex.locator("[data-file-workbench] :is([data-code-editor][data-ready='true'] .view-line, [data-workbench-md-preview])").first().waitFor({ timeout: 20_000 });
 			const source = alex.locator("[data-workbench-md-view='preview'] [data-view='raw']");

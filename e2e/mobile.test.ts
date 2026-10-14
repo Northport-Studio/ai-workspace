@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { CDPSession, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boxOf, journey, selectionOf, viewOf } from "./helpers.ts";
+import { boxOf, journey, selectionOf, viaPalette, viewOf, workMode } from "./helpers.ts";
 
 /**
- * The main loop on a phone (390×844, a touch screen): sign in, open the workspace, ask from the request field of a
- * tab's list, pan and select with a finger, the Boards list and the Projects page, a project (its page is another
- * journey's subject), talk to the agent in the chat sheet, Home, the other places and the workspace settings from the
- * Menu, and turn the phone on its side.
+ * The main loop on a phone (390×844, a touch screen): sign in, open the workspace, ask from the work composer of a
+ * tab's list, pan and select with a finger, the Boards list and the Projects page (from the palette), a project under
+ * its board in the tree (its page is another journey's subject), talk to the agent in the chat sheet, Home, the Files
+ * sheet, the other places and the workspace settings from the Menu, and turn the phone on its side.
  */
 let e2e: E2E;
 let page: Page | undefined;
@@ -62,7 +62,7 @@ const overflow = (p: Page) =>
 	}));
 
 test(
-	"a phone: ☰ opens the whole tree as a drawer, the chat field at the bottom, the board's tabs at the top, a tab as a list with the request field, the Projects page, Home, chat sheet, one-finger pan, long press, the other places from the tree, settings, and rotation",
+	"a phone: ☰ opens the whole tree as a drawer, the chat field at the bottom, the board's tabs at the top, a tab as a list with the work composer, the Projects page, Home, chat sheet, one-finger pan, long press, the other places from the tree, settings, and rotation",
 	journey("mobile", () => [page], async () => {
 		const context = await e2e.context(undefined, PHONE, { touch: true });
 		page = await context.newPage();
@@ -89,7 +89,6 @@ test(
 		const go = async (id: string) => {
 			if (!(await drawer.count())) await menu.tap();
 			await drawer.locator("[data-sidebar-section='nav']").waitFor(T);
-			if (await drawer.locator("[data-sidebar-section='work'][data-folded]").count()) await drawer.locator("[data-nav-section-fold='work']").tap();
 			await drawer.locator(`[data-sidebar-nav='${id}']`).first().tap();
 			await drawer.waitFor({ state: "detached", ...T });
 		};
@@ -121,23 +120,25 @@ test(
 		const bar = p.locator("[data-canvas-selection-bar='docked']");
 		await until("the line says so", () => bar.locator("[data-selection-count]").innerText().catch(() => ""), (t) => t.trim() === "1 selected");
 		expect(await bar.getAttribute("data-board-request")).toBe("closed");
-		expect(await bar.locator("[data-request-field]").count()).toBe(0);
+		expect(await bar.locator("[data-composer]").count()).toBe(0);
 		expect((await bar.locator("button").evaluateAll((els) => els.map((el) => el.textContent?.trim()))).join()).toBe("More,Ask for something");
 		expect((await boxOf(bar)).height).toBeLessThanOrEqual(64);
 		expect((await boxOf(bar.locator("[data-request-open]"))).height).toBeGreaterThanOrEqual(44);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
-		// "Ask for something" opens the whole field, with the block as a chip.
+		// "Ask for something" opens the whole work composer, with the block as a chip.
 		await bar.locator("[data-request-open]").tap();
-		const request = bar.locator("[data-board-request] [data-request-field='bar']");
+		const request = p.locator("[data-canvas-selection-bar='docked'] [data-board-request] [data-composer='work']");
 		await request.waitFor(T);
-		expect(await request.locator("[data-request-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-request-chip")))).toEqual([brief]);
-		// The five kinds, and one primary whose word follows the kind.
-		expect(await request.locator("[data-request-kind]").evaluateAll((els) => els.map((el) => el.getAttribute("data-request-kind")))).toEqual(["work", "spec", "prototype", "investigate", "chat"]);
-		expect((await request.locator("[data-request-submit] button").innerText()).trim()).toBe("Start work");
-		await request.locator("[data-request-kind='spec']").tap();
-		await until("the button follows the kind", async () => (await request.locator("[data-request-submit] button").innerText()).trim(), (t) => t === "Write spec");
-		await request.locator("[data-request-kind='work']").tap();
-		for (const part of ["[data-request-text]", "[data-request-submit] button", "[data-request-edit-context] button"]) {
+		expect(await request.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")))).toEqual([`block:${brief}`]);
+		// The four modes, and one primary whose word follows the mode (and, for Work, "Create a spec first").
+		expect(await request.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "prototype", "investigate"]);
+		await workMode(request, "work");
+		const submit = request.locator("[data-composer-submit]");
+		expect(await submit.innerText()).toMatch(/^Start work/);
+		await workMode(request, "spec");
+		await until("the button follows the mode", () => submit.innerText(), (t) => t.startsWith("Start with a spec"));
+		await workMode(request, "work");
+		for (const part of ["[data-composer-text]", "[data-composer-submit]", "[data-composer-chip-add]"]) {
 			const box = await boxOf(request.locator(part));
 			expect({ part, inside: box.x >= 0 && box.x + box.width <= PHONE.width && box.y + box.height <= PHONE.height }).toEqual({ part, inside: true });
 		}
@@ -250,15 +251,15 @@ test(
 		await finger(cdp, line({ x: text.x + text.width / 2, y: text.y + text.height - 6 }, { x: text.x + text.width / 2, y: text.y + 4 }));
 		await p.waitForFunction((id) => (document.querySelector(`[data-canvas-layer] > [data-bid='${id}'] [data-scroll]`)?.scrollTop ?? 0) > 0, brief, T);
 
-		// ☰: the whole tree as a full-height drawer (Home, Boards, Work, the foot), the open board marked, the focus kept inside, closed by Escape.
+		// ☰: the whole tree as a full-height drawer (Home and Files, Boards, Monitors and the rest, the foot), the open board marked, the focus kept inside, closed by Escape.
 		// A tap right after a swipe only stops the fling the swipe left behind (no click): a moment later, as a person would.
 		await p.waitForTimeout(800);
 		await menu.tap();
 		await drawer.waitFor(T);
-		expect(await drawer.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")).filter((id) => id !== "outline"))).toEqual(["nav", "boards", "work", "foot"]);
+		expect(await drawer.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")).filter((id) => id !== "outline"))).toEqual(["nav", "boards", "lower", "foot"]);
 		expect(await drawer.locator("[data-nav-board]").count()).toBeGreaterThan(0);
 		expect(await drawer.locator("[data-nav-board][data-current]").count()).toBe(1);
-		for (const row of await drawer.locator(":is([data-nav-board] [data-sidebar-nav='board'], [data-sidebar-section='work'] [data-sidebar-nav])").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
+		for (const row of await drawer.locator(":is([data-nav-board] [data-sidebar-nav='board'], [data-sidebar-section='lower'] [data-sidebar-nav])").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
 		expect((await boxOf(drawer)).height).toBeGreaterThan(PHONE.height - 4);
 		for (let i = 0; i < 40; i++) await p.keyboard.press("Tab");
 		expect(await drawer.evaluate((el) => el.contains(document.activeElement))).toBe(true);
@@ -268,11 +269,11 @@ test(
 		await drawer.locator("[data-sidebar-toggle] button").tap();
 		await drawer.waitFor({ state: "detached", ...T });
 
-		// Projects is a page: its row in the tree goes there, with the projects by name.
+		// Projects is a page: the palette goes there (the tree has no row for it), with the projects by name.
 		const project = e2e.seeded.container!;
 		const { containers } = await e2e.api<{ containers: { slug: string; title: string }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/containers`);
 		const title = containers.find((c) => c.slug === project.slug)!.title;
-		await go("projects");
+		await viaPalette(p, "Go to projects");
 		const projects = p.locator("[data-view='projects']");
 		await projects.locator("[data-projects-list]").waitFor(T);
 		await p.waitForURL(/\/projects$/, T);
@@ -280,11 +281,17 @@ test(
 		expect((await boxOf(projects.locator("[data-new-project] button"))).height).toBeGreaterThanOrEqual(44);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 
-		// Picking a project goes to its page; in the tree, Projects unfolds with that project marked.
+		// Picking a project goes to its page; in the tree, it is under its board's Projects, marked.
 		await projects.locator(`[data-container-row='${project.slug}'] button`).first().tap();
 		await p.waitForURL(new RegExp(`/c/${project.slug}`), T);
 		await menu.tap();
-		await drawer.locator("[data-nav-children='projects'] [data-nav-project] [aria-current='page']").waitFor(T);
+		const boardRow = drawer.locator("div[data-nav-board]").first();
+		await boardRow.waitFor(T);
+		if ((await boardRow.getAttribute("data-expanded")) === null) await boardRow.locator("[data-nav-board-expand]").tap();
+		const projectsGroup = drawer.locator(`[data-nav-board-docs='${await boardRow.getAttribute("data-nav-board")}'] [data-nav-group='projects']`);
+		await projectsGroup.waitFor(T);
+		if ((await projectsGroup.getAttribute("data-folded")) !== null) await projectsGroup.tap();
+		await drawer.locator("[data-nav-doc][data-nav-kind='project'] [aria-current='page']").waitFor(T);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
 		// A project has no board tabs: only the chat field is under it, and the page has the full width.
@@ -308,29 +315,35 @@ test(
 		await sheet.getByRole("button", { name: "Close chat" }).tap();
 		await sheet.waitFor({ state: "detached", ...T });
 
-		// Home, from the tree: the request field in the phone's width.
+		// Home, from the tree: the work composer in the phone's width.
 		await go("home");
-		await p.locator("[data-view='home'] [data-request-field='cards']").waitFor(T);
+		await p.locator("[data-view='home'] [data-composer='work']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 		// Monitors too.
 		await go("monitors");
 		await p.locator("[data-view='monitors']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 
-		// Insights, Apps, Feedback, Pinned and Files are rows of Work in the tree; Repositories and the settings are in its foot.
+		// Home and Files are at the top of the tree; Monitors, Insights, Apps and Feedback below the boards; Repositories and the settings are in its foot.
 		await menu.tap();
-		expect(await drawer.locator("[data-sidebar-section='work'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["projects", "monitors", "insights", "apps", "feedback", "pinned", "files"]);
+		expect(await drawer.locator("[data-sidebar-section='nav'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "files"]);
+		expect(await drawer.locator("[data-sidebar-section='lower'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["monitors", "insights", "apps", "feedback"]);
 		expect(await drawer.locator("[data-sidebar-section='foot'] [data-sidebar-foot]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-foot")))).toEqual(["repositories", "people", "settings"]);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
-		// Pinned: nothing is pinned yet, and it says what pinning does and where to go.
-		await go("pinned");
+		// Pinned (from the palette): nothing is pinned yet, and it says what pinning does and where to go.
+		await viaPalette(p, "Go to Pinned");
 		await p.locator("[data-view='pinned'] [data-pinned-state='empty']").waitFor(T);
 		expect(await p.locator("[data-chat-bar-phone] [data-chat-field]").innerText()).toContain("Ask about what is pinned");
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
+		// Files: on a phone the Files panel is a sheet, over Home.
 		await go("files");
-		await p.locator("[data-view='files']").waitFor(T);
+		const filesSheet = p.locator("[data-files-panel-body='sheet']");
+		await filesSheet.waitFor(T);
+		expect((await boxOf(filesSheet)).width).toBeLessThanOrEqual(PHONE.width);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
+		await p.keyboard.press("Escape");
+		await filesSheet.waitFor({ state: "detached", ...T });
 		await go("insights");
 		await p.locator("[data-view='insights']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
@@ -392,7 +405,7 @@ test(
 		expect(await p.locator("[data-place-bar]").count()).toBe(0);
 		await p.locator("[data-sidebar-open]").click();
 		await p.locator("[data-projects-drawer] [data-sidebar-nav='home']").waitFor(T);
-		expect(await p.locator("[data-projects-drawer] [data-sidebar-section='work'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["projects", "monitors", "insights", "apps", "feedback", "pinned", "files"]);
+		expect(await p.locator("[data-projects-drawer] [data-sidebar-section='lower'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["monitors", "insights", "apps", "feedback"]);
 
 		// Wide again: the drawer goes, the panel and the chat are back as they were.
 		await p.setViewportSize({ width: 1440, height: 900 });
