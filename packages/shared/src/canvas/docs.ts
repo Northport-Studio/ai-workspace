@@ -104,6 +104,15 @@ export function archiveDoc(doc: Y.Doc, id: string, archived: boolean, origin?: u
 	return patchDoc(doc, id, { archived: archived || undefined }, origin);
 }
 
+/** Turns a repository on or off for a doc; `null` goes back to the default (on when the doc references it). */
+export function setDocRepo(doc: Y.Doc, id: string, repoId: string, on: boolean | null, origin?: unknown): DocMeta | null {
+	const meta = getDoc(doc, id);
+	if (!meta) return null;
+	const { [repoId]: _was, ...rest } = meta.repos ?? {};
+	const repos = on === null ? rest : { ...rest, [repoId]: on };
+	return patchDoc(doc, id, { repos: Object.keys(repos).length ? repos : undefined }, origin);
+}
+
 /** Deletes a doc and its page. The blocks it placed stay in the library. */
 export function deleteDoc(doc: Y.Doc, id: string, origin?: unknown): boolean {
 	if (!docsMap(doc).has(id)) return false;

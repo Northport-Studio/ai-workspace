@@ -998,6 +998,8 @@ export const Container = z
 		specBlockId: z.string().nullable().default(null),
 		/** The tab (sheet) it was made on; null for the first tab of the first board. */
 		sourceSheetId: z.string().nullable().default(null),
+		/** The board doc it was started from (the work composer with that doc in its context), on the board of `sourceSheetId`; null otherwise. */
+		sourceDocId: z.string().nullable().default(null),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec.md edit starts it. */
@@ -1037,6 +1039,8 @@ export const CreateContainerBody = z
 		sheetId: z.string().max(40).nullable().optional(),
 		/** Context blocks of any tab, beside `blockIds`: those on `sheetId` are linked like `blockIds`, the others from their own tab (one the creator may open). */
 		blocks: z.array(BlockRef).max(100).optional(),
+		/** The doc of the board of `sheetId` the work was started from: the project keeps it (`sourceDocId`), and the doc shows the project as linked work. A doc of another board is refused. */
+		docId: z.string().regex(/^doc_[0-9a-z]{6,40}$/).optional(),
 		/** Pinned blocks the person took out of the request (the chips they removed): linked like every pin, and left out of the project's context from its first turn (its page shows them as left out). */
 		excludedPins: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).max(200).optional(),
 		repos: z

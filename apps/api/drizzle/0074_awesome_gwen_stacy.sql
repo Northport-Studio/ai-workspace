@@ -1,0 +1,1 @@
+ALTER TABLE "container" ADD COLUMN "source_doc_id" text;

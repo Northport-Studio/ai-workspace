@@ -548,6 +548,11 @@ export const DocMeta = z.object({
 	sheet: z.string().max(40).optional().catch(undefined),
 	/** Put away: kept with its page, listed under "Archived" instead of with the board's docs. */
 	archived: z.boolean().optional().catch(undefined),
+	/**
+	 * The repository selector's choices, by repository id, where they differ from the default (a repository the doc
+	 * references is on, any other off): what work started from the doc reads.
+	 */
+	repos: z.record(z.string().max(64), z.boolean()).optional().catch(undefined),
 });
 export type DocMeta = z.infer<typeof DocMeta>;
 export const pageFragmentName = (docId: string) => `page:${docId}`;

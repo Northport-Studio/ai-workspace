@@ -1,7 +1,7 @@
 import { containerBranch, criterionKey, isValidContainerSlug, progressFinished, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { listAttachments } from "./container-attachments.ts";
 import { boardOfTab, pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheets.ts";
-import { addBlock, Block, boardHasDocs, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
+import { addBlock, Block, boardHasDocs, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerArchive, ContainerOutputs, ContainerReport, ContainerStatus, ContainerStatusEvent, FileConflict, MergeOutputsResult, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, titleFromMarkdown } from "@yard/shared/doc";
@@ -233,6 +233,7 @@ export class Containers {
 			chatLogBlockId: row.chatLogBlockId,
 			specBlockId: row.specBlockId,
 			sourceSheetId: row.sourceSheetId,
+			sourceDocId: row.sourceDocId,
 			closedAt: row.closedAt?.toISOString() ?? null,
 			unstarted: row.unstarted,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
@@ -428,6 +429,12 @@ export class Containers {
 		// tab once the project is set up (`provision`). Other boards are kept apart. A block already linked through a mirror here is not linked twice.
 		const mirrored = new Set([...resolved.values()].map((source) => source.block.id));
 		const board = await boardOfTab(db, creator.id, ws.id, place.sheetId);
+		// The doc it was started from is one of this board's: its docs are kept in the board's first tab.
+		if (body.docId) {
+			const home = board?.tabs[0];
+			const known = home ? await rooms.read(home.docId, runnerId, (doc) => !!getDoc(doc, body.docId!)) : false;
+			if (!known) throw new RequestError(404, "doc_not_found", "That doc is not on this board.");
+		}
 		const pinned = (await pinnedElsewhere(db, rooms, runnerId, creator.id, ws.id, place.docId, board)).map((tab) => ({ sheet: tab.sheetId, pins: tab.pins.filter((pin) => !mirrored.has(pin.block.id) && pin.block.type !== "spec") })).filter((tab) => tab.pins.length > 0);
 		for (const tab of pinned) {
 			for (const pin of tab.pins) {
@@ -483,7 +490,7 @@ export class Containers {
 		const slug = await this.freeSlug(ws.id, title);
 		const [row] = await db
 			.insert(container)
-			.values({ workspaceId: ws.id, slug, title, instructions, flow: body.flow, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, specBlockId: spec ? body.specBlockId! : null })
+			.values({ workspaceId: ws.id, slug, title, instructions, flow: body.flow, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, sourceDocId: body.docId ?? null, specBlockId: spec ? body.specBlockId! : null })
 			.returning();
 		if (chosen.length) {
 			await db.insert(containerRepo).values(

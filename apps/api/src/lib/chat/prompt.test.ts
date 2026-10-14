@@ -132,6 +132,11 @@ describe("chat context", () => {
 		expect(project).not.toContain("# Filing things on the board");
 		// Screens marked not kept are dropped from the next round.
 		expect(filed).toContain("A screen marked not kept");
+		// A runner that reads question fences: the agent asks in the doc, naming this chat.
+		expect(filed).not.toContain("# Asking in the doc");
+		const asks = buildPrompt({ ...base, board: { name: "Research", tab: "Tab 1", dir: "sheets/sht_r/", tabs: [{ name: "Tab 1", dir: "sheets/sht_r/" }], library: { ...library, chat: "cht_abc123" } } });
+		expect(asks).toContain("# Asking in the doc");
+		expect(asks).toContain("```question\nid: q-research-home\nchat: cht_abc123\n");
 	});
 
 	test("selected blocks are listed with paths; notes are inlined; highlights set priority", () => {

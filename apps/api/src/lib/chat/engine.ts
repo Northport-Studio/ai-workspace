@@ -31,6 +31,8 @@ type UserRow = { id: string; name: string; email: string };
 const PAGE = 60;
 /** Runners from this version on apply `yard-canvas file`, `place` and `docs`: the prompt tells a board's agent to file things only then. */
 const MIN_FILING_VERSION = "0.28.0";
+/** Runners from this version read ```question fences in docs, so a doc chat's agent is told to ask in the doc. */
+const MIN_DOC_QUESTION_VERSION = "0.31.0";
 const HISTORY_MESSAGES = 12;
 const HISTORY_CHARS = 1500;
 /**
@@ -1434,7 +1436,8 @@ export class ChatEngine {
 				}
 				// The filing tools (`yard-canvas file`, `place`, `docs`) came with this runner version; an older one keeps the canvas section.
 				const filingTools = compareVersions(links.version(runnerId) ?? "0.0.0", MIN_FILING_VERSION) >= 0;
-				if (read?.library && filingTools) library = read.library;
+				const docQuestions = compareVersions(links.version(runnerId) ?? "0.0.0", MIN_DOC_QUESTION_VERSION) >= 0;
+				if (read?.library && filingTools) library = docQuestions ? { ...read.library, chat: row.id } : read.library;
 				if (read?.folders) turn.filing = { docId: boardTab.docId, runnerId, before: read.folders, chatDocId: row.docId ?? item.contextDocs?.[0]?.docId ?? null };
 			}
 			const investigation: PromptInvestigation | undefined = investigates && place?.sheetId ? await this.investigations.promptFor(row, place, docId, runnerId) : undefined;
