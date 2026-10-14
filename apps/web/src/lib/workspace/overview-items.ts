@@ -51,6 +51,24 @@ export function prototypeRows(session: WorkspaceSession, base: string): Overview
 	return rows.filter((row) => !row.nav.archived);
 }
 
+/** Every canvas of every board: the server sends no preview for a canvas, so its card shows where it lives and when it changed. */
+export function canvasRows(session: WorkspaceSession, base: string): OverviewRow[] {
+	const sheets = session.sheets;
+	const rows: OverviewRow[] = [];
+	for (const board of sheets?.boards ?? []) {
+		for (const sheet of sheets!.canvasesOf(board.id)) {
+			if (!sheet.id) continue;
+			const href = tabHref(base, sheet.id);
+			const title = sheet.name || "Canvas";
+			const nav: NavBoardDoc = { id: sheet.id, title, href, icon: "grid", kind: "canvas", menu: true, board: board.id };
+			const updated = (sheet as { updatedAt?: string }).updatedAt;
+			const meta = [board.name, updated ? `updated ${relativeTime(updated)}` : ""].filter(Boolean);
+			rows.push({ board: board.id, nav, card: { id: sheet.id, title, href, excerpt: "Open the canvas to see its blocks.", meta, menu: true } });
+		}
+	}
+	return rows;
+}
+
 /** Every investigation, with its state and what it came back with. */
 export function investigationRows(session: WorkspaceSession, base: string): OverviewRow[] {
 	return investigationsOf(session.sheets).map((item) => {
