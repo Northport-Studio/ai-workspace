@@ -13,7 +13,7 @@
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
 	import { untrack } from "svelte";
-	import { ListRow, NavItemMenu, WorkspaceNav, type ListItem, type NavBoardDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type StatusTone } from "@yard/shared/ui";
+	import { ListRow, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavBoardDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type StatusTone } from "@yard/shared/ui";
 	import { boardDocsProps } from "#lib/board/nav-props.svelte.ts";
 	import { boardHref } from "#lib/board/screen.svelte.ts";
 	import { outlineItems } from "#lib/canvas/list-rows.ts";
@@ -25,7 +25,7 @@
 	import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
-	import type { NavTree } from "./nav-tree.svelte.ts";
+	import type { NavItemId, NavTree } from "./nav-tree.svelte.ts";
 	import { projectGroup, type ProjectGroup } from "./project-groups.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
 
@@ -78,11 +78,18 @@
 		{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" },
 		variant === "beside" ? { id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: layout.filesOpen, onselect: () => layout.toggleFiles() } : { id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
 	]);
-	const lower = $derived<NavPlace[]>([
+	const lowerAll = $derived<NavPlace[]>([
 		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, current: place === "monitors", count: monitors?.count, note: monitors?.note },
 		{ id: "insights", label: "Insights", icon: "table", href: `${base}/insights`, current: place === "insights" },
 		{ id: "apps", label: "Apps", icon: "globe", href: `${base}/apps`, current: place === "apps", note: apps ? { label: `${apps} running`, tone: "neutral" } : undefined },
 		{ id: "feedback", label: "Feedback", icon: "feedback", href: `${base}/feedback`, current: place === "feedback" },
+	]);
+	/** What the person hid is not listed; the pages still open by address. */
+	const lower = $derived(lowerAll.filter((place) => !tree.isHidden(place.id as NavItemId)));
+	let customizing = $state(false);
+	const customizable = $derived<SidebarCustomizeItem[]>([
+		...lowerAll.map((place) => ({ id: place.id, label: place.label, icon: place.icon, group: "places" as const, hidden: tree.isHidden(place.id as NavItemId) })),
+		...(["docs", "prototypes", "projects", "research"] as const).map((id) => ({ id, label: { docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Research" }[id], icon: { docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
 	]);
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
@@ -163,12 +170,12 @@
 		const add = canEdit && !!session.work;
 		const addDoc = openDocs?.onadddoc;
 		const fold = (id: NavKindSection["id"]) => tree.folded(id);
-		return [
+		return ([
 			{ id: "docs", label: "Docs", items: docs, pending, folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
 			{ id: "prototypes", label: "Prototypes", items: prototypes, pending, folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
 			{ id: "projects", label: "Projects", items: projects, folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
 			{ id: "research", label: "Research", items: research, folded: fold("research"), addLabel: "New research", onadd: add ? start("investigate") : undefined },
-		];
+		] satisfies NavKindSection[]).filter((section) => !tree.isHidden(section.id));
 	});
 	/** The open doc, prototype, project or research: its section unfolds, once. */
 	$effect(() => {
@@ -274,6 +281,7 @@
 	{places}
 	{lower}
 	{kinds}
+	oncustomize={() => (customizing = true)}
 	onkindfold={(kind) => tree.fold(kind)}
 	{foot}
 	onfoot={footRow}
@@ -322,6 +330,10 @@
 			void openSettings("general");
 		}}
 	/>
+{/if}
+
+{#if customizing}
+	<SidebarCustomizeDialog items={customizable} ontoggle={(id, hidden) => tree.setHidden(id as NavItemId, hidden)} onreset={() => tree.showAll()} onclose={() => (customizing = false)} />
 {/if}
 
 {#snippet itemMenu({ board, item, anchor, onclose, rename }: NavItemMenuArgs)}
