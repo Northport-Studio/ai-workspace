@@ -147,10 +147,10 @@
 		const addDoc = openDocs?.onadddoc;
 		const fold = (id: NavKindSection["id"]) => tree.folded(id);
 		return [
-			{ id: "docs", label: "Docs", items: docs, folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
-			{ id: "prototypes", label: "Prototypes", items: prototypes, folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
-			{ id: "projects", label: "Projects", items: projects, folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined },
-			{ id: "research", label: "Investigate", items: research, folded: fold("research"), addLabel: "New investigation", onadd: add ? start("investigate") : undefined },
+			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: docs, folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
+			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: prototypes, folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
+			{ id: "projects", label: "Projects", href: `${base}/projects`, current: place === "projects", items: projects, folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined },
+			{ id: "research", label: "Investigate", href: `${base}/investigate`, current: place === "investigate", items: research, folded: fold("research"), addLabel: "New investigation", onadd: add ? start("investigate") : undefined },
 		];
 	});
 	/** The open doc, prototype, project or investigation: its section unfolds, once. */

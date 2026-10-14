@@ -76,6 +76,10 @@
 		items: NavBoardDoc[];
 		/** Only its header shows. */
 		folded?: boolean;
+		/** The section's overview page: its heading is a link to it, and the chevron alone folds the list. */
+		href?: string;
+		/** On screen: the heading is the lichen row. */
+		current?: boolean;
 		/** "+" beside its label: starts the composer in this kind's mode. */
 		onadd?: () => void;
 		/** Names the "+" button: "New doc". */
@@ -478,17 +482,37 @@
 	{@const shown = archivedOpen.has(section.id) || archived.some((item) => item.current)}
 	<section class="flex flex-none flex-col gap-px" aria-label={section.label} data-sidebar-section={section.id} data-nav-kind-section={section.id} data-folded={section.folded ? "" : undefined}>
 		<div class={["flex items-center gap-1 pr-1 pt-2", row]}>
-			<button
-				type="button"
-				class={["flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-control border-none bg-transparent pl-0 pr-2 text-left text-small font-semibold text-fg-muted hover:bg-surface-hover hover:text-fg", !onkindfold && "pointer-events-none"]}
-				aria-expanded={!section.folded}
-				data-nav-section-fold={section.id}
-				onclick={() => onkindfold?.(section.id)}
-			>
-				<span class={["grid flex-none place-items-center", roomy ? "w-8" : "w-5"]}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></span>
-				<h2 class="m-0 min-w-0 flex-1 truncate text-small font-semibold">{section.label}</h2>
-				<span class="flex-none font-normal" data-nav-count>{live.length}</span>
-			</button>
+			{#if section.href}
+				<!-- The chevron folds; the heading is a link to the section's overview page. -->
+				<div class={["flex min-w-0 flex-1 items-center self-stretch rounded-control text-small font-semibold", section.current ? CURRENT : OTHER]} data-current={section.current ? "" : undefined}>
+					<button
+						type="button"
+						class={["grid flex-none place-items-center self-stretch rounded-control border-none bg-transparent text-inherit", roomy ? "w-8" : "w-5", !onkindfold && "pointer-events-none"]}
+						aria-expanded={!section.folded}
+						aria-label="{section.folded ? 'Unfold' : 'Fold'} {section.label}"
+						data-nav-section-fold={section.id}
+						onclick={() => onkindfold?.(section.id)}
+					>
+						<Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} />
+					</button>
+					<a href={section.href} class="flex min-w-0 flex-1 items-center gap-1.5 self-stretch pr-2 text-inherit no-underline" aria-current={section.current ? "page" : undefined} data-nav-section-link={section.id} onclick={(event) => go(event, section.href!)}>
+						<h2 class="m-0 min-w-0 flex-1 truncate text-small font-semibold">{section.label}</h2>
+						<span class="flex-none font-normal" data-nav-count>{live.length}</span>
+					</a>
+				</div>
+			{:else}
+				<button
+					type="button"
+					class={["flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-control border-none bg-transparent pl-0 pr-2 text-left text-small font-semibold text-fg-muted hover:bg-surface-hover hover:text-fg", !onkindfold && "pointer-events-none"]}
+					aria-expanded={!section.folded}
+					data-nav-section-fold={section.id}
+					onclick={() => onkindfold?.(section.id)}
+				>
+					<span class={["grid flex-none place-items-center", roomy ? "w-8" : "w-5"]}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></span>
+					<h2 class="m-0 min-w-0 flex-1 truncate text-small font-semibold">{section.label}</h2>
+					<span class="flex-none font-normal" data-nav-count>{live.length}</span>
+				</button>
+			{/if}
 			{#if section.onadd}<span class="flex" data-nav-kind-add={section.id}><IconButton label={section.addLabel ?? `New ${section.label}`} size={roomy ? 44 : 28} onclick={section.onadd}><Icon name="plus" size={16} /></IconButton></span>{/if}
 		</div>
 		{#if !section.folded}

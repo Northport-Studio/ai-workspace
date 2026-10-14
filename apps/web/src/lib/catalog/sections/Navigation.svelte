@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BoardList, BoardViewSwitch, Composer, Icon, IconButton, ListRow, ListSection, InvestigationBar, NavItemMenu, ProjectStateCard, WorkRow, WorkspaceNav, type BoardView, type ComposerChip, type ProjectState, type ListGroup, type ListItem, type NavBoard, type NavBoardDoc, type NavBoardGroup, type NavFootRow, type NavItemMenuArgs, type NavKindSection, type NavItemTarget, type NavPlace, type WorkMode } from "@yard/shared/ui";
+	import { BoardList, BoardViewSwitch, Composer, Icon, IconButton, ListRow, ListSection, InvestigationBar, NavItemMenu, SectionOverview, ProjectStateCard, WorkRow, WorkspaceNav, type BoardView, type ComposerChip, type ProjectState, type ListGroup, type ListItem, type NavBoard, type NavBoardDoc, type NavBoardGroup, type NavFootRow, type NavItemMenuArgs, type NavKindSection, type NavItemTarget, type NavPlace, type WorkMode } from "@yard/shared/ui";
 	import type { BoardIcon } from "@yard/shared/contract";
 	import Demo from "../Demo.svelte";
 
@@ -429,6 +429,24 @@
 		<ListRow item={{ id: "c-1", title: "UI rules", icon: "layers", pinned: true }} compact expanded />
 		<ListRow item={{ id: "c-2", title: "Tokens only", icon: "note" }} compact depth={1} selected />
 		<ListRow item={{ id: "c-3", title: "Add bulk select to the asset library", icon: "file-text", state: { label: "Draft", tone: "neutral" } }} compact />
+	</div>
+</Demo>
+
+<Demo name="SectionOverview" note="the overview page of a sidebar section (Docs, Prototypes, Projects, Investigate): its items as cards with a preview, an excerpt or a state, a search field once there is more than one, a New button and an empty state; each card links to its item and keeps the ⋯ menu" surface="deep" column>
+	<div class="flex h-[420px] w-full max-w-[860px] overflow-hidden rounded-panel border border-line bg-canvas">
+		<SectionOverview
+			kind="docs"
+			title="Docs"
+			icon="file-text"
+			lead="Write things down with the agent."
+			newLabel="New doc"
+			onnew={() => (navNote = "new doc from overview")}
+			empty="No docs yet."
+			items={[
+				{ id: "o1", title: "Launch plan", href: "#o1", excerpt: "Goals for the quarter, who owns what and the dates we agreed on with support.", meta: ["created 2d ago", "2 chats"] },
+				{ id: "o2", title: "Untitled", href: "#o2", untitled: true, excerpt: "Empty so far.", meta: ["created just now"] },
+			]}
+		/>
 	</div>
 </Demo>
 
