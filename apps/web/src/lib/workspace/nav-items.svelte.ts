@@ -432,7 +432,15 @@ export class NavItemActions {
 								loaded!.board.deletingPrototype = { id: item.id, title: item.title };
 							}
 						: kind === "prototype" && away
-							? there((screen) => (screen.board.deletingPrototype = { id: item.id, title: item.title }))
+							? () => {
+									session.awayPrototypeDelete = {
+										title: item.title,
+										confirm: there((screen) => {
+											screen.board.deletingPrototype = { id: item.id, title: item.title };
+											screen.board.removePrototype(item.id);
+										}),
+									};
+								}
 							: kind === "doc" && canEdit && doc
 					? () => {
 							loaded!.board.deleting = doc;
