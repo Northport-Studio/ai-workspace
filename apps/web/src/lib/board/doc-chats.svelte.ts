@@ -328,11 +328,11 @@ export class DocChatsState {
 		this.starting = next;
 	}
 
-	/** What a project tab says: its title and progress. */
-	projectOf(containerId: string): { title: string; working: boolean; progress: string | null; slug: string } | null {
+	/** What a project tab says: its title and progress; `made` once its directory is there (not while it is being created). */
+	projectOf(containerId: string): { title: string; working: boolean; progress: string | null; slug: string; made: boolean } | null {
 		const project = this.session.containers.find((c) => c.id === containerId);
 		if (!project) return null;
 		const progress = containerProgress(project);
-		return { title: project.title, working: project.agentState === "running", progress: progress ? `${progress.done}/${progress.total}` : null, slug: project.slug };
+		return { title: project.title, working: project.agentState === "running", progress: progress ? `${progress.done}/${progress.total}` : null, slug: project.slug, made: project.status !== "creating" };
 	}
 }

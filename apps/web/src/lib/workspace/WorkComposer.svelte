@@ -6,7 +6,7 @@
 	 * The dock, Home and the board's bar all mount it.
 	 */
 	import type { Snippet } from "svelte";
-	import { Composer, Icon, Menu, MenuItem, Popover, ProjectBranchChoice, REF_DRAG_TYPE, refOfDrop, type WorkRef } from "@yard/shared/ui";
+	import { Composer, Icon, Menu, MenuItem, Popover, ProjectBranchChoice, REF_DRAG_TYPE, refOfDrop, type WorkMode, type WorkRef } from "@yard/shared/ui";
 	import { branchTags } from "#lib/canvas/repo-branch-tags.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { workCommands } from "#lib/chat/composer-commands.ts";
@@ -25,8 +25,8 @@
 		/** The dock's text box, to focus it from outside. */
 		onfield?: (field: HTMLTextAreaElement) => void;
 		onescape?: () => void;
-		/** After something was started. */
-		onsent?: () => void;
+		/** After something was started, in the mode it was started in. */
+		onsent?: (mode: WorkMode) => void;
 		head?: Snippet;
 		banner?: Snippet;
 		rows?: number;
@@ -65,7 +65,8 @@
 	);
 
 	async function send() {
-		if (await draft.send()) onsent?.();
+		const mode = draft.mode;
+		if (await draft.send()) onsent?.(mode);
 	}
 
 	// Blocks dragged from the canvas (pointer drags, not browser ones) are told to it by the canvas (`WORK_DROP`).

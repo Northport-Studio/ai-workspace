@@ -72,5 +72,6 @@
 />
 
 {#if peek.anchor && peek.view}
-	<FilePeek anchor={peek.anchor} {...peek.view} placement="right-start" edited={peeked ? panel.edited(peeked) : undefined} refs={peeked ? panel.refs(peeked) : []} onenter={() => peek.keep()} onleave={() => peek.leave()} />
+	<!-- Where the file is, said as the file dialog it opens in says it (`~/workspace/docs`). -->
+	<FilePeek anchor={peek.anchor} {...peek.view} location={peeked ? FilesPanelState.location(peeked) : peek.view.location} placement="right-start" edited={peeked ? panel.edited(peeked) : undefined} refs={peeked ? panel.refs(peeked) : []} onenter={() => peek.keep()} onleave={() => peek.leave()} />
 {/if}

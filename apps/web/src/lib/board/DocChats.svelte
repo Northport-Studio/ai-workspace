@@ -179,8 +179,8 @@
 	}
 
 	const project = $derived(tab?.kind === "project" ? chats.projectOf(tab.id) : null);
-	/** `@` offers the files of the chat's directory: the project's for its tab, else the workspace's. */
-	const files = $derived(tab?.kind === "project" ? (project ? chatFilesOf(session.workspace!.id, project.slug) : null) : chatFilesOf(session.workspace!.id, null));
+	/** `@` offers the files of the chat's directory: the project's for its tab (once its directory is made), else the workspace's. */
+	const files = $derived(tab?.kind === "project" ? (project?.made ? chatFilesOf(session.workspace!.id, project.slug) : null) : chatFilesOf(session.workspace!.id, null));
 	$effect(() => {
 		const current = files;
 		if (current) return untrack(() => current.use());

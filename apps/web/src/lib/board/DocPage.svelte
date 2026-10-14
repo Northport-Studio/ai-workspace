@@ -197,7 +197,8 @@
 
 	{#if start && meta}
 		<div class={["pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center", phone ? "px-2 pb-2" : "px-6 pb-5"]} data-doc-composer-dock>
-			<div class="pointer-events-auto w-full max-w-[720px]" bind:clientHeight={composerHeight}>{@render start()}</div>
+			<!-- Only the button takes the pointer: the strip around it is the doc's, to click and drag in. -->
+			<div class="w-full max-w-[720px]" bind:clientHeight={composerHeight}>{@render start()}</div>
 		</div>
 	{/if}
 </section>

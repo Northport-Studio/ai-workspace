@@ -2,7 +2,7 @@
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
 	import { ancestorsOf, boardOutline, docIds } from "@yard/shared/canvas";
-	import { BoardList, BoardViewSwitch, EmptyState, type BoardView } from "@yard/shared/ui";
+	import { BoardList, BoardViewSwitch, EmptyState, Icon, IconButton, type BoardView } from "@yard/shared/ui";
 	import { boardViews } from "#lib/canvas/board-view.svelte.ts";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import { listGroups } from "#lib/canvas/list-rows.ts";
@@ -388,8 +388,13 @@
 				<WorkspaceCanvas {canvas} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!viewport.phone} end={viewport.phone ? undefined : viewSwitch} request={session.workspace?.role === "viewer" ? undefined : requestField} requestOpen={requesting} onrequestopen={() => (requesting = true)} />
 				{#snippet requestField()}
 					{#if session.work}
-						<WorkComposer draft={session.work} inline rows={1} placeholder={state.contextualSelection.length ? "Say what should happen with the selection." : "Say what you want. Select blocks to give it context."} autofocus={requesting && state.contextualSelection.length === 0} onescape={state.contextualSelection.length === 0 || viewport.phone ? () => (requesting = false) : undefined} onsent={() => ((requesting = false), state.select([]))} />
+						{@const closable = state.contextualSelection.length === 0 || viewport.phone}
+						<WorkComposer draft={session.work} inline rows={1} placeholder={state.contextualSelection.length ? "Say what should happen with the selection." : "Say what you want. Select blocks to give it context."} autofocus={requesting && state.contextualSelection.length === 0} onescape={closable ? () => (requesting = false) : undefined} head={closable ? requestHead : undefined} onsent={(mode) => ((requesting = false), mode !== "ask" && state.select([]))} />
 					{/if}
+				{/snippet}
+				{#snippet requestHead()}
+					<!-- Opened with "R" or a phone's "Ask for something": Close puts it away again (as Escape does, which a phone has not). -->
+					<div class="flex justify-end px-1 pt-1"><IconButton label="Close" size={32} onclick={() => (requesting = false)}><Icon name="close" size={16} /></IconButton></div>
 				{/snippet}
 				{#snippet drafts()}
 					{#if investigation}

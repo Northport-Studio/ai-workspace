@@ -7,7 +7,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Spinner, WorkRow } from "@yard/shared/ui";
+	import { Icon, IconButton, Spinner, WorkRow } from "@yard/shared/ui";
 	import { containerProgress, statusCriteria, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import GettingStarted from "#lib/workspace/GettingStarted.svelte";
@@ -63,7 +63,10 @@
 			{#if guide}
 				{#if asking}
 					<section class="flex flex-col gap-3" aria-label="What do you want to work on?" data-home-ask>
-						<h2 class="m-0 text-h3 font-bold">What do you want to work on?</h2>
+						<div class="flex items-center gap-2">
+							<h2 class="m-0 min-w-0 flex-1 text-h3 font-bold">What do you want to work on?</h2>
+							<IconButton label="Close" size={32} onclick={() => (asking = false)}><Icon name="close" size={16} /></IconButton>
+						</div>
 						{#if draft}<WorkComposer {draft} inline placeholder={PLACEHOLDER} autofocus rows={3} onescape={() => (asking = false)} />{/if}
 					</section>
 				{/if}

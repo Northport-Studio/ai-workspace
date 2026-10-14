@@ -3,6 +3,7 @@
  * on it: the board, the doc page's answers to the editor, the chats column, and the place the work composer starts from. Made here once, and
  * registered as the open board so the sidebar shows its docs and files.
  */
+import { untrack } from "svelte";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { BoardState } from "./board.svelte.ts";
@@ -55,8 +56,15 @@ export function openBoardScreen(
 	});
 	const chats = new DocChatsState(session, board);
 	const parts: BoardParts = { board, page: new DocPageState(board, session), chats };
-	// The work composer starts from this page while it is on screen: its doc, its chat column, its canvas.
-	const release = session.work?.usePlace(boardPlace(session, board, chats, opts.refine ?? null)) ?? (() => {});
+	// The work composer starts from this page while it is on screen: its doc, its chat column, its canvas. The
+	// workspace's draft may be made after the page opened (the workspace was not ready yet): the page lends itself then.
+	const place = boardPlace(session, board, chats, opts.refine ?? null);
+	const release = $effect.root(() => {
+		$effect(() => {
+			const work = session.work;
+			if (work) return untrack(() => work.usePlace(place));
+		});
+	});
 	const screen: BoardScreen = {
 		board,
 		chats,
