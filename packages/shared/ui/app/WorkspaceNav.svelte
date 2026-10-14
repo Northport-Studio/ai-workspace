@@ -40,8 +40,6 @@
 		current?: boolean;
 		/** Still "Untitled" (or naming itself): in italics. */
 		untitled?: boolean;
-		/** Choosing its own name: "naming…" at the right. */
-		naming?: boolean;
 		/** How many chats it has, at the right. */
 		chats?: number;
 		/** Still being worked on: a dot at the right. */
@@ -82,8 +80,6 @@
 		onadd?: () => void;
 		/** Names the "+" button: "New doc". */
 		addLabel?: string;
-		/** Boards whose items are not known yet (never opened in this browser): "Open <name>" lists them. */
-		pending?: { id: string; name: string; href: string }[];
 	}
 
 	/** A board in the sidebar. Its tabs are along the top of the board. */
@@ -412,7 +408,6 @@
 				{#if doc.ticked}<Icon name="check" size={12} class={cx("flex-none", aside(doc.current, "text-accent-text"))} label="Picked whole" />{/if}
 				{#if doc.note}<span class={["flex-none text-small font-normal", aside(doc.current, TONE[doc.note.tone ?? "neutral"])]} data-nav-note>{doc.note.label}</span>{/if}
 				{#if doc.running}<span class={["size-2 flex-none rounded-full", doc.current ? "bg-accent-contrast" : "bg-accent"]} aria-hidden="true"></span><span class="sr-only">, running</span>{/if}
-				{#if doc.naming}<span class={["flex-none text-small font-normal", aside(doc.current)]} data-doc-naming>naming…</span>{/if}
 				{#if doc.chats}<span class={["flex-none text-small font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
 			</a>
 			{#if doc.menu && itemMenu}
@@ -506,14 +501,9 @@
 				</button>
 				{#if shown}{#each archived as item (item.id)}{@render docRow({ id: item.board ?? "", name: "", href: "" }, item, true)}{/each}{/if}
 			{/if}
-			{#if !live.length && !archived.length && !section.pending?.length}
+			{#if !live.length && !archived.length}
 				<span class={["flex items-center text-small text-fg-muted", row, roomy ? "pl-[36px]" : "pl-[24px]"]} data-nav-empty={section.id}>None yet</span>
 			{/if}
-			{#each section.pending ?? [] as pending (pending.id)}
-				<a href={pending.href} class={[LINK, row, "text-small text-fg-muted hover:bg-surface-hover hover:text-fg", roomy ? "pl-[36px]" : "pl-[24px]"]} data-nav-board-open={pending.id} onclick={(event) => go(event, pending.href)}>
-					<Icon name="chevron-right" size={14} class="flex-none" /><span class="min-w-0 flex-1 truncate">Open {pending.name}</span>
-				</a>
-			{/each}
 		{/if}
 	</section>
 {/snippet}

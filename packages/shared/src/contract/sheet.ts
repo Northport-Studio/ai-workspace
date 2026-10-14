@@ -84,6 +84,16 @@ export type Board = z.infer<typeof Board>;
 /** The sheets in tab order, and the boards they belong to in sidebar order (only the boards this person may open). */
 export const SheetList = z.object({ sheets: z.array(Sheet), boards: z.array(Board) }).meta({ id: "SheetList" });
 
+/** What one board holds: its docs and its prototypes, as the sidebar and the overview pages list them. */
+export const BoardItems = z
+	.object({
+		boardId: z.string(),
+		docs: z.array(z.object({ id: z.string(), title: z.string(), untitled: z.boolean(), archived: z.boolean(), excerpt: z.string(), createdAt: z.string().nullable() })),
+		prototypes: z.array(z.object({ id: z.string(), title: z.string(), archived: z.boolean(), round: z.number(), image: z.string().nullable() })),
+	})
+	.meta({ id: "BoardItems" });
+export const BoardItemsList = z.object({ boards: z.array(BoardItems) }).meta({ id: "BoardItemsList" });
+
 /** A new tab: of the board `boardId`, or of the first board when left out. */
 export const CreateSheetBody = z.object({ name: z.string().trim().min(1).max(60), boardId: z.string().optional() }).meta({ id: "CreateSheetBody" });
 

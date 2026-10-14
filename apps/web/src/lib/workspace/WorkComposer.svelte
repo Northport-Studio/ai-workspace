@@ -119,7 +119,7 @@
 	chipsNote={draft.chipsNote}
 	onremovechip={(id) => draft.remove(id)}
 	onaddchip={() => (draft.picking = true)}
-	addChipLabel="Drag in docs, files, prototypes, projects, research"
+	addChipLabel="Drag in docs, files, prototypes, projects, investigations"
 	onbranch={(id, anchor) => draft.showBranch(id, anchor)}
 	accepts={(types) => types.includes(REF_DRAG_TYPE)}
 	ondropdata={(data) => {

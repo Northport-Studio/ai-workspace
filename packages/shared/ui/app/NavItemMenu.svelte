@@ -14,7 +14,7 @@
 		group: string;
 	}
 
-	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Research" };
+	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Investigation" };
 </script>
 
 <script lang="ts">

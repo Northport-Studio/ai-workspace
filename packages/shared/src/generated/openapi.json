@@ -5899,6 +5899,103 @@
 					null
 				]
 			},
+			"BoardItemsList": {
+				"type": "object",
+				"properties": {
+					"boards": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/BoardItems"
+						}
+					}
+				},
+				"required": [
+					"boards"
+				]
+			},
+			"BoardItems": {
+				"type": "object",
+				"properties": {
+					"boardId": {
+						"type": "string"
+					},
+					"docs": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"untitled": {
+									"type": "boolean"
+								},
+								"archived": {
+									"type": "boolean"
+								},
+								"excerpt": {
+									"type": "string"
+								},
+								"createdAt": {
+									"type": [
+										"string",
+										"null"
+									]
+								}
+							},
+							"required": [
+								"id",
+								"title",
+								"untitled",
+								"archived",
+								"excerpt",
+								"createdAt"
+							]
+						}
+					},
+					"prototypes": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"archived": {
+									"type": "boolean"
+								},
+								"round": {
+									"type": "number"
+								},
+								"image": {
+									"type": [
+										"string",
+										"null"
+									]
+								}
+							},
+							"required": [
+								"id",
+								"title",
+								"archived",
+								"round",
+								"image"
+							]
+						}
+					}
+				},
+				"required": [
+					"boardId",
+					"docs",
+					"prototypes"
+				]
+			},
 			"CreateSheetBody": {
 				"type": "object",
 				"properties": {
@@ -40494,6 +40591,96 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Sheet"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/board-items": {
+			"get": {
+				"tags": [
+					"sheets"
+				],
+				"summary": "The docs and prototypes of every board the caller may open",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BoardItemsList"
 								}
 							}
 						}

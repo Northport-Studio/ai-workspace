@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * The one sidebar of a workspace, the same tree on every page: Home and Files (a page of its own), then Monitors, Insights, Apps and Feedback, then Docs, Prototypes,
-	 * Projects and Research as sections of their own, each listing every item of the workspace across boards (every
+	 * Projects and Investigate as sections of their own, each listing every item of the workspace across boards (every
 	 * row with a ⋯ menu and draggable into the work composer, each section with a "+" that starts the composer in its
 	 * mode), and at the foot Repositories, People, Settings and the runner's state. Boards are not in the sidebar: a
 	 * board is reached from an item's own link. On a canvas tab the tab's blocks follow as a tree ("On this tab").
@@ -104,22 +104,20 @@
 	const screen = $derived(onBoard ? session.board : null);
 	const openDocs = $derived(screen ? boardDocsProps(screen) : null);
 	const openPrototypes = $derived(screen ? prototypeRows(screen, base) : null);
+	/** Another board is on screen: what the boards hold is read again. */
 	$effect(() => {
-		const board = openBoard;
-		const docs = openDocs?.docs;
-		const prototypes = openPrototypes;
-		if (board && docs && prototypes) untrack(() => tree.remember(board.id, docs, prototypes));
+		void openBoard?.id;
+		untrack(() => void sheets?.loadItems());
 	});
 	/** The open project, on its own page. */
 	const openProject = $derived(place === "project" ? session.openContainerDto : null);
-	/** Every doc, prototype, project and piece of research of the workspace, across boards. A board not seen open lists what it did when last seen. */
+	/** Every doc, prototype, project and investigation of the workspace, across boards. Boards not on screen are listed from the server. */
 	const sections = $derived.by(() => {
 		const all = sheets?.boards ?? [];
 		const first = all[0]?.id ?? "";
 		const docs: NavBoardDoc[] = [];
 		const prototypes: NavBoardDoc[] = [];
 		const research: NavBoardDoc[] = [];
-		const pending: { id: string; name: string; href: string }[] = [];
 		for (const board of all) {
 			const tabs = sheets!.tabsOf(board.id);
 			const isOpen = openBoard?.id === board.id;
@@ -129,18 +127,17 @@
 				const item = investigationOf(sheet, sheets);
 				if (item) research.push({ id: item.sheetId, title: item.title, href: tabHref(base, item.sheetId), icon: "search", kind: "research", current: place === "board" && session.sheetId === item.sheetId, running: item.state === "running", menu: true, board: board.id });
 			}
-			const known = tree.known[board.id];
-			const boardDocs = isOpen && openDocs ? openDocs.docs : known?.docs.map((doc) => ({ ...doc, current: false, href: boardHref(base, tab?.id ?? null, { doc: doc.id }) }));
-			const boardPrototypes = isOpen && openPrototypes ? openPrototypes : known?.prototypes.map((row) => ({ ...row, current: false, href: prototypeHref(base, board.id, row.id) }));
-			if (!boardDocs && !boardPrototypes) pending.push({ id: board.id, name: board.name, href: tabHref(base, tab?.id ?? null) });
+			const held = sheets!.boardItems.find((items) => items.boardId === board.id);
+			const boardDocs = isOpen && openDocs ? openDocs.docs : held?.docs.map((doc): NavBoardDoc => ({ id: doc.id, title: doc.title, href: boardHref(base, tab?.id ?? null, { doc: doc.id }), icon: "file-text", untitled: doc.untitled, archived: doc.archived, menu: true }));
+			const boardPrototypes = isOpen && openPrototypes ? openPrototypes : held?.prototypes.map((row): NavBoardDoc => ({ id: row.id, title: row.title, href: prototypeHref(base, board.id, row.id), icon: "monitor", kind: "prototype", archived: row.archived, menu: true }));
 			for (const doc of boardDocs ?? []) docs.push({ ...doc, board: board.id });
 			for (const row of boardPrototypes ?? []) prototypes.push({ ...row, board: board.id });
 		}
 		const projects = session.containers.map((container) => ({ ...projectRow(session, container, openProject?.id === container.id), board: first }));
-		return { docs, prototypes, projects, research, pending };
+		return { docs, prototypes, projects, research };
 	});
 	const kinds = $derived.by<NavKindSection[]>(() => {
-		const { docs, prototypes, projects, research, pending } = sections;
+		const { docs, prototypes, projects, research } = sections;
 		/** "+" starts the composer in the mode of the kind. */
 		const start = (mode: WorkMode) => () => {
 			session.work?.start({ mode });
@@ -150,13 +147,13 @@
 		const addDoc = openDocs?.onadddoc;
 		const fold = (id: NavKindSection["id"]) => tree.folded(id);
 		return [
-			{ id: "docs", label: "Docs", items: docs, pending, folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
-			{ id: "prototypes", label: "Prototypes", items: prototypes, pending, folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
+			{ id: "docs", label: "Docs", items: docs, folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
+			{ id: "prototypes", label: "Prototypes", items: prototypes, folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
 			{ id: "projects", label: "Projects", items: projects, folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined },
-			{ id: "research", label: "Research", items: research, folded: fold("research"), addLabel: "New research", onadd: add ? start("investigate") : undefined },
+			{ id: "research", label: "Investigate", items: research, folded: fold("research"), addLabel: "New investigation", onadd: add ? start("investigate") : undefined },
 		];
 	});
-	/** The open doc, prototype, project or research: its section unfolds, once. */
+	/** The open doc, prototype, project or investigation: its section unfolds, once. */
 	$effect(() => {
 		const { docs, prototypes, projects, research } = sections;
 		const lists = { docs, prototypes, projects, research } as const;
