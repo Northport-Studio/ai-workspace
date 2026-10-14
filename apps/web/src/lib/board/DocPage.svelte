@@ -6,7 +6,7 @@
 	 * for it, so nothing written is ever behind it.
 	 */
 	import type { Snippet } from "svelte";
-	import { AvatarStack, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, RepoSelect, Spinner, type LinkedWork, type RepoChoice } from "@yard/shared/ui";
+	import { AvatarStack, dragKinds, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, RepoSelect, Spinner, type LinkedWork, type RepoChoice } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { pageFragment } from "@yard/shared/canvas";
@@ -195,7 +195,17 @@
 						/>
 					</div>
 				{/key}
-				<div class={["min-h-24 flex-1", !board.readOnly && "cursor-text"]} data-doc-below></div>
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div
+					class={["min-h-24 flex-1", !board.readOnly && "cursor-text"]}
+					data-doc-below
+					ondragover={(event) => {
+						if (board.readOnly || !dragKinds(event.dataTransfer?.types).items) return;
+						event.preventDefault();
+						if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+					}}
+					ondrop={(event) => void pageEditor?.dropAtEnd(event)}
+				></div>
 			</div>
 		{/if}
 	</div>
@@ -213,6 +223,8 @@
 		<MenuItem onselect={() => ((menu = null), titleInput?.focus())}>Rename</MenuItem>
 		<MenuItem onselect={() => ((menu = null), board.picked.toggleDoc(meta.id))}>{board.picked.isDoc(meta.id) ? "Untick the whole doc" : "Tick the whole doc"}</MenuItem>
 		{#if !board.readOnly}
+			<MenuItem onselect={() => ((menu = null), pageEditor?.collapseEmbeds(true))}>Collapse prototypes</MenuItem>
+			<MenuItem onselect={() => ((menu = null), pageEditor?.collapseEmbeds(false))}>Expand prototypes</MenuItem>
 			<MenuItem onselect={() => ((menu = null), board.archive(meta.id, !meta.archived))}>{meta.archived ? "Restore" : "Archive"}</MenuItem>
 			<MenuDivider />
 			<MenuItem tone="danger" onselect={() => ((menu = null), (board.deleting = meta))}>Delete…</MenuItem>

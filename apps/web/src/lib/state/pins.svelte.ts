@@ -24,7 +24,7 @@ export class PinsState {
 		return preferences.value.pins?.[this.workspace] ?? [];
 	}
 
-	isPinned(ref: Pick<WorkRef, "kind" | "id" | "path">): boolean {
+	isPinned(ref: Pick<WorkRef, "kind" | "id" | "path" | "ref">): boolean {
 		return this.#keys.has(refPinKey(ref));
 	}
 
@@ -39,7 +39,7 @@ export class PinsState {
 		this.#set(addPin(this.list, ref, at));
 	}
 
-	unpin(ref: Pick<WorkRef, "kind" | "id" | "path">): void {
+	unpin(ref: Pick<WorkRef, "kind" | "id" | "path" | "ref">): void {
 		if (this.isPinned(ref)) this.#set(removePin(this.list, ref));
 	}
 
@@ -48,7 +48,7 @@ export class PinsState {
 		else this.pin(ref);
 	}
 
-	move(ref: Pick<WorkRef, "kind" | "id" | "path">, to: number): void {
+	move(ref: Pick<WorkRef, "kind" | "id" | "path" | "ref">, to: number): void {
 		this.#set(movePin(this.list, ref, to));
 	}
 }

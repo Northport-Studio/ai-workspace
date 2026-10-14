@@ -469,6 +469,32 @@
 					"repoId": {
 						"type": "string",
 						"maxLength": 200
+					},
+					"ref": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"branch",
+									"pr",
+									"commit"
+								]
+							},
+							"name": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 300
+							},
+							"number": {
+								"type": "integer",
+								"exclusiveMinimum": 0
+							}
+						},
+						"required": [
+							"type",
+							"name"
+						]
 					}
 				},
 				"required": [

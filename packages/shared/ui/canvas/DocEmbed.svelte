@@ -64,9 +64,12 @@
 		onopen?: () => void;
 		/** A prototype's screen: "Don't keep" on hover. */
 		ondropscreen?: (screenId: string) => void;
+		/** Folded to one row (a prototype on its own); `ontoggle` folds and unfolds it. */
+		collapsed?: boolean;
+		ontoggle?: (collapsed: boolean) => void;
 	}
 
-	let { data, size, onopen, ondropscreen }: Props = $props();
+	let { data, size, onopen, ondropscreen, collapsed = false, ontoggle }: Props = $props();
 </script>
 
 {#snippet head()}
@@ -132,6 +135,13 @@
 			<span class="text-small text-fg-muted">{data.text}</span>
 		{/if}
 	</section>
+{:else if data.kind === "prototype" && collapsed}
+	<section class="flex min-w-0 items-center gap-2 rounded-panel border border-line bg-surface px-3 py-1.5" data-doc-embed="prototype" data-embed-size="compact" data-block={data.id}>
+		<Icon name="grid" size={14} class="flex-none text-fg-muted" />
+		<span class="min-w-0 flex-1 truncate text-body"><span class="font-semibold">{data.title}</span> <span class="text-small text-fg-muted">· Prototype{data.meta ? ` · ${data.meta}` : ""}</span></span>
+		{#if data.screens?.length}<span class="flex-none text-small text-fg-muted">{data.screens.length} screen{data.screens.length === 1 ? "" : "s"}</span>{/if}
+		{#if ontoggle}<button type="button" class="inline-flex h-7 w-7 flex-none items-center justify-center rounded-control border border-line bg-bg text-fg hover:bg-surface-hover" data-embed-expand aria-label="Expand" title="Expand" onclick={() => ontoggle(false)}><Icon name="chevron-down" size={12} /></button>{/if}
+	</section>
 {:else if data.kind === "prototype"}
 	<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-3" data-doc-embed="prototype" data-embed-size="full" data-block={data.id}>
 		{#if data.tag}
@@ -141,6 +151,7 @@
 				<Icon name="grid" size={16} class="flex-none text-fg-muted" />
 				<span class="min-w-0 flex-1 truncate text-body"><span class="font-semibold">{data.title}</span> <span class="text-small text-fg-muted">· Prototype{data.meta ? ` · ${data.meta}` : ""}</span></span>
 				{#if onopen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" onclick={onopen}><Icon name="external" size={12} />Open</button>{/if}
+				{#if ontoggle}<button type="button" class="inline-flex h-7 w-7 flex-none items-center justify-center rounded-control border border-line bg-bg text-fg hover:bg-surface-hover" data-embed-collapse aria-label="Collapse" title="Collapse" onclick={() => ontoggle(true)}><Icon name="chevron-up" size={12} /></button>{/if}
 			</span>
 		{/if}
 		{#if data.screens?.length}

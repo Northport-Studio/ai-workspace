@@ -49,8 +49,9 @@
 	});
 	// A repository chip's popover goes with its chip.
 	$effect(() => {
-		if (choices.open && !draft.chips.some((chip) => chip.branch?.open)) choices.open = null;
+		if (choices.open && !draft.chips.some((chip) => chip.branch?.open || chip.group?.some((member) => member.branch?.open))) choices.open = null;
 	});
+	$effect(() => draft.seedPinnedBranches());
 
 	const commands = $derived(
 		workCommands({

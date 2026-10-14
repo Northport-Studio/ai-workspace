@@ -307,7 +307,14 @@ const NoteLink = attachment(
 	(attrs) => String(attrs.title || attrs.url || ""),
 );
 
-const referenceAttributes = () => ({ kind: text("kind", "data-kind"), target: text("target", "data-target"), title: text("title", "data-title") });
+/** A card folded to one row (a prototype in a doc). Kept on the node, so it syncs with the doc and survives a reload. */
+const collapsed = {
+	default: false,
+	parseHTML: (element: Attributed) => element.hasAttribute("data-collapsed"),
+	renderHTML: (attrs: Record<string, unknown>) => (attrs.collapsed ? { "data-collapsed": "" } : {}),
+};
+
+const referenceAttributes = () => ({ kind: text("kind", "data-kind"), target: text("target", "data-target"), title: text("title", "data-title"), collapsed });
 
 /** A reference alone on its line: a card among the blocks of the document. */
 const ReferenceCard = attachment("reference", "data-reference", referenceAttributes, referenceLabel);

@@ -2,7 +2,7 @@
  * A drag item as an `EntityRef` and back. The item stays the wire shape of a drag (`item.ts`); the entity is what
  * pins, chips, doc references and the chat context are made of (`src/entity`).
  */
-import { isReferenceTarget } from "../../src/doc/schema.ts";
+import { isReferenceTarget, type Reference } from "../../src/doc/schema.ts";
 import { entityOfFlat, flatOfEntity, referenceOfEntity, type EntityRef } from "../../src/entity/index.ts";
 import { baseType, blockTypeOf, type DragItem } from "./item.ts";
 
@@ -64,7 +64,7 @@ export function itemOfEntity(entity: EntityRef, slug?: string): DragItem {
 }
 
 /** The doc reference node attributes of an item, or null when a doc cannot point at it. */
-export function docReferenceOfItem(item: DragItem, slugOf?: (repoId: string) => string | undefined): { kind: string; target: string; title: string } | null {
+export function docReferenceOfItem(item: DragItem, slugOf?: (repoId: string) => string | undefined): Reference | null {
 	const entity = entityOfItem(item);
 	if (!entity) return null;
 	const slug = (item.data as ItemRepoData | undefined)?.slug;

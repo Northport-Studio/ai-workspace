@@ -9,11 +9,13 @@ import type { WorkRef } from "@yard/shared/ui";
 const KINDS: readonly NavPin["kind"][] = ["doc", "prototype", "project", "research", "block", "file", "repo"];
 
 /** The one key of a pin: `doc:<id>`, and `file:<path>` for a file. */
-export const pinKey = (pin: Pick<NavPin, "kind" | "id">): string => `${pin.kind}:${pin.id}`;
+export const pinKey = (pin: Pick<NavPin, "kind" | "id" | "ref">): string => `${pin.kind}:${pin.id}${repoRefSuffix(pin.ref)}`;
 
 /** A file is identified by its path. */
-export function refPinKey(ref: Pick<WorkRef, "kind" | "id" | "path">): string {
-	return ref.kind === "file" ? `file:${ref.path ?? ref.id}` : `${ref.kind}:${ref.id}`;
+const repoRefSuffix = (ref?: { type: string; name: string; number?: number }): string => (ref ? `@${ref.type}:${ref.number ?? ref.name}` : "");
+
+export function refPinKey(ref: Pick<WorkRef, "kind" | "id" | "path" | "ref">): string {
+	return ref.kind === "file" ? `file:${ref.path ?? ref.id}` : `${ref.kind}:${ref.id}${repoRefSuffix(ref.ref)}`;
 }
 
 export function canPin(ref: Pick<WorkRef, "kind">): boolean {
@@ -30,12 +32,13 @@ export function pinOf(ref: WorkRef): NavPin | null {
 	if (ref.blockType) pin.blockType = ref.blockType;
 	if (kind === "file") pin.path = ref.path ?? ref.id;
 	if (kind === "repo") pin.repoId = ref.repoId ?? ref.id;
+	if (kind === "repo" && ref.ref) pin.ref = ref.ref;
 	return pin;
 }
 
 /** The ref a pin stands for. */
 export function refOfPin(pin: NavPin): WorkRef {
-	return { kind: pin.kind, id: pin.id, label: pin.label, boardId: pin.boardId, sheetId: pin.sheetId, blockType: pin.blockType, path: pin.path, repoId: pin.kind === "repo" ? (pin.repoId ?? pin.id) : undefined };
+	return { kind: pin.kind, id: pin.id, label: pin.label, boardId: pin.boardId, sheetId: pin.sheetId, blockType: pin.blockType, path: pin.path, repoId: pin.kind === "repo" ? (pin.repoId ?? pin.id) : undefined, ...(pin.ref ? { ref: pin.ref } : {}) };
 }
 
 /** `ref` added at the end, or at `at`; a ref that is pinned already keeps its place. */
@@ -47,13 +50,13 @@ export function addPin(list: readonly NavPin[], ref: WorkRef, at?: number): NavP
 	return next;
 }
 
-export function removePin(list: readonly NavPin[], ref: Pick<WorkRef, "kind" | "id" | "path">): NavPin[] {
+export function removePin(list: readonly NavPin[], ref: Pick<WorkRef, "kind" | "id" | "path" | "ref">): NavPin[] {
 	const key = refPinKey(ref);
 	return list.filter((pin) => pinKey(pin) !== key);
 }
 
 /** The pin `ref` stands for moved to index `to`. Not pinned: the list as it is. */
-export function movePin(list: readonly NavPin[], ref: Pick<WorkRef, "kind" | "id" | "path">, to: number): NavPin[] {
+export function movePin(list: readonly NavPin[], ref: Pick<WorkRef, "kind" | "id" | "path" | "ref">, to: number): NavPin[] {
 	const key = refPinKey(ref);
 	const from = list.findIndex((pin) => pinKey(pin) === key);
 	if (from < 0) return [...list];
