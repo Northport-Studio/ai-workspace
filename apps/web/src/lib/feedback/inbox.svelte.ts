@@ -39,7 +39,7 @@ export class FeedbackInbox {
 	busy = $state<string | null>(null);
 
 	/** The state the list is filtered to; it stays when switching between the inbox and the archive. */
-	state = $state<FeedbackStateFilter>("all");
+	state = $state<FeedbackStateFilter>("new");
 	/** How many entries of the list are in each state: the summary above it. */
 	readonly stateCounts = $derived.by(() => {
 		const counts = { all: 0, new: 0, seen: 0, in_progress: 0, done: 0 };
