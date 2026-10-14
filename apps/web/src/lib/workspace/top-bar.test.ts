@@ -31,6 +31,16 @@ describe("runnerChip", () => {
 		expect(runnerChip({ ...base, online: false, storage: false })!.facts.find((f) => f.label === "Storage")?.value).toBe("None connected");
 	});
 
+	test("lagging: read-only, why, and how long; offline wins over it", () => {
+		const chip = runnerChip({ ...base, lag: { reason: "no-reply", sinceReplyMs: 18_400 } })!;
+		expect(chip.kind).toBe("lagging");
+		expect(chip.detail).toBe("no reply for 18 s");
+		expect(chip.explanation).toContain("read-only");
+		expect(runnerChip({ ...base, lag: { reason: "reconnecting", sinceReplyMs: 3_000 } })!.detail).toBe("reconnecting");
+		expect(runnerChip({ ...base, online: false, lag: { reason: "no-reply", sinceReplyMs: 18_400 } })!.kind).toBe("offline");
+		expect(runnerChip({ ...base, lag: { reason: "runner-quiet", sinceReplyMs: 1_000 }, load: { level: "high", reasons: ["cpu"] } })!.kind).toBe("lagging");
+	});
+
 	test("busy: what is high", () => {
 		const chip = runnerChip({ ...base, load: { level: "high", reasons: ["cpu", "memory"] } })!;
 		expect(chip.kind).toBe("busy");

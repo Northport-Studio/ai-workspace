@@ -802,8 +802,9 @@
 	</div>
 </Demo>
 
-<Demo name="CanvasOfflinePill" note="top centre of a canvas while the runner is offline (or the connection lagging): red, with a spinner; the tooltip says what is on screen meanwhile" surface="canvas">
+<Demo name="CanvasOfflinePill" note="top centre of a canvas while it is read-only: red while the runner is offline, yellow while only the connection lags; with a spinner; the tooltip says what is on screen meanwhile" surface="canvas">
 	<CanvasOfflinePill detail="Changes are not saved until the runner is back." />
+	<CanvasOfflinePill text="Connection lagging, read-only" tone="warn" detail="The connection is lagging. Nothing can be changed until it recovers." />
 	<div class="w-[200px] overflow-hidden"><CanvasOfflinePill class="max-w-full" /></div>
 </Demo>
 

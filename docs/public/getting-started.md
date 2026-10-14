@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -158,8 +158,10 @@ and **Go to** follows them there. On a phone the faces are one pill that opens
 **Here now**, with **Invite people** at its foot.
 
 The top bar shows the runner only when it matters: a red **Runner offline**
-chip while it is away (the workspace is read-only until it is back), or a
-yellow **Runner busy** chip while it is close to a limit. The chip opens what
+chip while it is away, a yellow **Connection lagging** chip while it does
+not answer in time (both with a **Read-only** badge: nothing can be changed
+until it recovers), or a yellow **Runner busy** chip while it is close to a
+limit. The chip opens what
 that means, **Check again**, and the runner's settings. On a phone it is a
 strip under the top bar. A healthy runner is shown in the footer only.
 
