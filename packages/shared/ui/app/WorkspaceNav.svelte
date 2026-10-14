@@ -377,6 +377,8 @@
 				class={[LINK, "self-stretch text-small", roomy ? "pl-[60px]" : "pl-[44px]", doc.current ? "text-accent-contrast" : "text-fg"]}
 				aria-current={doc.current ? "page" : undefined}
 				data-sidebar-nav={doc.icon === "search" ? "investigation" : "doc"}
+				data-nav-investigation={doc.icon === "search" ? doc.id : undefined}
+				data-running={doc.running ? "" : undefined}
 				onclick={(event) => go(event, doc.href)}
 			>
 				<Icon name={doc.archived ? "archive" : doc.icon} size={14} class={cx("flex-none", aside(doc.current))} />

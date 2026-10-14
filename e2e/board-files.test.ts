@@ -104,4 +104,66 @@ describe("board files", () => {
 		}),
 		240_000,
 	);
+
+	test(
+		"the tree: a board's chevron folds it without leaving the page; a folded Work says what fails, also after a reload; a project row shows its state in a card on hover and on focus",
+		journey("board-files-tree", () => [alex], async () => {
+			alex ??= await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
+			await alex.waitForSelector("[data-board-overview-page], [data-doc-page]", T);
+			const sidebar = alex.locator("[data-sidebar='left']");
+			const board = sidebar.locator("[data-nav-board][data-expanded]").first();
+			await board.waitFor(T);
+			const id = await board.getAttribute("data-nav-board");
+
+			// The chevron folds and unfolds the board in place: the address stays, its docs go and come back.
+			const url = alex.url();
+			await sidebar.locator(`[data-nav-board-expand='${id}']`).click();
+			await until("the board is folded", () => sidebar.locator(`[data-nav-board='${id}'][data-expanded]`).count(), (n) => n === 0);
+			expect(await sidebar.locator("[data-nav-board-docs]").count()).toBe(0);
+			expect(alex.url()).toBe(url);
+			await sidebar.locator(`[data-nav-board-expand='${id}']`).click();
+			await sidebar.locator(`[data-nav-board='${id}'][data-expanded]`).waitFor(T);
+			await sidebar.locator("[data-nav-board-docs] [data-nav-doc]").first().waitFor(T);
+			expect(alex.url()).toBe(url);
+
+			// A live check whose last run failed: folded, Work still says so on its header, and stays folded after a reload.
+			const ws = e2e.seeded.workspace!.id;
+			const flow = await e2e.api<{ id: string; liveAt: string | null }>("alex", `/v1/workspaces/${ws}/monitors/flows`, {
+				json: { name: "API is up", active: true, steps: [{ id: "s1", name: "Health", method: "GET", url: "http://127.0.0.1:9/health", timeoutMs: 2000 }] },
+			});
+			if (!flow.liveAt) await e2e.api("alex", `/v1/monitors/flows/${flow.id}/turn-on`, { json: {} });
+			await e2e.api("alex", `/v1/monitors/flows/${flow.id}/run`, { json: {} }).catch(() => {});
+			const work = sidebar.locator("[data-sidebar-section='work']");
+			await work.locator("[data-sidebar-nav='monitors'] [data-nav-note]").waitFor(T);
+			await sidebar.locator("[data-nav-section-fold='work']").click();
+			const summary = work.locator("[data-nav-section-summary]");
+			await until("the folded Work says what fails", () => summary.innerText().catch(() => ""), (t) => /need you|needs you|failing/.test(t), 20_000);
+			await alex.reload();
+			await work.locator("[data-nav-section-summary]").waitFor(T);
+			expect(await work.getAttribute("data-folded")).toBe("");
+			await sidebar.locator("[data-nav-section-fold='work']").click();
+			await e2e.api("alex", `/v1/monitors/flows/${flow.id}`, { method: "PATCH", json: { active: false } });
+
+			// Projects unfold to compact rows; resting on one shows its state beside the sidebar, and so does focusing it.
+			const expand = sidebar.locator("[data-nav-place-expand='projects']");
+			if ((await expand.getAttribute("aria-expanded")) !== "true") await expand.click();
+			const row = sidebar.locator("[data-nav-projects] [data-row-compact]").first();
+			await row.waitFor(T);
+			await row.hover();
+			const card = alex.locator("[data-row-card] [data-project-state]");
+			await card.waitFor(T);
+			for (const part of ["title", "agent", "changes", "checks", "started", "open"]) expect(await card.locator(`[data-project-state-${part}]`).count()).toBe(1);
+			expect(await card.locator("[data-project-state-changes]").innerText()).toMatch(/\+\d+\s*[−-]\d+/);
+			await alex.mouse.move(800, 600);
+			await card.waitFor({ state: "detached", ...T });
+			// From the keyboard: Tab from the Projects chevron reaches the first project row, and its card opens.
+			await expand.focus();
+			await until("Tab reaches a project row and its card", async () => {
+				await alex!.keyboard.press("Tab");
+				return alex!.locator("[data-row-card] [data-project-state]").count();
+			}, (n) => n === 1, 10_000);
+		}),
+		240_000,
+	);
 });
