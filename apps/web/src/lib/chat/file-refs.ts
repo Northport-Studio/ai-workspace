@@ -50,6 +50,20 @@ export function parseFileRef(text: string): FileRef | null {
 	return line && line > 0 ? { path, line } : { path };
 }
 
+/**
+ * The path, relative to the chat's directory, of a path an agent wrote as it passed it to a tool: absolute in the box
+ * (`/home/<user>/workspace/…`), home-relative (`~/workspace/…`) or already relative (`./` dropped). `container` is the
+ * project whose directory the chat runs in (null: the workspace home); a path in the box outside it is null, as is
+ * anything that is not a plain path inside the directory.
+ */
+export function chatRelativePath(text: string, container: string | null): string | null {
+	const home = /^(?:\/home\/[^/]+|~)\/workspace\/(.+)$/.exec(text)?.[1];
+	const local = home && container ? (home.startsWith(`${container}/`) ? home.slice(container.length + 1) : null) : home;
+	if (home && !local) return null;
+	const path = (local ?? text).replace(/^(\.\/)+/, "");
+	return path && !path.startsWith("/") && !path.startsWith("~") && !path.split("/").includes("..") ? path : null;
+}
+
 interface Root {
 	id: string;
 	files: ReadonlySet<string>;
