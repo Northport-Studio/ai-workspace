@@ -15,6 +15,43 @@ beforeAll(async () => {
 });
 beforeEach(() => store.clear());
 
+describe("NavTree hidden rows", () => {
+	test("starts with nothing hidden", () => {
+		expect(new NavTree("ws1").hidden.size).toBe(0);
+	});
+
+	test("toggles a row, and showAll resets", () => {
+		const tree = new NavTree("ws1");
+		tree.setHidden("insights", true);
+		expect(tree.isHidden("insights")).toBe(true);
+		tree.setHidden("insights", false);
+		expect(tree.isHidden("insights")).toBe(false);
+		tree.setHidden("apps", true);
+		tree.setHidden("docs", true);
+		tree.showAll();
+		expect(tree.hidden.size).toBe(0);
+	});
+
+	test("survives a reload, per workspace", () => {
+		new NavTree("ws1").setHidden("apps", true);
+		expect(new NavTree("ws1").isHidden("apps")).toBe(true);
+		expect(new NavTree("ws2").isHidden("apps")).toBe(false);
+	});
+
+	test("unknown ids are dropped", () => {
+		store.set("yard:nav-hidden:ws1", JSON.stringify(["apps", "home", "files", 3]));
+		expect([...new NavTree("ws1").hidden]).toEqual(["apps"]);
+	});
+
+	test("a hidden section is not revealed", () => {
+		const tree = new NavTree("ws1");
+		tree.fold("docs");
+		tree.setHidden("docs", true);
+		tree.reveal("docs", "d1");
+		expect(tree.folded("docs")).toBe(true);
+	});
+});
+
 describe("NavTree", () => {
 	test("starts with every kind section unfolded", () => {
 		const tree = new NavTree("ws1");
