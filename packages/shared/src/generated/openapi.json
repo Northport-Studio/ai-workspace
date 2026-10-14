@@ -431,7 +431,8 @@
 							"project",
 							"research",
 							"block",
-							"file"
+							"file",
+							"repo"
 						]
 					},
 					"id": {
@@ -464,6 +465,10 @@
 					"path": {
 						"type": "string",
 						"maxLength": 1024
+					},
+					"repoId": {
+						"type": "string",
+						"maxLength": 200
 					}
 				},
 				"required": [
