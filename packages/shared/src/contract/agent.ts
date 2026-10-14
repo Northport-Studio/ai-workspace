@@ -954,6 +954,22 @@ export const AttachContainerFileBody = z
 	})
 	.meta({ id: "AttachContainerFileBody" });
 
+/** What a project is linked to: a doc, prototype, file, other project or piece of research of the workspace. */
+export const ProjectLinkKind = z.enum(["doc", "prototype", "file", "project", "research"]);
+export type ProjectLinkKind = z.infer<typeof ProjectLinkKind>;
+export const ProjectLink = z
+	.object({
+		kind: ProjectLinkKind,
+		/** The item's id: a doc id, a prototype's block id, a file path, a project's id, a research tab's id. */
+		id: z.string().trim().min(1).max(500),
+		/** What it was called when linked, for when the item is not at hand. */
+		label: z.string().trim().max(200).optional(),
+		/** The board a doc, prototype or research lives on. */
+		boardId: z.string().max(40).optional(),
+	})
+	.meta({ id: "ProjectLink" });
+export type ProjectLink = z.infer<typeof ProjectLink>;
+
 export const Container = z
 	.object({
 		id: z.string(),
@@ -1005,6 +1021,8 @@ export const Container = z
 		sourceSheetId: z.string().nullable().default(null),
 		/** The board doc it was started from (the work composer with that doc in its context), on the board of `sourceSheetId`; null otherwise. */
 		sourceDocId: z.string().nullable().default(null),
+		/** The docs, prototypes, files, projects and research it was linked to when started, beside `sourceDocId`. */
+		linkedItems: z.array(ProjectLink).default([]),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec.md edit starts it. */
@@ -1046,6 +1064,8 @@ export const CreateContainerBody = z
 		blocks: z.array(BlockRef).max(100).optional(),
 		/** The doc of the board of `sheetId` the work was started from: the project keeps it (`sourceDocId`), and the doc shows the project as linked work. A doc of another board is refused. */
 		docId: z.string().regex(/^doc_[0-9a-z]{6,40}$/).optional(),
+		/** Everything the work was started with in its context: docs, prototypes, files, other projects and research. The project keeps them and shows them, and each shows the project as linked work. No board is needed. */
+		linkedItems: z.array(ProjectLink).max(100).optional(),
 		/** Pinned blocks the person took out of the request (the chips they removed): linked like every pin, and left out of the project's context from its first turn (its page shows them as left out). */
 		excludedPins: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).max(200).optional(),
 		repos: z

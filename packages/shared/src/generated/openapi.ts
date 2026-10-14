@@ -51346,6 +51346,8 @@ export interface components {
             sourceSheetId: string | null;
             /** @default null */
             sourceDocId: string | null;
+            /** @default [] */
+            linkedItems: components["schemas"]["ProjectLink"][];
             closedAt: string | null;
             unstarted: boolean;
             agent: {
@@ -51485,6 +51487,13 @@ export interface components {
             at: string;
             commits: components["schemas"]["CommitShas"];
         } | null;
+        ProjectLink: {
+            /** @enum {string} */
+            kind: "doc" | "prototype" | "file" | "project" | "research";
+            id: string;
+            label?: string;
+            boardId?: string;
+        };
         ContainerRepo: {
             repoId: string;
             slug: string;
@@ -52610,6 +52619,7 @@ export interface components {
             sheetId?: string | null;
             blocks?: components["schemas"]["BlockRef"][];
             docId?: string;
+            linkedItems?: components["schemas"]["ProjectLink"][];
             excludedPins?: string[];
             /** @default [] */
             repos: {

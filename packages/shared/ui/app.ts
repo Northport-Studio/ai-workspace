@@ -85,7 +85,7 @@ export { default as MoveToPopover, type MoveToOption } from "./app/MoveToPopover
 export { default as FilingRulesDialog } from "./app/FilingRulesDialog.svelte";
 export { default as FiledCard } from "./app/FiledCard.svelte";
 export { default as ProjectStateCard, type ProjectState, type ProjectStateStep } from "./app/ProjectStateCard.svelte";
-export { default as WorkspaceNav, type NavBoard, type NavBoardDoc, type NavBoardGroup, type NavFootRow, type NavItemMenuArgs, type NavPlace } from "./app/WorkspaceNav.svelte";
+export { default as WorkspaceNav, type NavBoard, type NavBoardDoc, type NavBoardGroup, type NavFootRow, type NavKindSection, type NavItemMenuArgs, type NavPlace } from "./app/WorkspaceNav.svelte";
 export { default as NavItemMenu, NAV_ITEM_KIND, type NavItemKind, type NavItemTarget } from "./app/NavItemMenu.svelte";
 export { default as QuickStartRow } from "./app/QuickStartRow.svelte";
 export { default as GettingStartedGuide, type GuideGroup, type GuideRow } from "./app/GettingStartedGuide.svelte";

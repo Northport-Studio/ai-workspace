@@ -155,13 +155,6 @@
 	/** What the sidebar's tree has folded, per workspace; the sidebar and the drawer share it. */
 	const workspaceId = $derived(workspace?.id ?? null);
 	const navTree = $derived(workspaceId ? new NavTree(workspaceId) : null);
-	// Going to a board or a project unfolds the way to it in the tree.
-	$effect(() => {
-		const tree = navTree;
-		const board = place === "board" || place === "uploads" || place === "prototype" ? (session?.sheets?.boardOf(session.sheetId)?.id ?? null) : null;
-		const project = place === "project" ? (containerSlug ?? null) : null;
-		if (tree) untrack(() => tree.follow(board, project));
-	});
 	/** A narrow window and a phone have no room for the sidebar or its rail: it is a drawer from ☰ in the top bar. */
 	const drawerMode = $derived(viewport.narrow);
 	/** The workspace's files beside the sidebar ("Files" in it), or a bottom sheet where the sidebar is a drawer. */

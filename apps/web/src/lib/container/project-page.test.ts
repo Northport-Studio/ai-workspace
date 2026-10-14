@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { components } from "@yard/shared/client";
-import { contextCount, criteriaCount, criteriaRows, criteriaWindow, gitLadder, moreLine, pinnedLine, planRows, planSteps, planWindow, projectStage, specOutline, startedLine, startSentence, stepsDone, worktreeLine, worktreesCount } from "./project-page.ts";
+import { contextCount, criteriaCount, criteriaRows, criteriaWindow, gitLadder, linkedItemsOf, linkedLine, moreLine, pinnedLine, projectsLinkedTo, planRows, planSteps, planWindow, projectStage, specOutline, startedLine, startSentence, stepsDone, worktreeLine, worktreesCount } from "./project-page.ts";
 
 type Repo = components["schemas"]["ContainerRepo"];
 
@@ -222,5 +222,30 @@ describe("the Criteria card", () => {
 		const folded = criteriaWindow(rows, 3);
 		expect(folded.rows.map((row) => row.text)).toEqual(["c0", "c2", "c4"]);
 		expect(folded.more).toBe(3);
+	});
+});
+
+describe("what a project is linked to", () => {
+	const linked = [
+		{ id: "c1", sourceDocId: "doc_a", linkedItems: [{ kind: "prototype" as const, id: "blk_p" }, { kind: "file" as const, id: "uploads/a.png" }] },
+		{ id: "c2", sourceDocId: null, linkedItems: [{ kind: "doc" as const, id: "doc_a" }] },
+		{ id: "c3", sourceDocId: null, linkedItems: [], closedAt: "2026-01-01T00:00:00Z" },
+	];
+
+	test("the source doc comes first and is not listed twice", () => {
+		expect(linkedItemsOf(linked[0]!).map((item) => `${item.kind}:${item.id}`)).toEqual(["doc:doc_a", "prototype:blk_p", "file:uploads/a.png"]);
+		expect(linkedItemsOf({ sourceDocId: "doc_a", linkedItems: [{ kind: "doc", id: "doc_a" }] })).toHaveLength(1);
+		expect(linkedItemsOf({ sourceDocId: null })).toEqual([]);
+	});
+
+	test("an item lists the projects linked to it, as source or as context", () => {
+		expect(projectsLinkedTo(linked, "doc", "doc_a").map((c) => c.id)).toEqual(["c1", "c2"]);
+		expect(projectsLinkedTo(linked, "prototype", "blk_p").map((c) => c.id)).toEqual(["c1"]);
+		expect(projectsLinkedTo(linked, "file", "none")).toEqual([]);
+	});
+
+	test("the count reads in words", () => {
+		expect(linkedLine(linkedItemsOf(linked[0]!))).toBe("1 doc, 1 prototype, 1 file");
+		expect(linkedLine([])).toBe("");
 	});
 });

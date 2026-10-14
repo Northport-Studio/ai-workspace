@@ -131,6 +131,8 @@ export const container = pgTable(
 		sourceSheetId: text("source_sheet_id"),
 		/** The board doc it was started from, on the board of `sourceSheetId`: the doc lists it as linked work. Null otherwise. */
 		sourceDocId: text("source_doc_id"),
+		/** What it was linked to when started: docs, prototypes, files, other projects, research (`ProjectLink`). */
+		linkedItems: jsonb("linked_items").$type<{ kind: "doc" | "prototype" | "file" | "project" | "research"; id: string; label?: string; boardId?: string }[]>().notNull().default([]),
 		/** When an AI name (title and branch) was asked for, whatever came of it: it is asked once. */
 		namedAt: ts("named_at"),
 		/** Closed: its directory is in the workspace's archive and it can be reopened. */

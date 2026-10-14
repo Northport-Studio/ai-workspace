@@ -16,63 +16,48 @@ beforeAll(async () => {
 beforeEach(() => store.clear());
 
 describe("NavTree", () => {
-	test("starts with Boards unfolded, no board unfolded and every group unfolded", () => {
+	test("starts with every kind section unfolded", () => {
 		const tree = new NavTree("ws1");
-		expect(tree.folded("boards")).toBe(false);
-		expect(tree.boards.size).toBe(0);
-		expect(tree.groupFolded("b1", "docs")).toBe(false);
+		for (const kind of ["docs", "prototypes", "projects", "research"] as const) expect(tree.folded(kind)).toBe(false);
 	});
 
 	test("the fold state survives a reload, per workspace", () => {
 		const tree = new NavTree("ws1");
-		tree.fold("boards");
-		tree.toggleBoard("b1");
-		tree.foldGroup("b1", "prototypes");
+		tree.fold("prototypes");
 		const again = new NavTree("ws1");
-		expect(again.folded("boards")).toBe(true);
-		expect(again.expanded("b1")).toBe(true);
-		expect(again.groupFolded("b1", "prototypes")).toBe(true);
-		expect(again.groupFolded("b1", "docs")).toBe(false);
-		expect(new NavTree("ws2").folded("boards")).toBe(false);
+		expect(again.folded("prototypes")).toBe(true);
+		expect(again.folded("docs")).toBe(false);
+		expect(new NavTree("ws2").folded("prototypes")).toBe(false);
 	});
 
-	test("going to a board unfolds Boards and the board", () => {
+	test("an older tree's board folds are ignored", () => {
+		store.set("yard:nav-tree:ws1", JSON.stringify({ folded: { boards: true }, boards: ["b1"], groups: ["b1:docs"] }));
 		const tree = new NavTree("ws1");
-		tree.fold("boards");
-		tree.follow("b1", null);
-		expect(tree.folded("boards")).toBe(false);
-		expect(tree.expanded("b1")).toBe(true);
+		expect(tree.folded("docs")).toBe(false);
 	});
 
-	test("a board folded while on it stays folded until another is opened", () => {
+	test("going to an item unfolds its section, once", () => {
 		const tree = new NavTree("ws1");
-		tree.follow("b1", null);
-		tree.toggleBoard("b1");
-		tree.follow("b1", null);
-		expect(tree.expanded("b1")).toBe(false);
-		tree.follow("b2", null);
-		tree.follow("b1", null);
-		expect(tree.expanded("b1")).toBe(true);
+		tree.fold("projects");
+		tree.reveal("projects", "p1");
+		expect(tree.folded("projects")).toBe(false);
+		tree.fold("projects");
+		tree.reveal("projects", "p1");
+		expect(tree.folded("projects")).toBe(true);
+		tree.reveal("projects", "p2");
+		expect(tree.folded("projects")).toBe(false);
 	});
 
-	test("opening a project unfolds its board and the board's Projects, once", () => {
+	test("what a board lists is remembered per workspace", () => {
 		const tree = new NavTree("ws1");
-		tree.fold("boards");
-		tree.foldGroup("b1", "projects");
-		tree.reveal("p1", "b1");
-		expect(tree.folded("boards")).toBe(false);
-		expect(tree.expanded("b1")).toBe(true);
-		expect(tree.groupFolded("b1", "projects")).toBe(false);
-		tree.foldGroup("b1", "projects");
-		tree.reveal("p1", "b1");
-		expect(tree.groupFolded("b1", "projects")).toBe(true);
-		tree.reveal("p2", "b1");
-		expect(tree.groupFolded("b1", "projects")).toBe(false);
+		tree.remember("b1", [{ id: "d1", title: "Plan", href: "/x", icon: "file-text" }], []);
+		expect(new NavTree("ws1").known.b1?.docs[0]?.title).toBe("Plan");
+		expect(new NavTree("ws2").known.b1).toBeUndefined();
 	});
 
 	test("a broken stored value is ignored", () => {
 		store.set("yard:nav-tree:ws1", "{not json");
 		const tree = new NavTree("ws1");
-		expect(tree.folded("boards")).toBe(false);
+		expect(tree.folded("docs")).toBe(false);
 	});
 });

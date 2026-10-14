@@ -133,7 +133,6 @@
 	onmode={(mode) => (draft.mode = mode)}
 	specFirst={draft.specFirst}
 	onspecfirst={(on) => (draft.specFirst = on)}
-	target={{ value: draft.target, options: draft.boards, onchange: (id) => (draft.targetChoice = id) }}
 	roundChip={draft.mode === "refine" ? draft.place?.refine?.chip() : undefined}
 	specify={{ open: draft.specifyOpen, prefs: draft.prefs, summary: draft.specifySummary, ontoggle: (open) => (draft.specifyOpen = open), onchange: (prefs) => (draft.prefs = { ...prefs, also: [...prefs.also] }) }}
 	sending={draft.busy}

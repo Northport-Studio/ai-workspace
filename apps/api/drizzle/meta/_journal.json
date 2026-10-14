@@ -547,6 +547,13 @@
       "when": 1791997177331,
       "tag": "0077_faithful_klaw",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1791999207613,
+      "tag": "0078_unknown_retro_girl",
+      "breakpoints": true
     }
   ]
 }
