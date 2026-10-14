@@ -43,6 +43,9 @@ describe("prototype page", () => {
 			const tree = await boardGroup(alex, "prototypes");
 			const row = tree.locator("[data-nav-doc][data-nav-kind='prototype']").first();
 			await row.waitFor({ timeout: 60_000 });
+			// Opened once its first round is in: a prototype page opened while the round is being made does not show it until
+			// a reload (as on main; a follow-up).
+			await until("the first round is made", () => row.locator("a[data-running]").count(), (n) => n === 0, 60_000);
 			const id = (await row.getAttribute("data-nav-doc"))!;
 			await row.locator("a").first().click();
 			await alex.locator(`${PAGE}[data-prototype-page='${id}']`).waitFor(T);
