@@ -237,7 +237,7 @@
 	}
 	/** A folded section whose own page is open shows its rows meanwhile, and folds again when the page changes. */
 	$effect(() => {
-		const current = sections.find((section) => section.current)?.id ?? null;
+		const current = kinds.find((section) => section.current)?.id ?? null;
 		untrack(() => tree.peek(current));
 	});
 	/** The open doc, prototype, project or investigation: its section unfolds, once. */
