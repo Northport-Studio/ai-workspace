@@ -32,11 +32,14 @@
 		busy?: boolean;
 		/** Shown between the heading and the boards: what the blocks are picked for (the request a prototype is asked with). */
 		above?: Snippet;
+		/** Canvases (sheets of kind `canvas`) in the context when it opens; picked whole. Offered only with `oncanvases`. */
+		canvases?: string[];
+		oncanvases?: (ids: string[]) => void;
 		onconfirm: (refs: ContextRef[]) => void;
 		onclose: () => void;
 	}
 
-	let { session, title, description = "Select the blocks the agent should read. Your pinned blocks are in by default.", initial, taken = [], takenLabel = "In project", confirm, busy = false, above, onconfirm, onclose }: Props = $props();
+	let { session, title, description = "Select the blocks the agent should read. Your pinned blocks are in by default.", initial, taken = [], takenLabel = "In project", confirm, busy = false, above, canvases = [], oncanvases, onconfirm, onclose }: Props = $props();
 
 	const sheets = $derived(session.sheets);
 	const boards = $derived(sheets?.boards ?? []);
@@ -49,6 +52,16 @@
 		const board = (session.view === "canvas" ? sheets?.boardOf(session.sheetId) : undefined) ?? sheets?.firstBoard;
 		if (board) picker.view = { kind: "tab", boardId: board.id, sheetId: session.view === "canvas" && sheets?.boardOf(session.sheetId)?.id === board.id ? session.sheetId : (sheets!.tabsOf(board.id)[0]?.id ?? null) };
 	});
+
+	// ── Canvases: picked whole, never block by block ──
+	let showCanvases = $state(false);
+	let canvasIds = $state<string[]>(untrack(() => [...canvases]));
+	const allCanvases = $derived((sheets?.items ?? []).flatMap((sheet) => (sheet.kind === "canvas" && sheet.id ? [{ ...sheet, id: sheet.id }] : [])));
+	const toggleCanvas = (id: string) => (canvasIds = canvasIds.includes(id) ? canvasIds.filter((item) => item !== id) : [...canvasIds, id]);
+	const confirmAll = () => {
+		oncanvases?.(canvasIds);
+		onconfirm(picker.chosen);
+	};
 
 	const view = $derived(picker.view);
 	const tabs = $derived(view.kind === "tab" ? (sheets?.tabsOf(view.boardId) ?? []) : []);
@@ -135,17 +148,25 @@
 				{#each boards as item (item.id)}
 					{@const on = view.kind === "tab" && view.boardId === item.id}
 					{@const chosen = picker.countOn((sheets?.tabsOf(item.id) ?? []).map((sheet) => sheet.id))}
-					<button type="button" class={[LEFT, on ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={on ? "true" : undefined} data-picker-board={item.id} onclick={() => (picker.view = { kind: "tab", boardId: item.id, sheetId: sheets?.tabsOf(item.id)[0]?.id ?? null })}>
+					<button type="button" class={[LEFT, on ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={on ? "true" : undefined} data-picker-board={item.id} onclick={() => ((showCanvases = false), (picker.view = { kind: "tab", boardId: item.id, sheetId: sheets?.tabsOf(item.id)[0]?.id ?? null }))}>
 						<Icon name="board" size={16} class="flex-none text-fg-muted" />
 						<span class="min-w-0 flex-1 truncate">{item.name}</span>
 						{#if chosen > 0}<span class="flex-none text-small font-normal text-fg-muted" data-picker-board-count>{chosen} selected</span>{/if}
 					</button>
 				{/each}
+				{#if oncanvases}
+					<h3 class="m-0 px-2 pb-1 pt-4 text-small font-semibold text-fg-muted">Canvases</h3>
+					<button type="button" class={[LEFT, showCanvases ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={showCanvases ? "true" : undefined} data-picker-canvases onclick={() => (showCanvases = true)}>
+						<Icon name="grid" size={16} class="flex-none text-fg-muted" />
+						<span class="min-w-0 flex-1 truncate">All canvases</span>
+						{#if canvasIds.length > 0}<span class="flex-none text-small font-normal text-fg-muted">{canvasIds.length} selected</span>{/if}
+					</button>
+				{/if}
 				<h3 class="m-0 px-2 pb-1 pt-4 text-small font-semibold text-fg-muted">Whole things</h3>
 				{#each WHOLE_THINGS as thing (thing.id)}
 					{@const on = view.kind === "whole" && view.id === thing.id}
 					{@const total = wholeRows(thing.id).length}
-					<button type="button" class={[LEFT, on ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={on ? "true" : undefined} data-picker-whole={thing.id} onclick={() => (picker.view = { kind: "whole", id: thing.id })}>
+					<button type="button" class={[LEFT, on ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={on ? "true" : undefined} data-picker-whole={thing.id} onclick={() => ((showCanvases = false), (picker.view = { kind: "whole", id: thing.id }))}>
 						<Icon name={thing.icon} size={16} class="flex-none text-fg-muted" />
 						<span class="min-w-0 flex-1 truncate">{thing.label}</span>
 						{#if total > 0}<span class="flex-none text-small font-normal text-fg-muted">{total}</span>{/if}
@@ -154,7 +175,22 @@
 			</nav>
 
 			<div class="flex min-h-0 min-w-0 flex-1 flex-col">
-				{#if view.kind === "tab"}
+				{#if showCanvases}
+					<div class="flex h-11 flex-none items-center gap-2 border-b border-line px-4">
+						<h3 class="m-0 min-w-0 flex-1 truncate text-body font-semibold">Canvases</h3>
+						<span class="text-small text-fg-muted">A canvas is read whole, not block by block</span>
+					</div>
+					<div class="min-h-0 flex-1 overflow-y-auto p-2" data-picker-canvas-list>
+						{#each allCanvases as sheet (sheet.id)}
+							<div class="flex min-h-11 items-center gap-3 rounded-control px-2 hover:bg-surface-hover" data-pick-canvas={sheet.id} data-picked={canvasIds.includes(sheet.id) || undefined}>
+								<span class="min-w-0 flex-1 truncate"><Checkbox checked={canvasIds.includes(sheet.id)} label={tabName(sheet)} onchange={() => toggleCanvas(sheet.id)} /></span>
+								<span class="flex-none truncate text-small text-fg-muted max-sm:hidden">{sheets?.boardOf(sheet.id)?.name ?? ""}</span>
+							</div>
+						{:else}
+							<p class="m-0 p-4 text-body text-fg-muted" data-picker-state="empty">No canvases yet.</p>
+						{/each}
+					</div>
+				{:else if view.kind === "tab"}
 					<div class="flex h-11 flex-none items-stretch gap-1 border-b border-line px-2" data-picker-tabs>
 						<div class="flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto" role="tablist" aria-label="Tabs of this board">
 							{#each tabs as sheet (sheet.id ?? "first")}
@@ -269,7 +305,7 @@
 			</div>
 			<div class="flex flex-none items-center gap-2">
 				<Button variant="ghost" size="sm" disabled={busy} onclick={onclose}>Cancel</Button>
-				<span class="flex" data-picker-confirm><Button variant="primary" size="sm" loading={busy} disabled={taken.length > 0 && count === 0} onclick={() => onconfirm(picker.chosen)}>{confirm(count)}</Button></span>
+				<span class="flex" data-picker-confirm><Button variant="primary" size="sm" loading={busy} disabled={taken.length > 0 && count === 0 && canvasIds.length === 0} onclick={confirmAll}>{confirm(count + canvasIds.length)}</Button></span>
 			</div>
 		</DialogFooter>
 	</div>

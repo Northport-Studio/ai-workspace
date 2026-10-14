@@ -903,7 +903,8 @@ export class WorkspaceSession {
 	}
 
 	setSelection(blocks: Block[]): void {
-		this.selection = blocks;
+		// A canvas is context as a whole: its blocks are never chips of their own.
+		this.selection = this.sheets?.byId(this.sheetId)?.kind === "canvas" ? [] : blocks;
 	}
 
 	/** The canvas page registers itself so the frame can change the selection. Returns the release function. */

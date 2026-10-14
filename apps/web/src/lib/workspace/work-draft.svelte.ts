@@ -310,6 +310,11 @@ export class WorkDraft {
 		this.refs = [...this.refs.filter((ref) => ref.kind !== "block"), ...blocks];
 	}
 
+	/** What the context picker answered for canvases: the canvas chips anew. */
+	setCanvases(canvases: WorkRef[]): void {
+		this.refs = [...this.refs.filter((ref) => ref.kind !== "canvas"), ...canvases];
+	}
+
 	get #makesProject(): boolean {
 		return this.mode === "work";
 	}
