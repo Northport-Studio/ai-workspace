@@ -5,7 +5,7 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - packages/shared/src/roles.ts
   - apps/web/src/lib/workspace/BoardAccessDialog.svelte
@@ -26,15 +26,15 @@ your role on each **workspace**.
 
 | Role | What it adds |
 | --- | --- |
-| **Viewer** | Opens every workspace they can see, its board, files, monitors and status pages, and gets alerts, read only, whatever a workspace's own settings say. Free on every team plan; the free plan has none. |
+| **Viewer** | Opens every workspace they can see, its board, files, monitors and status pages, and gets alerts, read only, whatever a workspace's own settings say. |
 | **Member** | Opens the workspaces shared with them and creates new ones. |
 | **Admin** | Manages members and invites, runners, repositories, storage, usage and organization API keys. Owns every workspace. |
 | **Owner** | Everything an admin can, plus making people owners, changing an owner's role, removing admins, and deleting the organization. |
 
-Owners, admins and members can edit, so each takes a seat on the
-organization's [plan](billing.md); viewers never do. Next to each person,
-**Settings**, **Members** says **Editor** or **Viewer (free)**, and the
-role select says when a change takes or frees a seat.
+Owners, admins and members can edit, as long as they hold a
+[license](billing.md) that counts there. Owners edit their own
+organization without one, and whoever created a workspace edits it
+without one; everyone else without a license reads everything, read-only.
 
 An organization always keeps at least one owner. To leave as the last
 owner, make someone else an owner first.
@@ -55,10 +55,9 @@ people**:
   role, for 7 days.
 
 A new link is shown once, so copy it before you close it. Pending invites
-can be revoked. When the plan has no seat left for another editor, Yard
-offers the plan that fits ("Upgrade to Team 2 (€9.99/month) to invite more
-people"). On a team plan viewers can always be invited; Solo is for one
-person, so there a viewer invite asks for Team 2 as well.
+can be revoked. Billing never limits invites: whoever joins without a
+license reads everything until they get one, or the organization pays for
+it.
 
 Someone new who opens an invite creates their account from it, confirms
 their address with the emailed code and lands in the organization, without

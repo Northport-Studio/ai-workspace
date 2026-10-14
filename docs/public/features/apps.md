@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your runne
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-10-12
+updated: 2026-10-14
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -154,6 +154,11 @@ sign-in, and only people who can see the project get in. A port can be made
 **public** instead.
 
 ### Limits on yrd.sh
+
+Starting an app that gets a name on the edge (yrd.sh, or a domain through
+the edge) needs a [license](billing.md), owners included: without one it
+is refused with `402 plan_required`. Apps on your own domain, without the
+edge, need none.
 
 Free names are limited per organization: 10 names, and 10 GB a month through
 the edge (the organization's **Usage** page shows it). Each name takes up to
