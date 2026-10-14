@@ -57,6 +57,3 @@ export function resizeRect(start: Rect, edge: Edge, dx: number, dy: number, min:
 	}
 	return clampRect({ x, y, w, h }, vw, vh);
 }
-
-/** The pointer cursor for an edge or corner. */
-export const edgeCursor = (edge: Edge): string => `${edge}-resize`;

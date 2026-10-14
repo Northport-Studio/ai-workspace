@@ -60,12 +60,3 @@ export async function placeMonitorBlocks(deps: Pick<AppDeps, "rooms">, runnerId:
 		author,
 	);
 }
-
-/** Takes the blocks of monitors that no longer exist off a document (a project's monitors deleted with it). */
-export async function removeMonitorBlocks(deps: Pick<AppDeps, "rooms">, runnerId: string, docId: string, monitorIds: string[]): Promise<void> {
-	if (!monitorIds.length) return;
-	await deps.rooms.edit(docId, runnerId, (doc) => {
-		const gone = readBlocks(doc).filter((b) => isMonitorBlock(b) && monitorIds.includes(monitorIdOf(b)));
-		if (gone.length) deleteBlocks(doc, gone.map((b) => b.id), "api");
-	});
-}

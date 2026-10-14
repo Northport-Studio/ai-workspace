@@ -53,6 +53,28 @@ describe("NavTree hidden rows", () => {
 });
 
 describe("NavTree", () => {
+	test("a folded section opens while its page is on screen and folds again after", () => {
+		const tree = new NavTree("ws1");
+		tree.fold("docs");
+		tree.peek("docs");
+		expect(tree.folded("docs")).toBe(false);
+		tree.peek("projects");
+		expect(tree.folded("docs")).toBe(true);
+	});
+
+	test("the arrow on a section open for its page folds it; unfolded ones stay as they were", () => {
+		const tree = new NavTree("ws1");
+		tree.fold("docs");
+		tree.peek("docs");
+		tree.fold("docs");
+		expect(tree.folded("docs")).toBe(true);
+		tree.peek(null);
+		tree.fold("docs", false);
+		tree.peek("docs");
+		tree.peek(null);
+		expect(tree.folded("docs")).toBe(false);
+	});
+
 	test("starts with every kind section unfolded", () => {
 		const tree = new NavTree("ws1");
 		for (const kind of ["docs", "prototypes", "projects", "research"] as const) expect(tree.folded(kind)).toBe(false);

@@ -6,7 +6,7 @@ import type { NavPin } from "@yard/shared/contract";
 import type { WorkRef } from "@yard/shared/ui";
 
 /** What can be pinned: the kinds a `WorkRef` can have that the sidebar or Files lists. */
-const KINDS: readonly NavPin["kind"][] = ["doc", "prototype", "project", "research", "block", "file"];
+const KINDS: readonly NavPin["kind"][] = ["doc", "prototype", "project", "research", "block", "file", "repo"];
 
 /** The one key of a pin: `doc:<id>`, and `file:<path>` for a file. */
 export const pinKey = (pin: Pick<NavPin, "kind" | "id">): string => `${pin.kind}:${pin.id}`;
@@ -29,12 +29,13 @@ export function pinOf(ref: WorkRef): NavPin | null {
 	if (ref.sheetId !== undefined) pin.sheetId = ref.sheetId;
 	if (ref.blockType) pin.blockType = ref.blockType;
 	if (kind === "file") pin.path = ref.path ?? ref.id;
+	if (kind === "repo") pin.repoId = ref.repoId ?? ref.id;
 	return pin;
 }
 
 /** The ref a pin stands for. */
 export function refOfPin(pin: NavPin): WorkRef {
-	return { kind: pin.kind, id: pin.id, label: pin.label, boardId: pin.boardId, sheetId: pin.sheetId, blockType: pin.blockType, path: pin.path };
+	return { kind: pin.kind, id: pin.id, label: pin.label, boardId: pin.boardId, sheetId: pin.sheetId, blockType: pin.blockType, path: pin.path, repoId: pin.kind === "repo" ? (pin.repoId ?? pin.id) : undefined };
 }
 
 /** `ref` added at the end, or at `at`; a ref that is pinned already keeps its place. */
