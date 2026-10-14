@@ -240,6 +240,11 @@ export class NavItemActions {
 			void this.session.containerState?.rename(item.id, title);
 			return;
 		}
+		// Research is an investigation's tab: its name is the tab's.
+		if (kind === "research") {
+			void this.session.sheets?.rename(item.id, title);
+			return;
+		}
 		const screen = this.#loaded(boardId);
 		if (!screen || screen.board.readOnly) return;
 		if (kind === "doc") screen.board.rename(item.id, title);
@@ -307,7 +312,7 @@ export class NavItemActions {
 			onmention: mention ? () => mention.set(mention.draft ? `${mention.draft.replace(/\s*$/, " ")}@${item.title} ` : `@${item.title} `) : undefined,
 			onreference: targets.length ? (target) => this.#reference(boardId, item, target.id) : undefined,
 			oncopylink: () => void copyText(new URL(item.href, window.location.origin).href).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error")),
-			onrename: kind === "research" || (kind === "project" ? !session.canEdit : !canEdit) ? undefined : rename,
+			onrename: (kind === "project" || kind === "research" ? !session.canEdit : !canEdit) ? undefined : rename,
 			onduplicate: kind === "doc" && canEdit && doc ? () => this.#duplicate(loaded!, item.id) : undefined,
 			ontick: kind === "doc" && loaded && !item.archived ? () => loaded.board.picked.toggleDoc(item.id) : undefined,
 			onarchive: kind === "doc" && canEdit ? () => loaded!.board.archive(item.id, !item.archived) : project && session.canEdit ? () => session.closeContainer(project.id, project.slug) : undefined,

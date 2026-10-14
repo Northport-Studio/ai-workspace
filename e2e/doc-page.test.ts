@@ -131,6 +131,60 @@ describe("the doc page", () => {
 	);
 
 	test(
+		"the file dialog offers Attach to chat, Attach to composer and Add to this doc only while each is open, and each one works",
+		journey("doc-page-file-uses", () => [alex], async () => {
+			await put("uploads/use-me.md", "# Use me\n");
+			const panel = await openFilesPanel(alex);
+			const row = panel.locator("[data-file-row='uploads/use-me.md'] [role='treeitem']");
+			const dialog = alex.locator("[data-file-dialog]");
+			const uses = () => dialog.locator("[data-file-use]").evaluateAll((els) => els.map((el) => el.getAttribute("data-file-use")!));
+			const openFile = async () => {
+				await row.waitFor(T);
+				await row.click();
+				await dialog.locator("[data-file-dialog-foot]").waitFor(T);
+			};
+			const closeFile = async () => {
+				await dialog.locator("[data-file-dialog-close] button").click();
+				await dialog.waitFor({ state: "detached", ...T });
+			};
+
+			// On the doc, with its chat open and no composer: the chat and the doc.
+			await openFile();
+			expect(await uses()).toEqual(["chat", "doc"]);
+			await dialog.locator("[data-file-use='chat'] button").click();
+			await alex.locator("[data-doc-chats] [data-chat-reply]", { hasText: "use-me.md" }).waitFor(T);
+			if (await dialog.count()) await closeFile();
+			await openFile();
+			await dialog.locator("[data-file-use='doc'] button").click();
+			await alex.locator(`${DOC_READY} [data-doc-embed], ${DOC_READY} [data-bid]`, { hasText: "use-me" }).first().waitFor(T);
+			if (await dialog.count()) await closeFile();
+
+			// With the Start work composer open, it is offered too, and the file goes into it.
+			await openDock(alex);
+			await openFile();
+			expect(await uses()).toEqual(["chat", "composer", "doc"]);
+			await keepShot(alex, "doc-page-file-uses");
+			await dialog.locator("[data-file-use='composer'] button").click();
+			if (await dialog.count()) await closeFile();
+			await until("the file is in the composer", () => dock(alex).innerText(), (text) => text.includes("use-me.md"));
+			await closeDock();
+
+			// Away from the doc nothing offers Add to this doc.
+			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").first().click();
+			await alex.locator("[data-view='monitors']").waitFor(T);
+			const away = await openFilesPanel(alex);
+			await away.locator("[data-file-row='uploads/use-me.md'] [role='treeitem']").click();
+			await dialog.locator("[data-file-dialog-foot]").waitFor(T);
+			expect(await uses()).not.toContain("doc");
+			expect(await uses()).not.toContain("composer");
+			await closeFile();
+			await away.locator("[data-files-close] button").click();
+			await alex.goBack();
+			await alex.waitForSelector(DOC_READY, T);
+		}),
+	);
+
+	test(
 		"a doc row's ⋯ menu offers Start work, New chat, Open beside, Mention in this chat, Reference in…, Copy link, Rename and Archive, and no Move to board; with the dock open, Add to the open composer too, which adds it",
 		journey("doc-page-row-menu", () => [alex], async () => {
 			const docs = await boardGroup(alex, "docs");
