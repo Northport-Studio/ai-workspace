@@ -52,11 +52,27 @@
 		setRefDrag(event.dataTransfer, { kind: "file", id: path, path, label: node.name });
 	}
 
+	/** A file row's pin key: its path in the workspace's home. */
+	function pathOf(node: FileTreeNode): string | null {
+		if (node.dir || node.note) return null;
+		const subject = panel.subject(node.path);
+		return subject ? FilesPanelState.homeRelative(subject) : null;
+	}
+	const nodes = $derived((panel.listing && !panel.nodes.length ? [] : panel.nodes).map((node) => {
+		const path = pathOf(node);
+		return path && session.pins.isPinned({ kind: "file", id: path, path }) ? { ...node, pinned: true } : node;
+	}));
+	function pin(node: FileTreeNode) {
+		const path = pathOf(node);
+		if (path) session.pins.toggle({ kind: "file", id: path, path, label: node.name });
+	}
+
 	const empty = $derived(panel.listing ? "Listing files…" : panel.error ? panel.error : panel.query.trim() ? "No file matches." : "No files yet.");
 </script>
 
 <FilesPanel
-	nodes={panel.listing && !panel.nodes.length ? [] : panel.nodes}
+	{nodes}
+	onpin={pin}
 	selected={panel.keyOf(fileDialog.subject)}
 	query={panel.query}
 	onquery={(value) => (panel.query = value)}

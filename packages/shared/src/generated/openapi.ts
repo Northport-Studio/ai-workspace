@@ -49968,11 +49968,24 @@ export interface components {
                 workspace?: components["schemas"]["DefaultWorkspaceContext"];
                 project?: components["schemas"]["DefaultProjectContext"];
             };
+            pins?: {
+                [key: string]: components["schemas"]["NavPin"][];
+            };
         };
         /** @enum {string} */
         DefaultWorkspaceContext: "workspace" | "pinned";
         /** @enum {string} */
         DefaultProjectContext: "project" | "pinned";
+        NavPin: {
+            /** @enum {string} */
+            kind: "doc" | "prototype" | "project" | "research" | "block" | "file";
+            id: string;
+            label: string;
+            boardId?: string | null;
+            sheetId?: string | null;
+            blockType?: string;
+            path?: string;
+        };
         UpdatePreferencesBody: {
             layout?: {
                 leftOpen?: boolean;
@@ -49999,6 +50012,9 @@ export interface components {
             context?: {
                 workspace?: components["schemas"]["DefaultWorkspaceContext"];
                 project?: components["schemas"]["DefaultProjectContext"];
+            };
+            pins?: {
+                [key: string]: components["schemas"]["NavPin"][];
             };
         };
         EmailPreferences: {

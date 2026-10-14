@@ -273,11 +273,15 @@
 
 	/** The selection's "More" menu over the request field, and the button it hangs from. */
 	let moreAnchor = $state<HTMLElement | null>(null);
-	const moreEntries = $derived([...(pinnable.length ? [{ id: "pin", label: allPinned ? "Unpin" : "Pin" }] : []), ...sheetActions.map((action) => ({ id: action.id, label: action.label }))]);
+	const navPins = $derived(canvas.host.sidebarPins);
+	/** One block selected: "Pin to the sidebar" lists it in the nav's Pinned section. */
+	const navPinnable = $derived(navPins && selected.length === 1 ? selected[0]! : null);
+	const moreEntries = $derived([...(navPinnable ? [{ id: "pin-nav", label: navPins!.isPinned(navPinnable) ? "Unpin from the sidebar" : "Pin to the sidebar" }] : []), ...(pinnable.length ? [{ id: "pin", label: allPinned ? "Unpin" : "Pin" }] : []), ...sheetActions.map((action) => ({ id: action.id, label: action.label }))]);
 	function more(id: string) {
 		const anchor = moreAnchor;
 		moreAnchor = null;
-		if (id === "pin") canvas.setPinned(pinnable.map((block) => block.id), !allPinned);
+		if (id === "pin-nav" && navPinnable) navPins?.toggle({ id: navPinnable.id, type: navPinnable.type, title: canvas.titleOf(navPinnable) });
+		else if (id === "pin") canvas.setPinned(pinnable.map((block) => block.id), !allPinned);
 		else if (anchor) selectionAction(id, anchor);
 	}
 	/** With nothing selected a spec, a project and a chat message start from the pinned blocks alone (the API adds them). */

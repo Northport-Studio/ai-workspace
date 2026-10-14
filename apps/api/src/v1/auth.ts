@@ -217,5 +217,7 @@ export function mergePreferences(stored: Preferences, change: Preferences): Pref
 	for (const key of ["layout", "files", "canvas", "context"] as const) {
 		if (change[key]) next[key] = { ...stored[key], ...change[key] } as never;
 	}
+	// Pins are kept per workspace: a workspace's list given replaces the stored one.
+	if (change.pins) next.pins = { ...stored.pins, ...change.pins };
 	return next;
 }

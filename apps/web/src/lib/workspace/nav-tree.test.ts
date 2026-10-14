@@ -67,6 +67,17 @@ describe("NavTree", () => {
 		expect(new NavTree("ws2").folded("prototypes")).toBe(false);
 	});
 
+	test("the Pinned section can be hidden and folded", () => {
+		const tree = new NavTree("ws1");
+		tree.setHidden("pinned", true);
+		tree.fold("pinned");
+		const again = new NavTree("ws1");
+		expect(again.isHidden("pinned")).toBe(true);
+		expect(again.folded("pinned")).toBe(true);
+		again.showAll();
+		expect(again.isHidden("pinned")).toBe(false);
+	});
+
 	test("an older tree's board folds are ignored", () => {
 		store.set("yard:nav-tree:ws1", JSON.stringify({ folded: { boards: true }, boards: ["b1"], groups: ["b1:docs"] }));
 		const tree = new NavTree("ws1");

@@ -386,6 +386,16 @@
 								"$ref": "#/components/schemas/DefaultProjectContext"
 							}
 						}
+					},
+					"pins": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "array",
+							"items": {
+								"$ref": "#/components/schemas/NavPin"
+							},
+							"maxItems": 200
+						}
 					}
 				}
 			},
@@ -401,6 +411,58 @@
 				"enum": [
 					"project",
 					"pinned"
+				]
+			},
+			"NavPin": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"doc",
+							"prototype",
+							"project",
+							"research",
+							"block",
+							"file"
+						]
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"label": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"boardId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 200
+					},
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 200
+					},
+					"blockType": {
+						"type": "string",
+						"maxLength": 40
+					},
+					"path": {
+						"type": "string",
+						"maxLength": 1024
+					}
+				},
+				"required": [
+					"kind",
+					"id",
+					"label"
 				]
 			},
 			"UpdatePreferencesBody": {
@@ -491,6 +553,16 @@
 							"project": {
 								"$ref": "#/components/schemas/DefaultProjectContext"
 							}
+						}
+					},
+					"pins": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "array",
+							"items": {
+								"$ref": "#/components/schemas/NavPin"
+							},
+							"maxItems": 200
 						}
 					}
 				}

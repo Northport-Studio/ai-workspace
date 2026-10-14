@@ -19,6 +19,7 @@ import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { copyText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "./time.ts";
+import { attachTargetOf, closure, routeDrop, type RefGraph } from "./nav-attach.ts";
 
 /** A prototype's own page. */
 export const prototypeHref = (base: string, board: string, block: string): string => `${base}/b/${encodeURIComponent(board)}/prototypes/${encodeURIComponent(block)}`;
@@ -56,6 +57,11 @@ export interface NavItemMenuModel {
 	edited?: string;
 	references?: number;
 	targets: NavItemTarget[];
+	/** "Add to…": the docs and projects it can be attached to; the same action as dropping it on their row. */
+	attachTargets?: NavItemTarget[];
+	onattach?: (target: NavItemTarget) => void;
+	pinned?: boolean;
+	onpin?: () => void;
 	ticked?: boolean;
 	archiveLabel?: string;
 	onstartwork?: () => void;
@@ -141,6 +147,7 @@ export class NavItemActions {
 
 	/** What a row stands for, as a chip of the work composer and on a drag. */
 	ref(boardId: string, item: NavBoardDoc): WorkRef {
+		if (item.ref) return item.ref;
 		// A project is not on a board: its chip carries none.
 		return { kind: kindOf(item), id: item.id, label: item.title, ...(kindOf(item) === "project" ? {} : { boardId }) };
 	}
@@ -198,6 +205,86 @@ export class NavItemActions {
 			const page = pageFragment(doc, target);
 			doc.transact(() => page.insert(page.length, [card]), origin);
 		}, "reference");
+	}
+
+	/** Where "Add to…" can attach `ref`: the docs of the board on screen and the open projects. */
+	#attachTargets(ref: WorkRef): NavItemTarget[] {
+		const docs = this.session.board && !this.session.board.board.readOnly ? this.#targets({ id: ref.id } as NavBoardDoc) : [];
+		const projects = this.session.containers
+			.filter((c) => c.status !== "done")
+			.map((c): NavItemTarget => ({ id: c.id, title: c.title || c.slug, kind: "project", icon: "layers", group: "Projects" }));
+		return [...docs, ...projects].filter((t) => routeDrop({ kind: t.kind as WorkRef["kind"], id: t.id }, ref) !== "rejected");
+	}
+
+	/** The address a dropped ref stands for, for a link card. */
+	#hrefOf(ref: WorkRef): string {
+		if (ref.kind === "prototype" && ref.boardId) return prototypeHref(this.base, ref.boardId, ref.id);
+		if (ref.kind === "project") return this.session.containers.find((c) => c.id === ref.id) ? this.session.containerHref(this.session.containers.find((c) => c.id === ref.id)!.slug) : this.base;
+		if (ref.kind === "file") return `${this.base}/files`;
+		return `${this.base}`;
+	}
+
+	/**
+	 * Attaches `source` to `target`: the one entry point of a drop on a row and of "Add to…". A doc gets a reference
+	 * (an embed of a prototype of its board, a link card for anything else), a project gets the item with everything it
+	 * references (once each, cycles included), research a link card. Other pairs are refused with a toast.
+	 */
+	async attach(target: WorkRef, source: WorkRef): Promise<void> {
+		const { session } = this;
+		if (!session.canEdit) return;
+		const route = routeDrop(target, source);
+		if (route === "rejected" || !attachTargetOf(target)) return void session.toast(`${source.label} cannot be added to ${target.label}`, "error");
+		if (route === "project") return this.#attachToProject(target, source);
+		const item: NavBoardDoc = { id: source.id, title: source.label, href: this.#hrefOf(source), icon: "file-text", kind: source.kind === "doc" || source.kind === "prototype" || source.kind === "project" || source.kind === "research" ? source.kind : "doc" };
+		if (target.kind !== "doc") return void session.toast("Research takes links in its own chat, not by drop yet", "error");
+		const boardId = target.boardId ?? session.sheets?.boards[0]?.id ?? "";
+		const screen = await this.#open(boardId, this.#boardHref(boardId));
+		if (!screen || screen.board.readOnly) return;
+		this.#reference(source.boardId ?? boardId, item, target.id);
+	}
+
+	async #attachToProject(target: WorkRef, source: WorkRef): Promise<void> {
+		const { session } = this;
+		const state = session.containerState;
+		const project = session.containers.find((c) => c.id === target.id);
+		if (!state || !project) return;
+		if (source.kind === "file") return void session.toast("Files of the workspace cannot be attached to a project from here yet", "error");
+		const screen = (source.boardId ? this.#loaded(source.boardId) : null) ?? session.board;
+		const board = screen?.board;
+		const names = new Map<string, string>();
+		let found: { blocks: string[]; repos: string[]; docs: string[]; already: boolean };
+		if (source.kind === "repo") {
+			const repoId = source.repoId ?? source.id;
+			const has = project.repos.some((r) => r.repoId === repoId);
+			found = { blocks: [], docs: [], repos: has ? [] : [repoId], already: has };
+			names.set(repoId, source.label);
+		} else {
+			if (!board) return void session.toast("Open the board it is on to attach it", "error");
+			const graph: RefGraph = {
+				referenced: (doc) => board.referenced(doc),
+				placedIn: (block) => board.placedIn(block).map((d) => d.id),
+				repoOf: (id) => {
+					const b = board.canvas.byId.get(id);
+					return b && (b.type === "repo" || b.type === "code") ? b.repoId : null;
+				},
+			};
+			found = closure(graph, { kind: source.kind === "doc" ? "doc" : "block", id: source.id }, { blocks: new Set(project.links), repos: new Set(project.repos.map((r) => r.repoId)) });
+			for (const id of found.blocks) {
+				const b = board.canvas.byId.get(id);
+				if (b) {
+					names.set(id, board.titleOf(b));
+					if (b.type === "repo" || b.type === "code") names.set(b.repoId, board.titleOf(b));
+				}
+			}
+		}
+		if (found.already) return void session.toast(`${source.label} is already attached to ${target.label}`);
+		if (found.blocks.length && !(await state.link(project.id, found.blocks, source.sheetId ?? null))) return void session.toast("Could not attach to the project", "error");
+		if (found.repos.length && !(await state.attachRepos(project.id, found.repos.map((repoId) => ({ repoId, mode: "readonly" as const }))))) return void session.toast("Could not add the repository to the project", "error");
+		const repoNames = found.repos.map((id) => names.get(id) ?? id);
+		const parts = [found.blocks.length ? `${found.blocks.length} ${found.blocks.length === 1 ? "block" : "blocks"}` : "", repoNames.length ? `${repoNames.length === 1 ? "repository" : "repositories"} ${repoNames.join(", ")}` : ""].filter(Boolean);
+		const mentions = [...found.blocks.map((id) => names.get(id) ?? ""), ...repoNames].filter(Boolean);
+		const mention = this.#mentionTarget();
+		session.toast(`Added ${parts.join(" and ")} to ${target.label}`, "default", mention && mentions.length ? { label: "Mention in chat", run: () => mention.set(`${mention.draft ? `${mention.draft.replace(/\s*$/, " ")}` : ""}${mentions.map((n) => `@${n}`).join(" ")} `) } : undefined);
 	}
 
 	/** A copy of a doc of the board on screen, with its page, at the end of its docs. */
@@ -269,6 +356,8 @@ export class NavItemActions {
 				if (found) act(screen, found);
 			});
 		const targets = session.canEdit ? this.#targets(item) : [];
+		const attachTargets = session.canEdit ? this.#attachTargets(ref) : [];
+		const pinnable = session.pins.canPin(ref);
 
 		/** The chat column of the item's board: on the doc itself for a doc, else on the board's doc page as it is. */
 		const column = () => (kind === "doc" ? this.#open(boardId, this.#boardHref(boardId, { doc: item.id }), item.id) : this.#open(boardId, this.#boardHref(boardId)));
@@ -283,6 +372,10 @@ export class NavItemActions {
 			edited: project ? relativeTime(project.updatedAt) || undefined : undefined,
 			references: kind === "doc" && loaded ? loaded.board.referenced(item.id).length : kind === "prototype" && loaded ? loaded.board.placedIn(item.id).length : undefined,
 			targets,
+			attachTargets,
+			onattach: attachTargets.length ? (target) => void this.attach({ kind: target.kind as WorkRef["kind"], id: target.id, label: target.title, boardId: target.group === "Projects" ? undefined : boardId }, ref) : undefined,
+			pinned: session.pins.isPinned(ref),
+			onpin: pinnable ? () => session.pins.toggle(ref) : undefined,
 			ticked: item.ticked,
 			archiveLabel: kind === "project" ? "Close project" : item.archived ? "Restore" : "Archive",
 			onstartwork: work ? () => session.work?.open([ref]) : undefined,
@@ -311,7 +404,7 @@ export class NavItemActions {
 			onmention: mention ? () => mention.set(mention.draft ? `${mention.draft.replace(/\s*$/, " ")}@${item.title} ` : `@${item.title} `) : undefined,
 			onreference: targets.length ? (target) => this.#reference(boardId, item, target.id) : undefined,
 			oncopylink: () => void copyText(new URL(item.href, window.location.origin).href).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error")),
-			onrename: (kind === "project" || kind === "research" ? !session.canEdit : !canEdit && !away) ? undefined : rename,
+			onrename: kind === "block" || kind === "file" ? undefined : (kind === "project" || kind === "research" ? !session.canEdit : !canEdit && !away) ? undefined : rename,
 			onduplicate: kind === "doc" && canEdit && doc ? () => this.#duplicate(loaded!, item.id) : kind === "doc" && away ? docThere((screen) => this.#duplicate(screen, item.id)) : undefined,
 			ontick: kind === "doc" && !item.archived ? (loaded ? () => loaded.board.picked.toggleDoc(item.id) : away ? docThere((screen) => screen.board.picked.toggleDoc(item.id)) : undefined) : undefined,
 			onarchive:

@@ -31,6 +31,7 @@ import { WorkspaceLayout } from "./layout.svelte.ts";
 import { viewport } from "./viewport.svelte.ts";
 import { errorText } from "./nav.ts";
 import { toasts, type ToastAction } from "./toasts.svelte.ts";
+import { PinsState } from "./pins.svelte.ts";
 import { projectState } from "#lib/container/done-bar.ts";
 import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { monitorUi } from "#lib/monitors/ui.svelte.ts";
@@ -188,6 +189,13 @@ export class WorkspaceSession {
 	pinned = $state.raw<{ id: string; label: string; repoId?: string }[]>([]);
 	/** Blocks on the workspace canvas, as the runner last counted them. */
 	blockCount = $state(0);
+	/** The person's sidebar pins in this workspace (not the canvas blocks' agent-context `pinned` flag). */
+	#pins: PinsState | null = null;
+	get pins(): PinsState {
+		const id = this.workspace?.id ?? "";
+		if (!this.#pins || this.#pins.workspace !== id) this.#pins = new PinsState(id);
+		return this.#pins;
+	}
 	/** The workspace's containers, kept live. Set once the row is known. */
 	containerState = $state.raw<ContainersState | null>(null);
 	/** Where each project sits in its sidebar group, steady while its status settles; shared by the sidebar and the Projects page. */
@@ -1248,6 +1256,12 @@ export class WorkspaceSession {
 		fileHref: (path, dir) => session.files.fileHref(container ? { scope: "container", container } : { scope: "workspace" }, path, dir),
 		openBlockLog: container ? undefined : (blockId, sheetId, title, kind) => void session.openBlockLog(blockId, sheetId, title, kind),
 		// "Add", then "Monitor", and "Draft monitors" on selected repositories: the drafting dialog, for the open tab.
+		sidebarPins: container
+			? undefined
+			: {
+					isPinned: (block) => session.pins.isPinned({ kind: "block", id: block.id }),
+					toggle: (block) => session.pins.toggle({ kind: "block", id: block.id, label: block.title || "Untitled", blockType: block.type, boardId: null, sheetId: session.sheetId }),
+				},
 		addMonitor: container ? undefined : (_at, repoIds) => monitorUi.draftMonitors({ repoIds, sheetId: session.sheetId }),
 		openContainer: (id, slug) => session.openContainer(id, slug),
 		askAbout: (ids) => session.askAbout(ids),

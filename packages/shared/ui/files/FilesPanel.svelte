@@ -20,6 +20,8 @@
 		ontoggle: (path: string) => void;
 		onhover?: (node: FileTreeNode, row: HTMLElement | null) => void;
 		ondragrow?: (node: FileTreeNode, event: DragEvent) => void;
+		/** Pins or unpins a file (a pin button on its row). */
+		onpin?: (node: FileTreeNode) => void;
 		/** Files picked with "+": they are uploaded. Absent: read-only, no "+". */
 		onupload?: (files: File[]) => void;
 		/** An upload is under way: "+" spins. */
@@ -31,7 +33,7 @@
 		variant?: "panel" | "sheet";
 	}
 
-	let { nodes, selected = "", query, onquery, onselect, ontoggle, onhover, ondragrow, onupload, uploading = false, onclose, empty, variant = "panel" }: Props = $props();
+	let { nodes, selected = "", query, onquery, onselect, ontoggle, onhover, ondragrow, onpin, onupload, uploading = false, onclose, empty, variant = "panel" }: Props = $props();
 
 	let picker = $state<HTMLInputElement>();
 	function picked(event: Event) {
@@ -61,7 +63,7 @@
 
 	<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2" data-files-tree>
 		{#if nodes.length}
-			<FileTree icons label="Files" {nodes} {selected} {onselect} {ontoggle} {onhover} {ondragrow} />
+			<FileTree icons label="Files" {nodes} {selected} {onselect} {ontoggle} {onhover} {ondragrow} {onpin} />
 		{:else}
 			<p class="m-0 px-2 py-1.5 text-small text-fg-muted" data-files-empty>{empty ?? "No files yet."}</p>
 		{/if}

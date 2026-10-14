@@ -2,7 +2,7 @@
 	import type { IconName } from "../icons.ts";
 
 	/** What a row of a board's groups in the sidebar stands for. */
-	export type NavItemKind = "doc" | "prototype" | "project" | "research";
+	export type NavItemKind = "doc" | "prototype" | "project" | "research" | "block" | "file";
 
 	/** Somewhere "Reference in…" can put the item: a doc, by its group ("Open now", "On Development"). */
 	export interface NavItemTarget {
@@ -14,7 +14,7 @@
 		group: string;
 	}
 
-	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Research" };
+	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Research", block: "Block", file: "File" };
 </script>
 
 <script lang="ts">
@@ -54,6 +54,12 @@
 		/** Where "Reference in…" can put it; with none, the entry is left out. */
 		targets?: NavItemTarget[];
 		onreference?: (target: NavItemTarget) => void;
+		/** Where "Add to…" can attach it: docs and projects, the same action as dropping it on their row. */
+		attachTargets?: NavItemTarget[];
+		onattach?: (target: NavItemTarget) => void;
+		/** Pinned to the sidebar now: the entry says "Unpin". Absent `onpin`: no entry. */
+		pinned?: boolean;
+		onpin?: () => void;
 		oncopylink?: () => void;
 		onrename?: () => void;
 		/** Docs only. */
@@ -67,18 +73,21 @@
 		ondelete?: () => void;
 	}
 
-	let { anchor, kind, title, icon, board, edited, references, onclose, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, oncopylink, onrename, onduplicate, ticked = false, ontick, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
+	let { anchor, kind, title, icon, board, edited, references, onclose, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, attachTargets = [], onattach, pinned = false, onpin, oncopylink, onrename, onduplicate, ticked = false, ontick, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
 
 	let panel = $state<HTMLDivElement>();
 	let sub = $state<HTMLDivElement>();
 	/** The "Reference in…" row, while its list is open beside the menu. */
 	let referring = $state<HTMLElement | null>(null);
+	/** What the list beside the menu does with a pick: put a reference in a doc, or attach to a doc or project. */
+	let listing = $state<"reference" | "attach">("reference");
+	const listed = $derived(listing === "attach" ? attachTargets : targets);
 	let query = $state("");
 
 	const meta = $derived([NAV_ITEM_KIND[kind], board, edited && `edited ${edited}`, references !== undefined && `${references} ${references === 1 ? "reference" : "references"}`].filter(Boolean).join(" · "));
 	const shown = $derived.by(() => {
 		const q = query.trim().toLowerCase();
-		const found = q ? targets.filter((target) => target.title.toLowerCase().includes(q)) : targets;
+		const found = q ? listed.filter((target) => target.title.toLowerCase().includes(q)) : listed;
 		const groups: { heading: string; items: NavItemTarget[] }[] = [];
 		for (const target of found) {
 			const group = groups.find((g) => g.heading === target.group);
@@ -87,8 +96,8 @@
 		}
 		return groups;
 	});
-	const hasContext = $derived(!!(onaddtocomposer || onmention || (onreference && targets.length)));
-	const hasOwn = $derived(!!(oncopylink || onrename || onduplicate || ontick));
+	const hasContext = $derived(!!(onaddtocomposer || onmention || (onreference && targets.length) || (onattach && attachTargets.length)));
+	const hasOwn = $derived(!!(onpin || oncopylink || onrename || onduplicate || ontick));
 
 	$effect(() => {
 		if (!panel) return;
@@ -113,8 +122,9 @@
 		onclose();
 	}
 
-	function toggleRefer(row: HTMLElement) {
-		referring = referring ? null : row;
+	function toggleRefer(row: HTMLElement, as: "reference" | "attach" = "reference") {
+		referring = referring === row ? null : row;
+		listing = as;
 		query = "";
 	}
 
@@ -129,7 +139,8 @@
 		}
 		if (event.key === "ArrowRight" && box === panel && (document.activeElement as HTMLElement | null)?.hasAttribute("data-nav-item-refer")) {
 			event.preventDefault();
-			return toggleRefer(document.activeElement as HTMLElement);
+			const row = document.activeElement as HTMLElement;
+			return toggleRefer(row, row.hasAttribute("data-nav-item-attach") ? "attach" : "reference");
 		}
 		if (event.key === "Tab" && box === panel) return onclose();
 		const items = [...box.querySelectorAll<HTMLElement>("[role='menuitem']:not([disabled])")];
@@ -181,15 +192,31 @@
 		<p class="m-0 px-2.5 pb-1 pt-2 text-small font-semibold text-fg-muted">Use it as context</p>
 		{#if onaddtocomposer}{@render row("Add to the open composer", "plus", onaddtocomposer, "drag", "add-to-composer")}{/if}
 		{#if onmention}{@render row("Mention in this chat", "user", onmention, "@", "mention")}{/if}
+		{#if onattach && attachTargets.length}
+			<button
+				type="button"
+				role="menuitem"
+				class={cx(ROW, referring && listing === "attach" && "bg-surface-active hover:bg-surface-active")}
+				aria-haspopup="menu"
+				aria-expanded={!!referring && listing === "attach"}
+				data-nav-item-refer
+				data-nav-item-attach
+				onclick={(event) => toggleRefer(event.currentTarget, "attach")}
+			>
+				<Icon name="layers" size={16} class="flex-none text-fg-muted" />
+				<span class="min-w-0 flex-1 truncate">Add to…</span>
+				<Icon name="chevron-right" size={14} class="flex-none text-fg-muted" />
+			</button>
+		{/if}
 		{#if onreference && targets.length}
 			<button
 				type="button"
 				role="menuitem"
-				class={cx(ROW, referring && "bg-surface-active hover:bg-surface-active")}
+				class={cx(ROW, referring && listing === "reference" && "bg-surface-active hover:bg-surface-active")}
 				aria-haspopup="menu"
-				aria-expanded={!!referring}
+				aria-expanded={!!referring && listing === "reference"}
 				data-nav-item-refer
-				onclick={(event) => toggleRefer(event.currentTarget)}
+				onclick={(event) => toggleRefer(event.currentTarget, "reference")}
 			>
 				<Icon name="link" size={16} class="flex-none text-fg-muted" />
 				<span class="min-w-0 flex-1 truncate">Reference in…</span>
@@ -199,6 +226,7 @@
 	{/if}
 	{#if hasOwn}
 		<div role="separator" class="my-1 h-px flex-none bg-line"></div>
+		{#if onpin}{@render row(pinned ? "Unpin" : "Pin to the sidebar", "pin", onpin, undefined, "pin")}{/if}
 		{#if oncopylink}{@render row("Copy link", "copy", oncopylink, undefined, "copy-link")}{/if}
 		{#if onrename}{@render row("Rename", "pencil", onrename, undefined, "rename")}{/if}
 		{#if onduplicate}{@render row("Duplicate", "file", onduplicate, undefined, "duplicate")}{/if}
@@ -217,7 +245,7 @@
 		use:portal
 		use:floating={{ anchor: referring, placement: "right-start", onoutside: (event) => !panel?.contains(event.target as Node) && onclose() }}
 		role="menu"
-		aria-label="Reference {title} in"
+		aria-label={listing === "attach" ? `Add ${title} to` : `Reference ${title} in`}
 		tabindex="-1"
 		class="z-[61] flex max-h-[min(420px,calc(100dvh-16px))] w-[270px] max-w-[calc(100vw-16px)] flex-col rounded-panel border border-line bg-surface p-1 text-fg shadow-overlay outline-none"
 		data-nav-item-targets
@@ -229,8 +257,8 @@
 			<input
 				type="search"
 				class="min-w-0 flex-1 border-none bg-transparent text-small text-fg outline-none! placeholder:text-fg-muted"
-				placeholder="Find a doc"
-				aria-label="Find a doc"
+				placeholder={listing === "attach" ? "Find a doc or project" : "Find a doc"}
+				aria-label={listing === "attach" ? "Find a doc or project" : "Find a doc"}
 				autofocus
 				value={query}
 				oninput={(event) => (query = event.currentTarget.value)}
@@ -242,7 +270,7 @@
 			{#each shown as group (group.heading)}
 				<p class="m-0 px-2.5 pb-1 pt-2 text-small font-semibold text-fg-muted">{group.heading}</p>
 				{#each group.items as target (target.id)}
-					<button type="button" role="menuitem" class={ROW} data-nav-item-target={target.id} onclick={() => choose(() => onreference?.(target))}>
+					<button type="button" role="menuitem" class={ROW} data-nav-item-target={target.id} onclick={() => choose(() => (listing === "attach" ? onattach : onreference)?.(target))}>
 						<Icon name={target.icon} size={16} class="flex-none text-fg-muted" />
 						<span class="min-w-0 flex-1 truncate">{target.title}</span>
 						{#if target.kind !== "doc"}<span class="flex-none text-small text-fg-muted">{target.kind}</span>{/if}
