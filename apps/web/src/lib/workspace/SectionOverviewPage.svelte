@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { newDocOnFirstBoard } from "./new-doc.ts";
 	/*
 	 * The overview page of a sidebar section (Docs, Prototypes, Investigate): its items as cards with a preview, a
 	 * search field, "New …" which starts the composer in the section's mode (a doc: a new doc on the first board),
@@ -42,22 +43,6 @@
 		});
 	});
 
-	/** A doc is added on the first board: it is opened, the doc made, then shown. */
-	async function newDoc() {
-		const first = session.sheets?.firstBoard;
-		const tab = first ? session.sheets?.tabsOf(first.id)[0] : undefined;
-		await goto(tab?.id ? `${base}?sheet=${encodeURIComponent(tab.id)}` : base);
-		for (let i = 0; i < 80; i++) {
-			const screen = session.board;
-			if (screen && !screen.board.readOnly) {
-				const made = screen.board.addDoc();
-				if (made) screen.board.open(made.id);
-				return;
-			}
-			await new Promise((resolve) => setTimeout(resolve, 100));
-		}
-		session.toast("The board did not open, so the doc was not made.", "error");
-	}
 	/** A canvas is added on the first board and opened at once. */
 	async function newCanvas() {
 		const first = session.sheets?.firstBoard;
@@ -69,7 +54,7 @@
 			session.toast(error instanceof Error ? error.message : "The canvas could not be created", "error");
 		}
 	}
-	const onnew = $derived(!session.canEdit ? undefined : kind === "docs" ? () => void newDoc() : kind === "canvases" ? () => void newCanvas() : () => session.work?.start({ mode: kind === "prototypes" ? "prototype" : "investigate" }));
+	const onnew = $derived(!session.canEdit ? undefined : kind === "docs" ? () => void newDocOnFirstBoard(session, base) : kind === "canvases" ? () => void newCanvas() : () => session.work?.start({ mode: kind === "prototypes" ? "prototype" : "investigate" }));
 </script>
 
 <svelte:head><title>{copy.title} · {workspace.name} · Yard</title></svelte:head>
