@@ -1,4 +1,4 @@
-import { euros, isFree, seatsText } from "@yard/shared";
+import { isFree, money, seatsText } from "@yard/shared";
 import type { PlanList } from "@yard/shared/contract";
 import type { PlanTableRow } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
@@ -26,15 +26,15 @@ export class PublicPlans {
 	}
 }
 
-/** The rows of the plan table: who each plan is for, with how many people can edit. */
+/** The rows of the plan table: who each plan is for, and its price per seat. */
 export function planRows(list: PlanList | null): PlanTableRow[] {
 	return (list?.plans ?? []).map((p) => ({
 		id: p.id,
 		name: p.name,
 		// What the limits allow, always from the limits (so a change in Admin → Plans shows), then the plan's own words.
-		summary: [`${seatsText(p.limits)}${p.limits.viewers ? ", viewers free" : ", no viewers"}.`, p.summary].filter(Boolean).join(" "),
-		monthly: euros(p.monthlyCents),
-		yearly: euros(p.yearlyCents),
+		summary: [isFree(p) ? "Join any organization, read everything, and edit what you create." : `${seatsText(p.limits)}.`, p.summary].filter(Boolean).join(" "),
+		monthly: money(p.monthlyCents, p.currency),
+		yearly: money(p.yearlyCents, p.currency),
 		free: isFree(p),
 	}));
 }

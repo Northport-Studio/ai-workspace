@@ -155,14 +155,16 @@ export const FOOTER_LINKS: NavLink[] = [
 
 /** The pricing page (`/pricing`). Plans and prices come from the API (`GET /v1/plans`, Admin → Plans), sizes from sizing.ts: nothing here names a price. */
 export const PRICING = {
-	title: "Pricing: Yard is free for one person, with every feature",
-	description: "Yard runs on your own servers, so working alone is free with every feature. A team pays one flat price for the whole organization, never per seat, and people who only read are free on every team plan.",
-	lead: "Yard runs on your own servers, so working alone is free, with every feature, for as long as you use it. When you work as a team you pay one flat price for the whole organization, never per seat.",
+	title: "Pricing: join and read for free, one license to edit everywhere",
+	description: "Yard runs on your own servers. Anyone can join any organization and read everything for free, and you always edit what you own. A license lets you edit in every organization you are in, and an organization can pay for its people's licenses, or license everyone at once with Enterprise.",
+	lead: "Join any organization and read everything for free; the organizations you own and the workspaces you create are always yours to edit. A license is per person, not per organization: with one you edit in every organization you are in.",
+	/** Under the plan table. */
+	tableNote: "A license is yours in every organization you are in, whoever pays for it. Enterprise licenses every member of one organization, people from outside it excepted.",
 	/** What the plans promise, one line each under the table. */
 	promises: [
-		{ title: "One price for the whole team, not per seat", body: "A flat price per organization. An upgrade applies at once, charged for the rest of the period; a smaller plan starts when the period you paid for ends, and you can undo it until then." },
-		{ title: "What you bought stays yours", body: "When a plan changes, organizations on it keep their price and every limit they had, and get any limit that got better at once. You move to the new terms only when you choose to." },
-		{ title: "Read-only members are free on every team plan", body: "Viewers see workspaces, canvases, monitors and status pages and get alerts, as many as you like, on every team plan. Only people who can edit count. The free plan is for one person and has no viewers." },
+		{ title: "One license, every organization", body: "Your license goes with you: buy it once and edit in every organization you are a member of. People without one read everything and get alerts, free." },
+		{ title: "An organization can pay for you", body: "An organization's owner can pay for licenses for its people, from Settings → Billing. A license an organization pays for works in your other organizations too." },
+		{ title: "Enterprise for the whole team", body: "From 10 seats, at a lower price per seat: every member of the organization can edit and use hosted domains, without anyone buying a license. It covers the organization's own members, not people from outside it." },
 	],
 	features: [
 		{ title: "Projects and agents", body: "Specs, plans and agents that write the code, on your own connected agent accounts." },
@@ -182,9 +184,10 @@ export const PRICING = {
 		coming: "Bring your own server: DigitalOcean and Hetzner setup coming. Connect a provider's API key and Yard creates a server of the right size for your plan and installs itself on it. You pay your provider directly.",
 	},
 	faq: [
-		{ q: "Why is working alone free?", a: "Your agents and monitors run on your hardware, and you bring your own agent accounts. We don't pay for your usage, so we don't charge for it. We charge for working together." },
-		{ q: "What happens if my team grows past its plan?", a: "Inviting another person who can edit asks for the next plan; on a team plan viewers can always join. Nobody is removed and nothing is deleted: an organization with more editors than its plan includes stays readable for everyone, and its owner keeps full access until a plan fits." },
-		{ q: "Can I switch between monthly and yearly?", a: "Yes, any time, in Settings → Billing. Going to yearly applies at once and Stripe charges the difference; going to monthly starts when the paid year ends." },
-		{ q: "Do monitors stop if a payment fails?", a: "No. Stripe retries a failed payment and you keep full access meanwhile. Even if a subscription ends, monitors keep running and alerting: an outage is never hidden because of billing." },
+		{ q: "What can I do without a license?", a: "Join any organization and read everything: workspaces, canvases, monitors and status pages, with alerts. You edit the organizations you own and the workspaces you create, for free, for as long as you use Yard." },
+		{ q: "Who needs a license?", a: "Everyone who edits in an organization they don't own, and everyone who opens apps on hosted domains (.yrd.sh). Owners edit their own organization without one." },
+		{ q: "What does Enterprise cost?", a: "A price per seat, from 10 seats, lower than a single license. It licenses every member of the organization; people from outside it still need their own." },
+		{ q: "Can I switch between monthly and yearly?", a: "Yes, when you buy, monthly or yearly with two months free. A license you cancel lasts until the end of the period you paid for." },
+		{ q: "Do monitors stop if a payment fails?", a: "No. Stripe retries a failed payment and you keep full access meanwhile. Even if a license ends, monitors keep running and alerting: an outage is never hidden because of billing." },
 	],
 };

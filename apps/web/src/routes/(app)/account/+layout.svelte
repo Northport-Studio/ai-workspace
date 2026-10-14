@@ -30,6 +30,9 @@
 		const params = new URLSearchParams({ [ACCOUNT_PARAM]: tab });
 		const github = page.url.searchParams.get("github");
 		if (github) params.set("github", github);
+		// Back from Stripe's checkout for a license.
+		const checkout = page.url.searchParams.get("checkout");
+		if (checkout) params.set("checkout", checkout);
 		void goto(`/${slug}?${params}`, { replaceState: true });
 	});
 

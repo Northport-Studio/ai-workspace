@@ -1,26 +1,27 @@
 <script lang="ts">
 	/*
-	 * The strip under the top bar on every page of an organization that has more people who can edit than its plan
-	 * includes (or, on Solo, any viewers): why, for everyone, and for the owner "Choose a plan" and the way to make
-	 * people viewers, or to remove them where the plan has no viewers.
+	 * The strip under the top bar on every page of an organization where the person can view but not edit (no
+	 * license): why, and the way to get one. Optionally a link to members.
 	 */
 	import Button from "../Button.svelte";
 	import Icon from "../Icon.svelte";
 
 	interface Props {
-		/** "Northport has 3 people who can edit, and the Solo plan includes 1." */
+		/** "You can view Northport but not change it." */
 		headline: string;
-		/** What it means: who is read-only, that monitors keep running. */
+		/** What it means, and that monitors keep running. */
 		detail: string;
-		/** Owners: where "Choose a plan" goes (Settings → Billing). */
+		/** Where the button goes: Settings → Account → License. */
 		planHref?: string;
+		/** What the button says. */
+		actionLabel?: string;
 		/** Owners: where people are made viewers (Settings → Members). */
 		membersHref?: string;
-		/** What the link to members says: "Remove people" on a plan without viewers (Solo). */
+		/** What the link to members says. */
 		membersLabel?: string;
 	}
 
-	let { headline, detail, planHref, membersHref, membersLabel = "Make people viewers" }: Props = $props();
+	let { headline, detail, planHref, actionLabel = "Get a license", membersHref, membersLabel = "Members" }: Props = $props();
 </script>
 
 <div role="status" class="flex flex-none flex-wrap items-start gap-x-2.5 gap-y-2 border-b border-line bg-warn-bg px-4 py-2.5 text-body text-warn-text md:flex-nowrap md:items-center md:px-6" data-over-seats>
@@ -31,5 +32,5 @@
 		<span class="max-sm:hidden">{detail}</span>
 		{#if membersHref}<a class="whitespace-nowrap text-warn-text underline underline-offset-2" href={membersHref} data-over-seats-members>{membersLabel}</a>{/if}
 	</p>
-	{#if planHref}<Button variant="secondary" size="sm" class="flex-none max-md:ml-6" href={planHref}>Choose a plan</Button>{/if}
+	{#if planHref}<Button variant="secondary" size="sm" class="flex-none max-md:ml-6" href={planHref}>{actionLabel}</Button>{/if}
 </div>

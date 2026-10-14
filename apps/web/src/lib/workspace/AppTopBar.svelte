@@ -10,7 +10,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { AccountPanel, Button, ContextSwitcher, Icon, OverSeatsStrip, PresenceStack, RunnerChip, TopNav, type AccountPanelLink, type ContextOrg, type NavMenuAction, type PresencePerson } from "@yard/shared/ui";
-	import { overSeatsText } from "#lib/state/billing.svelte.ts";
+	import { readOnlyText } from "#lib/state/billing.svelte.ts";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { findOrgState } from "#lib/state/orgs.svelte.ts";
 	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
@@ -63,10 +63,10 @@
 	const searchKeys = $derived(formatKeys(KEYS.palette));
 	const phone = $derived(viewport.phone);
 
-	// Over its plan's seats: a strip under this bar on every page of the organization, workspaces included.
+	// Read-only for lack of a license: a strip under this bar on every page of the organization, workspaces included.
 	const orgState = findOrgState();
 	const billing = $derived(orgState?.billing.billing ?? null);
-	const overSeats = $derived(overSeatsText(billing, org?.name ?? orgSlug));
+	const readOnly = $derived(readOnlyText(billing, org?.name ?? orgSlug));
 
 	const orgName = $derived(org?.name ?? orgSlug);
 	const roleLabel = (role: string) => ROLE_LABEL[role as keyof typeof ROLE_LABEL] ?? role;
@@ -89,15 +89,14 @@
 	const switcherActions = $derived<NavMenuAction[]>([...nav.workspaceMenuActions(true).filter((a) => a.id !== "all"), ...workspaceActions]);
 	const orgActions = $derived(nav.orgActions(admin, orgSettingsUrl(page.url.href, "general")));
 
-	// ── The account: you, your organisation with its plan and seats, and your own settings ──
-	const plan = $derived(billing?.terms ?? null);
+	// ── The account: you, your organisation and whether you can edit there, and your own settings ──
+	const standing = $derived(!billing?.enabled ? null : billing.enterprise ? "Enterprise" : billing.caller.licensed ? "Licensed" : billing.caller.free ? "Owner" : "Read-only");
 	const accountOrg = $derived(
 		org
 			? {
 					id: org.id,
 					name: orgName,
-					detail: [roleLabel(org.role), plan ? `${plan.name} plan` : null].filter(Boolean).join(" · "),
-					seats: billing && billing.seats.included ? { used: billing.seats.used, included: billing.seats.included } : undefined,
+					detail: [roleLabel(org.role), standing].filter(Boolean).join(" · "),
 				}
 			: null,
 	);
@@ -224,6 +223,6 @@
 {#if runner && phone}
 	<RunnerChip {...runner} phone open={runnerOpen} ontoggle={(open) => (runnerOpen = open)} />
 {/if}
-{#if overSeats}
-	<OverSeatsStrip headline={overSeats.headline} detail={overSeats.detail} planHref={billing?.canManage ? orgSettingsUrl(page.url.href, "billing") : undefined} membersHref={billing?.canManage ? orgSettingsUrl(page.url.href, "members") : undefined} membersLabel={overSeats.membersLabel} />
+{#if readOnly}
+	<OverSeatsStrip headline={readOnly.headline} detail={readOnly.detail} planHref="/account/license" actionLabel="Get a license" />
 {/if}

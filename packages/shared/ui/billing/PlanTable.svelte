@@ -48,8 +48,8 @@
 					<tr class={cx("border-b border-line align-top", i === 0 && "bg-bg-subtle")} data-plan={plan.id}>
 						<th scope="row" class="px-3 py-4 text-body font-semibold text-fg"><span class="whitespace-nowrap">{plan.name}</span><span class="block text-small font-normal text-fg-muted sm:hidden">{plan.summary}</span></th>
 						<td class="px-3 py-4 text-body text-fg max-sm:hidden">{plan.summary}</td>
-						<td class="whitespace-nowrap px-3 py-4"><span class="font-semibold text-fg sm:text-h3">{plan.monthly}</span>{#if !plan.free}<span class="text-small text-fg-muted max-sm:block">{" / month"}</span>{/if}</td>
-						<td class="whitespace-nowrap px-3 py-4"><span class="font-semibold text-fg sm:text-h3">{plan.yearly}</span><span class="text-small text-fg-muted max-sm:block">{plan.free ? " free forever" : " / year"}</span></td>
+						<td class="whitespace-nowrap px-3 py-4"><span class="font-semibold text-fg sm:text-h3">{plan.monthly}</span>{#if !plan.free}<span class="text-small text-fg-muted max-sm:block">{" / seat / month"}</span>{/if}</td>
+						<td class="whitespace-nowrap px-3 py-4"><span class="font-semibold text-fg sm:text-h3">{plan.yearly}</span><span class="text-small text-fg-muted max-sm:block">{plan.free ? " free forever" : " / seat / year"}</span></td>
 					</tr>
 				{/each}
 			</tbody>

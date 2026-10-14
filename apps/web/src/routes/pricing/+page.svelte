@@ -22,7 +22,7 @@
 			"@type": "Product",
 			name: SITE.name,
 			description: PRICING.description,
-			offers: (catalog.list?.plans ?? []).map((p) => ({ "@type": "Offer", name: p.name, price: (p.monthlyCents / 100).toFixed(2), priceCurrency: "EUR" })),
+			offers: (catalog.list?.plans ?? []).map((p) => ({ "@type": "Offer", name: p.name, price: (p.monthlyCents / 100).toFixed(2), priceCurrency: (p.currency ?? "usd").toUpperCase() })),
 		},
 		{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: PRICING.faq.map((item) => ({ "@type": "Question", name: item.q, acceptedAnswer: { "@type": "Answer", text: item.a } })) },
 	]);
@@ -44,10 +44,10 @@
 			<section class="flex flex-col gap-6 pb-12 pt-12 md:pt-16" aria-labelledby="pricing">
 				<h1 id="pricing" class="m-0 text-h1 font-bold md:text-display">Pricing</h1>
 				<p class="m-0 max-w-[64ch] text-reading text-fg-muted">{PRICING.lead}</p>
-				<PlanTable {plans} updated={updatedText(catalog.list)} empty={catalog.failed ? "The plans could not be loaded. Try again in a moment." : "Loading the plans…"} note="{VAT_NOTE} Pending invites don't count; only people who joined and can edit do. Viewers are free on every team plan." />
+				<PlanTable {plans} updated={updatedText(catalog.list)} empty={catalog.failed ? "The plans could not be loaded. Try again in a moment." : "Loading the plans…"} note="{VAT_NOTE} {PRICING.tableNote}" />
 				<div class="flex flex-wrap gap-3">
 					<Button variant="primary" size="lg" href={signedIn ? "/app" : ACCESS_CTA.href}>{signedIn ? "Open the app" : ACCESS_CTA.label}</Button>
-					<Button variant="secondary" size="lg" href="/docs/features/billing">Read how plans work</Button>
+					<Button variant="secondary" size="lg" href="/docs/features/billing">Read how licenses work</Button>
 				</div>
 			</section>
 
@@ -65,8 +65,8 @@
 
 			<section class="grid gap-6 border-t border-line py-12 md:grid-cols-[1fr_2fr] md:gap-12" aria-labelledby="features">
 				<div class="flex flex-col gap-2">
-					<h2 id="features" class="m-0 text-h2 font-bold">Every feature on every plan</h2>
-					<p class="m-0 text-fg-muted">A plan only sets how many people can edit together, and whether people who only read can join. Monitors, workspaces, projects, agents and the runners you bring are never counted or limited.</p>
+					<h2 id="features" class="m-0 text-h2 font-bold">Every feature with every license</h2>
+					<p class="m-0 text-fg-muted">A license only decides who can edit. Monitors, workspaces, projects, agents and the runners you bring are never counted or limited.</p>
 				</div>
 				<dl class="m-0 grid gap-x-6 gap-y-4 sm:grid-cols-[200px_1fr]">
 					{#each PRICING.features as item (item.title)}

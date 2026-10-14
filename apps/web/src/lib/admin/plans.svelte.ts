@@ -3,12 +3,13 @@ import type { AdminPlan, PlanVersionPreview, StripePriceCheck } from "@yard/shar
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/state/nav.ts";
 
-/** The fields of a version as the editor holds them: euros as typed, seats as text ("" is unlimited). */
+/** The fields of a version as the editor holds them: prices as typed (per seat), the minimum seats as text. */
 export interface VersionDraft {
 	monthly: string;
 	yearly: string;
 	seats: string;
-	viewers: boolean;
+	/** Bought by an organization for all its members (Enterprise); off: one person's license. */
+	coversOrg: boolean;
 	stripePriceMonth: string;
 	stripePriceYear: string;
 }
@@ -18,23 +19,23 @@ export const draftOf = (p?: Pick<AdminPlan, "versions">): VersionDraft => {
 	return {
 		monthly: v ? (v.monthlyCents / 100).toFixed(2) : "",
 		yearly: v ? (v.yearlyCents / 100).toFixed(2) : "",
-		seats: v ? (v.limits.editorSeats === null ? "" : String(v.limits.editorSeats)) : "1",
-		viewers: v?.limits.viewers ?? true,
+		seats: v ? String(v.limits.minSeats) : "1",
+		coversOrg: v?.limits.coversOrg ?? false,
 		stripePriceMonth: v?.stripePriceMonth ?? "",
 		stripePriceYear: v?.stripePriceYear ?? "",
 	};
 };
 
-const cents = (euros: string): number => Math.round(Number(euros.replace(",", ".").trim() || "0") * 100);
+const cents = (amount: string): number => Math.round(Number(amount.replace(",", ".").trim() || "0") * 100);
 
 /** A draft as the API takes it, or why it cannot be sent. */
 export function versionBody(d: VersionDraft): { body?: { monthlyCents: number; yearlyCents: number; limits: PlanLimits; stripePriceMonth: string | null; stripePriceYear: string | null }; problem?: string } {
 	const monthlyCents = cents(d.monthly);
 	const yearlyCents = cents(d.yearly);
-	if (!Number.isFinite(monthlyCents) || !Number.isFinite(yearlyCents) || monthlyCents < 0 || yearlyCents < 0) return { problem: "Prices are euro amounts, like 19.99." };
-	const seats = d.seats.trim() === "" ? null : Number(d.seats);
-	if (seats !== null && (!Number.isInteger(seats) || seats < 1)) return { problem: "People who can edit is a whole number from 1, or empty for no limit." };
-	return { body: { monthlyCents, yearlyCents, limits: { editorSeats: seats, viewers: d.viewers }, stripePriceMonth: d.stripePriceMonth.trim() || null, stripePriceYear: d.stripePriceYear.trim() || null } };
+	if (!Number.isFinite(monthlyCents) || !Number.isFinite(yearlyCents) || monthlyCents < 0 || yearlyCents < 0) return { problem: "Prices are dollar amounts per seat, like 19.99." };
+	const seats = Number(d.seats.trim() || "1");
+	if (!Number.isInteger(seats) || seats < 1) return { problem: "The minimum seats is a whole number from 1." };
+	return { body: { monthlyCents, yearlyCents, limits: { minSeats: seats, coversOrg: d.coversOrg }, stripePriceMonth: d.stripePriceMonth.trim() || null, stripePriceYear: d.stripePriceYear.trim() || null } };
 }
 
 /**

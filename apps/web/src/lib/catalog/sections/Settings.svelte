@@ -111,19 +111,17 @@
 
 	let cpus = $state<number | null>(2);
 	let memory = $state<number | null>(null);
-	// Billing: what the pricing page, Settings → Billing and the over-seats strip are made of.
+	// Billing: what the pricing page, Settings → Billing and the read-only strip are made of.
 	import { SIZES } from "@yard/shared";
 	import { demoPlanCatalog } from "../billing-demo.ts";
 	import { planRows } from "#lib/state/public-plans.svelte.ts";
 	const PLAN_ROWS = planRows({ plans: demoPlanCatalog, updatedAt: "2026-10-01T09:00:00.000Z" });
 	const PLAN_CHOICES = [
-		{ id: "free", name: "Solo", description: "1 person, no viewers: remove 3 people first.", price: "€0", per: "", current: true, tooSmall: "1 person, no viewers: remove 3 people first." },
-		{ id: "team2", name: "Team 2", description: "Up to 2 people: remove 1 or make them a viewer first.", price: "€99.90", per: "/ year", perMonth: "€8.32 a month", tooSmall: "Up to 2 people: remove 1 or make them a viewer first." },
-		{ id: "team5", name: "Team 5", description: "Up to 5 people. Fits your 3.", price: "€199.90", per: "/ year", perMonth: "€16.65 a month" },
-		{ id: "team10", name: "Team 10", description: "Up to 10 people.", price: "€299.90", per: "/ year", perMonth: "€24.99 a month" },
-		{ id: "business", name: "Business", description: "Any number of people.", price: "€499.90", per: "/ year", perMonth: "€41.65 a month", unavailable: "Payments are not set up yet" },
+		{ id: "free", name: "Free", description: "Join any organization and read; edit what you own or create.", price: "$0", per: "", current: true },
+		{ id: "license", name: "License", description: "Yours in every organization you are in.", price: "$199.90", per: "/ year", perMonth: "$16.65 a month" },
+		{ id: "enterprise", name: "Enterprise", description: "Every member of the organization, from 10 seats.", price: "$149.90", per: "/ seat a year", perMonth: "$12.49 a month", unavailable: "Payments are not set up yet" },
 	];
-	let planChoice = $state("team5");
+	let planChoice = $state("license");
 	const SIZE_ROWS = SIZES.map((s) => ({ id: s.id, label: `${s.label}, ${s.agentsAtOnce} ${s.agentsAtOnce === 1 ? "agent" : "agents"}`, cpus: s.cpus, memoryGb: s.memoryGb, diskGb: s.diskGb, strong: s.id === "solo" }));
 </script>
 
@@ -330,9 +328,9 @@
 	<ContainerUsageTable rows={USAGE.slice(0, 2)} label="Containers (stale)" stale />
 </Demo>
 
-<Demo name="OverSeatsStrip" note="under the top bar of every page of an organization with more editors than its plan includes; the owner gets Choose a plan and the way to make people viewers (Remove people on Solo, which has none), everyone else only the why" column>
-	<OverSeatsStrip headline="Northport has 3 people who can edit, and the Solo plan includes 1." detail="Sam and Alex can view but not change anything or run agents until a plan fits; Team 5 (€19.99/month) does. Monitors keep running and alerting." planHref="#" membersHref="#" membersLabel="Remove people" />
-	<OverSeatsStrip headline="Northport has 3 people who can edit, and the Solo plan includes 1." detail="Until a plan fits, only Henrik can change things; you can view everything. Monitors keep running and alerting." />
+<Demo name="OverSeatsStrip" note="under the top bar of every page of an organization where the person can view but not edit, for lack of a license: why, and Get a license" column>
+	<OverSeatsStrip headline="You can view Northport but not change it." detail="Editing needs a license, which is yours in every organization you're in; workspaces you create are yours to edit without one. Monitors keep running." planHref="#" />
+	<OverSeatsStrip headline="You can view Northport but not change it." detail="Ask an owner of Northport to pay for your license." />
 </Demo>
 
 <Demo name="PlanTable" note="the pricing page's plans, from the API: one table, the free plan first; while they load" column>
@@ -340,7 +338,7 @@
 	<PlanTable plans={[]} empty="Loading the plans…" />
 </Demo>
 
-<Demo name="PlanPicker" note="Settings → Billing: yearly prices, the current plan too small for the editors there are, Team 5 chosen" column>
+<Demo name="PlanPicker" note="choosing between plans: yearly prices, the free plan current, Enterprise not buyable yet, License chosen" column>
 	<div class="max-w-[640px]"><PlanPicker plans={PLAN_CHOICES} value={planChoice} onchange={(id) => (planChoice = id)} /></div>
 </Demo>
 

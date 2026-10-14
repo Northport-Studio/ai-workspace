@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { euros, limitText } from "@yard/shared";
+	import { limitText, money } from "@yard/shared";
 	import type { AdminPlan } from "@yard/shared/contract";
 	import { Banner, Button, EmptyState, Icon, IconButton, SettingsHeading, Skeleton, Status, TextField, Toggle } from "@yard/shared/ui";
 	import { AdminPlansState, draftOf, type VersionDraft } from "#lib/admin/plans.svelte.ts";
@@ -26,8 +26,8 @@
 		catalog.preview = null;
 	}
 
-	const price = (v: { monthlyCents: number; yearlyCents: number }) => (v.monthlyCents === 0 && v.yearlyCents === 0 ? "Free" : `${euros(v.monthlyCents)}/month, ${euros(v.yearlyCents)}/year`);
-	const limits = (l: AdminPlan["versions"][number]["limits"]) => `${limitText("editorSeats", l.editorSeats)}, ${limitText("viewers", l.viewers)}`;
+	const price = (v: { monthlyCents: number; yearlyCents: number; currency: string }) => (v.monthlyCents === 0 && v.yearlyCents === 0 ? "Free" : `${money(v.monthlyCents, v.currency)}/month, ${money(v.yearlyCents, v.currency)}/year per seat`);
+	const limits = (l: AdminPlan["versions"][number]["limits"]) => `${limitText("coversOrg", l.coversOrg)}, ${limitText("minSeats", l.minSeats)}`;
 	const orgs = (n: number) => (n === 1 ? "1 org" : `${n} orgs`);
 
 	async function done(ok: boolean, message: string) {
@@ -87,10 +87,10 @@
 
 						<h3 class="m-0 text-body font-semibold">New version (version {current.version + 1})</h3>
 						<div class="grid gap-3 sm:grid-cols-4">
-							<TextField label="Monthly, €" value={draft.monthly} oninput={(v) => (draft.monthly = v)} />
-							<TextField label="Yearly, €" value={draft.yearly} oninput={(v) => (draft.yearly = v)} />
-							<TextField label="People who can edit" placeholder="No limit" value={draft.seats} oninput={(v) => (draft.seats = v)} hint="Empty: no limit" />
-							<span class="flex items-end gap-2 pb-2 text-small"><Toggle checked={draft.viewers} label="Viewers allowed" onchange={(v) => (draft.viewers = v)} />Viewers allowed</span>
+							<TextField label="Monthly per seat, $" value={draft.monthly} oninput={(v) => (draft.monthly = v)} />
+							<TextField label="Yearly per seat, $" value={draft.yearly} oninput={(v) => (draft.yearly = v)} />
+							<TextField label="Minimum seats" placeholder="1" value={draft.seats} oninput={(v) => (draft.seats = v)} hint="1 for a license, 10 for Enterprise" />
+							<span class="flex items-end gap-2 pb-2 text-small"><Toggle checked={draft.coversOrg} label="Covers the whole organization" onchange={(v) => (draft.coversOrg = v)} />Covers the whole organization (Enterprise)</span>
 						</div>
 						<div class="grid gap-3 sm:grid-cols-2">
 							<TextField label="Stripe price, monthly" mono placeholder="price_…" value={draft.stripePriceMonth} oninput={(v) => (draft.stripePriceMonth = v)} />
@@ -153,10 +153,10 @@
 					<TextField label="Who it is for" value={fresh.summary} oninput={(v) => (fresh.summary = v)} />
 				</div>
 				<div class="grid gap-3 sm:grid-cols-4">
-					<TextField label="Monthly, €" value={fresh.draft.monthly} oninput={(v) => (fresh.draft.monthly = v)} />
-					<TextField label="Yearly, €" value={fresh.draft.yearly} oninput={(v) => (fresh.draft.yearly = v)} />
-					<TextField label="People who can edit" placeholder="No limit" value={fresh.draft.seats} oninput={(v) => (fresh.draft.seats = v)} />
-					<span class="flex items-end gap-2 pb-2 text-small"><Toggle checked={fresh.draft.viewers} label="Viewers allowed" onchange={(v) => (fresh.draft.viewers = v)} />Viewers allowed</span>
+					<TextField label="Monthly per seat, $" value={fresh.draft.monthly} oninput={(v) => (fresh.draft.monthly = v)} />
+					<TextField label="Yearly per seat, $" value={fresh.draft.yearly} oninput={(v) => (fresh.draft.yearly = v)} />
+					<TextField label="Minimum seats" placeholder="1" value={fresh.draft.seats} oninput={(v) => (fresh.draft.seats = v)} />
+					<span class="flex items-end gap-2 pb-2 text-small"><Toggle checked={fresh.draft.coversOrg} label="Covers the whole organization" onchange={(v) => (fresh.draft.coversOrg = v)} />Covers the whole organization (Enterprise)</span>
 				</div>
 				<div class="grid gap-3 sm:grid-cols-2">
 					<TextField label="Stripe price, monthly" mono placeholder="price_…" value={fresh.draft.stripePriceMonth} oninput={(v) => (fresh.draft.stripePriceMonth = v)} />
