@@ -257,6 +257,8 @@ export class WorkspaceSession {
 	draftMonitors: (() => void) | null = () => monitorUi.draftMonitors({ sheetId: null });
 	/** What the sidebar's Monitors row says at its right: how many there are, or a few words ("6 to merge"). */
 	monitorsNav = $state.raw<{ count?: number; note?: { label: string; tone?: "ok" | "warn" | "danger" | "info" | "neutral" } } | null>(null);
+	/** How many entries of the Feedback inbox are new, for the sidebar's Feedback row; undefined until read. */
+	feedbackNew = $state<number | undefined>(undefined);
 	/** The tab the board page shows, while it does: what the sidebar's "On this tab" is drawn from. */
 	openTab = $state.raw<OpenTab | null>(null);
 	/** A board on screen as docs (its page or its Uploads): the sidebar shows its docs and files by kind. */
