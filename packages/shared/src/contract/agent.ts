@@ -653,6 +653,10 @@ export const ChatContextDoc = z
 	.meta({ id: "ChatContextDoc" });
 export type ChatContextDoc = z.infer<typeof ChatContextDoc>;
 
+/** A canvas (a `canvas` sheet of the board) given as context: the whole of it, never single blocks. */
+export const ChatContextCanvas = z.object({ sheetId: z.string().max(40) }).meta({ id: "ChatContextCanvas" });
+export type ChatContextCanvas = z.infer<typeof ChatContextCanvas>;
+
 /** The composer's prototype mode: what is made, how many directions, how finished, and which extra states (`prototypePrefsText`). */
 export const PrototypePrefs = z
 	.object({
@@ -722,6 +726,8 @@ export const SendChatBody = z
 		docId: DocRefId.optional(),
 		/** Docs of the board given as context: their Markdown, and the blocks they place. Ignored in a project. */
 		contextDocs: z.array(ChatContextDoc).max(20).optional(),
+		/** Canvases of the workspace given as context, each whole (its notes as text, its images and files as paths). Ignored in a project; one the sender may not open gives nothing. */
+		contextCanvases: z.array(ChatContextCanvas).max(10).optional(),
 		/** The composer's prototype mode: told to the agent as one line ("For this run: …"). */
 		prototypePrefs: PrototypePrefs.optional(),
 		/**
