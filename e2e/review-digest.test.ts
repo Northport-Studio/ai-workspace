@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
-import type { ReviewState } from "@yard/shared/contract";
 import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, openCanvas } from "./helpers.ts";
 
@@ -9,6 +8,13 @@ import { journey, openCanvas } from "./helpers.ts";
  * an env template, a lockfile and a generated file), the lockfile is folded with its proof, a tick survives a reload
  * and clears itself when a later commit changes what was ticked, and the Plain diff tab lists what `git diff` does.
  */
+/** What the journey reads of `GET /v1/containers/{id}/review`. */
+interface ReviewState {
+	status: "pending" | "ready" | "failed";
+	reads: Record<string, string>;
+	digest: { baseSha: string; headSha: string; changes: { id: string; group: string; paths: string[]; proof: { holds: boolean } | null }[]; setup: { type: string }[] } | null;
+}
+
 let e2e: E2E;
 let alex: Page;
 let workspaceId: string;
