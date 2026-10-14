@@ -2,9 +2,9 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, RequestError } from "@yard/shared";
 import { BlockChatState, Chat, ChatMessage, ChatQueueItem, ChatSummary, ChatUsage, CreateChatBody, EditQueuedBody, Ok, OpenBlockChatBody, SendChatBody } from "@yard/shared/contract";
 import type { Context } from "hono";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { App, AppEnv } from "../app.ts";
-import { runner } from "../db/schema/index.ts";
+import { canvasSheet, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { isSheetChat } from "../lib/chat/engine.ts";
@@ -134,6 +134,14 @@ const resumeUsage = createRoute({
 
 export function registerChatRoutes(v1: App, deps: AppDeps): void {
 	const { chats, containers, links, agents, limiter, db } = deps;
+
+	/** Blocks of a canvas cannot be context one by one: the canvas is the unit (`contextCanvases`). */
+	async function refuseCanvasBlocks(workspaceId: string, body: z.infer<typeof SendChatBody>) {
+		const ids = [...new Set([...(body.blocks ?? []).flatMap((b) => (b.sheetId ? [b.sheetId] : [])), ...(body.contextBlockIds.length && body.sheetId ? [body.sheetId] : [])])];
+		if (!ids.length) return;
+		const found = await db.select({ id: canvasSheet.id }).from(canvasSheet).where(and(eq(canvasSheet.workspaceId, workspaceId), eq(canvasSheet.kind, "canvas"), inArray(canvasSheet.id, ids))).limit(1);
+		if (found.length) throw new RequestError(400, "canvas_blocks_not_context", "A canvas is given as context whole. Its blocks cannot be picked one by one.");
+	}
 
 	/** A chat is reached through its workspace: no access to the workspace, no chat (404). */
 	async function open(c: Context<AppEnv>, chatId: string, need: Need) {
@@ -266,6 +274,8 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const plain = !ctr && !row.blockId;
 		// The board a message names must be one of this workspace the sender may open.
 		if (plain && body.boardId) await boardIn(scope.workspace.id, scope.auth.user.id, body.boardId);
+		// A canvas is context whole (`contextCanvases`): none of its blocks is picked singly.
+		if (plain) await refuseCanvasBlocks(scope.workspace.id, body);
 		// Monitors named as context ("Ask the agent to check") must be this workspace's.
 		const monitorIds = plain ? [...new Set(body.monitorIds ?? [])] : [];
 		if (monitorIds.length && (await monitorRefs(deps, scope.workspace.id, monitorIds)).length !== monitorIds.length) throw new RequestError(404, "monitor_not_found", "One of the monitors given as context is not in this workspace.");
@@ -284,6 +294,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
 		if (!ctr && !row.blockId && body.boardId) await boardIn(scope.workspace.id, scope.auth.user.id, body.boardId);
+		if (!ctr && !row.blockId) await refuseCanvasBlocks(scope.workspace.id, body);
 		const made = await chats.fork(row, scope.auth.user);
 		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);
 		const item = await chats.send(made, scope.auth.user, { ...body, contextBlocks: body.blocks ?? [], excludedPins: body.excludedPins ?? [] }, mode);

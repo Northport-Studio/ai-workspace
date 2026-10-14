@@ -1,4 +1,4 @@
-import type { ChatAction, ChatContextDoc, ChatFiledAction, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
+import type { ChatAction, ChatContextCanvas, ChatContextDoc, ChatFiledAction, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
@@ -442,6 +442,8 @@ export interface ChatMessageMeta {
 	sentTo?: ChatProjectRef;
 	/** A user message that gave docs as context, or chose a prototype run's preferences: a retry gives them again. */
 	contextDocs?: ChatContextDoc[];
+	/** Canvases given whole as context: a retry gives them again. */
+	contextCanvases?: ChatContextCanvas[];
 	prototypePrefs?: PrototypePrefs;
 	/** Agent messages of a turn on a board: what it filed into the board's folders. */
 	filed?: ChatFiledAction;
@@ -509,6 +511,7 @@ export const chatQueue = pgTable(
 		reviewChanges: jsonb("review_changes").$type<{ repo: string; changeId: string }[]>().notNull().default([]),
 		/** Docs of the board given as context: each one whole, or only the parts under some of its headings. */
 		contextDocs: jsonb("context_docs").$type<ChatContextDoc[]>(),
+		contextCanvases: jsonb("context_canvases").$type<ChatContextCanvas[]>(),
 		/** The composer's prototype mode for this run, told to the agent as one line. */
 		prototypePrefs: jsonb("prototype_prefs").$type<PrototypePrefs>(),
 		/** A project chat: the blocks and repositories linked from the chat since its last message, named to the agent as newly added. */

@@ -20,7 +20,7 @@ export interface RefinePlace {
 }
 
 /** Asks in the board's chat column: the chat shown when it is on the open doc, else a new one. */
-export async function askOnBoard(session: WorkspaceSession, board: BoardState, chats: DocChatsState, send: Pick<WorkSend, "text" | "blocks" | "docIds" | "attachments" | "choice" | "steer">): Promise<boolean> {
+export async function askOnBoard(session: WorkspaceSession, board: BoardState, chats: DocChatsState, send: Pick<WorkSend, "text" | "blocks" | "docIds" | "canvasIds" | "attachments" | "choice" | "steer">): Promise<boolean> {
 	const chatId = await chats.chatForAsk();
 	if (!chatId) return false;
 	const chat = session.chats.controller(chatId, null);
@@ -30,6 +30,7 @@ export async function askOnBoard(session: WorkspaceSession, board: BoardState, c
 		...send.choice,
 		contextBlockIds: send.blocks.map((block) => block.blockId),
 		contextDocs: send.docIds.map((docId) => ({ docId, whole: true })),
+		...(send.canvasIds?.length ? { contextCanvases: send.canvasIds.map((sheetId) => ({ sheetId })) } : {}),
 		boardId: board.host.boardId(),
 		...(board.docId ? { docId: board.docId } : {}),
 		attachments: send.attachments,

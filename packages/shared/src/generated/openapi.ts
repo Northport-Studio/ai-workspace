@@ -51280,7 +51280,7 @@ export interface components {
                 name: string;
             } | null;
             /** @enum {string} */
-            kind: "tab" | "investigation";
+            kind: "tab" | "investigation" | "canvas";
             investigation: components["schemas"]["SheetInvestigation"];
         };
         SheetInvestigation: {
@@ -51329,6 +51329,8 @@ export interface components {
         CreateSheetBody: {
             name: string;
             boardId?: string;
+            /** @enum {string} */
+            kind?: "tab" | "canvas";
         };
         UpdateSheetBody: {
             name?: string;
@@ -52674,6 +52676,7 @@ export interface components {
             boardId?: string;
             docId?: string;
             contextDocs?: components["schemas"]["ChatContextDoc"][];
+            contextCanvases?: components["schemas"]["ChatContextCanvas"][];
             prototypePrefs?: components["schemas"]["PrototypePrefs"];
             added?: components["schemas"]["ChatAdded"];
             /** @enum {string} */
@@ -52685,6 +52688,9 @@ export interface components {
             docId: string;
             whole: boolean;
             sections?: string[];
+        };
+        ChatContextCanvas: {
+            sheetId: string;
         };
         PrototypePrefs: {
             /** @enum {string} */

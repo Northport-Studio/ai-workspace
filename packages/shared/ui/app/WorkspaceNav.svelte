@@ -58,7 +58,7 @@
 
 	/** One of the four groups a board unfolds into, each folding on its own. */
 	export interface NavBoardGroup {
-		id: "docs" | "prototypes" | "projects" | "research";
+		id: "docs" | "prototypes" | "projects" | "research" | "canvases";
 		label: string;
 		/** Its rows; left out while they are not known (a board not loaded yet: "Open the board" instead). */
 		items?: NavBoardDoc[];

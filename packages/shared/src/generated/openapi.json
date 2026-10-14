@@ -5821,7 +5821,8 @@
 						"type": "string",
 						"enum": [
 							"tab",
-							"investigation"
+							"investigation",
+							"canvas"
 						]
 					},
 					"investigation": {
@@ -6075,6 +6076,13 @@
 					},
 					"boardId": {
 						"type": "string"
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"tab",
+							"canvas"
+						]
 					}
 				},
 				"required": [
@@ -12074,6 +12082,13 @@
 						},
 						"maxItems": 20
 					},
+					"contextCanvases": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatContextCanvas"
+						},
+						"maxItems": 10
+					},
 					"prototypePrefs": {
 						"$ref": "#/components/schemas/PrototypePrefs"
 					},
@@ -12125,6 +12140,18 @@
 				"required": [
 					"docId",
 					"whole"
+				]
+			},
+			"ChatContextCanvas": {
+				"type": "object",
+				"properties": {
+					"sheetId": {
+						"type": "string",
+						"maxLength": 40
+					}
+				},
+				"required": [
+					"sheetId"
 				]
 			},
 			"PrototypePrefs": {

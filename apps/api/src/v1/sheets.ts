@@ -174,7 +174,7 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		if (!board || !standing) throw notFound("board_not_found");
 		if (!canEditWorkspace(standing.boardRole)) throw new RequestError(403, "forbidden", "You have view-only access to this board.");
 		const position = await sheetRoom(scope);
-		const [row] = await db.insert(canvasSheet).values({ workspaceId: scope.workspace.id, boardId: board.id, name: body.name, position, createdBy: scope.auth.user.id }).returning();
+		const [row] = await db.insert(canvasSheet).values({ workspaceId: scope.workspace.id, boardId: board.id, name: body.name, position, createdBy: scope.auth.user.id, kind: body.kind ?? "tab" }).returning();
 		changed(scope.workspace.id);
 		const made = (await sheetAccess(db, scope.auth.user.id, row!.id))!;
 		return c.json(toDto(row!, { role: made.sheetRole, canManage: made.canManage }, await names([row!.createdBy])), 200);

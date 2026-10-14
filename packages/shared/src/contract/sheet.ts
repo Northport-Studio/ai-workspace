@@ -4,8 +4,11 @@ import { z } from "zod";
 export const BoardAccess = z.enum(["workspace", "restricted"]);
 export type BoardAccess = z.infer<typeof BoardAccess>;
 
-/** `tab`: an ordinary tab. `investigation`: a tab an agent posts its findings onto, with a chat of its own. */
-export const SheetKind = z.enum(["tab", "investigation"]);
+/**
+ * `tab`: an ordinary tab. `investigation`: a tab an agent posts its findings onto, with a chat of its own. `canvas`: a
+ * free-form canvas of its own on a board, given to a chat or to work whole as context (its blocks are not picked singly).
+ */
+export const SheetKind = z.enum(["tab", "investigation", "canvas"]);
 export type SheetKind = z.infer<typeof SheetKind>;
 
 /** `running`: its agent works (or waits to). `finished`: the last turn ended with blocks on the tab. `failed`: it did not; `error` says why. */
@@ -94,8 +97,8 @@ export const BoardItems = z
 	.meta({ id: "BoardItems" });
 export const BoardItemsList = z.object({ boards: z.array(BoardItems) }).meta({ id: "BoardItemsList" });
 
-/** A new tab: of the board `boardId`, or of the first board when left out. */
-export const CreateSheetBody = z.object({ name: z.string().trim().min(1).max(60), boardId: z.string().optional() }).meta({ id: "CreateSheetBody" });
+/** A new tab: of the board `boardId`, or of the first board when left out. `kind` is `tab` (the default) or `canvas`. */
+export const CreateSheetBody = z.object({ name: z.string().trim().min(1).max(60), boardId: z.string().optional(), kind: z.enum(["tab", "canvas"]).optional() }).meta({ id: "CreateSheetBody" });
 
 /** A new board, with its first tab. */
 export const CreateBoardBody = z.object({ name: z.string().trim().min(1).max(60), tab: z.string().trim().min(1).max(60).optional() }).meta({ id: "CreateBoardBody" });

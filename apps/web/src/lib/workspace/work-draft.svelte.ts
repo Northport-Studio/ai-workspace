@@ -67,6 +67,8 @@ export interface WorkSend {
 	blocks: { sheetId: string | null; blockId: string }[];
 	/** Docs, whole. */
 	docIds: string[];
+	/** Canvases (sheets of kind `canvas`), whole. */
+	canvasIds?: string[];
 	/** Uploaded files, by workspace path. */
 	attachments: string[];
 	choice: AgentChoice;
@@ -308,6 +310,11 @@ export class WorkDraft {
 		this.refs = [...this.refs.filter((ref) => ref.kind !== "block"), ...blocks];
 	}
 
+	/** What the context picker answered for canvases: the canvas chips anew. */
+	setCanvases(canvases: WorkRef[]): void {
+		this.refs = [...this.refs.filter((ref) => ref.kind !== "canvas"), ...canvases];
+	}
+
 	get #makesProject(): boolean {
 		return this.mode === "work";
 	}
@@ -489,6 +496,7 @@ export class WorkDraft {
 			text: this.text.trim(),
 			blocks: context.filter((ref) => ref.kind === "block" || ref.kind === "prototype").map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.id })),
 			docIds: context.filter((ref) => ref.kind === "doc").map((ref) => ref.id),
+			canvasIds: context.filter((ref) => ref.kind === "canvas").map((ref) => ref.id),
 			attachments: this.attachments.flatMap((item) => item.path ?? []),
 			choice: this.agent.choice,
 			prefs: this.prefs,
@@ -553,7 +561,7 @@ export class WorkDraft {
 
 	/** What the chips name that a request cannot carry as ids (projects, research, monitors, a board), said in its words. */
 	#withNames(text: string): string {
-		const named = this.context.filter((ref) => ["project", "research", "monitor", "board", "chat"].includes(ref.kind));
+		const named = this.context.filter((ref) => ["project", "research", "canvas", "monitor", "board", "chat"].includes(ref.kind));
 		return named.length ? `${text}\n\nContext: ${named.map((ref) => `${ref.kind} "${ref.label}"`).join(", ")}` : text;
 	}
 
@@ -618,6 +626,7 @@ const REF_ICON: Record<WorkRef["kind"], ComposerChip["icon"]> = {
 	prototype: "grid",
 	project: "layers",
 	research: "search",
+	canvas: "grid",
 	block: "note",
 	board: "board",
 	monitor: "activity",

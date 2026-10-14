@@ -9,11 +9,11 @@ import type { NavKindSection } from "@yard/shared/ui";
 export type NavGroup = NavKindSection["id"];
 
 const KEY = "yard:nav-tree";
-const KINDS: readonly NavGroup[] = ["docs", "prototypes", "projects", "research"];
+const KINDS: readonly NavGroup[] = ["docs", "prototypes", "projects", "research", "canvases"];
 const HIDDEN_KEY = "yard:nav-hidden";
 
 /** The sidebar rows a person can hide: the lower places and the kind sections. */
-export const HIDEABLE = ["monitors", "insights", "apps", "feedback", "docs", "prototypes", "projects", "research"] as const;
+export const HIDEABLE = ["monitors", "insights", "apps", "feedback", "docs", "prototypes", "projects", "research", "canvases"] as const;
 export type NavItemId = (typeof HIDEABLE)[number];
 
 interface Stored {

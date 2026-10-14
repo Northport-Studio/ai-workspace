@@ -128,8 +128,9 @@ left, the page, the chat, and the footer.
   chevron and its count that folds on its own (the folded state is kept):
   Docs (the doc rows, "Archived N" folded under them, "+ New doc"),
   Prototypes, Projects ("needs you" in the warning colour, a dot while one
-  runs) and Research (the investigations, a search icon and a dot while one
-  runs). Below a line: Monitors ("1 failing" in the danger colour, else "3
+  runs), Research (the investigations, a search icon and a dot while one
+  runs) and Canvases (free-form canvases, a grid icon; the whole canvas is
+  one chip of context, never its single blocks). Below a line: Monitors ("1 failing" in the danger colour, else "3
   waiting" in the warning colour, else nothing), Insights, Apps (the number
   of running apps) and Feedback; no "Work" header, and no Projects or Pinned
   row (their pages are reached from the palette, a board's overview and

@@ -168,7 +168,7 @@
 {/if}
 
 {#if draft.picking}
-	<ContextPickerDialog {session} title="Context for this work" initial={pickedBlocks} confirm={(count) => `Use ${count} ${count === 1 ? "block" : "blocks"}`} onconfirm={(refs) => ((draft.picking = false), draft.setBlocks(blocksOf(refs)))} onclose={() => (draft.picking = false)} />
+	<ContextPickerDialog {session} title="Context for this work" initial={pickedBlocks} canvases={draft.refs.filter((ref) => ref.kind === "canvas").map((ref) => ref.id)} oncanvases={(ids) => draft.setCanvases(ids.map((id) => ({ kind: "canvas", id, label: session.sheets?.items.find((sheet) => sheet.id === id)?.name || "Canvas" })))} confirm={(count) => `Use ${count} ${count === 1 ? "item" : "items"}`} onconfirm={(refs) => ((draft.picking = false), draft.setBlocks(blocksOf(refs)))} onclose={() => (draft.picking = false)} />
 {/if}
 
 {#if choices.open}
