@@ -801,7 +801,8 @@ describe("the workspace chat", () => {
 			const watcher = await open("alex");
 			try {
 				await watcher.locator("[data-chat-action-kind='spec']").nth(-2).waitFor(T);
-				await dialog.getByRole("button", { name: "Create project" }).click();
+				// The dialog's text field is the work composer: its button starts it ("Start with a spec").
+				await dialog.locator("[data-composer-submit]").click();
 				await alex.waitForURL(/\/c\/fix-the-chat-cards[^/?]*(\?.*)?$/, T);
 				const watched = watcher.locator("[data-chat-action-kind='spec']");
 				await watched.nth(-2).locator("[data-chat-action-state='created']").waitFor(T);
@@ -828,7 +829,8 @@ describe("the workspace chat", () => {
 			await dialog.locator("[data-spec-context='proposal']").waitFor(T);
 			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(2);
 			await dialog.locator("textarea").fill("Fix the chat cards again. Second try.");
-			await dialog.getByRole("button", { name: "Create project" }).click();
+			// The dialog's text field is the work composer: its button starts it ("Start with a spec").
+			await dialog.locator("[data-composer-submit]").click();
 			await alex.waitForURL(/\/c\/fix-the-chat-cards-again[^/?]*(\?.*)?$/, T);
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector(`${SIDEBAR} textarea`, T);

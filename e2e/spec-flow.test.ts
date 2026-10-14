@@ -1875,7 +1875,8 @@ describe("a project without a repository, and a project started from a finished 
 			expect(await dialog.innerText()).toContain("Context linked from the workspace");
 			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(1);
 			await dialog.locator("textarea").fill("Next step project. Build on the findings.");
-			await dialog.getByRole("button", { name: "Create project" }).click();
+			// The dialog's text field is the work composer: its button starts it ("Start with a spec").
+			await dialog.locator("[data-composer-submit]").click();
 			await alex.waitForURL(/\/c\/next-step-project[^/?]*$/, T);
 			const next = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${new URL(alex.url()).pathname.split("/").pop()!}`);
 			expect(next.links).toEqual([brief]);
