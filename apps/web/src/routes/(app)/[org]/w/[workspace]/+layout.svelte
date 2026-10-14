@@ -3,6 +3,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
+	import type { ChatPlace } from "@yard/shared/contract";
 	import { Button, Drawer, Sheet, Spinner, type PresencePerson } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
@@ -242,6 +243,29 @@
 		if (session.workspace?.quickStart.hiddenAt && session.workspace.role !== "viewer" && !(await session.setQuickStartHidden(false))) return;
 		void goto(`${viewBase}/home`);
 	}
+	// Where the person is, told to the agent with every message: the page, the item on it and, on a canvas, the tab.
+	$effect(() => {
+		const current = session;
+		if (!current) return;
+		const sheet = current.sheet;
+		const docId = page.url.searchParams.get("doc");
+		const project = place === "project" && containerSlug ? current.containerState?.bySlug(containerSlug) : null;
+		const where: ChatPlace =
+			place === "project" ? { page: "project", ...(containerSlug ? { id: containerSlug } : {}), ...(project?.title ? { title: project.title } : {}) }
+			: place === "prototype" ? { page: "prototype", ...(page.params.block ? { id: page.params.block } : {}) }
+			: place === "board" && docId ? { page: "doc", id: docId, sheetId: current.sheetId }
+			: place === "board" && sheet?.kind === "investigation" ? { page: "investigation", id: current.sheetId ?? undefined, sheetId: current.sheetId, ...(sheet.name ? { title: sheet.name } : {}) }
+			: place === "board" ? { page: "canvas", sheetId: current.sheetId, ...(sheet?.name ? { tab: sheet.name } : {}), ...(sheet?.kind === "canvas" && sheet.name ? { title: sheet.name } : {}) }
+			: place === "docs" ? { page: "docs" }
+			: place === "prototypes" ? { page: "prototypes" }
+			: place === "projects" ? { page: "projects" }
+			: place === "investigate" ? { page: "investigate" }
+			: place === "monitors" ? { page: "monitors" }
+			: place === "files" ? { page: "files" }
+			: place === "home" || place === "start" ? { page: "workspace" }
+			: { page: "other" };
+		current.chatLocation = where;
+	});
 	/** What the chat's context line says about where the person is. */
 	const chatDefaults = $derived.by(() => {
 		const chosen = contextDefaults(preferences.value);

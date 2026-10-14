@@ -50,8 +50,8 @@ export interface PromptInput {
 	repos: PromptRepo[];
 	/** Workspace turns sent from a sheet other than the first: its name and its directory (`sheets/<id>/`). */
 	sheet?: { name: string; dir: string };
-	/** Workspace turns: the board and tab the message was sent from (`dir` "" for the first tab), and the board's tabs this person may open. */
-	board?: PromptBoard;
+	/** Workspace turns: where the person was when they sent this message (page, item, canvas tab). Read afresh for every message. */
+	where?: PromptWhere;
 	/** The turn runs in a block's own chat (a prototype, a stat): the block and the tab it works for. */
 	block?: PromptBlock;
 	/** The message was written on the Quick start page: which of its five steps the workspace has done. */
@@ -59,7 +59,7 @@ export interface PromptInput {
 	/** The message came from the "Draft monitors" dialog: the turn carries its fixed instructions; the message is one sentence. */
 	draftMonitors?: DraftMonitorsInput;
 	context: BuiltContext;
-	/** What the sender's account says a request with nothing selected reads, when this turn follows it (`defaultContext`). Left out: everything linked in a project, the pinned blocks on a board. */
+	/** What the sender's account says a request with nothing selected reads, when this turn follows it (`defaultContext`). Left out: everything linked in a project, the pinned blocks on a canvas. */
 	unselected?: DefaultContext;
 	attachments: string[];
 	/** Earlier messages of this chat, oldest first. */
@@ -82,22 +82,31 @@ export interface PromptInput {
 	added?: { blocks: { id: string; title: string }[]; repos: string[] };
 }
 
-export interface PromptBoard {
-	name: string;
-	tab: string;
-	dir: string;
+/** The page kinds a message can be written on (`ChatPlace.page`). */
+export type PromptPage = "workspace" | "docs" | "doc" | "prototypes" | "prototype" | "projects" | "project" | "investigate" | "investigation" | "canvas" | "monitors" | "files" | "other";
+
+/** Where the person is as they send a message, and what else the workspace holds, by kind. */
+export interface PromptWhere {
+	page: PromptPage;
+	/** What the person sees the item called (a doc, a prototype, a project, a canvas). */
+	title?: string;
+	/** The canvas tab on screen, and where its notes are (`dir` "" for the first tab). */
+	tab?: { name: string; dir: string };
+	/** The tabs of the canvas on screen this person may open. */
 	tabs: { name: string; dir: string }[];
-	/** A board that keeps docs (no canvas): its docs, its folders, and how it files things. */
-	library?: PromptBoardLibrary;
+	/** The docs, with their files, folders and filing rules, when the person is on the docs. */
+	library?: PromptLibrary;
+	/** The rest of the workspace by kind. */
+	items?: { docs: { id: string; title: string }[]; canvases: { id: string; title: string }[]; projects: { slug: string; title: string }[] };
 }
 
-/** What a board that keeps docs holds: its docs with their files, its folders with how many blocks each, what waits in Uploads, and its filing rules. */
-export interface PromptBoardLibrary {
+/** What the docs hold: the docs with their files, the folders with how many blocks each, what waits in Uploads, and the filing rules. */
+export interface PromptLibrary {
 	docs: { id: string; title: string; file: string }[];
 	folders: { folder: string; count: number }[];
 	/** How many blocks are still in Uploads. */
 	uploads: number;
-	/** The board's filing rules as Markdown (`settings.filingRules`, else `DEFAULT_FILING_RULES`). */
+	/** The workspace's filing rules as Markdown (`settings.filingRules`, else `DEFAULT_FILING_RULES`). */
 	filingRules: string;
 	/** This chat's id, when the runner reads questions in docs (```question fences): the agent asks in the doc and names the chat. */
 	chat?: string;
@@ -379,9 +388,9 @@ The workspace has monitors that run on its runner: flows (multi-step HTTP checks
 - When asked to build or fix a check, do it: \`yard flow create <file.json>\`, \`yard flow run <id>\` (it prints every step and why a failing one failed), fix the step with \`yard flow update <id> <file.json>\`, run it again until it passes or the failure is the target's.
 - Templates: \`{{env.X}}\`, \`{{steps.0.body.id}}\` (an earlier step's response), \`{{captures.token}}\` (a step's \`"captures": [{ "name": "token", "path": "body.token" }]\`), \`{{response.body.x}}\` in assertions. Assertions: \`status_code\`, \`response_time\`, \`field_exists\`, \`field_equals\`, \`condition\` (\`{ "left": "{{response.body.count}}", "operator": "gt", "right": "0" }\`), \`response_schema\`.
 - Secrets (tokens, passwords) never go in a step or a file: set them with \`yard env set <environment> <NAME> - --secret\` from stdin when you have them, else ask the person to set them, and use \`{{env.NAME}}\`.
-- Drafts. When you write monitors from a repository (rather than fix one that exists), make them drafts: \`yard flow create <file.json> --draft\`, \`yard cron create <file.json> --draft\`, \`yard env set <environment> <NAME> <value> --create --draft\`. A draft gets a block on the board tab the message came from (\`--sheet <sht_…>\` names another), does not run or alert, and a person turns it on. A draft's secret is only named: \`yard env set <environment> <NAME> --secret --create --draft\` with no value; the person types it under "Needs you".
+- Drafts. When you write monitors from a repository (rather than fix one that exists), make them drafts: \`yard flow create <file.json> --draft\`, \`yard cron create <file.json> --draft\`, \`yard env set <environment> <NAME> <value> --create --draft\`. A draft gets a block on the canvas tab the message came from (\`--sheet <sht_…>\` names another), does not run or alert, and a person turns it on. A draft's secret is only named: \`yard env set <environment> <NAME> --secret --create --draft\` with no value; the person types it under "Needs you".
 - Linked files. Say which files a monitor was written from with \`--source <repo>:<path>\`, once for every file (the route, the OpenAPI document, the env example): the monitor then says when one of them changes. \`yard flow update <id> <file.json>\` confirms them again; add \`--source\` for a file you newly read.
-- In a project, every monitor you make is a draft of that project: it is listed under "Made by this project", and a person merges it into the workspace (it then runs there and gets a block on a board). Do not tell people it is running.
+- In a project, every monitor you make is a draft of that project: it is listed under "Made by this project", and a person merges it into the workspace (it then runs there and gets a block on a canvas). Do not tell people it is running.
 - When a flow in the context lists linked files that changed, read the changes (the commits are named), say whether the flow still holds, and propose changed steps if it does not. Apply them with \`yard flow update\` only once the person agrees.
 - When asked to suggest monitors rather than create them, end the reply with one \`monitor\` action per monitor; the person confirms each card:
 
@@ -399,7 +408,7 @@ export interface DraftMonitorsInput {
 	/** Directory names under `repos/` (as `yard repo list` shows them). */
 	repos: string[];
 	kinds: DraftMonitorKind[];
-	/** The board tab the drafts go on (`sht_…`); null: the workspace's first tab. */
+	/** The canvas tab the drafts go on (`sht_…`); null: the workspace's first tab. */
 	sheetId: string | null;
 	/** One optional line from the person ("skip the admin routes"). */
 	note?: string | null;
@@ -515,8 +524,8 @@ Lay out what you add so it reads well:
 - \`yard-canvas connect <a> <b> [--label "<text>"]\` — draw a connector between two blocks, to show how they relate (a flow, a dependency, a parent and its parts).
 - \`yard-canvas layout <grid|column|radial|tree|free> [--root <target>]\` — lay the canvas out at once, and place what is added later the same way. \`tree\` makes a hierarchy from the connectors (out of \`--root\`), or else from the groups, whose members come out beside their group, connected. \`free\` places each new block in the nearest free place again.
 - \`yard-canvas tree <outline.md|file.json> [--title "<title>"]\` — a tree block (a collapsible outline, coloured per branch) from a Markdown outline: headings and nested lists become branches, and \`[[block:<id>]](label)\` or a path in an item links that node to the block or file. Run it again on the same file to update the tree.
-- \`yard-canvas monitor <flw_…|cmon_…|ibrd_…|menv_…>\` — puts a monitor of the workspace (a flow, cron monitor, insight board or environment, as \`yard flow create\` and the others print) on the canvas as a live block, and prints its block id; asked again for the same id, it answers the block that is there. Connect an environment block to a flow block to show which environment the flow runs with.
-- \`yard-canvas spec <file.md> [--link <target>]...\` — when asked for a spec on the board: write it as Markdown in canvas/ (a \`# Title\`, the goal, pictures, a \`- [ ]\` checklist of acceptance criteria), then this makes it a spec block, joined by thin lines to each \`--link\` block it is about. People edit it there and press "Write spec" to make a project from it; do not start a project yourself.
+- \`yard-canvas monitor <flw_…|cmon_…|ibrd_…|menv_…>\` — puts a monitor of the workspace (a flow, cron monitor, insights page or environment, as \`yard flow create\` and the others print) on the canvas as a live block, and prints its block id; asked again for the same id, it answers the block that is there. Connect an environment block to a flow block to show which environment the flow runs with.
+- \`yard-canvas spec <file.md> [--link <target>]...\` — when asked for a spec on the canvas: write it as Markdown in canvas/ (a \`# Title\`, the goal, pictures, a \`- [ ]\` checklist of acceptance criteria), then this makes it a spec block, joined by thin lines to each \`--link\` block it is about. People edit it there and press "Write spec" to make a project from it; do not start a project yourself.
 - \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups, positions (\`x\`, \`y\`) and sizes (\`w\`, \`h\`), then its connectors.
 
 For structure (a plan, a breakdown, how parts fit together), connect the blocks or group them and run \`yard-canvas layout tree\` rather than placing them by hand.
@@ -527,17 +536,17 @@ A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's fil
 
 In a note, name a repository file as a link to it on GitHub (see the rules above), inside a sentence or alone on a line, not as inline code: Yard opens it in the right checkout, the project's worktree when there is one, else the workspace's read-only clone.`;
 
-/** The canvas tool on a board that keeps docs: there is no canvas to lay out, only docs, a filed library and Uploads. */
-function filingSection(library: PromptBoardLibrary): string {
-	return `# Filing things on the board
+/** The canvas tool when the person is on the docs: there is no canvas to lay out, only docs, a filed library and Uploads. */
+function filingSection(library: PromptLibrary): string {
+	return `# Workspace library
 
-This board has no canvas. It has:
+On the docs there is no canvas. The workspace has:
 
 - **Docs**: pages that grow downwards, each one a Markdown file \`docs/<slug>.md\` (its \`# Title\` first, then the page). Edit a doc's file to change the doc. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row).
-- **A library**: every block of the board, filed by kind and by folder. A filed image or file lives under \`files/<folder>/…\`.
-- **Uploads**: what people dropped onto the board and nobody filed yet. Leave it there unless you are asked to file it.
+- **A library**: every block of the workspace, filed by kind and by folder. A filed image or file lives under \`files/<folder>/…\`.
+- **Uploads**: what people dropped into Uploads and nobody filed yet. Leave it there unless you are asked to file it.
 
-How this board files things (its own rules, follow them):
+How this workspace files things (its own rules, follow them):
 
 ${library.filingRules.trim()}
 
@@ -545,8 +554,8 @@ Use:
 
 - \`yard-canvas file <path|block> --folder <folder>\` — files a block into a folder of the library (\`Research/editors-compared\`). A file you wrote that is no block yet (\`research/editors.md\`, \`uploads/chart.png\`, a note in canvas/) becomes one on the way.
 - \`yard-canvas place <block> --doc <doc id or title> [--after "<heading>"]\` — shows a block in a doc: at the end, or at the end of the section under that heading.
-- \`yard-canvas docs\` — the docs of this board (id, title, file) and its folders with how many blocks each.
-- \`yard-canvas extract\`, \`tree\`, \`monitor\`, \`spec\`, \`prototype\` and \`list\` work as on a canvas; \`size\`, \`move\`, \`connect\` and \`layout\` do not work on a board that keeps docs.
+- \`yard-canvas docs\` — the docs of the workspace (id, title, file) and its folders with how many blocks each.
+- \`yard-canvas extract\`, \`tree\`, \`monitor\`, \`spec\`, \`prototype\` and \`list\` work as on a canvas; \`size\`, \`move\`, \`connect\` and \`layout\` do not work on the docs.
 
 When you make something worth keeping (a write-up, a picture, an excerpt), file it by the rules above and place it in the doc it belongs to; say in your reply what you filed where.${library.chat ? `\n\n${askInDoc(library.chat)}` : ""}`;
 }
@@ -563,7 +572,7 @@ id: q-research-home
 chat: ${chat}
 of: 1 of 2
 Where should research live?
-- Under the board, next to projects | screens.md does this today
+- Next to projects | screens.md does this today
 - Under the doc that started it
 \`\`\`
 \`\`\`\`
@@ -586,7 +595,7 @@ const PROTOTYPE_ASK_FIRST = `Before the first round, check what you have to go o
 - the platform (web, phone, tablet, desktop), unless "For this run" already says it (\`choice\`);
 - **References** (\`choice\`, always asked): "Research similar products and designs", "Find reference images for me to approve", or "No references, just start".
 
-Then build from the answers. With "Research similar products and designs", look at how comparable products solve it first and say in two or three lines what you take from them. With "Find reference images for me to approve", save a few candidates to \`uploads/refs/\` and ask again with a \`multi\` question whose options each carry an \`image\` (\`{ "value": "Linear's board", "image": "uploads/refs/linear-board.png" }\`); build only from the ones approved, and list them in the manifest's \`sources.files\`. A request with context, or one clear enough to build from, starts at step 1 at once.`;
+Then build from the answers. With "Research similar products and designs", look at how comparable products solve it first and say in two or three lines what you take from them. With "Find reference images for me to approve", save a few candidates to \`uploads/refs/\` and ask again with a \`multi\` question whose options each carry an \`image\` (\`{ "value": "Linear's kanban", "image": "uploads/refs/linear-kanban.png" }\`); build only from the ones approved, and list them in the manifest's \`sources.files\`. A request with context, or one clear enough to build from, starts at step 1 at once.`;
 
 /** How a prototype is made, wherever one is asked for: the workspace chat, a project's chat, or the block's own chat. */
 const PROTOTYPE_STEPS = (phone: boolean): string => `1. Capture the page as it is today: \`yard-shot url <address> -o <dir>/round-1/shots/today.png --viewport 1440x900\`, on the project's hosted app (\`yard app list\`) or the public address you were given. It is the first screen, marked \`"capture": true\`. When no address can be reached, say so and go on without it.
@@ -804,10 +813,10 @@ You are the agent for the Yard workspace “${input.workspaceName}”, running i
 
 - canvas/ — the notes on the workspace canvas, one Markdown file each. A new \`.md\` file you create here appears on the canvas as a note; editing a file edits the note live.
 - uploads/ — images and files people attached.
-- sheets/<id>/ — the other sheets of the workspace canvas, each with a canvas/ of its own. canvas/ above is the first sheet.${input.board ? "" : input.sheet ? ` This message was sent from the sheet “${input.sheet.name}”: its notes are in ${input.sheet.dir}canvas/, and a note about it belongs there.` : ""}
+- sheets/<id>/ — the other sheets of the workspace canvas, each with a canvas/ of its own. canvas/ above is the first sheet.${input.where ? "" : input.sheet ? ` This message was sent from the sheet “${input.sheet.name}”: its notes are in ${input.sheet.dir}canvas/, and a note about it belongs there.` : ""}
 ${reposEntry(input)}
 - Every other directory in the workspace is a project with its own agent. Leave those alone.
-${input.board ? `\n${boardSection(input.board)}\n` : ""}
+${input.where ? `\n${whereSection(input.where)}\n` : ""}
 # Rules
 
 - Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec” or “Work”: offer it as a spec action (below).
@@ -816,37 +825,65 @@ ${input.repos.length ? `${REPO_SCOPE}\n` : ""}- Put new material of your own in 
 ${rules()}`;
 }
 
+const PAGE_NAME: Record<PromptPage, string> = {
+	workspace: "the workspace home",
+	docs: "the list of docs",
+	doc: "a doc",
+	prototypes: "the list of prototypes",
+	prototype: "a prototype",
+	projects: "the list of projects",
+	project: "a project",
+	investigate: "the list of investigations",
+	investigation: "an investigation",
+	canvas: "a canvas",
+	monitors: "the monitors",
+	files: "the files",
+	other: "the workspace",
+};
+
 /**
- * The board a workspace message was sent from. The sheets of all boards sit side by side under sheets/, and one chat
- * carries on across boards: the agent is told each time which board this message is about, so it does not keep
- * working on the board an earlier turn was on.
+ * Where the person was when they sent this message. One chat carries on across pages: the agent is told each time
+ * which page, item and canvas tab this message was written on, so it does not keep working where an earlier turn was.
  */
-function boardSection(board: PromptBoard): string {
-	const where = (dir: string) => (dir ? `${dir}canvas/, \`yard-canvas\` run in ${dir}` : "canvas/, `yard-canvas` run in the workspace home");
-	if (board.library) {
-		const { docs, folders, uploads } = board.library;
-		const home = board.tabs[0]?.dir ?? board.dir;
+function whereSection(where: PromptWhere): string {
+	const dirOf = (dir: string) => (dir ? `${dir}canvas/, \`yard-canvas\` run in ${dir}` : "canvas/, `yard-canvas` run in the workspace home");
+	const named = where.title ? ` “${where.title}”` : "";
+	const lines: string[] = [];
+	if (where.page === "canvas" && where.tab) {
+		lines.push(`The person is on the canvas${named}, tab “${where.tab.name}”: its notes are in ${dirOf(where.tab.dir)}. New notes, extracts, prototypes and drafts go on that tab unless the message names another.`);
+		if (where.tabs.length > 1) lines.push(`The tabs of this canvas:\n${where.tabs.map((tab) => `- “${tab.name}”${tab.name === where.tab!.name ? " (open now)" : ""} — ${dirOf(tab.dir)}`).join("\n")}`);
+	} else if (where.page === "doc" || where.page === "docs") {
+		const home = where.tab?.dir ?? "";
+		lines.push(`The person is on ${PAGE_NAME[where.page]}${where.page === "doc" ? named : ""}. The docs, library and Uploads are in ${home || "the workspace home"}${home ? `; run \`yard-canvas\` in ${home}` : "; run `yard-canvas` there"}.`);
+	} else if (where.page === "workspace" || where.page === "other") {
+		lines.push(`The person is on ${PAGE_NAME[where.page]}, not on one item.`);
+	} else {
+		lines.push(`The person is on ${PAGE_NAME[where.page]}${named}.`);
+	}
+	const head = `# Where the person is
+
+${lines.join("\n\n")}
+
+People move between pages and canvas tabs between messages of one chat: this is where this message was written, and it is the one that counts now, whatever earlier turns were about. When asked where they are, answer with this page and item (and the canvas tab), and say what else the workspace holds.`;
+	const parts = [head];
+	if (where.library) {
+		const { docs, folders, uploads } = where.library;
 		const docLines = docs.length ? docs.map((d) => `- “${d.title}” — ${d.file} (id ${d.id})`).join("\n") : "- (none yet)";
 		const folderLines = folders.length ? folders.map((f) => `- ${f.folder} (${f.count})`).join("\n") : "- (none yet)";
-		return `# The board of this message
-
-This message was sent from the board “${board.name}”. Its docs, library and Uploads are in ${home || "the workspace home"}${home ? `; run \`yard-canvas\` in ${home}` : "; run `yard-canvas` there"}. The workspace's other boards are separate: do not read or change them unless the message asks for them by name. People switch boards between messages of one chat: this message's board is the one that counts now.
-
-Its docs:
-${docLines}
-
-Its folders (blocks in each):
-${folderLines}${uploads ? `\n\n${uploads} ${uploads === 1 ? "block waits" : "blocks wait"} in Uploads.` : ""}`;
+		parts.push(`The docs:\n${docLines}\n\nThe folders (blocks in each):\n${folderLines}${uploads ? `\n\n${uploads} ${uploads === 1 ? "block waits" : "blocks wait"} in Uploads.` : ""}`);
 	}
-	const tabs = board.tabs.length > 1 ? `\n\nThe tabs of “${board.name}”:\n${board.tabs.map((tab) => `- “${tab.name}” — ${where(tab.dir)}`).join("\n")}` : "";
-	return `# The board of this message
-
-This message was sent from the board “${board.name}”, tab “${board.tab}”: its notes are in ${where(board.dir)}. Work on that board: new notes, extracts, prototypes and drafts go on that tab unless the message names another tab of the board. The workspace's other boards are separate: do not read, change or post onto their sheets unless the message asks for them by name. People switch boards between messages of one chat: when earlier turns worked on another board, this message's board is the one that counts now.${tabs}`;
+	const items = where.items;
+	if (items) {
+		const list = (title: string, rows: string[]) => (rows.length ? `${title}:\n${rows.map((r) => `- ${r}`).join("\n")}` : "");
+		const more = [list("Docs", items.docs.map((d) => `“${d.title}”`)), list("Canvases", items.canvases.map((c) => `“${c.title}”`)), list("Projects", items.projects.map((p) => `“${p.title}” (${p.slug})`))].filter(Boolean);
+		if (more.length) parts.push(`What else the workspace holds, by kind:\n\n${more.join("\n\n")}`);
+	}
+	return parts.join("\n\n");
 }
 
 /** Workspace turns: which repositories under repos/ the agent may read (`repoScope`). */
 const REPO_SCOPE = `- Work only with the repositories listed above as part of this request: “the repo” or “the codebase” in a message means those. A repository the message names (or a person named earlier in this chat) is part of the request too, even without a block in the context.
-- Do not open, search, list, quote or summarise anything under another \`repos/<slug>/\`, with \`rg\`, \`git\`, \`ls\`, \`cat\`, \`yard-canvas extract\` or any other command, and put nothing from one on a board, in a note, a prototype, a spec action or a reply.
+- Do not open, search, list, quote or summarise anything under another \`repos/<slug>/\`, with \`rg\`, \`git\`, \`ls\`, \`cat\`, \`yard-canvas extract\` or any other command, and put nothing from one on a canvas, in a note, a prototype, a spec action or a reply.
 - When the request cannot be answered without another repository, do not read it: ask with a \`chat-questions\` block, a \`choice\` question that names the repository and says why it is needed, and stop. Once the person agrees, it is part of the request for the rest of this chat.
 - A repository being mounted is not consent to use it. A workspace often holds other products and client projects: their material must not reach anything written for others (marketing, sales, public docs) unless a person asked for it.`;
 
@@ -916,7 +953,7 @@ function blockSection(block: PromptBlock): string {
 	const tab = block.sheetId ? `the tab \`${block.sheetId}\` (its files are under sheets/${block.sheetId}/; run \`yard-canvas\` commands in that directory)` : "the first tab (the workspace canvas itself; run `yard-canvas` commands in the workspace home)";
 	const head = `# The block this chat belongs to
 
-This chat is the own chat of one block on a board: the ${block.type} block \`${block.id}\`${block.title ? ` (“${block.title}”)` : ""} on ${tab}. Everything asked here is about that block: change it, not other blocks, and do not add new blocks unless asked. People open this chat from the block as its log, so say briefly what you did and what is left.`;
+This chat is the own chat of one block on a canvas: the ${block.type} block \`${block.id}\`${block.title ? ` (“${block.title}”)` : ""} on ${tab}. Everything asked here is about that block: change it, not other blocks, and do not add new blocks unless asked. People open this chat from the block as its log, so say briefly what you did and what is left.`;
 	if (block.prototype) return `${head}\n\n${prototypeInstructions({ blockId: block.id, sheetId: block.sheetId, ...block.prototype })}`;
 	return block.stat ? `${head}\n\n${statSection(block.stat)}` : head;
 }
@@ -988,14 +1025,14 @@ This message was written on the workspace's Home while its getting-started guide
 
 Bring things in
 1. Connect a repository (${mark(steps.repo)}). Only a person can: it needs their GitHub access (“Repositories” in the sidebar, then “Add a repository”). Say so, and name the repositories already under repos/ if there are any.
-2. Put context on a board (${mark(steps.context)}). A note, a file or a link. You can write a note in canvas/ (conventions, how to test, where things are), grounded in the repositories this request is about (when none is, ask which one).
+2. Put context on a canvas (${mark(steps.context)}). A note, a file or a link. You can write a note in canvas/ (conventions, how to test, where things are), grounded in the repositories this request is about (when none is, ask which one).
 3. Invite someone (${mark(steps.invite)}). Only a person can (“Invite” in the top bar).
 
-Ask for something (each is asked with the request field on Home or on a board: the person says what they want and chooses what comes back)
+Ask for something (each is asked with the request field on Home or on a canvas: the person says what they want and chooses what comes back)
 4. Work now (${mark(steps.work)}): a project whose agent starts at once in its own branch.
-5. Write a spec (${mark(steps.spec)}): a project that starts with a plan to edit. You can offer one as a spec action, or put a spec on the board with \`yard-canvas spec\` (\`yard-canvas --help\` shows how).
-6. Prototype (${mark(steps.prototype)}): screens to review, as a prototype block on a board.
-7. Investigate (${mark(steps.investigate)}): a question answered on a board tab of its own, with a chat.
+5. Write a spec (${mark(steps.spec)}): a project that starts with a plan to edit. You can offer one as a spec action, or put a spec on a canvas with \`yard-canvas spec\` (\`yard-canvas --help\` shows how).
+6. Prototype (${mark(steps.prototype)}): screens to review, as a prototype block on a canvas.
+7. Investigate (${mark(steps.investigate)}): a question answered on a canvas tab of its own, with a chat.
 
 Keep it running
 8. Add a check (${mark(steps.monitor)}). Read the repositories this request is about (when none is, ask which one) for what is worth checking (health endpoints, the main API calls, scheduled jobs), then write each as a draft: \`yard flow create <file.json> --draft --sheet <tab>\` and \`yard cron create … --draft --sheet <tab>\`. A draft does not run until a person turns it on, and says what it still needs (an address, a secret); the step is done once one runs.
@@ -1026,7 +1063,7 @@ export function investigateSection(input: PromptInvestigation): string {
 		: "";
 	return `# Investigation
 
-This chat is an investigation: a question you answer by reading the code, and what you find goes onto a board tab of its own, “${input.name}” (\`${input.sheetId}\`). The team reads the tab, not only this chat, and may start work, write a spec or build a prototype from it.
+This chat is an investigation: a question you answer by reading the code, and what you find goes onto a canvas tab of its own, “${input.name}” (\`${input.sheetId}\`). The team reads the tab, not only this chat, and may start work, write a spec or build a prototype from it.
 
 The question it was started with:
 
@@ -1063,7 +1100,7 @@ export function buildPrompt(input: PromptInput): string {
 	const whole = pinnedProject
 		? `Nothing was selected, so only the pinned blocks linked to this project are listed: ${input.sender}'s account is set to read those and the spec. More is linked to the project: open canvas/ or run \`yard-canvas list\` when the message is about something else.`
 		: wholeWorkspace
-			? `Nothing was selected, so every block on the workspace's boards is listed: ${input.sender}'s account is set to read the whole workspace. Only the pinned notes are given in full below; read the file of any other block the message is about.`
+			? `Nothing was selected, so every block of the workspace's canvases is listed: ${input.sender}'s account is set to read the whole workspace. Only the pinned notes are given in full below; read the file of any other block the message is about.`
 			: input.container
 		? "Nothing was selected, so everything linked to this project is listed."
 		: input.sheet
@@ -1077,8 +1114,8 @@ export function buildPrompt(input: PromptInput): string {
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
-	// A board that keeps docs has no canvas: it is told how to file things instead. A project's canvas keeps the canvas tools.
-	const canvas = !input.container && input.board?.library ? filingSection(input.board.library) : CANVAS;
+	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
+	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
 	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment] : [head, layout, TOOLS, canvas, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
 
 	if (input.mode === "investigate" && input.investigation && !input.container) {
@@ -1113,9 +1150,9 @@ Do not change any code yet. When spec.md is written, say so in one or two senten
 ${QUESTIONS}`);
 		const draft = input.container!.spec.trim();
 		const told = input.container!.instructions.trim();
-		// A spec written on a board comes with no instructions: the draft itself is the task.
+		// A spec written on a canvas comes with no instructions: the draft itself is the task.
 		if (told || !draft) parts.push(instructionsOf(input.container!.instructions));
-		// Someone started spec.md by hand (a spec block on a board, or a project created without starting): it is the draft to build on.
+		// Someone started spec.md by hand (a spec block on a canvas, or a project created without starting): it is the draft to build on.
 		if (draft) parts.push(`${told ? "spec.md already has a start, written by hand. Build on it: keep what it says unless the code proves it wrong." : "spec.md already holds a draft, written by hand: it is the task. Complete it: keep what it says unless the code proves it wrong, add the plan (grounded in the code) and the acceptance criteria that are missing."}\n\n<spec>\n${draft}\n</spec>`);
 		if (context) parts.push(context);
 		if (history) parts.push(history);

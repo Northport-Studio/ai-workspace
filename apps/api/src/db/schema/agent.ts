@@ -1,4 +1,4 @@
-import type { ChatAction, ChatContextCanvas, ChatContextDoc, ChatFiledAction, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
+import type { ChatAction, ChatContextCanvas, ChatPlace, ChatContextDoc, ChatFiledAction, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
@@ -500,6 +500,8 @@ export const chatQueue = pgTable(
 		fromContainerId: text("from_container_id").references(() => container.id, { onDelete: "set null" }),
 		/** The page the message was written on, when the agent is told about it: `quick-start`. */
 		place: text("place", { enum: ["quick-start"] }),
+		/** Where the person was when they sent it (page, item, canvas tab): the prompt says so for this message only. */
+		location: jsonb("location").$type<ChatPlace>(),
 		/** Sent from the "Draft monitors" dialog: what it chose. The turn's prompt carries the instructions for it; `text` is the one sentence the chat shows. */
 		draftMonitors: jsonb("draft_monitors").$type<DraftMonitorsChoice>(),
 		/** Monitors named as context without a board block ("Ask the agent to check"): their own ids. */
