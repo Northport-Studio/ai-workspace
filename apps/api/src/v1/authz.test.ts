@@ -547,6 +547,11 @@ const ROUTES: Record<string, Route> = {
 
 	// Apps (docs/hosting.md). No runner is connected: a call past the gate ends in 404 (no such app) or 409.
 	"GET /v1/containers/{id}/apps": { policy: "ws.view" },
+	// Review digest. No runner is connected and the project has no worktree: past the gate it is 404 repo_not_found.
+	"GET /v1/containers/{id}/review": { policy: "ws.view" },
+	"PUT /v1/containers/{id}/review/read/{changeId}": { policy: "ws.view", body: { contentHash: "abc123" } },
+	"DELETE /v1/containers/{id}/review/read/{changeId}": { policy: "ws.view" },
+	"GET /v1/containers/{id}/review/checklist": { policy: "ws.view" },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/start": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/stop": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/restart": { policy: "ws.edit", body: {} },
@@ -790,6 +795,8 @@ beforeAll(async () => {
 		repo: "atlas",
 		name: "web",
 		var: "LOG_LEVEL",
+		// Change ids hold `/` and `#`: the client sends them encoded.
+		changeId: encodeURIComponent("src/a.ts#function:main"),
 		port: "5173",
 		domain: "more.northport.dev",
 		provider: "mistral",
