@@ -348,9 +348,10 @@ recorded as lines in the project's chat. A conflict is said once per base
 commit, in the project's main chat: syncing again or pushing a commit that
 does not fix it says nothing new (see [Chat](chat.md#pushes-and-pull-requests-in-the-chat)).
 
-In an agent's turn and in a project's terminal, `git fetch origin` and `gh`
-(for example `gh pr view`) work with your GitHub connection. The token is
-only in that process's environment, never in a file.
+In an agent's turn, `git fetch origin` works with your GitHub connection; the
+agent has no `gh` access, so it cannot manage pull requests. In a project's
+terminal, `gh` (for example `gh pr view`) works as well. The token is only in
+that process's environment, never in a file.
 
 A project's Git tab also lets you change which repositories it has. A
 read-only checkout has **Make writable**, which puts it on the project's

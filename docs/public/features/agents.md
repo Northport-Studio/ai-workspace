@@ -124,7 +124,7 @@ There are two kinds of agent:
   do that from Yard after reviewing the work, or Yard does it when the
   agent finishes, if the workspace's
   [automation](projects-and-specs.md) is on. It can read from GitHub
-  (`git fetch`, `gh pr view`) to bring in the base branch, which is how
+  (`git fetch`) to bring in the base branch; it has no `gh` access, pull requests are managed in Yard, which is how
   **Resolve with the agent** fixes a pull request that conflicts. See
   [repositories and git](repositories-and-git.md).
 
