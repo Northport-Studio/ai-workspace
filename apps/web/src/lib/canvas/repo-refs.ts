@@ -50,7 +50,7 @@ export function projectRequest(source: ProjectSource, intent: ProjectIntent): { 
 		case "checks":
 			return {
 				flow: "direct",
-				instructions: `Address the review comments and failing checks on ${what}. Read them with \`gh pr view ${pull?.number ?? ""} --comments\` and \`gh pr checks ${pull?.number ?? ""}\`, fix each one, and run the tests.`,
+				instructions: `Address the review comments and failing checks on ${what}. The \`gh\` CLI is not available to you, so the review comments and failing checks are the ones listed below; fix each one, and run the tests.\n\nReview comments and failing checks:\n- `,
 			};
 		case "review":
 			return {

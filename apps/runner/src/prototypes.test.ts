@@ -241,7 +241,7 @@ describe("prototypes", () => {
 
 		// The agent copies round 2 into round 3 and adds it to prototype.json, but never runs the command.
 		const dir = join(home(), DIR);
-		const manifest = JSON.parse(readFileSync(join(dir, "prototype.json"), "utf8")) as { rounds: { round: number; screens: { page?: string; image: string }[] }[] };
+		const manifest = JSON.parse(readFileSync(join(dir, "prototype.json"), "utf8")) as { rounds: { round: number; screens: { page?: string; image: string }[]; changes?: unknown }[] };
 		const two = manifest.rounds.find((r) => r.round === 2)!;
 		const moved = (path: string) => path.replace("round-2/", "round-3/");
 		for (const screen of two.screens) {
@@ -250,7 +250,7 @@ describe("prototypes", () => {
 				writeFileSync(join(dir, moved(path)), readFileSync(join(dir, path)));
 			}
 		}
-		manifest.rounds.push({ round: 3, screens: two.screens.map((screen) => ({ ...screen, ...(screen.page ? { page: moved(screen.page) } : {}), image: moved(screen.image) })) });
+		manifest.rounds.push({ round: 3, screens: two.screens.map((screen) => ({ ...screen, ...(screen.page ? { page: moved(screen.page) } : {}), image: moved(screen.image) })), changes: { changed: [{ what: "Sticky bar", why: "A comment asked for it", screens: ["bulk-bar"] }], untouched: [{ what: "Chat list on the right" }] } });
 		writeFileSync(join(dir, "prototype.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 		const chat = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: protoId, sheetId: null } });
 		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: "@@say Round 3 is written.", contextBlockIds: [protoId] } });
@@ -260,6 +260,9 @@ describe("prototypes", () => {
 		const block = await proto(protoId);
 		expect(block.screens.map((s) => s.page)).toEqual(["", `${DIR}/round-3/selecting.html`, `${DIR}/round-3/bulk-bar.html`]);
 		expect(block.rounds.map((r) => r.round)).toEqual([1, 2]);
+		// The round's change log is on the block; the earlier rounds keep theirs (none was written for them).
+		expect(block.changes).toEqual({ changed: [{ what: "Sticky bar", why: "A comment asked for it", screens: ["bulk-bar"] }], untouched: [{ what: "Chat list on the right" }] });
+		expect(block.rounds.map((r) => r.changes)).toEqual([{ changed: [], untouched: [] }, { changed: [], untouched: [] }]);
 		// The comment sent for it is its history now: Refine no longer offers it.
 		expect(block.comments.find((c) => c.id === "cmt_c")).toMatchObject({ usedInRound: 3 });
 		expect(pendingComments(block.comments).map((c) => c.id)).not.toContain("cmt_c");

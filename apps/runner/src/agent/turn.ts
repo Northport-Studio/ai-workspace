@@ -338,8 +338,10 @@ export class TurnRunner {
 				// Every process the turn starts inherits both tags: what it leaves running is found by them (`background.ts`).
 				const env: Record<string, string> = { ...adapter.env(request), YARD_TURN: params.turnId, YARD_BOX: spec.id, CI: "1", NO_COLOR: "1" };
 				// The `yard` command in the box acts for this turn's person, in this workspace (and project) only.
-				// GitHub for this turn's `git fetch` and `gh`: the environment of this process, never a file.
-				Object.assign(env, gitToolingEnv(this.deps.driver, params.github));
+				// GitHub for this turn's `git fetch`: the environment of this process, never a file. No `gh`: pull requests
+				// are Yard's, so the turn has no GH_TOKEN and its `gh` config is an empty directory.
+				Object.assign(env, gitToolingEnv(this.deps.driver, params.github, { gh: false }));
+				env.GH_CONFIG_DIR = `${creds.boxDir}/gh-none`;
 				if (params.boxSession) Object.assign(env, { YARD_BOX_SESSION: params.boxSession, YARD_RUN_DIR: this.deps.driver.runPath(spec) });
 				if (params.author) {
 					env.GIT_AUTHOR_NAME = params.author.name;

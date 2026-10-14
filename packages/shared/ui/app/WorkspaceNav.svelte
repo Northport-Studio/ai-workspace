@@ -151,6 +151,8 @@
 		kinds?: NavKindSection[];
 		/** A kind section's header was pressed: fold it or unfold it. */
 		onkindfold?: (kind: NavKindSection["id"]) => void;
+		/** The "Customize sidebar" button at the head of the lower places was pressed. Omit to leave the button out. */
+		oncustomize?: () => void;
 		/** At the foot: Repositories, People, Settings. */
 		foot?: NavFootRow[];
 		/** A foot row without an address was pressed. */
@@ -207,6 +209,7 @@
 		boards = [],
 		lower,
 		kinds = [],
+		oncustomize,
 		onkindfold,
 		foot = [],
 		onfoot,
@@ -703,6 +706,11 @@
 			<nav class="mt-2 flex flex-none flex-col gap-0.5" aria-label="Monitors and apps" data-sidebar-section="lower">
 				{#each lower as place (place.id)}{@render placeRow(place)}{/each}
 			</nav>
+			{#if oncustomize}
+				<div class="mt-1 flex flex-none justify-end" data-sidebar-customize>
+					<IconButton label="Customize sidebar" size={variant === "drawer" ? 44 : 24} onclick={oncustomize}><Icon name="sliders" size={14} /></IconButton>
+				</div>
+			{/if}
 
 			{#each kinds as section (section.id)}{@render kindSection(section)}{/each}
 

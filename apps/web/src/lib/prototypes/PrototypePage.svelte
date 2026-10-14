@@ -173,6 +173,28 @@
 									{#snippet cardPopover()}{@render comments(card.id, cardPlace(i))}{/snippet}
 								{/each}
 							</div>
+							{@const log = proto.changes}
+							{#if log.changed.length || log.untouched.length}
+								<section class="mt-4 flex flex-col gap-3 rounded-lg border border-line p-3 text-small" data-change-log>
+									<h2 class="m-0 text-body font-medium">Change log, round {proto.pictureRound}</h2>
+									{#if log.changed.length}
+										<div>
+											<h3 class="m-0 mb-1 text-small font-medium">Deliberately changed</h3>
+											<ul class="m-0 flex list-disc flex-col gap-1 pl-5">
+												{#each log.changed as item}<li><span>{item.what}</span> <span class="text-fg-muted">— {item.why}</span></li>{/each}
+											</ul>
+										</div>
+									{/if}
+									{#if log.untouched.length}
+										<div>
+											<h3 class="m-0 mb-1 text-small font-medium">Left untouched <span class="font-normal text-fg-muted">(stays as in the app)</span></h3>
+											<ul class="m-0 flex list-disc flex-col gap-1 pl-5">
+												{#each log.untouched as item}<li><span>{item.what}</span>{#if item.note} <span class="text-fg-muted">— {item.note}</span>{/if}</li>{/each}
+											</ul>
+										</div>
+									{/if}
+								</section>
+							{/if}
 						{/if}
 					{/if}
 				</div>
