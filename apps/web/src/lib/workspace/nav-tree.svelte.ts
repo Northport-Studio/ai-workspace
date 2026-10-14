@@ -14,6 +14,11 @@ export type NavGroup = NavKindSection["id"];
 const KEY = "yard:nav-tree";
 const KNOWN_KEY = "yard:nav-known";
 const KINDS: readonly NavGroup[] = ["docs", "prototypes", "projects", "research"];
+const HIDDEN_KEY = "yard:nav-hidden";
+
+/** The sidebar rows a person can hide: the lower places and the kind sections. */
+export const HIDEABLE = ["monitors", "insights", "apps", "feedback", "docs", "prototypes", "projects", "research"] as const;
+export type NavItemId = (typeof HIDEABLE)[number];
 
 interface Stored {
 	/** Kinds folded to their header. */
@@ -42,8 +47,12 @@ export class NavTree {
 	/** What each board seen open lists: a section shows it without the board being opened. */
 	known = $state.raw<Readonly<Record<string, KnownBoard>>>({});
 
+	/** Rows the person hid from the sidebar (their pages still open). Remembered in this browser, per workspace. */
+	hidden = $state.raw<ReadonlySet<NavItemId>>(new Set());
+
 	#key: string;
 	#knownKey: string;
+	#hiddenKey: string;
 	/** What `reveal` last saw on screen: it unfolds only when that changes. */
 	#item: string | null = null;
 
@@ -51,6 +60,9 @@ export class NavTree {
 	constructor(workspace: string) {
 		this.#key = `${KEY}:${workspace}`;
 		this.#knownKey = `${KNOWN_KEY}:${workspace}`;
+		this.#hiddenKey = `${HIDDEN_KEY}:${workspace}`;
+		const hidden = read(this.#hiddenKey);
+		if (Array.isArray(hidden)) this.hidden = new Set(hidden.filter((id): id is NavItemId => HIDEABLE.includes(id as NavItemId)));
 		const stored = read(this.#key);
 		const kinds = stored && typeof stored === "object" ? (stored as Stored).kinds : undefined;
 		this.kinds = new Set((Array.isArray(kinds) ? kinds : []).filter((kind): kind is NavGroup => KINDS.includes(kind as NavGroup)));
@@ -63,6 +75,33 @@ export class NavTree {
 			localStorage.setItem(this.#key, JSON.stringify({ kinds: [...this.kinds] } satisfies Stored));
 		} catch {
 			// Not remembered, then.
+		}
+	}
+
+	isHidden(id: NavItemId): boolean {
+		return this.hidden.has(id);
+	}
+
+	/** Hides a row from the sidebar, or shows it again. */
+	setHidden(id: NavItemId, hidden: boolean): void {
+		if (hidden === this.hidden.has(id)) return;
+		const next = new Set(this.hidden);
+		if (hidden) next.add(id);
+		else next.delete(id);
+		this.#setHidden(next);
+	}
+
+	/** Shows every row again. */
+	showAll(): void {
+		if (this.hidden.size) this.#setHidden(new Set());
+	}
+
+	#setHidden(next: ReadonlySet<NavItemId>): void {
+		this.hidden = next;
+		try {
+			localStorage.setItem(this.#hiddenKey, JSON.stringify([...next]));
+		} catch {
+			// Kept for this page's life only.
 		}
 	}
 
@@ -98,6 +137,6 @@ export class NavTree {
 		const key = kind && id ? `${kind}:${id}` : null;
 		if (key === this.#item) return;
 		this.#item = key;
-		if (kind && this.folded(kind)) this.fold(kind, false);
+		if (kind && !this.hidden.has(kind) && this.folded(kind)) this.fold(kind, false);
 	}
 }
