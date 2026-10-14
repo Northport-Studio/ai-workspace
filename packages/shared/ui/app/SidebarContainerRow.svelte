@@ -323,6 +323,19 @@
 				{title}>{title}</span
 			>
 			{#if compact && note}<span class="min-w-0 max-w-[45%] flex-none truncate text-small text-fg-muted" title={note} data-row-note>{note}</span>{/if}
+			{#if compact && total > 0}
+				<!-- Progress as a ring (as the context usage in the chat box): done solid, in progress lighter. -->
+				<svg class="size-4 flex-none -rotate-90" viewBox="0 0 16 16" role="img" aria-label={progressText(shares, unit)} data-row-ring data-ring-percent={shares.donePercent}>
+					<title>{progressText(shares, unit)}</title>
+					<circle cx="8" cy="8" r="6" fill="none" stroke-width="2.5" class="stroke-line-strong" opacity="0.5" />
+					{#if shares.done + shares.active > 0}
+						<circle cx="8" cy="8" r="6" fill="none" stroke-width="2.5" class="stroke-accent" opacity="0.45" pathLength="100" stroke-dasharray="{((shares.done + shares.active) / total) * 100} 100" />
+					{/if}
+					{#if shares.done > 0}
+						<circle cx="8" cy="8" r="6" fill="none" stroke-width="2.5" class="stroke-accent" pathLength="100" stroke-dasharray="{(shares.done / total) * 100} 100" />
+					{/if}
+				</svg>
+			{/if}
 			{#if compact && icon}
 				<span class="grid size-4 flex-none place-items-center" data-row-dot={dotTone}><span class={cx("size-2 rounded-full", DOT[dotTone])}></span></span>
 			{/if}
