@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BoardList, BoardViewSwitch, Icon, IconButton, ListRow, ListSection, PlaceBar, InvestigationBar, RequestField, SidebarContainerRow, WorkRow, WorkspaceNav, type BoardView, type ListGroup, type ListItem, type NavBoard, type NavFootRow, type NavPlace, type RequestChip, type RequestKind } from "@yard/shared/ui";
+	import { BoardList, BoardViewSwitch, Icon, IconButton, ListRow, ListSection, InvestigationBar, ProjectStateCard, RequestField, SidebarContainerRow, WorkRow, WorkspaceNav, type BoardView, type ProjectState, type ListGroup, type ListItem, type NavBoard, type NavFootRow, type NavPlace, type RequestChip, type RequestKind } from "@yard/shared/ui";
 	import type { BoardIcon } from "@yard/shared/contract";
 	import Demo from "../Demo.svelte";
 
@@ -8,15 +8,17 @@
 	let current = $state("board:dev");
 	let renaming = $state<string | null>(null);
 	let navNote = $state("nothing yet");
-	/** The level the third sidebar shows: the projects, until Back. */
-	let navLevel = $state<string | null>("projects");
+	/** What the sidebars have folded: the sections, the boards unfolded to their docs, the projects under Projects. */
+	let navFolded = $state({ boards: false, work: false });
+	let navExpanded = $state<Record<string, boolean>>({ dev: true, support: false });
+	let navProjects = $state(true);
 	/** The width the second sidebar was dragged to. */
 	let navWidth = $state(232);
 	let boardNames = $state<Record<string, string>>({ dev: "Dev", stats: "Stats", support: "Support threads" });
 	let boardIcons = $state<Record<string, BoardIcon>>({ stats: "activity", support: "chat" });
 	const places = $derived<NavPlace[]>([{ id: "home", label: "Home", icon: "home", href: "#home", current: current === "home" }]);
 	const work = $derived<NavPlace[]>([
-		{ id: "projects", label: "Projects", icon: "layers", href: "#projects", current: current === "projects", nested: { label: "Show the projects" }, count: 3, note: { label: "1 needs you", tone: "warn" } },
+		{ id: "projects", label: "Projects", icon: "layers", href: "#projects", current: current === "projects", expanded: navProjects, count: 3, note: { label: "1 needs you", tone: "warn" } },
 		{ id: "monitors", label: "Monitors", icon: "activity", href: "#monitors", current: current === "monitors", note: { label: "1 failing", tone: "danger" } },
 		{ id: "insights", label: "Insights", icon: "table", href: "#insights", current: current === "insights" },
 		{ id: "apps", label: "Apps", icon: "globe", href: "#apps", current: current === "apps", count: 3 },
@@ -27,9 +29,24 @@
 		{ id: "settings", label: "Settings", icon: "gear" },
 	];
 	const boards = $derived<NavBoard[]>([
-		{ id: "dev", name: boardNames.dev!, icon: boardIcons.dev, href: "#board:dev", current: current === "board:dev", tabs: 4, canEdit: true },
+		{
+			id: "dev",
+			name: boardNames.dev!,
+			icon: boardIcons.dev,
+			href: "#board:dev",
+			current: current === "board:dev",
+			canEdit: true,
+			expanded: navExpanded.dev,
+			docs: [
+				{ id: "d1", title: "Rethinking the board", href: "#doc:d1", icon: "file-text", current: current === "doc:d1", chats: 2, menu: true },
+				{ id: "d2", title: "Design 1: How to work", href: "#doc:d2", icon: "file-text", current: current === "doc:d2", menu: true, ticked: true },
+				{ id: "d3", title: "Untitled", href: "#doc:d3", icon: "file-text", current: current === "doc:d3", untitled: true, menu: true },
+				{ id: "inv0", title: "Why is sign-in slow?", href: "#inv0", icon: "search", current: current === "inv0", running: true },
+			],
+			onadddoc: () => (navNote = "new doc"),
+		},
 		{ id: "stats", name: boardNames.stats!, icon: boardIcons.stats, href: "#board:stats", current: current === "board:stats", tabs: 1, canEdit: true, canDelete: true, restricted: true, canAccess: true },
-		{ id: "support", name: boardNames.support!, icon: boardIcons.support, href: "#board:support", current: current === "board:support", tabs: 2, canEdit: true, canDelete: true, canAccess: true, rows: [{ id: "inv1", label: "Why do sign-ins fail on Safari?", icon: "search", href: "#inv1", current: current === "inv1", running: true }] },
+		{ id: "support", name: boardNames.support!, icon: boardIcons.support, href: "#board:support", current: current === "board:support", tabs: 2, canEdit: true, canDelete: true, canAccess: true, expanded: navExpanded.support, rows: [{ id: "inv1", label: "Why do sign-ins fail on Safari?", icon: "search", href: "#inv1", current: current === "inv1", running: true }] },
 	]);
 	const outline: ListItem[] = [
 		{ id: "spec", title: "Add bulk select to the asset library", icon: "file-text", state: { label: "Draft", tone: "neutral" } },
@@ -53,8 +70,24 @@
 	let requestNote = $state("nothing yet");
 	let barBranch = $state<string | null>(null);
 
-	// PlaceBar
-	let phonePlace = $state("home");
+	const projectCard: ProjectState = {
+		title: "Collapsible sidebar and resizable panels",
+		status: { label: "Working", tone: "info" },
+		repo: { name: "ai-workspace", branch: "ctr/collapsible-sidebar" },
+		steps: [
+			{ text: "Read WorkspaceNav.svelte and the layout", state: "done" },
+			{ text: "Add the rail and its toggle", state: "done" },
+			{ text: "Add the resize handle", state: "active" },
+			{ text: "Keep the width per person", state: "todo" },
+			{ text: "Tests and a screenshot", state: "todo" },
+		],
+		agent: "Claude Code",
+		additions: 214,
+		deletions: 38,
+		checks: { label: "Not run", tone: "neutral" },
+		update: { when: "1m ago", text: "Rail and toggle work; adding a drag handle on the sidebar's right edge, clamped to 220–420 px." },
+		started: { by: "Henrik", when: "14m ago" },
+	};
 
 	// BoardList
 	const sections: ListGroup[] = [
@@ -118,7 +151,7 @@
 
 <Demo
 	name="WorkspaceNav"
-	note="the one sidebar of a workspace, on stone (frame-stone) with the current place a lichen fill (the second one is one level in, from the Projects row: Back, the place's name as a link to its page, then its projects; its right edge is dragged to resize it, and the rows wrap where it is narrow): Home, the boards with + and a menu on each row (Rename, Change icon, Move, Access, Delete; never Access or Delete on the first), a lock on a board only some people can open, each board with the icon picked for it from a fixed set, and an open investigation under its board, then Projects, Monitors, Insights and Apps with a count or a few words, the open tab's blocks as a tree, and at the foot Repositories, People, Settings and the runner's state; collapsed it is a rail of icons; last: {navNote}"
+	note="the one sidebar of a workspace, the same tree on every page, on stone (frame-stone) with the current place a lichen fill: Home with the collapse button, then Boards and Work, which fold from their headers like VS Code sections (folded, Work says what needs you; the second one has Work folded and is resized by its right edge). Each board has a chevron that unfolds it to its docs and investigations without going there (the open doc lichen, chat counts at the right, a ⋯ menu per doc, + New doc), + and a menu on each board (Rename, Change icon, Move, Access, Delete; never Access or Delete on the first), a lock on a board only some people can open. Under Work, Projects unfolds to the projects as compact rows (hover one for its state) while its name goes to its page; the open tab's blocks as a tree on a canvas tab, and at the foot Repositories, People and Settings as icons with the runner's state; collapsed it is a rail of icons; last: {navNote}"
 	surface="deep"
 >
 	{#snippet children(theme)}
@@ -137,6 +170,15 @@
 					onboardaccess={(id) => (navNote = `access of ${id}`)}
 					onboarddelete={(id) => (navNote = `delete ${id}`)}
 					onnavigate={(href) => (current = href.slice(1))}
+					folded={navFolded}
+					onfold={(section) => (navFolded = { ...navFolded, [section]: !navFolded[section] })}
+					onboardexpand={(id) => (navExpanded = { ...navExpanded, [id]: !navExpanded[id] })}
+					ondocrename={(board, doc, title) => (navNote = `rename ${doc} of ${board}: ${title}`)}
+					ondocarchive={(board, doc) => (navNote = `archive ${doc} of ${board}`)}
+					ondocdelete={(board, doc) => (navNote = `delete ${doc} of ${board}`)}
+					ondoctick={(board, doc) => (navNote = `tick ${doc} of ${board}`)}
+					onplaceexpand={() => (navProjects = !navProjects)}
+					children={projectRows}
 					{work}
 					{foot}
 					onfoot={(id) => (navNote = id)}
@@ -148,7 +190,7 @@
 				/>
 			</div>
 			<div class="flex border border-line">
-				<WorkspaceNav open {places} {boards} {work} {foot} runner={{ label: "Runner connected", tone: "ok" }} onnavigate={(href) => (current = href.slice(1))} level={navLevel} onlevel={(id) => (navLevel = id)} nested={projectRows} ontoggle={() => {}} width={navWidth} resize={{ min: 200, max: 480, onresize: (width) => (navWidth = width), onend: () => (navNote = `width ${navWidth}`), onreset: () => (navWidth = 232) }} />
+				<WorkspaceNav open {places} {boards} {work} {foot} runner={{ label: "Runner connected", tone: "ok" }} onnavigate={(href) => (current = href.slice(1))} folded={{ boards: false, work: true }} onfold={() => {}} ontoggle={() => {}} width={navWidth} resize={{ min: 200, max: 480, onresize: (width) => (navWidth = width), onend: () => (navNote = `width ${navWidth}`), onreset: () => (navWidth = 232) }} />
 			</div>
 			<div class="flex border border-line">
 				<WorkspaceNav open={false} {places} {boards} {work} {foot} runner={{ label: "Runner offline", tone: "danger" }} onnavigate={(href) => (current = href.slice(1))} ontoggle={() => {}} />
@@ -158,14 +200,18 @@
 </Demo>
 
 {#snippet projectRows()}
-	<div class="flex flex-col gap-0.5">
-		<h3 class="m-0 flex min-h-8 items-baseline gap-2 px-2 pt-3 text-small font-semibold text-fg-muted">Needs you<span class="font-normal">1</span></h3>
-		<SidebarContainerRow title="Merge queue API rate limit" status="ready" agentState="awaiting_input" additions={64} deletions={12} active={false} progress={{ done: 3, total: 7, source: "file" }} blocked caption="Which limit applies per organisation?" onselect={() => (navNote = "project")} />
-		<h3 class="m-0 flex min-h-8 items-baseline gap-2 px-2 pt-3 text-small font-semibold text-fg-muted">Running<span class="font-normal">1</span></h3>
-		<SidebarContainerRow title="Rework the docked chat panel" status="ready" agentState="running" additions={212} deletions={87} active progress={{ done: 4, total: 9, source: "file" }} caption="Resize handle and stored width" onselect={() => (navNote = "project")} />
-		<h3 class="m-0 flex min-h-8 items-baseline gap-2 px-2 pt-3 text-small font-semibold text-fg-muted">Ready for review<span class="font-normal">1</span></h3>
-		<SidebarContainerRow title="Bulk select in the asset library" status="done" agentState="running" additions={1284} deletions={356} active={false} progress={{ done: 9, total: 10, source: "criteria" }} queue={{ label: "Resolving conflicts", tone: "warn" }} caption="Merging main into the branch" onselect={() => (navNote = "project")} />
+	<div class="flex flex-col gap-px">
+		<h3 class="m-0 flex min-h-7 items-center pl-[38px] text-small font-normal text-fg-muted">Needs you</h3>
+		<SidebarContainerRow compact inset={34} icon={{ name: "chat", tone: "warn" }} title="Merge queue API rate limit" status="ready" agentState="awaiting_input" additions={64} deletions={12} active={false} blocked onselect={() => (navNote = "project")} oninfo={() => (navNote = "state")} />
+		<h3 class="m-0 flex min-h-7 items-center pl-[38px] text-small font-normal text-fg-muted">Working</h3>
+		<SidebarContainerRow compact inset={34} icon={{ name: "loader", spin: true }} title="Collapsible sidebar and resizable panels" status="ready" agentState="running" additions={214} deletions={38} active card={stateCard} onselect={() => (navNote = "project")} />
+		<h3 class="m-0 flex min-h-7 items-center pl-[38px] text-small font-normal text-fg-muted">Ready</h3>
+		<SidebarContainerRow compact inset={34} icon={{ name: "pull-request" }} note="Queued #2" title="Bulk select in the asset library" status="done" agentState="idle" additions={1284} deletions={356} active={false} onselect={() => (navNote = "project")} />
 	</div>
+{/snippet}
+
+{#snippet stateCard()}
+	<ProjectStateCard {...projectCard} onopen={() => (navNote = "open project")} />
 {/snippet}
 
 {#snippet tree()}
@@ -179,19 +225,12 @@
 	</div>
 {/snippet}
 
-<Demo name="PlaceBar" note="a phone's four places along the bottom: two pages and two lists (Boards, Projects), the current one marked, a dot where something waits" surface="deep">
-	<div class="w-[390px] border border-line">
-		<PlaceBar
-			items={[
-				{ id: "home", label: "Home", icon: "home", href: "#home", current: phonePlace === "home" },
-				{ id: "boards", label: "Boards", icon: "board", current: phonePlace === "boards" },
-				{ id: "projects", label: "Projects", icon: "layers", href: "#projects", current: phonePlace === "projects", dot: "1 needs you" },
-				{ id: "monitors", label: "Monitors", icon: "activity", href: "#monitors", current: phonePlace === "monitors" },
-			]}
-			onpick={(id) => (phonePlace = id)}
-		/>
+<Demo name="ProjectStateCard" note="where a project stands, as the card beside a project row in the sidebar (on hover or keyboard focus) and a phone's sheet behind ⓘ show it: status, repository and branch, step N of M with a segmented bar and the steps, agent, changes, checks, last update, who started it, and Open" surface="deep">
+	<div class="w-[340px] overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay">
+		<ProjectStateCard {...projectCard} onopen={() => (navNote = "open project")} />
 	</div>
 </Demo>
+
 
 <Demo name="RequestField" note="the one field a request is made with: the context as chips (a pin on pinned ones), the text, what comes back, and one primary button whose word follows the choice. cards is Home's layout; bar is the board's, with the chosen kind's sentence under it and a file attached for this request only; a repository chip with where the project starts (press its branch to switch to an existing branch), and an existing branch still to pick, which holds the button; last: {requestNote}" surface="deep" column>
 	<div class="flex w-full max-w-[880px] flex-col gap-6">

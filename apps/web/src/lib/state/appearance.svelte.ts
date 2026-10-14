@@ -1,5 +1,5 @@
 /**
- * Theme, text size, font and how the sidebar draws projects, per browser (Settings → Account → Appearance).
+ * Theme, text size and font, per browser (Settings → Account → Appearance).
  *
  * They live in `localStorage` only, not on the account: the preferences schema is closed and the API does
  * not change for them. app.html reads the same keys before the first paint, so a reload never flashes the
@@ -11,13 +11,9 @@ export type TextSize = "default" | "large";
 /** `dyslexic`: OpenDyslexic for the interface; code keeps the mono font. */
 export type Font = "default" | "dyslexic";
 
-/** `compact`: the sidebar lists each project as a status dot and its title; hovering one shows the rest in a card. */
-export type ProjectRows = "detailed" | "compact";
-
 export const THEME_KEY = "yard:theme";
 export const TEXT_SIZE_KEY = "yard:text-size";
 export const FONT_KEY = "yard:font";
-export const PROJECT_ROWS_KEY = "yard:project-rows";
 
 function read<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
 	try {
@@ -43,7 +39,6 @@ export class Appearance {
 	theme = $state<Theme>("system");
 	textSize = $state<TextSize>("default");
 	font = $state<Font>("default");
-	projectRows = $state<ProjectRows>("detailed");
 	/** What the system asks for, kept live so "System" follows a change while the page is open. */
 	systemDark = $state(false);
 
@@ -57,7 +52,6 @@ export class Appearance {
 		this.theme = read<Theme>(THEME_KEY, ["system", "light", "dark"], "system");
 		this.textSize = read<TextSize>(TEXT_SIZE_KEY, ["default", "large"], "default");
 		this.font = read<Font>(FONT_KEY, ["default", "dyslexic"], "default");
-		this.projectRows = read<ProjectRows>(PROJECT_ROWS_KEY, ["detailed", "compact"], "detailed");
 		const query = darkQuery();
 		this.systemDark = query?.matches ?? false;
 		query?.addEventListener("change", (event) => {
@@ -69,7 +63,6 @@ export class Appearance {
 			if (event.key === THEME_KEY) this.theme = read<Theme>(THEME_KEY, ["system", "light", "dark"], "system");
 			if (event.key === TEXT_SIZE_KEY) this.textSize = read<TextSize>(TEXT_SIZE_KEY, ["default", "large"], "default");
 			if (event.key === FONT_KEY) this.font = read<Font>(FONT_KEY, ["default", "dyslexic"], "default");
-			if (event.key === PROJECT_ROWS_KEY) this.projectRows = read<ProjectRows>(PROJECT_ROWS_KEY, ["detailed", "compact"], "detailed");
 			this.#apply();
 		});
 	}
@@ -90,12 +83,6 @@ export class Appearance {
 		this.font = font;
 		write(FONT_KEY, font, "default");
 		this.#apply();
-	}
-
-	/** Nothing on `<html>` to change: the sidebar reads it. */
-	setProjectRows(rows: ProjectRows): void {
-		this.projectRows = rows;
-		write(PROJECT_ROWS_KEY, rows, "detailed");
 	}
 
 	/** Calls `fn` with the shown theme whenever it changes (the terminal and code editor recolour themselves). */
