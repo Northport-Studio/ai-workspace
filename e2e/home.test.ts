@@ -498,14 +498,17 @@ describe("the sidebar", () => {
 				["home", "[data-view='home']"],
 			];
 			for (const [id, view] of places) {
-				// The Projects row lists the projects in the sidebar; the heading of that level is the link to their page.
+				// The Projects row's name goes to their page; its chevron only unfolds them in the tree.
 				if (id === "projects") await openProjectsPage(alex);
 				else await nav(alex, id).click();
 				await alex.locator(view).first().waitFor(T);
-				if (id === "projects") await alex.locator("[data-sidebar='left'] [data-nav-back] button").click();
 				await until(`${id} is marked as the open place`, () => alex.locator("[data-sidebar='left'] [data-sidebar-nav][aria-current='page']").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-sidebar-nav"))), (marked) => marked.length === 1 && marked[0] === id, 15_000);
 			}
 
+			// Folded, the Projects row carries the note; unfolded, the note is on its groups instead.
+			const expand = alex.locator("[data-sidebar='left'] [data-nav-place-expand='projects']");
+			if ((await expand.getAttribute("aria-expanded")) === "true") await expand.click();
+			await alex.locator("[data-sidebar='left'] [data-nav-children='projects']").waitFor({ state: "detached", ...T });
 			// Nothing waits for an answer: the Projects row says nothing. (What only waits for a review is on Home, not here.)
 			const answer = async (id: string) => {
 				const { chatId } = await e2e.api<{ chatId: string }>("alex", `/v1/containers/${id}`);

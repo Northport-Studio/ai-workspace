@@ -155,7 +155,7 @@
 			data-board-file={file.id}
 			data-open={file.open ? "" : undefined}
 		>
-			<button type="button" class="flex min-w-0 flex-1 items-center gap-2 self-stretch border-none bg-transparent p-0 text-left" onclick={() => onfileopen(file.id)}>
+			<button type="button" class="flex min-w-0 flex-1 items-center gap-2 self-stretch border-none bg-transparent p-0 text-left" data-file-open onclick={() => onfileopen(file.id)}>
 				{#if file.thumb}
 					<img src={file.thumb} alt="" class="size-5 flex-none rounded-control border border-line object-cover object-left-top" />
 				{:else}

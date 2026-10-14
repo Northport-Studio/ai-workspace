@@ -115,7 +115,7 @@ for (const target of targets) {
 	for (const viewport of VIEWPORTS) {
 	for (const theme of THEMES) {
 		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && target.only !== viewport.id) || (themeFilter && theme !== themeFilter)) continue;
-		const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, colorScheme: theme });
+		const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, colorScheme: theme, hasTouch: !!target.touch });
 		if (seeded && target.as) {
 			const [name, value] = seeded.cookies[target.as].split("=");
 			await context.addCookies([{ name: name!, value: value!, domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" }]);

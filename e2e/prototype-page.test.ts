@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, openDoc } from "./helpers.ts";
+import { journey, keepShot, openBoardFiles, openDoc } from "./helpers.ts";
 
 /**
- * A prototype as a page of its own: made from the composer's Prototype mode, it opens from the side nav with its
+ * A prototype as a page of its own: made from the composer's Prototype mode, it opens from the board's Files panel with its
  * round, where it is used, Insert into a doc, Start work and Write spec, and per screen its comments and Kept / Not
  * kept. A comment and a reply are saved on their screen; on one screen shown large a click adds a numbered pin that is
  * still there after a reload. Refine makes the next round from the kept screens' comments and leaves out the screens
@@ -35,11 +35,12 @@ describe("prototype page", () => {
 			await alex.locator("[data-composer-mode='prototype']").click();
 			await alex.locator("[data-composer-text]").fill("Bulk select in the asset library");
 			await alex.locator("[data-composer-send]").click();
-			await until("the prototype is in the side nav", () => alex.locator("[data-file-group='prototypes'] [data-file-group-count]").innerText(), (n) => n === "1", 60_000);
-			const group = alex.locator("[data-file-group='prototypes']");
+			await openBoardFiles(alex);
+			await until("the prototype is in the Files panel", () => alex.locator("[data-board-files-panel] [data-file-group='prototypes'] [data-file-group-count]").innerText(), (n) => n === "1", 60_000);
+			const group = alex.locator("[data-board-files-panel] [data-file-group='prototypes']");
 			if ((await group.locator("> button").getAttribute("aria-expanded")) === "false") await group.locator("> button").click();
 			await until("round 1 is in", () => group.locator("[data-board-file]").innerText(), (t) => t.includes("round 1"), 60_000);
-			// Opening it keeps the board as it is: its row in the side nav never goes away on the way (the board is not loaded again).
+			// Opening it keeps the board as it is: its row in the Files panel never goes away on the way (the board is not loaded again).
 			const id = (await group.locator("[data-board-file]").getAttribute("data-board-file"))!;
 			await alex.evaluate((blockId) => {
 				const w = window as unknown as { __rowGone?: boolean; __watch?: MutationObserver };
@@ -49,13 +50,13 @@ describe("prototype page", () => {
 				});
 				w.__watch.observe(document.body, { childList: true, subtree: true });
 			}, id);
-			await group.locator("[data-board-file] button").nth(1).click();
+			await group.locator("[data-board-file] [data-file-open]").click();
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor(T);
 			protoUrl = alex.url();
 			expect(await alex.evaluate(() => (window as unknown as { __rowGone?: boolean }).__rowGone)).toBe(false);
-			// The side nav shows where the page is: this prototype is the open one, and no doc is.
-			await until("the prototype is open in the side nav", () => alex.locator(`[data-board-file="${id}"]`).getAttribute("data-open"), (open) => open === "");
-			expect(await alex.locator("[data-board-doc][data-open]").count()).toBe(0);
+			// The Files panel shows where the page is: this prototype is the open one; and in the sidebar no doc is.
+			await until("the prototype is open in the Files panel", () => alex.locator(`[data-board-files-panel] [data-board-file="${id}"]`).getAttribute("data-open"), (open) => open === "");
+			expect(await alex.locator("[data-sidebar='left'] [data-nav-doc][data-current]").count()).toBe(0);
 			expect(await alex.locator("[data-round-switcher]").innerText()).toMatch(/Round \d+\s+of \d+/);
 			// Where it stands, beside its name: nothing made from it yet (while the agent's turn ends, the round after is in the making).
 			expect(await alex.locator(`${PAGE} [data-prototype-stage]`).first().getAttribute("data-prototype-stage")).toMatch(/^(In review|Making round \d+)$/);
@@ -143,7 +144,7 @@ describe("prototype page", () => {
 			await alex.locator("[data-write-spec] [data-spec-source]").first().waitFor(T);
 			expect(await alex.locator("[data-write-spec] [data-spec-saved]").innerText()).toContain("Saved to Specs as");
 			await alex.locator("[data-write-spec] [aria-label='Close']").click();
-			await alex.locator("[data-sidebar='left'] [data-board-doc] button").nth(1).click();
+			await alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasText: "Main" }).first().locator("a").click();
 			await alex.waitForSelector(DOC_READY, T);
 			const embed = alex.locator(`${DOC_READY} [data-doc-embed='prototype']`);
 			await embed.waitFor(T);
@@ -156,7 +157,7 @@ describe("prototype page", () => {
 		journey("prototype-page-write-spec", () => [alex], async () => {
 			await alex.goto(protoUrl.split("?")[0]!);
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor(T);
-			const specs = () => alex.locator("[data-file-group='specs'] [data-file-group-count]").innerText().catch(() => "0");
+			const specs = () => alex.locator("[data-board-files-panel] [data-file-group='specs'] [data-file-group-count]").innerText().catch(() => "0");
 			const before = Number(await specs());
 			await alex.locator(`${PAGE} button:has-text('Write spec')`).click();
 			const create = alex.locator("[role='dialog'][aria-label='Write spec']");

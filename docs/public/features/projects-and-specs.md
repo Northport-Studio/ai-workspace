@@ -5,7 +5,7 @@ description: Ask for work or for a spec, review the spec on its own page, follow
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -35,10 +35,9 @@ project is one page with its agent's chat at the right.
 
 **Projects** in the sidebar, under **Work**, lists every open project of the
 workspace. Beside it the sidebar says "2 need you" while agents wait for an
-answer. The page's first line counts them: "5 open, 2 need you". In the
-open sidebar that row shows the same list in the sidebar, where it stays
-beside whatever page is open, and **Projects** at its top opens the page;
-see
+answer. The page's first line counts them: "5 open, 2 need you". The
+chevron of that row unfolds the projects in the sidebar, where they stay
+beside whatever page is open; see
 [Finding your way](../getting-started.md#finding-your-way).
 
 - The projects are grouped by what they need: **Needs you** (the agent
@@ -53,7 +52,7 @@ see
   [merge queue](#merge-queue) and [close, reopen or delete](#close-reopen-or-delete).
 - **New project** opens Home, where the request field is.
 
-On a phone, Projects is one of the four places of the bottom bar.
+On a phone, Projects is in the sidebar's drawer, behind **☰**.
 
 ## Create a spec
 

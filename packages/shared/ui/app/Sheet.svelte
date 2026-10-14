@@ -70,6 +70,11 @@
 	const mount = (node: HTMLElement) => (inline ? undefined : portal(node));
 </script>
 
+<!--
+	One element that stays where the sheet is written: the scrim and the panel are moved to the body, and without a
+	parent of their own here, closing the sheet would also take away whatever follows it on the page.
+-->
+<div class="contents" data-sheet-host>
 {#if bottom && !inline}
 	<!-- The page above a bottom sheet: dimmed, and a tap on it closes the sheet. -->
 	<div use:mount class="fixed inset-0 bg-[color-mix(in_srgb,var(--gray-12)_40%,transparent)]" style="z-index:{z}" aria-hidden="true" onclick={onclose} data-sheet-scrim></div>
@@ -108,4 +113,5 @@
 		{@render children()}
 	</div>
 	{#if footer}<div class="flex flex-none gap-2 border-t border-line p-3">{@render footer()}</div>{/if}
+</div>
 </div>

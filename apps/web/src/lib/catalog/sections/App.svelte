@@ -718,7 +718,7 @@
 	</div>
 </Demo>
 
-<Demo name="SidebarContainerRow" note="compact (Settings → Appearance → Projects in the sidebar: Compact): a status dot and the title, the dot in the status tone (blue while the agent works), yellow when blocked, red when a test failed; quick actions on hover as on the full row; the active one and a selected one; the card a compact row shows beside the sidebar on hover or keyboard focus, drawn here under the last row (`peek`)" surface="deep">
+<Demo name="SidebarContainerRow" note="compact (the sidebar tree's project rows): a status dot and the title, the dot in the status tone (blue while the agent works), yellow when blocked, red when a test failed; quick actions on hover as on the full row; the active one and a selected one; the card a compact row shows beside the sidebar on hover or keyboard focus, drawn here under the last row (`peek`)" surface="deep">
 	<div class="flex w-[230px] flex-col gap-px">
 		{#each containers as c (c.id)}
 			<SidebarContainerRow compact title={c.title} status={c.status} direct={c.direct} agentState={c.agent} criteria={c.criteria} statusTitle={c.error} additions={c.add} deletions={c.del} active={sidebarView === c.id} progress={c.progress} caption={c.caption} onselect={() => (sidebarView = c.id)} onclose={() => (rowMenu = `close ${c.title}`)} onmenu={() => (rowMenu = `menu of ${c.title}`)} />

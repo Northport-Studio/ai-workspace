@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, openDoc } from "./helpers.ts";
+import { journey, openBoardFiles, openDoc } from "./helpers.ts";
 
 /**
  * Chats belong to the doc they were started on: a question from a doc's composer makes a chat stored with that doc,
- * listed under it in "All chats by doc" and under the doc's row in the side nav. Its tab says which doc when another
+ * listed under it in "All chats by doc" and counted on the doc's row in the sidebar. Its tab says which doc when another
  * doc is open, with a banner that leads to the open doc's chats. A turn that fails offers Retry; one that is stopped
  * says what it did and offers Continue.
  */
@@ -54,19 +54,19 @@ describe("the board's frame", () => {
 			// Double-click: the default again.
 			await alex.locator("[data-doc-panel-resize]").dblclick();
 			expect(await width()).toBe(420);
-			// The board's level ("← workspace") has the collapse button too.
-			await alex.locator("[data-sidebar='left'] [data-board-nav-collapse] button").click();
+			// On a board the sidebar is the same tree, with its collapse button on the Home row.
+			await alex.locator("[data-sidebar='left'] [data-sidebar-toggle] button").click();
 			await alex.locator("[data-workspace-nav='rail']").waitFor(T);
 			if (shots) await alex.screenshot({ path: `${shots}/board-sidebar-collapsed.png` });
 			await alex.locator("[data-workspace-nav='rail'] button[aria-label='Show the sidebar']").click();
-			await alex.locator("[data-sidebar='left'] [data-board-nav-collapse]").waitFor(T);
+			await alex.locator("[data-sidebar='left'] [data-sidebar-toggle]").waitFor(T);
 		}),
 	);
 });
 
 describe("chats per doc", () => {
 	test(
-		"a chat started from a doc's composer is stored with the doc and listed under it, in the history and in the side nav",
+		"a chat started from a doc's composer is stored with the doc and listed under it in the history, opens from there, and is counted on the doc's row in the sidebar",
 		journey("doc-chats-stored", () => [alex], async () => {
 			await ask("@@say Hello from Main.");
 			await until("a chat on the doc", chats, (list) => list.some((c) => !!c.docId), 30_000);
@@ -80,16 +80,20 @@ describe("chats per doc", () => {
 			expect(await alex.locator("[data-chat-history]").innerText()).toContain("A chat belongs to the doc it was started on, and opens with it.");
 			await alex.keyboard.press("Escape");
 			await alex.locator("[aria-label='All chats by doc']").click();
-			// Under the doc's row in the side nav.
-			await alex.locator(`[data-board-doc='${docId}'] [data-doc-chats]`).click();
-			await alex.locator(`[data-doc-chat-list='${docId}'] [data-doc-chat='${chat!.id}']`).waitFor(T);
+			// Counted on the doc's row in the sidebar.
+			await until("the doc's row counts its chat", () => alex.locator(`[data-sidebar='left'] [data-nav-doc='${docId}'] [data-nav-doc-chats]`).innerText(), (n) => n.trim() === "1");
+			// Opened from the doc page's "All chats by doc": it is the panel's open tab.
+			if (!(await alex.locator("[data-chat-history]").count())) await alex.locator("[aria-label='All chats by doc']").click();
+			await alex.locator(`[data-chat-history] [data-history-chat='${chat!.id}']`).click();
+			await alex.locator(`[data-doc-chats] [data-side-tab='chat:${chat!.id}'][data-active]`).waitFor(T);
+			if (await alex.locator("[data-chat-history]").count()) await alex.keyboard.press("Escape");
 		}),
 	);
 
 	test(
 		"on another doc, the tab of the first doc's chat says which doc, and its banner leads to the open doc's chats",
 		journey("doc-chats-elsewhere", () => [alex], async () => {
-			await alex.locator("[aria-label='New doc']").click();
+			await alex.locator("[data-sidebar='left'] [data-nav-new-doc]").click();
 			await until("the new doc is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
 			// The new doc has no chats: a new one is offered.
 			await alex.locator("[data-chat-empty]").waitFor(T);
@@ -105,7 +109,7 @@ describe("chats per doc", () => {
 	test(
 		"a turn that filed things shows the board's rules it followed, and Link it in <doc> places the write-up in the doc, marked New",
 		journey("doc-chats-filed", () => [alex], async () => {
-			await alex.locator("[data-sidebar='left'] [data-board-doc] button").nth(1).click();
+			await alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasText: "Main" }).first().locator("a").click();
 			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
 			await ask(
 				[
@@ -127,8 +131,9 @@ describe("chats per doc", () => {
 			const embed = alex.locator(`${DOC_READY} [data-doc-embed]`, { hasText: "editors-compared" }).first();
 			await embed.waitFor(T);
 			expect(await embed.innerText()).toContain("New");
-			// Filed under Research in the side nav, as a folder of its own.
-			await alex.locator("[data-file-group='research'] [data-file-group-count]:not(:text-is('0'))").waitFor(T);
+			// Filed under Research in the board's Files panel, as a folder of its own.
+			await openBoardFiles(alex);
+			await alex.locator("[data-board-files-panel] [data-file-group='research'] [data-file-group-count]:not(:text-is('0'))").waitFor(T);
 		}),
 	);
 

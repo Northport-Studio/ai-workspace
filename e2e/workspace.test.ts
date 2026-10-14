@@ -513,11 +513,11 @@ describe("the workspace frame", () => {
 				await page.reload({ waitUntil: "domcontentloaded" });
 				await rail.waitFor(T);
 				// The rail has Home, a board and the work places, each an icon, and the foot's rows; no project is in it.
-				expect(await rail.locator("[data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "board", "projects", "monitors", "insights", "apps", "feedback"]);
+				expect(await rail.locator("[data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "board", "projects", "monitors", "insights", "apps", "feedback", "pinned", "files"]);
 				expect(await rail.locator("[data-sidebar-foot]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-foot")))).toEqual(["repositories", "people", "settings"]);
 				expect(await rail.locator("[data-rail-project], [data-container-row]").count()).toBe(0);
-				// Files is not a place of the sidebar: nothing in the rail is marked there. Monitors is, and is marked.
-				expect(await rail.locator("[aria-current='page']").count()).toBe(0);
+				// Files is a place of Work: the rail marks it there, and Monitors once it is open.
+				expect(await rail.locator("[aria-current='page']").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["files"]);
 				await rail.locator("[data-sidebar-nav='monitors']").click();
 				await page.locator("[data-view='monitors']").waitFor(T);
 				expect(await rail.locator("[aria-current='page']").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["monitors"]);
@@ -560,21 +560,22 @@ describe("the workspace frame", () => {
 						await page.waitForSelector(ready, { timeout: 20_000 });
 						// Collapsed where it was open (beside a project's page on a wide window).
 						if (await page.locator("[data-projects-panel='open']").count()) await page.locator("[data-projects-panel='open']").getByRole("button", { name: "Collapse" }).click();
-						// A phone has no rail: the places are along the bottom.
+						// A phone has no rail: the tree is behind ☰ in the top bar.
 						if (viewport.width >= 900) await page.locator("[data-projects-panel='rail']").waitFor(T);
 						else expect(await page.locator("[data-projects-panel]").count()).toBe(0);
 						// A project has its chat as a fixed column on a wide window: there it is part of the page, not over it.
 						await page.locator("[data-chat-window='minimised'], [data-chat-window][data-chat-pinned]").first().waitFor(T);
 						expect({ view: path || "/", width: viewport.width, covered: await covered(page) }).toEqual({ view: path || "/", width: viewport.width, covered: [] });
 					}
-					// On a phone each opens over the view, and closes again.
+					// On a phone each opens over the view, and closes again: the tree behind ☰, then the chat.
 					if (viewport.width < 900) {
-						await page.locator("[data-place-bar] [data-place='boards']").click();
-						await page.locator("[data-place-list='boards'] [data-sheet-close]").click();
+						await page.locator("[data-sidebar-open]").click();
+						await page.locator("[data-projects-panel='drawer'] [data-sidebar-toggle] button").click();
+						await page.locator("[data-projects-panel='drawer']").waitFor({ state: "detached", ...T });
 						await page.locator("[data-chat-bar-phone] [data-chat-bar] button").click();
 						await page.locator("[data-chat-sheet] [data-chat-header]").getByRole("button", { name: "Close chat" }).click();
 						expect(await page.locator("[data-sidebar='right']").count()).toBe(0);
-						expect(await page.locator("[data-place-list]").count()).toBe(0);
+						expect(await page.locator("[data-place-bar]").count()).toBe(0);
 					}
 				} finally {
 					await page.context().close();

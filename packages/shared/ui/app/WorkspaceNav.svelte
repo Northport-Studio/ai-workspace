@@ -16,6 +16,8 @@
 		note?: { label: string; tone?: StatusTone };
 		/** What it holds unfolds under it in the tree (the projects): a chevron before it, `expanded` while they show. Its label still goes to its page. */
 		expanded?: boolean;
+		/** Marked in the rail though not in the open tree, where a row under it is (a project open marks Projects). */
+		within?: boolean;
 	}
 
 	/** A row at the foot: Repositories, People, Settings. A link when it has an address, else a button. */
@@ -48,6 +50,8 @@
 		current?: boolean;
 		/** Still "Untitled" (or naming itself): in italics. */
 		untitled?: boolean;
+		/** Choosing its own name: "naming…" at the right. */
+		naming?: boolean;
 		/** How many chats it has, at the right. */
 		chats?: number;
 		/** Still being worked on: a dot at the right. */
@@ -204,6 +208,12 @@
 	const menuBoard = $derived(menu ? boards.find((board) => board.id === menu!.id) : undefined);
 	/** The doc whose ⋯ menu is open (kept while its items act), the button it hangs from, and its board. */
 	let docMenu = $state.raw<{ board: string; doc: NavBoardDoc; anchor: HTMLElement } | null>(null);
+	/** A command of the doc's ⋯ menu: the menu closes first, so its board and doc are read before. */
+	function docCommand(run: (board: string, doc: NavBoardDoc) => void) {
+		const menu = docMenu;
+		docMenu = null;
+		if (menu) run(menu.board, menu.doc);
+	}
 	/** The doc whose title is being typed anew in its row. */
 	let renamingDoc = $state<string | null>(null);
 	/** Boards whose archived docs are unfolded. */
@@ -345,7 +355,7 @@
 {/snippet}
 
 {#snippet docRow(board: NavBoard, doc: NavBoardDoc)}
-	<div class={["group/doc flex items-center rounded-control", row, doc.current ? CURRENT : OTHER, doc.archived && !doc.current && "text-fg-muted"]} data-nav-doc={doc.id} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined}>
+	<div class={["group/doc flex items-center rounded-control", row, doc.current ? CURRENT : OTHER, doc.archived && !doc.current && "text-fg-muted"]} data-nav-doc={doc.id} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={doc.menu ? (doc.ticked ? "on" : "off") : undefined}>
 		{#if renamingDoc === doc.id}
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
@@ -373,6 +383,7 @@
 				<span class={["min-w-0 flex-1 truncate", doc.untitled && "italic"]} title={doc.title}>{doc.title}</span>
 				{#if doc.ticked}<Icon name="check" size={12} class={cx("flex-none", aside(doc.current, "text-accent-text"))} label="Picked whole" />{/if}
 				{#if doc.running}<span class={["size-2 flex-none rounded-full", doc.current ? "bg-accent-contrast" : "bg-accent"]} aria-hidden="true"></span><span class="sr-only">, running</span>{/if}
+				{#if doc.naming}<span class={["flex-none text-small font-normal", aside(doc.current)]} data-doc-naming>naming…</span>{/if}
 				{#if doc.chats}<span class={["flex-none text-small font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
 			</a>
 			{#if doc.menu && hasDocMenu}
@@ -489,7 +500,7 @@
 {/snippet}
 
 {#snippet railLink(place: NavPlace)}
-	<a href={place.href} class={["relative grid size-10 flex-none place-items-center rounded-control no-underline", place.current ? "bg-accent text-accent-contrast" : "text-fg hover:bg-surface-hover"]} aria-label={place.note ? `${place.label}, ${place.note.label}` : place.label} data-tip={place.label} aria-current={place.current ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>
+	<a href={place.href} class={["relative grid size-10 flex-none place-items-center rounded-control no-underline", place.current || place.within ? "bg-accent text-accent-contrast" : "text-fg hover:bg-surface-hover"]} aria-label={place.note ? `${place.label}, ${place.note.label}` : place.label} data-tip={place.label} aria-current={place.current || place.within ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>
 		<Icon name={place.icon} size={20} />
 		{#if place.note && place.note.tone !== "neutral"}<span class={["absolute right-1.5 top-1.5 size-2 rounded-full", place.note.tone === "danger" ? "bg-danger" : "bg-warn"]} aria-hidden="true"></span>{/if}
 	</a>
@@ -639,13 +650,13 @@
 {#if docMenu}
 	{@const { board, doc } = docMenu}
 	<Menu anchor={docMenu.anchor} placement="bottom-end" width={200} label={`Doc ${doc.title}`} onclose={() => (docMenu = null)}>
-		<MenuItem onselect={() => ((docMenu = null), onnavigate(doc.href))}>Open</MenuItem>
-		{#if ondocrename}<MenuItem onselect={() => ((docMenu = null), (renamingDoc = doc.id))}><span data-doc-command="rename">Rename</span></MenuItem>{/if}
-		{#if ondoctick && !doc.archived}<MenuItem onselect={() => ((docMenu = null), ondoctick(board, doc.id))}><span data-doc-command="tick">{doc.ticked ? "Untick the whole doc" : "Tick the whole doc"}</span></MenuItem>{/if}
-		{#if ondocarchive}<MenuItem onselect={() => ((docMenu = null), ondocarchive(board, doc.id, !doc.archived))}><span data-doc-command="archive">{doc.archived ? "Restore" : "Archive"}</span></MenuItem>{/if}
+		<MenuItem onselect={() => docCommand((_, doc) => onnavigate(doc.href))}>Open</MenuItem>
+		{#if ondocrename}<MenuItem onselect={() => docCommand((_, doc) => (renamingDoc = doc.id))}><span data-doc-command="rename">Rename</span></MenuItem>{/if}
+		{#if ondoctick && !doc.archived}<MenuItem onselect={() => docCommand((board, doc) => ondoctick?.(board, doc.id))}><span data-doc-command="tick">{doc.ticked ? "Untick the whole doc" : "Tick the whole doc"}</span></MenuItem>{/if}
+		{#if ondocarchive}<MenuItem onselect={() => docCommand((board, doc) => ondocarchive?.(board, doc.id, !doc.archived))}><span data-doc-command="archive">{doc.archived ? "Restore" : "Archive"}</span></MenuItem>{/if}
 		{#if ondocdelete}
 			<MenuDivider />
-			<MenuItem tone="danger" onselect={() => ((docMenu = null), ondocdelete(board, doc.id))}><span data-doc-command="delete">Delete…</span></MenuItem>
+			<MenuItem tone="danger" onselect={() => docCommand((board, doc) => ondocdelete?.(board, doc.id))}><span data-doc-command="delete">Delete…</span></MenuItem>
 		{/if}
 	</Menu>
 {/if}

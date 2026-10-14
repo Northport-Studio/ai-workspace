@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, openDoc } from "./helpers.ts";
+import { journey, openBoardFiles, openDoc } from "./helpers.ts";
 
 /**
  * Uploads: everything uploaded, pasted or dropped lands there first, newest on top, by day, with where it came from
@@ -33,7 +33,9 @@ describe("uploads", () => {
 				{ name: "pricing-tiers.csv", mimeType: "text/csv", buffer: Buffer.from("tier,price\n") },
 			]);
 			await until("both uploaded", () => alex.locator("[data-attachment-state='ready']").count(), (n) => n === 2);
-			await alex.locator("[data-sidebar='left'] [data-board-uploads]").click();
+			// Uploads is the first row of the board's Files panel.
+			await openBoardFiles(alex);
+			await alex.locator("[data-board-files-panel] [data-board-uploads]").click();
 			await alex.locator("[data-uploads-page]").waitFor(T);
 			expect(await alex.locator("[data-upload-day]").first().innerText()).toBe("Today");
 			const names = await alex.locator("[data-upload-row]").evaluateAll((els) => els.map((el) => el.querySelector("span.truncate")?.textContent?.trim()));
@@ -58,7 +60,7 @@ describe("uploads", () => {
 			await alex.locator("[data-uploads-not-moved]").click();
 
 			// The block kept its id: it can still be placed and opened from a doc.
-			await alex.locator("[data-sidebar='left'] [data-board-doc] button").nth(1).click();
+			await alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasText: "Main" }).first().locator("a").click();
 			await alex.waitForSelector(DOC_READY, T);
 			await alex.evaluate((blockId) => {
 				const dt = new DataTransfer();
@@ -74,7 +76,8 @@ describe("uploads", () => {
 	test(
 		"Delete asks first, takes the row off the board, and the toast's Undo brings it back",
 		journey("uploads-delete", () => [alex], async () => {
-			await alex.locator("[data-sidebar='left'] [data-board-uploads]").click();
+			await openBoardFiles(alex);
+			await alex.locator("[data-board-files-panel] [data-board-uploads]").click();
 			await alex.locator("[data-uploads-page]").waitFor(T);
 			const row = alex.locator("[data-upload-row]", { hasText: "interview-notes.md" });
 			const id = await row.getAttribute("data-upload-row");
