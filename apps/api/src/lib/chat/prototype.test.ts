@@ -141,3 +141,14 @@ describe("a prototype as chat context", () => {
 		expect(buildContext(project, [], () => null, true).lines.join("\n")).toContain("page prototypes/bulk-select/round-2/undo.html");
 	});
 });
+
+describe("the change log in a prototype's instructions", () => {
+	test("the steps ask for changed (with why) and untouched entries; refine extends the log", () => {
+		const text = prototypeInstructions({ blockId: "blk_proto", sheetId: null, dir: "prototypes/x", round: 2, phone: false });
+		expect(text).toContain("what you deliberately changed and why");
+		expect(text).toContain("`untouched`");
+		expect(text).toContain("never a change unless it appears under `changed`");
+		expect(text).toContain('"changes"');
+		expect(text).toContain("Start the new round's `changes` from the previous round's log");
+	});
+});

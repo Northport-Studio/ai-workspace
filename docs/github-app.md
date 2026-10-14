@@ -87,12 +87,13 @@ command's environment. They are never written to disk on the runner and are
 scrubbed from logs.
 
 Two processes in a box get a token for as long as they run, so that
-`git fetch origin` and `gh pr view` work there: an agent's turn (the token of
+`git fetch origin` works there, and `gh` in a terminal: an agent's turn (the token of
 the person who sent the message) and a terminal's shell (the person who
 opened it). Without a GitHub connection it is the installation token of a
 repository mounted in the workspace, which can read but is not the person.
-The token is in the process's environment (`GH_TOKEN`, `GITHUB_TOKEN`,
-`GIT_ASKPASS`) and nowhere else. `yard worktree fetch` refreshes `origin/*`
+The token is in the process's environment (`GIT_ASKPASS`, and in a shell
+`GH_TOKEN` and `GITHUB_TOKEN`; an agent's turn has no `gh` access) and
+nowhere else. `yard worktree fetch` refreshes `origin/*`
 through Yard and needs no token in the box at all.
 
 Whether a pull request can be merged is read from GitHub (`mergeable` and

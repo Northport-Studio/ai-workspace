@@ -319,6 +319,17 @@ export const PrototypeScreen = z.object({
 });
 export type PrototypeScreen = z.infer<typeof PrototypeScreen>;
 
+/**
+ * A round's change log: what was deliberately changed and why, and what was deliberately left untouched (drawn
+ * simplified or left out of the mock-up only as a shortcut). Anything outside it stays as it is in the app.
+ */
+export const PrototypeChanges = z.object({
+	changed: z.array(z.object({ what: z.string().trim().min(1).max(400), why: z.string().trim().min(1).max(600), screens: z.array(BlockId).max(60).optional() })).max(60).default([]),
+	untouched: z.array(z.object({ what: z.string().trim().min(1).max(400), note: z.string().trim().max(400).optional() })).max(60).default([]),
+});
+export type PrototypeChanges = z.infer<typeof PrototypeChanges>;
+export const NO_CHANGES: PrototypeChanges = { changed: [], untouched: [] };
+
 /** A comment on one screen. Open until a round was made from it (`usedInRound`), history after that. */
 export const PrototypeComment = z.object({
 	id: BlockId,
@@ -357,7 +368,9 @@ export const PrototypeBlock = z.object({
 	round: z.number().int().min(0).default(0),
 	screens: z.array(PrototypeScreen).max(60).default([]),
 	/** Earlier rounds, by number, each with the screens it had. */
-	rounds: z.array(z.object({ round: z.number().int().min(1), screens: z.array(PrototypeScreen).max(60) })).max(50).default([]),
+	rounds: z.array(z.object({ round: z.number().int().min(1), screens: z.array(PrototypeScreen).max(60), changes: PrototypeChanges.default({ changed: [], untouched: [] }) })).max(50).default([]),
+	/** The change log of the current round. */
+	changes: PrototypeChanges.default({ changed: [], untouched: [] }),
 	comments: z.array(PrototypeComment).max(500).default([]),
 	/** What was asked for, and the page it starts from (an address or a path in a repository). */
 	request: z.object({ what: z.string().max(2000), from: z.string().max(500).optional(), /** Every screen is also rendered at phone size. */ phone: z.boolean().optional() }).optional().catch(undefined),

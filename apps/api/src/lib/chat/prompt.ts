@@ -299,7 +299,7 @@ function environmentSection(env: PromptEnvironment = STANDARD_BOX): string {
 			: `No GPU is attached to this box, and the runner it runs on has none. The workspace can be moved to another runner (one with a GPU) in the workspace's Runner settings.${who}`;
 	const box =
 		env.driver === "docker"
-			? "You run in a Debian (bookworm) box as the workspace's own user: there is no root and no `sudo`, and `apt-get install` does not work. Its tool set is fixed: git, git-lfs, gh, Python 3 with pip and venv, build-essential, Node 22 with npm and npx, Bun, Chromium, ImageMagick, jq, ripgrep, PostgreSQL, Redis and the agent CLIs. The display is a virtual one (Xvfb), not a screen. For a database, \`yard pg start\` runs a Postgres server of this box's own and prints its \`DATABASE_URL\` (\`yard pg url\` prints it again, \`yard pg reset\` empties it, \`yard pg stop\` stops it); for Redis (a cache, a queue), \`yard redis start\` does the same and prints its \`REDIS_URL\` (\`yard redis url|reset|stop\`). Use those instead of looking for a hosted service or Docker."
+			? "You run in a Debian (bookworm) box as the workspace's own user: there is no root and no `sudo`, and `apt-get install` does not work. Its tool set is fixed: git, git-lfs, Python 3 with pip and venv, build-essential, Node 22 with npm and npx, Bun, Chromium, ImageMagick, jq, ripgrep, PostgreSQL, Redis and the agent CLIs. The display is a virtual one (Xvfb), not a screen. For a database, \`yard pg start\` runs a Postgres server of this box's own and prints its \`DATABASE_URL\` (\`yard pg url\` prints it again, \`yard pg reset\` empties it, \`yard pg stop\` stops it); for Redis (a cache, a queue), \`yard redis start\` does the same and prints its \`REDIS_URL\` (\`yard redis url|reset|stop\`). Use those instead of looking for a hosted service or Docker."
 			: "This runner runs agents directly on its machine, without a box, as the workspace's own user: there is no root and no `sudo`, and the installed tools are whatever that machine has.";
 	// Whether a person can open what runs here: only through hosted apps.
 	const hosting =
@@ -594,7 +594,8 @@ const PROTOTYPE_STEPS = (phone: boolean): string => `1. Capture the page as it i
 3. Rebuild the page as static HTML in \`<dir>/round-1/<screen>.html\`, with the product's OWN styles: copy the real CSS and tokens into \`<dir>/round-1/assets/\` and link them with relative paths. Do not restyle it and do not use a CSS framework the product does not use. No scripts that fetch data: the pages are static.
 4. Apply the change that was asked for. One page per screen: each state worth reviewing (the default, a selection, a dialog open, an empty state, an error) is a screen of its own, with a short lowercase id (\`bulk-bar\`) that is also its file name.
 5. Render every screen: \`yard-shot file <dir>/round-1/<screen>.html -o <dir>/round-1/shots/<screen>.png --viewport 1440x900\`${phone ? ", and again at phone size: `-o <dir>/round-1/shots/<screen>-phone.png --viewport 390x844`" : " (at phone size too, `--viewport 390x844` into `shots/<screen>-phone.png`, only when asked)"}. Look at each picture and fix what yard-shot warns about before you go on.
-6. Write \`<dir>/prototype.json\`, the manifest. Paths in it are relative to \`<dir>\`:
+6. Before the manifest, write the round's change log. \`changed\`: what you deliberately changed and why. \`untouched\`: every neighbouring element of the page (a list, a side panel, existing requirements, other features) that you redrew simplified or left out ONLY as a mock-up shortcut. A simplified or dropped element is never a change unless it appears under \`changed\`: whoever builds this prototype keeps everything outside the log as it is in the app.
+7. Write \`<dir>/prototype.json\`, the manifest. Paths in it are relative to \`<dir>\` (\`changes.changed[].screens\` are ids of screens in that round):
 
 \`\`\`json
 {
@@ -603,13 +604,17 @@ const PROTOTYPE_STEPS = (phone: boolean): string => `1. Capture the page as it i
     { "round": 1, "screens": [
       { "id": "today", "name": "The page today", "image": "round-1/shots/today.png", "capture": true },
       { "id": "bulk-bar", "name": "Bulk bar", "page": "round-1/bulk-bar.html", "image": "round-1/shots/bulk-bar.png"${phone ? ', "phone": "round-1/shots/bulk-bar-phone.png"' : ""} }
-    ] }
+    ],
+      "changes": {
+        "changed": [{ "what": "Bulk bar above the asset grid", "why": "Select and act on many assets at once", "screens": ["bulk-bar"] }],
+        "untouched": [{ "what": "Chat list on the right", "note": "drawn as a placeholder only; unchanged in the app" }]
+      } }
   ],
   "sources": { "files": ["repos/<repo>/<path of each file you rebuilt from>"], "urls": ["<each address you captured>"], "blocks": ["<id of each block it was made from>"] }
 }
 \`\`\``;
 
-const PROTOTYPE_REFINE = `To refine (a message lists comments per screen): make the next round in \`<dir>/round-<n+1>/\`. A screen with a comment is reworked there; a screen without one is copied unchanged (its page, and its picture into \`shots/\`); \`assets/\` is copied too; a new screen may be added when a comment asks for one. Keep every screen's id from round to round: comments follow a screen by its id. Render the reworked screens again, add the round to \`rounds\` in the manifest (the earlier rounds stay listed, their folders untouched), and run the same \`yard-canvas prototype\` command. Comments not in the message are not yours to act on. A screen marked not kept (\`"kept": false\` on the block, "(not kept)" in the context) is dropped from the next round: do not copy it, rework it or render it again.`;
+const PROTOTYPE_REFINE = `To refine (a message lists comments per screen): make the next round in \`<dir>/round-<n+1>/\`. A screen with a comment is reworked there; a screen without one is copied unchanged (its page, and its picture into \`shots/\`); \`assets/\` is copied too; a new screen may be added when a comment asks for one. Keep every screen's id from round to round: comments follow a screen by its id. Render the reworked screens again, add the round to \`rounds\` in the manifest (the earlier rounds stay listed, their folders untouched), and run the same \`yard-canvas prototype\` command. Start the new round's \`changes\` from the previous round's log: keep every \`untouched\` entry and the \`changed\` entries of copied screens, and add what the comments change (with why); anything a comment does not change stays under \`untouched\` or outside the log, never a silent change. Comments not in the message are not yours to act on. A screen marked not kept (\`"kept": false\` on the block, "(not kept)" in the context) is dropped from the next round: do not copy it, rework it or render it again.`;
 
 const PROTOTYPES = `# Prototypes
 
@@ -629,7 +634,7 @@ const WORKTREES = `# Repositories in this project
 - \`yard worktree list\` shows the checkouts this project has. To work in a repository that is not checked out here, or to change one that is read-only, run \`yard worktree add <repo>\` (\`<repo>\` is the directory name under ~/workspace/repos). It appears as \`<repo>/\` on this project's branch, and Yard shows it everywhere.
 - Never run \`git worktree add\`, \`git clone\` or \`git checkout -b\` yourself to get a checkout. Yard does not see those, and people cannot review or push them.
 - \`yard repo list\` shows the repositories mounted in the workspace. One that is not there must be added by a person in Yard: say so.
-- \`git fetch origin\` and \`gh\` (reading: \`gh pr view\`, \`gh pr checks\`) work in a checkout when the person has connected GitHub. If they fail for lack of access, \`yard worktree fetch [<repo>]\` refreshes \`origin/*\` through Yard. Pushing and opening pull requests stay with people.
+- \`git fetch origin\` works in a checkout when the person has connected GitHub. If it fails for lack of access, \`yard worktree fetch [<repo>]\` refreshes \`origin/*\` through Yard. The \`gh\` CLI has no access here: pull requests (opening, commenting, merging, closing) are managed in Yard by people, and pushing is Yard's too.
 - Dependencies installed in a worktree are kept between sessions (and handed to a new checkout of the same lockfile): install only when the lockfile changed or a command says a module is missing.
 
 # Follow-up projects

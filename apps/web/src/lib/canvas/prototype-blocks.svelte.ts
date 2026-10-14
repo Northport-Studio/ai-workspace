@@ -480,7 +480,7 @@ export class PrototypeBlocks {
 			);
 			if (!ok || sent.length === 0) return;
 			this.editing = null;
-			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: sent });
+			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: sent, changes: block.changes });
 			await this.#ask(block, text, [block.id]);
 		} finally {
 			this.busy.delete(block.id);
@@ -522,7 +522,7 @@ export class PrototypeBlocks {
 			// The agent's replies go along under what they answer, so it knows what it said it would do.
 			const sentIds = new Set(sent.map((c) => c.id));
 			const replies = block.comments.filter((c) => c.agent && c.replyTo && sentIds.has(c.replyTo));
-			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: [...sent, ...replies], overall, attachments: input.attachments });
+			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: [...sent, ...replies], changes: block.changes, overall, attachments: input.attachments });
 			return await this.#ask(block, text, [block.id], { attachments: input.attachments, ...input.run });
 		} finally {
 			this.busy.delete(block.id);

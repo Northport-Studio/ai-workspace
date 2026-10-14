@@ -29,6 +29,15 @@ describe("paths inside a box use / on any platform", () => {
 		expect(gitToolingEnv(driver, { token: "t" }).GIT_ASKPASS).toBe("/opt/yard/askpass.sh");
 	});
 
+	test("an agent turn's GitHub environment has git access and no token for gh", () => {
+		const env = gitToolingEnv(driver, { token: "t" }, { gh: false });
+		expect(env.YARD_GIT_TOKEN).toBe("t");
+		expect(env.GIT_ASKPASS).toBe("/opt/yard/askpass.sh");
+		expect(env).not.toHaveProperty("GH_TOKEN");
+		expect(env).not.toHaveProperty("GITHUB_TOKEN");
+		expect(gitToolingEnv(driver, { token: "t" }).GH_TOKEN).toBe("t");
+	});
+
 	test("a turn's credentials are unpacked under /run/yard in the box", () => {
 		const creds = new TurnCredentials(driver, spec, "turn_1", () => {});
 		expect(creds.boxDir).toBe("/run/yard/creds/turn_1");

@@ -20,12 +20,13 @@
 	import { formatKeys } from "#lib/hotkeys.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-			import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { investigationOf } from "./investigations.ts";
-		import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
+	import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import type { NavTree } from "./nav-tree.svelte.ts";
+	import { projectGroup, type ProjectGroup } from "./project-groups.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
 
 	interface Props {
@@ -142,8 +143,15 @@
 			for (const doc of boardDocs ?? []) docs.push({ ...doc, board: board.id });
 			for (const row of boardPrototypes ?? []) prototypes.push({ ...row, board: board.id });
 		}
-		const projects = session.containers.map((container) => ({ ...projectRow(session, container, openProject?.id === container.id), selected: selection.has(container.id), board: first }));
-		return { docs, prototypes, projects, research, pending };
+		// Needs you first, then done, then drafts, then what is still running; each keeps its order within.
+		const rank: Record<ProjectGroup, number> = { needs_you: 0, review: 1, drafts: 2, running: 3 };
+		const projects = session.containers
+			.map((container) => ({ row: { ...projectRow(session, container, openProject?.id === container.id), selected: selection.has(container.id), board: first }, rank: rank[projectGroup(container)] }))
+			.sort((a, b) => a.rank - b.rank)
+			.map((entry) => entry.row);
+		// What is still working goes last; the rest keeps its order.
+		const idle = <T extends { running?: boolean }>(list: T[]): T[] => [...list.filter((row) => !row.running), ...list.filter((row) => row.running)];
+		return { docs, prototypes: idle(prototypes), projects, research: idle(research), pending };
 	});
 	const kinds = $derived.by<NavKindSection[]>(() => {
 		const { docs, prototypes, projects, research, pending } = sections;

@@ -22,7 +22,8 @@ describe("repo refs", () => {
 		expect(work.instructions).toContain("#42 “Bulk select”");
 		expect(projectRequest(pull, "conflicts")).toMatchObject({ flow: "direct" });
 		expect(projectRequest(pull, "conflicts").instructions).toContain("origin/main");
-		expect(projectRequest(pull, "checks").instructions).toContain("gh pr checks 42");
+		expect(projectRequest(pull, "checks").instructions).toContain("Review comments and failing checks:");
+		expect(projectRequest(pull, "checks").instructions).not.toContain("gh pr");
 		expect(projectRequest(pull, "review").instructions).toContain("Do not change any code");
 		expect(projectRequest(branch, "work").instructions).toContain("release/2");
 	});
