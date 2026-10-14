@@ -20,6 +20,7 @@
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { pinKey, refOfPin } from "#lib/state/pins.ts";
 	import { investigationOf } from "./investigations.ts";
 	import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
@@ -87,7 +88,7 @@
 	let customizing = $state(false);
 	const customizable = $derived<SidebarCustomizeItem[]>([
 		...lowerAll.map((place) => ({ id: place.id, label: place.label, icon: place.icon, group: "places" as const, hidden: tree.isHidden(place.id as NavItemId) })),
-		...(["docs", "prototypes", "projects", "research", "canvases"] as const).map((id) => ({ id, label: { docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Investigate", canvases: "Canvases" }[id], icon: { docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
+		...(["pinned", "docs", "prototypes", "projects", "research", "canvases"] as const).map((id) => ({ id, label: { pinned: "Pinned", docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Investigate", canvases: "Canvases" }[id], icon: { pinned: "pin", docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
 	]);
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
@@ -157,6 +158,28 @@
 		const idle = <T extends { running?: boolean }>(list: T[]): T[] => [...list.filter((row) => !row.running), ...list.filter((row) => row.running)];
 		return { docs, prototypes: idle(prototypes), projects, research: idle(research), canvases };
 	});
+	/** The person's pins as rows: each resolved against what the sidebar lists; a pin whose target is gone is left out. */
+	const pinnedRows = $derived.by<NavBoardDoc[]>(() => {
+		const { docs, prototypes, projects, research } = sections;
+		const first = (sheets?.boards ?? [])[0]?.id ?? "";
+		const rows: NavBoardDoc[] = [];
+		for (const pin of session.pins.list) {
+			const list = pin.kind === "doc" ? docs : pin.kind === "prototype" ? prototypes : pin.kind === "project" ? projects : pin.kind === "research" ? research : null;
+			if (list) {
+				const row = list.find((item) => item.id === pin.id);
+				if (row && !row.archived) rows.push({ ...row, pinned: true });
+			} else if (pin.kind === "file" && pin.path) {
+				rows.push({ id: `file:${pin.path}`, title: pin.label || pin.path.split("/").pop() || pin.path, href: `${base}/files`, icon: "file", kind: "file", pinned: true, menu: true, board: first, ref: refOfPin(pin) });
+			} else if (pin.kind === "block") {
+				const board = pin.boardId ?? first;
+				if (sheets?.tabsOf(board).length) rows.push({ id: `block:${pin.id}`, title: pin.label || "Block", href: tabHref(base, pin.sheetId ?? sheets.tabsOf(board)[0]?.id ?? null), icon: "square-dashed", kind: "block", pinned: true, menu: true, board, ref: refOfPin(pin) });
+			}
+		}
+		return rows;
+	});
+	const pinnedKeys = $derived(new Set(session.pins.list.map(pinKey)));
+	/** A row of a section with its pin icon when pinned. */
+	const mark = (list: NavBoardDoc[], kind: "doc" | "prototype" | "project" | "research") => list.map((item) => (pinnedKeys.has(`${kind}:${item.id}`) ? { ...item, pinned: true } : item));
 	const kinds = $derived.by<NavKindSection[]>(() => {
 		const { docs, prototypes, projects, research, canvases } = sections;
 		/** "+" starts the composer in the mode of the kind. */
@@ -168,10 +191,11 @@
 		const addDoc = openDocs?.onadddoc;
 		const fold = (id: NavKindSection["id"]) => tree.folded(id);
 		return ([
-			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: docs, folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
-			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: prototypes, folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
-			{ id: "projects", label: "Projects", href: `${base}/projects`, current: place === "projects", items: projects, folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
-			{ id: "research", label: "Investigate", href: `${base}/investigate`, current: place === "investigate", items: research, folded: fold("research"), addLabel: "New investigation", onadd: add ? start("investigate") : undefined },
+			{ id: "pinned", label: "Pinned", items: pinnedRows, folded: fold("pinned") },
+			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs, "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
+			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: mark(prototypes, "prototype"), folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
+			{ id: "projects", label: "Projects", href: `${base}/projects`, current: place === "projects", items: mark(projects, "project"), folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
+			{ id: "research", label: "Investigate", href: `${base}/investigate`, current: place === "investigate", items: mark(research, "research"), folded: fold("research"), addLabel: "New investigation", onadd: add ? start("investigate") : undefined },
 			{ id: "canvases", label: "Canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && openBoard ? newCanvas : undefined },
 		] satisfies NavKindSection[]).filter((section) => !tree.isHidden(section.id));
 	});
@@ -311,6 +335,9 @@
 	onitemselect={selectProject}
 	onitemrename={(board, item, title) => items.rename(board, item, title)}
 	onitemdrag={(board, item, event) => items.drag(board, item, event)}
+	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
+	onattachdrop={canEdit ? (target, ref) => void items.attach(items.ref(target.board ?? "", target), ref) : undefined}
+	attachable={(target) => target.kind === "doc" || target.kind === "project"}
 	onnavigate={(href) => void navigate(href)}
 	{ontoggle}
 	{width}

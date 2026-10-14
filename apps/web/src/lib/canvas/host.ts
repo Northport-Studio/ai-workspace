@@ -137,6 +137,8 @@ export interface CanvasHost {
 	 * a flow, a cron monitor or an environment by hand.
 	 */
 	addMonitor?(at?: { x: number; y: number }, repoIds?: string[]): void;
+	/** The sidebar's Pinned list (the person's own; not the blocks' agent-context `pinned` flag). Absent: no "Pin to the sidebar". */
+	sidebarPins?: { isPinned(block: { id: string }): boolean; toggle(block: { id: string; type: string; title: string }): void };
 	/**
 	 * "Open its log" on a block an agent works on (a stat, a prototype): the block's own chat opens in the chat panel,
 	 * titled with the block's name. `sheetId` is the tab the block is on (null: the first), `kind` the block's type

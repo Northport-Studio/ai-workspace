@@ -50060,12 +50060,25 @@ export interface components {
                 workspace?: components["schemas"]["DefaultWorkspaceContext"];
                 project?: components["schemas"]["DefaultProjectContext"];
             };
+            pins?: {
+                [key: string]: components["schemas"]["NavPin"][];
+            };
             recent?: components["schemas"]["RecentItem"][];
         };
         /** @enum {string} */
         DefaultWorkspaceContext: "workspace" | "pinned";
         /** @enum {string} */
         DefaultProjectContext: "project" | "pinned";
+        NavPin: {
+            /** @enum {string} */
+            kind: "doc" | "prototype" | "project" | "research" | "block" | "file";
+            id: string;
+            label: string;
+            boardId?: string | null;
+            sheetId?: string | null;
+            blockType?: string;
+            path?: string;
+        };
         RecentItem: {
             /** @enum {string} */
             kind: "doc" | "prototype" | "project" | "research" | "file";
@@ -50103,6 +50116,9 @@ export interface components {
             context?: {
                 workspace?: components["schemas"]["DefaultWorkspaceContext"];
                 project?: components["schemas"]["DefaultProjectContext"];
+            };
+            pins?: {
+                [key: string]: components["schemas"]["NavPin"][];
             };
             recent?: components["schemas"]["RecentItem"][];
         };
