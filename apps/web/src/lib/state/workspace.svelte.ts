@@ -232,9 +232,9 @@ export class WorkspaceSession {
 	/** Which tab of a pinned chat column shows: the chat, or the page's "Context N" list. A page may ask for the list (`#context`). */
 	chatPinTab = $state<"chat" | "context">("chat");
 	/** The stats a workspace chat message is asked about: set by the Insights page while it shows. */
+	chatStats = $state.raw<{ allStats: true } | { statIds: string[] } | null>(null);
 	/** The review changes a project page put in its Agent composer ("Ask about this"). */
 	chatReviewChanges = $state.raw<{ repo: string; changeId: string }[]>([]);
-	chatStats = $state.raw<{ allStats: true } | { statIds: string[] } | null>(null);
 	/** The page on screen has its chat as part of it (`PageWithChat`): how the frame draws the chat. Null on other pages. */
 	chatPin = $state.raw<ChatPin | null>(null);
 	/** A prototype asked for with the request field: made on the open tab (from Home, on the first tab once it is open). */
