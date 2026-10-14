@@ -416,7 +416,7 @@ export class Containers {
 			// What the AI name is made from besides the instructions: each linked block's title and the start of a note's text.
 			const named: NameInput["context"] = inside.map((b) => ({ title: titleOf(b), excerpt: b.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))).slice(0, 400) : undefined }));
 			// A prototype among the context brings what is still asked of its screens: the project's first instructions list it.
-			const briefs = inside.flatMap((b) => (b.type === "prototype" ? [prototypeBrief({ title: b.title, dir: b.dir, round: b.round, screens: b.screens, comments: pendingComments(b.comments) })] : [])).filter(Boolean);
+			const briefs = inside.flatMap((b) => (b.type === "prototype" ? [prototypeBrief({ title: b.title, dir: b.dir, round: b.round, screens: b.screens, comments: pendingComments(b.comments), changes: b.changes })] : [])).filter(Boolean);
 			return { linkable, repoIds, named, spec, briefs, prototypeTitle: inside.find((b) => b.type === "prototype")?.title ?? "", mirrors: inside.filter((b): b is Extract<typeof b, { type: "mirror" }> => b.type === "mirror" && !b.hidden) };
 		});
 		if (spec === "missing") throw new RequestError(404, "spec_block_not_found", "That spec is not on this tab any more.");
@@ -461,7 +461,7 @@ export class Containers {
 					ids,
 					repoIds: inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])),
 					named: inside.map((b) => ({ title: titleOf(b), excerpt: b.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))).slice(0, 400) : undefined })),
-					briefs: inside.flatMap((b) => (b.type === "prototype" ? [prototypeBrief({ title: b.title, dir: b.dir, round: b.round, screens: b.screens, comments: pendingComments(b.comments) })] : [])).filter(Boolean),
+					briefs: inside.flatMap((b) => (b.type === "prototype" ? [prototypeBrief({ title: b.title, dir: b.dir, round: b.round, screens: b.screens, comments: pendingComments(b.comments), changes: b.changes })] : [])).filter(Boolean),
 				};
 			});
 			for (const repoId of found.repoIds) if (repoId) repoIds.add(repoId);
