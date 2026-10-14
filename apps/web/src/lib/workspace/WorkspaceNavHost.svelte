@@ -86,7 +86,7 @@
 	let customizing = $state(false);
 	const customizable = $derived<SidebarCustomizeItem[]>([
 		...lowerAll.map((place) => ({ id: place.id, label: place.label, icon: place.icon, group: "places" as const, hidden: tree.isHidden(place.id as NavItemId) })),
-		...(["docs", "prototypes", "projects", "research"] as const).map((id) => ({ id, label: { docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Research" }[id], icon: { docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
+		...(["docs", "prototypes", "projects", "research", "canvases"] as const).map((id) => ({ id, label: { docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Research", canvases: "Canvases" }[id], icon: { docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
 	]);
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
