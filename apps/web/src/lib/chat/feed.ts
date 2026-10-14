@@ -1,5 +1,6 @@
 /** Pure helpers for the chat feed. */
 
+import { askedInEdit } from "@yard/shared/doc";
 import type { ChatLogTone } from "@yard/shared/ui";
 import type { ChatGitEvent } from "@yard/shared/contract";
 import { previewKind } from "#lib/files/preview-kind.ts";
@@ -8,14 +9,16 @@ export type StepKind = "read" | "edit" | "run" | "search" | "other";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** `Read 3 files, edited 2, ran 1 command`: what a turn's tool steps amount to, in one line. */
-export function activitySummary(steps: { kind: StepKind }[]): string {
-	const count = (kind: StepKind) => steps.filter((step) => step.kind === kind).length;
+/** `Read 3 files, edited 2, ran 1 command`: what a turn's tool steps amount to, in one line. An edit that asked in a doc counts its questions. */
+export function activitySummary(steps: { kind: StepKind; asked?: number }[]): string {
+	const count = (kind: StepKind) => steps.filter((step) => step.kind === kind && !step.asked).length;
 	const [read, edit, run, search, other] = [count("read"), count("edit"), count("run"), count("search"), count("other")];
+	const asked = steps.reduce((sum, step) => sum + (step.asked ?? 0), 0);
 	const parts: string[] = [];
 	if (read) parts.push(`read ${plural(read, "file", "files")}`);
 	// "edited 2" after "read 3 files": the noun is said once.
 	if (edit) parts.push(read ? `edited ${edit}` : `edited ${plural(edit, "file", "files")}`);
+	if (asked) parts.push(`asked ${plural(asked, "question", "questions")}`);
 	if (run) parts.push(`ran ${plural(run, "command", "commands")}`);
 	if (search) parts.push(`searched ${plural(search, "time", "times")}`);
 	if (other) parts.push(parts.length ? `${plural(other, "other step", "other steps")}` : plural(other, "step", "steps"));
@@ -126,6 +129,8 @@ export interface ShapedStep {
 	command?: string;
 	message?: string;
 	thread?: string;
+	/** An edit that put questions into a doc (```question fences): how many. */
+	asked?: number;
 }
 
 /**
@@ -134,6 +139,9 @@ export interface ShapedStep {
  * them names it and can open its thread.
  */
 export function shapeStep<T extends { kind: string; label: string; detail?: string; input?: string; done?: boolean }>(step: T, agents: { id: string; description: string; agentType?: string }[] = []): T & Partial<ShapedStep> {
+	// The agent asked in a doc: "Asked in the doc · Open questions · 2".
+	const asked = step.kind === "edit" && step.input ? askedInEdit(step.input) : null;
+	if (asked) return { ...step, label: "Asked in the doc", detail: `${asked.section || "this doc"} · ${asked.count}`, asked: asked.count };
 	if (step.kind === "run" && step.detail) {
 		const { folder, commands } = splitCommand(step.detail);
 		if (commands.length === 0) return step;
@@ -164,7 +172,7 @@ export function linkSteps<T extends { kind: string; label: string; detail?: stri
 ): (T & Partial<ShapedStep> & { href?: string; image?: string })[] {
 	return steps.map((raw) => {
 		const step = shapeStep(raw, agents);
-		if ((step.kind !== "read" && step.kind !== "edit") || !step.detail) return step;
+		if ((step.kind !== "read" && step.kind !== "edit") || !step.detail || step.asked) return step;
 		const href = fileHref?.(step.detail) ?? undefined;
 		const image = step.kind === "read" && previewKind(step.detail) === "image" ? (fileSrc?.(step.detail) ?? undefined) : undefined;
 		return href || image ? { ...step, href, image } : step;

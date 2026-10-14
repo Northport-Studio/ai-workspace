@@ -54,6 +54,14 @@ describe("shapeStep", () => {
 		expect(two.detail).toBeUndefined();
 	});
 
+	test("an edit that puts questions into a doc says it asked there, and the summary counts the questions", () => {
+		const fence = (id: string) => `\`\`\`question\nid: ${id}\nchat: chat_1\nWhere should research live?\n- Under the board\n- Under the doc\n\`\`\``;
+		const input = JSON.stringify({ file_path: "docs/rethinking.md", old_string: "## Open questions\n", new_string: `## Open questions\n\n${fence("q1")}\n\n${fence("q2")}\n` });
+		const asked = shapeStep({ kind: "edit" as const, label: "Edited rethinking.md", detail: "docs/rethinking.md", input, done: true });
+		expect(asked).toMatchObject({ label: "Asked in the doc", detail: "Open questions · 2", asked: 2 });
+		expect(activitySummary([{ kind: "read" }, { kind: "read" }, { kind: "edit" }, asked])).toBe("Read 2 files, edited 1, asked 2 questions");
+	});
+
 	test("a sent message names who it went to and shows what it says", () => {
 		const step = { kind: "other", label: "SendMessage", input: JSON.stringify({ to: "agent-1", message: "Reuse the Modal." }), done: true };
 		expect(shapeStep(step, [{ id: "agent-1", description: "Org settings as a dialog" }])).toMatchObject({ label: "Sent a message to", detail: "Org settings as a dialog", message: "Reuse the Modal.", thread: "agent-1" });
