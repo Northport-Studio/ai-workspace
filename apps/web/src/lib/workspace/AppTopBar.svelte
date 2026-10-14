@@ -50,7 +50,7 @@
 		sidebar?: { needsYou: number; open: boolean; onopen: () => void };
 		/** Who has the workspace open, this person included. */
 		people?: PresencePerson[];
-		/** The runner, when it is offline or near a limit (`runnerChip`); null when it is fine. */
+		/** The runner, when it is offline, lagging or near a limit (`runnerChip`); null when it is fine. */
 		runner?: (RunnerChipState & { onretry?: () => void; retrying?: boolean; onmove?: () => void; settingsHref?: string }) | null;
 	}
 

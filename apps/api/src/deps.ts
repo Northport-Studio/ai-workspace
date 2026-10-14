@@ -39,6 +39,8 @@ import { type TerminalRecord, Terminals } from "./lib/terminals.ts";
 import { BoxCli } from "./lib/box-cli.ts";
 import { BoxSessions } from "./lib/box-session.ts";
 import { TestBaselines } from "./lib/test-baselines.ts";
+import { ReviewDigests } from "./lib/review.ts";
+import { ReviewExplainer } from "./lib/review-explain.ts";
 import { TestRuns } from "./lib/test-runs.ts";
 import { Monitors } from "./lib/monitors/index.ts";
 import { Status } from "./lib/status/index.ts";
@@ -102,6 +104,8 @@ export interface AppDeps {
 	previews: Previews;
 	/** What fails on each repository's base branch, and projects' runs compared with it. */
 	testBaselines: TestBaselines;
+	/** Review digests of projects' repositories, cached per head, and read ticks. */
+	review: ReviewDigests;
 	/** Test runs in progress (and the last ones that ended), per project, as runners report them. */
 	testRuns: TestRuns;
 	/** Flows, environments, cron monitors, insights and their alerts (docs/monitors.md). */
@@ -178,6 +182,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		apps: null as never,
 		previews: null as never,
 		testBaselines: null as never,
+		review: null as never,
 		testRuns: null as never,
 		monitors: null as never,
 		status: null as never,
@@ -245,6 +250,8 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.apps = new Apps(deps, masterKey);
 	deps.previews = new Previews(deps, masterKey);
 	deps.apps.install();
+	deps.review = new ReviewDigests(deps);
+	new ReviewExplainer(deps).install();
 	deps.testBaselines = new TestBaselines(deps);
 	deps.testBaselines.install();
 	deps.monitors = new Monitors(deps);

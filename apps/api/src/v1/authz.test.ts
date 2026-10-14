@@ -227,7 +227,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/orgs/{org}/runners/{id}/busy": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/runners/{id}/cancel-update": { policy: "org.admin" },
 	"PATCH /v1/orgs/{org}/runners/{id}": { policy: "org.admin", body: { agentConcurrency: 6, load: { cpuThreshold: 80, memoryThreshold: 85 } } },
-	"GET /v1/orgs/{org}/runners/{id}/queue": { policy: "org.admin" },
+	"GET /v1/orgs/{org}/runners/{id}/queue": { policy: "org.member" },
 	"POST /v1/orgs/{org}/runners/{id}/retry-failed": { policy: "org.admin", body: {} },
 	// No machine waits for a decision: an admin gets past the gate and is told so (409).
 	"POST /v1/orgs/{org}/runners/{id}/device/approve": { policy: "org.admin" },
@@ -547,6 +547,11 @@ const ROUTES: Record<string, Route> = {
 
 	// Apps (docs/hosting.md). No runner is connected: a call past the gate ends in 404 (no such app) or 409.
 	"GET /v1/containers/{id}/apps": { policy: "ws.view" },
+	// Review digest. No runner is connected and the project has no worktree: past the gate it is 404 repo_not_found.
+	"GET /v1/containers/{id}/review": { policy: "ws.view" },
+	"PUT /v1/containers/{id}/review/read/{changeId}": { policy: "ws.view", body: { contentHash: "abc123" } },
+	"DELETE /v1/containers/{id}/review/read/{changeId}": { policy: "ws.view" },
+	"GET /v1/containers/{id}/review/checklist": { policy: "ws.view" },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/start": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/stop": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/restart": { policy: "ws.edit", body: {} },
@@ -790,6 +795,8 @@ beforeAll(async () => {
 		repo: "atlas",
 		name: "web",
 		var: "LOG_LEVEL",
+		// Change ids hold `/` and `#`: the client sends them encoded.
+		changeId: encodeURIComponent("src/a.ts#function:main"),
 		port: "5173",
 		domain: "more.northport.dev",
 		provider: "mistral",

@@ -24,6 +24,7 @@
     "./chat": "./src/chat/index.ts",
     "./merge": "./src/merge/index.ts",
     "./tests": "./src/tests/index.ts",
+    "./review": "./src/review/index.ts",
     "./status": "./src/status/index.ts",
     "./vault": "./src/vault/index.ts",
     "./s3": "./src/s3/index.ts"

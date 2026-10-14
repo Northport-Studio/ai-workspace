@@ -64,7 +64,7 @@
 	const status = $derived.by((): { label: string; dot: "ok" | "warn" | "danger" | "neutral" } => {
 		if (!session.ready) return { label: "Not set up", dot: "neutral" };
 		if (!session.runnerOnline) return { label: "Runner offline", dot: "danger" };
-		if (lag) return { label: "Lagging", dot: "warn" };
+		if (lag) return { label: "Lagging, read-only", dot: "warn" };
 		// A warning, not a failure: red stays for offline, and nothing becomes read-only because of it.
 		if (load) return { label: "Under load", dot: "warn" };
 		return { label: "Connected", dot: "ok" };

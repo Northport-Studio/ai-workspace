@@ -245,7 +245,8 @@ Then the cards, in two columns when there is room:
 - **Context**: what the agent works from, see
   [the project's context](#the-project-s-context).
 - **Changes**: the files the project changed, the most changed first, with
-  the lines added and removed. **Review all N files** opens the Git view.
+  the lines added and removed. **Review all N files** opens the Git view,
+  or, once the project is in Review, [the review digest](review-digest.md).
 - **Git**: the branch, and the steps to the end as a list: commit the
   changes (when files are uncommitted), push the branch, open a pull
   request, merge. Each says where it stands. Once the work is done the next

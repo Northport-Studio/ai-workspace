@@ -1,5 +1,5 @@
 {
-  "id": "b5f7b902-fe27-4167-9a72-b6790e6bbc2f",
+  "id": "e2f52b48-8d27-443f-bff8-88c19ab1e5d1",
   "prevId": "0b1f07a8-bd68-4c05-ba63-d108b3f05b8f",
   "version": "7",
   "dialect": "postgresql",
@@ -1157,6 +1157,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "token_rotated_at": {
+          "name": "token_rotated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "token_rotated_by": {
+          "name": "token_rotated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "setup_token_hash": {
           "name": "setup_token_hash",
           "type": "text",
@@ -1462,6 +1474,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "runner_token_rotated_by_user_id_fk": {
+          "name": "runner_token_rotated_by_user_id_fk",
+          "tableFrom": "runner",
+          "tableTo": "user",
+          "columnsFrom": [
+            "token_rotated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "runner_owner_id_user_id_fk": {
@@ -2411,13 +2436,6 @@
         },
         "auto_open_pr": {
           "name": "auto_open_pr",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "pr_project_context": {
-          "name": "pr_project_context",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -4486,12 +4504,6 @@
         },
         "source_sheet_id": {
           "name": "source_sheet_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "source_doc_id": {
-          "name": "source_doc_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false

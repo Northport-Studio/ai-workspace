@@ -705,6 +705,11 @@ export const SendChatBody = z
 		/** Every stat of the workspace the sender may open, instead of `statIds`. */
 		allStats: z.boolean().optional(),
 		/**
+		 * Changes of the project's review digest asked about ("Ask about this"): the repository and the change id. The
+		 * agent gets each change's paths, structure hunks and reach from the digest. Only in a project's chat.
+		 */
+		reviewChanges: z.array(z.object({ repo: z.string().max(100), changeId: z.string().max(600) })).max(10).optional(),
+		/**
 		 * "Draft monitors": the turn drafts monitors for these repositories (directory names under `repos/`) and kinds on
 		 * the tab `sheetId` names. The agent gets the fixed instructions with the turn; the chat shows one sentence
 		 * ("Draft monitors for atlas: flows, on Dev, tab Monitors.") and the person's optional line (`note`), which replace `text`. Ignored in a project.

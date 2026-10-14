@@ -705,12 +705,21 @@ Everyone on the board sees the others live:
   person). Blocks
   an agent made have no marker.
 
-## When the runner is offline
+## When the runner is offline or the connection lags
 
-The board lives on the workspace's runner. When the runner goes offline, or
-the connection lags, a red **Runner offline, read-only** pill shows at the
-top of the board. You can still look around, pan and zoom, but changes are
-refused with a message until the runner is back.
+The board lives on the workspace's runner. When the runner goes offline, a
+red **Runner offline, read-only** pill shows at the top of the board. When
+only the connection lags (no reply for over 12 seconds, the runner silent
+for over 20, or the connection being opened again), a yellow **Connection
+lagging, read-only** pill shows instead. Either way you can still look
+around, pan and zoom, but changes are refused with a message until it is
+back.
+
+The top bar says it too, on every page of the workspace: a red **Runner
+offline** chip or a yellow **Connection lagging** chip, each with a
+**Read-only** badge and how long it has lasted. Click it for what it means
+and **Check again**. A lag usually clears by itself within seconds, and the
+chip goes with it.
 
 Edits that were already on their way when the runner went are not lost. The
 footer counts them as changes waiting for the runner. When it is back, Yard
@@ -718,7 +727,7 @@ applies them, says "Applied N changes made while the runner was away", and
 offers **Undo** if you would rather not keep them.
 
 The footer's right end shows one status for the workspace: **Connected**,
-**Under load**, **Lagging**, **Runner offline** or **Not set up**. Click it for the details:
+**Under load**, **Lagging, read-only**, **Runner offline** or **Not set up**. Click it for the details:
 **Connection** (how long a round trip to the API and on to the runner takes,
 when the last reply came, and the recent round trips), **Runner** (online or
 offline, whether the workspace is read-only, and how busy the runner's

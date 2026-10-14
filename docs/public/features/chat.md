@@ -269,7 +269,7 @@ after **Stop**. Take one back with ×, or all of yours with **Clear all**
 (shown with two or more; the workspace owner clears everyone's). When the
 runner is busy with other turns, the chat shows your place in its queue ("Queued: position 1 on the runner"). **Start
 now** next to it runs your turn right away, on top of what the runner is
-already doing. **Change limit** opens the runner's settings, where **Agents
+already doing. **Change limit** opens the runner's settings on **Agents and load**, where **Agents
 at once** says how many turns it runs before the next ones wait; the link
 shows for people who manage the runner (organization admins, or its owner
 for a personal runner). On a runner Yard shares between organizations,

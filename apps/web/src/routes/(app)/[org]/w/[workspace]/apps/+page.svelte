@@ -41,7 +41,7 @@
 
 	/** The runner's own settings open over this page (`?runner=<id>`); without a runner that hosts, the list of runners. */
 	function openRunnerSettings() {
-		void goto(hostedOn ? runnerSettingsUrl(page.url.href, hostedOn.id) : `/${page.params.org}/runners`);
+		void goto(hostedOn ? runnerSettingsUrl(page.url.href, hostedOn.id, "hosting") : `/${page.params.org}/runners`);
 	}
 
 	// A repository's own menu: one at a time.

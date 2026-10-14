@@ -381,6 +381,8 @@ export interface ChatMessageMeta {
 	/** A user message that gave stats as context (Insights): a retry gives them again. */
 	statIds?: string[];
 	allStats?: boolean;
+	/** A user message that asked about changes of the review digest: a retry asks again. */
+	reviewChanges?: { repo: string; changeId: string }[];
 	attachments?: string[];
 	activity?: ChatActivity[];
 	/** The subagents an agent message's turn handed work to. */
@@ -501,6 +503,8 @@ export const chatQueue = pgTable(
 		/** Stats given as context (Insights): their card ids, or every stat the sender may open (`allStats`). */
 		statIds: jsonb("stat_ids").$type<string[]>().notNull().default([]),
 		allStats: boolean("all_stats").notNull().default(false),
+		/** Changes of the project's review digest asked about ("Ask about this"): repository and change id. */
+		reviewChanges: jsonb("review_changes").$type<{ repo: string; changeId: string }[]>().notNull().default([]),
 		/** Docs of the board given as context: each one whole, or only the parts under some of its headings. */
 		contextDocs: jsonb("context_docs").$type<ChatContextDoc[]>(),
 		/** The composer's prototype mode for this run, told to the agent as one line. */

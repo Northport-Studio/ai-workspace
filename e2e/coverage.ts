@@ -33,9 +33,9 @@ const WORKSPACE = ["mobile", "canvas", "canvas-tools", "chat", "chat-people", "c
 /** Everything that draws or edits blocks on a canvas. */
 const CANVAS = ["mobile", "canvas", "canvas-view", "canvas-tools", "canvas-connectors", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview", "spec-blocks"] as const;
 /** A project (a "container" in code) and its page. */
-const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
+const PROJECT = ["review-digest", "spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
 /** The agent answering, in a chat or a project. */
-const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "background", "test-progress"] as const;
+const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "runner-settings", "background", "test-progress"] as const;
 
 export const RULES: readonly Rule[] = [
 	// --- documentation the web app renders: before the documentation rule, so it is not skipped ------------------
@@ -329,12 +329,12 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "runners",
 		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/lib/runner-devices.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts"],
-		run: ["org", "settings", "runner-load"],
+		run: ["org", "settings", "runner-load", "runner-settings"],
 	},
 	{
 		why: "the runner's load gate: its settings, the queue view, and what the chat says while a turn waits for load",
 		paths: ["apps/web/src/lib/runners/**", "apps/web/src/routes/(app)/admin/runners/**", "apps/runner/src/load.ts", "apps/runner/src/host-stats.ts", "apps/runner/src/box/manager.ts"],
-		run: ["runner-load", "settings", "org"],
+		run: ["runner-load", "runner-settings", "settings", "org"],
 	},
 	{ why: "archived workspaces and recovering them", paths: ["apps/web/src/lib/archived/**", "apps/web/src/lib/workspace/RecoverDialog.svelte", "apps/web/src/lib/workspace/recover.svelte.ts"], run: ["org", "workspace"] },
 	{ why: "history (the workspace's own remote)", paths: ["apps/web/src/lib/state/history.svelte.ts", "packages/shared/ui/app/HistoryList.svelte", "apps/api/src/lib/history-remote.ts"], run: ["org", "workspace"] },
@@ -387,6 +387,11 @@ export const RULES: readonly Rule[] = [
 		why: "code views and git",
 		paths: ["apps/web/src/routes/(app)/*/w/*/git/**", "apps/web/src/lib/code/**", "apps/web/src/lib/canvas/blocks/Code.svelte", "packages/shared/ui/canvas/{CodeLines,FileBlock,JsonTree,ViewSwitch}.svelte", "packages/shared/ui/container/{CodeView,CommitBox,CommitList,Diff*,GitCard,GitActionBar,ConflictCard,GitOperationDialog,FilePathBar,PaperFileTree,PaperPane,WorktreeChecklist}.svelte", "packages/shared/ui/app/GitPanelRow.svelte", "apps/runner/src/git/**", "docker/box/askpass.sh"],
 		run: ["code", "files", "spec-flow", "groups", "workspace"],
+	},
+	{
+		why: "the review digest of a project in Review: the runner's analysis, its API and read ticks, the brief, the ledger and the plain diff",
+		paths: ["apps/runner/src/review/**", "apps/api/src/lib/review.ts", "apps/api/src/lib/review-explain.ts", "apps/api/src/lib/review-context.ts", "apps/api/src/v1/review.ts", "apps/web/src/lib/review/**", "packages/shared/ui/review/**", "packages/shared/ui/review.ts", "packages/shared/src/review/**", "packages/shared/src/contract/review.ts"],
+		run: ["review-digest", "project-page"],
 	},
 	{
 		why: "the merge queue: queuing from the sidebar's selection, and the server merging one project at a time",

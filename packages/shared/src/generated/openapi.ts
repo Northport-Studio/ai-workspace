@@ -6773,7 +6773,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What runs and waits on an organization's runner, and what failed (org admins) */
+        /** What runs and waits on an organization's runner, and what failed (org members; only admins see other people's turns) */
         get: {
             parameters: {
                 query?: never;
@@ -32950,6 +32950,372 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/containers/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The review digest of a project's repository at its current head, with this user's read ticks that still hold. A head with no digest starts one on the runner and answers `pending`: poll until `ready` */
+        get: {
+            parameters: {
+                query?: {
+                    repo?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReviewState"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/containers/{id}/review/read/{changeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Tick a change as read by this user. The tick holds while the change keeps this content hash: a later commit that changes it clears it */
+        put: {
+            parameters: {
+                query?: {
+                    repo?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                    changeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReviewReadBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Take this user's tick off a change */
+        delete: {
+            parameters: {
+                query?: {
+                    repo?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                    changeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/containers/{id}/review/checklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The digest's Before you deploy items as a Markdown checklist (409 `digest_not_ready` before the first digest) */
+        get: {
+            parameters: {
+                query?: {
+                    repo?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReviewChecklist"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/containers/{id}/previews": {
         parameters: {
             query?: never;
@@ -49933,6 +50299,13 @@ export interface components {
                 edge: boolean;
                 acceptsWorkspaces: boolean;
             };
+            token: {
+                rotatedAt: string;
+                rotatedBy: {
+                    id: string;
+                    name: string;
+                } | null;
+            } | null;
         };
         RunnerDevice: {
             /** @enum {string} */
@@ -50024,7 +50397,16 @@ export interface components {
                 memPercent: number | null;
                 queueLength: number;
                 runningTurns: number;
+                diskUsedBytes: number | null;
+                diskTotalBytes: number | null;
             } | null;
+            hostedApps: number;
+            counts: {
+                running: number;
+                queued: number;
+                held: number;
+                failed: number;
+            };
             entries: components["schemas"]["RunnerQueueEntry"][];
         };
         RunnerQueueEntry: {
@@ -52145,6 +52527,10 @@ export interface components {
             monitorIds?: string[];
             statIds?: string[];
             allStats?: boolean;
+            reviewChanges?: {
+                repo: string;
+                changeId: string;
+            }[];
             draftMonitors?: {
                 repos: string[];
                 kinds: ("flow" | "cron" | "environment")[];
@@ -52906,6 +53292,187 @@ export interface components {
         HostedTicketBody: {
             /** Format: uri */
             url: string;
+        };
+        ReviewState: {
+            repo: string;
+            repos: components["schemas"]["ReviewRepo"][];
+            status: components["schemas"]["ReviewStatus"];
+            digest: components["schemas"]["ReviewDigest"];
+            explanations: components["schemas"]["ReviewExplanations"];
+            explaining: boolean;
+            reads: {
+                [key: string]: string;
+            };
+            error: string | null;
+            computedAt: string | null;
+        };
+        ReviewRepo: {
+            slug: string;
+            name: string;
+            base: string;
+            prNumber: number | null;
+            prUrl: string | null;
+        };
+        /** @enum {string} */
+        ReviewStatus: "pending" | "ready" | "failed";
+        ReviewDigest: {
+            baseSha: string;
+            headSha: string;
+            truncated: boolean;
+            stats: components["schemas"]["ReviewStats"];
+            changes: components["schemas"]["ReviewChange"][];
+            setup: components["schemas"]["ReviewSetupItem"][];
+        } | null;
+        ReviewStats: {
+            linesChanged: number;
+            linesToRead: number;
+            setupSteps: number;
+            foldedLines: number;
+            movedOrRepeated: number;
+            files: number;
+            parsers: string[];
+            unparsed: {
+                path: string;
+                /** @enum {string} */
+                reason: "noGrammar" | "parseError" | "tooLarge" | "binary";
+            }[];
+        };
+        ReviewChange: {
+            id: string;
+            group: components["schemas"]["ReviewGroup"];
+            kind: string;
+            paths: string[];
+            symbol: {
+                name: string;
+                kind: string;
+            } | null;
+            additions: number;
+            deletions: number;
+            contentHash: string;
+            reach: components["schemas"]["ReviewReach"];
+            readAs: string;
+            proof: components["schemas"]["ReviewProof"];
+            meaning: components["schemas"]["ReviewMeaning"];
+            risk: {
+                score: number;
+                reason: string;
+            };
+            summary: string;
+            hunks: components["schemas"]["ReviewHunk"][];
+        };
+        /** @enum {string} */
+        ReviewGroup: "readFirst" | "moved" | "sameEdit" | "newCode" | "setup" | "tests" | "folded";
+        ReviewReach: {
+            callers: number;
+            testCallers: number;
+            through: string | null;
+            /** @enum {string} */
+            measured: "syntax" | "text";
+            note: string;
+        } | null;
+        ReviewProof: {
+            rule: string;
+            holds: boolean;
+            detail: string;
+        } | null;
+        ReviewMeaning: {
+            /** @enum {string} */
+            type: "snapshot";
+            tables: {
+                name: string;
+                /** @enum {string} */
+                status: "new" | "changed" | "removed";
+                columns: {
+                    name: string;
+                    type: string;
+                    /** @enum {string} */
+                    status: "new" | "changed" | "removed" | "same";
+                }[];
+                indexes: string[];
+                foreignKeys: string[];
+                inSql: boolean;
+            }[];
+            previous: string | null;
+            sql: string[];
+        } | {
+            /** @enum {string} */
+            type: "journal";
+            entries: {
+                tag: string;
+                inPullRequest: boolean;
+            }[];
+        } | {
+            /** @enum {string} */
+            type: "lockfile";
+            format: string;
+            added: {
+                name: string;
+                from: string | null;
+                to: string | null;
+            }[];
+            removed: {
+                name: string;
+                from: string | null;
+                to: string | null;
+            }[];
+            moved: {
+                name: string;
+                from: string | null;
+                to: string | null;
+            }[];
+            manifests: string[];
+        } | {
+            /** @enum {string} */
+            type: "generated";
+            detected: string;
+            source: string | null;
+        } | {
+            /** @enum {string} */
+            type: "renames";
+            rows: {
+                before: string;
+                after: string;
+                pairedBy: string;
+                guess: boolean;
+            }[];
+            breaking: string | null;
+        } | null;
+        ReviewHunk: {
+            path: string;
+            header: string;
+            lines: components["schemas"]["ReviewHunkLine"][];
+            omitted: number;
+        };
+        ReviewHunkLine: {
+            /** @enum {string} */
+            kind: "context" | "add" | "del" | "rename" | "collapsed";
+            text: string;
+            oldLine: number | null;
+            newLine: number | null;
+        };
+        ReviewSetupItem: {
+            type: components["schemas"]["ReviewSetupType"];
+            title: string;
+            detail: string;
+            paths: string[];
+            snippet: string | null;
+        };
+        /** @enum {string} */
+        ReviewSetupType: "migration" | "envNew" | "envRemoved" | "cron" | "routes" | "compose" | "versions" | "inputs" | "removed" | "guide";
+        ReviewExplanations: {
+            whatChanged: {
+                text: string;
+                changeIds: string[];
+            }[];
+            perChange: {
+                [key: string]: string;
+            };
+        } | null;
+        ReviewReadBody: {
+            contentHash: string;
+        };
+        ReviewChecklist: {
+            markdown: string;
         };
         PreviewPorts: {
             enabled: boolean;
@@ -54563,6 +55130,13 @@ export interface components {
                 edge: boolean;
                 acceptsWorkspaces: boolean;
             };
+            token: {
+                rotatedAt: string;
+                rotatedBy: {
+                    id: string;
+                    name: string;
+                } | null;
+            } | null;
             org: {
                 id: string;
                 name: string;

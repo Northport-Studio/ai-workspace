@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { sha256Hex } from "@yard/shared";
 import type { LinkMessage } from "@yard/shared/protocol";
-import { workspace } from "../db/schema/index.ts";
+import { chat, chatMessage, hostedInstance, repo, workspace } from "../db/schema/index.ts";
 import { completeSetup } from "../lib/runner-setup.ts";
 import { body, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -60,6 +60,9 @@ describe("runner tokens", () => {
 		// It took the new token, so its connection stays.
 		expect(fake.closed).toEqual([]);
 		expect(t.deps.links.isOnline(created.runner.id)).toBe(true);
+		// Its settings say when, and who rotated it.
+		expect(rotated.runner.token).toMatchObject({ rotatedBy: { id: owner.id, name: "Alex Kim" } });
+		expect(Date.now() - Date.parse(rotated.runner.token.rotatedAt)).toBeLessThan(60_000);
 	});
 
 	test("a runner that cannot take the new token (too old, or it failed to save it) is revoked anyway and disconnected", async () => {
@@ -199,5 +202,48 @@ describe("runner update", () => {
 		expect((await stranger.post(`/v1/me/runners/${mine.id}/update`, {})).status).toBe(404);
 		expect((await stranger.get(`/v1/me/runners/${mine.id}/busy`)).status).toBe(404);
 		expect(asked).toBe(1);
+	});
+});
+
+describe("runner queue", () => {
+	test("any member reads an org runner's queue: counts for every turn, entries only for their own", async () => {
+		const invite = await body(await owner.post(`/v1/orgs/${orgId}/invites`, { email: "jo@northport.dev", role: "member" }));
+		const jo = await t.signUp("jo@northport.dev", "Jo Park");
+		expect((await jo.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {})).status).toBe(200);
+		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "queue-01" }));
+		const runnerId = created.runner.id;
+		const [ws] = await t.deps.db.insert(workspace).values({ orgId, runnerId, slug: "queue-space", name: "Queue space", status: "ready", createdBy: owner.id }).returning();
+		// One failed turn each: Alex's and Jo's.
+		for (const [who, error] of [
+			[owner.id, "Alex's secret plan failed"],
+			[jo.id, "Jo's turn failed"],
+		] as const) {
+			const [c] = await t.deps.db.insert(chat).values({ workspaceId: ws!.id, userId: who, status: "error" }).returning();
+			await t.deps.db.insert(chatMessage).values({ chatId: c!.id, seq: 1, role: "agent", text: "", meta: { error: { message: error } } } as never);
+		}
+		const [r] = await t.deps.db.insert(repo).values({ orgId, slug: "site", fullName: "northport/site", cloneUrl: "https://github.com/northport/site.git" }).returning();
+		await t.deps.db.insert(hostedInstance).values([
+			{ workspaceId: ws!.id, repoId: r!.id, appName: "web", runnerId, subdomain: "web-1", state: "running" },
+			{ workspaceId: ws!.id, repoId: r!.id, appName: "api", runnerId, subdomain: "api-1", state: "sleeping" },
+			{ workspaceId: ws!.id, repoId: r!.id, appName: "db", runnerId, subdomain: "db-1", state: "stopped" },
+		]);
+
+		const admin = await body(await owner.get(`/v1/orgs/${orgId}/runners/${runnerId}/queue`));
+		expect(admin.counts).toEqual({ running: 0, queued: 0, held: 0, failed: 2 });
+		expect(admin.entries).toHaveLength(2);
+		expect(admin.hostedApps).toBe(2);
+
+		const res = await jo.get(`/v1/orgs/${orgId}/runners/${runnerId}/queue`);
+		expect(res.status).toBe(200);
+		const member = await body(res);
+		expect(member.counts).toEqual({ running: 0, queued: 0, held: 0, failed: 2 });
+		expect(member.hostedApps).toBe(2);
+		expect(member.entries.map((e: { owner: { id: string } }) => e.owner.id)).toEqual([jo.id]);
+		// Nothing of anyone else's turns reaches them: not the title of their error, not their name.
+		const text = JSON.stringify(member);
+		expect(text).not.toContain("secret plan");
+		expect(text).not.toContain("Alex Kim");
+		// Retrying stays with the admins.
+		expect((await jo.post(`/v1/orgs/${orgId}/runners/${runnerId}/retry-failed`, {})).status).toBe(403);
 	});
 });

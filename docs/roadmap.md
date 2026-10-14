@@ -156,6 +156,16 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 - The status line's time moves on with the run's reports, not every second, in the sidebar row.
 - Estimated time remaining, and rerunning or filtering tests from the progress view, are out of scope so far.
 
+### Review digest, the rest
+
+- The three-pane "Change map" layout (symbol tree, diff, reach) of the prototype's direction C is not built; the ledger and its detail panel take its place.
+- Reach is counted by text (`git grep -w`) with one hop through a TypeScript wrapper; type-checked call graphs (LSP, rust-analyzer) would make it exact.
+- Readers by meaning beyond Drizzle snapshots and journals, lockfiles and generated headers: Prisma migrations, OpenAPI documents, protobuf, Terraform plan output.
+- More grammars through `apps/runner/src/review/languages.ts`, and recording each grammar's version next to its checksum (`grammars/README.md`).
+- Inside a changed symbol the diff is by lines; a node-level edit script (GumTree-style) would show moves inside a body.
+- The explanation request is a visible message in the project's chat, sent as the project's creator; a system turn of its own would keep the chat cleaner.
+- Ticks are personal; sharing them between reviewers, or showing who read what, is out of scope so far.
+
 ### Merge conflicts, the rest
 
 - Renumbering clashing migrations knows drizzle only (`apps/runner/src/git/migrations.ts`); Prisma, Rails and Alembic number theirs differently.

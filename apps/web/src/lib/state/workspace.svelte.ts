@@ -209,7 +209,7 @@ export class WorkspaceSession {
 	/** Which chat the sidebar shows: null is the workspace's, otherwise the open container's. */
 	chatScope = $state.raw<ChatScope | null>(null);
 	/** One controller per chat, so each keeps its messages and its composer while another is shown. */
-	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user, sheetId: () => this.sheetId, place: () => (this.view === "home" && this.quickStart ? "quick-start" : undefined), stats: () => this.chatStats });
+	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user, sheetId: () => this.sheetId, place: () => (this.view === "home" && this.quickStart ? "quick-start" : undefined), stats: () => this.chatStats, reviewChanges: () => this.chatReviewChanges });
 	/** The sheets of the workspace canvas this person may open. Set once the row is known. */
 	sheets = $state.raw<SheetsState | null>(null);
 	/** The sheet the workspace canvas shows (`?sheet=<id>`); null is the first sheet, the workspace canvas itself. */
@@ -234,6 +234,8 @@ export class WorkspaceSession {
 	chatPinTab = $state<"chat" | "context">("chat");
 	/** The stats a workspace chat message is asked about: set by the Insights page while it shows. */
 	chatStats = $state.raw<{ allStats: true } | { statIds: string[] } | null>(null);
+	/** The review changes a project page put in its Agent composer ("Ask about this"). */
+	chatReviewChanges = $state.raw<{ repo: string; changeId: string }[]>([]);
 	/** The page on screen has its chat as part of it (`PageWithChat`): how the frame draws the chat. Null on other pages. */
 	chatPin = $state.raw<ChatPin | null>(null);
 	/** Starting work: the one draft behind the dock (⌘J), Home's composer and every page's. Made by the workspace layout. */

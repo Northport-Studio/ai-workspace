@@ -184,6 +184,9 @@ describe("apps", () => {
 			await e2e.api("alex", "/v1/orgs/:org/runners", { json: { name: "hosting-box" } });
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/runners")}`, { waitUntil: "domcontentloaded" });
 			await alex.click("[data-runner='hosting-box'] >> text=Settings", T);
+			// It has never connected: the settings open on its setup steps, and "Settings" leads to the tabs.
+			await alex.click("[role='dialog']:has([data-runner-setup]) button:has-text('Settings')", T);
+			await alex.click("#runner-settings-tab-hosting", T);
 			const section = alex.locator("[data-runner-hosting-settings]");
 			await section.waitFor(T);
 			await section.getByRole("switch", { name: "Turn hosting on" }).click();

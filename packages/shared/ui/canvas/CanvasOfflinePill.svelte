@@ -7,22 +7,25 @@
 		text?: string;
 		/** A longer line for the tooltip: what is on screen meanwhile. */
 		detail?: string;
+		/** Red while the runner is away; yellow while only the connection lags (it usually clears by itself). */
+		tone?: "danger" | "warn";
 		/** Positioning classes from the canvas (top centre). */
 		class?: string;
 	}
 
-	let { text = "Runner offline, read-only", detail, class: klass = "" }: Props = $props();
+	let { text = "Runner offline, read-only", detail, tone = "danger", class: klass = "" }: Props = $props();
 </script>
 
-<!-- Red, where the rest of the canvas chrome is neutral: nothing on the canvas can be changed while it shows. -->
+<!-- Coloured, where the rest of the canvas chrome is neutral: nothing on the canvas can be changed while it shows. -->
 <div
 	role="status"
 	title={detail}
 	class={cx(
-		"flex h-8 cursor-default items-center gap-2 whitespace-nowrap rounded-control border border-line bg-danger-bg px-3 text-small font-medium text-danger-text shadow-overlay",
+		"flex h-8 cursor-default items-center gap-2 whitespace-nowrap rounded-control border px-3 text-small font-medium shadow-overlay",
+		tone === "warn" ? "border-warn bg-warn-bg text-warn-text" : "border-danger bg-danger-bg text-danger-text",
 		klass,
 	)}
 >
-	<Spinner size={14} tone="current" class="text-danger-text" />
+	<Spinner size={14} tone="current" />
 	{text}
 </div>

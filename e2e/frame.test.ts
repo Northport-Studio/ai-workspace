@@ -351,7 +351,7 @@ describe("notifications", () => {
 
 describe("the connection", () => {
 	test(
-		"the footer shows one health status and its card the ping times; when replies stop the card says how long ago the last one was, the status reads Lagging and the canvas goes read-only until they come back",
+		"the footer shows one health status and its card the ping times; when replies stop the card says how long ago the last one was, the status reads Lagging, the top bar and the canvas say read-only, and the canvas goes read-only until they come back",
 		journey("frame-lag", pages, async () => {
 			const context = await e2e.context("alex");
 			const page = await context.newPage();
@@ -399,6 +399,11 @@ describe("the connection", () => {
 				await page.waitForSelector("[data-footer-status][data-lagging]", { timeout: 20_000 });
 				expect(await status.innerText()).toContain("Lagging");
 				await until("the canvas is read-only", () => tools(page).locator("[data-tool='add']").isDisabled(), Boolean, 10_000);
+				// The top bar and the canvas say it too, in words: read-only because the connection lags, not because the runner is gone.
+				const chip = page.locator("[data-runner-chip='lagging']");
+				await chip.waitFor({ timeout: 10_000 });
+				expect(await chip.innerText()).toMatch(/Connection lagging[\s\S]*Read-only/);
+				expect(await page.locator("[data-canvas-offline-pill][data-lagging]").innerText()).toContain("Connection lagging, read-only");
 				await card.getByRole("tab", { name: "Runner" }).click();
 				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Read-only[\s\S]*Lag\s+(No reply from the API|Reconnecting)/);
 				await card.getByRole("tab", { name: "Connection" }).click();
@@ -408,6 +413,8 @@ describe("the connection", () => {
 				await page.waitForSelector("[data-footer-status]:not([data-lagging])", { timeout: 20_000 });
 				await until("the status is healthy again", () => status.innerText(), (t) => t.includes("Connected"), 20_000);
 				await until("the canvas is editable again", () => tools(page).locator("[data-tool='add']").isDisabled(), (disabled) => !disabled, 20_000);
+				await until("the top bar's chip is gone", () => page.locator("[data-runner-chip]").count(), (n) => n === 0, 10_000);
+				expect(await page.locator("[data-canvas-offline-pill]").count()).toBe(0);
 				await until("the stale note is gone", () => page.locator("[data-footer-stale]").count(), (n) => n === 0);
 				expect(await card.innerText()).toMatch(/This browser to the API\s+\d+ ms/);
 			} finally {

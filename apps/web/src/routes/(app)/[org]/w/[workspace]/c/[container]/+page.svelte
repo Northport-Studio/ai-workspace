@@ -23,6 +23,9 @@
 	import { ProjectAttachments } from "#lib/container/project-attachments.svelte.ts";
 	import { ProjectChanges } from "#lib/container/project-changes.svelte.ts";
 	import ReportCard from "#lib/container/ReportCard.svelte";
+	import ReviewSection, { REVIEW_TABS, type ReviewTab } from "#lib/review/ReviewSection.svelte";
+	import { ReviewDigestState } from "#lib/review/review-digest.svelte.ts";
+	import type { ReviewChange } from "@yard/shared/contract";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
 	import { blockIcon } from "#lib/canvas/list-rows.ts";
 	import { agentAtWork } from "#lib/state/containers.svelte.ts";
@@ -487,6 +490,42 @@
 		});
 	});
 
+	// ── The review of a done project: its digest, the tab in the URL (`?review=brief|structure|diff`) ──
+	const reviewTab = $derived<ReviewTab>(REVIEW_TABS.includes(page.url.searchParams.get("review") as ReviewTab) ? (page.url.searchParams.get("review") as ReviewTab) : "brief");
+	const reviewHref = (next: ReviewTab) => `${pageHref}?review=${next}`;
+	/** One state per project in review: keyed on its id, not on every update of the project row. */
+	const reviewId = $derived(reviewing && container && worktrees.length > 0 ? container.id : null);
+	const review = $derived(reviewId ? new ReviewDigestState(reviewId) : null);
+	/** A head that moved (a commit after the review started) asks for the digest again. */
+	const reviewHead = $derived(worktrees.map((repo) => `${repo.slug}:${repo.commits}/${repo.dirty}`).join("|"));
+	$effect(() => {
+		const current = review;
+		void reviewHead;
+		if (!current) return;
+		untrack(() => void current.load());
+	});
+	$effect(() => {
+		const current = review;
+		return () => current?.dispose();
+	});
+
+	// "Ask about this": a change (or the whole pull request) as a chip in the Agent composer; the change goes with the next message.
+	type AskChip = { id: string; label: string; change?: { repo: string; changeId: string; headSha: string } };
+	let asked = $state<AskChip[]>([]);
+	function askAbout(change: ReviewChange | null) {
+		const current = review?.state;
+		if (!current?.digest) return;
+		const pr = current.repos.find((r) => r.slug === current.repo)?.prNumber;
+		const chip: AskChip = change ? { id: `review:${change.id}`, label: `<> ${change.symbol?.name ?? change.paths[0]}`, change: { repo: current.repo, changeId: change.id, headSha: current.digest.headSha } } : { id: "review:pr", label: pr ? `#${pr}` : "This pull request" };
+		if (!asked.some((c) => c.id === chip.id)) asked = [...asked, chip];
+		session.layout?.setChat("open");
+	}
+	$effect(() => {
+		const changes = asked.flatMap((c) => (c.change ? [{ repo: c.change.repo, changeId: c.change.changeId }] : []));
+		untrack(() => (session.chatReviewChanges = changes));
+		return () => untrack(() => (session.chatReviewChanges = []));
+	});
+
 	// ── Files attached to the project ───────────────────────────────────
 	const attachments = new ProjectAttachments({ toast: (text, tone) => session.toast(text, tone), refresh: (id) => containers.refresh(id) });
 	let fileInput = $state<HTMLInputElement | null>(null);
@@ -807,7 +846,7 @@
 
 {#snippet reviewCards()}
 	{@render gitCard()}
-	{#if container && worktrees.length > 0}<ChangesCard {container} {changes} gitHref={hrefFor("git")} />{/if}
+	{#if container && worktrees.length > 0}<ChangesCard {container} {changes} gitHref={review ? reviewHref("structure") : hrefFor("git")} />{/if}
 {/snippet}
 
 {#snippet gitCard()}
@@ -873,6 +912,7 @@
 							</div>
 							<!-- One column: the report under Git, so pushing and merging stay at the top. -->
 							{#if !besideReport}<ReportCard {session} {container} {base} />{/if}
+							{#if review}<ReviewSection {container} {review} tab={reviewTab} hrefOf={reviewHref} onask={askAbout} />{/if}
 						{:else}
 							<!-- What the agent wrote up when the work was done: the overview, before the cards it is made from. -->
 							<ReportCard {session} {container} {base} />
@@ -934,7 +974,7 @@
 			{#if specPage}
 				<PageWithChat {session} placeholder="Say what to change in the spec" contextCount={contextTotal} context={contextTab}>{@render specView()}</PageWithChat>
 			{:else}
-				<PageWithChat {session} title="Agent" status={chatStatus} placeholder={container.status === "done" ? "Ask for a change, or about the work" : "Steer the agent, or ask about the work"}>{@render projectView()}</PageWithChat>
+				<PageWithChat {session} title="Agent" status={chatStatus} chips={asked} onremovechip={(id) => (asked = asked.filter((c) => c.id !== id))} placeholder={asked.length ? "Ask about this change" : container.status === "done" ? "Ask for a change, or about the work" : "Steer the agent, or ask about the work"}>{@render projectView()}</PageWithChat>
 			{/if}
 		{:else}
 			{@render header()}

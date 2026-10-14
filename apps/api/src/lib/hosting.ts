@@ -22,7 +22,7 @@ export const MULTI_DOMAIN_RUNNER_VERSION = "0.24.0";
 export const EDGE_LIMITS_KEY = "edge.limits";
 const TICKET_TTL_S = 60;
 /** Instance states whose public names the edge serves. */
-const LIVE_STATES = ["pending", "fetching", "building", "starting", "running"] as const;
+export const LIVE_STATES = ["pending", "fetching", "building", "starting", "running"] as const;
 
 const month = (at = new Date()) => at.toISOString().slice(0, 7);
 const nextMonth = (at = new Date()) => Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1);

@@ -9,6 +9,7 @@ export const ID_PREFIXES = [
 	"fbf", "fbe",
 	"vlt", "vgr",
 	"doc",
+	"rvd",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 
