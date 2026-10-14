@@ -21,6 +21,7 @@
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { pinKey, refOfPin } from "#lib/state/pins.ts";
+	import { newDocOnFirstBoard } from "./new-doc.ts";
 	import { registerNavDropTargets } from "./drop-targets.ts";
 	import { investigationOf } from "./investigations.ts";
 	import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
@@ -127,11 +128,31 @@
 	const screen = $derived(onBoard ? session.board : null);
 	const openDocs = $derived(screen ? boardDocsProps(screen) : null);
 	const openPrototypes = $derived(screen ? prototypeRows(screen, base) : null);
+	/**
+	 * The last live rows of each board's docs and prototypes. Leaving the board page drops the live screen; until the
+	 * server's list is read again these keep the tree as it was, so it does not redraw from a different source.
+	 */
+	let lastLive = $state.raw<Record<string, { docs: NavBoardDoc[]; prototypes: NavBoardDoc[] }>>({});
+	$effect(() => {
+		const board = openBoard;
+		const docs = openDocs?.docs;
+		const prototypes = openPrototypes;
+		if (!board || !docs || !prototypes) return;
+		untrack(() => (lastLive = { ...lastLive, [board.id]: { docs: docs.map((d) => ({ ...d, current: false })), prototypes: prototypes.map((d) => ({ ...d, current: false })) } }));
+	});
+	/** The server's list was read again: it is the truth, the kept rows go. */
+	$effect(() => {
+		void sheets?.boardItems;
+		untrack(() => {
+			if (!screen) lastLive = {};
+		});
+	});
 	/** Another board is on screen: what the boards hold is read again. */
 	$effect(() => {
 		void openBoard?.id;
 		untrack(() => void sheets?.loadItems());
 	});
+
 	/** The open project, on its own page. */
 	const openProject = $derived(place === "project" ? session.openContainerDto : null);
 	/** Every doc, prototype, project and investigation of the workspace, across boards. Boards not on screen are listed from the server. */
@@ -153,8 +174,9 @@
 			}
 			for (const sheet of sheets!.canvasesOf(board.id)) sheet.id && canvases.push({ id: sheet.id, title: sheet.name || "Canvas", href: tabHref(base, sheet.id), icon: "grid", kind: "canvas", current: place === "board" && session.sheetId === sheet.id, menu: true, board: board.id });
 			const held = sheets!.boardItems.find((items) => items.boardId === board.id);
-			const boardDocs = isOpen && openDocs ? openDocs.docs : held?.docs.map((doc): NavBoardDoc => ({ id: doc.id, title: doc.title, href: boardHref(base, tab?.id ?? null, { doc: doc.id }), icon: "file-text", untitled: doc.untitled, archived: doc.archived, menu: true }));
-			const boardPrototypes = isOpen && openPrototypes ? openPrototypes : held?.prototypes.map((row): NavBoardDoc => ({ id: row.id, title: row.title, href: prototypeHref(base, board.id, row.id), icon: "monitor", kind: "prototype", archived: row.archived, menu: true }));
+			const kept = lastLive[board.id];
+			const boardDocs = isOpen && openDocs ? openDocs.docs : kept && !screen ? kept.docs : held?.docs.map((doc): NavBoardDoc => ({ id: doc.id, title: doc.title, href: boardHref(base, tab?.id ?? null, { doc: doc.id }), icon: "file-text", untitled: doc.untitled, archived: doc.archived, menu: true }));
+			const boardPrototypes = isOpen && openPrototypes ? openPrototypes : kept && !screen ? kept.prototypes : held?.prototypes.map((row): NavBoardDoc => ({ id: row.id, title: row.title, href: prototypeHref(base, board.id, row.id), icon: "monitor", kind: "prototype", archived: row.archived, menu: true }));
 			for (const doc of boardDocs ?? []) docs.push({ ...doc, board: board.id });
 			for (const row of boardPrototypes ?? []) prototypes.push({ ...row, board: board.id });
 		}
@@ -212,7 +234,7 @@
 			if (variant !== "beside") ontoggle(false);
 		};
 		const add = canEdit && !!session.work;
-		const addDoc = openDocs?.onadddoc;
+		const addDoc = openDocs?.onadddoc ?? (canEdit && sheets?.firstBoard ? () => void newDocOnFirstBoard(session, base) : undefined);
 		const fold = (id: NavKindSection["id"]) => tree.folded(id);
 		return tree.sorted<NavKindSection>([
 			{ id: "pinned", label: "Pinned", items: pinnedRows, folded: fold("pinned") },
