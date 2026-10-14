@@ -77,7 +77,7 @@
 
 	/** A top-level kind of thing in the sidebar: every doc, prototype, project or piece of research of the workspace, across boards. */
 	export interface NavKindSection {
-		id: NavBoardGroup["id"] | "pinned";
+		id: NavBoardGroup["id"] | "pinned" | "repos";
 		label: string;
 		/** Its rows, each with the `board` it lives on. */
 		items: NavBoardDoc[];
