@@ -562,7 +562,7 @@
 				data-composer-attach
 				onclick={() => (sources.length > 1 ? (attachMenu = !attachMenu) : picker?.click())}
 			>
-				<Icon name="paperclip" size={16} /><span class="@max-md:hidden">Attach</span><Icon name="chevron-down" size={12} class="@max-md:hidden" />
+				<Icon name="paperclip" size={16} /><span class="@max-sm:hidden">Attach</span><Icon name="chevron-down" size={12} class="@max-sm:hidden" />
 			</button>
 			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-composer-picker onchange={picked} />
 			{#if attachMenu}<ComposerAttachMenu anchor={attachButton ?? null} {sources} onclose={() => (attachMenu = false)} />{/if}
