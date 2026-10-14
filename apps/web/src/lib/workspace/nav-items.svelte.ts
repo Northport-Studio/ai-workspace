@@ -249,7 +249,7 @@ export class NavItemActions {
 		if (route === "rejected" || !attachTargetOf(target)) return void session.toast(`${source.label} cannot be added to ${target.label}`, "error");
 		if (route === "project") return this.#attachToProject(target, source);
 		const item: NavBoardDoc = { id: source.id, title: source.label, href: this.#hrefOf(source), icon: "file-text", kind: source.kind === "doc" || source.kind === "prototype" || source.kind === "project" || source.kind === "research" || source.kind === "repo" ? source.kind : "doc" };
-		if (target.kind !== "doc") return void session.toast("Research takes links in its own chat, not by drop yet", "error");
+		if (target.kind !== "doc") return void session.toast(`Open ${target.label} to place ${source.label} there`);
 		const boardId = target.boardId ?? session.sheets?.boards[0]?.id ?? "";
 		const screen = await this.#open(boardId, this.#boardHref(boardId));
 		if (!screen || screen.board.readOnly) return;

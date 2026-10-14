@@ -14,7 +14,7 @@ export function registerNavDropTargets(attach: (kind: string, targetId: string, 
 	registerBuiltinItemTypes();
 	if (done) return;
 	done = true;
-	for (const kind of ["doc", "project"] as const) {
+	for (const kind of ["doc", "project", "prototype", "research", "canvas"] as const) {
 		registerDropTarget({
 			kind,
 			accepts: (item, targetId) => routeDrop({ kind, id: targetId }, asRef(item)) !== "rejected",

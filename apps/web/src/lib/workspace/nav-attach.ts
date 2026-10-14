@@ -1,33 +1,49 @@
 /**
- * What dropping one thing on another row of the sidebar does, as pure functions: which kinds can take a drop, and
- * the closure a project takes with a dropped item (everything it references, each thing once, cycles included).
- * `NavItemActions.attach` (nav-items.svelte.ts) does the changes.
+ * What dropping one thing on another row of the sidebar does, as pure functions: whether a row takes it (from what
+ * each kind accepts), and the closure a project takes with a dropped item (everything it references, each thing
+ * once, cycles included). `NavItemActions.attach` (nav-items.svelte.ts) does the changes.
  */
+import { entityOfFlat, refusalOf, registerBuiltinEntityKinds, type EntityRef, type FlatRef } from "@yard/shared/entity";
 import type { WorkRef } from "@yard/shared/ui";
 
-/** The kinds of row something can be dropped on. */
-export type AttachTarget = "doc" | "project" | "research";
+registerBuiltinEntityKinds();
 
-/** What can take a drop: a doc, a project or research. Boards and the lower places are out of scope. */
+/** The kinds of row something can be dropped on. */
+export type AttachTarget = "doc" | "project" | "research" | "prototype" | "canvas";
+
+const TARGETS: readonly string[] = ["doc", "project", "research", "prototype", "canvas"];
+
+/** What can take a drop: the kinds whose descriptor holds anything. Boards and the lower places are out of scope. */
 export function attachTargetOf(ref: Pick<WorkRef, "kind">): AttachTarget | null {
-	return ref.kind === "doc" || ref.kind === "project" || ref.kind === "research" ? ref.kind : null;
+	return TARGETS.includes(ref.kind) ? (ref.kind as AttachTarget) : null;
 }
 
-/** What a drop does: reference or link it in a doc, attach it to a project, a link card in research, or nothing. */
-export type DropRoute = "doc" | "project" | "link" | "rejected";
+/** What a drop does: reference it in a doc, attach it to a project or prototype, open the target to place it, or nothing. */
+export type DropRoute = "doc" | "project" | "prototype" | "open" | "rejected";
 
-/** How `source` dropped on `target` is handled. A thing is never dropped on itself. */
-export function routeDrop(target: Pick<WorkRef, "kind" | "id">, source: Pick<WorkRef, "kind" | "id">): DropRoute {
-	if (target.kind === source.kind && target.id === source.id) return "rejected";
-	switch (attachTargetOf(target)) {
+const entityOf = (ref: Pick<WorkRef, "kind" | "id"> & Partial<WorkRef> & { ref?: FlatRef["ref"] }): EntityRef => entityOfFlat({ ...ref, label: ref.label }) ?? { kind: ref.kind as EntityRef["kind"], id: ref.id };
+
+/**
+ * Why `target` does not take `source`, or null when it does. One rule for every row, from what each kind accepts
+ * (`@yard/shared/entity`): a thing is never dropped on itself, and a kind that is not listed is refused with its name.
+ */
+export function dropRefusal(target: Pick<WorkRef, "kind" | "id">, source: Pick<WorkRef, "kind" | "id"> & Partial<WorkRef> & { ref?: FlatRef["ref"] }): string | null {
+	if (!attachTargetOf(target)) return "Nothing can be dropped here";
+	return refusalOf(entityOf(target), entityOf(source));
+}
+
+/** How `source` dropped on `target` is handled. */
+export function routeDrop(target: Pick<WorkRef, "kind" | "id">, source: Pick<WorkRef, "kind" | "id"> & Partial<WorkRef> & { ref?: FlatRef["ref"] }): DropRoute {
+	const kind = attachTargetOf(target);
+	if (!kind || dropRefusal(target, source)) return "rejected";
+	switch (kind) {
 		case "doc":
-			return source.kind === "board" || source.kind === "monitor" || source.kind === "chat" ? "rejected" : "doc";
 		case "project":
-			return source.kind === "project" || source.kind === "research" || source.kind === "monitor" || source.kind === "chat" || source.kind === "board" ? "rejected" : "project";
-		case "research":
-			return source.kind === "doc" || source.kind === "prototype" || source.kind === "block" || source.kind === "file" ? "link" : "rejected";
+		case "prototype":
+			return kind;
 		default:
-			return "rejected";
+			// An investigation or a canvas lives on a sheet of its own: it is opened, and the item is placed there.
+			return "open";
 	}
 }
 
