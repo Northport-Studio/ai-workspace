@@ -18,9 +18,12 @@
 	import { outlineItems } from "#lib/canvas/list-rows.ts";
 	import { formatKeys } from "#lib/hotkeys.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
+	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { investigationOf } from "./investigations.ts";
 	import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
+	import { ProjectSelection } from "./project-selection.svelte.ts";
+	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import type { NavItemId, NavTree } from "./nav-tree.svelte.ts";
 	import { projectGroup, type ProjectGroup } from "./project-groups.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
@@ -147,7 +150,7 @@
 		// Needs you first, then done, then drafts, then what is still running; each keeps its order within.
 		const rank: Record<ProjectGroup, number> = { needs_you: 0, review: 1, drafts: 2, running: 3 };
 		const projects = session.containers
-			.map((container) => ({ row: { ...projectRow(session, container, openProject?.id === container.id), board: first }, rank: rank[projectGroup(container)] }))
+			.map((container) => ({ row: { ...projectRow(session, container, openProject?.id === container.id), selected: selection.has(container.id), board: first }, rank: rank[projectGroup(container)] }))
 			.sort((a, b) => a.rank - b.rank)
 			.map((entry) => entry.row);
 		// What is still working goes last; the rest keeps its order.
@@ -167,7 +170,7 @@
 		return ([
 			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: docs, folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
 			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: prototypes, folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
-			{ id: "projects", label: "Projects", href: `${base}/projects`, current: place === "projects", items: projects, folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined },
+			{ id: "projects", label: "Projects", href: `${base}/projects`, current: place === "projects", items: projects, folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
 			{ id: "research", label: "Investigate", href: `${base}/investigate`, current: place === "investigate", items: research, folded: fold("research"), addLabel: "New investigation", onadd: add ? start("investigate") : undefined },
 			{ id: "canvases", label: "Canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && openBoard ? newCanvas : undefined },
 		] satisfies NavKindSection[]).filter((section) => !tree.isHidden(section.id));
@@ -205,6 +208,42 @@
 			if (row) untrack(() => recordVisit({ kind, id: row.id, workspace: workspace.id, board: kind === "project" ? undefined : row.board, title: row.title }));
 		}
 	});
+	// ── Several projects at once: the merge queue ───────────────────────
+	// ⌘/Ctrl-click toggles a project, Shift-click selects the rows between; a bar under the list queues the Done ones.
+	const store = $derived(session.containerState);
+	const selection = new ProjectSelection();
+	const projectIds = $derived(session.containers.map((container) => container.id));
+	$effect(() => selection.prune(projectIds));
+	const picked = $derived(selection.ordered(projectIds).map((id) => session.containers.find((container) => container.id === id)!));
+	/** Done projects not in the queue yet (a failed one is retried). */
+	const queueable = (container: ContainerDto) => container.status === "done" && (!container.mergeQueue || container.mergeQueue.state === "failed");
+	const pickedDone = $derived(picked.filter(queueable));
+	let queueing = $state.raw<{ items: ContainerDto[]; skipped: number } | null>(null);
+
+	function selectProject(item: NavBoardDoc, event: MouseEvent) {
+		const open = openProject?.id ?? null;
+		if (event.shiftKey && !(event.metaKey || event.ctrlKey)) selection.range(projectIds, item.id, open);
+		else selection.toggle(item.id, projectIds, open);
+	}
+	function askQueue() {
+		if (pickedDone.length === 0) session.toast("Only Done projects can be queued for merge.", "error");
+		else queueing = { items: pickedDone, skipped: picked.length - pickedDone.length };
+	}
+	async function queue(options: { method: "merge" | "squash" | "rebase"; closeAfter: boolean }) {
+		if (!store || !queueing) return;
+		const list = queueing.items;
+		const skipped = await store.enqueueMerge(
+			list.map((container) => container.id),
+			options,
+		);
+		queueing = null;
+		if (!skipped) return session.toast(store.error ?? "The projects could not be queued.", "error");
+		selection.clear();
+		const queued = list.length - skipped.length;
+		const left = skipped.length ? `. ${skipped.length} not queued: ${skipped[0]!.reason}` : "";
+		session.toast(queued === 1 ? `Queued "${list.find((item) => !skipped.some((s) => s.containerId === item.id))?.title}" for merge${left}` : `Queued ${queued} projects for merge${left}`, queued ? undefined : "error");
+	}
+
 	/** What a row's ⋯ menu and a drag do with it. */
 	const items = $derived(new NavItemActions(session, base, navigate));
 
@@ -268,6 +307,8 @@
 	onfoot={footRow}
 	{runner}
 	{itemMenu}
+	selectable={["project"]}
+	onitemselect={selectProject}
 	onitemrename={(board, item, title) => items.rename(board, item, title)}
 	onitemdrag={(board, item, event) => items.drag(board, item, event)}
 	onnavigate={(href) => void navigate(href)}
@@ -279,6 +320,37 @@
 	outline={tab ? outlineSection : undefined}
 	{outlineCount}
 />
+
+{#snippet selectionBar()}
+	{@const notDone = picked.length - picked.filter((container) => container.status === "done").length}
+	<div class="sticky bottom-2 z-10 mx-1 mt-1 flex flex-none flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay" data-selection-bar={picked.length}>
+		<div class="flex items-center gap-2">
+			<span class="min-w-0 flex-1 truncate text-small text-fg">{picked.length} selected</span>
+			<button type="button" class="min-h-8 rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover" data-selection-clear onclick={() => selection.clear()}>Clear</button>
+		</div>
+		{#if notDone > 0}
+			<span class="text-small text-fg-muted" data-selection-note>{notDone === picked.length ? "None of them is done: only Done projects can be queued." : `${notDone} ${notDone === 1 ? "is" : "are"} not done and ${notDone === 1 ? "is" : "are"} left out.`}</span>
+		{/if}
+		{#if canEdit}
+			<button type="button" class="h-9 w-full rounded-control border border-line-strong bg-surface px-3 text-body font-medium text-fg hover:bg-surface-hover disabled:opacity-60" disabled={pickedDone.length === 0 || !!store?.busy?.startsWith("queue:")} data-queue-selected onclick={askQueue}>Queue {pickedDone.length || ""} for merge</button>
+		{/if}
+	</div>
+{/snippet}
+
+{#if queueing}
+	<QueueMergeDialog
+		titles={queueing.items.map((container) => container.title)}
+		skipped={queueing.skipped}
+		waitForChecks={!!workspace.mergeQueueWaitForChecks}
+		busy={!!store?.busy?.startsWith("queue:")}
+		onconfirm={(options) => void queue(options)}
+		oncancel={() => (queueing = null)}
+		onsettings={() => {
+			queueing = null;
+			void openSettings("general");
+		}}
+	/>
+{/if}
 
 {#if customizing}
 	<SidebarCustomizeDialog items={customizable} ontoggle={(id, hidden) => tree.setHidden(id as NavItemId, hidden)} onreset={() => tree.showAll()} onclose={() => (customizing = false)} />

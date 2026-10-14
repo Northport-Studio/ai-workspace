@@ -14,6 +14,7 @@ import { tick } from "svelte";
 import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
 import { setRefDrag, type NavBoardDoc, type NavItemKind, type NavItemTarget, type WorkRef } from "@yard/shared/ui";
+import { queueCaption } from "#lib/container/merge-queue.ts";
 import type { BoardScreen } from "#lib/board/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { copyText } from "#lib/state/nav.ts";
@@ -33,9 +34,17 @@ export function projectRow(session: WorkspaceSession, container: ContainerDto, c
 		kind: "project",
 		current,
 		running: container.agentState === "running",
-		note: container.agentState === "awaiting_input" ? { label: "needs you", tone: "warn" } : undefined,
+		note: queueNote(container) ?? (container.agentState === "awaiting_input" ? { label: "needs you", tone: "warn" } : undefined),
 		menu: true,
 	};
+}
+
+const QUEUE_TONE = { accent: "neutral", amber: "warn", red: "danger" } as const;
+
+/** Where a project is in the merge queue, in a few words at the right of its row. */
+function queueNote(container: ContainerDto): NavBoardDoc["note"] {
+	const caption = queueCaption(container);
+	return caption ? { label: caption.label, tone: QUEUE_TONE[caption.tone] } : undefined;
 }
 
 /** The prototypes of a board on screen, as rows. */
