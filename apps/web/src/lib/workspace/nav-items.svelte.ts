@@ -323,7 +323,13 @@ export class NavItemActions {
 							? () => session.closeContainer(project.id, project.slug)
 							: undefined,
 			ondelete:
-				kind === "doc" && canEdit && doc
+				kind === "prototype" && canEdit
+					? () => {
+							loaded!.board.deletingPrototype = { id: item.id, title: item.title };
+						}
+					: kind === "prototype" && away
+						? there((screen) => (screen.board.deletingPrototype = { id: item.id, title: item.title }))
+						: kind === "doc" && canEdit && doc
 					? () => {
 							loaded!.board.deleting = doc;
 						}
