@@ -222,6 +222,27 @@ describe("the doc page", () => {
 	);
 
 	test(
+		"on Home a doc row's ⋯ menu still renames, duplicates, archives and deletes: Archive opens the board and archives the doc there",
+		journey("doc-page-home-menu", () => [alex], async () => {
+			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='home']").first().click();
+			await alex.locator("[data-view='home']").waitFor(T);
+			const docs = await boardGroup(alex, "docs");
+			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']:not([data-archived])", { hasText: "Untitled" }).first();
+			const docId = (await row.getAttribute("data-nav-doc"))!;
+			await row.hover();
+			await row.locator("[data-doc-menu]").click();
+			const menu = alex.locator("[data-nav-item-menu='doc']");
+			await menu.waitFor(T);
+			const has = await menu.locator("[data-doc-command]").evaluateAll((els) => els.map((el) => el.getAttribute("data-doc-command")!));
+			for (const c of ["rename", "duplicate", "tick", "archive", "delete"]) expect(has).toContain(c);
+			await menu.locator("[data-doc-command='archive']").click();
+			// Out of the docs (it is listed under Archived, folded).
+			await until("the doc is archived", () => alex.locator(`[data-sidebar='left'] [data-nav-doc='${docId}']:not([data-archived])`).count(), (n) => n === 0, 20_000);
+			await openDoc(alex, "Main");
+		}),
+	);
+
+	test(
 		"⌘J opens the Start work composer away from a doc too, on the Monitors page",
 		journey("doc-page-anywhere", () => [alex], async () => {
 			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").first().click();

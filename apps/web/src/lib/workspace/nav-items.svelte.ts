@@ -13,7 +13,7 @@
  */
 import { tick } from "svelte";
 import * as Y from "yjs";
-import { addDoc, docsMap, pageFragment, updateBlock, type Block } from "@yard/shared/canvas";
+import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
 import { setRefDrag, type NavBoardDoc, type NavBoardGroup, type NavItemKind, type NavItemTarget, type WorkRef } from "@yard/shared/ui";
 import type { BoardScreen } from "#lib/board/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
@@ -245,10 +245,15 @@ export class NavItemActions {
 			void this.session.sheets?.rename(item.id, title);
 			return;
 		}
+		const apply = (screen: BoardScreen | null) => {
+			if (!screen || screen.board.readOnly) return;
+			if (kind === "doc") screen.board.rename(item.id, title);
+			else if (kind === "prototype") screen.board.canvas.editBoard((doc, origin) => void updateBlock(doc, item.id, { title } as Partial<Block>, origin), "rename");
+		};
+		// Renamed from Home or another page: the board is opened for it first.
 		const screen = this.#loaded(boardId);
-		if (!screen || screen.board.readOnly) return;
-		if (kind === "doc") screen.board.rename(item.id, title);
-		else if (kind === "prototype") screen.board.canvas.editBoard((doc, origin) => void updateBlock(doc, item.id, { title } as Partial<Block>, origin), "rename");
+		if (screen) apply(screen);
+		else void this.#open(boardId, this.#boardHref(boardId)).then(apply);
 	}
 
 	/** Puts what a row stands for on a drag: the work composer takes it as a chip. */
@@ -269,6 +274,17 @@ export class NavItemActions {
 		const project = kind === "project" ? session.containers.find((c) => c.id === item.id) : undefined;
 		const research = kind === "research" ? (session.sheets?.byId(item.id)?.investigation ?? null) : null;
 		const doc = kind === "doc" ? loaded?.board.docs.find((d) => d.id === item.id) : undefined;
+		// Away from the item's board (on Home, say) its own commands open the board first, then act there.
+		const away = !loaded && session.canEdit && (kind === "doc" || kind === "prototype");
+		const there = (act: (screen: BoardScreen) => void) => () =>
+			void this.#open(boardId, this.#boardHref(boardId)).then((screen) => {
+				if (screen && !screen.board.readOnly) act(screen);
+			});
+		const docThere = (act: (screen: BoardScreen, doc: DocMeta) => void) =>
+			there((screen) => {
+				const found = screen.board.docs.find((d) => d.id === item.id);
+				if (found) act(screen, found);
+			});
 		const targets = session.canEdit ? this.#targets(item) : [];
 
 		/** The chat column of the item's board: on the doc itself for a doc, else on the board's doc page as it is. */
@@ -312,16 +328,25 @@ export class NavItemActions {
 			onmention: mention ? () => mention.set(mention.draft ? `${mention.draft.replace(/\s*$/, " ")}@${item.title} ` : `@${item.title} `) : undefined,
 			onreference: targets.length ? (target) => this.#reference(boardId, item, target.id) : undefined,
 			oncopylink: () => void copyText(new URL(item.href, window.location.origin).href).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error")),
-			onrename: (kind === "project" || kind === "research" ? !session.canEdit : !canEdit) ? undefined : rename,
-			onduplicate: kind === "doc" && canEdit && doc ? () => this.#duplicate(loaded!, item.id) : undefined,
-			ontick: kind === "doc" && loaded && !item.archived ? () => loaded.board.picked.toggleDoc(item.id) : undefined,
-			onarchive: kind === "doc" && canEdit ? () => loaded!.board.archive(item.id, !item.archived) : project && session.canEdit ? () => session.closeContainer(project.id, project.slug) : undefined,
+			onrename: (kind === "project" || kind === "research" ? !session.canEdit : !canEdit && !away) ? undefined : rename,
+			onduplicate: kind === "doc" && canEdit && doc ? () => this.#duplicate(loaded!, item.id) : kind === "doc" && away ? docThere((screen) => this.#duplicate(screen, item.id)) : undefined,
+			ontick: kind === "doc" && !item.archived ? (loaded ? () => loaded.board.picked.toggleDoc(item.id) : away ? docThere((screen) => screen.board.picked.toggleDoc(item.id)) : undefined) : undefined,
+			onarchive:
+				kind === "doc" && canEdit
+					? () => loaded!.board.archive(item.id, !item.archived)
+					: kind === "doc" && away
+						? docThere((screen) => screen.board.archive(item.id, !item.archived))
+						: project && session.canEdit
+							? () => session.closeContainer(project.id, project.slug)
+							: undefined,
 			ondelete:
 				kind === "doc" && canEdit && doc
 					? () => {
 							loaded!.board.deleting = doc;
 						}
-					: undefined,
+					: kind === "doc" && away
+						? docThere((screen, found) => (screen.board.deleting = found))
+						: undefined,
 		};
 	}
 }
