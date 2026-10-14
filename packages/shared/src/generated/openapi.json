@@ -6532,6 +6532,13 @@
 						],
 						"default": null
 					},
+					"linkedItems": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ProjectLink"
+						},
+						"default": []
+					},
 					"closedAt": {
 						"type": [
 							"string",
@@ -7229,6 +7236,38 @@
 					"exitCode",
 					"at",
 					"commits"
+				]
+			},
+			"ProjectLink": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"doc",
+							"prototype",
+							"file",
+							"project",
+							"research"
+						]
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500
+					},
+					"label": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"boardId": {
+						"type": "string",
+						"maxLength": 40
+					}
+				},
+				"required": [
+					"kind",
+					"id"
 				]
 			},
 			"ContainerRepo": {
@@ -12190,6 +12229,13 @@
 					"docId": {
 						"type": "string",
 						"pattern": "^doc_[0-9a-z]{6,40}$"
+					},
+					"linkedItems": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ProjectLink"
+						},
+						"maxItems": 100
 					},
 					"excludedPins": {
 						"type": "array",

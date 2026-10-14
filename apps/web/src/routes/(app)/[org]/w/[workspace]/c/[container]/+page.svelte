@@ -34,7 +34,7 @@
 	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
 	import type { ContextRef } from "#lib/workspace/context-ref.ts";
 	import SpecActions from "#lib/container/SpecActions.svelte";
-	import { BLOCK_KIND, gitLadder, isMade, pinnedLine, PROJECT_STAGES, projectStage, specOutline, startedLine, worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
+	import { BLOCK_KIND, gitLadder, isMade, linkedItemsOf, linkedLine, type LinkedItemRef, pinnedLine, PROJECT_STAGES, projectStage, specOutline, startedLine, worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { baseName } from "#lib/container/git-ladder.ts";
 	import ExpandOverlay from "#lib/canvas/ExpandOverlay.svelte";
@@ -43,6 +43,8 @@
 	import ProjectPrototypes from "#lib/canvas/ProjectPrototypes.svelte";
 	import { tabName } from "#lib/state/sheets.svelte.ts";
 	import { tabHref } from "#lib/workspace/places.ts";
+	import { boardHref } from "#lib/board/screen.svelte.ts";
+	import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
 	import AppsPanel from "#lib/apps/AppsPanel.svelte";
 	import PortsPanel from "#lib/container/PortsPanel.svelte";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
@@ -214,6 +216,33 @@
 
 	// ── Sections ────────────────────────────────────────────────────────
 	let folded = $state.raw<ReadonlySet<ProjectSectionId>>(new Set());
+	// ── Linked: what the project was started with ─────────────────────
+	let linkedFolded = $state(false);
+	const LINKED_ICON = { doc: "file-text", prototype: "monitor", file: "file", project: "layers", research: "search" } as const;
+	const LINKED_KIND = { doc: "Doc", prototype: "Prototype", file: "File", project: "Project", research: "Research" } as const;
+	function linkedTitle(item: LinkedItemRef): string {
+		if (item.kind === "project") {
+			const found = containers.items.find((other) => other.id === item.id);
+			return found ? found.title || found.slug : (item.label ?? "Project");
+		}
+		if (item.kind === "file") return item.label || item.id.split("/").pop() || item.id;
+		return item.label || "Untitled";
+	}
+	/** Where an item opens; null while it cannot be told (a file). */
+	function linkedHref(item: LinkedItemRef): string | null {
+		const sheets = session.sheets;
+		if (item.kind === "project") {
+			const found = containers.items.find((other) => other.id === item.id);
+			return found ? session.containerHref(found.slug) : null;
+		}
+		if (item.kind === "research") return tabHref(base, item.id);
+		const board = item.boardId ?? sheets?.boards[0]?.id;
+		if (!board) return null;
+		if (item.kind === "prototype") return prototypeHref(base, board, item.id);
+		if (item.kind === "doc") return boardHref(base, sheets?.tabsOf(board)[0]?.id ?? null, { doc: item.id });
+		return null;
+	}
+
 	function fold(id: ProjectSectionId, on = !folded.has(id)) {
 		const next = new Set(folded);
 		if (on) next.add(id);
@@ -770,6 +799,28 @@
 	{/if}
 {/snippet}
 
+<!-- What the project was linked to when started: docs, prototypes, files, other projects and research, each opening where it is. -->
+{#snippet linkedSection()}
+	{#if container}
+		{@const items = linkedItemsOf(container)}
+		{#if items.length}
+			<div id="linked" class="scroll-mt-4" data-project-section="linked" data-linked={items.length}>
+				<ListSection label="Linked" count={linkedLine(items)} open={!linkedFolded} ontoggle={() => (linkedFolded = !linkedFolded)}>
+					{#each items as item (`${item.kind}:${item.id}`)}
+						{@const href = linkedHref(item)}
+						{@const title = linkedTitle(item)}
+						<div class="flex min-h-9 items-center gap-2 px-3 text-small" data-linked-item={`${item.kind}:${item.id}`}>
+							<Icon name={LINKED_ICON[item.kind]} size={14} class="flex-none text-fg-muted" />
+							{#if href}<a class="min-w-0 flex-1 truncate text-fg no-underline hover:underline" {href} onclick={(event) => { if (!(event.metaKey || event.ctrlKey || event.shiftKey)) (event.preventDefault(), void goto(href)); }}>{title}</a>{:else}<span class="min-w-0 flex-1 truncate">{title}</span>{/if}
+							<span class="flex-none text-fg-muted">{LINKED_KIND[item.kind]}</span>
+						</div>
+					{/each}
+				</ListSection>
+			</div>
+		{/if}
+	{/if}
+{/snippet}
+
 {#snippet madeSection()}
 	{#if container && openable}
 		<!-- Hidden entirely while the project made nothing. It stays mounted: the list inside reads what there is. -->
@@ -940,6 +991,7 @@
 							</div>
 						</div>
 						{#if repos.length > 0 || canEdit}{@render worktreesSection()}{/if}
+						{@render linkedSection()}
 						{@render madeSection()}
 					</div>
 				</div>

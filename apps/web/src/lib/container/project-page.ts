@@ -307,3 +307,32 @@ export function criteriaWindow(rows: CriterionRow[], shown = CRITERIA_SHOWN): { 
 	const kept = rows.filter((_, i) => keep.has(i));
 	return { rows: kept, more: rows.length - kept.length };
 }
+
+/** What a project is linked to: its source doc (when it is not listed) first, then the items it was started with. */
+export interface LinkedItemRef {
+	kind: "doc" | "prototype" | "file" | "project" | "research";
+	id: string;
+	label?: string;
+	boardId?: string;
+}
+
+export function linkedItemsOf(container: { sourceDocId?: string | null; linkedItems?: LinkedItemRef[] | null }): LinkedItemRef[] {
+	const items = container.linkedItems ?? [];
+	const source = container.sourceDocId;
+	return source && !items.some((item) => item.kind === "doc" && item.id === source) ? [{ kind: "doc", id: source }, ...items] : items;
+}
+
+/** The projects (not closed) linked to one item: started from it as their source doc, or with it in their context. */
+export function projectsLinkedTo<T extends { id: string; closedAt?: string | null; sourceDocId?: string | null; linkedItems?: LinkedItemRef[] | null }>(containers: readonly T[], kind: LinkedItemRef["kind"], id: string): T[] {
+	return containers.filter((container) => !container.closedAt && container.id !== id && linkedItemsOf(container).some((item) => item.kind === kind && item.id === id));
+}
+
+/** "2 docs, 1 prototype" for the Linked section's count. */
+export function linkedLine(items: readonly LinkedItemRef[]): string {
+	const names: Record<LinkedItemRef["kind"], [string, string]> = { doc: ["doc", "docs"], prototype: ["prototype", "prototypes"], file: ["file", "files"], project: ["project", "projects"], research: ["research", "research"] };
+	return (Object.keys(names) as LinkedItemRef["kind"][])
+		.map((kind) => [kind, items.filter((item) => item.kind === kind).length] as const)
+		.filter(([, n]) => n > 0)
+		.map(([kind, n]) => count(n, names[kind][0], names[kind][1]))
+		.join(", ");
+}

@@ -14,6 +14,7 @@ import { formatBytes } from "#lib/board/board.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { investigationOf } from "#lib/workspace/investigations.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
+import { projectsLinkedTo } from "#lib/container/project-page.ts";
 import { RepoFilesState } from "./repo-files.svelte.ts";
 import { fileIcon, repoKey, splitRepoKey } from "./repo-nodes.ts";
 import { fileView } from "./view-options.svelte.ts";
@@ -259,7 +260,8 @@ export class FilesPanelState {
 		const block = this.#blockOf(subject.path);
 		const docs = board && block ? board.placedIn(block.id).map((doc): FileReference => ({ id: doc.id, label: doc.title || "Untitled", icon: "file-text" })) : [];
 		const doc = this.#docOf(subject.path);
-		const projects = doc ? this.session.containers.filter((container) => (container as { sourceDocId?: string | null }).sourceDocId === doc.id).map((container): FileReference => ({ id: container.id, label: container.title || container.slug, icon: "layers" })) : [];
+		const linked = [...(doc ? projectsLinkedTo(this.session.containers, "doc", doc.id) : []), ...projectsLinkedTo(this.session.containers, "file", subject.path)];
+		const projects = [...new Map(linked.map((container) => [container.id, container])).values()].map((container): FileReference => ({ id: container.id, label: container.title || container.slug, icon: "layers" }));
 		return [...docs, ...projects];
 	}
 

@@ -5,6 +5,7 @@
 	 * under the board, and its files in the workspace's Files panel. On a phone the work composer is a bottom sheet and
 	 * the chats full screen.
 	 */
+	import { projectsLinkedTo } from "#lib/container/project-page.ts";
 	import { untrack } from "svelte";
 	import { StartWorkButton, type LinkedWork } from "@yard/shared/ui";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
@@ -102,8 +103,7 @@
 		const docId = board.docId;
 		if (!docId) return [];
 		const rank = (group: string) => (group === "running" ? 0 : group === "needs_you" ? 1 : 2);
-		return session.containers
-			.filter((container) => container.sourceDocId === docId && !container.closedAt)
+		return projectsLinkedTo(session.containers, "doc", docId)
 			.sort((a, b) => rank(projectGroup(a)) - rank(projectGroup(b)) || b.updatedAt.localeCompare(a.updatedAt))
 			.map((container) => {
 				const status = projectStatus(container);

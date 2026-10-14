@@ -1,10 +1,9 @@
 /**
  * The rows under a board in the workspace sidebar, and what their ⋯ menu (`NavItemMenu`) and a drag do with them.
  *
- * - **Groups** (`boardGroups`): Docs (the board's docs), Prototypes (its prototype blocks), Projects (the projects
- *   started from one of its tabs; a project with no tab belongs to the first board) and Research (its
- *   investigations). Docs and prototypes are known for the board on screen, and for a board seen open earlier in
- *   this page's life (`NavTree.known`).
+ * - **Groups**: Docs, Prototypes, Projects and Research. The sidebar lists each kind across the
+ *   workspace's boards. Docs and prototypes are known for the board on screen, and for a board seen open earlier
+ *   (`NavTree.known`); projects are the workspace's own and belong to no board.
  * - **What a row stands for** is a `WorkRef`: the chip it becomes in the work composer, and the `yard/ref` drag.
  * - **The menu's commands** act through what is open: the work draft (`session.work`), the board on screen and its
  *   chat column (`session.board`), the workspace chat (`session.chat`). A command that needs the board's chat column
@@ -14,7 +13,7 @@
 import { tick } from "svelte";
 import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
-import { setRefDrag, type NavBoardDoc, type NavBoardGroup, type NavItemKind, type NavItemTarget, type WorkRef } from "@yard/shared/ui";
+import { setRefDrag, type NavBoardDoc, type NavItemKind, type NavItemTarget, type WorkRef } from "@yard/shared/ui";
 import type { BoardScreen } from "#lib/board/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { copyText } from "#lib/state/nav.ts";
@@ -23,17 +22,6 @@ import { relativeTime } from "./time.ts";
 
 /** A prototype's own page. */
 export const prototypeHref = (base: string, board: string, block: string): string => `${base}/b/${encodeURIComponent(board)}/prototypes/${encodeURIComponent(block)}`;
-
-/** The projects of a board: started from one of its tabs, or (no tab, or a tab gone) on the first board. */
-export function projectsOf(session: WorkspaceSession, boardId: string): ContainerDto[] {
-	const sheets = session.sheets;
-	if (!sheets) return [];
-	const board = sheets.boards.find((b) => b.id === boardId);
-	return session.containers.filter((container) => {
-		const from = container.sourceSheetId ? sheets.byId(container.sourceSheetId) : undefined;
-		return from ? from.boardId === boardId : !!board?.first;
-	});
-}
 
 /** A project as a row: "needs you" in the warning colour while it waits for an answer, a dot while it runs. */
 export function projectRow(session: WorkspaceSession, container: ContainerDto, current: boolean): NavBoardDoc {
@@ -57,12 +45,6 @@ export function prototypeRows(screen: BoardScreen, base: string): NavBoardDoc[] 
 	return board.canvas.blocks
 		.filter((block) => block.type === "prototype" && !block.archived)
 		.map((block) => ({ id: block.id, title: board.titleOf(block) || "Prototype", href: prototypeHref(base, boardId, block.id), icon: "monitor", kind: "prototype", current: screen.prototypeId === block.id, running: !!board.canvas.prototypes.working(block as Extract<Block, { type: "prototype" }>), menu: true }));
-}
-
-/** The four groups of a board, each folded or not. `docs` and `prototypes` left out are not known yet. */
-export function boardGroups(rows: Record<NavBoardGroup["id"], NavBoardDoc[] | undefined>, folded: (group: NavBoardGroup["id"]) => boolean): NavBoardGroup[] {
-	const LABEL: Record<NavBoardGroup["id"], string> = { docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Research" };
-	return (["docs", "prototypes", "projects", "research"] as const).map((id) => ({ id, label: LABEL[id], items: rows[id], folded: folded(id) }));
 }
 
 const kindOf = (item: NavBoardDoc): NavItemKind => item.kind ?? "doc";
@@ -159,7 +141,8 @@ export class NavItemActions {
 
 	/** What a row stands for, as a chip of the work composer and on a drag. */
 	ref(boardId: string, item: NavBoardDoc): WorkRef {
-		return { kind: kindOf(item), id: item.id, label: item.title, boardId };
+		// A project is not on a board: its chip carries none.
+		return { kind: kindOf(item), id: item.id, label: item.title, ...(kindOf(item) === "project" ? {} : { boardId }) };
 	}
 
 	/** "@<title> " at the end of the open chat composer: the doc chat column on a doc page, else the workspace chat while it is open. */

@@ -567,11 +567,16 @@ export class WorkDraft {
 				return body ? `## From the doc "${ref?.label || "Untitled"}"\n\n${body}` : "";
 			})
 			.filter(Boolean);
-		// A project keeps the doc it was started from, when that doc is a chip and on the target board.
-		const target = this.target;
-		const sourceDoc = this.context.find((ref) => ref.kind === "doc" && (ref.boardId ?? target) === target);
-		// The project belongs to the target board: it is made on that board's first tab.
-		const sheetId = target ? (session.sheets?.tabsOf(target)[0]?.id ?? null) : null;
+		// A project is not made on a board: everything in the context is linked to it. The board on screen only gives
+		// the tab whose pins and selected blocks come along, and the doc it keeps as its source when that is a chip of it.
+		const boardId = this.place?.boardId ?? null;
+		const sheetId = boardId ? (session.sheets?.tabsOf(boardId)[0]?.id ?? null) : null;
+		const sourceDoc = sheetId ? this.context.find((ref) => ref.kind === "doc" && (ref.boardId ?? boardId) === boardId) : undefined;
+		const linkedItems = this.context.flatMap((ref): NonNullable<CreateContainerInput["linkedItems"]> => {
+			const kind = ref.kind === "file" ? "file" : ref.kind === "doc" || ref.kind === "prototype" || ref.kind === "project" || ref.kind === "research" ? ref.kind : null;
+			if (!kind) return [];
+			return [{ kind, id: kind === "file" ? (ref.path ?? ref.id) : ref.id, label: ref.label.slice(0, 200), ...(ref.boardId ? { boardId: ref.boardId } : {}) }];
+		});
 		const body: CreateContainerInput = {
 			instructions: [this.#withNames(message.text || "Work from the context."), ...docs].join("\n\n").slice(0, 60_000),
 			start: true,
@@ -579,6 +584,7 @@ export class WorkDraft {
 			blockIds: [],
 			...(sheetId ? { sheetId } : {}),
 			...(sourceDoc ? { docId: sourceDoc.id } : {}),
+			...(linkedItems.length ? { linkedItems } : {}),
 			blocks: message.blocks,
 			excludedPins: [],
 			repos: projectRepos(this.#repos, (repoId) => this.branchChoices.body(repoId)),

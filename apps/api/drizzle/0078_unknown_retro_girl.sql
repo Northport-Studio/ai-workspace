@@ -1,0 +1,1 @@
+ALTER TABLE "container" ADD COLUMN "linked_items" jsonb DEFAULT '[]'::jsonb NOT NULL;
