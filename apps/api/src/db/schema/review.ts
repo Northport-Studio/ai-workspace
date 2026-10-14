@@ -31,6 +31,8 @@ export const reviewDigest = pgTable(
 		/** The agent's words, written after the digest; null until then or when the agent failed. */
 		explanations: jsonb("explanations").$type<ReviewExplanations>(),
 		explanationStatus: text("explanation_status", { enum: ["none", "queued", "ready", "failed"] }).notNull().default("none"),
+		/** The chat queue item that asked the project's agent for the explanations: its turn's reply is read for them. */
+		explanationItemId: text("explanation_item_id"),
 		error: text("error"),
 		computedAt: ts("computed_at"),
 		createdAt: createdAt(),

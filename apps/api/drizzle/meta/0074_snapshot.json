@@ -1,5 +1,5 @@
 {
-  "id": "9ecdd97a-a91b-455c-af39-15410bd71aef",
+  "id": "4fb4b56d-db2a-44bf-8b0d-f999c45b9e40",
   "prevId": "0b1f07a8-bd68-4c05-ba63-d108b3f05b8f",
   "version": "7",
   "dialect": "postgresql",
@@ -4134,6 +4134,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "review_changes": {
+          "name": "review_changes",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         },
         "context_docs": {
           "name": "context_docs",
@@ -13135,6 +13142,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'none'"
+        },
+        "explanation_item_id": {
+          "name": "explanation_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "error": {
           "name": "error",

@@ -11715,6 +11715,27 @@
 					"allStats": {
 						"type": "boolean"
 					},
+					"reviewChanges": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"repo": {
+									"type": "string",
+									"maxLength": 100
+								},
+								"changeId": {
+									"type": "string",
+									"maxLength": 600
+								}
+							},
+							"required": [
+								"repo",
+								"changeId"
+							]
+						},
+						"maxItems": 10
+					},
 					"draftMonitors": {
 						"type": "object",
 						"properties": {
@@ -14866,6 +14887,9 @@
 					"explanations": {
 						"$ref": "#/components/schemas/ReviewExplanations"
 					},
+					"explaining": {
+						"type": "boolean"
+					},
 					"reads": {
 						"type": "object",
 						"additionalProperties": {
@@ -14891,6 +14915,7 @@
 					"status",
 					"digest",
 					"explanations",
+					"explaining",
 					"reads",
 					"error",
 					"computedAt"
@@ -45212,7 +45237,7 @@
 					{
 						"schema": {
 							"type": "string",
-							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|range:[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
+							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|(range|between):[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
 						},
 						"required": true,
 						"name": "target",
@@ -45352,7 +45377,7 @@
 					{
 						"schema": {
 							"type": "string",
-							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|range:[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
+							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|(range|between):[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
 						},
 						"required": true,
 						"name": "target",

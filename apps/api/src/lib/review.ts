@@ -81,6 +81,7 @@ export class ReviewDigests {
 			status: row?.status ?? (error ? "failed" : "pending"),
 			digest: row?.digest ?? null,
 			explanations: row?.explanations ?? null,
+			explaining: row?.explanationStatus === "queued",
 			reads,
 			error: row?.status === "failed" ? row.error : error,
 			computedAt: row?.computedAt?.toISOString() ?? null,

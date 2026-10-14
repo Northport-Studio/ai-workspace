@@ -52509,6 +52509,10 @@ export interface components {
             monitorIds?: string[];
             statIds?: string[];
             allStats?: boolean;
+            reviewChanges?: {
+                repo: string;
+                changeId: string;
+            }[];
             draftMonitors?: {
                 repos: string[];
                 kinds: ("flow" | "cron" | "environment")[];
@@ -53276,6 +53280,7 @@ export interface components {
             status: components["schemas"]["ReviewStatus"];
             digest: components["schemas"]["ReviewDigest"];
             explanations: components["schemas"]["ReviewExplanations"];
+            explaining: boolean;
             reads: {
                 [key: string]: string;
             };

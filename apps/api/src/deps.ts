@@ -40,6 +40,7 @@ import { BoxCli } from "./lib/box-cli.ts";
 import { BoxSessions } from "./lib/box-session.ts";
 import { TestBaselines } from "./lib/test-baselines.ts";
 import { ReviewDigests } from "./lib/review.ts";
+import { ReviewExplainer } from "./lib/review-explain.ts";
 import { TestRuns } from "./lib/test-runs.ts";
 import { Monitors } from "./lib/monitors/index.ts";
 import { Status } from "./lib/status/index.ts";
@@ -250,6 +251,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.previews = new Previews(deps, masterKey);
 	deps.apps.install();
 	deps.review = new ReviewDigests(deps);
+	new ReviewExplainer(deps).install();
 	deps.testBaselines = new TestBaselines(deps);
 	deps.testBaselines.install();
 	deps.monitors = new Monitors(deps);

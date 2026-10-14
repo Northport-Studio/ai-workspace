@@ -199,6 +199,8 @@ export const ReviewState = z
 		status: ReviewStatus,
 		digest: ReviewDigest.nullable(),
 		explanations: ReviewExplanations.nullable(),
+		/** The agent was asked for the explanations and has not answered yet: poll for them. */
+		explaining: z.boolean(),
 		/** This user's ticks that still hold: change id → when it was read. */
 		reads: z.record(z.string(), z.string()),
 		error: z.string().nullable(),
