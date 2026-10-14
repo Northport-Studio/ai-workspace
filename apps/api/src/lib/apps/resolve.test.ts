@@ -42,6 +42,17 @@ describe("plannedHosts", () => {
 		expect(plannedHosts(web, { ...names, defaultVisibility: "team" })[0]!.visibility).toBe("team");
 	});
 
+	test("a domain-shaped name never leaves a TLD-like tail", () => {
+		const label = hostLabel("api", null, "useyard.app", null);
+		expect(label).not.toMatch(/-app$/);
+		expect(label).not.toContain("useyard-app");
+		expect(label).toStartWith("api-useyard-");
+		expect(hostLabel("api", null, "useyard.app", null)).toBe(label);
+		expect(hostLabel("api", null, "useyard.io", null)).not.toBe(label);
+		expect(hostLabel("api", null, "useyard", null)).toBe("api-useyard");
+		expect(hostLabel("web", null, "a-very-long-name-that-goes-on-and-on-and-on.useyard.app", "x").length).toBeLessThanOrEqual(63);
+	});
+
 	test("a label longer than a DNS label is cut and made unique", () => {
 		const label = hostLabel("web", null, "a-very-long-workspace-name-that-goes-on-and-on-and-on-past-the-limit", null);
 		expect(label.length).toBeLessThanOrEqual(63);

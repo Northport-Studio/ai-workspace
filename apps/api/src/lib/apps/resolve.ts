@@ -4,7 +4,7 @@
  * replaces an app of a higher one as a whole, so what runs is easy to read;
  * a `disabled` row hides an inherited app.
  */
-import { RequestError } from "@yard/shared";
+import { hostSafeSegment, RequestError } from "@yard/shared";
 import type { AppConfigLayer } from "@yard/shared/contract";
 import { AppSpec, DB_ENGINES, type DbCredentials, isSealedToken } from "@yard/shared/protocol";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
@@ -121,7 +121,10 @@ export const networkAlias = (repo: string, app: string) => `${app}-${repo}`.toLo
  * itself (give its slug as `project` and no `repo`): one per public port, kept to a DNS label.
  */
 export function hostLabel(app: string, port: string | null, project: string, repo: string | null): string {
+	// A name shaped like a domain (`useyard.app`) never becomes `useyard-app`: browsers flag that as a lookalike.
 	const label = [app, port, project, repo]
+		.filter(Boolean)
+		.map((part) => (part as string).includes(".") ? (hostSafeSegment(part as string) ?? "") : (part as string))
 		.filter(Boolean)
 		.join("-")
 		.toLowerCase()

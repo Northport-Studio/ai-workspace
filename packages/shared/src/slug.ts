@@ -36,3 +36,39 @@ export function titleFromInstructions(instructions: string): string {
 }
 
 export const containerBranch = (slug: string): string => `ctr/${slug}`;
+
+/** Last segments that make a name read as a domain (`useyard.app`). Kept short on purpose: only ones people really use. */
+const TLD_LIKE = new Set(["app", "io", "com", "net", "org", "dev", "ai", "co", "sh", "me", "xyz", "cloud", "tech", "online", "site", "page", "pro", "info", "biz", "eu", "de", "uk", "us", "fr", "nl", "ch", "at", "so", "to", "run", "gg"]);
+
+/** Whether a name is shaped like a domain: two or more dotted segments of letters, digits and dashes, ending in a TLD-like one. */
+export function looksLikeDomain(name: string): boolean {
+	const parts = name.trim().toLowerCase().split(".");
+	if (parts.length < 2) return false;
+	if (!parts.every((p) => /^[a-z0-9-]+$/.test(p))) return false;
+	const last = parts[parts.length - 1] as string;
+	return TLD_LIKE.has(last) || /^[a-z]{2}$/.test(last);
+}
+
+/** A short, stable id for a text (FNV-1a, base 36, 6 characters). Not a security hash: it only keeps two shortened names apart. */
+export function shortId(text: string): string {
+	let h = 0x811c9dc5;
+	for (let i = 0; i < text.length; i++) {
+		h ^= text.charCodeAt(i);
+		h = Math.imul(h, 0x01000193) >>> 0;
+	}
+	return h.toString(36).padStart(6, "0").slice(-6);
+}
+
+/**
+ * A name made safe for a hosted label: lower-case, TLD-like tail dropped, dots removed (so `useyard.app` is `useyard`,
+ * never `useyard-app`), then slugified. A name with a dot gets a short stable id so `useyard.app` and `useyard` stay
+ * apart. Returns null when nothing readable remains. Names without a dot are returned as `slugify` makes them.
+ */
+export function hostSafeSegment(text: string, max = 40): string | null {
+	const lower = text.trim().toLowerCase();
+	if (!lower.includes(".")) return slugify(lower, max) || null;
+	const parts = lower.split(".").filter(Boolean);
+	while (parts.length > 0 && TLD_LIKE.has(parts[parts.length - 1] as string)) parts.pop();
+	const readable = slugify(parts.join(""), max - 7);
+	return readable ? `${readable}-${shortId(lower)}` : null;
+}
