@@ -347,8 +347,8 @@ function answeredDecorations(doc: PmNode, page: () => EditorPage | null): Decora
 					const change = () => {
 						const pos = getPos();
 						if (pos === undefined || !view.editable) return;
-						const $pos = view.state.doc.resolve(pos);
-						const from = $pos.before(1);
+						const resolved = view.state.doc.resolve(pos);
+						const from = resolved.before(1);
 						const paragraph = view.state.doc.nodeAt(from);
 						const kept = paragraph ? answeredMark(paragraph) : null;
 						const question = kept ? questionOf(kept.attrs) : null;
