@@ -277,7 +277,7 @@
 	import { blockIdChips } from "./block-ids.ts";
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
 	import { cardsAround, cardsPosOf, pageNodes, pageViews, placedKeys, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
-	import { BLOCK_DRAG_TYPE } from "@yard/shared/ui";
+	import { baseType, dragKinds, readDrop } from "@yard/shared/ui";
 
 	interface Props {
 		/** The collaborative text this editor shows and edits. */
@@ -1229,7 +1229,10 @@
 		return index;
 	}
 
-	const carriesBlocks = (event: DragEvent): boolean => [...(event.dataTransfer?.types ?? [])].includes(BLOCK_DRAG_TYPE);
+	/** Block ids a drop carries (a block, or a prototype, which is placed as one). */
+	const blockIdsOf = (data: DataTransfer | null): string[] =>
+		readDrop(data).flatMap((item) => (["block", "prototype"].includes(baseType(item.type)) && !item.file ? [item.id] : []));
+	const carriesBlocks = (event: DragEvent): boolean => dragKinds(event.dataTransfer?.types).items;
 	/** Where a card dragged over a Cards block goes: before which card, and the line drawn there (px in the wrapper). */
 	let cardLine = $state.raw<{ left: number; top: number; height: number } | null>(null);
 	/** A Cards block held over with no card to draw the line by (it has none yet): drawn as taking it. */
@@ -1570,10 +1573,10 @@
 	}
 
 	function filesDropped(event: DragEvent): void {
-		if (page && canWrite && editor && carriesBlocks(event)) {
+		const ids = page && canWrite && editor && carriesBlocks(event) ? blockIdsOf(event.dataTransfer) : [];
+		if (page && editor && ids.length) {
 			event.preventDefault();
 			event.stopPropagation();
-			const ids = (event.dataTransfer?.getData(BLOCK_DRAG_TYPE) ?? "").split(/\s+/).filter(Boolean);
 			const into = cardsTarget(dropPoint(event), event.target as Element | null);
 			clearCards();
 			if (into && page.placeInCards) page.placeInCards(ids, into.index, into.at);

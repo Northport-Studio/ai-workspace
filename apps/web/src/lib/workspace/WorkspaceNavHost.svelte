@@ -12,7 +12,7 @@
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
 	import { untrack } from "svelte";
-	import { ListRow, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavBoardDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type StatusTone } from "@yard/shared/ui";
+	import { dropTargetOf, ListRow, refFieldsOfItem, type WorkRef, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavBoardDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type StatusTone } from "@yard/shared/ui";
 	import { boardDocsProps } from "#lib/board/nav-props.svelte.ts";
 	import { boardHref } from "#lib/board/screen.svelte.ts";
 	import { outlineItems } from "#lib/canvas/list-rows.ts";
@@ -21,6 +21,7 @@
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { pinKey, refOfPin } from "#lib/state/pins.ts";
+	import { registerNavDropTargets } from "./drop-targets.ts";
 	import { investigationOf } from "./investigations.ts";
 	import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
@@ -299,6 +300,7 @@
 
 	/** What a row's ⋯ menu and a drag do with it. */
 	const items = $derived(new NavItemActions(session, base, navigate));
+	registerNavDropTargets((kind, targetId, item) => items.attach({ kind: kind as "doc" | "project", id: targetId, label: item.label }, refFieldsOfItem(item) as WorkRef));
 
 	// ── On this tab: a canvas tab's blocks ──────────────────────────────
 	const tab = $derived(place === "board" && !screen ? session.openTab : null);
@@ -366,7 +368,7 @@
 	onitemdrag={(board, item, event) => items.drag(board, item, event)}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
 	onattachdrop={canEdit ? (target, ref) => void items.attach(items.ref(target.board ?? "", target), ref) : undefined}
-	attachable={(target) => target.kind === "doc" || target.kind === "project"}
+	attachable={(target) => !!dropTargetOf(target.kind ?? "")}
 	onnavigate={(href) => void navigate(href)}
 	{ontoggle}
 	{width}

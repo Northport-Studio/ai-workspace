@@ -4,7 +4,7 @@
  * - **Groups**: Docs, Prototypes, Projects and Research. The sidebar lists each kind across the
  *   workspace's boards. Docs and prototypes are known for the board on screen and for boards
  *   held in the sidebar; projects are the workspace's own and belong to no board.
- * - **What a row stands for** is a `WorkRef`: the chip it becomes in the work composer, and the `yard/ref` drag.
+ * - **What a row stands for** is a `WorkRef`: the chip it becomes in the work composer, and the dragged item.
  * - **The menu's commands** act through what is open: the work draft (`session.work`), the board on screen and its
  *   chat column (`session.board`), the workspace chat (`session.chat`). A command that needs the board's chat column
  *   goes to the item's board first. What changes a board's own document (rename a prototype, duplicate or tick a
