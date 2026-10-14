@@ -36,9 +36,11 @@
 		chatHidden?: { count: number; onshow: () => void } | null;
 		/** The projects started from this doc, under the header. */
 		linked?: LinkedWork[];
+		/** "Access…" in the doc's menu: who may open the doc. Left out when the person may not manage it. */
+		onaccess?: () => void;
 	}
 
-	let { board, docState, people, saved, start, onstartwork, picked, phone = false, chats, repos, chatHidden = null, linked = [] }: Props = $props();
+	let { board, docState, people, saved, start, onstartwork, picked, phone = false, chats, repos, chatHidden = null, linked = [], onaccess }: Props = $props();
 
 	const meta = $derived(board.current);
 	const canvas = $derived(board.canvas);
@@ -212,6 +214,7 @@
 	<Menu anchor={menu} placement="bottom-end" width={200} label="Doc" onclose={() => (menu = null)}>
 		<MenuItem onselect={() => ((menu = null), titleInput?.focus())}>Rename</MenuItem>
 		<MenuItem onselect={() => ((menu = null), board.picked.toggleDoc(meta.id))}>{board.picked.isDoc(meta.id) ? "Untick the whole doc" : "Tick the whole doc"}</MenuItem>
+		{#if onaccess}<MenuItem onselect={() => ((menu = null), onaccess())}>Access…</MenuItem>{/if}
 		{#if !board.readOnly}
 			<MenuItem onselect={() => ((menu = null), board.archive(meta.id, !meta.archived))}>{meta.archived ? "Restore" : "Archive"}</MenuItem>
 			<MenuDivider />

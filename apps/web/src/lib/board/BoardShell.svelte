@@ -17,6 +17,8 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { DOC_PANEL, docPanelWidth } from "#lib/state/layout.svelte.ts";
+	import { SheetAccessState } from "#lib/state/sheets.svelte.ts";
+	import SheetAccessDialog from "#lib/workspace/SheetAccessDialog.svelte";
 	import type { BoardState } from "./board.svelte.ts";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
 	import { docRepos } from "./doc-repos.ts";
@@ -125,6 +127,19 @@
 	/** "Start work" in the doc's header: the composer opens with this doc (and its repositories) as chips. */
 	const work = $derived(session.work);
 	const startWork = $derived(!!work && !board.readOnly);
+	/** The tab that holds this board's docs: its first one. The workspace canvas itself (no row) is open to the workspace. */
+	const holder = $derived.by(() => {
+		const sheets = session.sheets;
+		const first = sheets?.tabsOf(board.host.boardId())[0];
+		return first?.id && first.canManage ? first.id : null;
+	});
+	let access = $state.raw<SheetAccessState | null>(null);
+	function openAccess() {
+		const sheets = session.sheets;
+		if (!sheets || !holder) return;
+		access = new SheetAccessState(sheets, holder);
+		void access.load();
+	}
 	function startDocWork() {
 		work?.addDoc();
 		work?.open();
@@ -155,6 +170,7 @@
 				chatHidden={chatHidden ? { count: chatCount, onshow: () => layout.setDocChat(true) } : null}
 				{linked}
 				onstartwork={startWork ? startDocWork : undefined}
+				onaccess={holder ? openAccess : undefined}
 			/>
 		{:else}
 			<BoardOverview {session} {board} {chats} {phone} />
@@ -192,3 +208,6 @@
 	{/if}
 </div>
 
+{#if access}
+	<SheetAccessDialog {access} kind="doc" onclose={() => (access = null)} />
+{/if}

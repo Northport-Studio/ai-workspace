@@ -122,8 +122,9 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		const people = await names(rows.map((r) => r.sheet.createdBy));
 		const firstBoard = boards.find((board) => board.first)!;
 		const first: z.infer<typeof Sheet> = { id: null, name: FIRST_SHEET_NAME, boardId: firstBoard.id, docId: docIds.workspace(scope.workspace.id), role: scope.role, canManage: false, createdBy: null, kind: "tab", investigation: null, access: "workspace" };
-		// A restricted board this person is not on is not told to them, nor are its tabs.
-		const mine = await visibleBoards(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role });
+		// A board is only there for someone who may open one of its tabs (the first holds the workspace canvas, for everyone).
+		const open = new Set(rows.map((r) => r.sheet.boardId));
+		const mine = (await visibleBoards(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role })).filter((b) => b.board.first || open.has(b.board.id));
 		return c.json({ sheets: [first, ...rows.map((r) => toDto(r.sheet, r, people))], boards: mine.map((b) => boardDto(b.board, b)) }, 200);
 	});
 

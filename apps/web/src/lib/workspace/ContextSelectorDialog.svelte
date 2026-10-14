@@ -11,6 +11,7 @@
 	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { boardDocsProps } from "#lib/board/nav-props.svelte.ts";
+	import { prototypeRows } from "./nav-items.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { CATEGORIES, countsOf, filterItems, withChosen, type CatalogCategory, type CatalogItem } from "./context-catalog.ts";
 	import { investigationOf } from "./investigations.ts";
@@ -52,15 +53,16 @@
 		const open = session.board;
 		const openId = open?.board.host.boardId();
 		const openDocs = open ? boardDocsProps(open).docs : null;
+		const openPrototypes = open ? prototypeRows(open, "") : [];
 		const seen = new Set<string>();
 		for (const board of sheets?.boards ?? []) {
-			const docs = board.id === openId && openDocs ? openDocs : (tree.known[board.id]?.docs ?? []);
+			const docs = board.id === openId && openDocs ? openDocs : [];
 			for (const doc of docs) {
 				if (seen.has(doc.id)) continue;
 				seen.add(doc.id);
 				items.push({ category: "docs", ref: { kind: "doc", id: doc.id, label: doc.title || "Untitled", boardId: board.id }, where: board.name });
 			}
-			for (const row of tree.known[board.id]?.prototypes ?? []) items.push({ category: "prototypes", ref: { kind: "prototype", id: row.id, label: row.title || "Prototype", boardId: board.id, blockType: "prototype" }, where: board.name });
+			for (const row of board.id === openId ? openPrototypes : []) items.push({ category: "prototypes", ref: { kind: "prototype", id: row.id, label: row.title || "Prototype", boardId: board.id, blockType: "prototype" }, where: board.name });
 			for (const sheet of sheets!.tabsOf(board.id)) {
 				const item = investigationOf(sheet, sheets);
 				if (item) items.push({ category: "research", ref: { kind: "research", id: item.sheetId, label: item.title || "Research", boardId: board.id }, where: board.name });

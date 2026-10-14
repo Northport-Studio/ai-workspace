@@ -150,20 +150,20 @@ describe("sheets", () => {
 	);
 
 	test(
-		"a restricted board: hidden, with every tab of it, from people not on its list, and a block of it shown elsewhere is “No access” to them",
+		"a restricted tab: hidden from people not on its list (and its board with it, when it was the only one), and a block of it shown elsewhere is “No access” to them",
 		journey("sheets-restricted", both, async () => {
-			// A tab's menu has no "Access": who may open is set on the board, for all its tabs.
+			// A tab's menu has "Access…": who may open is set on each tab (its docs and canvases), not on the board.
 			await open(alex, "Dev");
 			await tabs(alex).locator(`[data-sheet-tab='${dev}'] [data-sheet-menu-button]`).click();
 			await alex.getByRole("menuitem", { name: "Rename" }).waitFor({ timeout: 5000 });
-			expect(await alex.getByRole("menuitem", { name: "Access" }).count()).toBe(0);
+			await alex.getByRole("menuitem", { name: "Access…" }).waitFor({ timeout: 5000 });
 			await alex.keyboard.press("Escape");
 
 			await showProjects(alex, "boards");
 			await showProjects(hannah, "boards");
 			const nav = alex.locator("[data-workspace-nav='open']");
 			const hers = () => hannah.locator("[data-workspace-nav='open'] [data-nav-board]").allInnerTexts();
-			// The first board holds the workspace canvas, which everyone in the workspace can open: its menu has no "Access" either.
+			// A board's menu has no "Access" any more.
 			await nav.locator("[data-nav-board]").first().hover();
 			await nav.locator("[data-nav-board]").first().locator("[data-nav-board-menu]").click();
 			await alex.getByRole("menuitem", { name: "Rename" }).waitFor({ timeout: 5000 });
@@ -178,22 +178,16 @@ describe("sheets", () => {
 			const leadership = new URL(alex.url()).searchParams.get("sheet")!;
 			await until("Hannah sees it while it is open to everyone", hers, (names) => names.some((n) => n.includes("Leadership")));
 
-			// Access in the board's menu: only the people on its list. Hannah is not on it.
-			const row = nav.locator("[data-nav-board]").filter({ hasText: "Leadership" });
-			await row.hover();
-			await row.locator("[data-nav-board-menu]").click();
-			await alex.getByRole("menuitem", { name: "Access" }).click();
-			const access = alex.getByRole("dialog", { name: 'Who can open "Leadership"' });
-			await access.locator("[data-board-access-choice='restricted'] button").click();
-			await access.locator("[data-board-members]").waitFor({ timeout: 10_000 });
+			// Access in the tab's menu: only the people on its list. Hannah is not on it.
+			await tabs(alex).locator(`[data-sheet-tab='${leadership}'] [data-sheet-menu-button]`).click();
+			await alex.getByRole("menuitem", { name: "Access…" }).click();
+			const access = alex.getByRole("dialog", { name: 'Who can open "Tab 1"' });
+			await access.locator("[data-sheet-access-choice='restricted'] button").click();
+			await access.locator("[data-sheet-members]").waitFor({ timeout: 10_000 });
 			await shot(alex, "sheets-access");
 			await access.getByRole("button", { name: "Done" }).click();
+			// It was the board's only tab: the board is gone for Hannah with it.
 			await until("the board is gone for Hannah", hers, (names) => !names.some((n) => n.includes("Leadership")));
-			await row.locator("[data-nav-board-locked]").waitFor({ timeout: 5000 });
-			// A tab added to it afterwards is as closed as the board: nothing is set on the tab.
-			await alex.locator("[data-sheet-tabs]").getByRole("button", { name: "New tab" }).click();
-			await until("it opens", () => tab(alex, "Tab 2").getAttribute("aria-selected"), (v) => v === "true");
-			const later = (await tabs(alex).locator("[data-sheet-tab][data-active]").getAttribute("data-sheet-tab"))!;
 			await open(alex, "Tab 1");
 
 			// A note of Leadership, shown on Dev.
@@ -212,11 +206,9 @@ describe("sheets", () => {
 			await mirror.locator("[data-mirror-placeholder='no-access']").waitFor({ timeout: 10_000 });
 			expect(await mirror.innerText()).not.toContain("Acquisition");
 			await shot(hannah, "sheets-no-access");
-			// A link to either tab of the board opens the first sheet for her.
-			for (const closed of [leadership, later]) {
-				await hannah.goto(`${e2e.baseUrl}${new URL(hannah.url()).pathname}?sheet=${closed}`);
-				await until("the first sheet instead", () => tab(hannah, "Main").getAttribute("aria-selected"), (v) => v === "true", 20_000);
-			}
+			// A link to the tab opens the first sheet for her.
+			await hannah.goto(`${e2e.baseUrl}${new URL(hannah.url()).pathname}?sheet=${leadership}`);
+			await until("the first sheet instead", () => tab(hannah, "Main").getAttribute("aria-selected"), (v) => v === "true", 20_000);
 			// Alex, an owner, sees the source on Dev.
 			await openBoard(alex, "Board");
 			await open(alex, "Dev");

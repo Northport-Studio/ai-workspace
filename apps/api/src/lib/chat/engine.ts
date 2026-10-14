@@ -265,7 +265,7 @@ function filedFolders(doc: Y.Doc): Map<string, string | null> {
 }
 
 /** A board that keeps docs, as the prompt describes it: its docs and their files, its folders, and its filing rules. */
-function boardLibrary(doc: Y.Doc, prefix: string): PromptLibrary | null {
+function boardLibrary(doc: Y.Doc, prefix: string, workspaceRules?: string): PromptLibrary | null {
 	if (!boardHasDocs(doc)) return null;
 	const docs = readDocs(doc);
 	const slugs = docSlugs(docs);
@@ -274,7 +274,8 @@ function boardLibrary(doc: Y.Doc, prefix: string): PromptLibrary | null {
 		docs: docs.map((d) => ({ id: d.id, title: d.title || "Untitled", file: `${prefix}docs/${slugs.get(d.id)}.md` })),
 		folders: folderCounts(blocks),
 		uploads: blocks.filter((b) => b.filed === false && !b.archived).length,
-		filingRules: readSettings(doc).filingRules?.trim() || DEFAULT_FILING_RULES,
+		// The rules are the workspace's (set on its Uploads page); a doc from before that keeps its own until they are set.
+		filingRules: workspaceRules?.trim() || readSettings(doc).filingRules?.trim() || DEFAULT_FILING_RULES,
 	};
 }
 
@@ -1515,11 +1516,12 @@ export class ChatEngine {
 			const boardTab = board?.tabs[0] ?? null;
 			if (boardTab && !row.blockId) {
 				const sameDoc = boardTab.docId === docId;
+				const workspaceRules = await rooms.read(docIds.workspace(ws.id), runnerId, (home) => readSettings(home).filingRules ?? "").catch(() => "");
 				const read = await rooms
 					.read(boardTab.docId, runnerId, (doc) => {
 						const docs = item.contextDocs?.length ? docContext(doc, item.contextDocs, boardTab.prefix) : null;
 						const placed = docs?.blockIds.length ? buildContext(doc, docs.blockIds, repoPath, false, { prefix: boardTab.prefix }) : null;
-						const library = boardLibrary(doc, boardTab.prefix);
+						const library = boardLibrary(doc, boardTab.prefix, workspaceRules);
 						return { docs, placed, library, folders: boardHasDocs(doc) ? filedFolders(doc) : null };
 					})
 					.catch(() => null);

@@ -14,7 +14,12 @@ describe("placeOf", () => {
 
 	test("Files is a page, a prototype's own page is not the Prototypes overview", () => {
 		expect(placeOf(`${base}/files`, base)).toBe("files");
+		expect(placeOf(`${base}/prototypes/blk1`, base)).toBe("prototype");
+		expect(placeOf(`${base}/prototypes`, base)).toBe("prototypes");
+		expect(placeOf(`${base}/uploads`, base)).toBe("uploads");
+		// The old addresses redirect, and read as the places they redirect to.
 		expect(placeOf(`${base}/b/board1/prototypes/blk1`, base)).toBe("prototype");
+		expect(placeOf(`${base}/b/board1/uploads`, base)).toBe("uploads");
 	});
 
 	test("the bare address is the board", () => {

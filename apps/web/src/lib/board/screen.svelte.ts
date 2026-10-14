@@ -69,12 +69,13 @@ export function openBoardScreen(
 		board,
 		chats,
 		get uploadsHref() {
-			return `${opts.base}/b/${boardId()}/uploads`;
+			const id = boardId();
+			return `${opts.base}/uploads${id === "first" ? "" : `?board=${encodeURIComponent(id)}`}`;
 		},
 		onUploads: !!opts.onUploads,
 		away: !!opts.away || !!opts.onUploads,
 		prototypeId: opts.prototypeId,
-		prototypeHref: (blockId) => `${opts.base}/b/${encodeURIComponent(boardId())}/prototypes/${encodeURIComponent(blockId)}`,
+		prototypeHref: (blockId) => `${opts.base}/prototypes/${encodeURIComponent(blockId)}${boardId() === "first" ? "" : `?board=${encodeURIComponent(boardId())}`}`,
 	};
 	session.board = screen;
 	return {
