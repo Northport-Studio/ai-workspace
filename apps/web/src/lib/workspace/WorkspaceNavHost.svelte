@@ -94,7 +94,7 @@
 	let customizing = $state(false);
 	const customizable = $derived<SidebarCustomizeItem[]>([
 		...lowerAll.map((place) => ({ id: place.id, label: place.label, icon: place.icon, group: "places" as const, hidden: tree.isHidden(place.id as NavItemId) })),
-		...(["pinned", "docs", "prototypes", "projects", "research", "canvases"] as const).map((id) => ({ id, label: { pinned: "Pinned", docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Investigate", canvases: "Canvases" }[id], icon: { pinned: "pin", docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
+		...(["pinned", "docs", "prototypes", "projects", "research", "canvases"] as const).map((id) => ({ id, label: { pinned: "Pinned", docs: "Docs", prototypes: "Prototypes", projects: "Work", research: "Investigate", canvases: "Canvases" }[id], icon: { pinned: "pin", docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
 	]);
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
@@ -200,9 +200,9 @@
 			{ id: "pinned", label: "Pinned", items: pinnedRows, folded: fold("pinned") },
 			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs, "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
 			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: mark(prototypes, "prototype"), folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
-			{ id: "projects", label: "Projects", href: `${base}/projects`, current: place === "projects", items: mark(projects, "project"), folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
+			{ id: "projects", label: "Work", href: `${base}/projects`, current: place === "projects", items: mark(projects, "project"), folded: fold("projects"), addLabel: "New work", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
 			{ id: "research", label: "Investigate", href: `${base}/investigate`, current: place === "investigate", items: mark(research, "research"), folded: fold("research"), addLabel: "New investigation", onadd: add ? start("investigate") : undefined },
-			{ id: "canvases", label: "Canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && openBoard ? newCanvas : undefined },
+			{ id: "canvases", label: "Canvases", href: `${base}/canvases`, current: place === "canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && openBoard ? newCanvas : undefined },
 		] satisfies NavKindSection[]).filter((section) => !tree.isHidden(section.id));
 	});
 	/** "+" on Canvases: a new canvas on the open board, opened at once. */

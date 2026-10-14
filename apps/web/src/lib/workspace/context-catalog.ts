@@ -13,7 +13,7 @@ export type CatalogCategory = "docs" | "prototypes" | "projects" | "research" | 
 export const CATEGORIES: { id: CatalogCategory; label: string; icon: IconName; empty: string }[] = [
 	{ id: "docs", label: "Docs", icon: "file-text", empty: "No docs yet." },
 	{ id: "prototypes", label: "Prototypes", icon: "square-dashed", empty: "No prototypes yet." },
-	{ id: "projects", label: "Projects", icon: "folder", empty: "No projects yet." },
+	{ id: "projects", label: "Work", icon: "folder", empty: "No work yet." },
 	{ id: "research", label: "Research", icon: "search", empty: "No research yet." },
 	{ id: "repositories", label: "Repositories", icon: "branch", empty: "No repositories on this workspace yet." },
 	{ id: "blocks", label: "Pinned blocks", icon: "pin", empty: "Nothing is pinned." },

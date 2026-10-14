@@ -130,7 +130,7 @@
 			</span>
 			{#if canEdit}
 				{#if oninsert}<Button size="sm" title={insertLabel} onclick={oninsert}><Icon name="plus" size={16} class="text-fg-muted" />Insert into a doc</Button>{/if}
-				{#if oncompose}<Button size="sm" variant="primary" onclick={oncompose}><Icon name="play" size={16} />{composeLabel}</Button>{/if}
+				{#if oncompose}<span class="inline-flex" data-start-work><Button size="sm" variant="primary" onclick={oncompose}><Icon name="play" size={16} />{composeLabel}</Button></span>{/if}
 				{#if onstart}<Button size="sm" onclick={onstart}><Icon name="play" size={16} class="text-fg-muted" />Start work</Button>{/if}
 				{#if onspec}<Button size="sm" onclick={onspec}><Icon name="file-text" size={16} class="text-fg-muted" />Write spec</Button>{/if}
 				{#if ondelete}<Button size="sm" onclick={ondelete}><Icon name="trash" size={16} class="text-fg-muted" />Delete</Button>{/if}

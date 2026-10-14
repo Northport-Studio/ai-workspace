@@ -91,10 +91,10 @@ export class CommandPalette {
 
 		// ── Projects ───────────────────────────────────────────────────
 		session.containers.forEach((container, i) => {
-			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: container.slug, keywords: "project", suggested: i < RECENT_PROJECTS, run: () => session.openContainer(container.id, container.slug) });
+			commands.push({ id: `project:${container.id}`, section: "Work", title: container.title, hint: container.slug, keywords: "project", suggested: i < RECENT_PROJECTS, run: () => session.openContainer(container.id, container.slug) });
 		});
 		for (const container of session.containerState?.closed ?? []) {
-			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: "closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
+			commands.push({ id: `project:${container.id}`, section: "Work", title: container.title, hint: "closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
 		}
 
 		// ── Boards ─────────────────────────────────────────────────────

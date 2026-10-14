@@ -865,7 +865,7 @@ describe("the workspace frame", () => {
 			await alex.locator("[data-canvas]").first().click({ position: { x: 5, y: 5 } });
 			await openPalette();
 			const sections = await palette.locator("[data-palette-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-palette-section")));
-			expect(sections).toEqual(["Projects", "Actions"]);
+			expect(sections).toEqual(["Work", "Actions"]);
 			// The palette's own shortcut, from KEYS, as this machine writes it.
 			expect(await palette.innerText()).toContain("Ctrl K");
 			// ↓ and ↑ move the selection.
