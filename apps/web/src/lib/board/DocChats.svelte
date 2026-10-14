@@ -291,11 +291,11 @@
 				<input class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none" placeholder="Find a chat" aria-label="Find a chat" value={chats.historyQuery} oninput={(event) => (chats.historyQuery = (event.currentTarget as HTMLInputElement).value)} onkeydown={(event) => event.key === "Escape" && (chats.historyOpen = false)} />
 			</label>
 			<div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-				{#each chats.history as group (group.docId ?? "none")}
+				{#each chats.history as group, g (`${group.docId ?? "none"}:${g}`)}
 					<h3 class="m-0 flex items-center gap-1.5 px-2 pb-1 pt-3 text-small font-semibold text-fg-muted" data-history-doc={group.docId ?? "none"}>
 						<Icon name={group.docId ? "file-text" : "board"} size={12} />On {group.title}{group.current ? " · open now" : ""}
 					</h3>
-					{#each group.entries as entry (entry.chat.id)}
+					{#each group.entries as entry, e (`${entry.chat.id}:${e}`)}
 						<button type="button" class={["flex w-full items-center gap-2.5 rounded-control border-none px-2 py-1.5 text-left", entry.chat.id === tab?.id ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]} data-history-chat={entry.chat.id} onclick={() => chats.show({ kind: "chat", id: entry.chat.id })}>
 							<Icon name={entry.working ? "loader" : "chat"} size={14} class={entry.working ? "flex-none animate-spin text-fg-muted" : "flex-none text-fg-muted"} />
 							<span class="flex min-w-0 flex-1 flex-col"><span class="truncate text-small font-medium text-fg">{entry.label}</span><span class="truncate text-small text-fg-muted">{entry.detail}</span></span>

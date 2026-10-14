@@ -157,7 +157,7 @@
 					{#if untitled && !board.readOnly}
 						<div class="flex flex-wrap items-center gap-1.5 pt-1 text-small text-fg-muted" data-doc-naming>
 							<button type="button" class="inline-flex items-center gap-1 border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg" onclick={() => titleInput?.focus()}><Icon name="pencil" size={12} />Name it</button>
-							{#each meta.suggestions ?? [] as name, i (name)}
+							{#each meta.suggestions ?? [] as name, i (i)}
 								<button type="button" class={["inline-flex h-6 items-center rounded-control border px-2 text-small", i === 0 ? "border-accent-text bg-accent-subtle font-medium text-accent-text" : "border-line bg-surface text-fg hover:bg-surface-hover"]} data-doc-suggestion={i} onclick={() => board.rename(meta.id, name)}>{name}</button>
 							{/each}
 							<IconButton label="Other names" size={24} onclick={() => void board.suggest(meta.id)}><Icon name="refresh" size={12} /></IconButton>
