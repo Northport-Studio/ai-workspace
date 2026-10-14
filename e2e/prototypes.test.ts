@@ -242,7 +242,7 @@ describe("prototypes", () => {
 	);
 
 	test(
-		"the agent asks before the first round: the block says Needs you with the question, Answer opens its chat with the form, and the answer sets it to work again",
+		"the agent asks before the first round: the block says Needs your answers with the question, Answer opens its chat with the form, and the answer sets it to work again",
 		journey("prototype-question", () => [alex], async () => {
 			// "Start work" left the project open: back to the board.
 			await toFirstBoard(alex);
@@ -258,7 +258,7 @@ describe("prototypes", () => {
 
 			// The question is on the block, not only in its chat: Needs you, what is asked, and Answer as the one button.
 			await until("the block asks", () => asked.getAttribute("data-prototype-state"), (s) => s === "asking", 60_000);
-			expect(await asked.innerText()).toContain("Needs you");
+			expect(await asked.innerText()).toContain("Needs your answers");
 			expect((await asked.locator("[data-prototype-asking] [data-prototype-question]").innerText()).trim()).toBe("Which page does it start from?");
 			expect(await asked.locator("[data-prototype-empty]").count()).toBe(0);
 			expect(await asked.locator("[data-prototype-actions] button").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["Answer"]);

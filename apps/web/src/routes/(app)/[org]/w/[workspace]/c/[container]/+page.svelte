@@ -5,7 +5,7 @@
 	 * While its spec is written or waits for a review (`creating` or `draft`, flow `spec`) the page is the spec: the
 	 * request, the spec in the block editor, "Context N" as a tab of the chat, and "Start work" at its foot.
 	 * Once started it is the project page: its name, where it is (Spec, Work, Review, Merged), and the cards Spec,
-	 * Progress, App, Context, Changes and Git (beside the report once the work is done, for the review), with Worktrees and
+	 * Progress, Criteria, App, Context, Changes and Git (beside the report once the work is done, for the review), with Worktrees and
 	 * what it made as sections under them. The next step is
 	 * the page's one primary button (`SpecActions`). Files, Git and Apps are views the header links to
 	 * (`?tab=files|git|apps|ports`); the spec opens over the project page (`?open=spec`). A finished project shows its
@@ -15,9 +15,10 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { Block } from "@yard/shared/canvas";
-	import { Avatar, Banner, Button, ConfirmDialog, CriteriaProgress, DialogBody, DialogFooter, DialogHeader, Icon, IconButton, ListSection, Menu, MenuDivider, MenuItem, Modal, PageCard, PaperPane, ProjectRow, Select, Skeleton, SpecPanel, Spinner, StageTracker, Status, Tag, type SelectOption } from "@yard/shared/ui";
+	import { Avatar, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Icon, IconButton, ListSection, Menu, MenuDivider, MenuItem, Modal, PageCard, PaperPane, ProjectRow, Select, Skeleton, SpecPanel, Spinner, StageTracker, Status, Tag, type SelectOption } from "@yard/shared/ui";
 	import AppCard from "#lib/container/AppCard.svelte";
 	import ChangesCard from "#lib/container/ChangesCard.svelte";
+	import CriteriaCard from "#lib/container/CriteriaCard.svelte";
 	import ProgressCard from "#lib/container/ProgressCard.svelte";
 	import { ProjectAttachments } from "#lib/container/project-attachments.svelte.ts";
 	import { ProjectChanges } from "#lib/container/project-changes.svelte.ts";
@@ -375,15 +376,6 @@
 	const criteria = $derived(view && synced && view.criteria && view.criteria.total > 0 ? view.criteria : (container?.criteria ?? { done: 0, total: 0 }));
 	const specLoading = $derived(!!container && container.status !== "creating" && !specText && (!view || (view.canvas.sync !== "synced" && view.canvas.sync !== "unavailable")));
 	const specError = $derived(view?.canvas.sync === "unavailable" && !specText ? `spec.md cannot be opened right now${session.runnerOnline ? "." : ": the runner is offline."}` : null);
-	/** The base commits blocked criteria were compared against, one per repository, shown beside the criteria count. */
-	const baselines = $derived.by(() => {
-		const seen = new Map<string, { repo: string; branch: string; sha: string; count: number }>();
-		for (const item of container?.criteria.open ?? []) {
-			const b = item.blocked;
-			if (b && !seen.has(b.repo)) seen.set(b.repo, { repo: b.repo, branch: baseName(b.branch), sha: b.baseSha, count: b.count });
-		}
-		return [...seen.values()];
-	});
 	/** The board tab the project was made on: the spec block it started from is there. */
 	const source = $derived.by(() => {
 		const sheets = session.sheets;
@@ -807,9 +799,6 @@
 					{:else}
 						<p class="m-0 text-body text-fg-muted" data-spec-summary-state="empty">{canEdit ? "The spec is empty. Open it and write what should be built." : "The spec is empty."}</p>
 					{/if}
-					{#if criteria.total > 0}
-						<div data-criteria={`${criteria.done}/${criteria.total}`}><CriteriaProgress done={criteria.done} total={criteria.total} {baselines} ticks={container.criteria.ticks} lastCheck={container.criteria.lastCheck} /></div>
-					{/if}
 				</div>
 			{/if}
 		</PageCard>
@@ -892,6 +881,7 @@
 							<div class="flex min-w-0 flex-col gap-4">
 								{@render specCard()}
 								{#if container.status !== "creating"}<ProgressCard {container} onplan={() => openSpec("plan")} />{/if}
+								{#if container.status !== "creating" && criteria.total > 0}<CriteriaCard {container} {criteria} outline={outline.criteria} onspec={() => openSpec()} />{/if}
 								{#if startedApps.length > 0}<AppCard apps={startedApps} appsHref={hrefFor("apps")} />{/if}
 							</div>
 							<div class="flex min-w-0 flex-col gap-4">

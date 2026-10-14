@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { containerStatusInfo, type ContainerAgentState, type ContainerStatusCriteria } from "../app/container-status.ts";
+	import { containerStatusInfo, type ContainerAgentState, type ContainerStatusCriteria, type ContainerStatusPr } from "../app/container-status.ts";
 	import type { BlockTileItem } from "./BlockTile.svelte";
 
 	export type ContainerBoxStatus = "creating" | "draft" | "ready" | "done";
@@ -34,6 +34,8 @@
 		direct?: boolean;
 		/** The spec's criteria: a done project with some still open (and not accepted) reads "K criteria open". */
 		criteria?: ContainerStatusCriteria | null;
+		/** Its worktrees\' pull requests: all merged reads "Merged" once it is done. */
+		prs?: readonly ContainerStatusPr[] | null;
 		additions: number;
 		deletions: number;
 		/** Number of worktrees. */
@@ -55,6 +57,7 @@
 		agentState,
 		direct = false,
 		criteria = null,
+		prs = null,
 		additions,
 		deletions,
 		worktrees,
@@ -64,7 +67,7 @@
 		onopen,
 	}: Props = $props();
 
-	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria }));
+	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria, prs }));
 	const tiles = $derived<BlockTileItem[]>(linked.map((block) => ({ id: block.id, kind: TILE_KIND[block.kind], title: block.title, linked: true })));
 	const count = (n: number) => `${n} ${n === 1 ? "block" : "blocks"}`;
 </script>

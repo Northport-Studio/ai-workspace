@@ -167,27 +167,29 @@ const BOARD_OPEN: Step[] = [
 
 export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// ── Marketing screenshots (`--marketing`) ──────────────────────
+	// The board as it opens: a doc in the main column with its side nav, and the doc's chats in the column at the right.
 	{
 		id: "marketing-board",
 		marketing: "board",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-chat-window='open']",
+		waitFor: "[data-doc-chats]",
 		needsStack: true,
 		as: "alex",
+		docs: true,
 		only: "desktop",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { shiftClick: "[data-canvas-layer] > [data-bid]:has-text('Support thread')" }],
+		steps: [...BOARD_OPEN],
 	},
 	{ id: "marketing-spec", marketing: "spec", path: "/:org/w/:workspace/c/:container?tab=spec", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex", only: "desktop" },
-	// Start work, and let the scripted agent finish: its plan, ticks and commits fill the plan under the spec and the Git view.
+	// Start work, and let the scripted agent finish: its commits fill the Git view, and its report is on the project page.
 	{
-		id: "marketing-progress",
-		marketing: "progress",
+		id: "marketing-report",
+		marketing: "report",
 		path: "/:org/w/:workspace/c/:container",
-		waitFor: "[data-spec-panel] [data-project-progress] [data-progress-phase]",
+		waitFor: "[data-project-card='report'][data-report-state='read'] [data-report-title]",
 		needsStack: true,
 		as: "alex",
 		only: "desktop",
-		steps: [{ waitFor: "[data-spec-actions] button" }, { clickIfPresent: "[data-spec-actions] button:text-is('Start work')" }, { waitFor: "[data-view='container'][data-container-status='done'] [data-plan-open]" }, { click: "[data-plan-open]" }],
+		steps: [{ waitFor: "[data-spec-actions] button, [data-view='container'][data-container-status='done']" }, { clickIfPresent: "[data-spec-actions] button:text-is('Start work')" }, { waitFor: "[data-view='container'][data-container-status='done'] [data-project-card='report'][data-report-state='read']", long: true }, { hover: "[data-project-card='report'] [data-report-title]" }, { gone: "[aria-live='polite'] > [role='status']" }],
 	},
 	{ id: "marketing-git", marketing: "git", path: "/:org/w/:workspace/c/:container?tab=git", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
 	{ id: "design-system", path: "/design-system", waitFor: "[data-component='Button']" },

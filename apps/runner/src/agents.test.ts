@@ -130,6 +130,26 @@ describe("agent accounts", () => {
 		expect(JSON.stringify(copies)).not.toContain("fake-oauth-token");
 	}, 90_000);
 
+	test("an account knows who it is signed in as; signed in again as someone else it is refused and keeps its sign-in; it can be renamed", async () => {
+		const account = (await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts.find((a) => a.id === accountId)!;
+		expect(account.email).toBe("fake@example.com");
+		const before = (await stack.api.deps.sealed.copies("user", alex.id, `agent:${accountId}`))[0]!.digest;
+
+		await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login`, { json: {} });
+		await until(async () => (await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login`)).phase === "awaiting_code", 10_000, "the sign-in URL");
+		await alex.json(`/v1/agent-accounts/${accountId}/login/code`, { json: { code: "letmein as sam" } });
+		await until(async () => (await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login`)).phase === "error", 10_000, "refused");
+		expect((await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login`)).error).toBe("Signed in as sam@example.com, but this account is fake@example.com. Add it as a new account instead.");
+		const after = (await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts.find((a) => a.id === accountId)!;
+		expect(after).toMatchObject({ status: "active", email: "fake@example.com" });
+		expect((await stack.api.deps.sealed.copies("user", alex.id, `agent:${accountId}`))[0]!.digest).toBe(before);
+
+		// Its own name, for settings and the usage popover; not an empty one, and not someone else's account.
+		expect((await alex.json<AgentAccount>(`/v1/agent-accounts/${accountId}`, { method: "PATCH", json: { label: "Work" } })).label).toBe("Work");
+		expect((await alex.request(`/v1/agent-accounts/${accountId}`, { method: "PATCH", json: { label: "  " } })).status).toBe(400);
+		await alex.json(`/v1/agent-accounts/${accountId}`, { method: "PATCH", json: { label: account.label } });
+	}, 60_000);
+
 	test("an API key is an account too: ready at once, sealed, and handed to the turn instead of a sign-in", async () => {
 		const key = "sk-ant-api03-not-a-real-key-0123456789";
 		// The browser seals the key for each vault of the person's orgs; the API never sees it.
@@ -619,8 +639,11 @@ describe("containers", () => {
 		const opened = await alex.json<Container>(`/v1/containers/${first.id}/prs`, { json: {} });
 		expect(opened.repos[0]!.pr).toMatchObject({ state: "open" });
 		expect(gh.pulls[0]).toMatchObject({ title: "Bulk select", head: "ctr/bulk-select", base: "main", author: "alexkim-personal-token" });
-		expect(gh.pulls[0]!.body).toContain("## Acceptance criteria");
+		// By default the description is the change alone: nothing about Yard, the chat or the spec.
 		expect(gh.pulls[0]!.body).toContain("## Commits");
+		expect(gh.pulls[0]!.body).not.toContain("Yard");
+		expect(gh.pulls[0]!.body).not.toContain("## Summary");
+		expect(gh.pulls[0]!.body).not.toContain("## Acceptance criteria");
 
 		const merged = await alex.json<Container>(`/v1/containers/${first.id}/merge`, { json: {} });
 		expect(merged.repos[0]!.pr).toMatchObject({ state: "merged" });
@@ -859,7 +882,9 @@ describe("containers", () => {
 		expect(await alex.json<Record<string, boolean>>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoOpenPr: true } })).toMatchObject({ autoPush: true, autoOpenPr: true });
 		expect(await alex.json<Record<string, boolean>>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: false } })).toMatchObject({ autoPush: false, autoOpenPr: false });
 		expect((await hannah.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: true } })).status).toBe(403);
-		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: true } });
+		// Saying where a pull request comes from is opt-in.
+		expect(await alex.json<Record<string, boolean>>(`/v1/workspaces/${wsId}`)).toMatchObject({ prProjectContext: false });
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: true, prProjectContext: true } });
 
 		const before = gh.pulls.length;
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { title: "Tag filter", instructions: "Filter assets by tag", repos: [{ repoId: atlasId, mode: "worktree" }, { repoId: compassId, mode: "worktree" }] } });
@@ -873,7 +898,7 @@ describe("containers", () => {
 		const pulls = gh.pulls.slice(before);
 		expect(pulls.map((p) => [p.repo, p.title, p.head, p.author])).toEqual([["northport/atlas", "Tag filter", `ctr/${made.slug}`, "alexkim-personal-token"], ["northport/compass", "Tag filter", `ctr/${made.slug}`, "alexkim-personal-token"]]);
 		const [atlas, compass] = pulls as [(typeof pulls)[number], (typeof pulls)[number]];
-		// Where it comes from, what the agent reported, the commits and the spec.
+		// Opted in: where it comes from, what the agent reported, the commits and the spec.
 		expect(atlas.body).toContain(`From the project [Tag filter](http`);
 		expect(atlas.body).toContain("Pushed and opened automatically when the agent finished, as Alex K.");
 		expect(atlas.body).toMatch(/## Summary\n\n[^#]*All steps are finished and committed in the worktrees\./);

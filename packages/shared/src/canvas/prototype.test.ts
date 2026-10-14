@@ -161,7 +161,14 @@ describe("texts made from a prototype", () => {
 		expect(text).toContain("Start from this page: app.northport.dev/assets");
 		expect(text).toContain("“Support thread #4471”");
 		expect(text).toContain("390x844");
-		expect(prototypeRequestMessage({ what: "A banner" })).toBe("Make a prototype: A banner");
+		expect(text).not.toContain("No context was given");
+	});
+
+	test("a request with no blocks, no page and no attachments says it has no context, so the agent asks first", () => {
+		expect(prototypeRequestMessage({ what: "A banner" })).toBe("Make a prototype: A banner\n\nNo context was given: no linked blocks, no page to start from and no attachments.");
+		expect(prototypeRequestMessage({ what: "A banner", attachments: 1 })).toBe("Make a prototype: A banner");
+		expect(prototypeRequestMessage({ what: "A banner", from: "app.northport.dev" })).not.toContain("No context");
+		expect(prototypeRequestMessage({ what: "A banner", blocks: ["Brief"] })).not.toContain("No context");
 	});
 
 	test("the run's preferences add one line, and nothing when none were chosen", () => {
@@ -170,8 +177,8 @@ describe("texts made from a prototype", () => {
 		expect(prototypePrefsText({})).toBe("");
 		expect(prototypePrefsText({ also: [] })).toBe("");
 		expect(prototypePrefsText(undefined)).toBe("");
-		expect(prototypeRequestMessage({ what: "A banner" }, {})).toBe("Make a prototype: A banner");
-		expect(prototypeRequestMessage({ what: "A banner" }, { kind: "landing", directions: 3 })).toBe("Make a prototype: A banner\n\nFor this run: Kind: Landing page. Directions: three.");
+		expect(prototypeRequestMessage({ what: "A banner", attachments: 1 }, {})).toBe("Make a prototype: A banner");
+		expect(prototypeRequestMessage({ what: "A banner", attachments: 1 }, { kind: "landing", directions: 3 })).toBe("Make a prototype: A banner\n\nFor this run: Kind: Landing page. Directions: three.");
 	});
 
 	test("the refine message lists every comment under its screen and page, and the screens to copy", () => {

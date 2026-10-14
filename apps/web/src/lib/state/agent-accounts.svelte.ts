@@ -350,6 +350,22 @@ export class AgentAccountsState {
 		}
 	}
 
+	/** Gives an account another name. */
+	async rename(id: string, label: string): Promise<boolean> {
+		this.error = null;
+		this.busy = true;
+		try {
+			const account = await unwrap(api.PATCH("/v1/agent-accounts/{id}", { params: { path: { id } }, body: { label } }));
+			this.accounts = this.accounts.map((a) => (a.id === id ? account : a));
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			return false;
+		} finally {
+			this.busy = false;
+		}
+	}
+
 	/** Pins an account to a workspace: it runs only there (and any others it is pinned to), in place of the default. */
 	async pin(id: string, workspaceId: string): Promise<boolean> {
 		this.error = null;
@@ -389,6 +405,31 @@ export class AgentAccountsState {
 			this.error = errorText(err);
 			return false;
 		}
+	}
+
+	/**
+	 * Keeps `accounts` current while a view shows what they say (a chat's "needs signing in again" notice): read again
+	 * when an account is signed out or in (`agent.account`, also from settings in another tab) and when the window
+	 * comes back. Returns the function that stops it.
+	 */
+	follow(): () => void {
+		const userId = auth.user?.id;
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		const reload = () => {
+			if (timer) return;
+			timer = setTimeout(() => {
+				timer = null;
+				void this.#reloadAccounts().catch(() => {});
+			}, 150);
+		};
+		hub.start();
+		const off = userId ? hub.subscribe(`user:${userId}`, (event) => event.name === "agent.account" && reload()) : () => {};
+		window.addEventListener("focus", reload);
+		return () => {
+			off();
+			window.removeEventListener("focus", reload);
+			if (timer) clearTimeout(timer);
+		};
 	}
 
 	/** Stops listening and polling. Call when the view goes away; an unfinished sign-in is abandoned. */

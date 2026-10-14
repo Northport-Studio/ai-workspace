@@ -130,7 +130,7 @@
 	const snap = $derived(snapGuides(canvas));
 	const guides = $derived(snap.guides);
 	/** The toolbar's "Archived (N)" list. */
-	const KIND: Record<string, string> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", mirror: "Shown from another sheet", chatlog: "Chat log", setup: "Setup", container: "Project", tree: "Tree", flow: "Flow", cron: "Cron monitor", insight: "Insight", environment: "Environment", spec: "Spec", prototype: "Prototype", stat: "Stat" };
+	const KIND: Record<string, string> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", mirror: "Shown from another sheet", chatlog: "Chat log", setup: "Setup", container: "Project", tree: "Tree", flow: "Flow", cron: "Cron monitor", insight: "Insight", environment: "Environment", spec: "Spec", prototype: "Prototype", stat: "Stat", report: "Report" };
 	const archivedItems = $derived<ArchivedItem[]>(
 		canvas.host.container ? [] : canvas.archived.map((block) => ({ id: block.id, title: canvas.titleOf(block), kind: KIND[block.type] ?? block.type, project: block.archived?.project, when: relativeTime(block.archived?.at) })),
 	);

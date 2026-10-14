@@ -78,10 +78,15 @@
 </script>
 
 <script lang="ts">
-	import type { Snippet } from "svelte";
+	import { type Snippet, tick } from "svelte";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import Spinner from "../Spinner.svelte";
+	import type { QueuedMessage } from "./Composer.svelte";
+	import ComposerSuggest from "./ComposerSuggest.svelte";
+	import QueuedMessages from "./QueuedMessages.svelte";
+	import UsageMeter, { type UsageTotals, type UsageWindow } from "./UsageMeter.svelte";
+	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerSuggestion } from "./composer-assist.ts";
 
 	interface Props {
 		text: string;
@@ -138,6 +143,24 @@
 		phone?: boolean;
 		/** Read-only board: nothing can be sent. */
 		disabled?: boolean;
+		/** Text of the agent and model pill (`Claude Opus, High`); left out, there is none. It opens the picker, anchored to it. */
+		modelLabel?: string;
+		onpickmodel?: (anchor: HTMLElement) => void;
+		/** The chat's messages waiting for its agent's turn to end, as the main chat's composer lists them. */
+		waiting?: QueuedMessage[];
+		onremovequeued?: (id: string) => void;
+		onclearqueued?: () => void;
+		onsteerqueued?: (id: string) => void;
+		oneditqueued?: (id: string) => void;
+		/** A queued message is in the box being edited: Send saves it, Escape or Cancel leaves it as it was. */
+		editing?: boolean;
+		oncanceledit?: () => void;
+		/** While an answer is on its way (`sending`): Steer pushes what is written into the running turn. Queue (`onsend`) waits for it. */
+		onsteer?: () => void;
+		/** Offered when the text starts with `/`. */
+		commands?: ComposerCommand[];
+		/** What the conversation used and the plan limits, as a ring before Send. */
+		usage?: { totals: UsageTotals | null; windows?: UsageWindow[]; observedAt?: string | null; now: number; open: boolean; ontoggle: (open: boolean) => void };
 	}
 
 	let {
@@ -182,6 +205,18 @@
 		onfiles,
 		phone = false,
 		disabled = false,
+		modelLabel,
+		onpickmodel,
+		waiting = [],
+		onremovequeued,
+		onclearqueued,
+		onsteerqueued,
+		oneditqueued,
+		editing = false,
+		oncanceledit,
+		onsteer,
+		commands = [],
+		usage,
 	}: Props = $props();
 
 	let focused = $state(false);
@@ -199,12 +234,60 @@
 	let over = $state(false);
 	let field = $state<HTMLTextAreaElement>();
 	/** Collapsed to one line while nothing is in it and it is not being written in. */
-	const open = $derived(focused || !!text || attachments.length > 0 || contextOpen || attachOpen || !!search?.open || !!specify?.open || expanded || !!sending || offline);
+	const open = $derived(focused || !!text || attachments.length > 0 || contextOpen || attachOpen || !!search?.open || !!specify?.open || expanded || !!sending || offline || waiting.length > 0 || editing);
+
+	// ── /commands ────────────────────────────────────────────────────────
+	const uid = $props.id();
+	const listId = `doc-composer-suggest-${uid}`;
+	let caret = $state(0);
+	let active = $state(0);
+	/** Escape closed the list; typing opens it again. */
+	let dismissed = $state(false);
+	const items = $derived(dismissed || disabled ? [] : suggestionsFor(text, caret, commands, []));
+	$effect(() => {
+		void items.length;
+		active = 0;
+	});
+
+	async function pickSuggestion(item: ComposerSuggestion) {
+		const next = applySuggestion(text, caret, item);
+		ontext(next.value);
+		next.run?.();
+		await tick();
+		field?.focus();
+		field?.setSelectionRange(next.caret, next.caret);
+		caret = next.caret;
+	}
 
 	function key(event: KeyboardEvent) {
+		if (items.length > 0 && !event.isComposing) {
+			if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+				event.preventDefault();
+				active = (active + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+				return;
+			}
+			if (event.key === "Enter" || event.key === "Tab") {
+				event.preventDefault();
+				void pickSuggestion(items[active]!);
+				return;
+			}
+			if (event.key === "Escape") {
+				event.preventDefault();
+				event.stopPropagation();
+				dismissed = true;
+				return;
+			}
+		}
+		if (event.key === "Escape" && editing && oncanceledit) {
+			event.preventDefault();
+			event.stopPropagation();
+			oncanceledit();
+			return;
+		}
 		if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
 			event.preventDefault();
-			if (canSend && !sending) onsend();
+			// While an answer is on its way, it is queued (or Save, editing a queued message).
+			if (canSend) onsend();
 		} else if (event.key === "@" && !event.metaKey && !event.ctrlKey) {
 			// "@" at a word's start opens the search instead of being typed.
 			const at = field?.selectionStart ?? text.length;
@@ -294,6 +377,14 @@
 		<p class="m-0 flex items-center gap-2 rounded-control bg-surface-hover px-2.5 py-1.5 text-small text-fg-muted" role="status"><Spinner size={12} />Back online: sending the draft…</p>
 	{/if}
 
+	{#if waiting.length > 0}<div data-composer-queued><QueuedMessages queued={waiting} {onremovequeued} {onclearqueued} {onsteerqueued} {oneditqueued} /></div>{/if}
+	{#if editing}
+		<div class="flex items-center gap-1.5 px-1 text-small text-fg-muted" data-composer-editing>
+			<Icon name="pencil" size={14} class="flex-none" /><span class="min-w-0 truncate">Editing queued message</span><span aria-hidden="true">·</span>
+			{#if oncanceledit}<button type="button" onclick={oncanceledit} class="min-h-6 flex-none rounded-control border-none bg-transparent px-1 text-small font-medium text-fg-muted underline-offset-2 hover:text-fg hover:underline">Cancel</button>{/if}
+		</div>
+	{/if}
+
 	{#if open}
 		<div class="flex items-center gap-2">
 			<span class="flex min-w-0 flex-1 items-center gap-2">
@@ -367,7 +458,8 @@
 		</p>
 	{/if}
 
-	<div class={["flex", open ? "flex-col" : "items-center gap-2"]}>
+	<div class={["relative flex", open ? "flex-col" : "items-center gap-2"]}>
+		{#if items.length > 0}<ComposerSuggest {items} {active} id={listId} onpick={(item) => void pickSuggestion(item)} onhover={(i) => (active = i)} />{/if}
 		<textarea
 			bind:this={field}
 			class={["w-full resize-none border-none bg-transparent px-1 text-body leading-6 text-fg outline-none placeholder:text-fg-muted", open ? (expanded ? "min-h-[240px]" : "min-h-[52px]") : "h-6"]}
@@ -377,7 +469,21 @@
 			aria-label="Message"
 			disabled={disabled}
 			data-composer-text
-			oninput={(event) => ontext((event.currentTarget as HTMLTextAreaElement).value)}
+			aria-autocomplete={commands.length ? "list" : undefined}
+			aria-controls={items.length > 0 ? listId : undefined}
+			aria-activedescendant={items.length > 0 ? `${listId}-${active}` : undefined}
+			oninput={(event) => {
+				dismissed = false;
+				caret = event.currentTarget.selectionStart;
+				ontext(event.currentTarget.value);
+			}}
+			onkeyup={(event) => !["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(event.key) && (caret = event.currentTarget.selectionStart)}
+			onclick={(event) => (caret = event.currentTarget.selectionStart)}
+			onblur={() => (dismissed = true)}
+			onfocus={(event) => {
+				dismissed = false;
+				caret = event.currentTarget.selectionStart;
+			}}
 			onkeydown={key}
 			onpaste={paste}
 		></textarea>
@@ -443,6 +549,9 @@
 		<button type="button" class={[tool, attachOpen && "bg-surface-active text-fg"]} aria-expanded={attachOpen} data-composer-attach onclick={() => onattachopen(!attachOpen)}><Icon name="paperclip" size={14} />Attach<Icon name={attachOpen ? "chevron-up" : "chevron-down"} size={12} /></button>
 		<IconButton label="Add from the board (@)" size={32} onclick={() => onsearch(true)}><span class="text-small">@</span></IconButton>
 		{#if ondictate}<IconButton label={dictating ? "Stop dictating" : "Dictate"} size={32} active={dictating} onclick={ondictate}><Icon name="mic" size={14} /></IconButton>{/if}
+		{#if modelLabel !== undefined && onpickmodel}
+			<button type="button" {disabled} aria-haspopup="dialog" title="Choose the agent and model" class="h-8 min-w-0 max-w-[180px] flex-none truncate rounded-control border border-line bg-transparent px-2.5 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" data-composer-model onclick={(event) => onpickmodel(event.currentTarget)}>{modelLabel}</button>
+		{/if}
 		<span class="mx-1 h-5 w-px flex-none bg-line" aria-hidden="true"></span>
 		{#if !open && !phone}{@render contextChip(true)}{/if}
 		{#if !phone}{@render modeSwitch()}{/if}
@@ -450,10 +559,17 @@
 		{#if mode === "prototype" && onspecify && open}
 			<button type="button" class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border px-2.5 text-small", specify?.open ? "border-line-strong bg-surface-active text-fg" : "border-line bg-bg text-fg hover:bg-surface-hover"]} aria-expanded={!!specify?.open} data-composer-specify-toggle onclick={() => onspecify(!specify?.open)}><Icon name="sliders" size={14} />Specify<Icon name={specify?.open ? "chevron-up" : "chevron-down"} size={12} /></button>
 		{/if}
+		{#if usage}<UsageMeter totals={usage.totals} windows={usage.windows} observedAt={usage.observedAt} now={usage.now} open={usage.open} ontoggle={usage.ontoggle} placement="top-end" />{/if}
 		{#if sending}
+			{#if editing}
+				<button type="button" class="inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-bg px-3 text-small font-medium text-fg hover:bg-surface-hover disabled:opacity-60" disabled={!canSend} title="Save the queued message; it keeps its place" data-composer-save onclick={onsend}>Save</button>
+			{:else if canSend}
+				{#if onsteer}<button type="button" class="inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-bg px-3 text-small font-medium text-fg hover:bg-surface-hover" title="Push into the running turn: the agent reads it at its next step" data-composer-steer onclick={onsteer}><Icon name="steer" size={14} />Steer</button>{/if}
+				<button type="button" class="inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-bg px-3 text-small font-medium text-fg hover:bg-surface-hover" title="Queue this message to send when the turn ends (⌘↵)" data-composer-send data-composer-queue onclick={onsend}><Icon name="send" size={14} />Queue</button>
+			{/if}
 			<button type="button" class="inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-bg px-3 text-small font-medium text-fg hover:bg-surface-hover" data-composer-stop onclick={onstop}><span class="size-3 rounded-control border-2 border-current"></span>Stop</button>
 		{:else if open}
-			<button type="button" class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none px-3 text-small font-semibold", canSend ? "bg-accent text-accent-contrast hover:brightness-95" : "cursor-not-allowed bg-surface-hover text-fg-muted"]} disabled={!canSend} aria-keyshortcuts="Meta+Enter" data-composer-send onclick={onsend}><Icon name="send" size={14} />Send <span class="text-small opacity-70">⌘↵</span></button>
+			<button type="button" class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none px-3 text-small font-semibold", canSend ? "bg-accent text-accent-contrast hover:brightness-95" : "cursor-not-allowed bg-surface-hover text-fg-muted"]} disabled={!canSend} aria-keyshortcuts="Meta+Enter" data-composer-send onclick={onsend}><Icon name="send" size={14} />{editing ? "Save" : "Send"} <span class="text-small opacity-70">⌘↵</span></button>
 		{:else}
 			<IconButton label="Send (⌘↵)" size={32} disabled={!canSend} onclick={onsend}><Icon name="send" size={14} /></IconButton>
 		{/if}

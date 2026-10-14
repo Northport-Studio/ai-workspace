@@ -8,6 +8,8 @@
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
 	import { Banner, ChatForkConfirm, ChatList, ChatRail, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, ModelPicker, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
+	import { chatCommands } from "#lib/chat/composer-commands.ts";
+	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
@@ -18,6 +20,7 @@
 	import MessageActions from "#lib/chat/MessageActions.svelte";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import { FilePeek } from "#lib/chat/file-peek.svelte.ts";
+	import { chatRelativePath } from "#lib/chat/file-refs.ts";
 	import { githubLinksOf } from "#lib/github/links.svelte.ts";
 	import { usePeekLayer } from "#lib/github/peek-layer.ts";
 	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
@@ -31,6 +34,9 @@
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import ContextPickerDialog from "./ContextPickerDialog.svelte";
+	import type { ContextRef } from "./request.svelte.ts";
+	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {
@@ -148,6 +154,27 @@
 	let pickerAnchor = $state<HTMLElement | null>(null);
 
 	onMount(() => void agent.load());
+	// A "needs signing in again" notice turns into "Signed in again" as soon as the account is, also from another tab.
+	onMount(() => agent.accounts.follow());
+
+	/**
+	 * The account the usage popover names: the one the plan limits were read for, else the one this chat's agent runs
+	 * with here (pinned to the workspace, or the one in use).
+	 */
+	const usageAccount = $derived.by(() => {
+		const accounts = agent.accounts.accounts;
+		const id = chat?.usage?.limits?.accountId;
+		const found = (id ? accounts.find((a) => a.id === id) : null) ?? (agent.provider ? agent.accounts.activeFor(agent.provider, session.workspace!.id) : null);
+		return found ? { label: found.label, email: found.email } : null;
+	});
+
+	/** The account a refused turn ran with is signed in again; unknown, the agent's account in use here is. */
+	function signedIn(provider: string | null, accountId: string | null): boolean {
+		const accounts = agent.accounts;
+		if (!accounts.loaded) return false;
+		if (accountId) return accounts.accounts.some((a) => a.id === accountId && a.status === "active");
+		return !!provider && !!accounts.activeFor(provider, session.workspace!.id);
+	}
 
 	// The cards under agent replies (suggest it, connect what is missing, create a project), and connecting an agent right here.
 	const actionsState = untrack(
@@ -190,6 +217,11 @@
 	);
 	// A project made from a spec card in this tab: the card says so before the chat hears it from the API.
 	$effect(() => session.onSpecCreated((source, container) => actionsState.markCreated(source, container.id)));
+	// The project's own "needs signing in again" bar signs in through this sidebar's dialog too.
+	$effect(() => {
+		session.agentSignIn = { signIn: (provider, accountId) => actionsState.signIn(provider as AgentProvider, accountId ?? undefined), accounts: agent.accounts };
+		return () => (session.agentSignIn = null);
+	});
 	const canAct = $derived(workspace.role !== "viewer");
 	const org = getOrgState();
 	// A turn that waits in the runner's queue. An organization's or a person's own runner is theirs to load; an
@@ -333,13 +365,9 @@
 		return (text: string) => {
 			const target = current?.resolve(text) ?? null;
 			if (target) return target.root === "" ? session.fileUrl(target.path, container) : null;
-			// An absolute path inside the box (what an agent passes to its tools): what follows `~/workspace/`, and the project's own directory, is the path here.
-			const home = /^(?:\/home\/[^/]+|~)\/workspace\/(.+)$/.exec(text)?.[1];
-			const local = home && container ? (home.startsWith(`${container}/`) ? home.slice(container.length + 1) : null) : home;
-			if (home && !local) return null;
-			// Not in the lists (ignored by git, or written a moment ago): a plain relative path is still read from the directory.
-			const path = (local ?? text).replace(/^(\.\/)+/, "");
-			return isWorkspacePath(path) && !path.startsWith("/") && !path.startsWith("~") && !path.split("/").includes("..") ? session.fileUrl(path, container) : null;
+			// Not in the lists (ignored by git, or written a moment ago): the path, absolute in the box or relative, is still read from the directory.
+			const path = chatRelativePath(text, container);
+			return path && isWorkspacePath(path) ? session.fileUrl(path, container) : null;
 		};
 	});
 
@@ -456,6 +484,54 @@
 	const canStartOwn = $derived(canAct && !!chat && !chat.mine && chat.loaded);
 	const canClear = $derived(canAct && !!chat?.mine);
 
+	// ── A project chat adds context: blocks from a board, a repository ──
+	/** "From a board…": the picker is open. */
+	let pickingBlocks = $state(false);
+	/** "Repository…": the paperclip its menu hangs from. */
+	let repoMenuAnchor = $state.raw<HTMLElement | null>(null);
+	const projectSources = $derived(scopeContainer ? sourcesOf(scopeContainer.workspaceId) : null);
+	$effect(() => projectSources?.use());
+	/** The workspace's repositories the project does not have yet. */
+	const addableRepos = $derived(
+		scopeContainer && projectSources ? projectSources.repos.filter((mounted) => mounted.status !== "error" && !scopeContainer.repos.some((repo) => repo.repoId === mounted.repo.id)).map((mounted) => ({ repoId: mounted.repo.id, fullName: mounted.repo.fullName })) : [],
+	);
+	const linkingBlocks = $derived(!!scopeContainer && !!session.containerState?.isBusy(scopeContainer.id, "link"));
+	/** A project chat that can take more context: one this person may write in, of a project past its setting up. */
+	const canAddContext = $derived(!!scopeContainer && canAct && scopeContainer.status !== "creating");
+
+	function addContext(kind: "board" | "repository", anchor: HTMLElement) {
+		if (kind === "board") pickingBlocks = true;
+		else repoMenuAnchor = anchor;
+	}
+
+	/** Links the picked blocks to the project, tab by tab, as the project page does; each is a chip until the next message. */
+	async function linkBlocks(refs: ContextRef[]) {
+		const containers = session.containerState;
+		const current = chat;
+		if (!scopeContainer || !containers || !current || refs.length === 0) return;
+		const bySheet = new Map<string | null, ContextRef[]>();
+		for (const ref of refs) bySheet.set(ref.sheetId, [...(bySheet.get(ref.sheetId) ?? []), ref]);
+		const linked: ContextRef[] = [];
+		for (const [sheetId, group] of bySheet) {
+			if (await containers.link(scopeContainer.id, group.map((ref) => ref.id), sheetId)) linked.push(...group);
+			else session.toast(containers.error ?? "The blocks could not be added.", "error");
+		}
+		if (!linked.length) return;
+		pickingBlocks = false;
+		current.addLinked(linked.map((ref) => ({ kind: "block", id: ref.id, label: ref.title.slice(0, 22) || "Untitled" })));
+		session.toast(linked.length === 1 ? "Added 1 block to the project" : `Added ${linked.length} blocks to the project`);
+	}
+
+	async function attachRepo(repoId: string, fullName: string, mode: "worktree" | "readonly") {
+		const containers = session.containerState;
+		const current = chat;
+		repoMenuAnchor = null;
+		if (!scopeContainer || !containers || !current) return;
+		if (!(await containers.attachRepos(scopeContainer.id, [{ repoId, mode }]))) return session.toast(containers.error ?? "The repository could not be added.", "error");
+		current.addLinked([{ kind: "repository", id: repoId, label: fullName.split("/").pop() ?? fullName, name: fullName }]);
+		session.toast(mode === "worktree" ? "Worktree ready" : "Repository added, read-only");
+	}
+
 	function removeChip(id: string) {
 		if (pin?.chips?.some((chip) => chip.id === id)) return pin.onremovechip?.(id);
 		chat?.removeContext(id);
@@ -470,16 +546,17 @@
 	const commands = $derived.by((): ComposerCommand[] => {
 		if (!chat) return [];
 		const current = chat;
-		return [
-			...(current.running ? [{ name: "stop", summary: "Stop the agent's turn", run: () => void current.stop() }] : []),
-			{ name: "model", summary: "Choose the agent and model", run: () => (pickerAnchor = composerButton("model")) },
-			{ name: "attach", summary: "Attach files from this device", run: () => composerButton("attach")?.click() },
-			...(session.canEdit ? [{ name: "spec", args: "<what it should do>", summary: "Start a project from this, with the selection as context", run: () => specFromDraft() }] : []),
-			...(canAct ? [{ name: "new", summary: "Start another chat in a new tab", run: () => void tabs.create() }] : []),
-			...(canAct && !current.mine ? [{ name: "fork", summary: "Start my own chat from this one, with this message", run: () => current.startOwn(agent.choice) }] : []),
-			...(clearable ? [{ name: "clear", summary: "Clear this conversation: the agent starts fresh", run: () => clearChat() }] : []),
-			{ name: "discard", summary: "Empty the message, its attachments and context", run: () => clearComposer() },
-		];
+		return chatCommands({
+			running: current.running,
+			stop: () => void current.stop(),
+			model: () => (pickerAnchor = composerButton("model")),
+			attach: () => composerButton("attach")?.click(),
+			spec: session.canEdit ? () => specFromDraft() : undefined,
+			newChat: canAct ? () => void tabs.create() : undefined,
+			fork: canAct && !current.mine ? () => current.startOwn(agent.choice) : undefined,
+			clear: clearable ? () => clearChat() : undefined,
+			discard: () => clearComposer(),
+		});
 	});
 
 	/** `/spec …`: Home's request field set to a spec, with what follows the command as its text and the selection as context. */
@@ -562,7 +639,7 @@
 	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area>
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {previews} images={imageActions}>
+		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {previews} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}
@@ -612,7 +689,7 @@
 					<IconButton label="Got it" size={24} onclick={dismissContinueNote}><Icon name="close" size={16} /></IconButton>
 				</p>
 			{/if}
-			<ContextChips chips={[...(pin?.chips ?? []), ...chat.monitors, ...chat.context]} emptyText={scope ? projectText : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
+			<ContextChips chips={[...(pin?.chips ?? []), ...chat.monitors, ...chat.context, ...chat.added]} emptyText={scope ? projectText : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
 			{#if pin?.oneditcontext && !blocked}
 				<button type="button" class="flex min-h-8 flex-none items-center gap-1.5 self-start rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:min-h-11" data-chat-edit-context onclick={pin.oneditcontext}><Icon name="sliders" size={16} class="text-fg-muted" />Edit context</button>
 			{/if}
@@ -632,6 +709,7 @@
 			onsend={() => chat.submit(agent.choice)}
 			onstop={() => chat.stop()}
 			onattach={(files) => chat.attach(files)}
+			onaddcontext={canAddContext && blocked === null ? addContext : undefined}
 			onremoveattachment={(id) => chat.removeAttachment(id)}
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
 			onremovequeued={blocked ? undefined : (id) => chat.unqueue(id)}
@@ -646,7 +724,7 @@
 			files={files?.paths ?? []}
 			onmention={mention}
 			dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: dictate }}
-			usage={chat.usage ? { totals: chat.usage.totals, windows: chat.usage.limits?.windows ?? [], observedAt: chat.usage.limits?.observedAt ?? null, now, open: usageOpen, ontoggle: (open) => ((usageOpen = open), open && (now = Date.now())) } : undefined}
+			usage={chat.usage ? { totals: chat.usage.totals, windows: chat.usage.limits?.windows ?? [], observedAt: chat.usage.limits?.observedAt ?? null, now, open: usageOpen, ontoggle: (open) => ((usageOpen = open), open && (now = Date.now())), account: usageAccount } : undefined}
 		/>
 	</div>
 	{/if}
@@ -654,6 +732,21 @@
 {/if}
 
 <svelte:window onfocus={() => actionsState.refresh()} />
+
+{#if pickingBlocks && scopeContainer}
+	<ContextPickerDialog {session} title="Add from a board" description="Pick the blocks this project should work from. Your next message tells the agent they were added." initial={[]} taken={scopeContainer.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linkingBlocks} onconfirm={(refs) => void linkBlocks(refs)} onclose={() => (pickingBlocks = false)} />
+{/if}
+
+{#if repoMenuAnchor && scopeContainer}
+	<Menu anchor={repoMenuAnchor} placement="top-start" width={340} label="Add a repository" onclose={() => (repoMenuAnchor = null)}>
+		{#each addableRepos as repo (repo.repoId)}
+			<MenuItem onselect={() => void attachRepo(repo.repoId, repo.fullName, "worktree")}><span data-chat-add-repo={repo.fullName}><span class="font-mono">{repo.fullName}</span>, as a worktree</span></MenuItem>
+			<MenuItem onselect={() => void attachRepo(repo.repoId, repo.fullName, "readonly")}><span><span class="font-mono">{repo.fullName}</span>, read-only</span></MenuItem>
+		{:else}
+			<p class="m-0 px-3 py-2 text-small text-fg-muted">Every repository of the workspace is in this project. Connect more from Pinned or a board.</p>
+		{/each}
+	</Menu>
+{/if}
 
 <AgentConnectDialogs state={actionsState} runnersHref={`/${session.orgSlug}/runners`} />
 

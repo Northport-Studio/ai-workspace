@@ -19,17 +19,20 @@
 <script lang="ts">
 	/*
 	 * One screen of a prototype shown large: "All screens", "1 of 6", the strip of screens, arrows between them, its
-	 * comment count, Kept and Open page; then the picture with its numbered pins. Clicking the picture asks for a pin
-	 * there (`onpick`, 0–1); clicking a pin opens it (`onpin`). A line over the picture says so, and a "Click to comment"
-	 * label follows the pointer over it. The popover of the open pin (or of the new one) is `popover`, given where it
-	 * should sit; on a phone the page shows it as a sheet and the strip is left out. Under the picture, a field for a
-	 * comment on the whole screen (`draft`, `oncomment`), when `oncomment` is given.
+	 * comment count, Kept and Open page; then the picture with its numbered pins, zoomed and moved like any `ZoomImage`,
+	 * with the zoom controls under it. Clicking the picture without dragging it asks for a pin there (`onpick`, 0–1 of
+	 * the picture); clicking a pin opens it (`onpin`). A line over the picture says so, and a "Click to comment" label
+	 * follows the pointer over it. The popover of the open pin (or of the new one) is `popover`, given where it should
+	 * sit; on a phone the page shows it as a sheet and the strip is left out. Under the picture, a field for a comment
+	 * on the whole screen (`draft`, `oncomment`), when `oncomment` is given.
 	 */
 	import type { Snippet } from "svelte";
 	import Icon from "../Icon.svelte";
 	import Button from "../Button.svelte";
 	import IconButton from "../IconButton.svelte";
 	import TextArea from "../TextArea.svelte";
+	import ZoomImage from "./ZoomImage.svelte";
+	import type { ZoomPlace } from "./zoom-view.ts";
 
 	interface Props {
 		name: string;
@@ -67,13 +70,16 @@
 
 	let { name, src, index, total, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onpin, oncomments, onkept, popover, draft = "", ondraft, oncomment }: Props = $props();
 
-	/** Where the pointer is over the picture, in px, for the "Click to comment" label; null: not over it. */
+	/** Where the pointer is over the picture's frame, in px, for the "Click to comment" label; null: not over it, or dragging. */
 	let hover = $state<{ x: number; y: number } | null>(null);
 
-	function track(event: MouseEvent) {
-		if (!canEdit || phone) return;
-		const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-		hover = { x: event.clientX - box.left, y: event.clientY - box.top };
+	function track(event: PointerEvent) {
+		if (!canEdit || phone || event.pointerType !== "mouse") return;
+		const frame = (event.currentTarget as HTMLElement).querySelector("[data-zoom-frame]");
+		const box = frame?.getBoundingClientRect();
+		const x = box ? event.clientX - box.left : -1;
+		const y = box ? event.clientY - box.top : -1;
+		hover = box && !event.buttons && x >= 0 && y >= 0 && x <= box.width && y <= box.height ? { x, y } : null;
 	}
 
 	function fieldKeys(event: KeyboardEvent) {
@@ -88,21 +94,18 @@
 	const prev = $derived(thumbs[thumbs.findIndex((t) => t.id === currentId) - 1]);
 	const next = $derived(thumbs[thumbs.findIndex((t) => t.id === currentId) + 1]);
 
-	function pick(event: MouseEvent) {
-		if (!canEdit) return;
-		const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-		if (!box.width || !box.height) return;
-		onpick((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
-	}
-
-	/** Beside the pin, on the side with room; above it when it is low on the picture. */
-	const placed = $derived.by(() => {
-		const pin = openPin;
-		if (!pin) return "";
-		const across = pin.x > 0.55 ? `right:calc(${((1 - pin.x) * 100).toFixed(2)}% + 22px)` : `left:calc(${(pin.x * 100).toFixed(2)}% + 22px)`;
-		const down = pin.y > 0.6 ? `bottom:calc(${((1 - pin.y) * 100).toFixed(2)}% - 16px)` : `top:calc(${(pin.y * 100).toFixed(2)}% - 16px)`;
+	/**
+	 * Beside the pin as it is on screen now, on the side with room; above it when it is low in the frame. A pin moved
+	 * out of the frame by zooming keeps its popover at the frame's edge.
+	 */
+	function placed(pin: ScreenPin, at: ZoomPlace): string {
+		if (!at.fw || !at.fh) return commentsPlace;
+		const px = Math.min(at.fw, Math.max(0, at.x + pin.x * at.w));
+		const py = Math.min(at.fh, Math.max(0, at.y + pin.y * at.h));
+		const across = px > at.fw * 0.55 ? `right:${(at.fw - px + 22).toFixed(1)}px` : `left:${(px + 22).toFixed(1)}px`;
+		const down = py > at.fh * 0.6 ? `top:${(py + 16).toFixed(1)}px;transform:translateY(-100%)` : `top:${Math.max(0, py - 16).toFixed(1)}px`;
 		return `${across};${down}`;
-	});
+	}
 	const commentsPlace = "right:8px;top:8px";
 
 	function keys(event: KeyboardEvent) {
@@ -139,29 +142,18 @@
 			<span class="min-w-0">{phone ? "Tap" : "Click"} anywhere on the screen to pin a comment to that spot.</span>
 		</p>
 	{/if}
-	<div class={["relative flex-none rounded-panel border bg-bg-subtle", canEdit ? "border-line transition-colors duration-150 hover:border-accent-text" : "border-line"]}>
-		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div class={["relative overflow-hidden rounded-panel", canEdit && "cursor-crosshair"]} data-screen-picture onclick={pick} onmousemove={track} onmouseleave={() => (hover = null)}>
-			<img {src} alt={name} class="block h-auto w-full select-none" draggable="false" />
-			{#if hover && !openPin}
-				<span class="pointer-events-none absolute inline-flex items-center gap-1 whitespace-nowrap rounded-control bg-accent px-2 py-1 text-small font-medium text-accent-contrast shadow-overlay" style={`left:${hover.x + 14}px;top:${hover.y + 14}px`} data-screen-pin-cursor><Icon name="comment" size={12} />Click to comment</span>
-			{/if}
-		</div>
-		{#each pins as pin (pin.id)}
-			<button
-				type="button"
-				class={["absolute grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-bg bg-accent p-0 text-small font-semibold text-accent-contrast shadow-overlay", openPin?.id === pin.id && "ring-2 ring-accent-text ring-offset-2 ring-offset-bg"]}
-				style={`left:${(pin.x * 100).toFixed(2)}%;top:${(pin.y * 100).toFixed(2)}%`}
-				aria-label={`Comment ${pin.n}`}
-				data-pin={pin.id}
-				data-pin-n={pin.n}
-				onclick={() => onpin(pin.id)}>{pin.n}</button
-			>
-		{/each}
-		{#if openPin?.id === "new"}
-			<span class="pointer-events-none absolute grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-dashed border-accent-text bg-surface text-small font-semibold text-accent-text" style={`left:${(openPin.x * 100).toFixed(2)}%;top:${(openPin.y * 100).toFixed(2)}%`} data-pin-new>{openPin.n}</span>
-		{/if}
-		{#if !phone && popover && (openPin || commentsOpen)}{@render popover(openPin ? placed : commentsPlace)}{/if}
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="min-w-0" onpointermove={track} onpointerleave={() => (hover = null)}>
+		<ZoomImage
+			{src}
+			alt={name}
+			aspect
+			frame="w-full max-h-[78vh]"
+			controls="start"
+			onclick={canEdit ? onpick : undefined}
+			overlay={pinsLayer}
+			{floating}
+		/>
 	</div>
 	{#if phone}
 		<div class="flex items-center gap-2">{@render actions()}</div>
@@ -187,6 +179,42 @@
 		</form>
 	{/if}
 </div>
+
+<!-- Inside the zoomed layer: placed in percent they stay on their spot; scaled by 1 / zoom they keep their size on screen. -->
+{#snippet pinsLayer(scale: number)}
+	<div class="pointer-events-none absolute inset-0" data-screen-picture>
+		{#each pins as pin (pin.id)}
+			<button
+				type="button"
+				class={["pointer-events-auto absolute left-0 top-0 grid size-7 place-items-center rounded-full border-2 border-bg bg-accent p-0 text-small font-semibold text-accent-contrast shadow-overlay", openPin?.id === pin.id && "ring-2 ring-accent-text ring-offset-2 ring-offset-bg"]}
+				style:left="{(pin.x * 100).toFixed(2)}%"
+				style:top="{(pin.y * 100).toFixed(2)}%"
+				style:transform="translate(-50%, -50%) scale({1 / scale})"
+				aria-label={`Comment ${pin.n}`}
+				data-pin={pin.id}
+				data-pin-n={pin.n}
+				onclick={() => onpin(pin.id)}>{pin.n}</button
+			>
+		{/each}
+		{#if openPin?.id === "new"}
+			<span
+				class="absolute left-0 top-0 grid size-7 place-items-center rounded-full border-2 border-dashed border-accent-text bg-surface text-small font-semibold text-accent-text"
+				style:left="{(openPin.x * 100).toFixed(2)}%"
+				style:top="{(openPin.y * 100).toFixed(2)}%"
+				style:transform="translate(-50%, -50%) scale({1 / scale})"
+				data-pin-new>{openPin.n}</span
+			>
+		{/if}
+	</div>
+{/snippet}
+
+<!-- Outside the zoomed layer, from where the pin is on screen: readable at any zoom. -->
+{#snippet floating(at: ZoomPlace)}
+	{#if hover && !openPin}
+		<span class="pointer-events-none absolute z-10 inline-flex items-center gap-1 whitespace-nowrap rounded-control bg-accent px-2 py-1 text-small font-medium text-accent-contrast shadow-overlay" style={`left:${hover.x + 14}px;top:${hover.y + 14}px`} data-screen-pin-cursor><Icon name="comment" size={12} />Click to comment</span>
+	{/if}
+	{#if popover && !phone && (openPin || commentsOpen)}{@render popover(openPin ? placed(openPin, at) : commentsPlace)}{/if}
+{/snippet}
 
 {#snippet actions()}
 	<button type="button" aria-expanded={commentsOpen} aria-label={comments ? `${comments} comment${comments === 1 ? "" : "s"} on ${name}` : `Comment on ${name}`} class={["inline-flex h-8 flex-none items-center gap-1 rounded-control border px-2 text-small font-medium", commentsOpen ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line bg-transparent text-fg hover:bg-surface-hover"]} data-screen-comments-button={currentId} onclick={oncomments}><Icon name="chat" size={14} />{comments || "+"}</button>

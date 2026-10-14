@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { AgentAccount, AgentAccountWorkspaceParam, AgentLoginCodeBody, AgentLoginState, AgentProvider, CreateAgentAccountBody, Ok, StartAgentLoginBody } from "@yard/shared/contract";
+import { AgentAccount, AgentAccountWorkspaceParam, AgentLoginCodeBody, AgentLoginState, AgentProvider, CreateAgentAccountBody, Ok, RenameAgentAccountBody, StartAgentLoginBody } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { toAgentAccount } from "../lib/agents.ts";
@@ -15,6 +15,7 @@ const catalog = createRoute({ method: "get", path: "/agent/catalog", tags, summa
 const list = createRoute({ method: "get", path: "/agent-accounts", tags, summary: "The caller's agent accounts", responses: { 200: jsonRes(z.object({ accounts: z.array(AgentAccount) })), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/agent-accounts", tags, summary: "Add an agent account (then sign it in)", request: { body: jsonBody(CreateAgentAccountBody) }, responses: { 200: jsonRes(AgentAccount), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/agent-accounts/{id}", tags, summary: "Remove an agent account and its stored credentials", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const rename = createRoute({ method: "patch", path: "/agent-accounts/{id}", tags, summary: "Rename an agent account", request: { params: IdParam, body: jsonBody(RenameAgentAccountBody) }, responses: { 200: jsonRes(AgentAccount), ...errorResponses } });
 const activate = createRoute({ method: "put", path: "/agent-accounts/{id}/active", tags, summary: "Use this account for its agent's turns", request: { params: IdParam }, responses: { 200: jsonRes(AgentAccount), ...errorResponses } });
 const link = createRoute({ method: "put", path: "/agent-accounts/{id}/workspaces/{ws}", tags, summary: "Pin this account to a workspace: it runs only there", request: { params: AgentAccountWorkspaceParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const unlink = createRoute({ method: "delete", path: "/agent-accounts/{id}/workspaces/{ws}", tags, summary: "Unpin this account from a workspace", request: { params: AgentAccountWorkspaceParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
@@ -49,6 +50,13 @@ export function registerAgentAccountRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireAuth(c);
 		await agents.remove(auth.user.id, c.req.valid("param").id);
 		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(rename, async (c) => {
+		const auth = requireAuth(c);
+		const { id } = c.req.valid("param");
+		const [row, links] = await Promise.all([agents.rename(auth.user.id, id, c.req.valid("json").label), agents.linksOf(auth.user.id)]);
+		return c.json(toAgentAccount(row, links.get(row.id)), 200);
 	});
 
 	v1.openapi(activate, async (c) => {

@@ -65,6 +65,8 @@ export interface SendOptions extends AgentChoice {
 	contextDocs?: { docId: string; whole: boolean; sections?: string[] }[];
 	/** The composer's prototype mode: the preferences of this run. */
 	prototypePrefs?: PrototypePrefs;
+	/** A project chat: what was linked to the project from the chat since its last message. */
+	added?: { blockIds: string[]; repos: string[] };
 }
 
 /** The turn in progress, as far as this tab has seen it. */
@@ -116,6 +118,16 @@ export interface ChatContextBlock {
 	label: string;
 	/** Set for a block picked from another tab than the open one ("Edit context"): the tab it is on (null: the first tab). */
 	sheetId?: string | null;
+}
+
+/** A block or repository linked to the project from its chat: a chip until the next message, which names it as newly added. */
+export interface ChatAddedItem {
+	kind: "block" | "repository";
+	/** The block's id, or the repository's id. */
+	id: string;
+	label: string;
+	/** A repository's full name, as the agent is told it. */
+	name?: string;
 }
 
 /** Why the last send was refused. */
@@ -214,6 +226,8 @@ export class ChatController {
 	context = $state.raw<ChatContextBlock[]>([]);
 	/** Monitors the next message carries as context without a board block ("Flow: Sign in"); they go with that one message. */
 	monitors = $state.raw<ChatContextBlock[]>([]);
+	/** A project chat: what was linked to the project from the chat since its last message (`ChatAddedItem`). */
+	added = $state.raw<ChatAddedItem[]>([]);
 	attachments = $state.raw<ChatAttachment[]>([]);
 	/**
 	 * A queued message being edited in the composer: its text is the draft, and what was typed before waits in `put`
@@ -466,6 +480,17 @@ export class ChatController {
 		return (await this.#send(text, options)) !== null;
 	}
 
+	/**
+	 * `send`, then straight into the running turn (a board's doc composer, whose text is not this chat's draft). True
+	 * once it is queued: when the turn cannot take it now, it stays queued and runs next.
+	 */
+	async sendAndSteer(text: string, options: SendOptions = {}): Promise<boolean> {
+		const item = await this.#send(text, options);
+		if (!item) return false;
+		await this.steer(item.id);
+		return true;
+	}
+
 	/** `send`, answering with the queued item (null when it was not queued). */
 	async #send(text: string, options: SendOptions): Promise<ChatQueueItemDto | null> {
 		const body = text.trim();
@@ -482,7 +507,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.boardId ? { boardId: options.boardId } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.boardId ? { boardId: options.boardId } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -578,13 +603,17 @@ export class ChatController {
 		const text = draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : "");
 		if (!text) return null;
 		const monitors = this.monitors;
+		const added = this.added;
 		this.draft = "";
 		this.attachments = [];
 		this.monitors = [];
-		const item = await this.#send(text, { ...choice, contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
+		this.added = [];
+		const newly = added.length ? { blockIds: added.flatMap((a) => (a.kind === "block" ? [a.id] : [])), repos: added.flatMap((a) => (a.kind === "repository" ? [a.name ?? a.label] : [])) } : undefined;
+		const item = await this.#send(text, { ...choice, ...(newly ? { added: newly } : {}), contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
 		if (!item && this.problem) {
 			if (!this.draft) this.draft = draft;
 			if (!this.monitors.length) this.monitors = monitors;
+			if (!this.added.length) this.added = added;
 			this.attachments = [...files, ...this.attachments];
 		}
 		return item;
@@ -846,6 +875,12 @@ export class ChatController {
 	removeContext(blockId: string): void {
 		this.context = this.context.filter((block) => block.id !== blockId);
 		this.monitors = this.monitors.filter((monitor) => monitor.id !== blockId);
+		this.added = this.added.filter((item) => item.id !== blockId);
+	}
+
+	/** Something was linked to the project from this chat: a chip until the next message, which names it as newly added. */
+	addLinked(items: ChatAddedItem[]): void {
+		this.added = [...this.added, ...items.filter((item) => !this.added.some((have) => have.id === item.id))];
 	}
 
 	/** Uploads files into the workspace as attachments of the next message. */
@@ -972,6 +1007,8 @@ export class ChatTabs {
 	/** How many messages of each chat this tab has shown: the rest are unread. A chat is counted from when it was first listed. */
 	#seen = $state<Record<string, number>>({});
 	#load: Promise<boolean> | null = null;
+	/** Chats closed in this view: a list fetched before the close finished must not bring their tabs back. */
+	#closed = new Set<string>();
 	#disposed = false;
 
 	constructor(
@@ -1022,8 +1059,21 @@ export class ChatTabs {
 	}
 
 	load(): Promise<boolean> {
-		this.#load ??= this.#fetch().finally(() => (this.#load = null));
-		return this.#load;
+		return this.#load ?? this.#start(this.#fetch());
+	}
+
+	/** Loads again once the fetch already running is done, so what it lists is the state after a change. */
+	#reload(): Promise<boolean> {
+		const running = this.#load;
+		return this.#start(running ? running.then(() => this.#fetch()) : this.#fetch());
+	}
+
+	#start(fetch: Promise<boolean>): Promise<boolean> {
+		const load = fetch.finally(() => {
+			if (this.#load === load) this.#load = null;
+		});
+		this.#load = load;
+		return load;
 	}
 
 	async #fetch(): Promise<boolean> {
@@ -1035,10 +1085,16 @@ export class ChatTabs {
 				unwrap(api.GET("/v1/workspaces/{ws}/chat", { params: { path: { ws }, query } })),
 			]);
 			if (this.#disposed) return false;
-			this.registry.controller(mine.id, this.containerId).adopt(mine);
-			this.mineId = mine.id;
-			const known = new Map(list.chats.filter((chat) => !chat.blockId).map((chat) => [chat.id, chat]));
-			if (!known.has(mine.id)) known.set(mine.id, summaryOf(mine));
+			const known = new Map(list.chats.filter((chat) => !chat.blockId && !this.#closed.has(chat.id)).map((chat) => [chat.id, chat]));
+			if (this.#closed.has(mine.id)) {
+				// Fetched before the close finished: this person's chat is their newest one still open.
+				const me = this.host.user().id;
+				this.mineId = [...known.values()].filter((chat) => chat.owner?.id === me).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.id ?? null;
+			} else {
+				this.registry.controller(mine.id, this.containerId).adopt(mine);
+				this.mineId = mine.id;
+				if (!known.has(mine.id)) known.set(mine.id, summaryOf(mine));
+			}
 			this.chats = [...known.values()];
 			this.#know(this.chats);
 			if (!this.selectedId || !known.has(this.selectedId)) this.selectedId = this.#preferred();
@@ -1116,11 +1172,13 @@ export class ChatTabs {
 	async close(chatId: string): Promise<boolean> {
 		if (this.working) return false;
 		this.working = true;
+		this.#closed.add(chatId);
 		try {
 			await unwrap(api.DELETE("/v1/chats/{id}", { params: { path: { id: chatId } } }));
 			this.#remove(chatId);
 			return true;
 		} catch (err) {
+			this.#closed.delete(chatId);
 			toasts.show(errorText(err), "error");
 			return false;
 		} finally {
@@ -1136,6 +1194,7 @@ export class ChatTabs {
 		const shown = this.selectedId === chatId;
 		try {
 			const fresh = await unwrap(api.POST("/v1/chats/{id}/clear", { params: { path: { id: chatId } } }));
+			this.#closed.add(chatId);
 			this.add(fresh, shown);
 			this.#remove(chatId);
 			return true;
@@ -1166,13 +1225,14 @@ export class ChatTabs {
 		// Everyone has a chat of their own to write in: the server makes the next one, and it is shown where the closed one was.
 		if (!this.mineId) {
 			const shown = this.selectedId === null;
-			void this.load().then(() => {
+			void this.#reload().then(() => {
 				if (shown && this.mineId) this.selectedId = this.mineId;
 			});
 		}
 	}
 
 	#upsert(summary: ChatSummaryDto): void {
+		if (this.#closed.has(summary.id)) return;
 		// A chat someone else started with messages in it: those are new to this person.
 		if (this.#seen[summary.id] === undefined) this.#seen = { ...this.#seen, [summary.id]: summary.owner?.id === this.host.user().id ? summary.messages : 0 };
 		const at = this.chats.findIndex((chat) => chat.id === summary.id);
@@ -1204,6 +1264,7 @@ export class ChatTabs {
 		}
 		if (!p.chatId) return;
 		if (name === "chat.closed") {
+			this.#closed.add(p.chatId);
 			this.#remove(p.chatId);
 			return;
 		}

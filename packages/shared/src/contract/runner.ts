@@ -78,6 +78,8 @@ export const Runner = z
 		agentConcurrency: z.number().int().nullable(),
 		/** When new turns wait for the machine's load to come down. */
 		load: RunnerLoadSettings,
+		/** An update waits for the runner to be idle ("Update when idle", runner 0.30.0+): it installs once nothing runs. */
+		updatePending: z.boolean(),
 		/** Hosting at a glance (the badge on the runner's row); the settings themselves are `…/hosting`. */
 		hosting: z.object({
 			enabled: z.boolean(),
@@ -189,13 +191,26 @@ export const RunnerBusyItem = z
 	})
 	.meta({ id: "RunnerBusyItem" });
 export type RunnerBusyItem = z.infer<typeof RunnerBusyItem>;
-/** What a runner is busy with: what the caller may see, and how many other things (in workspaces they cannot see). */
-export const RunnerBusy = z.object({ work: z.array(RunnerBusyItem), hidden: z.number().int() }).meta({ id: "RunnerBusy" });
+/**
+ * What a runner is busy with: what the caller may see, and how many other things (in workspaces they cannot see).
+ * `listed`: the runner could say (an older one cannot, so an empty `work` says nothing). `whenIdle`: it can wait for
+ * its work to end before it updates (0.30.0+). `version`: the build it runs.
+ */
+export const RunnerBusy = z
+	.object({ work: z.array(RunnerBusyItem), hidden: z.number().int(), listed: z.boolean(), whenIdle: z.boolean(), version: z.string().nullable() })
+	.meta({ id: "RunnerBusy" });
 export type RunnerBusy = z.infer<typeof RunnerBusy>;
-/** `force`: update even while something runs. It stops; agent turns carry on by themselves once the runner is back. */
-export const UpdateRunnerNowBody = z.object({ force: z.boolean().default(false) }).meta({ id: "UpdateRunnerNowBody" });
+/**
+ * `force`: update even while something runs. It stops; agent turns carry on by themselves once the runner is back.
+ * `whenIdle`: while something runs, the runner waits and installs the update once nothing does (runner 0.30.0+).
+ */
+export const UpdateRunnerNowBody = z.object({ force: z.boolean().default(false), whenIdle: z.boolean().default(false) }).meta({ id: "UpdateRunnerNowBody" });
 
 export const RunnerUpdateStarted = z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) }).meta({ id: "RunnerUpdateStarted" });
+/** The runner is busy and installs the update once its last work ends ("Update when idle"). */
+export const RunnerUpdatePending = z.object({ pending: z.literal(true) }).meta({ id: "RunnerUpdatePending" });
+/** What asking for an update answers: it started, or (with `whenIdle`, while busy) it waits for the runner to be idle. */
+export const RunnerUpdateResult = z.union([RunnerUpdateStarted, RunnerUpdatePending]).meta({ id: "RunnerUpdateResult" });
 
 export const RunnerReleaseFile = z
 	.object({

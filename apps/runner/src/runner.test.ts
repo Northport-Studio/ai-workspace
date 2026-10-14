@@ -113,6 +113,27 @@ describe("files over RPC", () => {
 		expect((await t.call("git.log", { root, limit: 1 })).commits[0]!.message).toContain("Revert");
 		expect(t.call("git.revert", { root, sha: "--upload-pack=evil", author })).rejects.toThrow(/invalid commit/);
 	});
+
+	test("a range of commits diffs as one change, also from the first commit", async () => {
+		const shas: string[] = [];
+		for (const n of [1, 2, 3]) {
+			await t.call("fs.write", { root, path: `canvas/range-${n}.md`, content: `range ${n}\n` });
+			shas.push((await t.call("git.commit", { root, message: `Range ${n}`, author })).sha!);
+		}
+		const range = `range:${shas[0]!.slice(0, 12)}..${shas[2]}`;
+		expect((await t.call("git.diffFiles", { root, target: range })).files.map((f) => f.path)).toEqual(["canvas/range-1.md", "canvas/range-2.md", "canvas/range-3.md"]);
+		// Two of them: the first one's change is not in it.
+		expect((await t.call("git.diffFiles", { root, target: `range:${shas[1]}..${shas[2]}` })).files.map((f) => f.path)).toEqual(["canvas/range-2.md", "canvas/range-3.md"]);
+		const diff = await t.call("git.diff", { root, target: range, path: "canvas/range-2.md" });
+		expect(diff.diff).toContain("+range 2");
+
+		// From the first commit of the history: what it added counts, against the empty tree.
+		const commits = (await t.call("git.log", { root, limit: 500 })).commits;
+		const first = commits[commits.length - 1]!.sha;
+		const all = (await t.call("git.diffFiles", { root, target: `range:${first}..${shas[2]}` })).files.map((f) => f.path);
+		expect(all).toEqual(expect.arrayContaining(["canvas/range-1.md", "canvas/range-2.md", "canvas/range-3.md"]));
+		expect(t.call("git.diffFiles", { root, target: `range:--evil..${shas[2]}` })).rejects.toThrow(/invalid commit/);
+	});
 });
 
 describe("repositories and worktrees", () => {

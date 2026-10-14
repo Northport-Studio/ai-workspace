@@ -442,7 +442,8 @@ describe("the request field on a board", () => {
 		"a file attached in the field goes with the request and is not added to the board",
 		journey("home-attach", () => [page], async () => {
 			page = await openCanvas(e2e, "alex", WIDE);
-			const blocks = () => page.locator(TOP).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")!).sort());
+			// A project of an earlier test may finish meanwhile and put its report beside it: that block is not the file's.
+			const blocks = () => page.locator(`${TOP}:not(:has([data-report-block]))`).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")!).sort());
 			await byId(page, brief).locator("[data-note-head]").click();
 			await until("one block selected", () => selectionOf(page), (ids) => ids.length === 1);
 			const bar = boardRequest(page);

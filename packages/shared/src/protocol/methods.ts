@@ -219,8 +219,16 @@ export const runnerMethods = {
 	/** The load gate's settings (`load.ts`). Applies at once; answers the policy in force. Not saved on the machine: the API sends it again with every turn. */
 	"runner.setLoadPolicy": defineMethod(LoadPolicy, LoadPolicy),
 	/** Install the newest build the API serves and restart into it. Answers once the new executable is in place; the runner leaves the link a moment later. */
-	/** `force`: update even while turns, terminals or background work run (they stop; the API carries the turns on afterwards). Without it a busy runner refuses (`runner_busy`). */
-	"runner.update": defineMethod(z.object({ force: z.boolean().optional() }), z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) })),
+	/**
+	 * `force`: update even while turns, terminals or background work run (they stop; the API carries the turns on afterwards). Without it a busy runner refuses (`runner_busy`).
+	 * `whenIdle` (0.30.0+): a busy runner records a pending update and answers `{ pending: true }`; it installs once nothing holds a box. Asked again without it, the pending update is dropped and this one runs as usual.
+	 */
+	"runner.update": defineMethod(
+		z.object({ force: z.boolean().optional(), whenIdle: z.boolean().optional() }),
+		z.union([z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) }), z.object({ pending: z.literal(true) })]),
+	),
+	/** Drops an update waiting for the runner to be idle (0.30.0+). `cancelled`: there was one. */
+	"runner.cancelUpdate": defineMethod(Empty, z.object({ cancelled: z.boolean() })),
 	/** What holds the runner's boxes now, oldest first: what an update would stop. */
 	"runner.busyWork": defineMethod(
 		Empty,
@@ -864,6 +872,8 @@ export const runnerEvents = {
 	"box.oom": z.object({ workspaceId: z.string(), container: z.string().nullable(), at: z.string(), command: z.string().max(400).nullable(), limitBytes: z.number().nullable(), peakBytes: z.number().nullable(), turnId: z.string().nullable() }),
 	/** A step of a `monitor.run` call finished (live progress; the call's result is what counts). */
 	"monitor.step": z.object({ workspaceId: z.string(), runId: z.string(), step: StepResult }),
+	/** An update waits for the runner to be idle, or no longer does (0.30.0+). Sent when it changes and, while one waits, on every connection. */
+	"runner.updatePending": z.object({ pending: z.boolean() }),
 	/** The load gate changed state (`load.ts`). */
 	"runner.load": z.object({ state: LoadState, cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), running: z.number().int(), queued: z.number().int() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),

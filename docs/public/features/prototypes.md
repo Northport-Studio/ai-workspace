@@ -82,6 +82,23 @@ as a form. Send your answer and the block is back to **Working**. The
 opened review shows the same question with **Answer**, and a list of the
 board marks the block **Needs you**.
 
+### When there is nothing to go on
+
+With context (linked blocks, a page to start from or attachments) the agent
+builds at once. A request with none of these, or one too vague to build
+from, makes the agent ask first, with questions in the chat: what the page
+is for and who uses it, the platform, and **References**, which you must
+answer:
+
+- **Research similar products and designs**;
+- **Find reference images for me to approve**: the agent saves candidate
+  pictures to `uploads/refs/` and asks you to approve them, each picture an
+  option, before it builds;
+- **No references, just start**.
+
+Meanwhile the block shows **Needs your answers** with **Answer**, which opens
+its chat.
+
 The files are in the workspace, where [Files](files.md) shows them:
 
 ```
@@ -122,9 +139,14 @@ approve and no reject: a screen is right when nobody has a comment left.
 
 On the prototype's own page, a screen shown large says **Click anywhere on
 the screen to pin a comment to that spot**, and a **Click to comment** label
-follows the pointer over the picture. Click a spot to pin a numbered comment
-there. To comment on the whole screen instead, write in **Comment on this
-screen** under the picture and press **Comment** (or Ctrl/⌘+Enter).
+follows the pointer over the picture. Click a spot (without dragging) to pin
+a numbered comment there. To comment on the whole screen instead, write in
+**Comment on this screen** under the picture and press **Comment** (or
+Ctrl/⌘+Enter).
+
+A screen shown large zooms like any picture: the wheel with Ctrl or ⌘, a
+pinch, the **+**, **−** and **0** keys, or the controls under it. Drag to
+move a zoomed screen. Pins stay on their spot at any zoom.
 
 On a phone the review is one column: each screen with its comments under
 it.

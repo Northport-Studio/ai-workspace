@@ -29,6 +29,8 @@ export class ApiRequestError extends Error {
 		public readonly status: number,
 		public readonly code: string,
 		message: string,
+		/** The whole error body: what an answer carries beside `error` and `code` (`409 runner_busy` lists the `work`). */
+		public readonly body?: Record<string, unknown>,
 	) {
 		super(message);
 		this.name = "ApiRequestError";
@@ -51,6 +53,7 @@ export async function unwrap<T>(promise: Promise<FetchResult<T>>): Promise<T> {
 			result.response.status,
 			body.code ?? "error",
 			body.error ?? `request failed (${result.response.status})`,
+			typeof body === "object" ? body : undefined,
 		);
 	}
 	return result.data as T;

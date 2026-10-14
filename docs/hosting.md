@@ -28,6 +28,10 @@ The design draws on the "apps runtime" of Eye of Horus, the product Yard grew
 out of ([eye-of-horus.md](eye-of-horus.md)). Nothing depends on that
 codebase.
 
+What whoever runs a Yard instance needs beyond hosting (billing setup, the
+admin feedback inbox, instance admins, the API's `admin` scope, runners on
+a self-hosted Yard) is under [Running a Yard instance](#running-a-yard-instance).
+
 ## Hosting as a runner feature
 
 | Part | Where it lives |
@@ -722,6 +726,102 @@ the first start after `yard update`:
   different token, it says that runner hosts now and exits 0, and the former
   hoster shows as a separate hosting-only runner to remove once its apps
   have moved.
+
+## Running a Yard instance
+
+What whoever runs a Yard instance needs and the people using it do not. The
+product docs (`docs/public`) are written for people using Yard; setting up
+and administering an instance is here and in [deploy.md](deploy.md).
+
+### Billing setup
+
+Billing is off unless the API runs with `BILLING=1`: nothing is limited,
+and viewers are still read-only, which is a role, not billing. To bill,
+also set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, one Stripe price per
+plan and interval (`STRIPE_PRICE_TEAM2_MONTH`, `STRIPE_PRICE_TEAM2_YEAR`,
+`STRIPE_PRICE_TEAM5_MONTH`, `STRIPE_PRICE_TEAM5_YEAR`,
+`STRIPE_PRICE_TEAM10_MONTH`, `STRIPE_PRICE_TEAM10_YEAR`,
+`STRIPE_PRICE_BUSINESS_MONTH`, `STRIPE_PRICE_BUSINESS_YEAR`) with Stripe Tax
+on, and point a Stripe webhook at `<api>/v1/webhooks/stripe` for
+`checkout.session.completed`, `customer.subscription.created`,
+`customer.subscription.updated`, `customer.subscription.deleted` and
+`invoice.payment_failed`. What users see of plans and seats is in
+`docs/public/features/billing.md`.
+
+### In-app feedback and the admin inbox
+
+What people send with the Feedback button, an agent's suggestion card or
+`yard feedback` goes to the instance's admin inbox, **Admin → Feedback**
+(`apps/web/src/routes/(app)/admin/feedback`). Instance admins see
+everything sent, with who sent it and from which page, and mark each item
+as seen or done. Reports about the environment are labelled
+**environment** and show the runner's details; those an agent sent itself
+are labelled **sent by an agent**.
+
+An instance admin can have it arrive in a workspace as well, and work on it
+there next to the feedback from that workspace's own form and API:
+
+1. Open **Admin**, then **Feedback**.
+2. Under **Also send to a workspace**, choose the workspace it should go
+   to. The list has the workspaces you have edit access to.
+3. Choose **Connect** and confirm.
+
+Only instance admins see this setting. A workspace's own Feedback page
+does not show or change it.
+
+From then on every new item also arrives in that workspace, labelled
+**Yard app**, with the sender's name and email address, the page, and the
+runner's details when it has them. What is in the admin inbox at that
+moment is brought along; what is archived there stays there.
+
+In the admin inbox, each item then has **Open in workspace**, which opens
+the workspace's Feedback page at that entry. Projects and prototypes are
+made there, with the buttons on the entry; the admin inbox lists what was
+made from an item as links, so you see it is being worked on.
+
+An item has one state: marking or archiving it in the workspace does the
+same in the admin inbox, and the other way round. Deleting the entry in
+the workspace leaves the item in the admin inbox.
+
+Everyone who can open the workspace can read these entries, so choose a
+workspace whose members may see who sent what. Only one workspace is
+connected at a time: choosing another and **Move here** moves it.
+**Disconnect** stops new items arriving; the entries already there stay.
+
+### Instance admins in the app
+
+- **Shared runners.** On a runner shared by every organization, chat turns
+  start in order. The queue's **Start now** and **Change limit** links show
+  only to instance admins (on an organization's runner they show to the
+  people who manage it).
+- **Runner load settings.** Instance admins can change a runner's **Load**
+  settings and retry its failed queue, as organization admins and the owner
+  of a personal runner can.
+- **Names on yrd.sh.** Instance admins can suspend a name or an organization
+  used for abuse; it then answers "not found". See
+  [Rate limits and abuse controls](#rate-limits-and-abuse-controls).
+
+### API address and the `admin` scope
+
+A self-hosted Yard's API lives under `/v1` on its own `PUBLIC_API_URL`
+instead of `https://api.useyard.app`.
+
+API keys have one scope beyond `read`, `write` and `runners`: `admin`, for
+instance administration (`/v1/admin`). It is only on an instance admin's
+personal key.
+
+### Runners on a self-hosted Yard
+
+A runner connects to `https://api.useyard.app` unless told otherwise. For a
+self-hosted Yard:
+
+- `yard runner up --token <token> --api <url>`: with `--token`, the API to
+  connect to.
+- `yard runner config set api <url>`: point an existing runner at another
+  API. The token is checked against it first.
+
+The install script's own `--api <url>` option, and downloading the script
+from the instance's API, do the same at install time.
 
 ## Operations tasks (not code)
 

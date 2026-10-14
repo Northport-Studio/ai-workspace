@@ -2,8 +2,9 @@
 /**
  * Imitates an agent CLI's interactive sign-in for tests: prints an
  * authorisation URL the way Claude Code does, waits for the pasted code, and
- * writes a credentials file. The code `letmein` succeeds; anything else is
- * refused once and can be retried.
+ * writes a credentials file. The code `letmein` succeeds as fake@example.com,
+ * `letmein as <name>` as <name>@example.com (another provider account); anything
+ * else is refused once and can be retried.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,9 +24,13 @@ for await (const chunk of Bun.stdin.stream()) {
 	const line = buffer.slice(0, end).trim();
 	buffer = buffer.slice(end + 1);
 	if (!line) continue;
-	if (line === "letmein") {
+	const as = /^letmein(?: as ([a-z0-9-]{1,40}))?$/.exec(line);
+	if (as) {
+		const name = as[1] ?? "fake";
 		mkdirSync(dir, { recursive: true });
-		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ account: "fake@example.com", token: "fake-oauth-token", issuedAt: Date.now() }));
+		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ account: `${name}@example.com`, token: "fake-oauth-token", issuedAt: Date.now() }));
+		// Where Claude Code says who signed in: the runner reads it the same way.
+		writeFileSync(join(dir, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: `fake-${name}`, emailAddress: `${name}@example.com` } }));
 		process.stdout.write("\r\n Login successful. Press Enter to continue…\r\n");
 		process.exit(0);
 	}

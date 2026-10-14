@@ -5,7 +5,7 @@ description: How far a slow test run is while it goes: tests done of the total, 
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-10-11
+updated: 2026-10-13
 covers:
   - packages/shared/src/tests/progress.ts
   - packages/shared/src/tests/progress-text.ts
@@ -32,10 +32,12 @@ the tool is recognised from what it prints, not from a config.
   min` instead of the command and its minutes. From the first failing test on
   the line takes the failing colour. With several runs at once it names the
   oldest and says `+1 more`.
-- **The chat** lists each test run as a row: a bar when the total is known,
-  the counts, the test running now, and **Show failing tests**, which opens to
-  their files and names while the run still goes. **Stop** is where it is for
-  any background command.
+- **The chat** lists each test run its own turns started as a row: a bar
+  when the total is known, the counts, the test running now, and **Show
+  failing tests**, which opens to their files and names while the run still
+  goes. **Stop** is where it is for any background command. Runs started from
+  another chat of the project show there, not here; the project's status line
+  counts them all.
 - **A run that went quiet**: after 3 minutes without any output the row says
   `No output for 4 min`. The mark goes when output comes again.
 - **A run that ended** keeps its result in the list: `118 passed in 14 min`,

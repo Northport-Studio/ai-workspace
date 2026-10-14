@@ -6,8 +6,9 @@ import { journey, keepShot, openBoardFiles, openDoc } from "./helpers.ts";
 /**
  * A prototype as a page of its own: made from the composer's Prototype mode, it opens from the board's Files panel with its
  * round, where it is used, Insert into a doc, Start work and Write spec, and per screen its comments and Kept / Not
- * kept. A comment and a reply are saved on their screen; on one screen shown large a click adds a numbered pin that is
- * still there after a reload. Refine makes the next round from the kept screens' comments and leaves out the screens
+ * kept. A comment and a reply are saved on their screen; on one screen shown large, zoomed in or not, a drag moves the
+ * picture and a click adds a numbered pin at that spot that is still there after a reload, and a field under the
+ * picture comments on the whole screen. Refine makes the next round from the kept screens' comments and leaves out the screens
  * that are not kept; placed in a doc, the prototype shows only its kept screens; Write spec opens the spec dialog.
  */
 let e2e: E2E;
@@ -88,25 +89,66 @@ describe("prototype page", () => {
 	);
 
 	test(
-		"on one screen shown large, clicking the picture adds a numbered pin that is still there after a reload and opens its comment",
+		"on one screen shown large, zoomed in, a drag moves the picture and a click adds a numbered pin at that spot that is still there after a reload; the field under it comments on the whole screen",
 		journey("prototype-page-pin", () => [alex], async () => {
 			const screen = await alex.locator(`${PAGE} [data-screen-card]`).nth(1).getAttribute("data-screen-card");
 			await alex.goto(`${protoUrl.split("?")[0]}?screen=${screen}`);
+			const frame = alex.locator(`${PAGE} [data-zoom-frame]`);
 			const picture = alex.locator("[data-screen-picture]");
 			await picture.waitFor(T);
-			const box = (await picture.boundingBox())!;
-			await picture.click({ position: { x: box.width * 0.3, y: box.height * 0.4 } });
+			await until("the picture is in", () => picture.boundingBox(), (b) => !!b && b.width > 0 && b.height > 0);
+			// Over the picture the hint, under it the zoom controls and the field for the whole screen.
+			expect(await alex.locator(`${PAGE} [data-screen-pin-hint]`).innerText()).toContain("Click anywhere on the screen");
+			const bar = alex.locator(`${PAGE} [data-zoom-controls]`);
+			expect(await bar.locator("[data-zoom-in]").count()).toBe(1);
+			expect(await alex.locator(`${PAGE} [data-screen-comment-box] textarea`).count()).toBe(1);
+			await bar.locator("[data-zoom-in]").click();
+			await bar.locator("[data-zoom-in]").click();
+			await until("the picture is zoomed in", () => alex.locator(`${PAGE} [data-zoom-image]`).getAttribute("data-zoom"), (z) => Number(z) > 200);
+			// A drag moves the picture and drops no pin.
+			const box = (await frame.boundingBox())!;
+			const before = (await picture.boundingBox())!;
+			await alex.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+			await alex.mouse.down();
+			await alex.mouse.move(box.x + box.width * 0.5 - 60, box.y + box.height * 0.5 - 40, { steps: 6 });
+			await alex.mouse.up();
+			const moved = (await picture.boundingBox())!;
+			expect(Math.abs(moved.x - before.x) + Math.abs(moved.y - before.y)).toBeGreaterThan(20);
+			expect(await alex.locator("[data-pin-new]").count()).toBe(0);
+			// A click pins the spot under the pointer, as 0–1 of the picture.
+			const spot = { x: box.x + box.width * 0.3, y: box.y + box.height * 0.4 };
+			const want = { x: (spot.x - moved.x) / moved.width, y: (spot.y - moved.y) / moved.height };
+			await alex.mouse.click(spot.x, spot.y);
 			await alex.locator("[data-pin-new]").waitFor(T);
 			await alex.locator("[data-screen-comment-field]").fill("Pinned here.");
 			await alex.keyboard.press("Enter");
 			await alex.locator("[data-pin][data-pin-n]").first().waitFor(T);
+			await alex.keyboard.press("Escape");
+			// Zoomed in, the pin sits on the spot clicked, at its usual size.
+			const at = (await alex.locator("[data-pin][data-pin-n]").first().boundingBox())!;
+			expect(Math.abs(at.x + at.width / 2 - spot.x)).toBeLessThan(3);
+			expect(Math.abs(at.y + at.height / 2 - spot.y)).toBeLessThan(3);
+			expect(Math.abs(at.width - 28)).toBeLessThan(2);
 			await alex.reload();
 			const pin = alex.locator("[data-pin][data-pin-n]").first();
 			await pin.waitFor(T);
-			const left = await pin.evaluate((el) => parseFloat((el as HTMLElement).style.left));
-			expect(Math.abs(left - 30)).toBeLessThan(3);
+			const stored = await pin.evaluate((el) => ({ x: parseFloat((el as HTMLElement).style.left) / 100, y: parseFloat((el as HTMLElement).style.top) / 100 }));
+			expect(Math.abs(stored.x - want.x)).toBeLessThan(0.01);
+			expect(Math.abs(stored.y - want.y)).toBeLessThan(0.01);
 			await pin.click();
 			await alex.locator("[data-screen-comments] [data-screen-comment]", { hasText: "Pinned here." }).waitFor(T);
+			await keepShot(alex, "prototype-viewer-desktop");
+			await alex.keyboard.press("Escape");
+			await until("the comments are closed", () => alex.locator("[data-screen-comments]").count(), (n) => n === 0);
+			// On a phone the field is under the picture too.
+			await alex.setViewportSize({ width: 390, height: 844 });
+			try {
+				await alex.locator("[data-board-phone-head]").waitFor(T);
+				await alex.locator(`${PAGE} [data-screen-comment-box]`).waitFor(T);
+				await keepShot(alex, "prototype-viewer-phone");
+			} finally {
+				await alex.setViewportSize({ width: 1440, height: 900 });
+			}
 		}),
 	);
 

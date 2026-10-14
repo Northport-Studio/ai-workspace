@@ -5,7 +5,7 @@
 	 * compact rows, a status icon and dot, their state in a card on hover or behind ⓘ on touch, then "All projects").
 	 * ⌘/Ctrl- and Shift-click select several; with Done ones among them, a bar queues them for merge.
 	 */
-	import { Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, Sheet, SidebarClosedRow, SidebarContainerRow, Status, type IconName, type StatusTone } from "@yard/shared/ui";
+	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, Sheet, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs, type IconName, type StatusTone } from "@yard/shared/ui";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, statusShip, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
@@ -200,6 +200,7 @@
 						agentState={container.agentState}
 						criteria={statusCriteria(container)}
 						ship={statusShip(container)}
+						prs={worktreePrs(container.repos)}
 						statusTitle={container.agentState === "error" ? (container.error ?? undefined) : undefined}
 						additions={container.additions}
 						deletions={container.deletions}
@@ -303,6 +304,7 @@
 							<SidebarClosedRow
 								title={container.title}
 								closed={relativeTime(container.closedAt)}
+								merged={allPrsMerged(worktreePrs(container.repos))}
 								active={session.view === container.slug}
 								busy={!!store?.isBusy(container.id)}
 								onselect={() => session.openContainer(container.id, container.slug)}
