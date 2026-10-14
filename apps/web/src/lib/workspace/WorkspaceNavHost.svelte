@@ -81,7 +81,7 @@
 		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, current: place === "monitors", count: monitors?.count, note: monitors?.note },
 		{ id: "insights", label: "Insights", icon: "table", href: `${base}/insights`, current: place === "insights" },
 		{ id: "apps", label: "Apps", icon: "globe", href: `${base}/apps`, current: place === "apps", note: apps ? { label: `${apps} running`, tone: "neutral" } : undefined },
-		{ id: "feedback", label: "Feedback", icon: "feedback", href: `${base}/feedback`, current: place === "feedback" },
+		{ id: "feedback", label: "Feedback", icon: "feedback", href: `${base}/feedback`, current: place === "feedback", count: session.feedbackNew || undefined },
 	]);
 	/** What the person hid is not listed; the pages still open by address. */
 	const lower = $derived(lowerAll.filter((place) => !tree.isHidden(place.id as NavItemId)));
