@@ -311,7 +311,9 @@
 	const cursor = $derived(offline ? "not-allowed" : moving ? "grabbing" : canvas.mode === "hand" || canvas.spaceHeld ? "grab" : "default");
 	/** What is on screen while the runner is away, for the pill's tooltip. */
 	const offlineDetail = $derived(
-		canvas.showingSnapshot
+		canvas.lagging
+			? "The connection is lagging. Nothing can be changed until it recovers, so nothing typed is lost on the way."
+			: canvas.showingSnapshot
 			? "This is the last synced copy of the canvas. It can be edited again when the runner is back."
 			: canvas.sync === "unavailable"
 				? "There is no copy of the canvas to show until the runner is back."
@@ -464,7 +466,7 @@
 		{#if offline}
 			<!-- Top centre, and red: the banner above the page is easy to miss; this one is where the work is. Under the controls where they take the whole edge. -->
 			<div class="pointer-events-none absolute inset-x-[14px] z-20 flex justify-center" style="top:{pillTop}px">
-				<span class="pointer-events-auto max-w-full" bind:clientHeight={offlineHeight} data-canvas-status="offline" data-canvas-offline-pill><CanvasOfflinePill detail={offlineDetail} /></span>
+				<span class="pointer-events-auto max-w-full" bind:clientHeight={offlineHeight} data-canvas-status="offline" data-canvas-offline-pill data-lagging={canvas.lagging ? "" : undefined}><CanvasOfflinePill detail={offlineDetail} {...canvas.lagging ? { text: "Connection lagging, read-only", tone: "warn" as const } : {}} /></span>
 			</div>
 		{/if}
 

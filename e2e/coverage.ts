@@ -35,7 +35,7 @@ const CANVAS = ["mobile", "canvas", "canvas-view", "canvas-tools", "canvas-conne
 /** A project (a "container" in code) and its page. */
 const PROJECT = ["review-digest", "spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
 /** The agent answering, in a chat or a project. */
-const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "background", "test-progress"] as const;
+const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "runner-settings", "background", "test-progress"] as const;
 
 export const RULES: readonly Rule[] = [
 	// --- documentation the web app renders: before the documentation rule, so it is not skipped ------------------
@@ -149,7 +149,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "the layout at phone and narrow widths: the reactive viewport, the breakpoints, the frame's drawer and sheets",
 		paths: ["apps/web/src/lib/state/viewport.svelte.ts", "apps/web/src/lib/state/layout.svelte.ts", "packages/shared/ui/breakpoints.ts", "packages/shared/ui/app/Drawer.svelte", "packages/shared/ui/app/Sheet.svelte"],
-		run: ["mobile", "workspace", "canvas-tools", "frame", "smoke"],
+		run: ["mobile", "workspace", "canvas-tools", "frame", "smoke", "board-files"],
 	},
 	{
 		why: "the web app's shell: root layouts, API client, sign-in state, navigation, realtime",
@@ -329,12 +329,12 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "runners",
 		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/lib/runner-devices.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts"],
-		run: ["org", "settings", "runner-load"],
+		run: ["org", "settings", "runner-load", "runner-settings"],
 	},
 	{
 		why: "the runner's load gate: its settings, the queue view, and what the chat says while a turn waits for load",
 		paths: ["apps/web/src/lib/runners/**", "apps/web/src/routes/(app)/admin/runners/**", "apps/runner/src/load.ts", "apps/runner/src/host-stats.ts", "apps/runner/src/box/manager.ts"],
-		run: ["runner-load", "settings", "org"],
+		run: ["runner-load", "runner-settings", "settings", "org"],
 	},
 	{ why: "archived workspaces and recovering them", paths: ["apps/web/src/lib/archived/**", "apps/web/src/lib/workspace/RecoverDialog.svelte", "apps/web/src/lib/workspace/recover.svelte.ts"], run: ["org", "workspace"] },
 	{ why: "history (the workspace's own remote)", paths: ["apps/web/src/lib/state/history.svelte.ts", "packages/shared/ui/app/HistoryList.svelte", "apps/api/src/lib/history-remote.ts"], run: ["org", "workspace"] },
@@ -398,7 +398,7 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/lib/workspace/project-selection.svelte.ts", "apps/web/src/lib/workspace/QueueMergeDialog.svelte", "apps/web/src/lib/container/merge-queue.ts", "apps/api/src/lib/merge-queue.ts", "apps/api/src/v1/merge-queue.ts"],
 		run: ["merge-queue", "spec-flow"],
 	},
-	{ why: "the workspace's sidebar: places, boards, the project list (and its multi-select), the open tab's outline", paths: ["apps/web/src/lib/workspace/WorkspaceNavHost.svelte", "packages/shared/ui/app/{WorkspaceNav,PlaceBar}.svelte", "apps/web/src/lib/workspace/places.ts", "apps/web/src/lib/workspace/nav-level.svelte.ts"], run: [...WORKSPACE, "merge-queue", "redesign-criteria"] },
+	{ why: "the workspace's sidebar: places, boards, the project list (and its multi-select), the open tab's outline", paths: ["apps/web/src/lib/workspace/WorkspaceNavHost.svelte", "packages/shared/ui/app/WorkspaceNav.svelte", "apps/web/src/lib/workspace/places.ts", "apps/web/src/lib/workspace/nav-tree.svelte.ts", "packages/shared/ui/app/ProjectStateCard.svelte"], run: [...WORKSPACE, "merge-queue", "redesign-criteria"] },
 	{
 		why: "spec blocks on a board, their panel, the thin lines and the one Add menu",
 		paths: ["packages/shared/ui/canvas/{SpecBlock,SpecPanel,AddMenu}.svelte", "packages/shared/src/canvas/spec.ts", "apps/web/src/lib/canvas/{spec-blocks.svelte.ts,BoardSpecPanel.svelte}", "apps/web/src/lib/canvas/blocks/Spec.svelte"],
@@ -479,9 +479,9 @@ export const RULES: readonly Rule[] = [
 	{ why: "the composer of a board's doc", paths: ["apps/web/src/lib/board/composer.svelte.ts", "packages/shared/ui/app/DocComposer.svelte"], run: ["composer", "prototype-page"] },
 	{ why: "the chats of a board, per doc", paths: ["apps/web/src/lib/board/{doc-chats.svelte.ts,DocChats.svelte,FilePreviewPane.svelte}"], run: ["doc-chats", "composer"] },
 	{
-		why: "a board as docs: its doc page, side nav and the blocks placed in a doc",
-		paths: ["apps/web/src/lib/board/**", "apps/web/src/lib/editor/{page-views.svelte.ts,EmbedView.svelte,CardsView.svelte}", "packages/shared/ui/app/BoardNav.svelte", "packages/shared/ui/canvas/DocEmbed.svelte", "packages/shared/src/canvas/docs.ts", "apps/runner/src/doc/{docs-files.ts,migrate-docs.ts}"],
-		run: ["docs", "composer", "doc-chats", "uploads", "prototype-page"],
+		why: "a board as docs: its doc page, its Files panel and the blocks placed in a doc",
+		paths: ["apps/web/src/lib/board/**", "apps/web/src/lib/editor/{page-views.svelte.ts,EmbedView.svelte,CardsView.svelte}", "packages/shared/ui/app/BoardFiles.svelte", "packages/shared/ui/canvas/DocEmbed.svelte", "packages/shared/src/canvas/docs.ts", "apps/runner/src/doc/{docs-files.ts,migrate-docs.ts}"],
+		run: ["docs", "composer", "doc-chats", "uploads", "prototype-page", "board-files"],
 	},
 	{ why: "the list view of a tab and the Pinned page", paths: ["packages/shared/ui/canvas/{BoardList,ListRow,ListSection,BoardViewSwitch}.svelte", "packages/shared/src/canvas/board-outline.ts", "apps/web/src/lib/canvas/{list-rows.ts,board-view.svelte.ts}", "apps/web/src/lib/state/pinned-index.svelte.ts", "apps/web/src/routes/(app)/*/w/*/pinned/**"], run: ["sheets", "mobile", "canvas-tools", "frame", "redesign-criteria"] },
 	{

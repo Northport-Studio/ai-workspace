@@ -237,57 +237,49 @@ export async function toFirstBoard(page: Page): Promise<void> {
 /**
  * `"projects"` (the default): the Projects page (`<base>/projects`), where the open projects, the merge queue and the
  * done ones are listed (rows `[data-container-row]`). It is a page of its own now, so this leaves the page it was called on.
- * `"boards"`: the sidebar with its boards, opened where it is a rail (a new browser starts with it collapsed; the
- * choice is kept per browser), the drawer from the top bar on a narrow window, the Boards list of a phone's bottom bar.
- * A sidebar that lists the projects (after its Projects row, or after a project was opened) goes back to its places.
+ * `"boards"`: the sidebar's tree with its boards, opened where it is a rail (a new browser starts with it collapsed; the
+ * choice is kept per browser), or the drawer behind ☰ in the top bar on a narrow window and a phone.
  */
 export async function showProjects(page: Page, section: "projects" | "boards" = "projects"): Promise<void> {
 	const width = page.viewportSize()?.width ?? 1440;
 	if (section === "projects") {
 		if (!(await page.locator("[data-view='projects']").count())) {
-			if (width < 640) await page.locator("[data-place-bar] [data-place='projects']").click();
-			else {
-				if (width < 900) await showProjects(page, "boards");
-				await openProjectsPage(page);
-			}
+			if (width < 900) await showProjects(page, "boards");
+			await openProjectsPage(page);
 		}
 		await page.locator("[data-view='projects'] [data-projects-list]").waitFor({ timeout: 20_000 });
 		return;
 	}
-	if (width < 640) {
-		if (!(await page.locator("[data-place-list='boards']").count())) await page.locator("[data-place-bar] [data-place='boards']").click();
-		await page.locator("[data-place-list='boards'] [data-sidebar='left']").waitFor({ timeout: 20_000 });
-		return;
-	}
 	if (width < 900) {
-		if (!(await page.locator("[data-projects-panel='drawer']").count())) await page.locator("[data-projects-button]").click();
+		if (!(await page.locator("[data-projects-panel='drawer']").count())) await page.locator("[data-sidebar-open]").click();
 		await page.locator("[data-projects-panel='drawer']").waitFor({ timeout: 20_000 });
-		await leaveNavLevel(page);
 		return;
 	}
 	const panel = page.locator("[data-projects-panel]").first();
 	await panel.waitFor({ timeout: 20_000 });
 	if ((await panel.getAttribute("data-projects-panel")) === "rail") await panel.getByRole("button", { name: "Show the sidebar" }).click();
 	await page.locator("[data-projects-panel='open']").waitFor({ timeout: 20_000 });
-	await leaveNavLevel(page);
 }
 
-/**
- * The Projects page from the sidebar: the rail's icon goes there; the open sidebar's row lists the projects in the
- * sidebar instead, and the heading of that level is the link to their page.
- */
+/** The Projects page from the sidebar: the Projects row's name (or the rail's icon) goes there; its chevron only unfolds the projects. */
 export async function openProjectsPage(page: Page): Promise<void> {
 	await page.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").first().click();
-	const heading = page.locator("[data-sidebar='left'] [data-sidebar-section='level'] [data-sidebar-nav='projects']");
-	if (!(await page.locator("[data-view='projects']").count()) && (await heading.count())) await heading.click();
 }
 
-/** Back from the sidebar's projects level to its places and boards. */
-async function leaveNavLevel(page: Page): Promise<void> {
-	const sidebar = page.locator("[data-sidebar='left'][data-nav-level]");
-	if (!(await sidebar.count())) return;
-	await sidebar.locator("[data-nav-back] button").click();
-	await page.locator("[data-sidebar='left'] [data-sidebar-section='nav']").waitFor({ timeout: 20_000 });
+/** The sidebar's tree with the projects unfolded under the Projects row (a narrow window's drawer is opened first). */
+export async function unfoldProjects(page: Page): Promise<void> {
+	await showProjects(page, "boards");
+	const sidebar = page.locator("[data-sidebar='left']").first();
+	if (await sidebar.locator("[data-sidebar-section='work'][data-folded]").count()) await sidebar.locator("[data-nav-section-fold='work']").click();
+	if (!(await sidebar.locator("[data-nav-children='projects']").count())) await sidebar.locator("[data-nav-place-expand='projects']").click();
+	await sidebar.locator("[data-nav-children='projects'] [data-nav-projects]").waitFor({ timeout: 20_000 });
+}
+
+/** The board's Files panel beside its doc page (on a phone, its sheet), opened from "Files" in the doc's bar. */
+export async function openBoardFiles(page: Page): Promise<void> {
+	if (await page.locator("[data-board-files-panel]").count()) return;
+	await page.locator("[data-doc-files]").first().click();
+	await page.locator("[data-board-files-panel]").first().waitFor({ timeout: 20_000 });
 }
 
 /**

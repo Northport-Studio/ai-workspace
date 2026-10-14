@@ -946,7 +946,7 @@ describe("the workspace chat", () => {
 			const runnerId = e2e.seeded.runners.online.id;
 			const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
 			// The limit is set where the chat's link leads: the runner's settings, opened by the link.
-			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/runners")}?settings=${runnerId}`, { waitUntil: "domcontentloaded" });
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/runners")}?runner=${runnerId}&runner-tab=agents`, { waitUntil: "domcontentloaded" });
 			const limit = alex.locator("[data-runner-limit]");
 			await limit.locator("input").fill("1", T);
 			await limit.locator("button:text-is('Save')").click();
@@ -965,7 +965,7 @@ describe("the workspace chat", () => {
 				const waiting = alex.locator("[data-chat-waiting]");
 				await waiting.waitFor(T);
 				expect(await waiting.innerText()).toContain("Queued: position 1 on the runner");
-				expect(await waiting.locator("[data-chat-limit]").getAttribute("href")).toBe(`${e2e.path("/:org/runners")}?runner=${runnerId}`);
+				expect(await waiting.locator("[data-chat-limit]").getAttribute("href")).toBe(`${e2e.path("/:org/runners")}?runner=${runnerId}&runner-tab=agents`);
 				await waiting.locator("[data-chat-start-now]").click();
 				await until("the reply arrives while the other turn still runs", () => lastAgent(alex), (text) => text.includes("Started ahead of the queue."), 20_000);
 				expect((await e2e.api<ChatState>("hannah", `/v1/workspaces/${workspaceId}/chat`)).status).toBe("running");

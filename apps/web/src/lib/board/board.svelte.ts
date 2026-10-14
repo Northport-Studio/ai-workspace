@@ -34,7 +34,7 @@ import {
 	suggestDocNames,
 } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import type { BoardNavDoc, BoardNavFile, BoardNavGroup, IconName } from "@yard/shared/ui";
+import type { BoardNavFile, BoardNavGroup, IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -149,8 +149,6 @@ export class BoardState {
 	shown = $state<string | null>(null);
 	query = $state("");
 	folded = $state.raw<ReadonlySet<string>>(new Set());
-	/** Doc rows of the side nav unfolded to their chats. */
-	expandedDocs = $state.raw<ReadonlySet<string>>(new Set());
 	/** When this person last looked at Uploads, for "N new". */
 	uploadsSeenAt = $state<string | undefined>(undefined);
 	/** The board had no docs and is being moved from tabs to docs. */
@@ -388,12 +386,6 @@ export class BoardState {
 		storage.set(this.#seenKey, now);
 	}
 
-	toggleDocChats(docId: string): void {
-		const next = new Set(this.expandedDocs);
-		if (!next.delete(docId)) next.add(docId);
-		this.expandedDocs = next;
-	}
-
 	fold(groupId: string): void {
 		const next = new Set(this.folded);
 		// From the first fold on, what is folded is this person's: empty groups included.
@@ -435,20 +427,6 @@ export class BoardState {
 		return undefined;
 	}
 
-	navDocs(chats: (docId: string) => BoardNavDoc["chats"], expanded: ReadonlySet<string>): BoardNavDoc[] {
-		return this.docs.map((d) => ({
-			archived: !!d.archived,
-			id: d.id,
-			title: d.title || "Untitled",
-			untitled: !d.title || d.naming !== "named",
-			naming: d.naming !== "named",
-			open: d.id === this.docId,
-			ticked: this.picked.isDoc(d.id),
-			chats: chats(d.id),
-			expanded: expanded.has(d.id),
-		}));
-	}
-
 	#savedFolds = false;
 
 	navGroups(): BoardNavGroup[] {
@@ -463,6 +441,16 @@ export class BoardState {
 				folded: this.folded.has(g.id) || (!this.#savedFolds && g.count === 0),
 				files: g.id === "research" ? this.#tree(g.blocks) : g.blocks.map((b) => this.#navFile(b, 0)),
 			}));
+	}
+
+	/** Uploads' newest files, as the Files panel lists them under it. */
+	navUploads(limit = 5): BoardNavFile[] {
+		return this.uploads.blocks.slice(0, limit).map((b) => this.#navFile(b, 0));
+	}
+
+	/** How many files the board holds, Uploads included: the "Files N" of its header. */
+	get fileCount(): number {
+		return this.groups.reduce((sum, group) => sum + group.count, 0);
 	}
 
 	#navFile(b: Block, depth: number): BoardNavFile {

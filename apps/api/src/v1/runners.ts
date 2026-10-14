@@ -1,14 +1,14 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { compareVersions, RequestError, sha256Hex } from "@yard/shared";
+import { compareVersions, isOrgAdmin, RequestError, sha256Hex } from "@yard/shared";
 import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateResult, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
 import { directProofMessage } from "@yard/shared/protocol";
-import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App } from "../app.ts";
-import { chat, chatMessage, chatQueue, container, runner, user, workspace } from "../db/schema/index.ts";
+import { chat, chatMessage, chatQueue, container, hostedInstance, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
-import { MULTI_DOMAIN_RUNNER_VERSION } from "../lib/hosting.ts";
+import { LIVE_STATES, MULTI_DOMAIN_RUNNER_VERSION } from "../lib/hosting.ts";
 import { domainStatus, validateDomain } from "../lib/hosting-domains.ts";
 import { installCommands, runnerCompose } from "../lib/install-scripts.ts";
 import { forgetSetupToken, issueSetupToken, newRunnerToken, readSetupToken } from "../lib/runner-setup.ts";
@@ -118,7 +118,7 @@ const setDirect = createRoute({ method: "put", path: "/orgs/{org}/runners/{id}/d
 const clearDirect = createRoute({ method: "delete", path: "/orgs/{org}/runners/{id}/direct", tags, summary: "Stop using the runner's own address (org admins)", request: { params: DeviceParams }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 const verifyDirect = createRoute({ method: "post", path: "/orgs/{org}/runners/{id}/direct/verify", tags, summary: "Check now that the runner's address answers as this runner (org admins)", request: { params: DeviceParams }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 
-const queueOrg = createRoute({ method: "get", path: "/orgs/{org}/runners/{id}/queue", tags, summary: "What runs and waits on an organization's runner, and what failed (org admins)", request: { params: OrgParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RunnerQueue), ...errorResponses } });
+const queueOrg = createRoute({ method: "get", path: "/orgs/{org}/runners/{id}/queue", tags, summary: "What runs and waits on an organization's runner, and what failed (org members; only admins see other people's turns)", request: { params: OrgParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RunnerQueue), ...errorResponses } });
 const queueAny = createRoute({ method: "get", path: "/admin/runners/{id}/queue", tags, summary: "What runs and waits on any runner, and what failed (instance admins)", request: { params: z.object({ id: z.string() }) }, responses: { 200: jsonRes(RunnerQueue), ...errorResponses } });
 const queueMe = createRoute({ method: "get", path: "/me/runners/{id}/queue", tags, summary: "What runs and waits on a personal runner, and what failed", request: { params: z.object({ id: z.string() }) }, responses: { 200: jsonRes(RunnerQueue), ...errorResponses } });
 const queueWorkspace = createRoute({ method: "get", path: "/workspaces/{ws}/runner-queue", tags, summary: "This workspace's turns on its runner, and how busy the runner is (read only)", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(RunnerQueue), ...errorResponses } });
@@ -291,6 +291,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			edge: row.hostingEdge,
 			acceptsWorkspaces: row.acceptsWorkspaces,
 		},
+		token: withDevice && row.tokenRotatedAt ? { rotatedAt: row.tokenRotatedAt.toISOString(), rotatedBy: row.tokenRotatedBy ? { id: row.tokenRotatedBy, name: (await db.select({ name: user.name }).from(user).where(eq(user.id, row.tokenRotatedBy)))[0]?.name ?? "" } : null } : null,
 	});
 
 	/** What a person runs on the machine to (re)connect it with `token`. */
@@ -323,7 +324,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	 * token to stop working) and dropped; the answer then carries the command to reconnect it, with a new setup token
 	 * (the runner is set up again, and its settings show the steps until it has connected).
 	 */
-	async function rotateToken(row: RunnerRow, viewerId: string | null = null) {
+	async function rotateToken(row: RunnerRow, by: string, viewerId: string | null = null) {
 		const token = newRunnerToken();
 		let delivered = false;
 		let fromEnv = false;
@@ -344,7 +345,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		}
 		const [updated] = await db
 			.update(runner)
-			.set({ tokenHash: await sha256Hex(token), setupTokenHash: null })
+			.set({ tokenHash: await sha256Hex(token), setupTokenHash: null, tokenRotatedAt: new Date(), tokenRotatedBy: by })
 			.where(eq(runner.id, row.id))
 			.returning();
 		await forgetSetupToken(deps, row.id);
@@ -472,16 +473,24 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	/**
 	 * Turns on a runner: running and waiting (from the chats' live turns), held for an account's AI usage, and failed
 	 * (chats whose last turn failed, projects that failed while being created). `workspaceId` narrows it to one.
+	 * `onlyOwner` (a member who does not manage the runner): the counts still cover every turn, the entries only theirs.
 	 */
-	async function queueOf(row: RunnerRow, workspaceId?: string): Promise<z.infer<typeof RunnerQueue>> {
+	async function queueOf(row: RunnerRow, { workspaceId, onlyOwner }: { workspaceId?: string; onlyOwner?: string } = {}): Promise<z.infer<typeof RunnerQueue>> {
 		const host = links.health(row.id)?.host ?? null;
 		const memPercent = host?.memUsedBytes != null && host.memTotalBytes ? Math.round((host.memUsedBytes / host.memTotalBytes) * 100) : null;
-		const hostOut = host?.load ? { state: host.load, cpuPercent: host.cpuPercent, memPercent, queueLength: host.queueLength ?? 0, runningTurns: host.runningTurns ?? 0 } : null;
+		const hostOut = host?.load
+			? { state: host.load, cpuPercent: host.cpuPercent, memPercent, queueLength: host.queueLength ?? 0, runningTurns: host.runningTurns ?? 0, diskUsedBytes: host.diskUsedBytes ?? null, diskTotalBytes: host.diskTotalBytes ?? null }
+			: null;
+		const [apps] = await db
+			.select({ n: count() })
+			.from(hostedInstance)
+			.where(and(eq(hostedInstance.runnerId, row.id), inArray(hostedInstance.state, [...LIVE_STATES, "sleeping"])));
+		const hostedApps = apps?.n ?? 0;
 		const spaces = await db
 			.select({ id: workspace.id, name: workspace.name })
 			.from(workspace)
 			.where(and(eq(workspace.runnerId, row.id), workspaceId ? eq(workspace.id, workspaceId) : undefined));
-		if (!spaces.length) return { host: hostOut, entries: [] };
+		if (!spaces.length) return { host: hostOut, hostedApps, counts: { running: 0, queued: 0, held: 0, failed: 0 }, entries: [] };
 		const wsName = new Map(spaces.map((w) => [w.id, w.name]));
 		const ids = spaces.map((w) => w.id);
 		const chats = await db.select().from(chat).where(and(inArray(chat.workspaceId, ids), isNull(chat.closedAt)));
@@ -513,7 +522,9 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		}
 		const rank = { running: 0, queued: 1, held: 2, failed: 3 } as const;
 		entries.sort((a, b) => rank[a.state] - rank[b.state] || (a.position ?? 0) - (b.position ?? 0) || (a.since ?? "").localeCompare(b.since ?? ""));
-		return { host: hostOut, entries };
+		const counts = { running: 0, queued: 0, held: 0, failed: 0 };
+		for (const e of entries) counts[e.state] += 1;
+		return { host: hostOut, hostedApps, counts, entries: onlyOwner ? entries.filter((e) => e.owner?.id === onlyOwner) : entries };
 	}
 
 	/**
@@ -581,7 +592,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireOrgAdmin(c, orgRef);
 		const [row] = await db.select().from(runner).where(and(eq(runner.id, id), eq(runner.orgId, scope.org.id), eq(runner.scope, "org")));
 		if (!row) throw new RequestError(404, "runner_not_found");
-		return c.json(await rotateToken(row), 200);
+		return c.json(await rotateToken(row, scope.auth.user.id), 200);
 	});
 
 	v1.openapi(setupOrg, async (c) => {
@@ -600,10 +611,10 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(rotateOfficial, async (c) => {
-		requireInstanceAdmin(c);
+		const auth = requireInstanceAdmin(c);
 		const [row] = await db.select().from(runner).where(and(eq(runner.id, c.req.valid("param").id), eq(runner.scope, "official")));
 		if (!row) throw new RequestError(404, "runner_not_found");
-		return c.json(await rotateToken(row), 200);
+		return c.json(await rotateToken(row, auth.user.id), 200);
 	});
 
 	deps.runnerDto = (row) => toRunner(row);
@@ -731,7 +742,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(meRotate, async (c) => {
 		const { row, me } = await myRunner(c, c.req.valid("param").id);
-		return c.json(await rotateToken(row, me), 200);
+		return c.json(await rotateToken(row, me, me), 200);
 	});
 
 	v1.openapi(meSetup, async (c) => {
@@ -791,7 +802,11 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(queueOrg, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param");
-		return c.json(await queueOf(await orgRunner(c, orgRef, id)), 200);
+		// Any member: an admin sees every turn, anyone else the counts and only their own turns.
+		const scope = await requireOrgMember(c, orgRef);
+		const [row] = await db.select().from(runner).where(and(eq(runner.id, id), eq(runner.orgId, scope.org.id), eq(runner.scope, "org")));
+		if (!row) throw new RequestError(404, "runner_not_found");
+		return c.json(await queueOf(row, isOrgAdmin(scope.role) ? {} : { onlyOwner: scope.auth.user.id }), 200);
 	});
 	v1.openapi(queueAny, async (c) => {
 		requireInstanceAdmin(c);
@@ -803,8 +818,8 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	});
 	v1.openapi(queueWorkspace, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "view");
-		if (!scope.workspace.runnerId) return c.json({ host: null, entries: [] }, 200);
-		return c.json(await queueOf(await anyRunner(scope.workspace.runnerId), scope.workspace.id), 200);
+		if (!scope.workspace.runnerId) return c.json({ host: null, hostedApps: 0, counts: { running: 0, queued: 0, held: 0, failed: 0 }, entries: [] }, 200);
+		return c.json(await queueOf(await anyRunner(scope.workspace.runnerId), { workspaceId: scope.workspace.id }), 200);
 	});
 	v1.openapi(retryOrg, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param");

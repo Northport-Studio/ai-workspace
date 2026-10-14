@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -118,32 +118,34 @@ The left sidebar lists every place of the workspace, in the same spot on
 every page:
 
 - **Home**.
-- **Boards**: one row per board, with the number of its tabs, and **+** for
-  a new board. An open [investigation](features/investigations.md) is a row
-  under its board.
+- **Boards**: one row per board, and **+** for a new board. The open board
+  unfolds under its row with its docs and its open
+  [investigations](features/investigations.md); the chevron before a board
+  unfolds or folds it without opening it.
 - **Work**: **Projects** ("2 need you" when agents wait for an answer),
-  **Monitors** ("1 failing", else "3 waiting"), **Insights** and **Apps**
-  (the number of apps running).
+  **Monitors** ("1 failing", else "3 waiting"), **Insights**, **Apps**
+  (the number of apps running), **Feedback**, **Pinned** and **Files**.
 - At the foot: **Repositories** and **People** with their counts,
   **Settings**, and the runner's state, "Runner connected" or "Runner
   offline".
 
-The **Projects** row lists the projects in the sidebar itself, in place of
-the places, and **Projects** at the top of that list opens the Projects
-page: each project is a card under
-**Needs you**, **Drafts**, **Ready for review** or **Running**. The arrow
-at the top left goes back to the places. Opening a project shows this list
-by itself.
+**Boards** and **Work** fold from their headers, like the sections of a code
+editor, and stay folded across reloads; a folded Work still says what needs
+you. The chevron of the **Projects** row unfolds the projects under it,
+grouped **Needs you**, **Working** and **Ready**, one line each, and **All
+projects** at the end (or the Projects label itself) opens the Projects
+page. Rest the pointer on a project, or reach it with the keyboard, to see
+its state in a card beside the sidebar: its steps, agent, changes, checks
+and last update. On a touch screen the **ⓘ** of a row opens the same card
+as a sheet. Opening a project unfolds Projects by itself.
 
 Drag the sidebar's right edge to make it wider or narrower; a double click
 on the edge gives the default width back.
 
 `⌘B` (or `Ctrl+B`) collapses the sidebar to a rail of icons or opens it
 again, and the choice is kept across reloads. The keys `1` to `4` go to
-Home, the board, Projects and Monitors. On a phone the bottom bar has
-**Home**, **Boards**, **Projects** and **Monitors**; Insights, Apps, Pinned,
-Files, Repositories and the workspace settings are in the switcher's sheet,
-which opens from the organisation and workspace names at the top left.
+Home, the board, Projects and Monitors. On a phone and in a narrow window,
+**☰** at the top left opens the same sidebar as a drawer.
 On a computer the switcher lists your organisations at its left and the
 workspaces of this one at its right. Rest the pointer on another
 organisation (or move to it with the arrow keys) to see its workspaces
@@ -158,8 +160,10 @@ and **Go to** follows them there. On a phone the faces are one pill that opens
 **Here now**, with **Invite people** at its foot.
 
 The top bar shows the runner only when it matters: a red **Runner offline**
-chip while it is away (the workspace is read-only until it is back), or a
-yellow **Runner busy** chip while it is close to a limit. The chip opens what
+chip while it is away, a yellow **Connection lagging** chip while it does
+not answer in time (both with a **Read-only** badge: nothing can be changed
+until it recovers), or a yellow **Runner busy** chip while it is close to a
+limit. The chip opens what
 that means, **Check again**, and the runner's settings. On a phone it is a
 strip under the top bar. A healthy runner is shown in the footer only.
 

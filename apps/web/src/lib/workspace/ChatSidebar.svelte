@@ -238,10 +238,10 @@
 					: null
 				: hostKind === "org"
 					? org.isAdmin
-						? `/${session.orgSlug}/runners?runner=${workspace.runner.id}`
+						? `/${session.orgSlug}/runners?runner=${workspace.runner.id}&runner-tab=agents`
 						: null
 					: // Only its owner finds a personal runner in their list; for anyone else the page just opens.
-						`/${session.orgSlug}/runners?runner=${workspace.runner.id}`,
+						`/${session.orgSlug}/runners?runner=${workspace.runner.id}&runner-tab=agents`,
 	);
 	// A runner without vault access cannot open the agent's sign-in: org admins approve it on the Runners page.
 	const vaultHref = $derived(workspace.runner && hostKind !== "official" && hostKind !== "official-pro" && org.isAdmin ? `/${session.orgSlug}/runners?runner=${workspace.runner.id}` : null);

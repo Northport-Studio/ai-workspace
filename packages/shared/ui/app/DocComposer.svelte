@@ -544,7 +544,8 @@
 			<IconButton label="Send (⌘↵)" size={36} disabled={!canSend} onclick={onsend}><Icon name="send" size={16} /></IconButton>
 		</div>
 	{:else}
-	<div class={["flex items-center gap-1", open && "border-t border-line pt-2", phone && "flex-wrap"]}>
+	<!-- Wraps where the column is narrow (a board's Files panel open beside it). -->
+	<div class={["flex flex-wrap items-center gap-x-1 gap-y-1.5", open && "border-t border-line pt-2"]}>
 		<button type="button" class={[tool, attachOpen && "bg-surface-active text-fg"]} aria-expanded={attachOpen} data-composer-attach onclick={() => onattachopen(!attachOpen)}><Icon name="paperclip" size={14} />Attach<Icon name={attachOpen ? "chevron-up" : "chevron-down"} size={12} /></button>
 		<IconButton label="Add from the board (@)" size={32} onclick={() => onsearch(true)}><span class="text-small">@</span></IconButton>
 		{#if ondictate}<IconButton label={dictating ? "Stop dictating" : "Dictate"} size={32} active={dictating} onclick={ondictate}><Icon name="mic" size={14} /></IconButton>{/if}

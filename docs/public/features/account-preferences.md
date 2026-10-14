@@ -5,7 +5,7 @@ description: The two steps a new account is shown once, and where to change how 
 section: How-to
 group: Connect and configure
 order: 25
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/routes/(app)/onboarding/**
   - apps/web/src/lib/onboarding/**
@@ -53,12 +53,6 @@ from the defaults.
 - **Text size**: **Default** is 16px text, as your browser sets it;
   **Large** makes everything an eighth larger, with 18px text. Your
   browser's zoom and font size settings work as well.
-- **Projects in the sidebar**: **Detailed** (the default) shows each
-  project with its status, progress bar, lines changed and what the agent
-  is on. **Compact** shows a status dot and the title only, so more
-  projects fit; rest the pointer on one (or reach it with the keyboard) and
-  a card beside the sidebar shows the rest. The Projects page keeps the
-  detailed rows either way.
 
 ## What the agent reads when nothing is selected {#default-context}
 

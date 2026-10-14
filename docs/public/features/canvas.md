@@ -1,16 +1,16 @@
 ---
 title: "Boards: docs and files"
 slug: features/canvas
-description: A board opens on its docs and projects, with its files by kind in the side nav, a composer that reads what is ticked, chats per doc, Uploads, and the canvas projects keep.
+description: A board opens on its docs and projects, with its docs in the sidebar and its files by kind in a Files panel, a composer that reads what is ticked, chats per doc, Uploads, and the canvas projects keep.
 section: How-to
 group: Plan on the board
 order: 1
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/lib/board/**
   - apps/web/src/lib/editor/page-views.svelte.ts
   - apps/web/src/routes/(app)/*/w/*/b/*/uploads/**
-  - packages/shared/ui/app/BoardNav.svelte
+  - packages/shared/ui/app/BoardFiles.svelte
   - packages/shared/ui/app/DocComposer.svelte
   - packages/shared/ui/app/UploadsTable.svelte
   - packages/shared/ui/app/MoveToPopover.svelte
@@ -31,25 +31,28 @@ A board is where a piece of work is gathered: what people said, the screens as
 they are today, the code it touches. It opens on **All docs and projects**, an
 overview of its docs and the workspace's projects, and nothing is opened for
 you until you pick one. A **doc** is a page of text and blocks that grows
-downwards; the board keeps everything else in its **side nav**,
+downwards; the board keeps everything else in its **Files** panel,
 grouped by kind. A **composer** floats at the bottom of the doc, and of the
-overview too: there, tick docs on their cards (or anything in the side nav, or
+overview too: there, tick docs on their cards (or anything in the Files panel, or
 add it with @) and start creating without opening a doc first. What you ask is
 answered in the **chats** on the right, each kept with the doc it was started
 on, or with the board when no doc was open. The boards are listed in the sidebar, under **Home**; everyone in
 the workspace sees the same board, live.
 
-On a board the sidebar shows the board's docs and files, with **← workspace**
-at the top to go back to the places. The button beside it (or `⌘B`/`Ctrl+B`)
-collapses the sidebar to its rail, as on every other page, and its right edge
-is dragged to make it wider.
+The sidebar stays the same on a board: the open board unfolds in place under
+**Boards** and lists its docs (and its investigations, with a dot while they
+run), the open doc marked, with how many chats each has and **+ New doc** at
+the end. A board's chevron folds or unfolds it without opening it; its name
+opens it. **Boards** and **Work** fold from their headers, and a folded Work
+says what needs you. The button on the Home row (or `⌘B`/`Ctrl+B`) collapses
+the sidebar to its rail, and its right edge is dragged to make it wider.
 
 ## Docs {#docs}
 
 A doc is text with the board's blocks placed in it: one block at full width
 (a picture, a file with its preview, a code excerpt, a project with its
 progress, a prototype), or several as **Cards**, a group that wraps three to a
-row. **Docs** in the side nav lists them; **+** adds one. A new doc is
+row. The board's row in the sidebar lists them; **+ New doc** adds one. A new doc is
 **Untitled**: once something is written in it, it offers three names (from
 your own agent account), and takes the first one after five minutes if nobody
 picks one. Its row says **naming…** until then. A new workspace has no doc:
@@ -57,7 +60,7 @@ its board starts on the overview, with **New doc**.
 
 Each doc's row has a **⋯** menu: **Open**, **Rename**, **Tick the whole
 doc**, **Archive** and **Delete…**. An archived doc leaves the list and
-waits under **Archived** at the bottom of the docs (and on the overview), where
+waits under **Archived** on the overview, where
 **Restore** brings it back. **Delete…** asks first, and any doc can go, the last
 one too: the board then shows the overview. The files placed in a deleted doc
 stay in the board's library.
@@ -70,7 +73,7 @@ a space in a line of text, **/** offers **Mention a repository…** instead
 The menu filters as you type (`/car`); **Enter** inserts, **Esc** keeps what
 you typed as text. Picking one opens a list of the board's blocks of that kind.
 
-Drag a row from the side nav into the doc: a line shows where it lands, between
+Drag a row from the Files panel into the doc: a line shows where it lands, between
 blocks or between the cards of a Cards block. Drag a block's handle to move it,
 and a card to reorder it. A block on its own (a picture, a file…) dragged onto a
 Cards block, by itself or by its handle, becomes one of its cards. A file
@@ -91,14 +94,18 @@ named after it, a group became a heading followed by a Cards block of its
 members, and the other blocks are listed in reading order. An old link to a tab
 opens the doc it became.
 
-## The side nav: files by kind {#files}
+## The Files panel: files by kind {#files}
 
-Under the docs, **Files** lists the board's blocks by kind: **Uploads** (with
+**Files N** in the doc's header (and the overview's) opens the board's files
+in a panel on the right; it stays open from doc to doc until you close it.
+It lists the board's blocks by kind: **Uploads** (with
 how many are new), Images, Files, Notes, Links, Code excerpts, Research (as its
 folders), Prototypes (with their round), Repositories and Projects; Specs,
 Monitors and Stats when the board has some. Each group folds and shows its
-count. **Find in this board** filters the docs and the files. On a phone the
-side nav is a drawer behind **☰**.
+count. **Find in this board's files** filters them, and a file dropped or
+pasted on the panel's foot lands in Uploads. The Uploads page and a prototype
+open with the panel. On a phone **Files** opens the same list as a sheet from
+the bottom, and **☰** in the top bar opens the sidebar as a drawer.
 
 **Opening and ticking are separate.** Clicking a file's name opens it in the
 main pane, over the doc (a PDF paged, a picture, a note's text), with what it
@@ -157,7 +164,7 @@ The right column holds the open chats as tabs: a spinner while the agent works,
 a dot for a new answer, and the doc's name when the chat is on another doc
 than the one open (with a banner that leads to the open doc's chats). The
 history (🕘) lists every chat of the board by doc, the board's own last. Opening
-a doc brings up its chats; a doc's row in the side nav unfolds to them. The
+a doc brings up its chats; how many chats a doc has shows on its row in the sidebar. The
 box under a chat replies in that chat, and is the same composer as the
 [workspace chat](chat.md#commands-files-and-dictation): the model pill, the
 paperclip (this device, a file in the workspace with `@`, or a screenshot),
@@ -201,7 +208,7 @@ have no canvas.
 
 ## Prototypes and specs {#prototypes}
 
-A prototype is a page of its own, opened from the side nav or from a doc it is
+A prototype is a page of its own, opened from the Files panel or from a doc it is
 placed in: see [Prototypes](/docs/features/prototypes). Placed in a doc it
 follows its latest round and shows only its kept screens; ticked, the composer
 reads those screens' pictures and their comments.
@@ -568,12 +575,21 @@ Everyone on the board sees the others live:
   person). Blocks
   an agent made have no marker.
 
-## When the runner is offline
+## When the runner is offline or the connection lags
 
-The board lives on the workspace's runner. When the runner goes offline, or
-the connection lags, a red **Runner offline, read-only** pill shows at the
-top of the board. You can still look around, pan and zoom, but changes are
-refused with a message until the runner is back.
+The board lives on the workspace's runner. When the runner goes offline, a
+red **Runner offline, read-only** pill shows at the top of the board. When
+only the connection lags (no reply for over 12 seconds, the runner silent
+for over 20, or the connection being opened again), a yellow **Connection
+lagging, read-only** pill shows instead. Either way you can still look
+around, pan and zoom, but changes are refused with a message until it is
+back.
+
+The top bar says it too, on every page of the workspace: a red **Runner
+offline** chip or a yellow **Connection lagging** chip, each with a
+**Read-only** badge and how long it has lasted. Click it for what it means
+and **Check again**. A lag usually clears by itself within seconds, and the
+chip goes with it.
 
 Edits that were already on their way when the runner went are not lost. The
 footer counts them as changes waiting for the runner. When it is back, Yard
@@ -581,7 +597,7 @@ applies them, says "Applied N changes made while the runner was away", and
 offers **Undo** if you would rather not keep them.
 
 The footer's right end shows one status for the workspace: **Connected**,
-**Under load**, **Lagging**, **Runner offline** or **Not set up**. Click it for the details:
+**Under load**, **Lagging, read-only**, **Runner offline** or **Not set up**. Click it for the details:
 **Connection** (how long a round trip to the API and on to the runner takes,
 when the last reply came, and the recent round trips), **Runner** (online or
 offline, whether the workspace is read-only, and how busy the runner's

@@ -1,22 +1,30 @@
 <script lang="ts">
 	/*
-	 * A runner's settings: its limits, load, queue, machine, own address, hosting, token and removal. A dialog over the page
-	 * on screen, opened by `?runner=<id>` (the Runners menu, the Runners page, the chat's "Change limit" link).
-	 * Someone who does not manage the runner sees its status only. Until a machine has connected with its setup token, it
-	 * opens on the setup steps, token included, as the Register runner dialog showed them.
+	 * A runner's settings: a dialog over the page on screen with a tab per subject (General, Agents and load, Queue,
+	 * Hosting, Network, Machine and token), opened by `?runner=<id>` (the Runners menu, the Runners page, the chat's
+	 * "Change limit" link) on the tab `?runner-tab=` names. Someone who does not manage the runner sees General and the
+	 * Queue read only (only General on someone else's personal runner). Until a machine has connected with its setup
+	 * token, it opens on the setup steps, token included, as the Register runner dialog showed them.
 	 */
 	import { agentsAtOnceNote } from "@yard/shared";
-	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal, SettingRow, TextField, Toggle } from "@yard/shared/ui";
-	import { type CreatedRunner, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, runnerSpec, type RunnersState } from "#lib/state/runners.svelte.ts";
+	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal, SettingsDialogShell, Status } from "@yard/shared/ui";
+	import { type CreatedRunner, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, type RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
 	import { RunnerHostingState } from "#lib/state/runner-hosting.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { LoadForm, retriedText, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "./load.svelte.ts";
 	import type { Platform } from "./register-steps.ts";
-	import RunnerHostingSettings from "./RunnerHostingSettings.svelte";
-	import RunnerLoadSettings from "./RunnerLoadSettings.svelte";
-	import RunnerQueueList from "./RunnerQueueList.svelte";
 	import RunnerSetupSteps from "./RunnerSetupSteps.svelte";
+	import RunnerUpdateConfirm from "./RunnerUpdateConfirm.svelte";
+	import { RUNNER_TABS, type RunnerTab } from "./settings-param.ts";
+	import { queueTotal } from "./settings/glance.ts";
+	import AgentsTab from "./settings/AgentsTab.svelte";
+	import GeneralTab from "./settings/GeneralTab.svelte";
+	import HostingTab from "./settings/HostingTab.svelte";
+	import NetworkTab from "./settings/NetworkTab.svelte";
+	import QueueTab from "./settings/QueueTab.svelte";
+	import SecurityTab from "./settings/SecurityTab.svelte";
+	import { cancelRunnerUpdate, updateRunner } from "./update.ts";
 
 	interface Props {
 		runners: RunnersState;
@@ -24,20 +32,25 @@
 		runner: Runner;
 		/** May change it: an org runner for an admin, a personal one for its owner. */
 		canManage: boolean;
+		/** The tab the address asks for; one the caller may not see opens General. */
+		tab: RunnerTab;
+		ontab: (tab: RunnerTab) => void;
 		onclose: () => void;
 	}
 
-	let { runners, runner, canManage, onclose }: Props = $props();
+	let { runners, runner, canManage, tab, ontab, onclose }: Props = $props();
 
 	// One set of fields per opened runner: the dialog is keyed by its id where it is used.
 	// svelte-ignore state_referenced_locally
 	const loadForm = new LoadForm(runner.load);
+	// Whoever manages the runner reads all of its queue; another member of the organization the counts and their own
+	// turns. Nobody else may read someone else's personal runner's queue.
 	// svelte-ignore state_referenced_locally
-	const scope = canManage ? runners.queueScope(runner.id) : null;
+	const scope = canManage || runner.kind === "org" ? runners.queueScope(runner.id) : null;
 	const queue = scope ? new RunnerQueueState(scope) : null;
-	$effect(() => void queue?.load());
 	/** Its Hosting settings, followed live while the dialog is open. */
-	const hostingScope = scope && scope.kind !== "workspace" ? scope : null;
+	// svelte-ignore state_referenced_locally
+	const hostingScope = canManage && scope && scope.kind !== "workspace" ? scope : null;
 	const hosting = hostingScope ? new RunnerHostingState(() => hostingScope) : null;
 	$effect(() => hosting?.watch());
 
@@ -84,18 +97,35 @@
 	let confirmRemove = $state(false);
 	let removeBusy = $state(false);
 
-	const DIRECT_STATUS = { ok: "answers as this runner", unverified: "not checked yet", unreachable: "does not answer as this runner" } as const;
-	const DEVICE_STATE: Record<string, string> = { pinned: "Pinned", unpinned: "Not pinned", pending: "Another machine waits" };
-
-	const deviceLine = $derived(
-		!runner.device
-			? "None"
-			: runner.device.state === "unpinned"
-				? runner.version && runner.online
-					? "Not pinned yet. Runners from 0.7 on pin themselves to their machine when they connect; update this one to pin it."
-					: "Not pinned: the next machine that connects with its token is pinned."
-				: [runner.device.hostname ?? "Unknown machine", runner.device.os].filter(Boolean).join(", "),
+	/** The tabs this caller may open. */
+	const items = $derived(
+		RUNNER_TABS.filter((t) => {
+			if (!canManage) return t.id === "general" || (t.id === "queue" && !!queue);
+			if (t.id === "queue") return !!queue;
+			if (t.id === "hosting") return !!hosting;
+			return true;
+		}).map((t) => ({ value: t.id, label: t.label, count: t.id === "queue" ? queueTotal(queue?.queue ?? null) : undefined })),
 	);
+	/** A tab the caller may not open (by its address) is General. */
+	const current = $derived<RunnerTab>(items.some((i) => i.value === tab) ? tab : "general");
+	const currentLabel = $derived(RUNNER_TABS.find((t) => t.id === current)!.label);
+	const KIND = { org: "Organization runner", personal: "Personal runner", official: "Official runner", "official-pro": "Official runner" } as const;
+
+	// General and the Queue show the queue: read again whenever one of them opens.
+	$effect(() => {
+		if (current === "general" || current === "queue") void queue?.load();
+	});
+	// The new token is shown once, on its tab: leaving it drops the value.
+	$effect(() => {
+		if (current !== "security") rotated = null;
+	});
+	// The version on General compares with the newest build this API serves.
+	$effect(() => {
+		if (canManage && !runners.releases) void runners.loadReleases();
+	});
+	const latest = $derived(runners.releases?.latest?.version ?? null);
+	const updateNotice = $derived(runnerUpdateNotice(runner, latest, runners.updating[runner.id]?.to));
+	const canUpdate = $derived(runner.online && !runners.updating[runner.id] && !!runnerUpdateNotice(runner, latest));
 	const rotateBody = $derived(
 		runner.online
 			? `${runner.name} is online. It gets the new token over its connection, saves it and stays connected: there is nothing to do on the machine.\n\nThe old token stops working right away.`
@@ -173,7 +203,10 @@
 		rotating = false;
 		confirmRotate = false;
 		if (!result) toasts.show(runners.error ?? "Could not rotate the token", "error");
-		else if (result.delivered) rotated = result;
+		else if (result.delivered) {
+			rotated = result;
+			void runners.load();
+		}
 		else {
 			setup = result;
 			reconnect = true;
@@ -192,18 +225,28 @@
 	}
 
 	async function remove() {
+		// Gone from the list, the runner is no longer passed in: its name is read before.
+		const { id, name } = runner;
 		removeBusy = true;
-		const ok = await runners.remove(runner.id);
+		const ok = await runners.remove(id);
 		removeBusy = false;
 		if (!ok) return toasts.show(runners.error ?? "Could not remove the runner", "error");
-		toasts.show(`Removed ${runner.name}`);
+		toasts.show(`Removed ${name}`);
 		confirmRemove = false;
 		onclose();
 	}
 </script>
 
-<Modal label="Runner settings" width={600} onclose={() => !rotating && onclose()}>
-	{#if setupView}
+<svelte:head><title>{setupView ? "Runner settings" : `${currentLabel} · Runner settings`}</title></svelte:head>
+
+{#snippet subtitle()}
+	<span class="truncate font-medium text-fg">{runner.name}</span>
+	<span class="flex-none">· {KIND[runner.kind]} ·</span>
+	<Status variant="plain" tone={runner.online ? "ok" : "neutral"} label={runner.online ? "Online" : "Offline"} />
+{/snippet}
+
+{#if setupView}
+	<Modal label="Runner settings" width={600} onclose={() => !rotating && onclose()}>
 		<DialogHeader
 			title="{reconnect ? 'Reconnect' : 'Set up'} {runner.name}"
 			description={reconnect
@@ -221,109 +264,89 @@
 			</div>
 		</DialogBody>
 		<DialogFooter>
-			<Button variant="ghost" size="sm" onclick={() => (setupView = false)}>Settings</Button>
+			<Button variant="ghost" size="sm" onclick={() => ((setupView = false), ontab("general"))}>Settings</Button>
 			<Button variant="primary" size="sm" onclick={onclose}>Done</Button>
 		</DialogFooter>
-	{:else if !rotated}
-		<DialogHeader title={runner.name} description={runner.kind === "personal" ? "Your personal runner. Only you can put workspaces on it." : "An organization runner. Its token connects the machine to Yard."} />
-		<DialogBody>
-			<div class="flex flex-col gap-[10px]" data-runner-settings={runner.id}>
-				<SettingRow label="Status" description={runnerSpec(runner)} value={runner.online ? "Online" : "Offline"} />
-				{#if runner.capabilities?.dataDirProblem}
-					<div data-runner-settings-problem><Banner tone="red">{runner.capabilities.dataDirProblem}</Banner></div>
-				{/if}
-				{#if !canManage}
-					<p class="m-0 text-small text-fg-muted" data-runner-settings-readonly>{runner.kind === "personal" ? "Only its owner changes the settings of a personal runner." : "Organization admins change the settings of this runner."}</p>
-				{:else}
-					{#if runner.kind === "personal"}
-						<SettingRow label="Let others edit" description="Off: everyone else can only view the workspaces on this runner, even organization admins. On: they can edit them, but never manage them. Agents and terminals they start run on your machine.">
-							<Toggle checked={runner.othersCanEdit} label="Let others edit workspaces on this runner" disabled={accessBusy} onchange={(v) => setOthersCanEdit(v)} />
-						</SettingRow>
-					{/if}
-					<SettingRow label="Agents at once" description="How many agent turns this runner runs at the same time. Further ones wait in a queue (the chat shows their position). Empty: the runner's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU.">
-						<div class="flex flex-wrap items-center gap-[6px]" data-runner-limit>
-							<TextField size="sm" placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} />
-							<Button variant="secondary" size="sm" loading={limitBusy} disabled={limitValue === undefined || limitValue === runner.agentConcurrency} onclick={saveLimit}>Save</Button>
-							{#if limitNote}<span class="basis-full text-small text-warn-text" data-runner-limit-note>{limitNote}</span>{/if}
-						</div>
-					</SettingRow>
-					<SettingRow label="Load" description="Above either threshold, new agent turns wait in this runner's queue (the chat says why and where they are) and start one at a time once the load is down. Turns already running finish." />
-					<RunnerLoadSettings form={loadForm} busy={loadBusy} onsave={(value) => saveLoad(value)} />
-					{#if queue}
-						<SettingRow label="Queue" description="What runs and waits on this runner, what waits for an account's AI usage, and what failed. Retried turns go through the queue like any other." />
-						<RunnerQueueList queue={queue.queue} loading={queue.loading} error={queue.error} retrying={queue.retrying} onrefresh={() => void queue?.load()} onretryall={() => void retryAll()} />
-					{/if}
-					<SettingRow label="Machine" description={deviceLine} value={runner.device ? DEVICE_STATE[runner.device.state] : undefined}>
-						{#if runner.device?.state === "pinned"}
-							<Button variant="secondary" size="sm" onclick={() => (confirmReset = true)}>Reset device</Button>
-						{/if}
-					</SettingRow>
-					<SettingRow
-						label="Own address"
-						description={runner.direct
-							? `${runner.direct.url} ${DIRECT_STATUS[runner.direct.status]}${runner.direct.error ? ` (${runner.direct.error})` : ""}. Terminals and downloads go straight there from browsers that can reach it.`
-							: "Optional. An https address this runner answers on (yard runner direct set on the machine, behind your proxy or with a certificate), so terminals and downloads do not pass through the API."}
-					>
-						<div class="flex flex-wrap items-center gap-[6px]" data-runner-direct>
-							<TextField size="sm" mono placeholder="https://runner-1.example.com" value={directUrl} oninput={(v) => (directUrl = v)} />
-							<Button variant="secondary" size="sm" loading={directBusy} disabled={!directUrl.trim() || directUrl.trim() === runner.direct?.url} onclick={() => saveDirect(directUrl.trim())}>Save</Button>
-							{#if runner.direct}
-								<Button variant="ghost" size="sm" disabled={directBusy} onclick={() => saveDirect("verify")}>Check</Button>
-								<Button variant="ghost" size="sm" disabled={directBusy} onclick={() => saveDirect(null)}>Remove</Button>
-							{/if}
-						</div>
-					</SettingRow>
-					{#if hosting?.hosting && hosting.form}
-						<RunnerHostingSettings
-							hosting={hosting.hosting}
-							form={hosting.form}
-							busy={hosting.busy}
-							error={hosting.error}
-							oncopy={(text) => void copyRecord(text)}
-							onsave={() => void saveHosting()}
-							onverify={() => void verifyHosting()}
-							onadddomain={(domain) => hosting.addDomain(domain)}
-							onremovedomain={(domain) => void hosting.removeDomain(domain)}
-						/>
-					{/if}
-					<SettingRow
-						label="Token"
-						description={runner.setupPending
-							? "Not set up yet: no machine has connected with its setup token. The setup steps show the token again."
-							: "Rotate it when it may have leaked, or when someone who had it leaves. The old token stops working."}
-					>
-						<div class="flex flex-wrap items-center gap-[6px]">
-							{#if runner.setupPending}<Button variant="secondary" size="sm" onclick={() => (setupView = true)}>Setup steps</Button>{/if}
-							<Button variant="secondary" size="sm" onclick={() => (confirmRotate = true)}>Rotate token</Button>
-						</div>
-					</SettingRow>
-					<SettingRow label="Remove runner" description="Disconnects the machine and revokes its token. Files on the machine are not deleted." tone="danger">
-						<Button variant="ghost" size="sm" class="text-danger-text" onclick={() => (confirmRemove = true)}>Remove</Button>
-					</SettingRow>
-				{/if}
+	</Modal>
+{:else}
+	<SettingsDialogShell
+		title="Runner settings"
+		{subtitle}
+		{items}
+		value={current}
+		onchange={(value) => ontab(value as RunnerTab)}
+		tabsLabel="Runner settings"
+		idPrefix="runner-settings"
+		closeLabel="Close runner settings"
+		spacing="sections"
+		onclose={() => !rotating && onclose()}
+		data-dialog="runner-settings"
+		data-runner-settings={runner.id}
+		data-runner-settings-tab={current}
+		data-runner-settings-readonly={canManage ? undefined : ""}
+	>
+		{#if !canManage && current === "general"}
+			<div data-runner-readonly-banner>
+				<Banner>{runner.kind === "personal" ? "Only its owner changes the settings of a personal runner." : "Organization admins change the settings of this runner. You can see how it is doing and what runs on it."}</Banner>
 			</div>
-		</DialogBody>
-		<DialogFooter>
-			<Button variant="primary" size="sm" onclick={onclose}>Done</Button>
-		</DialogFooter>
-	{:else}
-		<DialogHeader title="Token rotated" description="The old token no longer works." />
-		<DialogBody>
-			<div class="flex flex-col gap-[10px]" data-runner-rotated="delivered">
-				<Banner>{runner.name} saved the new token and stays connected. Nothing to do on the machine.</Banner>
-				{#if rotated.fromEnv}
-					<p class="text-small text-fg-muted">
-						This runner reads its token from RUNNER_TOKEN. It keeps working, also after a restart, but set the new value in its compose file or environment when convenient. It is shown only now.
-					</p>
-					<code class="select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{rotated.compose.env}</code>
-				{/if}
-			</div>
-		</DialogBody>
-		<DialogFooter>
-			<Button variant="primary" size="sm" onclick={onclose}>Done</Button>
-		</DialogFooter>
-	{/if}
-</Modal>
+		{/if}
+		{#if current === "agents"}
+			<AgentsTab
+				{limitText}
+				{limitValue}
+				saved={runner.agentConcurrency}
+				{limitNote}
+				{limitBusy}
+				onlimitinput={(v) => (limitText = v)}
+				onsavelimit={saveLimit}
+				{loadForm}
+				{loadBusy}
+				onsaveload={(value) => saveLoad(value)}
+			/>
+		{:else if current === "queue" && queue}
+			<QueueTab queue={queue.queue} loading={queue.loading} error={queue.error} retrying={queue.retrying} onrefresh={() => void queue?.load()} onretryall={canManage ? () => void retryAll() : undefined} own={!canManage} />
+		{:else if current === "hosting" && hosting}
+			<HostingTab
+				hosting={hosting.hosting}
+				form={hosting.form}
+				busy={hosting.busy}
+				error={hosting.error}
+				oncopy={(text) => void copyRecord(text)}
+				onsave={() => void saveHosting()}
+				onverify={() => void verifyHosting()}
+				onadddomain={(domain) => hosting.addDomain(domain)}
+				onremovedomain={(domain) => void hosting.removeDomain(domain)}
+			/>
+		{:else if current === "network"}
+			<NetworkTab {runner} url={directUrl} busy={directBusy} oninput={(v) => (directUrl = v)} onsave={(value) => saveDirect(value)} />
+		{:else if current === "security"}
+			<SecurityTab {runner} {rotated} onresetdevice={() => (confirmReset = true)} onrotate={() => (confirmRotate = true)} onsetup={() => (setupView = true)} oncopy={(text) => void copyRecord(text)} />
+		{:else}
+			<GeneralTab
+				{runner}
+				queue={queue?.queue ?? null}
+				{canManage}
+				{updateNotice}
+				{canUpdate}
+				updateBusy={runners.updateBusy === runner.id && !runners.updateMode}
+				onupdate={() => void updateRunner(runners, runner)}
+				oncancelupdate={() => void cancelRunnerUpdate(runners, runner)}
+				{accessBusy}
+				onotherscanedit={(v) => setOthersCanEdit(v)}
+				onremove={() => (confirmRemove = true)}
+				onqueue={queue ? () => ontab("queue") : undefined}
+			/>
+		{/if}
+		{#snippet footer()}
+			<DialogFooter justify="between">
+				<span class="min-w-0 truncate text-small text-fg-muted" data-runner-settings-footer>{rotated ? "The old token no longer works" : canManage ? "Each section saves its own changes" : "Read only"}</span>
+				<Button variant="secondary" size="sm" class="!px-[14px]" onclick={onclose}>Done</Button>
+			</DialogFooter>
+		{/snippet}
+	</SettingsDialogShell>
+{/if}
+
+<RunnerUpdateConfirm {runners} />
 
 {#if confirmReset}
 	<ConfirmDialog

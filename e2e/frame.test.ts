@@ -349,7 +349,7 @@ describe("notifications", () => {
 
 describe("the connection", () => {
 	test(
-		"the footer shows one health status and its card the ping times; when replies stop the card says how long ago the last one was, the status reads Lagging and the canvas goes read-only until they come back",
+		"the footer shows one health status and its card the ping times; when replies stop the card says how long ago the last one was, the status reads Lagging, the top bar and the canvas say read-only, and the canvas goes read-only until they come back",
 		journey("frame-lag", pages, async () => {
 			const context = await e2e.context("alex");
 			const page = await context.newPage();
@@ -397,6 +397,11 @@ describe("the connection", () => {
 				await page.waitForSelector("[data-footer-status][data-lagging]", { timeout: 20_000 });
 				expect(await status.innerText()).toContain("Lagging");
 				await until("the canvas is read-only", () => tools(page).locator("[data-tool='add']").isDisabled(), Boolean, 10_000);
+				// The top bar and the canvas say it too, in words: read-only because the connection lags, not because the runner is gone.
+				const chip = page.locator("[data-runner-chip='lagging']");
+				await chip.waitFor({ timeout: 10_000 });
+				expect(await chip.innerText()).toMatch(/Connection lagging[\s\S]*Read-only/);
+				expect(await page.locator("[data-canvas-offline-pill][data-lagging]").innerText()).toContain("Connection lagging, read-only");
 				await card.getByRole("tab", { name: "Runner" }).click();
 				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Read-only[\s\S]*Lag\s+(No reply from the API|Reconnecting)/);
 				await card.getByRole("tab", { name: "Connection" }).click();
@@ -406,6 +411,8 @@ describe("the connection", () => {
 				await page.waitForSelector("[data-footer-status]:not([data-lagging])", { timeout: 20_000 });
 				await until("the status is healthy again", () => status.innerText(), (t) => t.includes("Connected"), 20_000);
 				await until("the canvas is editable again", () => tools(page).locator("[data-tool='add']").isDisabled(), (disabled) => !disabled, 20_000);
+				await until("the top bar's chip is gone", () => page.locator("[data-runner-chip]").count(), (n) => n === 0, 10_000);
+				expect(await page.locator("[data-canvas-offline-pill]").count()).toBe(0);
 				await until("the stale note is gone", () => page.locator("[data-footer-stale]").count(), (n) => n === 0);
 				expect(await card.innerText()).toMatch(/This browser to the API\s+\d+ ms/);
 			} finally {
@@ -661,25 +668,31 @@ describe("a steady frame", () => {
 				const sidebar = page.locator("[data-sidebar='left']");
 				expect(await sidebar.locator("[data-sidebar-section='nav'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home"]);
 				expect(await sidebar.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(["nav", "boards", "work", "outline", "foot"]);
-				expect(await sidebar.locator("[data-sidebar-section='work'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["projects", "monitors", "insights", "apps", "feedback"]);
+				expect(await sidebar.locator("[data-sidebar-section='work'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["projects", "monitors", "insights", "apps", "feedback", "pinned", "files"]);
 				expect(await sidebar.locator("[data-sidebar-section='foot'] [data-sidebar-foot]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-foot")))).toEqual(["repositories", "people", "settings"]);
 				expect(await sidebar.locator("[data-sidebar-section='foot'] [data-nav-runner]").getAttribute("data-nav-runner")).toBe("ok");
 				expect(await sidebar.getByText("Dashboards").count()).toBe(0);
 				// The open board is marked; projects are not rows here.
 				expect(await sidebar.locator("[data-nav-board][data-current] [data-sidebar-nav='board']").getAttribute("aria-current")).toBe("page");
 				expect(await sidebar.locator("[data-container-row]").count()).toBe(0);
-				// The Projects row lists the projects in the sidebar itself, without leaving the board: Back, "Projects" (a link to their page), the foot as before.
-				await sidebar.locator("[data-nav-level-open='projects']").click();
+				// The Projects row's chevron unfolds the projects under it, in the same tree, without leaving the board; again folds them.
+				await sidebar.locator("[data-nav-place-expand='projects']").click();
 				expect(await page.locator("[data-view='canvas']").count()).toBe(1);
-				await sidebar.locator("[data-sidebar-section='level'] [data-nav-projects]").waitFor(T);
-				expect(await sidebar.getAttribute("data-nav-level")).toBe("projects");
-				expect(await sidebar.locator("[data-sidebar-section]:not([data-sidebar-section='closed'])").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(["level", "foot"]);
-				expect(await sidebar.locator("[data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["projects"]);
-				await until("the keyboard goes on from Back", () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? ""), (label) => label === "Back to the workspace");
-				await page.keyboard.press("Enter");
+				await sidebar.locator("[data-nav-children='projects'] [data-nav-projects] [data-nav-project]").first().waitFor(T);
+				expect(await sidebar.locator("[data-nav-place-expand='projects']").getAttribute("aria-expanded")).toBe("true");
+				expect(await sidebar.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(["nav", "boards", "work", "outline", "foot"]);
+				expect(await sidebar.locator("[data-nav-children='projects'] [data-nav-all-projects]").count()).toBe(1);
+				await sidebar.locator("[data-nav-place-expand='projects']").press("Enter");
+				await until("the projects are folded", () => sidebar.locator("[data-nav-children='projects']").count(), (n) => n === 0);
+				// Work folds from its header, and stays folded after a reload; Boards too.
+				await sidebar.locator("[data-nav-section-fold='work']").click();
+				await until("Work is folded", () => sidebar.locator("[data-sidebar-section='work'][data-folded]").count(), (n) => n === 1);
+				expect(await sidebar.locator("[data-sidebar-section='work'] [data-sidebar-nav]").count()).toBe(0);
+				await page.reload();
+				await page.waitForSelector(CANVAS_READY, T);
+				await sidebar.locator("[data-sidebar-section='work'][data-folded]").waitFor(T);
+				await sidebar.locator("[data-nav-section-fold='work']").click();
 				await sidebar.locator("[data-sidebar-section='work'] [data-sidebar-nav='projects']").waitFor(T);
-				expect(await sidebar.getAttribute("data-nav-level")).toBeNull();
-				await until("the keyboard is back on the Projects row", () => page.evaluate(() => document.activeElement?.getAttribute("data-nav-level-open") ?? ""), (id) => id === "projects");
 				// Its right edge resizes it: dragged wider, kept for the next visit, and Home gives the default back.
 				const widthOf = async () => Math.round((await box(page, "[data-sidebar='left']")).width);
 				const startWidth = await widthOf();
@@ -728,7 +741,7 @@ describe("a steady frame", () => {
 				await page.keyboard.press("Escape");
 				await menuItem.waitFor({ state: "detached", ...T });
 				// The board in the sidebar counts its tabs.
-				await until("the board has two tabs", () => sidebar.locator("[data-nav-board][data-current] [data-nav-board-tabs]").innerText().catch(() => ""), (t) => t === "2");
+				await until("the board has two tabs", () => sidebar.locator("[data-nav-board][data-current] [data-nav-board-tabs]").innerText().catch(() => ""), (t) => t === "2 tabs");
 				await tabs.locator("[data-sheet-tab='first'] [role='tab']").click();
 				await until("back on the first tab", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => sheet === "first");
 				await page.waitForSelector(CANVAS_READY, T);
@@ -737,7 +750,6 @@ describe("a steady frame", () => {
 				await until("on the new tab", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => sheet === added);
 				await openProjectsPage(page);
 				await page.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
-				await sidebar.locator("[data-nav-back] button").click();
 				await sidebar.locator("[data-nav-board] [data-sidebar-nav='board']").first().click();
 				await until("the board's row went back to it", () => page.locator("[data-view='canvas']").getAttribute("data-sheet").catch(() => null), (sheet) => sheet === added);
 				await e2e.api("alex", `/v1/sheets/${added}`, { method: "DELETE" });

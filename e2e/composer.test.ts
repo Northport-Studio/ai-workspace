@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, openDoc } from "./helpers.ts";
+import { journey, keepShot, openBoardFiles, openDoc } from "./helpers.ts";
 
 /**
  * The composer floating over a doc: what it reads is what the chip lists (the open doc and what it places, or what is
@@ -116,8 +116,9 @@ describe("composer", () => {
 			expect(await send().isDisabled()).toBe(false);
 			await send().click();
 			await until("the composer is empty again", () => alex.locator("[data-composer-attachments]").count(), (n) => n === 0, 15_000);
-			// In Uploads, saying where it came from.
-			await alex.locator("[data-sidebar='left'] [data-board-uploads]").click();
+			// In Uploads (from the board's Files panel), saying where it came from.
+			await openBoardFiles(alex);
+			await alex.locator("[data-board-files-panel] [data-board-uploads]").click();
 			const row = alex.locator("[data-upload-row]", { hasText: "pricing-tiers.csv" });
 			await row.waitFor(T);
 			expect(await row.locator("[data-came-from]").innerText()).toBe("Composer, asking on Main");

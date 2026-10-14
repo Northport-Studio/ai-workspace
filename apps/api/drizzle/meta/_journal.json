@@ -523,8 +523,22 @@
     {
       "idx": 74,
       "version": "7",
-      "when": 1791988120845,
-      "tag": "0074_windy_freak",
+      "when": 1791936039306,
+      "tag": "0074_hesitant_sunspot",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1791984807728,
+      "tag": "0075_repair_runner_token_rotation",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1791995250405,
+      "tag": "0076_wealthy_sauron",
       "breakpoints": true
     }
   ]

@@ -140,6 +140,8 @@ const savedLabel = (commit: TimelineCommit) => `${commit.short}: ${commit.messag
 
 /** What `CanvasHost.toast` says when an edit is refused because nothing would save it. */
 export const OFFLINE_TEXT = "The runner is offline — changes cannot be saved right now";
+/** The same while only the connection lags: the runner is there, the canvas waits for a healthy reply. */
+export const LAGGING_TEXT = "The connection is lagging — the canvas is read-only until it recovers";
 
 export interface RemotePerson {
 	key: string;
@@ -910,6 +912,16 @@ export class CanvasState {
 		return this.host.runnerOffline === true || this.host.lagging === true;
 	}
 
+	/** Read-only only because the connection lags: the runner itself is there. */
+	get lagging(): boolean {
+		return this.host.runnerOffline !== true && this.host.lagging === true;
+	}
+
+	/** What a refused edit says while `offline`. */
+	get offlineText(): string {
+		return this.lagging ? LAGGING_TEXT : OFFLINE_TEXT;
+	}
+
 	/**
 	 * An edit was just refused. While the runner is offline that is said, once
 	 * for a burst of attempts: a block that silently will not move looks broken.
@@ -919,7 +931,7 @@ export class CanvasState {
 		const now = Date.now();
 		if (now - this.#refusedAt < REFUSAL_QUIET_MS) return;
 		this.#refusedAt = now;
-		this.host.toast(OFFLINE_TEXT, "error");
+		this.host.toast(this.offlineText, "error");
 	}
 
 	/** Stops whatever was in progress: the canvas just became read-only and none of it would be saved. */
@@ -3252,7 +3264,7 @@ export class CanvasState {
 	async #mountRepo(setupId: string, mount: (options: MountOptions) => Promise<MountedRepoInfo>, label: string): Promise<string | null> {
 		if (this.readOnly) {
 			this.refused();
-			return this.offline ? OFFLINE_TEXT : "The canvas is read-only right now.";
+			return this.offline ? this.offlineText : "The canvas is read-only right now.";
 		}
 		let repo: MountedRepoInfo;
 		try {
@@ -3269,7 +3281,7 @@ export class CanvasState {
 			return null;
 		}
 		const replaced = this.#replaceSetup(setupId, () => ({ type: "repo", title: repo.title, repoId: repo.repoId, slug: repo.slug, branch: repo.branch, highlights: [], w: DEFAULT_WIDTH.repo, h: NEW_HEIGHT.repo }));
-		if (!replaced) return this.offline ? OFFLINE_TEXT : "The canvas is read-only right now.";
+		if (!replaced) return this.offline ? this.offlineText : "The canvas is read-only right now.";
 		this.select([setupId]);
 		return null;
 	}

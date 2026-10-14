@@ -534,15 +534,19 @@
 	{/snippet}
 </Demo>
 
-<Demo name="RunnerChip" note="the runner in the top bar only when it matters: offline (red), near a limit (yellow), or not the organisation's default (blue); the chip opens a card with what it means and what to do; a phone shows a strip under the bar that opens a sheet" surface="deep" column>
+<Demo name="RunnerChip" note="the runner in the top bar only when it matters: offline (red, read-only), the connection lagging (yellow, read-only), near a limit (yellow), or not the organisation's default (blue); the chip opens a card with what it means and what to do; a phone shows a strip under the bar that opens a sheet" surface="deep" column>
 	{#snippet children(theme)}
 		<div class="flex flex-wrap items-center gap-2">
 			<RunnerChip kind="offline" name="debian-runner-hel-1" detail="4 min" since="Offline since 10:42, 4m ago" explanation="This workspace is read-only until it is back: agents, apps and saving wait for it. Your changes are kept." facts={[{ label: "Last seen", value: "10:42" }, { label: "Storage", value: "Synced 6m ago" }]} onretry={() => {}} onmove={() => {}} settingsHref="#RunnerChip" open={runnerOpen === "offline" && theme === "light"} ontoggle={(open) => (runnerOpen = open ? "offline" : null)} />
+			<RunnerChip kind="lagging" name="debian-runner-hel-1" detail="no reply for 18 s" since="No reply from the server" explanation="The server has not answered for a while, so what you see may be out of date. The workspace is read-only until it recovers, so nothing typed is lost on the way. It usually clears by itself within seconds." facts={[{ label: "Last reply", value: "18 s ago" }]} onretry={() => {}} open={runnerOpen === "lagging" && theme === "light"} ontoggle={(open) => (runnerOpen = open ? "lagging" : null)} />
 			<RunnerChip kind="busy" name="debian-runner-hel-1" detail="CPU" since="Under load" explanation="CPU is over 90%. Everything keeps working, but agents and apps may be slow." open={runnerOpen === "busy" && theme === "light"} ontoggle={(open) => (runnerOpen = open ? "busy" : null)} />
 			<RunnerChip kind="elsewhere" name="gpu-box-2" detail="not the default" open={false} ontoggle={() => {}} />
 		</div>
 		<div class="w-[390px] max-w-full overflow-hidden rounded-panel border border-line">
 			<RunnerChip kind="offline" name="debian-runner-hel-1" detail="4 min" phone open={false} ontoggle={() => {}} />
+		</div>
+		<div class="w-[390px] max-w-full overflow-hidden rounded-panel border border-line">
+			<RunnerChip kind="lagging" name="debian-runner-hel-1" detail="reconnecting" phone open={false} ontoggle={() => {}} />
 		</div>
 	{/snippet}
 </Demo>
@@ -724,7 +728,7 @@
 	</div>
 </Demo>
 
-<Demo name="SidebarContainerRow" note="compact (Settings → Appearance → Projects in the sidebar: Compact): a status dot and the title, the dot in the status tone (blue while the agent works), yellow when blocked, red when a test failed; quick actions on hover as on the full row; the active one and a selected one; the card a compact row shows beside the sidebar on hover or keyboard focus, drawn here under the last row (`peek`)" surface="deep">
+<Demo name="SidebarContainerRow" note="compact (the sidebar tree's project rows): a status dot and the title, the dot in the status tone (blue while the agent works), yellow when blocked, red when a test failed; quick actions on hover as on the full row; the active one and a selected one; the card a compact row shows beside the sidebar on hover or keyboard focus, drawn here under the last row (`peek`)" surface="deep">
 	<div class="flex w-[230px] flex-col gap-px">
 		{#each containers as c (c.id)}
 			<SidebarContainerRow compact title={c.title} status={c.status} direct={c.direct} agentState={c.agent} criteria={c.criteria} statusTitle={c.error} additions={c.add} deletions={c.del} active={sidebarView === c.id} progress={c.progress} caption={c.caption} onselect={() => (sidebarView = c.id)} onclose={() => (rowMenu = `close ${c.title}`)} onmenu={() => (rowMenu = `menu of ${c.title}`)} />
