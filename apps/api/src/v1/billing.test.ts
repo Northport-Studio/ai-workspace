@@ -252,7 +252,7 @@ describe("plans", () => {
 		expect(res.status).toBe(200);
 		const list = await body(res);
 		expect(list.plans.map((p: { id: string; monthlyCents: number; yearlyCents: number; currency: string; limits: unknown }) => [p.id, p.monthlyCents, p.yearlyCents, p.currency, p.limits])).toEqual([
-			["free", 0, 0, "eur", { minSeats: 1, coversOrg: false }],
+			["free", 0, 0, "usd", { minSeats: 1, coversOrg: false }],
 			["license", 1999, 19990, "usd", { minSeats: 1, coversOrg: false }],
 			["enterprise", 1499, 14990, "usd", { minSeats: 10, coversOrg: true }],
 		]);

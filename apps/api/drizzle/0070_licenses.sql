@@ -30,6 +30,7 @@ CREATE INDEX "license_org_idx" ON "license" USING btree ("paid_by_org_id");--> s
 -- them until their subscription ends.
 UPDATE "plan_version" SET "limits" = '{"minSeats":1,"coversOrg":false}';--> statement-breakpoint
 UPDATE "org" SET "limits" = NULL;--> statement-breakpoint
+UPDATE "plan_version" SET "currency" = 'usd' WHERE "monthly_cents" = 0 AND "yearly_cents" = 0;--> statement-breakpoint
 UPDATE "plan" SET "name" = 'Free', "summary" = 'Read anything you are invited to, edit what you create.', "sort_order" = 0, "updated_at" = now() WHERE "id" = 'free';--> statement-breakpoint
 UPDATE "plan" SET "public" = false, "archived_at" = now(), "sort_order" = 100 + "sort_order", "updated_at" = now() WHERE "id" IN ('team2', 'team5', 'team10', 'business');--> statement-breakpoint
 INSERT INTO "plan" ("id", "name", "summary", "sort_order", "public", "is_default") VALUES

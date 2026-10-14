@@ -111,7 +111,7 @@
 						<ul class="m-0 flex list-none flex-col gap-2 p-0">
 							{#each b.licenses as l (l.id)}
 								<li class="flex flex-wrap items-center gap-x-3 gap-y-1 text-body" data-billing-license={l.id}>
-									<span class="min-w-0 flex-1"><span class="text-fg">{l.name}</span><span class="text-small text-fg-muted"> · {licenseLine(l)}</span></span>
+									<span class="min-w-0 flex-1"><span class="text-fg">{l.name}</span><span class="text-small text-fg-muted">{" · "}{licenseLine(l)}</span></span>
 									{#if b.canManage && l.status !== "ended"}
 										{#if l.cancelAtPeriodEnd}
 											<Button variant="secondary" size="sm" loading={bill.busy === `license:${l.id}`} disabled={bill.busy !== null} onclick={() => org && bill.setLicenseEnding(org.id, l.id, false)}>Keep paying</Button>
