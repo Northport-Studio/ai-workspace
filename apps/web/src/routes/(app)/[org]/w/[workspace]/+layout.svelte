@@ -254,7 +254,7 @@
 				]
 			: [],
 	);
-	/** The runner in the top bar, only while it is offline or near a limit. */
+	/** The runner in the top bar, only while it is offline, lagging (read-only) or near a limit. */
 	let checkingRunner = $state(false);
 	const runnerState = $derived.by(() => {
 		if (!session || !workspace) return null;
@@ -265,6 +265,7 @@
 			load: session.health.load,
 			lastSyncedAt: session.lastSyncedAt ?? workspace.lastSyncedAt,
 			storage: workspace.storageConnected,
+			lag: session.health.lagReason ? { reason: session.health.lagReason, sinceReplyMs: session.health.sinceReplyMs } : null,
 		});
 		if (!chip) return null;
 		return {
