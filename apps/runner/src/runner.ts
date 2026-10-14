@@ -60,6 +60,7 @@ import { type ApiChannel, RpcError, RpcRegistry, type StreamContext } from "./rp
 import { type StateFile, stateFile } from "./state.ts";
 import { SyncEngine } from "./sync/engine.ts";
 import { runHousekeeping } from "./trash.ts";
+import { ReviewDigester } from "./review/digest.ts";
 import { runAtCommit, runSuite } from "./tests/run.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
@@ -84,6 +85,7 @@ const WHILE_FROZEN = new Set([
 	"git.log",
 	"git.files",
 	"git.diff",
+	"review.digest",
 	"history.status",
 	"conflict.list",
 	"conflict.read",
@@ -141,6 +143,7 @@ export class Runner {
 	readonly accounts: PosixAccounts;
 	readonly git: Git;
 	readonly gitOps: GitOps;
+	private readonly reviewDigester: ReviewDigester;
 	readonly ptys = new PtyRegistry();
 	/** The `yard` command in boxes, answered through the link (`box.call`). */
 	/** The `yard` command in boxes; a secret it writes is sealed here before it leaves the machine (decision 22). */
@@ -230,6 +233,7 @@ export class Runner {
 		this.recovery = stateFile(dirs.state, "recovery", { held: {} as Record<string, string> });
 		this.git = new Git(this.driver);
 		this.gitOps = new GitOps(this.git);
+		this.reviewDigester = new ReviewDigester(this.git);
 		this.sync = new SyncEngine({
 			stateDir: dirs.state,
 			held: (workspaceId) => !!this.recovery.get().held[workspaceId],
@@ -808,6 +812,10 @@ export class Runner {
 		r.method("git.diff", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
 			return this.gitOps.diff(spec, root, p.target, p.path, p.maxLines);
+		});
+		r.method("review.digest", async (p) => {
+			const { root, spec } = await this.rooted(p.root);
+			return this.reviewDigester.compute(spec, root, p.base);
 		});
 		r.method("git.commit", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);

@@ -1,0 +1,4 @@
+7cfde901ea0f86db45c056cbb7dd654c8473ff99:src/trpc.ts:1:export function enforceAuth() {}
+7cfde901ea0f86db45c056cbb7dd654c8473ff99:src/trpc.ts:2:export const protectedProcedure = t.procedure.use(enforceAuth);
+7cfde901ea0f86db45c056cbb7dd654c8473ff99:src/with space.ts:1:import { protectedProcedure } from "./trpc";
+7cfde901ea0f86db45c056cbb7dd654c8473ff99:src/with space.ts:2:export const a = protectedProcedure.query(() => 1);

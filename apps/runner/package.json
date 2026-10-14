@@ -15,6 +15,7 @@
   "dependencies": {
     "@yard/monitors": "workspace:*",
     "@yard/shared": "workspace:*",
+    "web-tree-sitter": "0.25.10",
     "yjs": "^13.6.33",
     "zod": "^4.6.5"
   }
