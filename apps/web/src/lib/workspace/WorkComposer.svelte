@@ -12,8 +12,7 @@
 	import { workCommands } from "#lib/chat/composer-commands.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
-	import ContextPickerDialog from "./ContextPickerDialog.svelte";
-	import { workRef, type ContextRef } from "./context-ref.ts";
+	import ContextSelectorDialog from "./ContextSelectorDialog.svelte";
 	import type { WorkDraft } from "./work-draft.svelte.ts";
 
 	interface Props {
@@ -86,9 +85,6 @@
 			zone.removeEventListener("workrefdrop", drop);
 		};
 	});
-
-	const blocksOf = (refs: ContextRef[]) => refs.map((ref) => workRef(ref));
-	const pickedBlocks = $derived<ContextRef[]>(draft.refs.flatMap((ref) => (ref.kind === "block" || ref.kind === "prototype" ? [{ id: ref.id, sheetId: ref.sheetId ?? null, type: (ref.blockType ?? (ref.kind === "prototype" ? "prototype" : "note")) as ContextRef["type"], title: ref.label, ...(ref.repoId ? { repoId: ref.repoId } : {}) }] : [])));
 </script>
 
 <div class="contents" data-work-drop bind:this={dropZone}>
@@ -104,7 +100,7 @@
 	onattach={(list) => draft.attach(list)}
 	onremoveattachment={(id) => draft.removeAttachment(id)}
 	attachFrom={[
-		{ id: "board", label: "A board", icon: "board", run: () => (draft.picking = true) },
+		{ id: "board", label: "From the workspace", icon: "board", run: () => (draft.picking = true) },
 		{ id: "repo", label: "A repository", icon: "branch", run: () => (draft.repoMenu = field?.closest("[data-composer]")?.querySelector<HTMLElement>("[data-composer-attach]") ?? null) },
 		{ id: "screenshot", label: "A screenshot", icon: "image", run: () => void draft.screenshot() },
 	]}
@@ -168,7 +164,7 @@
 {/if}
 
 {#if draft.picking}
-	<ContextPickerDialog {session} title="Context for this work" initial={pickedBlocks} canvases={draft.refs.filter((ref) => ref.kind === "canvas").map((ref) => ref.id)} oncanvases={(ids) => draft.setCanvases(ids.map((id) => ({ kind: "canvas", id, label: session.sheets?.items.find((sheet) => sheet.id === id)?.name || "Canvas" })))} confirm={(count) => `Use ${count} ${count === 1 ? "item" : "items"}`} onconfirm={(refs) => ((draft.picking = false), draft.setBlocks(blocksOf(refs)))} onclose={() => (draft.picking = false)} />
+	<ContextSelectorDialog {session} initial={draft.refs} onconfirm={(refs) => ((draft.picking = false), draft.setRefs(refs))} onclose={() => (draft.picking = false)} />
 {/if}
 
 {#if choices.open}

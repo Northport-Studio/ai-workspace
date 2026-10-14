@@ -310,6 +310,11 @@ export class WorkDraft {
 		this.refs = [...this.refs.filter((ref) => ref.kind !== "block"), ...blocks];
 	}
 
+	/** What the context selector answered: every chip of the context, as it was chosen. */
+	setRefs(refs: WorkRef[]): void {
+		this.refs = [...refs];
+	}
+
 	/** What the context picker answered for canvases: the canvas chips anew. */
 	setCanvases(canvases: WorkRef[]): void {
 		this.refs = [...this.refs.filter((ref) => ref.kind !== "canvas"), ...canvases];
