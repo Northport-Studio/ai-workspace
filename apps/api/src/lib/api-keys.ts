@@ -132,8 +132,10 @@ const NEVER: Rule[] = [
 	// What plans cost and allow is set in Admin → Plans, by a person.
 	{ writes: true, path: "/v1/admin/plans" },
 	{ method: "DELETE", path: "/v1/orgs/*", exact: true },
-	// Payment sessions and plan changes are an owner's, in the app.
+	// Payment sessions, licenses and Enterprise are a person's, in the app.
 	{ writes: true, path: "/v1/orgs/*/billing" },
+	{ writes: true, path: "/v1/me/license" },
+	{ writes: true, path: "/v1/me/licenses" },
 ];
 
 /** A person's own things: an org key, which acts for an organization, does not reach them. */

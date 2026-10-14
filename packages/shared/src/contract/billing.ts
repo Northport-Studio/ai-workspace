@@ -1,53 +1,86 @@
 import { z } from "zod";
-import { PlanId, PlanInterval, PlanLimits } from "../plans.ts";
+import { PlanId, PlanInterval } from "../plans.ts";
 import { OrgRole } from "../roles.ts";
 import { Plan, PlanTerms } from "./plans.ts";
 
-const Person = z.object({ userId: z.string(), name: z.string(), role: OrgRole });
+/**
+ * How a person holds a license where they are looking: their own, one an organization pays for, or Enterprise
+ * (which covers them in that organization only). Null: none.
+ */
+export const LicenseVia = z.enum(["own", "org", "enterprise"]);
+export type LicenseVia = z.infer<typeof LicenseVia>;
 
-/** An organization's plan and seats, for Settings → Billing and the over-seats banner. Any member may read it. */
+/** One license of a person: who pays for it and until when. */
+export const License = z
+	.object({
+		id: z.string(),
+		userId: z.string(),
+		name: z.string(),
+		/** `self`: the holder pays; `org`: an organization does. */
+		paidBy: z.enum(["self", "org"]),
+		orgName: z.string().nullable(),
+		plan: PlanId,
+		interval: PlanInterval.nullable(),
+		status: z.enum(["active", "past_due", "ended"]),
+		renewsAt: z.string().nullable(),
+		/** Ends at the end of the paid period. */
+		cancelAtPeriodEnd: z.boolean(),
+		/** Carried over from an organization's old seat plan: holds only until then. */
+		expiresAt: z.string().nullable(),
+	})
+	.meta({ id: "License" });
+export type License = z.infer<typeof License>;
+
+const Person = z.object({
+	userId: z.string(),
+	name: z.string(),
+	role: OrgRole,
+	/** May edit here: owners (always), and anyone holding a license that counts in this organization. */
+	licensed: z.boolean(),
+	via: LicenseVia.nullable(),
+});
+
+/**
+ * An organization's licensing, for Settings → Billing: its Enterprise subscription, the licenses it pays for, and
+ * which of its people can edit. Any member may read it; owners manage it.
+ */
 export const Billing = z
 	.object({
 		/** False when the instance does not bill (`BILLING=0`): nothing is limited then. */
 		enabled: z.boolean(),
-		/** Paid plans can be bought here: Stripe is set up. False: limits still apply, and the buy button says payments are not set up yet. */
+		/** Licenses can be bought here: Stripe is set up. False: limits still apply, and the buy button says payments are not set up yet. */
 		paymentsReady: z.boolean(),
-		plan: PlanId,
-		interval: PlanInterval.nullable(),
-		/** The version of the plan the org bought: its price and limits. */
-		terms: PlanTerms,
-		/** What is enforced: the terms' limits, raised wherever a later version of the plan is better. */
-		limits: PlanLimits,
-		/** On earlier terms of its plan than the current ones: it keeps its price and the better of the limits. */
-		grandfathered: z.boolean(),
-		/** The plan's current terms, when the org is on earlier ones. */
-		currentTerms: PlanTerms.nullable(),
-		/** A change scheduled for the end of the paid period (a downgrade), which the owner can cancel. */
-		pending: z.object({ plan: PlanId, name: z.string(), interval: PlanInterval.nullable(), at: z.string() }).nullable(),
-		/** The plans to choose from: public, taking new subscribers, at their current terms. */
+		/** The plans to choose from: public, taking new subscribers, at their current terms (per seat). */
 		plans: z.array(Plan),
-		/** `none`: never subscribed. `past_due`: full access while Stripe retries. `ended`: the subscription is over. */
-		status: z.enum(["none", "active", "past_due", "ended"]),
-		/** People who can edit (owners, admins and members) and how many the plan includes (null: no limit). */
-		seats: z.object({ used: z.number().int(), included: z.number().int().nullable() }),
-		editors: z.array(Person),
-		/** Read-only members: free and never counted where the plan allows viewers; any here put a plan without them over it. */
-		viewers: z.array(Person),
+		/** The organization's Enterprise subscription; null while it has none. */
+		enterprise: z
+			.object({
+				plan: PlanId,
+				terms: PlanTerms,
+				interval: PlanInterval.nullable(),
+				status: z.enum(["active", "past_due"]),
+				/** Seats billed: its members who can edit, and at least the plan's minimum. */
+				seats: z.number().int(),
+				minSeats: z.number().int(),
+				renewsAt: z.string().nullable(),
+				nextChargeCents: z.number().int().nullable(),
+				/** On earlier terms of its plan than the current ones: keeps its price. */
+				grandfathered: z.boolean(),
+				currentTerms: PlanTerms.nullable(),
+				/** Cancelled: it ends then, and the organization falls back to the free plan. */
+				endsAt: z.string().nullable(),
+			})
+			.nullable(),
+		/** Members who can edit, with whether they hold a license that counts here. */
+		people: z.array(Person),
+		/** The licenses this organization pays for (each one belongs to its holder, in any organization). */
+		licenses: z.array(License),
+		/** Still on an organization seat plan from before licenses: honoured until it renews, then licenses or Enterprise. */
+		legacy: z.object({ plan: z.string(), renewsAt: z.string().nullable() }).nullable(),
+		/** The caller: may they edit here, and why. */
+		caller: z.object({ licensed: z.boolean(), via: LicenseVia.nullable(), free: z.boolean(), readOnly: z.boolean() }),
 		pendingInvites: z.number().int(),
-		/** More editors than the limits allow, or viewers on a plan without them: everyone but `keeper` is read-only until a plan fits. */
-		overSeats: z.boolean(),
-		/** Who keeps full access while the org is over seats: its oldest owner. */
-		keeper: z.object({ userId: z.string(), name: z.string() }).nullable(),
-		/** The caller is read-only because of seats (not because they are a viewer). */
-		readOnly: z.boolean(),
-		/** The smallest plan for the editors and viewers there are now. */
-		fits: PlanId.nullable(),
-		/** The smallest plan with room for one more editor, when this one is full; null while there is room. */
-		upgradeTo: PlanId.nullable(),
-		/** The next charge, from Stripe. */
-		renewsAt: z.string().nullable(),
-		nextChargeCents: z.number().int().nullable(),
-		/** Owners change the plan and open the customer portal; everyone else reads. */
+		/** Owners buy licenses and manage Enterprise; everyone else reads. */
 		canManage: z.boolean(),
 		/** There is a Stripe customer to open the portal for (invoices, payment method). */
 		hasCustomer: z.boolean(),
@@ -55,9 +88,26 @@ export const Billing = z
 	.meta({ id: "Billing" });
 export type Billing = z.infer<typeof Billing>;
 
-export const BillingCheckoutBody = z.object({ plan: PlanId, interval: PlanInterval.default("month") }).meta({ id: "BillingCheckoutBody" });
+/** The caller's own licenses: Settings → Account → License. */
+export const MyLicense = z
+	.object({
+		enabled: z.boolean(),
+		paymentsReady: z.boolean(),
+		/** The license plan people can buy for themselves, at its current terms; null when there is none to choose. */
+		plan: Plan.nullable(),
+		licenses: z.array(License),
+		/** Holds a license now (paid by themselves or by an organization). */
+		licensed: z.boolean(),
+		/** There is a Stripe customer to open the portal for. */
+		hasCustomer: z.boolean(),
+	})
+	.meta({ id: "MyLicense" });
+export type MyLicense = z.infer<typeof MyLicense>;
+
+export const BillingCheckoutBody = z.object({ interval: PlanInterval.default("month") }).meta({ id: "BillingCheckoutBody" });
+
+/** An organization pays for a member's license. */
+export const BillingLicenseBody = z.object({ userId: z.string(), interval: PlanInterval.default("month") }).meta({ id: "BillingLicenseBody" });
 
 /** Stripe's hosted page to open: checkout or the customer portal. */
 export const BillingRedirect = z.object({ url: z.string() }).meta({ id: "BillingRedirect" });
-
-export const BillingPlanBody = z.object({ plan: PlanId, interval: PlanInterval.default("month") }).meta({ id: "BillingPlanBody" });

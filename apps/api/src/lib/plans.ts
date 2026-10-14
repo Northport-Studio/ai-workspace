@@ -4,7 +4,7 @@
  * dropped at once when an admin saves (`invalidatePlans`, and the `plans.changed` cluster message for the other
  * API processes).
  */
-import { type PlanInterval, type PlanLimits, type PlanTermsLike, isFree, smallestPlanFor as smallestOf } from "@yard/shared";
+import { type PlanInterval, type PlanLimits, type PlanTermsLike, isFree } from "@yard/shared";
 import type { Plan as PlanDto, PlanList, PlanTerms } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
@@ -70,9 +70,6 @@ async function load(db: Db): Promise<Catalog> {
 
 /** The plans people can choose: public and not archived, in order. */
 export const choosable = (cat: Catalog): CatalogPlan[] => cat.plans.filter((p) => p.choosable);
-
-/** The cheapest plan people can choose with room for `editors` and `viewers`; null when none has. */
-export const smallestPlanFor = (cat: Catalog, editors: number, viewers = 0): CatalogPlan | null => smallestOf(choosable(cat), editors, viewers);
 
 /** The plan a version belongs to, priced and limited as that version (an org's own terms). */
 export function termsOf(cat: Catalog, version: VersionRow): PlanTermsLike & { id: string; plan: CatalogPlan | undefined; version: VersionRow } {

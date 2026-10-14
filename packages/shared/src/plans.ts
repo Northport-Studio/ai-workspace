@@ -1,11 +1,12 @@
 import { z } from "zod";
 
 /**
- * Plans are data (docs/public/features/billing.md): instance admins manage them in Admin → Plans, and the API serves
- * them (`GET /v1/plans`). What is here only works on that data: one flat price per organization, in euros, and the
- * limits a plan sets. A plan limits only how many people can edit (owners, admins and members: `takesSeat` in
- * `roles.ts`) and whether people who only read (viewers) may join. Workspaces, projects, agents, monitors and the
- * runners people bring are never counted.
+ * Licenses and plans are data (docs/public/features/billing.md): instance admins manage them in Admin → Plans, and
+ * the API serves them (`GET /v1/plans`). A *license* belongs to a person, costs a price per month or year, and lets
+ * them edit in any organization where their role allows it (and use hosted domains). Without one a person reads
+ * everything they can see, and edits only what they created or own. An *Enterprise* plan is bought by an
+ * organization for all its members at a lower per-seat price, with a minimum number of seats. Prices are per seat.
+ * Workspaces, projects, agents, monitors and the runners people bring are never counted.
  */
 export const PlanId = z
 	.string()
@@ -23,20 +24,20 @@ export type PlanInterval = z.infer<typeof PlanInterval>;
  */
 export const PlanLimits = z
 	.object({
-		/** People who can edit; null: no upper limit. */
-		editorSeats: z.number().int().min(1).max(1_000_000).nullable(),
-		/** Read-only members (viewers) may join, free and unlimited. */
-		viewers: z.boolean(),
+		/** The fewest seats it is sold in: 1 for a license, 10 for Enterprise. */
+		minSeats: z.number().int().min(1).max(1_000_000),
+		/** Bought by an organization, it licenses every member of that organization (and nobody outside it). */
+		coversOrg: z.boolean(),
 	})
 	.strict()
 	.meta({ id: "PlanLimits" });
 export type PlanLimits = z.infer<typeof PlanLimits>;
 export type LimitKey = keyof PlanLimits;
 
-/** Which way is better for each limit: more seats (null is unlimited), viewers allowed. */
+/** Which way is better for each limit: fewer seats to buy at least, covering the whole org. */
 const LIMIT_DIRECTION: { [K in LimitKey]: (a: PlanLimits[K], b: PlanLimits[K]) => number } = {
-	editorSeats: (a, b) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : Math.sign(a - b)),
-	viewers: (a, b) => Number(a) - Number(b),
+	minSeats: (a, b) => Math.sign(b - a),
+	coversOrg: (a, b) => Number(a) - Number(b),
 };
 export const LIMIT_KEYS = Object.keys(LIMIT_DIRECTION) as LimitKey[];
 
@@ -62,15 +63,16 @@ export function limitChanges(from: PlanLimits, to: PlanLimits): { key: LimitKey;
 	});
 }
 
-/** True when `editors` people who can edit and `viewers` who only read fit these limits. */
-export const limitsFit = (limits: PlanLimits, editors: number, viewers = 0): boolean => (limits.editorSeats === null || editors <= limits.editorSeats) && (limits.viewers || viewers === 0);
+/** The limits of a person's own license (and what a plan row that never had its own is read as). */
+export const LICENSE_LIMITS: PlanLimits = { minSeats: 1, coversOrg: false };
 
 /** What a plan costs, as far as these helpers need it. */
 export interface PlanPrice {
 	name: string;
-	/** Euro cents. */
+	/** Cents, per seat, in `currency`. */
 	monthlyCents: number;
 	yearlyCents: number;
+	currency?: string;
 }
 export interface PlanTermsLike extends PlanPrice {
 	limits: PlanLimits;
@@ -82,9 +84,8 @@ export const isFree = (p: Pick<PlanPrice, "monthlyCents" | "yearlyCents">): bool
 export const priceCents = (plan: Pick<PlanPrice, "monthlyCents" | "yearlyCents">, interval: PlanInterval): number => (interval === "year" ? plan.yearlyCents : plan.monthlyCents);
 
 /**
- * A change that applies at once (with proration) rather than at the end of the paid period: no limit gets worse,
- * and either one gets better or the charge is at least what it was (Team 5 monthly → Team 5 yearly).
- * Anything else is a downgrade: the org keeps what it paid for until the period ends.
+ * A change that applies at once rather than at the end of the paid period: no limit gets worse, and either one gets
+ * better or the charge is at least what it was (monthly → yearly of the same plan).
  */
 export function isUpgrade(from: PlanTermsLike, fromInterval: PlanInterval, to: PlanTermsLike, toInterval: PlanInterval): boolean {
 	const changes = limitChanges(from.limits, to.limits);
@@ -93,38 +94,36 @@ export function isUpgrade(from: PlanTermsLike, fromInterval: PlanInterval, to: P
 	return priceCents(to, toInterval) >= priceCents(from, fromInterval);
 }
 
-/** The cheapest plan (in the order given, on a tie) whose limits have room for `editors` and `viewers`; null when none does. */
-export function smallestPlanFor<T extends PlanTermsLike>(plans: readonly T[], editors: number, viewers = 0): T | null {
-	let best: T | null = null;
-	for (const p of plans) if (limitsFit(p.limits, editors, viewers) && (!best || p.monthlyCents < best.monthlyCents)) best = p;
-	return best;
-}
-
 /** How prices are shown: Stripe Tax adds VAT where it applies, included in the price. */
 export const VAT_NOTE = "Prices include VAT where it applies.";
 
-/** "€9.99", "€99.90", "€0". */
-export function euros(cents: number): string {
-	return cents === 0 ? "€0" : `€${(cents / 100).toFixed(2)}`;
+const SYMBOLS: Record<string, string> = { eur: "€", usd: "$", gbp: "£" };
+
+/** "$19.99", "€99.90", "$0": an amount in cents in the plan's currency (US dollars when none is given). */
+export function money(cents: number, currency = "usd"): string {
+	const symbol = SYMBOLS[currency.toLowerCase()];
+	const amount = (cents / 100).toFixed(2);
+	if (cents === 0) return `${symbol ?? ""}0${symbol ? "" : ` ${currency.toUpperCase()}`}`;
+	return symbol ? `${symbol}${amount}` : `${amount} ${currency.toUpperCase()}`;
 }
 
-/** "Team 2 (€9.99/month)", "Team 2 (€99.90/year)", "Solo (free)". */
+/** The euro-only form from before plans carried a currency. */
+export const euros = (cents: number): string => money(cents, "eur");
+
+/** "License ($19.99/month)", "License ($199.90/year)", "Free (free)". A seat price: Enterprise says "per seat". */
 export function planLabel(plan: PlanPrice, interval: PlanInterval = "month"): string {
 	if (isFree(plan)) return `${plan.name} (free)`;
-	return `${plan.name} (${euros(priceCents(plan, interval))}/${interval})`;
+	return `${plan.name} (${money(priceCents(plan, interval), plan.currency)}/${interval})`;
 }
 
-/** "Up to 5 people", "1 person", "Any number of people". */
+/** "Per person", "Per seat, at least 10 seats". */
 export function seatsText(limits: PlanLimits): string {
-	if (limits.editorSeats === null) return "Any number of people";
-	return limits.editorSeats === 1 ? "1 person" : `Up to ${limits.editorSeats} people`;
+	if (limits.coversOrg) return `Every member of the organization, from ${limits.minSeats} seats`;
+	return limits.minSeats === 1 ? "One person, any organization" : `From ${limits.minSeats} seats`;
 }
 
-/** "Free viewers" or "No viewers". */
-export const viewersText = (limits: PlanLimits): string => (limits.viewers ? "Viewers free and unlimited" : "No viewers");
-
-/** One limit as people read it, for comparisons: "5 people who can edit", "viewers allowed". */
+/** One limit as people read it, for comparisons. */
 export function limitText(key: LimitKey, value: unknown): string {
-	if (key === "editorSeats") return value === null ? "any number of people who can edit" : value === 1 ? "1 person who can edit" : `${value} people who can edit`;
-	return value ? "viewers allowed" : "no viewers";
+	if (key === "minSeats") return value === 1 ? "sold per person" : `at least ${value} seats`;
+	return value ? "licenses every member of the organization" : "licenses one person";
 }

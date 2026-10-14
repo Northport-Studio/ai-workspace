@@ -29,6 +29,8 @@ export const org = pgTable("org", {
 	stripeSubscriptionId: text("stripe_subscription_id"),
 	/** When the subscription renews (the next charge), from Stripe. */
 	planRenewsAt: ts("plan_renews_at"),
+	/** Seats billed on an Enterprise subscription: its members who can edit, at least the plan's minimum. Null: none. */
+	licenseSeats: integer("license_seats"),
 	/** The over-seats email went out to the owner (once, when billing went live or the plan ended). */
 	overSeatsNotifiedAt: ts("over_seats_notified_at"),
 	/** Days deleted containers and archived workspaces stay in the bucket. 0 = forever. */

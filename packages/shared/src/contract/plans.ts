@@ -9,7 +9,7 @@ export const PlanTerms = z
 		summary: z.string(),
 		/** The plan's version (1, 2, …): a change of price or limits makes a new one. */
 		version: z.number().int(),
-		/** Euro cents. */
+		/** Cents per seat, in `currency`. */
 		monthlyCents: z.number().int(),
 		yearlyCents: z.number().int(),
 		currency: z.string(),

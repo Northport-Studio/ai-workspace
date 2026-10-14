@@ -1320,7 +1320,7 @@
 					"workspaceId"
 				]
 			},
-			"Billing": {
+			"MyLicense": {
 				"type": "object",
 				"properties": {
 					"enabled": {
@@ -1330,228 +1330,15 @@
 						"type": "boolean"
 					},
 					"plan": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 40,
-						"pattern": "^[a-z0-9][a-z0-9-]*$"
+						"$ref": "#/components/schemas/Plan"
 					},
-					"interval": {
-						"type": [
-							"string",
-							"null"
-						],
-						"enum": [
-							"month",
-							"year",
-							null
-						]
-					},
-					"terms": {
-						"$ref": "#/components/schemas/PlanTerms"
-					},
-					"limits": {
-						"$ref": "#/components/schemas/PlanLimits"
-					},
-					"grandfathered": {
-						"type": "boolean"
-					},
-					"currentTerms": {
-						"allOf": [
-							{
-								"$ref": "#/components/schemas/PlanTerms"
-							},
-							{
-								"type": [
-									"object",
-									"null"
-								]
-							}
-						]
-					},
-					"pending": {
-						"type": [
-							"object",
-							"null"
-						],
-						"properties": {
-							"plan": {
-								"type": "string",
-								"minLength": 1,
-								"maxLength": 40,
-								"pattern": "^[a-z0-9][a-z0-9-]*$"
-							},
-							"name": {
-								"type": "string"
-							},
-							"interval": {
-								"type": [
-									"string",
-									"null"
-								],
-								"enum": [
-									"month",
-									"year",
-									null
-								]
-							},
-							"at": {
-								"type": "string"
-							}
-						},
-						"required": [
-							"plan",
-							"name",
-							"interval",
-							"at"
-						]
-					},
-					"plans": {
+					"licenses": {
 						"type": "array",
 						"items": {
-							"$ref": "#/components/schemas/Plan"
+							"$ref": "#/components/schemas/License"
 						}
 					},
-					"status": {
-						"type": "string",
-						"enum": [
-							"none",
-							"active",
-							"past_due",
-							"ended"
-						]
-					},
-					"seats": {
-						"type": "object",
-						"properties": {
-							"used": {
-								"type": "integer"
-							},
-							"included": {
-								"type": [
-									"integer",
-									"null"
-								]
-							}
-						},
-						"required": [
-							"used",
-							"included"
-						]
-					},
-					"editors": {
-						"type": "array",
-						"items": {
-							"type": "object",
-							"properties": {
-								"userId": {
-									"type": "string"
-								},
-								"name": {
-									"type": "string"
-								},
-								"role": {
-									"type": "string",
-									"enum": [
-										"owner",
-										"admin",
-										"member",
-										"viewer"
-									]
-								}
-							},
-							"required": [
-								"userId",
-								"name",
-								"role"
-							]
-						}
-					},
-					"viewers": {
-						"type": "array",
-						"items": {
-							"type": "object",
-							"properties": {
-								"userId": {
-									"type": "string"
-								},
-								"name": {
-									"type": "string"
-								},
-								"role": {
-									"type": "string",
-									"enum": [
-										"owner",
-										"admin",
-										"member",
-										"viewer"
-									]
-								}
-							},
-							"required": [
-								"userId",
-								"name",
-								"role"
-							]
-						}
-					},
-					"pendingInvites": {
-						"type": "integer"
-					},
-					"overSeats": {
-						"type": "boolean"
-					},
-					"keeper": {
-						"type": [
-							"object",
-							"null"
-						],
-						"properties": {
-							"userId": {
-								"type": "string"
-							},
-							"name": {
-								"type": "string"
-							}
-						},
-						"required": [
-							"userId",
-							"name"
-						]
-					},
-					"readOnly": {
-						"type": "boolean"
-					},
-					"fits": {
-						"type": [
-							"string",
-							"null"
-						],
-						"minLength": 1,
-						"maxLength": 40,
-						"pattern": "^[a-z0-9][a-z0-9-]*$"
-					},
-					"upgradeTo": {
-						"type": [
-							"string",
-							"null"
-						],
-						"minLength": 1,
-						"maxLength": 40,
-						"pattern": "^[a-z0-9][a-z0-9-]*$"
-					},
-					"renewsAt": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"nextChargeCents": {
-						"type": [
-							"integer",
-							"null"
-						]
-					},
-					"canManage": {
+					"licensed": {
 						"type": "boolean"
 					},
 					"hasCustomer": {
@@ -1562,94 +1349,16 @@
 					"enabled",
 					"paymentsReady",
 					"plan",
-					"interval",
-					"terms",
-					"limits",
-					"grandfathered",
-					"currentTerms",
-					"pending",
-					"plans",
-					"status",
-					"seats",
-					"editors",
-					"viewers",
-					"pendingInvites",
-					"overSeats",
-					"keeper",
-					"readOnly",
-					"fits",
-					"upgradeTo",
-					"renewsAt",
-					"nextChargeCents",
-					"canManage",
+					"licenses",
+					"licensed",
 					"hasCustomer"
 				]
 			},
-			"PlanTerms": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 40,
-						"pattern": "^[a-z0-9][a-z0-9-]*$"
-					},
-					"name": {
-						"type": "string"
-					},
-					"summary": {
-						"type": "string"
-					},
-					"version": {
-						"type": "integer"
-					},
-					"monthlyCents": {
-						"type": "integer"
-					},
-					"yearlyCents": {
-						"type": "integer"
-					},
-					"currency": {
-						"type": "string"
-					},
-					"limits": {
-						"$ref": "#/components/schemas/PlanLimits"
-					}
-				},
-				"required": [
-					"id",
-					"name",
-					"summary",
-					"version",
-					"monthlyCents",
-					"yearlyCents",
-					"currency",
-					"limits"
-				]
-			},
-			"PlanLimits": {
-				"type": "object",
-				"properties": {
-					"editorSeats": {
-						"type": [
-							"integer",
-							"null"
-						],
-						"minimum": 1,
-						"maximum": 1000000
-					},
-					"viewers": {
-						"type": "boolean"
-					}
-				},
-				"required": [
-					"editorSeats",
-					"viewers"
-				],
-				"additionalProperties": false
-			},
 			"Plan": {
-				"type": "object",
+				"type": [
+					"object",
+					"null"
+				],
 				"properties": {
 					"id": {
 						"type": "string",
@@ -1714,6 +1423,104 @@
 					"updatedAt"
 				]
 			},
+			"PlanLimits": {
+				"type": "object",
+				"properties": {
+					"minSeats": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 1000000
+					},
+					"coversOrg": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"minSeats",
+					"coversOrg"
+				],
+				"additionalProperties": false
+			},
+			"License": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"userId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"paidBy": {
+						"type": "string",
+						"enum": [
+							"self",
+							"org"
+						]
+					},
+					"orgName": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"plan": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 40,
+						"pattern": "^[a-z0-9][a-z0-9-]*$"
+					},
+					"interval": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"month",
+							"year",
+							null
+						]
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"active",
+							"past_due",
+							"ended"
+						]
+					},
+					"renewsAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"cancelAtPeriodEnd": {
+						"type": "boolean"
+					},
+					"expiresAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"userId",
+					"name",
+					"paidBy",
+					"orgName",
+					"plan",
+					"interval",
+					"status",
+					"renewsAt",
+					"cancelAtPeriodEnd",
+					"expiresAt"
+				]
+			},
 			"BillingRedirect": {
 				"type": "object",
 				"properties": {
@@ -1728,12 +1535,6 @@
 			"BillingCheckoutBody": {
 				"type": "object",
 				"properties": {
-					"plan": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 40,
-						"pattern": "^[a-z0-9][a-z0-9-]*$"
-					},
 					"interval": {
 						"type": "string",
 						"enum": [
@@ -1742,19 +1543,286 @@
 						],
 						"default": "month"
 					}
-				},
-				"required": [
-					"plan"
-				]
+				}
 			},
-			"BillingPlanBody": {
+			"Billing": {
 				"type": "object",
 				"properties": {
-					"plan": {
+					"enabled": {
+						"type": "boolean"
+					},
+					"paymentsReady": {
+						"type": "boolean"
+					},
+					"plans": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Plan"
+						}
+					},
+					"enterprise": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"plan": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 40,
+								"pattern": "^[a-z0-9][a-z0-9-]*$"
+							},
+							"terms": {
+								"$ref": "#/components/schemas/PlanTerms"
+							},
+							"interval": {
+								"type": [
+									"string",
+									"null"
+								],
+								"enum": [
+									"month",
+									"year",
+									null
+								]
+							},
+							"status": {
+								"type": "string",
+								"enum": [
+									"active",
+									"past_due"
+								]
+							},
+							"seats": {
+								"type": "integer"
+							},
+							"minSeats": {
+								"type": "integer"
+							},
+							"renewsAt": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"nextChargeCents": {
+								"type": [
+									"integer",
+									"null"
+								]
+							},
+							"grandfathered": {
+								"type": "boolean"
+							},
+							"currentTerms": {
+								"allOf": [
+									{
+										"$ref": "#/components/schemas/PlanTerms"
+									},
+									{
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								]
+							},
+							"endsAt": {
+								"type": [
+									"string",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"plan",
+							"terms",
+							"interval",
+							"status",
+							"seats",
+							"minSeats",
+							"renewsAt",
+							"nextChargeCents",
+							"grandfathered",
+							"currentTerms",
+							"endsAt"
+						]
+					},
+					"people": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"userId": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"role": {
+									"type": "string",
+									"enum": [
+										"owner",
+										"admin",
+										"member",
+										"viewer"
+									]
+								},
+								"licensed": {
+									"type": "boolean"
+								},
+								"via": {
+									"type": [
+										"string",
+										"null"
+									],
+									"enum": [
+										"own",
+										"org",
+										"enterprise",
+										null
+									]
+								}
+							},
+							"required": [
+								"userId",
+								"name",
+								"role",
+								"licensed",
+								"via"
+							]
+						}
+					},
+					"licenses": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/License"
+						}
+					},
+					"legacy": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"plan": {
+								"type": "string"
+							},
+							"renewsAt": {
+								"type": [
+									"string",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"plan",
+							"renewsAt"
+						]
+					},
+					"caller": {
+						"type": "object",
+						"properties": {
+							"licensed": {
+								"type": "boolean"
+							},
+							"via": {
+								"type": [
+									"string",
+									"null"
+								],
+								"enum": [
+									"own",
+									"org",
+									"enterprise",
+									null
+								]
+							},
+							"free": {
+								"type": "boolean"
+							},
+							"readOnly": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"licensed",
+							"via",
+							"free",
+							"readOnly"
+						]
+					},
+					"pendingInvites": {
+						"type": "integer"
+					},
+					"canManage": {
+						"type": "boolean"
+					},
+					"hasCustomer": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"enabled",
+					"paymentsReady",
+					"plans",
+					"enterprise",
+					"people",
+					"licenses",
+					"legacy",
+					"caller",
+					"pendingInvites",
+					"canManage",
+					"hasCustomer"
+				]
+			},
+			"PlanTerms": {
+				"type": "object",
+				"properties": {
+					"id": {
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 40,
 						"pattern": "^[a-z0-9][a-z0-9-]*$"
+					},
+					"name": {
+						"type": "string"
+					},
+					"summary": {
+						"type": "string"
+					},
+					"version": {
+						"type": "integer"
+					},
+					"monthlyCents": {
+						"type": "integer"
+					},
+					"yearlyCents": {
+						"type": "integer"
+					},
+					"currency": {
+						"type": "string"
+					},
+					"limits": {
+						"$ref": "#/components/schemas/PlanLimits"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"summary",
+					"version",
+					"monthlyCents",
+					"yearlyCents",
+					"currency",
+					"limits"
+				]
+			},
+			"BillingLicenseBody": {
+				"type": "object",
+				"properties": {
+					"userId": {
+						"type": "string"
 					},
 					"interval": {
 						"type": "string",
@@ -1766,7 +1834,7 @@
 					}
 				},
 				"required": [
-					"plan"
+					"userId"
 				]
 			},
 			"PlanList": {
@@ -26720,12 +26788,492 @@
 				}
 			}
 		},
+		"/v1/me/license": {
+			"get": {
+				"tags": [
+					"billing"
+				],
+				"summary": "Your licenses: whether you can edit, and what a license costs",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MyLicense"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"402": {
+						"description": "A license is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/license/checkout": {
+			"post": {
+				"tags": [
+					"billing"
+				],
+				"summary": "Buy your own license: a Stripe Checkout page",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BillingCheckoutBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BillingRedirect"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"402": {
+						"description": "A license is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/license/portal": {
+			"post": {
+				"tags": [
+					"billing"
+				],
+				"summary": "Payment method and invoices of your own licenses: Stripe's customer portal",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BillingRedirect"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"402": {
+						"description": "A license is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/licenses/{id}/cancel": {
+			"post": {
+				"tags": [
+					"billing"
+				],
+				"summary": "End your license at the end of the paid period",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MyLicense"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"402": {
+						"description": "A license is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/licenses/{id}/resume": {
+			"post": {
+				"tags": [
+					"billing"
+				],
+				"summary": "Keep a license you set to end",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MyLicense"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"402": {
+						"description": "A license is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/orgs/{org}/billing": {
 			"get": {
 				"tags": [
 					"billing"
 				],
-				"summary": "The plan, seats in use and next charge (any member; owners manage it)",
+				"summary": "Who can edit, the licenses the org pays for, and Enterprise (any member; owners manage it)",
 				"parameters": [
 					{
 						"schema": {
@@ -26770,7 +27318,7 @@
 						}
 					},
 					"402": {
-						"description": "A plan is needed",
+						"description": "A license is needed",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -26827,7 +27375,7 @@
 				"tags": [
 					"billing"
 				],
-				"summary": "Start a subscription: a Stripe Checkout page (owners)",
+				"summary": "Start Enterprise for every member: a Stripe Checkout page (owners)",
 				"parameters": [
 					{
 						"schema": {
@@ -26882,7 +27430,7 @@
 						}
 					},
 					"402": {
-						"description": "A plan is needed",
+						"description": "A license is needed",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -26984,7 +27532,7 @@
 						}
 					},
 					"402": {
-						"description": "A plan is needed",
+						"description": "A license is needed",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -27036,12 +27584,12 @@
 				}
 			}
 		},
-		"/v1/orgs/{org}/billing/plan": {
+		"/v1/orgs/{org}/billing/licenses": {
 			"post": {
 				"tags": [
 					"billing"
 				],
-				"summary": "Change plan: an upgrade at once with proration, a downgrade at the end of the paid period (owners)",
+				"summary": "Pay for a member's license, theirs in every organization: a Stripe Checkout page (owners)",
 				"parameters": [
 					{
 						"schema": {
@@ -27059,11 +27607,121 @@
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/BillingPlanBody"
+								"$ref": "#/components/schemas/BillingLicenseBody"
 							}
 						}
 					}
 				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BillingRedirect"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"402": {
+						"description": "A license is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/billing/licenses/{id}/cancel": {
+			"post": {
+				"tags": [
+					"billing"
+				],
+				"summary": "Stop paying for a license at the end of the paid period (owners)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"description": "Organization id or slug"
+						},
+						"required": true,
+						"description": "Organization id or slug",
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -27096,7 +27754,219 @@
 						}
 					},
 					"402": {
-						"description": "A plan is needed",
+						"description": "A license is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/billing/licenses/{id}/resume": {
+			"post": {
+				"tags": [
+					"billing"
+				],
+				"summary": "Keep paying for a license set to end (owners)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"description": "Organization id or slug"
+						},
+						"required": true,
+						"description": "Organization id or slug",
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Billing"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"402": {
+						"description": "A license is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/billing/cancel": {
+			"post": {
+				"tags": [
+					"billing"
+				],
+				"summary": "End Enterprise at the end of the paid period (owners)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"description": "Organization id or slug"
+						},
+						"required": true,
+						"description": "Organization id or slug",
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Billing"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"402": {
+						"description": "A license is needed",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -27153,7 +28023,7 @@
 				"tags": [
 					"billing"
 				],
-				"summary": "Cancel a change scheduled for the end of the paid period (owners)",
+				"summary": "Keep Enterprise after cancelling it (owners)",
 				"parameters": [
 					{
 						"schema": {
@@ -27198,7 +28068,7 @@
 						}
 					},
 					"402": {
-						"description": "A plan is needed",
+						"description": "A license is needed",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -27255,7 +28125,7 @@
 				"tags": [
 					"billing"
 				],
-				"summary": "Leave earlier terms for the plan's current ones (owners)",
+				"summary": "Leave earlier Enterprise terms for the current ones (owners)",
 				"parameters": [
 					{
 						"schema": {
@@ -27300,7 +28170,7 @@
 						}
 					},
 					"402": {
-						"description": "A plan is needed",
+						"description": "A license is needed",
 						"content": {
 							"application/json": {
 								"schema": {

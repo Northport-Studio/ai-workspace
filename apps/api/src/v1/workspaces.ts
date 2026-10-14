@@ -10,7 +10,8 @@ import { checkLogo, githubOwnerLogo } from "../lib/workspace-logo.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgMember } from "../lib/scope.ts";
-import { requireOrgEditor, seatLimited } from "../lib/billing.ts";
+import { requireOrgEditor } from "../lib/billing.ts";
+import { seatLimited } from "../lib/licenses.ts";
 import { personalPolicy, requireWorkspace } from "../lib/workspace-scope.ts";
 import { createInvite } from "./invites.ts";
 
@@ -72,11 +73,12 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 			(await db.select().from(workspaceMember).where(and(eq(workspaceMember.userId, scope.auth.user.id), rows.length ? inArray(workspaceMember.workspaceId, rows.map((r) => r.id)) : undefined))).map((g) => [g.workspaceId, g.role]),
 		);
 		const runners = new Map((await db.select().from(runner)).map((r) => [r.id, r]));
-		const readOnly = await seatLimited(db, scope.org, scope.auth.user.id, scope.role);
+		// Without a license: read-only, except in the workspaces they created (lib/licenses.ts).
+		const unlicensed = await seatLimited(db, scope.org, scope.auth.user.id, scope.role);
 		const out = [];
 		for (const row of rows) {
 			if ((row.status === "archived") !== wantArchived) continue;
-			const role = effectiveWorkspaceRole({ orgRole: scope.role, memberRole: grants.get(row.id) ?? null, orgAccess: row.orgAccess, personalRunner: personalPolicy(row.runnerId ? runners.get(row.runnerId) : null), userId: scope.auth.user.id, readOnly });
+			const role = effectiveWorkspaceRole({ orgRole: scope.role, memberRole: grants.get(row.id) ?? null, orgAccess: row.orgAccess, personalRunner: personalPolicy(row.runnerId ? runners.get(row.runnerId) : null), userId: scope.auth.user.id, readOnly: unlicensed && row.createdBy !== scope.auth.user.id });
 			if (role) out.push(await workspaces.toDto(row, role, row.runnerId ? (runners.get(row.runnerId) ?? null) : null));
 		}
 		return c.json({ workspaces: out }, 200);

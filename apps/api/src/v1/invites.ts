@@ -5,7 +5,6 @@ import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { org, orgInvite, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { assertNotOverSeats, assertRoomForEditor, assertViewersAllowed } from "../lib/billing.ts";
 import { toInvite } from "../lib/dto.ts";
 import { inviteEmail } from "../lib/emails.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -37,13 +36,6 @@ export interface NewInvite {
 
 /** Creates an invite, "sends" it when it has an email, and returns the one-time URL. */
 export async function createInvite(deps: AppDeps, input: NewInvite) {
-	// Billing: an org over its seats takes no invites; one more editor needs room on the plan. Viewers are free, on a team plan.
-	const [target] = await deps.db.select().from(org).where(eq(org.id, input.orgId));
-	if (target) {
-		await assertNotOverSeats(deps.db, target);
-		if (takesSeat(input.role)) await assertRoomForEditor(deps.db, target, "invite");
-		else await assertViewersAllowed(deps.db, target, "invite");
-	}
 	const token = randomToken(32);
 	const [row] = await deps.db
 		.insert(orgInvite)
@@ -166,9 +158,6 @@ export function registerInviteRoutes(v1: App, deps: AppDeps): void {
 		const [existing] = await db.select().from(orgMember).where(and(eq(orgMember.orgId, found.org.id), eq(orgMember.userId, auth.user.id)));
 		// A link anyone can open still only lets in addresses at the organization's domains.
 		if (!existing) assertDomainAllowed(found.org.allowedEmailDomains, auth.user.email);
-		// Billing: joining as an editor needs room on the plan (checked again here: invites wait up to a week).
-		if (!existing && takesSeat(found.invite.role)) await assertRoomForEditor(db, found.org, "accept");
-		else if (!existing) await assertViewersAllowed(db, found.org, "accept");
 		if (!existing) {
 			// Claim a use first; the guard makes two concurrent accepts of a single-use invite race safely.
 			const [claimed] = await db
@@ -178,6 +167,7 @@ export function registerInviteRoutes(v1: App, deps: AppDeps): void {
 				.returning({ id: orgInvite.id });
 			if (!claimed) throw new RequestError(404, "invite_not_found", "This invite is no longer valid.");
 			await db.insert(orgMember).values({ orgId: found.org.id, userId: auth.user.id, role: found.invite.role }).onConflictDoNothing();
+			if (takesSeat(found.invite.role)) deps.billing.seatsChanged(found.org.id);
 		}
 		// Someone a team invited skips the early-access queue: the organization vouches for them.
 		if (!auth.user.approvedAt) await db.update(user).set({ approvedAt: new Date() }).where(and(eq(user.id, auth.user.id), isNull(user.approvedAt)));

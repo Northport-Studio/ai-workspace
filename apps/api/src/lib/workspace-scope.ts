@@ -7,7 +7,7 @@ import type { Db } from "../db/client.ts";
 import { canvasBoard, canvasBoardMember, canvasSheet, org, orgMember, runner, workspace, workspaceMember } from "../db/schema/index.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { type ApiKeyAuth, roleThroughKey } from "./api-keys.ts";
-import { overSeatsRefusalFor, seatLimited } from "./billing.ts";
+import { noLicenseRefusal, seatLimited } from "./licenses.ts";
 import { takesSeat } from "@yard/shared";
 import type { OrgRow } from "./scope.ts";
 
@@ -27,7 +27,7 @@ export interface WorkspaceScope {
 	orgRole: OrgRole;
 	workspace: WorkspaceRow;
 	role: WorkspaceRole;
-	/** Read-only only because the org is over its plan's seats (billing): a write is `402 plan_required`, not 403. */
+	/** Read-only only for lack of a license (billing): a write is `402 plan_required`, not 403. */
 	seatLimited?: boolean;
 }
 
@@ -50,8 +50,8 @@ export async function workspaceAccess(db: Db, userId: string, workspaceId: strin
 		.from(workspaceMember)
 		.where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId)));
 	const input = { orgRole, memberRole: member?.role ?? null, orgAccess: row.workspace.orgAccess, personalRunner: personalPolicy(row.runner), userId };
-	// An org over its seats: everyone holding one but its keeper is capped at viewer (lib/billing.ts).
-	const limited = await seatLimited(db, row.org, userId, orgRole);
+	// Without a license: capped at viewer, except the org's owners and whoever created the workspace (lib/licenses.ts).
+	const limited = await seatLimited(db, row.org, userId, orgRole, row.workspace);
 	const role = effectiveWorkspaceRole({ ...input, readOnly: limited });
 	if (!role) return null;
 	return { workspace: row.workspace, org: row.org, orgRole, role, seatLimited: limited && canEditWorkspace(effectiveWorkspaceRole(input)) };
@@ -165,7 +165,7 @@ export async function requireSheet(c: Context<AppEnv>, sheetId: string, need: "v
 	const auth = requireAuth(c);
 	const access = await sheetAccess(c.get("deps").db, auth.user.id, sheetId, auth.apiKey);
 	if (!access) throw notFound("sheet_not_found");
-	if (need !== "view" && access.seatLimited && !(need === "edit" ? canEditWorkspace(access.sheetRole) : access.canManage)) throw await overSeatsRefusalFor(c.get("deps").db, access.org);
+	if (need !== "view" && access.seatLimited && !(need === "edit" ? canEditWorkspace(access.sheetRole) : access.canManage)) throw noLicenseRefusal(access.org.name);
 	if (need === "edit" && !canEditWorkspace(access.sheetRole)) throw new RequestError(403, "forbidden", "You have view-only access to this board.");
 	if (need === "manage" && !access.canManage) throw new RequestError(403, "forbidden", "Only workspace owners and whoever made this tab can delete it.");
 	return { auth, ...access };
@@ -179,7 +179,7 @@ export async function requireBoard(c: Context<AppEnv>, boardId: string, need: "v
 	const auth = requireAuth(c);
 	const access = await boardAccess(c.get("deps").db, auth.user.id, boardId, auth.apiKey);
 	if (!access) throw notFound("board_not_found");
-	if (need !== "view" && access.seatLimited && !(need === "edit" ? canEditWorkspace(access.boardRole) : access.canManage)) throw await overSeatsRefusalFor(c.get("deps").db, access.org);
+	if (need !== "view" && access.seatLimited && !(need === "edit" ? canEditWorkspace(access.boardRole) : access.canManage)) throw noLicenseRefusal(access.org.name);
 	if (need === "edit" && !canEditWorkspace(access.boardRole)) throw new RequestError(403, "forbidden", "You have view-only access to this board.");
 	if (need === "manage" && !access.canManage) throw new RequestError(403, "forbidden", "Only workspace owners and whoever made this board can change it.");
 	return { auth, ...access };
@@ -196,7 +196,7 @@ export async function requireWorkspace(c: Context<AppEnv>, workspaceId: string, 
 	const auth = requireAuth(c);
 	const access = await workspaceAccess(c.get("deps").db, auth.user.id, workspaceId, auth.apiKey);
 	if (!access) throw notFound("workspace_not_found");
-	if (!satisfies(access.role, need) && access.seatLimited) throw await overSeatsRefusalFor(c.get("deps").db, access.org);
+	if (!satisfies(access.role, need) && access.seatLimited) throw noLicenseRefusal(access.org.name);
 	if (!satisfies(access.role, need)) throw new RequestError(403, "forbidden", need === "own" ? "Only workspace owners can do this." : "You have view-only access to this workspace.");
 	return { auth, ...access };
 }

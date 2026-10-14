@@ -18,6 +18,7 @@ import { sealedAad } from "@yard/shared/vault";
 import { customerSecretForRunner, deleteCustomerSecret, requireOpener, type RunnerSecret, type SealedForRunner } from "../vault.ts";
 import { and, count, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { assertHostedDomains } from "../licenses.ts";
 import { container, containerRepo, hostedDbCredential, hostedInstance, org, publicHost, repo, runner, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { keys } from "../storage.ts";
@@ -725,6 +726,11 @@ export class Apps {
 		const creds = await this.credentialMap(ctx, h);
 		const sources = new Map<string, { url: string; sha: string }>();
 		const ordered = startOrder(wanted.filter((a) => !notHere.includes(a)));
+		// Names on the public edge are for people with a license (lib/licenses.ts).
+		if (ctx.edge && actor && ordered.some((a) => publicPorts(a.spec).length > 0)) {
+			const [o] = await db.select().from(org).where(eq(org.id, ctx.ws.orgId));
+			if (o) await assertHostedDomains(db, o, actor.id);
+		}
 		// Every name on the edge first, so the env (`PUBLIC_URL`, `{{app.<name>.url}}`) is complete for each app.
 		for (const app of ctx.merged) if (ordered.includes(app) || ctx.instances.some((i) => i.repoId === app.repoId && i.appName === app.name)) await this.ensureLabels(ctx, app);
 		for (const app of ordered) {

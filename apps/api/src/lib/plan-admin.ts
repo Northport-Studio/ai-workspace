@@ -231,7 +231,8 @@ export class PlanAdmin {
 		const v = {
 			monthlyCents: body.monthlyCents,
 			yearlyCents: body.yearlyCents,
-			currency: "eur",
+			// Licenses are priced in US dollars (docs/public/features/billing.md).
+			currency: "usd",
 			limits: body.limits as PlanLimits,
 			stripePriceMonth: free ? null : (body.stripePriceMonth ?? null),
 			stripePriceYear: free ? null : (body.stripePriceYear ?? null),
@@ -243,8 +244,8 @@ export class PlanAdmin {
 
 const orgs = (n: number) => (n === 1 ? "1 org" : `${n} orgs`);
 
-/** "3 more people who can edit", "any number of people who can edit", "viewers allowed". */
+/** "fewer seats to buy at least (10 → 5)", "licenses every member of the organization". */
 function gainText(key: string, from: unknown, to: unknown): string {
-	if (key === "editorSeats" && typeof from === "number" && typeof to === "number") return `${to - from} more ${to - from === 1 ? "person" : "people"} who can edit`;
-	return limitText(key as "editorSeats" | "viewers", to);
+	if (key === "minSeats" && typeof from === "number" && typeof to === "number") return `a minimum of ${to} ${to === 1 ? "seat" : "seats"} instead of ${from}`;
+	return limitText(key as "minSeats" | "coversOrg", to);
 }

@@ -44,10 +44,10 @@ export const planVersion = pgTable(
 			.notNull()
 			.references(() => plan.id, { onDelete: "cascade" }),
 		version: integer("version").notNull(),
-		/** Euro cents. */
+		/** Cents per seat, in `currency`. */
 		monthlyCents: integer("monthly_cents").notNull(),
 		yearlyCents: integer("yearly_cents").notNull(),
-		currency: text("currency").notNull().default("eur"),
+		currency: text("currency").notNull().default("usd"),
 		limits: jsonb("limits").$type<PlanLimits>().notNull(),
 		/** Stripe price ids the admin pasted: null on a free plan, or while payments for it are not set up. */
 		stripePriceMonth: text("stripe_price_month"),
