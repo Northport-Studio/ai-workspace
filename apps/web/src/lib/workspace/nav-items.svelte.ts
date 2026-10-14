@@ -54,6 +54,8 @@ export function prototypeRows(screen: BoardScreen, base: string): NavBoardDoc[] 
 	const boardId = board.host.boardId();
 	return board.canvas.blocks
 		.filter((block) => block.type === "prototype" && !block.archived)
+		// Newest first, the same order the server lists a board's prototypes in, so a row does not move when the list is read from the other source.
+		.toSorted((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || a.id.localeCompare(b.id))
 		.map((block) => ({ id: block.id, title: board.titleOf(block) || "Prototype", href: prototypeHref(base, boardId, block.id), icon: "monitor", kind: "prototype", current: screen.prototypeId === block.id, running: !!board.canvas.prototypes.working(block as Extract<Block, { type: "prototype" }>), menu: true }));
 }
 
