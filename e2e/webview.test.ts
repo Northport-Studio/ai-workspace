@@ -70,7 +70,7 @@ const select = async (page: Page, id: string) => {
 };
 
 /**
- * A selected block has the board's request field over the bottom of the board, and a new block can land under it:
+ * A selected block has the board's work composer over the bottom of the board, and a new block can land under it:
  * the board is moved up, as a person would, until the block is clear of the field and its page can be pressed.
  */
 async function clearOfRequest(page: Page, id: string): Promise<void> {

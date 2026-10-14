@@ -6525,6 +6525,13 @@
 						],
 						"default": null
 					},
+					"sourceDocId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"default": null
+					},
 					"closedAt": {
 						"type": [
 							"string",
@@ -12179,6 +12186,10 @@
 							"$ref": "#/components/schemas/BlockRef"
 						},
 						"maxItems": 100
+					},
+					"docId": {
+						"type": "string",
+						"pattern": "^doc_[0-9a-z]{6,40}$"
 					},
 					"excludedPins": {
 						"type": "array",

@@ -51344,6 +51344,8 @@ export interface components {
             specBlockId: string | null;
             /** @default null */
             sourceSheetId: string | null;
+            /** @default null */
+            sourceDocId: string | null;
             closedAt: string | null;
             unstarted: boolean;
             agent: {
@@ -52607,6 +52609,7 @@ export interface components {
             blockIds: string[];
             sheetId?: string | null;
             blocks?: components["schemas"]["BlockRef"][];
+            docId?: string;
             excludedPins?: string[];
             /** @default [] */
             repos: {

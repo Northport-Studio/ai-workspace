@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -14,6 +14,8 @@ covers:
   - apps/web/src/lib/workspace/PageWithChat.svelte
   - apps/web/src/lib/workspace/chat-pin.ts
   - packages/shared/ui/app/Composer.svelte
+  - packages/shared/ui/app/composer/ComposerAttachMenu.svelte
+  - packages/shared/ui/app/composer/ComposerChips.svelte
   - packages/shared/ui/app/ContextChips.svelte
   - packages/shared/ui/app/ChatTabs.svelte
   - packages/shared/ui/app/ChatForkConfirm.svelte
@@ -35,7 +37,8 @@ the bar under the page: open, it is a panel standing on the bar's bottom
 edge at the right, 440px wide. Your chats and everyone else's are tabs inside the
 panel, under its header: the open one is outlined, a dot shows a chat whose
 agent is working, and **+** starts a new chat of your own. One chat is open
-at a time.
+at a time. A tab can be dragged onto the [Start work
+composer](canvas.md#start-work) to give it the chat as context.
 
 The **list** button at the end of the tabs shows every chat as a list in
 place of the conversation: whose it is, when it was last active, the
@@ -147,10 +150,11 @@ and choose **Start my own chat from this one** in the chat's **…** menu (or
 that quotes theirs as text. Viewers can read chats but not write in them.
 
 On a board that keeps [docs](canvas.md#docs), a chat belongs to the board
-and to the doc it was started from: a doc's composer lists that doc's chats,
-and a chat started on the board takes the doc of its first message. A doc
-(or some of its sections, by heading) can be given as context: the agent
-gets its text and the blocks it shows.
+and to the doc it was started from: a doc's chat column lists that doc's
+chats (see [chats belong to a doc](canvas.md#chats)), and a chat started on
+the board takes the doc of its first message. A doc (or some of its sections,
+by heading) can be given as context: the agent gets its text and the blocks
+it shows.
 
 ## Several conversations, and clearing one
 
@@ -206,17 +210,17 @@ people" are left out before the message reaches a model. An answer that was
 given stats ends with a line Yard writes, not the model: "Read: Newest
 customers. Not read: name and email, which are set to "Only people"." Remove
 the chip to ask without the stats. **Edit context** there opens the same
-picker as the [request field](canvas.md#context-picker), so a question can
-take a repository and blocks from any board and tab. See
+[context picker](canvas.md#context-picker) as the work composer, so a
+question can take a repository and blocks from any board and tab. See
 [what the AI may read](stats.md#field-access).
 
 ## Attachments
 
-Attach files with the **Attach files** button in the composer, by pasting, or by dropping them on the
-composer. Where there is more to attach from than your device, the button
-opens a menu: **This device**, **A file in the workspace** (starts an `@`
-search) and, in a board's chats, **A screenshot** of a screen, window or tab
-you share. They upload into the workspace and the agent can open them. A file
+Attach files with the composer's **Attach** button, by pasting, or by
+dropping them on the composer. Where there is more to attach from than your
+device, the button opens a menu: **This device**, **A workspace file** (starts
+an `@` search) and, in a board's chats, **A screenshot** of a screen, window
+or tab you share. They upload into the workspace and the agent can open them. A file
 can be at most 50 MB, or 200 MB when the organization has a storage bucket.
 On a board that keeps [docs](canvas.md#docs), what you attach also lands in
 the board's Uploads.
@@ -224,9 +228,8 @@ Files already in the workspace or a project are attached by typing `@` and
 part of the name (see below); nothing is uploaded, the agent is told where
 they are.
 
-In a project's chat the paperclip is a menu: **Files…** attaches files as
-above, **From a board…** picks blocks from a board, and **Repository…** picks
-a repository. A block or repository you pick is linked to the project and
+In a project's chat the menu also has **A board**, which picks blocks from a
+board, and **A repository**, which picks a repository. A block or repository you pick is linked to the project and
 shows as a chip in the composer; your next message tells the agent it was
 newly added.
 
@@ -234,9 +237,11 @@ newly added.
 
 - Type `/` at the start of a message for commands: `/stop` stops the
   agent's turn, `/model` opens the agent and model picker, `/attach` opens
-  the file picker, `/screenshot` (in a board's chats) attaches a screenshot, `/spec <what it should do>` opens Home's request field
-  set to **Write a spec**, with that text and the selected blocks as context
-  (see [projects and specs](projects-and-specs.md#create-a-spec)), `/new` starts another chat in a new tab, `/clear` clears the
+  the file picker, `/screenshot` (in a board's chats) attaches a screenshot,
+  `/spec <what it should do>` opens the [work
+  composer](canvas.md#work-composer) on **Work** with **Create a spec
+  first**, with that text and the selected blocks as context (see
+  [projects and specs](projects-and-specs.md#create-a-spec)), `/new` starts another chat in a new tab, `/clear` clears the
   conversation, and `/discard` empties the message, its attachments and
   context.
 - Type `@` and part of a name to attach a file from the chat's directory:
@@ -460,7 +465,11 @@ link with it. The agent reads the line in its next turn. See
 
 When an agent cannot continue without you, it ends with questions. They
 show as a form: pick one option, tick several, or type an answer, then
-choose **Submit**. In a project, the project shows **Needs input**
+choose **Submit**. A chat on a doc asks what is still open about the doc in
+the doc itself instead, in the section it is about; the step reads **Asked
+in the doc · <section> · N**, and your pick there comes back to the chat as
+"You answered in the doc: “…”". See [the agent asks in the
+doc](canvas.md#questions). In a project, the project shows **Needs input**
 until you answer, and the person who started the work is notified.
 
 When the choice is between things to look at, such as design directions,

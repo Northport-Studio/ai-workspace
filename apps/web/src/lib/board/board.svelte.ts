@@ -10,6 +10,7 @@ import * as Y from "yjs";
 import {
 	addDoc,
 	archiveDoc,
+	setDocRepo,
 	autoNameDoc,
 	type Block,
 	blockTitle,
@@ -34,7 +35,7 @@ import {
 	suggestDocNames,
 } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import type { BoardNavFile, BoardNavGroup, IconName } from "@yard/shared/ui";
+import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -52,22 +53,6 @@ export interface BoardHost {
 	/** The address of this board with these search params. */
 	href: (params: Record<string, string | null>) => string;
 }
-
-const ICON: Record<FileGroupId, IconName> = {
-	uploads: "download",
-	images: "image",
-	files: "file",
-	notes: "note",
-	links: "link",
-	code: "code",
-	research: "folder",
-	prototypes: "grid",
-	repos: "repo",
-	projects: "layers",
-	specs: "file-text",
-	monitors: "activity",
-	stats: "table",
-};
 
 /** This browser shows boards as their old canvas (`?canvas=1`): see the board page. */
 export const BOARD_CANVAS_KEY = "yard:board-canvas";
@@ -148,7 +133,6 @@ export class BoardState {
 	/** The file shown in the main pane over the page (a doc, Uploads, a prototype), by block id; `null` for the page itself. */
 	shown = $state<string | null>(null);
 	query = $state("");
-	folded = $state.raw<ReadonlySet<string>>(new Set());
 	/** When this person last looked at Uploads, for "N new". */
 	uploadsSeenAt = $state<string | undefined>(undefined);
 	/** The board had no docs and is being moved from tabs to docs. */
@@ -162,10 +146,6 @@ export class BoardState {
 		readonly canvas: CanvasState,
 		readonly host: BoardHost,
 	) {
-		const key = `yard:board-folds:${host.userId}:${host.boardId()}`;
-		const saved = storage.get(key);
-		this.folded = new Set(saved ? (JSON.parse(saved) as string[]) : ["files", "notes", "links", "code", "research", "projects", "specs", "monitors", "stats"]);
-		this.#savedFolds = !!saved;
 		this.uploadsSeenAt = storage.get(this.#seenKey) ?? undefined;
 		this.#stop = $effect.root(() => {
 			// The docs and pages of the document on screen, read again whenever they change.
@@ -326,6 +306,11 @@ export class BoardState {
 	}
 
 	/** Puts a doc away under "Archived", or brings it back to the board's docs. */
+	/** The repository selector of a doc: a repository on or off for the work started from it. */
+	setRepo(docId: string, repoId: string, on: boolean): void {
+		this.canvas.editBoard((doc, origin) => void setDocRepo(doc, docId, repoId, on, origin), on ? "repo on" : "repo off");
+	}
+
 	archive(docId: string, archived = true): void {
 		const meta = this.docs.find((d) => d.id === docId);
 		if (!this.canvas.editBoard((doc, origin) => void archiveDoc(doc, docId, archived, origin), archived ? "archive doc" : "restore doc")) return;
@@ -386,16 +371,6 @@ export class BoardState {
 		storage.set(this.#seenKey, now);
 	}
 
-	fold(groupId: string): void {
-		const next = new Set(this.folded);
-		// From the first fold on, what is folded is this person's: empty groups included.
-		if (!this.#savedFolds) for (const g of this.groups) if (g.count === 0 && g.id !== groupId) next.add(g.id);
-		this.#savedFolds = true;
-		if (!next.delete(groupId)) next.add(groupId);
-		this.folded = next;
-		storage.set(`yard:board-folds:${this.host.userId}:${this.host.boardId()}`, JSON.stringify([...next]));
-	}
-
 	/** Blocks placed in a doc, in order. */
 	placed(docId: string): string[] {
 		void this.revision;
@@ -425,66 +400,6 @@ export class BoardState {
 		if (block.type === "prototype") return block.round ? `round ${block.round}` : undefined;
 		if (block.type === "code") return block.from ? `L${block.from}${block.to && block.to !== block.from ? `–${block.to}` : ""}` : undefined;
 		return undefined;
-	}
-
-	#savedFolds = false;
-
-	navGroups(): BoardNavGroup[] {
-		return this.groups
-			.filter((g) => g.id !== "uploads")
-			.map((g) => ({
-				id: g.id,
-				label: g.label,
-				icon: ICON[g.id],
-				count: g.count,
-				// Until this person folds something themselves, an empty group stays folded.
-				folded: this.folded.has(g.id) || (!this.#savedFolds && g.count === 0),
-				files: g.id === "research" ? this.#tree(g.blocks) : g.blocks.map((b) => this.#navFile(b, 0)),
-			}));
-	}
-
-	/** Uploads' newest files, as the Files panel lists them under it. */
-	navUploads(limit = 5): BoardNavFile[] {
-		return this.uploads.blocks.slice(0, limit).map((b) => this.#navFile(b, 0));
-	}
-
-	/** How many files the board holds, Uploads included: the "Files N" of its header. */
-	get fileCount(): number {
-		return this.groups.reduce((sum, group) => sum + group.count, 0);
-	}
-
-	#navFile(b: Block, depth: number): BoardNavFile {
-		const fresh = b.by === "Agent" && !!b.createdAt && Date.now() - Date.parse(b.createdAt) < 24 * 3600_000;
-		return {
-			id: b.id,
-			title: this.titleOf(b),
-			icon: blockIcon(b),
-			thumb: b.type === "image" && b.file ? this.host.fileUrl(b.file) : undefined,
-			meta: this.metaOf(b),
-			open: this.shown === b.id,
-			ticked: this.picked.isBlock(b.id),
-			depth,
-			fresh,
-		};
-	}
-
-	/** Research as its folders: each topic, the folders in it, then its files. */
-	#tree(blocks: readonly Block[]): BoardNavFile[] {
-		const out: BoardNavFile[] = [];
-		const walk = (path: string, depth: number) => {
-			const inside = blocks.filter((b) => b.folder === path);
-			const below = blocks.filter((b) => b.folder?.startsWith(`${path}/`));
-			const children = [...new Set(below.map((b) => b.folder!.slice(path.length + 1).split("/")[0]!))].sort();
-			for (const name of children) {
-				const sub = `${path}/${name}`;
-				const all = blocks.filter((b) => b.folder === sub || b.folder?.startsWith(`${sub}/`));
-				out.push({ id: `folder:${sub}`, title: name, icon: "folder", depth, folder: { count: all.length }, fresh: all.some((b) => b.by === "Agent" && !!b.createdAt && Date.now() - Date.parse(b.createdAt) < 24 * 3600_000) });
-				walk(sub, depth + 1);
-			}
-			for (const b of inside) out.push(this.#navFile(b, depth));
-		};
-		walk("Research", 0);
-		return out;
 	}
 
 	// ── Opening a file in the main pane ───────────────────────────────────

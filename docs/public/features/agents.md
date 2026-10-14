@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex or Cursor with your own account, pick a 
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -82,8 +82,9 @@ the notice reads "Signed in again" with **Try again** (see
 
 ## Models and effort
 
-Pick the agent and model from the model button in the chat's composer or
-in the Write spec dialog:
+Pick the agent and model from the model button in any composer: the
+chat's, the [work composer](canvas.md#work-composer)'s, or the Write spec
+dialog's:
 
 | Agent | Models | Effort |
 | --- | --- | --- |
@@ -333,3 +334,9 @@ start again, if the error itself did not say.
 An agent can end its reply with questions, shown as a form in the chat, or
 with an offer to connect something that is missing. See
 [chat](chat.md#questions-and-action-cards).
+
+On a board, the agent asks what is open about a doc in the doc itself
+instead, in the section the question is about; questions about anything else still come
+as the form in the chat. See [questions from the agent](notes.md#questions).
+This needs runner 0.31.0 or later; with an older runner the agent asks in
+the chat.

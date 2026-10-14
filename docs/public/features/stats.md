@@ -5,7 +5,7 @@ description: Ask your database a question on a board, approve the query an agent
 section: How-to
 group: Plan on the board
 order: 22
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/lib/canvas/stat-blocks.svelte.ts
   - apps/web/src/lib/canvas/block-chats.svelte.ts
@@ -180,7 +180,9 @@ is open. Each row has one button that opens the real place for it.
 - **Bring things in:** connect a repository, add context to a board (a
   note, a screenshot, a document or a link), invite someone.
 - **Ask for something:** work now, write a spec, prototype, investigate.
-  All four open the same request field with that choice made.
+  All four bring the [work composer](canvas.md#work-composer) up over the
+  guide with that mode chosen; the **Write a spec** row sets **Work** with **Create a
+  spec first** on.
 - **Keep it running:** add a monitor, read your numbers from your database,
   host an app.
 
@@ -193,7 +195,7 @@ Pressing a button never marks anything. The page says "2 of 10 done", and
 only the first open row has the filled button.
 
 **Hide the guide** hides it for everyone in the workspace, and Home shows
-the request field instead. **Show the quick start** in the top bar's switcher,
+**What do you want to work on?** with the work composer instead. **Show the quick start** in the top bar's switcher,
 under the workspaces, brings it back. Old links to the guide's own page open Home.
 
 While the guide is open, the chat on Home knows the ten steps and which are

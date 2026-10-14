@@ -5,7 +5,7 @@ description: Write notes made of blocks, attach images, files and links, and mov
 section: How-to
 group: Plan on the board
 order: 2
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -118,6 +118,36 @@ lines). Pressing it opens the file in [Files](files.md): in a project that
 has a worktree of that repository, the worktree; anywhere else, the
 workspace's read-only copy. A chip for a repository the workspace does not
 have is shown as missing.
+
+A doc can point at another doc of its board the same way:
+`[[doc:<id>]](title)` in its Markdown. It shows as a **Doc** card, and
+pressing it opens that doc. A doc that is no longer on the board says "Not
+on this board any more".
+
+## Questions from the agent {#questions}
+
+When something about a doc is open that only you can decide, a board's
+agent asks in the doc itself, in the section the question is about. Its Markdown
+is a fenced block named `question`:
+
+````markdown
+```question
+id: q-research-home
+chat: <the chat's id>
+of: 1 of 2
+Where should research live?
+- Under the board, next to projects | screens.md does this today
+- Under the doc that started it
+```
+````
+
+The doc shows it as a card: "The agent asks · from chat “…”", the
+question, its options with their hints, and **Something else…** for an
+answer of your own. Your pick takes the card's place in the section, with
+"Your pick, from the agent’s question" and **Change** under it to ask the
+question again. The chat that asked gets "You answered in the doc: “…”"
+and carries on. A fence that is not exactly this shape stays a code block.
+Where the doc is read-only, the options show but cannot be picked.
 
 ## Editing together
 

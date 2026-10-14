@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -81,8 +81,8 @@ what the agent should read.
 | Button | What opens | What it makes |
 | --- | --- | --- |
 | **Prototype** | The context picker, with the request above the boards | A [prototype](prototypes.md) block on a board |
-| **Write spec** | The project dialog on **Spec first** | A [project](projects-and-specs.md) whose agent drafts spec.md and waits for you |
-| **Start work** | The project dialog on **Start right away** | A project whose agent starts on it at once |
+| **Write spec** | The project dialog with **Create a spec first** on | A [project](projects-and-specs.md) whose agent drafts spec.md and waits for you |
+| **Start work** | The project dialog with **Create a spec first** off | A project whose agent starts on it at once |
 
 The request is filled in from the entry: its title, its text, then one
 line saying who sent it, its kind and the page it was sent from. The
@@ -96,7 +96,7 @@ like before you confirm.
 
 - In the project dialog, **Edit context** adds blocks from any board and
   tab. You also choose the repositories, attach files, pick the model and
-  can still switch between **Spec first** and **Start right away**.
+  can still turn **Create a spec first** on or off.
   **Cancel** makes nothing.
 - For a prototype, select the blocks it should be made from and choose
   **Build prototype**. It is made on the tab most of those blocks are on

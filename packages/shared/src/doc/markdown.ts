@@ -4,6 +4,7 @@ import MarkdownIt from "markdown-it";
 import type Token from "markdown-it/lib/token.mjs";
 import { MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from "prosemirror-markdown";
 import type * as Y from "yjs";
+import { questionAttrs, questionOf, readQuestion, writeQuestion } from "./question.ts";
 import { docSchema, isReferenceKind, isReferenceTarget, isWebUrl, isWorkspacePath, type Reference } from "./schema.ts";
 
 // CommonMark plus what GFM adds that the schema can hold: strikethrough, pipe tables and bare web addresses as links.
@@ -217,6 +218,42 @@ md.core.ruler.push("cards", (state) => {
 	}
 });
 
+/**
+ * A fence named `question` that reads as one (`question.ts`) is a Question block; one with an `answer:` line is the
+ * paragraph of the pick, marked `answered`. Anything else in it keeps it a code block.
+ */
+md.core.ruler.push("questions", (state) => {
+	const tokens = state.tokens;
+	for (let i = 0; i < tokens.length; i++) {
+		const fence = tokens[i]!;
+		if (fence.type !== "fence" || fence.level !== 0 || fence.info.trim() !== "question") continue;
+		const read = readQuestion(fence.content);
+		if (!read) continue;
+		const attrs = questionAttrs(read);
+		if (read.answer === undefined) {
+			const token = new state.Token("question", "", 0);
+			token.block = true;
+			token.map = fence.map;
+			token.meta = attrs;
+			tokens.splice(i, 1, token);
+			continue;
+		}
+		const open = new state.Token("paragraph_open", "p", 1);
+		open.block = true;
+		open.map = fence.map;
+		const inline = new state.Token("inline", "", 0);
+		const mark = new state.Token("answered_open", "", 1);
+		mark.meta = { ...attrs, at: read.at ?? "" };
+		const words = new state.Token("text", "", 0);
+		words.content = read.answer;
+		inline.children = [mark, words, new state.Token("answered_close", "", -1)];
+		const close = new state.Token("paragraph_close", "p", -1);
+		close.block = true;
+		tokens.splice(i, 1, open, inline, close);
+		i += 2;
+	}
+});
+
 /** A table cell holds one paragraph; markdown-it puts the cell's text straight into it. */
 md.core.ruler.push("table_cells", (state) => {
 	const out: Token[] = [];
@@ -261,6 +298,8 @@ const parser = new MarkdownParser(docSchema, md, {
 	note_link: { node: "noteLink", getAttrs: (tok) => tok.meta },
 	reference: { node: "reference", getAttrs: (tok) => tok.meta },
 	cards: { block: "cards" },
+	question: { node: "question", getAttrs: (tok) => tok.meta },
+	answered: { mark: "answered", getAttrs: (tok) => tok.meta },
 	mention: { node: "mention", getAttrs: (tok) => tok.meta },
 	hardbreak: { node: "hardBreak" },
 	em: { mark: "italic" },
@@ -328,6 +367,23 @@ function writeReferenceNode(state: MarkdownSerializerState, node: PmNode): void 
 	const form = writeReference(node.attrs);
 	if (form) state.write(form);
 	else state.text(oneLine(node.attrs.title) || "reference");
+}
+
+/** The pick a top-level paragraph is: all of it text under one `answered` mark, and nothing else marked. */
+function answerOf(node: PmNode): ReturnType<typeof readQuestion> | null {
+	if (node.childCount === 0) return null;
+	const mark = node.firstChild!.marks.find((m) => m.type.name === "answered");
+	let whole = !!mark;
+	node.forEach((child) => {
+		if (!child.isText || child.marks.length !== 1 || !mark || !child.marks[0]!.eq(mark)) whole = false;
+	});
+	const question = whole ? questionOf(mark!.attrs) : null;
+	const answer = oneLine(node.textContent);
+	if (!question || !answer) return null;
+	const at = typeof mark!.attrs.at === "string" ? mark!.attrs.at : "";
+	// Read back exactly as written, or not written this way at all.
+	const written = { ...question, answer, ...(at ? { at } : {}) };
+	return readQuestion(writeQuestion(written).split("\n").slice(1, -1).join("\n")) ? written : null;
 }
 
 /** What the serializer has written so far. The field is there at run time and documented, but not in the published types. */
@@ -497,8 +553,17 @@ const serializer = new MarkdownSerializer(
 			state.renderList(node, "  ", (i) => `${mark} [${node.child(i).attrs.checked ? "x" : " "}] `);
 		},
 		taskItem: (state, node) => state.renderContent(node),
-		paragraph: (state, node) => {
-			state.renderInline(node);
+		paragraph: (state, node, parent) => {
+			const answered = parent.type.name === "doc" ? answerOf(node) : null;
+			if (answered) state.write(writeQuestion(answered));
+			else state.renderInline(node);
+			state.closeBlock(node);
+		},
+		question: (state, node) => {
+			const question = questionOf(node.attrs);
+			// A question someone tampered with is kept as its words.
+			if (question) state.write(writeQuestion(question));
+			else state.text(oneLine(node.attrs.question) || "question");
 			state.closeBlock(node);
 		},
 		hardBreak: (state: MarkdownSerializerState, node, parent, index) => {
@@ -517,6 +582,8 @@ const serializer = new MarkdownSerializer(
 		strike: { open: "~~", close: "~~", mixable: true, expelEnclosingWhitespace: true },
 		// Markdown has no underline: see `schema.ts`.
 		underline: { open: "", close: "" },
+		// Written as its question fence when it marks a whole paragraph (`answerOf`); anywhere else the text is all there is.
+		answered: { open: "", close: "" },
 		code: { open: "`", close: "`", escape: false },
 		link: {
 			open: (state, mark, parent, index) => {

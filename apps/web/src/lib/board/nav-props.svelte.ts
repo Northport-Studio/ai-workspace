@@ -1,10 +1,8 @@
 /**
  * What the open board gives the places outside its page: its docs, as the workspace sidebar's tree lists them under
- * the board (`boardDocsProps`), and its files, as the Files panel inside the board lists them (`boardFilesProps`).
- * Built in one place for the sidebar beside the page, a narrow window's drawer and a phone's sheet.
+ * the board (`boardDocsProps`). Built in one place for the sidebar beside the page and a narrow window's drawer.
  */
-import { goto } from "$app/navigation";
-import type { BoardNavFile, BoardNavGroup, NavBoardDoc } from "@yard/shared/ui";
+import type { NavBoardDoc } from "@yard/shared/ui";
 import type { BoardState } from "./board.svelte.ts";
 import type { DocChatsState } from "./doc-chats.svelte.ts";
 
@@ -59,43 +57,5 @@ export function boardDocsProps(screen: BoardScreen): BoardDocsProps {
 					board.deleting = board.docs.find((d) => d.id === id) ?? null;
 				},
 		ondoctick: (id) => board.picked.toggleDoc(id),
-	};
-}
-
-export interface BoardFilesProps {
-	board: string;
-	query: string;
-	onquery: (value: string) => void;
-	/** Uploads: how many, how many are new, its newest files, and where its page is. */
-	uploads: { count: number; fresh: number; href: string; current?: boolean; files: BoardNavFile[] };
-	onuploads: () => void;
-	groups: BoardNavGroup[];
-	onfold: (groupId: string) => void;
-	onfileopen: (id: string) => void;
-	onfiletick: (id: string) => void;
-	onfiles?: (files: File[]) => void;
-	draggable: boolean;
-}
-
-/** The open board's files for its Files panel: Uploads first, then the library by kind. */
-export function boardFilesProps(screen: BoardScreen): BoardFilesProps {
-	const { board } = screen;
-	return {
-		board: board.host.boardName(),
-		query: board.query,
-		onquery: (value) => (board.query = value),
-		uploads: { count: board.uploads.count, fresh: board.uploads.fresh, href: screen.uploadsHref, current: screen.onUploads, files: board.navUploads() },
-		onuploads: () => board.markUploadsSeen(),
-		groups: board.navGroups().map((group) => (screen.prototypeId ? { ...group, folded: group.files.some((file) => file.id === screen.prototypeId) ? false : group.folded, files: group.files.map((file) => (file.id === screen.prototypeId ? { ...file, open: true } : file)) } : group)),
-		onfold: (id) => board.fold(id),
-		onfileopen: (id) => {
-			// A prototype is a page of its own; anything else opens beside the chats (from the doc page).
-			const href = board.canvas.byId.get(id)?.type === "prototype" ? screen.prototypeHref?.(id) : undefined;
-			if (href) void goto(href);
-			else board.openFile(id);
-		},
-		onfiletick: (id) => board.picked.toggleBlock(id),
-		onfiles: board.readOnly ? undefined : (files) => board.addFiles(files, "side"),
-		draggable: !board.readOnly,
 	};
 }

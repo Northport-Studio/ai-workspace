@@ -12,7 +12,7 @@
 	/** What a block placed in a doc shows. Plain data: the host looks the block up and fills this in. */
 	export interface DocEmbedData {
 		id: string;
-		kind: "note" | "image" | "file" | "link" | "code" | "repo" | "project" | "prototype" | "spec" | "report" | "other" | "missing";
+		kind: "note" | "image" | "file" | "link" | "code" | "repo" | "doc" | "project" | "prototype" | "spec" | "report" | "other" | "missing";
 		icon: IconName;
 		/** The kind in a word: "Note", "Image", "PDF". */
 		label: string;
@@ -41,11 +41,19 @@
 		fresh?: boolean;
 		/** A project's report as HTML (rendered and sanitized by the host); absent while it is read. */
 		html?: string;
+		/**
+		 * What it is in a word, at the right of a typed card: "Linked file", "Repo", "Doc", "Prototype", "Project",
+		 * "Research". With it, the block on its own is one row (icon, title, `meta`) instead of its whole content.
+		 */
+		tag?: string;
+		/** A small picture in place of the icon on a typed card (a prototype's first screen); "" for its empty frame. */
+		thumb?: string;
 	}
 </script>
 
 <script lang="ts">
 	import Icon from "../Icon.svelte";
+	import { cx } from "../cx.ts";
 	import ChatMessage from "../app/ChatMessage.svelte";
 
 	interface Props {
@@ -67,6 +75,25 @@
 		<span class="flex-none">{data.label}</span>
 		{#if data.by || data.age}<span class="min-w-0 flex-1 truncate">· {[data.by, data.age].filter(Boolean).join(", ")}</span>{:else}<span class="flex-1"></span>{/if}
 		{#if data.fresh}<span class="flex-none rounded-control bg-accent-subtle px-1.5 text-small font-medium text-accent-text">New</span>{/if}
+	</span>
+{/snippet}
+
+<!-- A typed card's one row: its picture or icon, its title and what it is, and the tag. -->
+{#snippet typed()}
+	<span class="flex min-w-0 items-center gap-3">
+		{#if data.thumb !== undefined}
+			<span class="h-11 w-[72px] flex-none overflow-hidden rounded-control border border-line bg-bg">
+				{#if data.thumb}<img src={data.thumb} alt="" class="h-full w-full object-cover object-top" loading="lazy" draggable="false" />{/if}
+			</span>
+		{:else}
+			<Icon name={data.icon} size={20} class="flex-none text-fg-muted" />
+		{/if}
+		<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+			<button type="button" class="m-0 min-w-0 truncate border-none bg-transparent p-0 text-left text-body font-semibold text-fg hover:underline disabled:hover:no-underline" onclick={onopen} disabled={!onopen || data.kind === "missing"}>{data.title}</button>
+			{#if data.meta}<span class="truncate text-small text-fg-muted">{data.meta}</span>{/if}
+		</span>
+		{#if data.fresh}<span class="flex-none rounded-control bg-accent-subtle px-1.5 text-small font-medium text-accent-text">New</span>{/if}
+		<span class={cx("flex-none rounded-full border px-2 text-small", data.kind === "project" ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line bg-bg text-fg-muted")} data-embed-tag>{data.tag}</span>
 	</span>
 {/snippet}
 
@@ -107,11 +134,15 @@
 	</section>
 {:else if data.kind === "prototype"}
 	<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-3" data-doc-embed="prototype" data-embed-size="full" data-block={data.id}>
-		<span class="flex min-w-0 items-center gap-2">
-			<Icon name="grid" size={16} class="flex-none text-fg-muted" />
-			<span class="min-w-0 flex-1 truncate text-body"><span class="font-semibold">{data.title}</span> <span class="text-small text-fg-muted">· Prototype{data.meta ? ` · ${data.meta}` : ""}</span></span>
-			{#if onopen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" onclick={onopen}><Icon name="external" size={12} />Open</button>{/if}
-		</span>
+		{#if data.tag}
+			{@render typed()}
+		{:else}
+			<span class="flex min-w-0 items-center gap-2">
+				<Icon name="grid" size={16} class="flex-none text-fg-muted" />
+				<span class="min-w-0 flex-1 truncate text-body"><span class="font-semibold">{data.title}</span> <span class="text-small text-fg-muted">· Prototype{data.meta ? ` · ${data.meta}` : ""}</span></span>
+				{#if onopen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" onclick={onopen}><Icon name="external" size={12} />Open</button>{/if}
+			</span>
+		{/if}
 		{#if data.screens?.length}
 			<div class="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
 				{#each data.screens as screen (screen.id)}
@@ -132,6 +163,10 @@
 		{/if}
 		{#if data.note}<span class="text-small text-fg-muted" data-embed-note>{data.note}</span>{/if}
 	</section>
+{:else if data.tag}
+	<article class="flex min-w-0 flex-col rounded-panel border border-line bg-surface px-3 py-2.5" data-doc-embed={data.kind} data-embed-size="full" data-block={data.id}>
+		{@render typed()}
+	</article>
 {:else}
 	<article class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface px-3 py-2.5" data-doc-embed={data.kind} data-embed-size="full" data-block={data.id}>
 		{@render head()}

@@ -1,7 +1,7 @@
 ---
 title: Projects and specs
 slug: features/projects-and-specs
-description: Ask for work or for a spec, review the spec on its own page, follow the project on one page with its agent chat, and finish with pull requests.
+description: Start work or a spec from the work composer, review the spec on its own page, follow the project on one page with its agent chat, and finish with pull requests.
 section: How-to
 group: Run a project
 order: 6
@@ -10,7 +10,8 @@ covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
   - apps/web/src/lib/workspace/project-groups.ts
-  - apps/web/src/lib/workspace/request.svelte.ts
+  - apps/web/src/lib/workspace/work-draft.svelte.ts
+  - apps/web/src/lib/workspace/nav-items.svelte.ts
   - apps/web/src/lib/workspace/PageWithChat.svelte
   - apps/web/src/routes/(app)/*/w/*/projects/**
   - apps/api/src/lib/container-attachments.ts
@@ -28,17 +29,20 @@ covers:
 
 A **project** is one piece of work handed to an agent. It runs in a
 container of its own, in its own branch, and ends with pull requests. You
-ask for one with the request field on **Home** or on a board, and each
-project is one page with its agent's chat at the right.
+start one from the [work composer](canvas.md#work-composer): on **Home**, or
+with **Start work** (`⌘J`) from any page. Each project lives under the board
+it was made on (its **Projects** in the sidebar) and is one page with its
+agent's chat at the right.
 
 ## The Projects page {#the-projects-page}
 
-**Projects** in the sidebar, under **Work**, lists every open project of the
-workspace. Beside it the sidebar says "2 need you" while agents wait for an
-answer. The page's first line counts them: "5 open, 2 need you". The
-chevron of that row unfolds the projects in the sidebar, where they stay
-beside whatever page is open; see
-[Finding your way](../getting-started.md#finding-your-way).
+The **Projects** page lists every open project of the workspace. Open it from
+the command palette (**Go to projects**), **See all** on a board's overview,
+or its address, `/projects`. The page's first line counts them: "5 open, 2
+need you". In the sidebar, each board's **Projects** group lists the projects
+made on that board, "needs you" in the warning colour while an agent waits for
+an answer and a dot while one runs; a project that was not made on a board
+is under the first board.
 
 - The projects are grouped by what they need: **Needs you** (the agent
   asked a question, or something failed), **Drafts**, **Ready for review**
@@ -50,23 +54,27 @@ beside whatever page is open; see
 - **Find a project** appears once there are more than three.
 - **Merge queue** and **Done** are at the foot; see
   [merge queue](#merge-queue) and [close, reopen or delete](#close-reopen-or-delete).
-- **New project** opens Home, where the request field is.
+- **New project** opens Home, where the work composer is.
 
-On a phone, Projects is in the sidebar's drawer, behind **☰**.
+On a phone, the boards' Projects groups are in the sidebar's drawer, behind
+**☰**.
 
 ## Create a spec
 
-**With the request field.** On **Home**, or on a board with the blocks the
-task is about selected: write what the project should do, choose **Write a
-spec** and press **Write spec**. See
-[the request field](canvas.md#the-request-field). The project is made at
-once, without a dialog, and you land on [its spec page](#the-spec-page)
-while the agent writes the plan. The context is what the field's chips
-show: the selection (or, on Home, your pinned blocks) and what **Edit
-context** added. Repositories among those blocks are checked out, as a
-worktree unless the workspace has them read-only. **Write spec** in the
-command palette and `/spec` in a chat open Home's field with that choice
-made.
+**With the work composer.** On **Home**, or with **Start work** (`⌘J`) on
+any page: add what the task is about as chips, write what the project should
+do, choose **Work**, turn on **Create a spec first** and press **Start with a
+spec** (`⌘/Ctrl+Enter`). See [the work composer](canvas.md#work-composer).
+The project is made at once, without a dialog, on the board the target button
+names ("New project in Launch"), and you land on [its spec page](#the-spec-page)
+while the agent writes the plan (on a board's doc or overview, it opens as a
+tab of the chat column instead). The context is what the chips show: what you added, what is
+ticked or selected on the board, and the pinned blocks of the target board.
+Repositories among them are checked out, as a worktree unless the workspace
+has them read-only. A doc of the target board among the chips goes with its
+text, and the project keeps it: the doc shows it as [linked
+work](canvas.md#linked-work). **Write spec** in the command palette and
+`/spec` in a chat open the composer with that choice made.
 
 **From a spec block.** Write the spec on the board first
 ([specs on the board](canvas.md#specs-on-the-board)), then press **Write
@@ -87,16 +95,18 @@ said last. A closed project leaves its text on the block, read-only.
 
 ### The Write spec dialog {#the-write-spec-dialog}
 
-The request field needs no dialog. The **Write spec** dialog is still what
+The work composer needs no dialog. The **Write spec** dialog is still what
 you get from a spec block (above), from a **Write spec** card the agent
 offers in a [chat](chat.md#questions-and-action-cards), and from **New
 project from this** on a pull request or branch of a repository block. It
 has:
 
-- an instructions field for what the project should do: the chat's
-  composer, where you can attach files, type `@` to attach a workspace file,
-  use `/attach` and `/model`, and dictate with the microphone button. Its
-  send button (or `Enter`) creates the project;
+- an instructions field for what the project should do: the work composer,
+  where you can attach files, type `@` to attach a workspace file, use
+  `/attach`, `/model` and `/spec`, dictate with the microphone button and pick
+  the agent and model with its model pill. **Create a spec first** chooses
+  between a spec first and starting right away, and its button (**Start with
+  a spec** or **Start work**, or `⌘/Ctrl+Enter`) creates the project;
 - the blocks it starts from, as chips you can remove, plus any
   [pinned blocks](chat.md#context), which are always included;
 - a **Repositories** list: for each repository, choose **new worktree** (the
@@ -111,11 +121,10 @@ has:
   commits are in the worktree and the project pushes to it, with its pull
   request going to the workspace's branch. The lists show each branch's last
   commit and are read from GitHub when you open them;
-- the agent and model to use;
-- a switch between a spec first and **Start right away**.
+- from a spec block, where there is no instructions field, the agent and
+  model at the foot, and **Write spec** or **Start work**.
 
-Choose **Create project**. You need a connected agent; see
-[agents](agents.md).
+You need a connected agent; see [agents](agents.md).
 
 The instructions may stay empty when the project has context: at least one
 block or repository. Then tick **No instructions: the agent will work from
@@ -137,22 +146,20 @@ yourself is kept.
 
 ### From what is picked on a board {#spec-from-picked}
 
-On a board, the composer's **Spec** mode (and **Write spec** on a prototype's
-page) opens **Write a spec from what is picked**: what the spec reads on the
-left (the picked docs, prototypes with their kept screens, files, the overall
-comments; open a prototype to leave single screens out), and the draft on the
-right as the agent writes it. The spec is saved under **Specs** at once, as
-`<name>.md`. **Edit spec** opens it with the spec editor; **Create project**
-makes the project from it, as a spec block's **Write spec** does.
+On a board, what is ticked (docs, sections, prototypes) shows as chips in the
+work composer and goes with the project: **Work** with **Create a spec
+first** writes the spec from it. The spec lives in that project, not on the board; its tab
+in the chat column follows the project. **Write spec** on a prototype's page
+makes a project that writes its spec from that prototype.
 
 ## Start without a spec
 
-When the task is clear and you just want it done, use the request field on
-Home or on a board: write what should happen, leave **Work now** chosen and
-press **Start work**. The project is made at once and you land on its page.
-It shows **Setting up** meanwhile, and the agent starts working in the
-worktrees as soon as it is ready, from your words and the blocks in the
-field's context. There is no spec to review; the Spec card shows the
+When the task is clear and you just want it done, use the work composer:
+write what should happen, choose **Work**, leave **Create a spec first** off
+and press **Start work**. The project is made at once and you land on its
+page (on a board's doc or overview, its tab in the chat column). It shows **Setting up**
+meanwhile, and the agent starts working in the worktrees as soon as it is
+ready, from your words and the chips in the composer's context. There is no spec to review; the Spec card shows the
 request instead, and you can still write a spec there to steer it.
 Questions, **Stop** and **Done** work as for any project.
 
@@ -169,7 +176,7 @@ context and stay on the workspace board as well.
 
 ### The spec page {#the-spec-page}
 
-A project made with **Write a spec** opens on its spec until you start the
+A project made with a spec first opens on its spec until you start the
 work. The page is the spec, with the project's chat at the right.
 
 - The header reads **Projects / <name>**, then **Writing spec** while the
@@ -335,8 +342,8 @@ the board** to write the changes back, or **Discard** to drop them.
 
 To add more context while a project runs:
 
-- **Add from a board** opens the same picker as the request field
-  ([Edit context](canvas.md#context-picker)): every board and tab, small and
+- **Add from a board** opens the same picker as the work composer's **+**
+  ([the context picker](canvas.md#context-picker)): every board and tab, small and
   read-only, to click blocks or drag a box around several. Blocks already
   in the project are faded and marked **In project**. **Add N blocks** links
   them.

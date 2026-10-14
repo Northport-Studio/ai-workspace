@@ -1,21 +1,25 @@
 ---
 title: Files
 slug: features/files
-description: Upload files, preview them on the board, browse and edit a workspace's files, read the files of its repositories, and download them.
+description: Upload files, preview them on the board, browse the workspace's files in a panel beside the sidebar, open and edit one in the file dialog, read the files of its repositories, and download them.
 section: How-to
 group: Plan on the board
 order: 3
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
+  - apps/web/src/lib/chat/file-peek.svelte.ts
   - apps/web/src/lib/code/FileWorkbench.svelte
+  - apps/web/src/lib/code/FileEditor.svelte
   - apps/web/src/lib/code/CodeEditor.svelte
   - apps/web/src/lib/code/workbench.svelte.ts
   - apps/web/src/lib/code/highlight.ts
   - apps/web/src/lib/canvas/blocks/File.svelte
   - apps/web/src/lib/canvas/blocks/FileExpanded.svelte
   - apps/web/src/routes/**/files/+page.svelte
+  - packages/shared/ui/app/FileDialog.svelte
+  - packages/shared/ui/app/FilePeek.svelte
   - packages/shared/ui/canvas/FilePreview.svelte
   - packages/shared/ui/canvas/FilePreviewBlock.svelte
   - packages/shared/ui/files/**
@@ -23,7 +27,7 @@ covers:
 
 A workspace is a real directory on its runner. Everything you upload lands
 there, and so does anything an agent writes. Yard shows those files on the
-board and in the Files view.
+board, in the Files panel beside the sidebar and on the Files page.
 
 ## Uploading
 
@@ -53,15 +57,63 @@ To keep a block small, choose **Hide preview** from its **…** menu. It then
 shows only the file's name, path, size and type. **Show preview** brings it
 back.
 
-## The Files view
+## The Files panel {#files-panel}
 
-In a workspace, **Files** in the sidebar opens the Files page; on a
-project's page it is the **Files** tab. Press `2` on a workspace (`4` on a
-project) to get there. **Open in Files** on a file or image block, and a
-file name in a chat reply, open it too.
+**Files**, under **Home** at the top of the sidebar, opens the workspace's
+files in a panel between the sidebar and the page, which stays open beside it.
+**Files** again, or the panel's **×**, closes it; whether it is open is kept
+in this browser. On a narrow window or a phone it opens as a sheet from the
+bottom instead.
 
-The tree is on the left and the open file on the right. It follows changes
-on the runner as they happen.
+- The head has **Files**, **+** (upload files into `uploads/`) and **×**;
+  under it, **Filter files** narrows the tree to the names that match.
+- The tree, in order: one folder per board, tagged **board**, with the
+  board's docs, its `prototypes/` and its `research/` (one folder per
+  investigation); `uploads`, with sizes where the board on screen knows them;
+  `repos`, each repository tagged **read-only** and unfolding to its files;
+  `monitors`, which leads to the Monitors page; and `sources`. The board on
+  screen, uploads and the repositories start unfolded.
+- The foot says that projects keep their own files, under each project.
+
+Rest the pointer on a file for a preview: its name and where it is, its kind,
+lines and size, who added or made it and when (where the board on screen
+knows), its first lines highlighted (or the picture), the docs and projects
+it is **Referenced in**, and "Click to open". Click it to open it in the
+[file dialog](#the-file-dialog). Drag it onto the [Start work
+composer](canvas.md#start-work) to add it as context.
+
+The workspace's own address for files (`/files`) opens the panel, on Home.
+On a project's page Files is the project's **Files** tab (`4`).
+
+## The file dialog {#the-file-dialog}
+
+A file opened from the Files panel opens in a dialog over the page, which
+stays as it was beneath. On a phone it takes the whole screen.
+
+- The head has the file's name, where it is and its kind, **Preview** and
+  **Edit**, **Unsaved** while there are changes, **Save** (`⌘/Ctrl+S`),
+  **Open beside** (the file on the Files page), **⋯** (**Load from disk**)
+  and **×**. A repository's files have no Edit, and neither has a file for a
+  viewer, while the runner is offline, or a file that is not text.
+- The body is the file, in the same editor as the Files page.
+- At the side: **Where** ("Launch board · doc “Rethinking the board”",
+  "atlas repository · read-only"), **Edited**, **Referenced in** and **Open
+  now** (the doc, the chat and the Start work composer that are open).
+- The foot, **Use it:**, offers only what is open: **Attach to chat** (the
+  chat shown, by name), **Attach to composer** (the Start work composer) and
+  **Add to this doc** (places the file in the doc on screen; a repository's
+  file is copied into `uploads/` first). Then **Copy path** and **Download**.
+
+Closing with unsaved changes asks first. A file of a board opened from a doc
+block, Uploads, a chat or a prototype's page opens in the same dialog, with
+the same **Use it:** actions (see [the board](canvas.md#files)).
+
+## The Files page
+
+**Open beside** in the file dialog, **Open in Files** on a file or image
+block, and a file name in a chat reply open the workspace's Files page, at
+the file. The tree is on the left and the open file on the right. It follows
+changes on the runner as they happen.
 
 - Each row has **Add to board** (or `⌘`/`Ctrl+Enter` on the row), which
   puts the file on the workspace board, or into the project's context when it
@@ -112,8 +164,9 @@ when its last block is removed or it is removed from the workspace.
 
 ## Editing and saving
 
-Text files open in a code editor with syntax highlighting. Edit, then press
-**Save** or `⌘/Ctrl+S`. The path bar says whether the file is saved or has
+Text files open in a code editor with syntax highlighting: on the Files page,
+and in the file dialog under **Edit**. Edit, then press **Save** or
+`⌘/Ctrl+S`. The path bar says whether the file is saved or has
 unsaved changes. Leaving with unsaved changes asks first.
 
 A Markdown file (`.md`, `.markdown`) opens rendered. **Preview** and
@@ -145,7 +198,7 @@ Some files cannot be edited here:
 ## Hidden files
 
 Files and folders whose names start with a dot are left out of the trees.
-Choose **Show hidden files** in the **…** menu of the Files view to show
+Choose **Show hidden files** in the **…** menu of the Files page to show
 them. The setting is remembered in this browser. A link to
 a hidden file still opens it.
 

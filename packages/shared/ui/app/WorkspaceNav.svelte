@@ -2,8 +2,9 @@
 	import type { BoardIcon } from "../../src/contract/sheet.ts";
 	import type { IconName } from "../icons.ts";
 	import type { StatusTone } from "../Status.svelte";
+	import type { NavItemKind } from "./NavItemMenu.svelte";
 
-	/** A place of the workspace: Home at the top, then Projects, Monitors, Insights and Apps under "Work". */
+	/** A place of the workspace: Home and Files at the top; Monitors, Insights, Apps and Feedback under the boards. */
 	export interface NavPlace {
 		id: string;
 		label: string;
@@ -12,12 +13,10 @@
 		current?: boolean;
 		/** How many it holds, at the right: 9. */
 		count?: number | string;
-		/** A few words at the right, with a tone: "6 to merge", "2 of 5". Before the count when both are given. */
+		/** A few words at the right, with a tone: "1 failing", "2 running". Before the count when both are given. */
 		note?: { label: string; tone?: StatusTone };
-		/** What it holds unfolds under it in the tree (the projects): a chevron before it, `expanded` while they show. Its label still goes to its page. */
-		expanded?: boolean;
-		/** Marked in the rail though not in the open tree, where a row under it is (a project open marks Projects). */
-		within?: boolean;
+		/** A panel rather than a page (Files beside the sidebar): the row is a toggle button, `current` while the panel is open. */
+		onselect?: () => void;
 	}
 
 	/** A row at the foot: Repositories, People, Settings. A link when it has an address, else a button. */
@@ -29,23 +28,14 @@
 		count?: number;
 	}
 
-	/** A row indented under a board that is not loaded: an investigation's tab. */
-	export interface NavBoardRow {
-		id: string;
-		label: string;
-		icon: IconName;
-		href: string;
-		current?: boolean;
-		/** It is still being worked on: a dot beside its name. */
-		running?: boolean;
-	}
-
-	/** A doc of a board, indented under the board while it is unfolded. An investigation is one too, with the `search` icon. */
+	/** A row in a board's groups: a doc, a prototype, a project or an investigation (research). */
 	export interface NavBoardDoc {
 		id: string;
 		title: string;
 		href: string;
 		icon: IconName;
+		/** What it is; a doc when left out. */
+		kind?: NavItemKind;
 		/** On screen: the lichen row. */
 		current?: boolean;
 		/** Still "Untitled" (or naming itself): in italics. */
@@ -56,12 +46,26 @@
 		chats?: number;
 		/** Still being worked on: a dot at the right. */
 		running?: boolean;
-		/** Picked whole for the composer ("Untick the whole doc" in its menu). */
+		/** A few words at the right, with a tone: a project's "needs you". */
+		note?: { label: string; tone?: StatusTone };
+		/** Picked whole for the composer (a check beside its name). */
 		ticked?: boolean;
 		/** Put away: listed under "Archived". */
 		archived?: boolean;
-		/** Its ⋯ menu is offered (a doc, not an investigation). */
+		/** Its ⋯ menu is offered. */
 		menu?: boolean;
+	}
+
+	/** One of the four groups a board unfolds into, each folding on its own. */
+	export interface NavBoardGroup {
+		id: "docs" | "prototypes" | "projects" | "research";
+		label: string;
+		/** Its rows; left out while they are not known (a board not loaded yet: "Open the board" instead). */
+		items?: NavBoardDoc[];
+		/** Beside its label; the rows that are not archived when left out. */
+		count?: number;
+		/** Only its header shows. */
+		folded?: boolean;
 	}
 
 	/** A board in the sidebar. Its tabs are along the top of the board. */
@@ -82,14 +86,22 @@
 		restricted?: boolean;
 		/** Access is offered in its menu (never for the first board, which everyone in the workspace can open). */
 		canAccess?: boolean;
-		/** Unfolded: its docs (or, not loaded, its investigations) are listed under it. */
+		/** Unfolded: its groups are listed under it. */
 		expanded?: boolean;
-		/** Its docs and investigations, when they are known (the open board). */
-		docs?: NavBoardDoc[];
-		/** Not loaded: its investigations, then "Open the board". */
-		rows?: NavBoardRow[];
+		/** Docs, Prototypes, Projects and Research. */
+		groups?: NavBoardGroup[];
 		/** "+ New doc" at the end of its docs; absent for someone who may not add one, or a board not loaded. */
 		onadddoc?: () => void;
+	}
+
+	/** What a row's ⋯ menu is drawn with (`itemMenu`): the row, the button it hangs from, and the row's own commands. */
+	export interface NavItemMenuArgs {
+		board: NavBoard;
+		item: NavBoardDoc;
+		anchor: HTMLElement;
+		onclose: () => void;
+		/** Types a new name in the row; absent without `onitemrename`. */
+		rename?: () => void;
 	}
 </script>
 
@@ -110,20 +122,20 @@
 		open: boolean;
 		/** `beside` the page; a `drawer` over it (always open, roomier rows). */
 		variant?: "beside" | "drawer";
-		/** Home, above the boards. */
+		/** Home and Files, above the boards. */
 		places: NavPlace[];
 		boards: NavBoard[];
-		/** Under "Work": Projects, Monitors, Insights, Apps. */
-		work: NavPlace[];
+		/** Under the boards, past a line: Monitors, Insights, Apps, Feedback. */
+		lower: NavPlace[];
 		/** At the foot: Repositories, People, Settings. */
 		foot?: NavFootRow[];
 		/** A foot row without an address was pressed. */
 		onfoot?: (id: string) => void;
 		/** The last line: "Runner connected", "Runner offline". */
 		runner?: { label: string; tone: StatusTone; title?: string } | null;
-		/** Which sections are folded to their header, and a header was pressed. */
-		folded?: { boards: boolean; work: boolean };
-		onfold?: (section: "boards" | "work") => void;
+		/** Whether Boards is folded to its header, and the header was pressed. */
+		folded?: { boards: boolean };
+		onfold?: (section: "boards") => void;
 		/** "+" beside Boards. */
 		onaddboard?: () => void;
 		/** The board whose name is being typed in its row. */
@@ -137,19 +149,18 @@
 		/** "Access" in a board's menu: who can open it. */
 		onboardaccess?: (id: string) => void;
 		onboarddelete?: (id: string) => void;
-		/** A board's chevron: unfold it to its docs, or fold it. It does not go to the board. */
+		/** A board's chevron: unfold it to its groups, or fold it. It does not go to the board. */
 		onboardexpand?: (id: string) => void;
-		/** A doc row's ⋯ menu. Each is absent for someone who may not do it. */
-		ondocrename?: (board: string, doc: string, title: string) => void;
-		ondocarchive?: (board: string, doc: string, archived: boolean) => void;
-		ondocdelete?: (board: string, doc: string) => void;
-		ondoctick?: (board: string, doc: string) => void;
-		/** A place, a board or a doc was clicked without a modifier key: the host goes there (and closes a drawer). */
+		/** A group's header under a board: fold it, or unfold it. */
+		ongroupfold?: (board: string, group: NavBoardGroup["id"]) => void;
+		/** A row's ⋯ menu, drawn by the host (`NavItemMenu`) while it is open. */
+		itemMenu?: Snippet<[NavItemMenuArgs]>;
+		/** The name typed in a row after "Rename" in its menu; absent for someone who may not rename. */
+		onitemrename?: (board: string, item: NavBoardDoc, title: string) => void;
+		/** A row is dragged: the host puts what it stands for on the drag. Rows are not draggable without it. */
+		onitemdrag?: (board: string, item: NavBoardDoc, event: DragEvent) => void;
+		/** A place, a board or a row was clicked without a modifier key: the host goes there (and closes a drawer). */
 		onnavigate: (href: string) => void;
-		/** The chevron of a place with `expanded` (Projects). */
-		onplaceexpand?: (id: string) => void;
-		/** What an unfolded place holds, under its row: the projects. */
-		children?: Snippet<[string]>;
 		/** "On this tab": the open tab's blocks as a tree. Left out away from a canvas tab. */
 		outline?: Snippet;
 		/** How many blocks the open tab has, beside "On this tab". */
@@ -170,11 +181,11 @@
 		variant = "beside",
 		places,
 		boards,
-		work,
+		lower,
 		foot = [],
 		onfoot,
 		runner = null,
-		folded = { boards: false, work: false },
+		folded = { boards: false },
 		onfold,
 		onaddboard,
 		renamingBoard = null,
@@ -185,13 +196,11 @@
 		onboardaccess,
 		onboarddelete,
 		onboardexpand,
-		ondocrename,
-		ondocarchive,
-		ondocdelete,
-		ondoctick,
+		ongroupfold,
+		itemMenu,
+		onitemrename,
+		onitemdrag,
 		onnavigate,
-		onplaceexpand,
-		children,
 		outline,
 		outlineCount,
 		header,
@@ -206,15 +215,9 @@
 	/** The board whose menu is open, and the button it hangs from. */
 	let menu = $state<{ id: string; anchor: HTMLElement } | null>(null);
 	const menuBoard = $derived(menu ? boards.find((board) => board.id === menu!.id) : undefined);
-	/** The doc whose ⋯ menu is open (kept while its items act), the button it hangs from, and its board. */
-	let docMenu = $state.raw<{ board: string; doc: NavBoardDoc; anchor: HTMLElement } | null>(null);
-	/** A command of the doc's ⋯ menu: the menu closes first, so its board and doc are read before. */
-	function docCommand(run: (board: string, doc: NavBoardDoc) => void) {
-		const menu = docMenu;
-		docMenu = null;
-		if (menu) run(menu.board, menu.doc);
-	}
-	/** The doc whose title is being typed anew in its row. */
+	/** The row whose ⋯ menu is open, the button it hangs from, and its board. */
+	let itemOpen = $state.raw<{ board: NavBoard; item: NavBoardDoc; anchor: HTMLElement } | null>(null);
+	/** The row whose title is being typed anew in it. */
 	let renamingDoc = $state<string | null>(null);
 	/** Boards whose archived docs are unfolded. */
 	let archivedOpen = $state.raw<ReadonlySet<string>>(new Set());
@@ -307,10 +310,10 @@
 		else if (event.key === "Escape") (event.preventDefault(), onboardrename?.(id, null));
 	}
 
-	function commitDocRename(board: string, doc: NavBoardDoc, value: string) {
+	function commitRename(board: string, item: NavBoardDoc, value: string) {
 		renamingDoc = null;
 		const title = value.trim();
-		if (title && title !== doc.title) ondocrename?.(board, doc.id, title);
+		if (title && title !== item.title) onitemrename?.(board, item, title);
 	}
 
 	function toggleArchived(board: string) {
@@ -319,13 +322,8 @@
 		archivedOpen = next;
 	}
 
-	const hasDocMenu = $derived(!!(ondocrename || ondocarchive || ondocdelete || ondoctick));
-
-	/** What a folded Work header says: the projects that need you, else the monitors' note. */
-	const workSummary = $derived.by(() => {
-		for (const place of work) if (place.note && place.note.tone !== "neutral") return place.note;
-		return null;
-	});
+	/** A board's row is current only while no row under it is. */
+	const within = (board: NavBoard) => !!board.groups?.some((group) => group.items?.some((item) => item.current));
 
 	const TONE: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
 	const LINK = "flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-body no-underline";
@@ -336,7 +334,7 @@
 	const aside = (current: boolean | undefined, tone = "text-fg-muted") => (current ? "text-accent-contrast" : tone);
 </script>
 
-<!-- The chevron that unfolds a row of the tree (a board, Projects) without going there; a gutter of the same width where a row has none. -->
+<!-- The chevron that unfolds a board without going there; a gutter of the same width where a row has none. -->
 {#snippet chevron(expanded: boolean | undefined, label: string, current: boolean | undefined, onclick: (() => void) | undefined, mark: Record<string, string> = {})}
 	{#if expanded !== undefined && onclick}
 		<button
@@ -355,7 +353,8 @@
 {/snippet}
 
 {#snippet docRow(board: NavBoard, doc: NavBoardDoc)}
-	<div class={["group/doc flex items-center rounded-control", row, doc.current ? CURRENT : OTHER, doc.archived && !doc.current && "text-fg-muted"]} data-nav-doc={doc.id} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={doc.menu ? (doc.ticked ? "on" : "off") : undefined}>
+	{@const kind = doc.kind ?? "doc"}
+	<div class={["group/doc flex items-center rounded-control", row, doc.current ? CURRENT : OTHER, doc.archived && !doc.current && "text-fg-muted"]} data-nav-doc={doc.id} data-nav-kind={kind} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={kind === "doc" && doc.menu ? (doc.ticked ? "on" : "off") : undefined}>
 		{#if renamingDoc === doc.id}
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
@@ -365,7 +364,7 @@
 				aria-label={`Rename ${doc.title}`}
 				autofocus
 				data-doc-rename={doc.id}
-				onblur={(event) => commitDocRename(board.id, doc, (event.currentTarget as HTMLInputElement).value)}
+				onblur={(event) => commitRename(board.id, doc, (event.currentTarget as HTMLInputElement).value)}
 				onkeydown={(event) => {
 					if (event.key === "Enter") (event.currentTarget as HTMLInputElement).blur();
 					if (event.key === "Escape") renamingDoc = null;
@@ -376,32 +375,80 @@
 				href={doc.href}
 				class={[LINK, "self-stretch text-small", roomy ? "pl-[60px]" : "pl-[44px]", doc.current ? "text-accent-contrast" : "text-fg"]}
 				aria-current={doc.current ? "page" : undefined}
-				data-sidebar-nav={doc.icon === "search" ? "investigation" : "doc"}
-				data-nav-investigation={doc.icon === "search" ? doc.id : undefined}
+				draggable={onitemdrag ? "true" : undefined}
+				data-sidebar-nav={kind === "research" ? "investigation" : kind}
+				data-nav-investigation={kind === "research" ? doc.id : undefined}
 				data-running={doc.running ? "" : undefined}
 				onclick={(event) => go(event, doc.href)}
+				ondragstart={onitemdrag && ((event) => onitemdrag(board.id, doc, event))}
 			>
 				<Icon name={doc.archived ? "archive" : doc.icon} size={14} class={cx("flex-none", aside(doc.current))} />
 				<span class={["min-w-0 flex-1 truncate", doc.untitled && "italic"]} title={doc.title}>{doc.title}</span>
 				{#if doc.ticked}<Icon name="check" size={12} class={cx("flex-none", aside(doc.current, "text-accent-text"))} label="Picked whole" />{/if}
+				{#if doc.note}<span class={["flex-none text-small font-normal", aside(doc.current, TONE[doc.note.tone ?? "neutral"])]} data-nav-note>{doc.note.label}</span>{/if}
 				{#if doc.running}<span class={["size-2 flex-none rounded-full", doc.current ? "bg-accent-contrast" : "bg-accent"]} aria-hidden="true"></span><span class="sr-only">, running</span>{/if}
 				{#if doc.naming}<span class={["flex-none text-small font-normal", aside(doc.current)]} data-doc-naming>naming…</span>{/if}
 				{#if doc.chats}<span class={["flex-none text-small font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
 			</a>
-			{#if doc.menu && hasDocMenu}
+			{#if doc.menu && itemMenu}
 				<button
 					type="button"
-					class={["mr-1 grid flex-none place-items-center rounded-control border-none bg-transparent", roomy ? "size-10" : "size-6", doc.current ? "text-accent-contrast hover:bg-accent-hover" : "text-fg-muted hover:bg-surface-active hover:text-fg", docMenu?.doc.id === doc.id || roomy ? "opacity-100" : "opacity-0 focus-visible:opacity-100 group-hover/doc:opacity-100 [@media(hover:none)]:opacity-100"]}
+					class={["mr-1 grid flex-none place-items-center rounded-control border-none bg-transparent", roomy ? "size-10" : "size-6", doc.current ? "text-accent-contrast hover:bg-accent-hover" : "text-fg-muted hover:bg-surface-active hover:text-fg", itemOpen?.item.id === doc.id || roomy ? "opacity-100" : "opacity-0 focus-visible:opacity-100 group-hover/doc:opacity-100 [@media(hover:none)]:opacity-100"]}
 					aria-label={`More for ${doc.title}`}
 					aria-haspopup="menu"
+					aria-expanded={itemOpen?.item.id === doc.id}
 					data-doc-menu={doc.id}
-					onclick={(event) => (docMenu = { board: board.id, doc, anchor: event.currentTarget })}
+					onclick={(event) => (itemOpen = itemOpen?.item.id === doc.id ? null : { board, item: doc, anchor: event.currentTarget })}
 				>
 					<Icon name="dots" size={14} />
 				</button>
 			{/if}
 		{/if}
 	</div>
+{/snippet}
+
+<!-- A group under a board: its header folds it (a chevron, its name, its count), then its rows. -->
+{#snippet groupRows(board: NavBoard, group: NavBoardGroup)}
+	{@const live = group.items?.filter((item) => !item.archived) ?? []}
+	{@const archived = group.items?.filter((item) => item.archived) ?? []}
+	{@const count = group.count ?? (group.items ? live.length : undefined)}
+	<button
+		type="button"
+		class={["flex items-center gap-1.5 rounded-control border-none bg-transparent pr-2 text-left text-small font-semibold text-fg-muted hover:bg-surface-hover hover:text-fg", row, roomy ? "pl-8" : "pl-6", !ongroupfold && "pointer-events-none"]}
+		aria-expanded={!group.folded}
+		data-nav-group={group.id}
+		data-folded={group.folded ? "" : undefined}
+		onclick={() => ongroupfold?.(board.id, group.id)}
+	>
+		<Icon name={group.folded ? "chevron-right" : "chevron-down"} size={12} class="flex-none" />
+		<span class="min-w-0 flex-1 truncate">{group.label}</span>
+		{#if count !== undefined}<span class="flex-none font-normal" data-nav-count>{count}</span>{/if}
+	</button>
+	{#if !group.folded}
+		{#each live as item (item.id)}{@render docRow(board, item)}{/each}
+		{#if archived.length}
+			{@const shown = archivedOpen.has(board.id) || archived.some((item) => item.current)}
+			<button type="button" class={["flex items-center gap-2 rounded-control border-none bg-transparent pr-2 text-left text-small text-fg-muted hover:bg-surface-hover", row, roomy ? "pl-[60px]" : "pl-[44px]"]} aria-expanded={shown} data-nav-archived={board.id} onclick={() => toggleArchived(board.id)}>
+				<Icon name={shown ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
+				<span class="min-w-0 flex-1 truncate">Archived</span>
+				<span class="flex-none">{archived.length}</span>
+			</button>
+			{#if shown}{#each archived as item (item.id)}{@render docRow(board, item)}{/each}{/if}
+		{/if}
+		{#if group.id === "docs"}
+			{#if !group.items}
+				<a href={board.href} class={[LINK, row, "text-small text-fg-muted hover:bg-surface-hover hover:text-fg", roomy ? "pl-[60px]" : "pl-[44px]"]} data-nav-board-open={board.id} onclick={(event) => go(event, board.href)}>
+					<Icon name="chevron-right" size={14} class="flex-none" /><span>Open the board</span>
+				</a>
+			{:else if board.onadddoc}
+				<button type="button" class={["flex items-center gap-2 rounded-control border-none bg-transparent pr-2 text-left text-small text-fg-muted hover:bg-surface-hover hover:text-fg", row, roomy ? "pl-[60px]" : "pl-[44px]"]} data-nav-new-doc={board.id} onclick={board.onadddoc}>
+					<Icon name="plus" size={14} class="flex-none" /><span>New doc</span>
+				</button>
+			{:else if !live.length}
+				<span class={["flex items-center text-small text-fg-muted", row, roomy ? "pl-[60px]" : "pl-[44px]"]}>No docs yet</span>
+			{/if}
+		{/if}
+	{/if}
 {/snippet}
 
 {#snippet boardRows()}
@@ -442,55 +489,29 @@
 			{/if}
 		</div>
 		{#if board.expanded}
-			<div class="flex flex-col gap-px" role="group" aria-label="Docs of {board.name}" data-nav-board-docs={board.id}>
-				{#if board.docs}
-					{@const live = board.docs.filter((doc) => !doc.archived)}
-					{@const archived = board.docs.filter((doc) => doc.archived)}
-					{#each live as doc (doc.id)}{@render docRow(board, doc)}{/each}
-					{#if archived.length}
-						{@const shown = archivedOpen.has(board.id) || archived.some((doc) => doc.current)}
-						<button type="button" class={["flex items-center gap-2 rounded-control border-none bg-transparent pr-2 text-left text-small text-fg-muted hover:bg-surface-hover", row, roomy ? "pl-[60px]" : "pl-[44px]"]} aria-expanded={shown} data-nav-archived={board.id} onclick={() => toggleArchived(board.id)}>
-							<Icon name={shown ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
-							<span class="min-w-0 flex-1 truncate">Archived</span>
-							<span class="flex-none">{archived.length}</span>
-						</button>
-						{#if shown}{#each archived as doc (doc.id)}{@render docRow(board, doc)}{/each}{/if}
-					{/if}
-					{#if board.onadddoc}
-						<button type="button" class={["flex items-center gap-2 rounded-control border-none bg-transparent pr-2 text-left text-small text-fg-muted hover:bg-surface-hover hover:text-fg", row, roomy ? "pl-[60px]" : "pl-[44px]"]} data-nav-new-doc={board.id} onclick={board.onadddoc}>
-							<Icon name="plus" size={14} class="flex-none" /><span>New doc</span>
-						</button>
-					{:else if !live.length}
-						<span class={["flex items-center text-small text-fg-muted", row, roomy ? "pl-[60px]" : "pl-[44px]"]}>No docs yet</span>
-					{/if}
-				{:else}
-					{#each board.rows ?? [] as child (child.id)}
-						{@render docRow(board, { id: child.id, title: child.label, href: child.href, icon: child.icon, current: child.current, running: child.running })}
-					{/each}
-					<a href={board.href} class={[LINK, row, "text-small text-fg-muted hover:bg-surface-hover hover:text-fg", roomy ? "pl-[60px]" : "pl-[44px]"]} data-nav-board-open={board.id} onclick={(event) => go(event, board.href)}>
-						<Icon name="chevron-right" size={14} class="flex-none" /><span>Open the board</span>
-					</a>
-				{/if}
+			<div class="flex flex-col gap-px" role="group" aria-label="What {board.name} holds" data-nav-board-docs={board.id}>
+				{#each board.groups ?? [] as group (group.id)}{@render groupRows(board, group)}{/each}
 			</div>
 		{/if}
 	{/each}
 {/snippet}
 
-{#snippet placeRow(place: NavPlace, gutter: boolean)}
-	{@const unfolds = place.expanded !== undefined && !!onplaceexpand}
-	<div class={["flex items-center rounded-control", place.current ? CURRENT : OTHER]} data-nav-place={place.id} data-expanded={place.expanded ? "" : undefined}>
-		{#if gutter}{@render chevron(unfolds ? place.expanded : undefined, place.label, place.current, unfolds ? () => onplaceexpand!(place.id) : undefined, { "data-nav-place-expand": place.id })}{/if}
-		<a href={place.href} class={[LINK, row, gutter && "pl-1", place.current ? "text-accent-contrast" : "text-fg"]} aria-current={place.current ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>
-			<Icon name={place.icon} size={16} class={cx("flex-none", aside(place.current))} />
-			<span class="min-w-0 flex-1 truncate">{place.label}</span>
-			<!-- Unfolded, what needs you is said on the groups under it: the row keeps only its count. -->
-			{#if place.note && !place.expanded}<span class={["min-w-0 truncate text-small font-medium", aside(place.current, TONE[place.note.tone ?? "neutral"])]} data-nav-note>{place.note.label}</span>{/if}
-			{#if place.count !== undefined}<span class={["flex-none text-small font-normal", aside(place.current)]} data-nav-count>{place.count}</span>{/if}
-		</a>
+{#snippet placeBody(place: NavPlace)}
+	<Icon name={place.icon} size={16} class={cx("flex-none", aside(place.current))} />
+	<span class="min-w-0 flex-1 truncate">{place.label}</span>
+	{#if place.note}<span class={["min-w-0 truncate text-small font-medium", aside(place.current, TONE[place.note.tone ?? "neutral"])]} data-nav-note>{place.note.label}</span>{/if}
+	{#if place.count !== undefined}<span class={["flex-none text-small font-normal", aside(place.current)]} data-nav-count>{place.count}</span>{/if}
+{/snippet}
+
+<!-- A place is a link to its page; a panel (Files beside the sidebar) is a toggle button. -->
+{#snippet placeRow(place: NavPlace)}
+	<div class={["flex items-center rounded-control", place.current ? CURRENT : OTHER]} data-nav-place={place.id}>
+		{#if place.onselect}
+			<button type="button" class={[LINK, row, "border-none bg-transparent text-left", place.current ? "text-accent-contrast" : "text-fg"]} aria-pressed={!!place.current} data-sidebar-nav={place.id} onclick={place.onselect}>{@render placeBody(place)}</button>
+		{:else}
+			<a href={place.href} class={[LINK, row, place.current ? "text-accent-contrast" : "text-fg"]} aria-current={place.current ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>{@render placeBody(place)}</a>
+		{/if}
 	</div>
-	{#if place.expanded && children}
-		<div class="flex flex-col" data-nav-children={place.id}>{@render children(place.id)}</div>
-	{/if}
 {/snippet}
 
 {#snippet toggleButton()}
@@ -502,10 +523,18 @@
 {/snippet}
 
 {#snippet railLink(place: NavPlace)}
-	<a href={place.href} class={["relative grid size-10 flex-none place-items-center rounded-control no-underline", place.current || place.within ? "bg-accent text-accent-contrast" : "text-fg hover:bg-surface-hover"]} aria-label={place.note ? `${place.label}, ${place.note.label}` : place.label} data-tip={place.label} aria-current={place.current || place.within ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>
-		<Icon name={place.icon} size={20} />
-		{#if place.note && place.note.tone !== "neutral"}<span class={["absolute right-1.5 top-1.5 size-2 rounded-full", place.note.tone === "danger" ? "bg-danger" : "bg-warn"]} aria-hidden="true"></span>{/if}
-	</a>
+	{@const label = place.note ? `${place.label}, ${place.note.label}` : place.label}
+	{@const look = ["relative grid size-10 flex-none place-items-center rounded-control no-underline", place.current ? "bg-accent text-accent-contrast" : "bg-transparent text-fg hover:bg-surface-hover"]}
+	{#if place.onselect}
+		<button type="button" class={[look, "border-none"]} aria-label={label} data-tip={place.label} aria-pressed={!!place.current} data-sidebar-nav={place.id} onclick={place.onselect}>{@render railBody(place)}</button>
+	{:else}
+		<a href={place.href} class={look} aria-label={label} data-tip={place.label} aria-current={place.current ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>{@render railBody(place)}</a>
+	{/if}
+{/snippet}
+
+{#snippet railBody(place: NavPlace)}
+	<Icon name={place.icon} size={20} />
+	{#if place.note && place.note.tone !== "neutral"}<span class={["absolute right-1.5 top-1.5 size-2 rounded-full", place.note.tone === "danger" ? "bg-danger" : "bg-warn"]} aria-hidden="true"></span>{/if}
 {/snippet}
 
 {#snippet footRail()}
@@ -519,7 +548,7 @@
 {/snippet}
 
 <!-- A section's header: a fold button (chevron, its name, a summary while folded), with its "+" at the right. -->
-{#snippet sectionHead(id: "boards" | "work", label: string, summary: { label: string; tone?: StatusTone } | null, add: (() => void) | undefined, addLabel: string, mark: string)}
+{#snippet sectionHead(id: "boards", label: string, summary: { label: string; tone?: StatusTone } | null, add: (() => void) | undefined, addLabel: string, mark: string)}
 	{@const isFolded = folded[id]}
 	<div class={["flex items-center gap-1 pr-1 pt-2", roomy ? "min-h-11" : "min-h-8"]}>
 		<button
@@ -544,19 +573,19 @@
 {/snippet}
 
 {#if !open && variant === "beside"}
-	<!-- Collapsed: a rail. Home, one icon per board, the places of "Work", and the foot. -->
+	<!-- Collapsed: a rail. Home and Files, one icon per board, the lower places, and the foot. -->
 	<nav aria-label="Workspace" class="frame-stone flex w-14 flex-none flex-col items-center gap-1 overflow-y-auto bg-surface py-2" data-sidebar="left" data-projects-panel="rail" data-workspace-nav="rail">
 		<IconButton label="Show the sidebar" shortcut={toggleKeys} onclick={() => ontoggle(true)}><Icon name="panel-left" size={20} /></IconButton>
 		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
 		{#each places as place (place.id)}{@render railLink(place)}{/each}
 		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
 		{#each boards as board (board.id)}
-			<a href={board.href} class={["grid size-10 flex-none place-items-center rounded-control no-underline", board.current || board.docs?.some((doc) => doc.current) ? "bg-accent text-accent-contrast" : "text-fg hover:bg-surface-hover"]} aria-label="Board {board.name}" data-tip={board.name} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" data-nav-board={board.id} data-nav-board-icon={board.icon ?? "board"} onclick={(event) => go(event, board.href)}>
+			<a href={board.href} class={["grid size-10 flex-none place-items-center rounded-control no-underline", board.current || within(board) ? "bg-accent text-accent-contrast" : "text-fg hover:bg-surface-hover"]} aria-label="Board {board.name}" data-tip={board.name} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" data-nav-board={board.id} data-nav-board-icon={board.icon ?? "board"} onclick={(event) => go(event, board.href)}>
 				<Icon name={board.icon ?? "board"} size={20} />
 			</a>
 		{/each}
 		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
-		{#each work as place (place.id)}{@render railLink(place)}{/each}
+		{#each lower as place (place.id)}{@render railLink(place)}{/each}
 		<span class="min-h-2 flex-1"></span>
 		{@render footRail()}
 		{#if runner}
@@ -582,7 +611,7 @@
 			<nav aria-label="Places" class="flex flex-none flex-col gap-0.5" data-sidebar-section="nav">
 				{#each places as place, index (place.id)}
 					<div class="flex items-center gap-1">
-						<div class="min-w-0 flex-1">{@render placeRow(place, false)}</div>
+						<div class="min-w-0 flex-1">{@render placeRow(place)}</div>
 						<!-- The sidebar's toggle stays on the Home row whatever is open; a drawer's close is in its header. -->
 						{#if index === 0 && (variant === "beside" || !header)}{@render toggleButton()}{/if}
 					</div>
@@ -594,9 +623,8 @@
 				{#if !folded.boards}{@render boardRows()}{/if}
 			</section>
 
-			<nav class="mt-1 flex flex-none flex-col gap-0.5 border-t border-line" aria-label="Work" data-sidebar-section="work" data-folded={folded.work ? "" : undefined}>
-				{@render sectionHead("work", "Work", workSummary, undefined, "", "data-none")}
-				{#if !folded.work}{#each work as place (place.id)}{@render placeRow(place, true)}{/each}{/if}
+			<nav class="mt-2 flex flex-none flex-col gap-0.5 border-t border-line pt-2" aria-label="Monitors and apps" data-sidebar-section="lower">
+				{#each lower as place (place.id)}{@render placeRow(place)}{/each}
 			</nav>
 
 			{#if outline}
@@ -649,18 +677,9 @@
 	</aside>
 {/if}
 
-{#if docMenu}
-	{@const { board, doc } = docMenu}
-	<Menu anchor={docMenu.anchor} placement="bottom-end" width={200} label={`Doc ${doc.title}`} onclose={() => (docMenu = null)}>
-		<MenuItem onselect={() => docCommand((_, doc) => onnavigate(doc.href))}>Open</MenuItem>
-		{#if ondocrename}<MenuItem onselect={() => docCommand((_, doc) => (renamingDoc = doc.id))}><span data-doc-command="rename">Rename</span></MenuItem>{/if}
-		{#if ondoctick && !doc.archived}<MenuItem onselect={() => docCommand((board, doc) => ondoctick?.(board, doc.id))}><span data-doc-command="tick">{doc.ticked ? "Untick the whole doc" : "Tick the whole doc"}</span></MenuItem>{/if}
-		{#if ondocarchive}<MenuItem onselect={() => docCommand((board, doc) => ondocarchive?.(board, doc.id, !doc.archived))}><span data-doc-command="archive">{doc.archived ? "Restore" : "Archive"}</span></MenuItem>{/if}
-		{#if ondocdelete}
-			<MenuDivider />
-			<MenuItem tone="danger" onselect={() => docCommand((board, doc) => ondocdelete?.(board, doc.id))}><span data-doc-command="delete">Delete…</span></MenuItem>
-		{/if}
-	</Menu>
+{#if itemOpen && itemMenu}
+	{@const { board, item, anchor } = itemOpen}
+	{@render itemMenu({ board, item, anchor, onclose: () => (itemOpen = null), rename: onitemrename ? () => (renamingDoc = item.id) : undefined })}
 {/if}
 
 {#if menu && menuBoard}

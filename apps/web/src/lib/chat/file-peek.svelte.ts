@@ -49,6 +49,8 @@ export class FilePeek {
 	/** The link the card is open for. */
 	anchor = $state<HTMLElement | null>(null);
 	target = $state.raw<FileTarget | null>(null);
+	/** The root of a file row's file (`hoverFile`); null for a link, whose root comes from the chat. */
+	#fixed = $state.raw<CodeRoot | null>(null);
 
 	readonly #files = new SvelteMap<string, Entry>();
 	/** Highlighted excerpts by file and first line. */
@@ -72,6 +74,21 @@ export class FilePeek {
 		clearTimeout(this.#openTimer);
 		this.#pending = anchor;
 		this.#openTimer = setTimeout(() => this.#show(anchor), OPEN_MS);
+	}
+
+	/** The pointer came onto a row of a file tree (the Files panel): its file, in `root`, opens after the same wait. */
+	hoverFile(anchor: HTMLElement, root: CodeRoot, path: string): void {
+		clearTimeout(this.#closeTimer);
+		if (anchor === this.anchor || anchor === this.#pending) return;
+		clearTimeout(this.#openTimer);
+		this.#pending = anchor;
+		this.#openTimer = setTimeout(() => {
+			this.#pending = null;
+			if (!anchor.isConnected) return this.hide();
+			this.#fixed = root;
+			this.target = { root: "", path };
+			this.anchor = anchor;
+		}, OPEN_MS);
 	}
 
 	/** A file link got keyboard focus: no wait. */
@@ -100,6 +117,7 @@ export class FilePeek {
 		this.#pending = null;
 		this.anchor = null;
 		this.target = null;
+		this.#fixed = null;
 	}
 
 	dispose(): void {
@@ -112,11 +130,13 @@ export class FilePeek {
 		this.#pending = null;
 		const target = anchor.isConnected ? linkTarget(anchor.getAttribute("href") ?? "") : null;
 		if (!target) return this.hide();
+		this.#fixed = null;
 		this.target = target;
 		this.anchor = anchor;
 	}
 
 	#root(target: FileTarget): CodeRoot {
+		if (this.#fixed) return this.#fixed;
 		const container = this.container;
 		if (target.root === "" || !container) return container ? { scope: "container", container } : { scope: "workspace" };
 		return { scope: "worktree", container, repo: target.root };

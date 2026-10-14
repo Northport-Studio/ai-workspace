@@ -38,6 +38,7 @@ export const covers = [
 	"OfflineBanner",
 	"PageHeader",
 	"QuestionsCard",
+	"QuestionOption",
 	"RepoRow",
 	"RunnerDeviceChange", "RunnerBusyList", "RunnerUpdateDialog", "RunnerRow", "RunnerVaultApproval",
 	"SavePanel",

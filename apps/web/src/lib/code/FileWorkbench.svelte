@@ -11,20 +11,18 @@
 	 * repository file in place of the editor (`pane`).
 	 */
 	import { untrack, type Snippet } from "svelte";
-	import { Button, ConfirmDialog, cx, FilePathBar, FilePreview, FileTree, FileTreeSection, Icon, ImageViewer, PaperPane, Skeleton, Spinner, ViewSwitch, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
-	import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
-	import { markdownPath, workspaceUrlFor } from "#lib/files/preview-kind.ts";
+	import { Button, ConfirmDialog, cx, FilePathBar, FileTree, FileTreeSection, Icon, PaperPane, Spinner, ViewSwitch, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
 	import { useFiles } from "#lib/files/context.ts";
 	import FileMenu from "#lib/files/FileMenu.svelte";
 	import FilesViewMenu from "#lib/files/FilesViewMenu.svelte";
 	import { fileIcon } from "#lib/files/repo-nodes.ts";
 	import { fileView } from "#lib/files/view-options.svelte.ts";
-	import CodeEditor from "./CodeEditor.svelte";
 	import EditorTabs from "./EditorTabs.svelte";
+	import FileEditor from "./FileEditor.svelte";
 	import QuickOpen from "./QuickOpen.svelte";
 	import SearchPanel from "./SearchPanel.svelte";
-	import { rawFileUrl, rootKey, rootLabel, type CodeRoot } from "./roots.ts";
-	import { formatSize, isMarkdownPath, markdownViews, WorkbenchState } from "./workbench.svelte.ts";
+	import { rootKey, rootLabel, type CodeRoot } from "./roots.ts";
+	import { isMarkdownPath, markdownViews, WorkbenchState } from "./workbench.svelte.ts";
 
 	interface Props {
 		workspaceId: string;
@@ -97,7 +95,7 @@
 		onpick?.(path);
 	}
 
-	/** Bumped to put the caret in the search box again. */	/** Bumped to put the caret in the search box again. */
+	/** Bumped to put the caret in the search box again. */
 	let searchFocus = $state(0);
 	function openSearch(selected = "") {
 		bench.openSearch(selected);
@@ -156,23 +154,6 @@
 		if (bench.reveal?.path === path) bench.reveal = null;
 		markdownViews.set(root, path, view);
 	}
-	/** Bumped when fenced code was highlighted: the preview is rendered again with it. */
-	let fenced = $state(0);
-	const mdHtml = $derived.by(() => {
-		if (!markdown || mdView !== "preview") return "";
-		void fenced;
-		// Pictures and links are read from the file's folder, or the task directory (`markdownPath`); a link to a file of
-		// this root opens it here, in Files.
-		const listed = new Set(bench.files);
-		const exists = (path: string) => listed.has(path);
-		const file = markdown;
-		const fileHref = files ? (text: string) => ((path) => (path && exists(path) ? files.fileHref(root, path) : null))(markdownPath(file, text, exists)) : undefined;
-		return renderMarkdown(bench.draft, { workspaceUrl: workspaceUrlFor(rawFileUrl(workspaceId, root, markdown), exists), fileHref });
-	});
-	$effect(() => {
-		const text = markdown && mdView === "preview" ? bench.draft : null;
-		if (text) void highlightFences(text).then((fresh) => fresh && (fenced += 1));
-	});
 
 	// What a row can do besides being opened: onto a canvas, or between a project and the workspace.
 	const files = useFiles();
@@ -326,47 +307,7 @@
 						</div>
 					{/if}
 
-					<div class="relative flex min-h-0 flex-1 flex-col bg-surface">
-						{#if bench.fileError}
-							<p class="m-0 px-[14px] py-[12px] text-small text-danger-text">{bench.fileError}</p>
-						{:else if !file}
-							{#if bench.loading || bench.listing}
-								<div class="flex flex-col gap-[9px] px-[14px] py-[14px]" aria-busy="true">
-									{#each [58, 44, 67, 36] as size (size)}<Skeleton tone="paper" width="{size}%" />{/each}
-								</div>
-							{:else}
-								<p class="m-0 px-[14px] py-[12px] text-small text-fg-muted">{bench.files.length ? "Choose a file to open it, or press ⌘/Ctrl+P to open one by name." : "Nothing to open."}</p>
-							{/if}
-						{:else if file.kind === "text" && markdown && mdView === "preview"}
-							<div class="flex min-h-0 flex-1 flex-col overflow-auto" data-workbench-md-preview>
-								<FilePreview kind="markdown" name={file.path} mode="full" text={{ status: "ready", text: bench.draft, truncated: false, html: mdHtml }} />
-							</div>
-						{:else if file.kind === "text"}
-							{@const opened = file.path}
-							<CodeEditor
-								value={bench.draft}
-								path={opened}
-								reveal={bench.reveal?.path === opened ? bench.reveal : null}
-								readOnly={locked}
-								theme="paper"
-								onchange={(text) => bench.edit(text)}
-								onsave={() => !locked && void bench.save()}
-								onnavigate={(found) => void bench.navigate(found, opened)}
-								onquickopen={() => (bench.quickOpen = true)}
-								onsearch={openSearch}
-							/>
-						{:else if file.kind === "image"}
-							<ImageViewer src={rawFileUrl(workspaceId, root, file.path)} name={file.path.split("/").pop() ?? file.path} zoom={1} />
-						{:else}
-							<div class="px-[14px] py-[12px] text-small text-fg-muted" data-workbench-notice={file.kind}>
-								{#if file.kind === "binary"}
-									This is a binary file ({formatSize(file.size)}). There is no text to edit.
-								{:else}
-									This file is too large to edit here ({formatSize(file.size)}). Open a terminal to work with it.
-								{/if}
-							</div>
-						{/if}
-					</div>
+					<FileEditor {bench} {workspaceId} {root} {locked} view={mdView} idle={bench.files.length ? "Choose a file to open it, or press ⌘/Ctrl+P to open one by name." : "Nothing to open."} onquickopen={() => (bench.quickOpen = true)} onsearch={openSearch} />
 				</div>
 			{/if}
 

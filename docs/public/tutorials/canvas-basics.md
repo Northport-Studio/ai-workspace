@@ -4,7 +4,7 @@ slug: tutorials/canvas-basics
 description: A five-minute tour of the board: add blocks, select them, group them and move around, with a demo to try on this page.
 section: Tutorials
 order: 1
-updated: 2026-10-13
+updated: 2026-10-14
 covers:
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
@@ -25,8 +25,8 @@ The quickest ways to add a block:
   with a preview, and plain text becomes a note.
 - **Drop.** Drag files from your computer onto the board: images, PDFs,
   spreadsheets, anything. They upload into the workspace.
-- **The toolbar.** The row above the board starts with the **Board** and
-  **Files** tabs. Its **Add** menu (`Shift+A`) adds a note (`N`), files
+- **The toolbar.** In the row above the board, the **Add** menu
+  (`Shift+A`) adds a note (`N`), files
   (`U`), a link, a repository, a frame or a tree; the row also tidies the
   board (`Shift+O`), undoes and redoes, and opens the board settings. Hover
   a button to see its key; `?` lists them all.
@@ -53,14 +53,15 @@ saved.
 - **Drag** across empty board to box-select everything inside.
 - `Esc` clears the selection; `⌘/Ctrl+A` selects everything.
 
-The bar at the bottom centre says what is selected. It is also
-where you start a project from the selection with **Write spec**; see
-[your first project](first-project.md).
+With blocks selected, the [work composer](../features/canvas.md#work-composer)
+comes up at the bottom centre, with the selection as its chips: say what
+should happen and start the work from there; see [your first
+project](first-project.md). `R` opens it with nothing selected.
 
 ## 3. Frame
 
-Select two or more blocks and press **Frame** in the selection bar, or
-`⌘/Ctrl+G`. A named frame is drawn around them, where they are. A frame
+Select two or more blocks and choose **Frame** under **More** over the
+work composer, or press `⌘/Ctrl+G`. A named frame is drawn around them, where they are. A frame
 moves with everything in it, takes blocks dragged into it and lets go of
 blocks dragged out, and goes to an agent as one piece of context.
 `⌘/Ctrl+Shift+G` ungroups it again. More in [frames and

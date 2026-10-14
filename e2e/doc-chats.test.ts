@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, openBoardFiles, openDoc } from "./helpers.ts";
+import { journey, keepShot, openDoc, openDock, openFilesPanel } from "./helpers.ts";
 
 /**
  * Chats belong to the doc they were started on: a question from a doc's composer makes a chat stored with that doc,
@@ -86,7 +86,7 @@ describe("chats per doc", () => {
 			// Opened from the doc page's "All chats by doc": it is the panel's open tab.
 			if (!(await alex.locator("[data-chat-history]").count())) await alex.locator("[aria-label='All chats by doc']").click();
 			await alex.locator(`[data-chat-history] [data-history-chat='${chat!.id}']`).click();
-			await alex.locator(`[data-doc-chats] [data-side-tab='chat:${chat!.id}'][data-active]`).waitFor(T);
+			await alex.locator(`[data-doc-chats] [data-chat-tab='chat:${chat!.id}'][aria-selected='true']`).waitFor(T);
 			if (await alex.locator("[data-chat-history]").count()) await alex.keyboard.press("Escape");
 		}),
 	);
@@ -99,8 +99,8 @@ describe("chats per doc", () => {
 			// The new doc has no chats: a new one is offered.
 			await alex.locator("[data-chat-empty]").waitFor(T);
 			const [chat] = await chats();
-			await alex.locator(`[data-side-tab='chat:${chat!.id}'] button[role='tab']`).click();
-			expect(await alex.locator(`[data-side-tab='chat:${chat!.id}'] [data-tab-doc-badge]`).innerText()).toBe("Main");
+			await alex.locator(`[data-chat-tab='chat:${chat!.id}']`).click();
+			expect(await alex.locator(`[data-chat-tab='chat:${chat!.id}'] [data-tab-doc-badge]`).innerText()).toBe("Main");
 			expect(await alex.locator("[data-chat-elsewhere]").innerText()).toContain("This chat is on Main. You have Untitled open.");
 			await alex.locator("[data-open-doc-chats]").click();
 			await alex.locator("[data-chat-empty]").waitFor(T);
@@ -132,9 +132,10 @@ describe("chats per doc", () => {
 			const embed = alex.locator(`${DOC_READY} [data-doc-embed]`, { hasText: "editors-compared" }).first();
 			await embed.waitFor(T);
 			expect(await embed.innerText()).toContain("New");
-			// Filed under Research in the board's Files panel, as a folder of its own.
-			await openBoardFiles(alex);
-			await alex.locator("[data-board-files-panel] [data-file-group='research'] [data-file-group-count]:not(:text-is('0'))").waitFor(T);
+			// Filed in the board's folder of the Files panel, found by its name.
+			const panel = await openFilesPanel(alex);
+			await panel.locator("[data-files-filter]").fill("editors-compared");
+			await panel.locator("[data-file-row*='editors-compared']").first().waitFor(T);
 		}),
 	);
 
@@ -178,24 +179,26 @@ describe("chats per doc", () => {
 			await keepShot(alex, "doc-chats-reply-ready");
 			await box.press("Enter");
 			await until("the answer is in", () => alex.locator("[data-doc-chats] :text('The notes are read.')").count(), (n) => n > 0, 30_000);
-			const tab = await alex.locator("[data-doc-chats] [data-side-tab][data-active]").getAttribute("data-side-tab");
+			const tab = await alex.locator("[data-doc-chats] [data-chat-tab][aria-selected='true']").getAttribute("data-chat-tab");
 			const full = await e2e.api<{ messages: { role: string; text: string; attachments: string[] }[] }>("alex", `/v1/chats/${tab!.slice("chat:".length)}`);
 			const sent = full.messages.findLast((m) => m.role === "user")!;
 			expect(sent.text).toContain("The notes are read.");
 			expect(sent.attachments.some((path) => path.endsWith("reply-notes.txt"))).toBe(true);
-			// The doc's own composer has the same pick on its model pill, in Ask.
-			await alex.locator("[data-doc-composer] [data-composer-text]").click();
-			await alex.locator("[data-doc-composer] [data-composer-model]").waitFor(T);
+			// Start work (the dock) has the model pill too.
+			const work = await openDock(alex);
+			await work.locator("[data-composer-model]").waitFor(T);
 			await keepShot(alex, "doc-composer-model");
+			await alex.locator("[data-work-dock] [data-work-dock-head] button[aria-label='Close']").click();
+			await alex.locator("[data-work-dock='open']").waitFor({ state: "detached", ...T });
 		}),
 	);
 
 	test(
 		"the doc chat's composer picks the agent and model the turn runs with; while the agent works it queues (edit, steer, take back), steers the draft and offers / commands",
 		journey("doc-chats-composer", () => [alex], async () => {
-			const composer = alex.locator("[data-doc-composer]");
+			const composer = alex.locator("[data-doc-chats] [data-chat-reply]");
 			const field = composer.locator("[data-composer-text]");
-			await alex.locator("[aria-label='New chat on this doc']").click();
+			await alex.locator("[data-doc-chats] [data-chat-new-tab]").click();
 			// The agent and model: the same picker as the main chat's.
 			await composer.locator("[data-composer-model]").click();
 			const picker = alex.locator("[data-chat-picker]");
@@ -247,7 +250,7 @@ describe("chats per doc", () => {
 
 				// / commands, as in the main chat: /model opens the picker.
 				await field.fill("/");
-				const list = alex.locator("[data-doc-composer] [data-composer-suggest='command']");
+				const list = alex.locator("[data-doc-chats] [data-chat-reply] [data-composer-suggest='command']");
 				await list.waitFor(T);
 				for (const name of ["stop", "model", "attach", "discard"]) expect(await list.innerText()).toContain(name);
 				await field.fill("/mod");
@@ -258,7 +261,7 @@ describe("chats per doc", () => {
 
 				// The turn ran on the agent and model picked.
 				await composer.locator("[data-composer-stop]").waitFor({ state: "detached", timeout: 30_000 });
-				const chatId = await alex.locator("[data-doc-chats] [data-side-tab^='chat:'][data-active]").getAttribute("data-side-tab").catch(() => null);
+				const chatId = await alex.locator("[data-doc-chats] [data-chat-tab^='chat:'][aria-selected='true']").getAttribute("data-chat-tab").catch(() => null);
 				const id = chatId?.slice("chat:".length) ?? (await chats()).find((c) => c.title?.includes("working"))?.id;
 				const { messages } = await e2e.api<{ messages: { role: string; agent: { provider: string; model: string | null } | null }[] }>("alex", `/v1/chats/${id}`);
 				const replies = messages.filter((m) => m.role === "agent");
@@ -275,13 +278,13 @@ describe("chats per doc", () => {
 		journey("doc-chats-closed", () => [alex], async () => {
 			const main = alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasText: "Main" }).first().locator("a").first();
 			const other = alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasNotText: "Main" }).first().locator("a").first();
-			await alex.locator("[aria-label='New chat on this doc']").click();
+			await alex.locator("[data-doc-chats] [data-chat-new-tab]").click();
 			await ask("@@say Put this one away.");
 			const chat = await until("the chat", () => chats().then((list) => list.find((c) => !!c.title?.includes("Put this one away"))), (c) => !!c, 30_000);
-			const tab = alex.locator(`[data-side-tab='chat:${chat!.id}']`);
+			const tab = alex.locator(`[data-chat-tab='chat:${chat!.id}']`);
 			await tab.waitFor(T);
 			await tab.hover();
-			await tab.locator("button[aria-label^='Close tab']").click();
+			await alex.locator(`[data-chat-tab-close='chat:${chat!.id}']`).click();
 			await tab.waitFor({ state: "detached", ...T });
 
 			await alex.reload();

@@ -1,11 +1,12 @@
 <script lang="ts">
 	/*
-	 * A doc of a board: its breadcrumb and who is here, its title (or, untitled, the names it suggests), and its page,
-	 * which grows downwards. The composer floats over the bottom of the column; the page leaves room under its last line
+	 * A doc of a board: its header (the board's name over the doc's, saved, its repositories, "Add reference", "Chat N"
+	 * while the chat column is hidden, who is here), the work started from it, its title (or, untitled, the names it
+	 * suggests), and its page, which grows downwards. "Start work" floats over the bottom of the column; the page leaves room under its last line
 	 * for it, so nothing written is ever behind it.
 	 */
 	import type { Snippet } from "svelte";
-	import { AvatarStack, Icon, IconButton, Menu, MenuItem, MenuDivider, Spinner } from "@yard/shared/ui";
+	import { AvatarStack, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, RepoSelect, Spinner, type LinkedWork, type RepoChoice } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { pageFragment } from "@yard/shared/canvas";
@@ -19,19 +20,23 @@
 		people: { id: string; name: string }[];
 		/** "Saved", "Saving…", "Offline". */
 		saved: string;
-		/** The composer, floating over the bottom of the column. */
-		composer?: Snippet;
+		/** "Start work", floating over the bottom of the column. */
+		start?: Snippet;
 		/** What is ticked on the board: "N picked · Clear" in the bar. */
 		picked?: { count: number; onclear: () => void };
-		/** A phone: a shorter bar (the breadcrumb, Files, the chats, ⋯), narrower margins. */
+		/** A phone: a shorter bar (the breadcrumb, the chats, ⋯), narrower margins. */
 		phone?: boolean;
-		/** "Files N" in the bar: the board's Files panel, pressed while it is open. */
-		files?: { count: number; open: boolean; ontoggle: () => void };
 		/** A phone: the chats button, with how many the doc has. */
 		chats?: { count: number; onopen: () => void };
+		/** The doc's repositories: the selector in the header. */
+		repos?: { list: RepoChoice[]; ontoggle: (id: string, on: boolean) => void; onconnect?: () => void };
+		/** "Chat N" in the header, while the chat column is hidden: shows it again. */
+		chatHidden?: { count: number; onshow: () => void } | null;
+		/** The projects started from this doc, under the header. */
+		linked?: LinkedWork[];
 	}
 
-	let { board, docState, people, saved, composer, picked, phone = false, files, chats }: Props = $props();
+	let { board, docState, people, saved, start, picked, phone = false, chats, repos, chatHidden = null, linked = [] }: Props = $props();
 
 	const meta = $derived(board.current);
 	const canvas = $derived(board.canvas);
@@ -87,19 +92,24 @@
 </script>
 
 <section class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" aria-label={meta?.title || "Untitled"} data-doc-page={meta?.id}>
-	<div class={["flex h-12 flex-none items-center border-b border-line bg-bg", phone ? "gap-1 pl-3 pr-1" : "gap-2 px-4"]} data-doc-bar>
-		<nav aria-label="Breadcrumb" class="flex min-w-0 flex-1 items-center gap-1.5 text-small text-fg-muted">
-			<Icon name="board" size={14} class="flex-none" /><span class={["truncate", phone ? "max-w-[40%] flex-none" : ""]}>{board.host.boardName()}</span><span aria-hidden="true">/</span><span class={["min-w-0 truncate font-medium text-fg", untitled && "italic"]} data-doc-crumb>{meta?.title || "Untitled"}</span>
+	<div class={["flex flex-none items-center border-b border-line bg-bg", phone ? "h-12 gap-1 pl-3 pr-1" : "h-[60px] gap-2 px-4"]} data-doc-bar>
+		<nav aria-label="Breadcrumb" class="flex min-w-0 flex-1 flex-col justify-center">
+			<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><Icon name="board" size={12} class="flex-none" /><span class="truncate">{board.host.boardName()}</span></span>
+			<span class="flex min-w-0 items-center gap-2">
+				<span class={["min-w-0 truncate text-body font-semibold text-fg", untitled && "italic"]} data-doc-crumb>{meta?.title || "Untitled"}</span>
+				{#if !phone}<span class="inline-flex h-6 flex-none items-center gap-1 rounded-full border border-line px-2 text-small text-fg-muted" role="status" data-doc-saved>{#if saved === "Saved"}<Icon name="check" size={12} />{/if}{saved}</span>{/if}
+			</span>
 		</nav>
 		{#if picked?.count && !phone}
 			<span class="text-small font-medium text-accent-text" data-picked-count>{picked.count} picked</span>
 			<button type="button" class="mr-2 border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-picked-clear onclick={picked.onclear}>Clear</button>
 		{/if}
-		{#if !phone}<span class="text-small text-fg-muted" role="status" data-doc-saved>{saved}</span>{/if}
-		{#if files}
-			<button type="button" class={["inline-flex flex-none items-center gap-1.5 rounded-control border px-2.5 text-small font-medium text-fg", phone ? "h-10" : "h-8", files.open ? "border-line-strong bg-surface-active" : "border-line-strong bg-surface hover:bg-surface-hover"]} aria-pressed={files.open} aria-label="Files, {files.count}" data-doc-files onclick={files.ontoggle}>
-				<Icon name="folder" size={14} />Files<span class="font-normal text-fg-muted">{files.count}</span>
-			</button>
+		{#if repos && !phone}<RepoSelect repos={repos.list} ontoggle={repos.ontoggle} onconnect={repos.onconnect} disabled={board.readOnly} />{/if}
+		{#if !phone && !board.readOnly && meta}
+			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" data-doc-add-reference onclick={() => pageEditor?.slashAtEnd()}><Icon name="link" size={14} />Add reference</button>
+		{/if}
+		{#if chatHidden && !phone}
+			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" title="Show the chat (⌘.)" data-doc-show-chat onclick={chatHidden.onshow}><Icon name="chat" size={14} />Chat<span class="text-fg-muted">{chatHidden.count}</span></button>
 		{/if}
 		{#if !phone && people.length}<AvatarStack {people} />{/if}
 		{#if chats}
@@ -110,6 +120,7 @@
 		{/if}
 		<IconButton label="More" size={phone ? 44 : 32} onclick={(event) => (menu = event.currentTarget as HTMLElement)}><Icon name="dots" size={16} /></IconButton>
 	</div>
+	<LinkedWorkBand items={linked} />
 
 	<div class="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-doc-scroll>
 		{#if !meta}
@@ -184,9 +195,10 @@
 		{/if}
 	</div>
 
-	{#if composer && meta}
+	{#if start && meta}
 		<div class={["pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center", phone ? "px-2 pb-2" : "px-6 pb-5"]} data-doc-composer-dock>
-			<div class="pointer-events-auto w-full max-w-[720px]" bind:clientHeight={composerHeight}>{@render composer()}</div>
+			<!-- Only the button takes the pointer: the strip around it is the doc's, to click and drag in. -->
+			<div class="w-full max-w-[720px]" bind:clientHeight={composerHeight}>{@render start()}</div>
 		</div>
 	{/if}
 </section>

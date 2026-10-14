@@ -303,8 +303,8 @@ describe("sheets", () => {
 			await until("the list's pick is the canvas's selection", () => selectionOf(alex), (ids) => ids.join() === first);
 			await list.locator(`[data-list-row='${second}']`).click({ modifiers: ["ControlOrMeta"] });
 			await until("both are selected", () => selectionOf(alex), (ids) => ids.length === 2);
-			await until("the request field counts both", () => alex.locator("[data-board-request] [data-selection-count]").innerText().catch(() => ""), (t) => t.trim() === "2 selected", 10_000);
-			expect(await alex.locator("[data-board-request] [data-request-field='bar'] [data-request-chip]").count()).toBe(2);
+			await until("the board's bar counts both", () => alex.locator("[data-board-request] [data-selection-count]").innerText().catch(() => ""), (t) => t.trim() === "2 selected", 10_000);
+			expect(await alex.locator("[data-board-request] [data-composer='work'] [data-composer-chip]").count()).toBe(2);
 			const chat = alex.locator("[data-sidebar='right']");
 			expect(await chat.locator("[data-context-place]").innerText()).toBe("Context: pinned, and what you select");
 			await until("the chat's context has both", () => chat.locator("[data-chat-composer-area]").innerText(), (t) => t.includes("Thread 4471") && t.includes("Thread 4502"));

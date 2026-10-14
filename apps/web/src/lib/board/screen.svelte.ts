@@ -1,21 +1,21 @@
 /**
  * A board's pages (its doc page, its Uploads, a prototype) all open the board's one document and hang the same parts
- * on it: the board, the doc page's answers to the editor, the chats column and the composer. Made here once, and
+ * on it: the board, the doc page's answers to the editor, the chats column, and the place the work composer starts from. Made here once, and
  * registered as the open board so the sidebar shows its docs and files.
  */
+import { untrack } from "svelte";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { BoardState } from "./board.svelte.ts";
-import { DocComposerState } from "./composer.svelte.ts";
 import { DocChatsState } from "./doc-chats.svelte.ts";
 import { DocPageState } from "./doc-page.svelte.ts";
 import type { BoardScreen } from "./nav-props.svelte.ts";
+import { boardPlace, type RefinePlace } from "./work-place.ts";
 
 export interface BoardParts {
 	board: BoardState;
 	page: DocPageState;
 	chats: DocChatsState;
-	composer: DocComposerState;
 }
 
 /** The address of a board's page: its doc page (`?doc=`), with `?sheet=` of its first tab when it is not the first board. */
@@ -39,7 +39,8 @@ export function openBoardScreen(
 		away?: boolean;
 		/** On a prototype's page: the prototype the side nav shows as open. */
 		prototypeId?: string;
-		refine?: ConstructorParameters<typeof DocComposerState>[3];
+		/** On a prototype's page: Refine is a mode of the work composer while its round is open. */
+		refine?: RefinePlace;
 	},
 ): { parts: BoardParts; dispose: () => void } {
 	const boardOf = () => session.sheets?.boardOf(session.sheetId);
@@ -54,7 +55,16 @@ export function openBoardScreen(
 		href: opts.href ?? ((params) => boardHref(opts.base, session.sheetId, params)),
 	});
 	const chats = new DocChatsState(session, board);
-	const parts: BoardParts = { board, page: new DocPageState(board, session), chats, composer: new DocComposerState(session, board, chats, opts.refine ?? null) };
+	const parts: BoardParts = { board, page: new DocPageState(board, session), chats };
+	// The work composer starts from this page while it is on screen: its doc, its chat column, its canvas. The
+	// workspace's draft may be made after the page opened (the workspace was not ready yet): the page lends itself then.
+	const place = boardPlace(session, board, chats, opts.refine ?? null);
+	const release = $effect.root(() => {
+		$effect(() => {
+			const work = session.work;
+			if (work) return untrack(() => work.usePlace(place));
+		});
+	});
 	const screen: BoardScreen = {
 		board,
 		chats,
@@ -71,7 +81,7 @@ export function openBoardScreen(
 		parts,
 		dispose: () => {
 			if (session.board === screen) session.board = null;
-			parts.composer.dispose();
+			release();
 			chats.dispose();
 			board.dispose();
 		},

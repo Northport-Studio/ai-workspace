@@ -41,7 +41,7 @@ keeps components on the tokens.
    labels. Mono is for code, paths, hashes, branches and terminal output.
 8. **One look for chrome.** Flat surfaces separated by a 1px border. One
    shadow, only on overlays (menus, dialogs, the palette, the floating chat,
-   the request field over the board). Inside a menu,
+   the Start work composer and the work composer over a canvas). Inside a menu,
    items are filled tiles, not bordered boxes. Nothing marks state with a
    coloured stripe on one side. Radii: 6px for controls, 12px for panels and
    dialogs.
@@ -70,7 +70,7 @@ keeps components on the tokens.
 - Dialogs trap focus, close on Escape and are named by their title. Menus
   open on click, Enter or Space (never on hover), move with the arrow keys
   and return focus to their trigger.
-- The floating chat never covers the focused element or the request field
+- The floating chat never covers the focused element or the work composer
   on a board.
 
 ## Do not

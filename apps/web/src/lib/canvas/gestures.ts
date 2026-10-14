@@ -3,7 +3,7 @@
  * `canvasGestures` is a Svelte action for the canvas root; the element
  * marked `data-canvas-surface` inside it is the pannable area.
  */
-import type { ResizeGrip } from "@yard/shared/ui";
+import type { ResizeGrip, WorkRef } from "@yard/shared/ui";
 import { normalizeUrl, type CanvasState } from "./canvas.svelte.ts";
 import { framesAround } from "./frames.ts";
 import { formatKeys, hotkeys, isTyping, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
@@ -52,6 +52,12 @@ const PRESSABLE = "button, a[href], [role='button']";
  */
 const PROJECT_DROP = "data-project-drop";
 const PROJECT_DROP_OVER = "data-project-drop-over";
+/**
+ * The work composer outside the canvas (the dock, Home's): letting dragged blocks go on it adds them to its context
+ * and leaves them where they were. It hears `workrefover` (detail: whether blocks hover it) and `workrefdrop` (detail:
+ * the blocks as `WorkRef`s, without their tab: the composer knows the one on screen).
+ */
+const WORK_DROP = "data-work-drop";
 
 type Gesture =
 	/** A finger on a block's scrolling body (`data-scroll`): up and down scroll it; across, it becomes a pan (or a drag of the selected block). */
@@ -248,6 +254,28 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		hovered = row;
 		hovered?.setAttribute(PROJECT_DROP_OVER, "");
 	}
+	/** The work composer the dragged blocks are over, told so it shows. */
+	let workOver: Element | null = null;
+	function hoverWork(target: Element | null) {
+		if (target === workOver) return;
+		workOver?.dispatchEvent(new CustomEvent("workrefover", { detail: false }));
+		workOver = target;
+		workOver?.dispatchEvent(new CustomEvent("workrefover", { detail: true }));
+	}
+	/** The work composer under the pointer: the dock over the page, or the board's own bar, which sits inside the canvas. */
+	function workAt(event: PointerEvent): Element | null {
+		const under = document.elementFromPoint(event.clientX, event.clientY);
+		return under?.closest(`[${WORK_DROP}]`) ?? null;
+	}
+	/** The blocks being dragged, as the work composer's context. */
+	function draggedRefs(): WorkRef[] {
+		return [...(canvas.drag?.ids ?? [])].flatMap((id): WorkRef[] => {
+			const block = canvas.byId.get(id);
+			if (!block) return [];
+			return [{ kind: block.type === "prototype" ? "prototype" : "block", id, label: canvas.titleOf(block) || "Untitled", blockType: block.type, ...(block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {}) }];
+		});
+	}
+
 	/** The project row under the pointer, when it is outside the canvas. The pointer is captured, so the element is looked up by position. */
 	function projectRowAt(event: PointerEvent): Element | null {
 		const under = document.elementFromPoint(event.clientX, event.clientY);
@@ -257,6 +285,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	function abort() {
 		flushFrame();
 		hover(null);
+		hoverWork(null);
 		dragSnap = null;
 		guides.clear();
 		if (gesture?.kind === "drag") canvas.endDrag(false);
@@ -447,6 +476,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		} else {
 			// Off the canvas, over a project's row in the sidebar: letting go there links the blocks into that project.
 			const row = projectRowAt(event);
+			hoverWork(workAt(event));
 			const alt = event.altKey;
 			perFrame(() => {
 				const zoom = canvas.viewport.zoom;
@@ -493,7 +523,14 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			hover(null);
 			dragSnap = null;
 			guides.clear();
-			if (g.moved) {
+			const work = g.moved ? workAt(event) : null;
+			hoverWork(null);
+			if (work) {
+				// Let go on the work composer: the blocks are its context, and they stay where they were.
+				work.dispatchEvent(new CustomEvent("workrefdrop", { detail: draggedRefs() }));
+				canvas.endDrag(false);
+				swallowClick();
+			} else if (g.moved) {
 				// What Alt is at the moment of letting go decides whether a note takes the blocks.
 				canvas.dragInto(event.altKey);
 				canvas.endDrag(true);

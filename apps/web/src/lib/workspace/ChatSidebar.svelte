@@ -1,13 +1,13 @@
 <script lang="ts">
 	import type { ChatPin } from "./chat-pin.ts";
-	import { homeRequest } from "#lib/workspace/home.svelte.ts";
-	import { selectionRefs } from "#lib/workspace/request.svelte.ts";
+	import { selectionRefs, workRef } from "#lib/workspace/context-ref.ts";
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatList, ChatRail, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, ModelPicker, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
-	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
+	import { Banner, ChatForkConfirm, ChatList, ChatRail, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
+	import { workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
+	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
@@ -35,7 +35,7 @@
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import ContextPickerDialog from "./ContextPickerDialog.svelte";
-	import type { ContextRef } from "./request.svelte.ts";
+	import type { ContextRef } from "./context-ref.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -150,7 +150,7 @@
 	const noneText = $derived(defaults.workspace === "workspace" && !session.chatFocus ? "Whole workspace. Select blocks to focus." : session.pinned.length ? `${session.pinned.length} pinned. Select blocks to add more.` : "Nothing selected. Select blocks to give context.");
 
 	// Which agent messages go to. The sidebar is recreated with the session, so the workspace is fixed for its lifetime.
-	const agent = untrack(() => new AgentChoiceState(session.workspace!.id, () => ({ provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null })));
+	const agent = untrack(() => workspaceAgent(session));
 	let pickerAnchor = $state<HTMLElement | null>(null);
 
 	onMount(() => void agent.load());
@@ -559,12 +559,11 @@
 		});
 	});
 
-	/** `/spec …`: Home's request field set to a spec, with what follows the command as its text and the selection as context. */
+	/** `/spec …`: the work composer with a spec first, what follows the command as its text and the selection as context. */
 	function specFromDraft() {
 		if (!chat) return;
-		homeRequest.ask("spec", chat.draft.trim() || undefined, selectionRefs(session));
+		session.work?.start({ mode: "work", specFirst: true, text: chat.draft.trim() || undefined, refs: selectionRefs(session).map((ref) => workRef(ref)) });
 		chat.draft = "";
-		void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/home`);
 	}
 
 	function clearComposer() {
@@ -624,7 +623,7 @@
 
 	{#if !pin?.single && (tabList.length > 1 || (canAct && tabList.length > 0))}
 		<div class="flex-none" bind:clientHeight={tabsHeight}>
-			<ChatTabs tabs={tabList} selected={log ? LOG_TAB : tabs.selectedId} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? newChat : undefined} onlist={() => (listing = !listing)} {listing} />
+			<ChatTabs tabs={tabList} selected={log ? LOG_TAB : tabs.selectedId} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? newChat : undefined} onlist={() => (listing = !listing)} {listing} refOf={(id) => (id === LOG_TAB ? null : { kind: "chat", id, label: tabList.find((tab) => tab.id === id)?.label ?? "Chat" })} />
 		</div>
 	{/if}
 
@@ -709,7 +708,7 @@
 			onsend={() => chat.submit(agent.choice)}
 			onstop={() => chat.stop()}
 			onattach={(files) => chat.attach(files)}
-			onaddcontext={canAddContext && blocked === null ? addContext : undefined}
+			attachFrom={canAddContext && blocked === null ? [{ id: "board", label: "A board", icon: "board", run: () => addContext("board", composerButton("attach")!) }, { id: "repository", label: "A repository", icon: "branch", run: () => addContext("repository", composerButton("attach")!) }] : []}
 			onremoveattachment={(id) => chat.removeAttachment(id)}
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
 			onremovequeued={blocked ? undefined : (id) => chat.unqueue(id)}
@@ -774,25 +773,4 @@
 	/>
 {/if}
 
-{#if pickerAnchor}
-	<Popover anchor={pickerAnchor} placement="top-start" width={280} padding={0} label="Agent and model" onclose={() => (pickerAnchor = null)}>
-		<div data-chat-picker>
-			<ModelPicker
-				agents={agent.agents}
-				agent={agent.provider ?? ""}
-				model={agent.model}
-				effort={agent.effort}
-				efforts={agent.efforts}
-				onselect={(provider, model) => {
-					agent.select(provider, model);
-					pickerAnchor = null;
-				}}
-				oneffort={(effort) => agent.setEffort(effort)}
-				onconnect={() => {
-					pickerAnchor = null;
-					void goto("/account#agents");
-				}}
-			/>
-		</div>
-	</Popover>
-{/if}
+{#if pickerAnchor}<AgentPickerPopover {agent} anchor={pickerAnchor} onclose={() => (pickerAnchor = null)} />{/if}

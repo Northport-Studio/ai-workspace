@@ -540,6 +540,13 @@
       "when": 1791995250405,
       "tag": "0076_wealthy_sauron",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1791997177331,
+      "tag": "0077_faithful_klaw",
+      "breakpoints": true
     }
   ]
 }

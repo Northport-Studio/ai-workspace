@@ -129,6 +129,8 @@ export const container = pgTable(
 		unstarted: boolean("unstarted").notNull().default(false),
 		/** The board tab it was made from (null: the first tab, the workspace canvas): where its merged monitors' blocks go unless another is picked. */
 		sourceSheetId: text("source_sheet_id"),
+		/** The board doc it was started from, on the board of `sourceSheetId`: the doc lists it as linked work. Null otherwise. */
+		sourceDocId: text("source_doc_id"),
 		/** When an AI name (title and branch) was asked for, whatever came of it: it is asked once. */
 		namedAt: ts("named_at"),
 		/** Closed: its directory is in the workspace's archive and it can be reopened. */

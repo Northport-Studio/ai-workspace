@@ -99,6 +99,8 @@ export interface PromptBoardLibrary {
 	uploads: number;
 	/** The board's filing rules as Markdown (`settings.filingRules`, else `DEFAULT_FILING_RULES`). */
 	filingRules: string;
+	/** This chat's id, when the runner reads questions in docs (```question fences): the agent asks in the doc and names the chat. */
+	chat?: string;
 }
 
 /** The block a block chat works for. `sheetId` null: the first tab (the workspace canvas itself). */
@@ -546,7 +548,32 @@ Use:
 - \`yard-canvas docs\` — the docs of this board (id, title, file) and its folders with how many blocks each.
 - \`yard-canvas extract\`, \`tree\`, \`monitor\`, \`spec\`, \`prototype\` and \`list\` work as on a canvas; \`size\`, \`move\`, \`connect\` and \`layout\` do not work on a board that keeps docs.
 
-When you make something worth keeping (a write-up, a picture, an excerpt), file it by the rules above and place it in the doc it belongs to; say in your reply what you filed where.`;
+When you make something worth keeping (a write-up, a picture, an excerpt), file it by the rules above and place it in the doc it belongs to; say in your reply what you filed where.${library.chat ? `\n\n${askInDoc(library.chat)}` : ""}`;
+}
+
+/** A doc chat asks its open questions in the doc, in the section they are about, rather than with a `chat-questions` block. */
+function askInDoc(chat: string): string {
+	return `# Asking in the doc
+
+When something about a doc is still open and only a person can decide it, ask in the doc itself rather than with a \`chat-questions\` block: edit the doc's file and put a \`\`\`question\` fence in the section the question is about, where the answer belongs. One fence per question:
+
+\`\`\`\`
+\`\`\`question
+id: q-research-home
+chat: ${chat}
+of: 1 of 2
+Where should research live?
+- Under the board, next to projects | screens.md does this today
+- Under the doc that started it
+\`\`\`
+\`\`\`\`
+
+- \`id\`: short, lowercase, unique in the doc. \`chat\`: always \`${chat}\`, this chat. \`of\`: which of the questions you are asking now this is ("1 of 2"); leave the line out for a single question.
+- Then the question on one line, then each option on a line of its own, \`- option\`, with \` | \` and a short hint when one helps (where it comes from, what it costs). Two to four options; the person can always write something else.
+- The doc shows it as a card with the options. A fence that is not exactly this shape stays a code block.
+- Say in your reply in one line where you asked and how many; then stop and wait.
+- When the person picks, the fence gets an \`answer:\` line (and \`at:\`) and this chat gets the message \`You answered in the doc: “…”\`. Take the answer as decided and carry on. Leave an answered fence where it is: the doc shows it as the answer, with a way to change it.
+- Questions about something other than a doc (which repository to read, what to build) are still asked with a \`chat-questions\` block.`;
 }
 
 /**

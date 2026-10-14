@@ -12,7 +12,7 @@
 	import { useSession, type ContainerFlow } from "#lib/state/workspace.svelte.ts";
 	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
 	import { tabHref } from "#lib/workspace/places.ts";
-	import type { ContextRef } from "#lib/workspace/request.svelte.ts";
+	import type { ContextRef } from "#lib/workspace/context-ref.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 

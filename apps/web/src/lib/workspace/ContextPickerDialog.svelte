@@ -16,7 +16,7 @@
 	import { tabName } from "#lib/state/sheets.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { ContextPicker, intersects, WHOLE_THINGS, type WholeThing } from "./context-picker.svelte.ts";
-	import { contextRef, type ContextRef } from "./request.svelte.ts";
+	import { contextRef, type ContextRef } from "./context-ref.ts";
 
 	interface Props {
 		session: WorkspaceSession;

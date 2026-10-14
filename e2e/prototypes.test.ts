@@ -35,15 +35,16 @@ afterAll(() => e2e?.stop());
 
 describe("prototypes", () => {
 	test(
-		"Build prototype on a selection, from the request field: the block appears at once, working, joined to the selected block by a thin line; then it shows the gallery, and the files are in Files",
+		"Build prototype on a selection, from the board's work composer: the block appears at once, working, joined to the selected block by a thin line; then it shows the gallery, and the files are in Files",
 		journey("prototype-make", () => [alex], async () => {
 			await byId(alex, brief).locator("[data-note-head]").click();
 			await until("one block selected", () => selectionOf(alex), (ids) => ids.length === 1);
 			const before = await alex.locator(TOP).count();
-			// The request field has the selected block as its context; "Prototype" is one of its four kinds. No form, no dialog.
+			// The board's work composer has the selected block as its context; "Prototype" is one of its four modes. No form, no dialog.
 			const field = boardRequest(alex);
 			await field.waitFor(T);
-			expect(await field.locator("[data-request-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-request-chip")))).toEqual([brief]);
+			expect(await field.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")))).toEqual([`block:${brief}`]);
+			expect(await field.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "prototype", "investigate"]);
 			await requestFromBoard(alex, "prototype", "Bulk select in the asset library");
 			expect(await alex.locator("[data-dialog], [data-add-prototype]").count()).toBe(0);
 

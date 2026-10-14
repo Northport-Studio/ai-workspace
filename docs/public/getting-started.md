@@ -90,54 +90,61 @@ Only the first open row has the filled button. **Hide the guide** puts it
 away for everyone; **Show the quick start** in the workspace menu of the top
 bar brings it back. See [the guide](features/stats.md#quick-start).
 
-With the guide hidden or done, Home asks **What do you want to do?** with
-one field:
+With the guide hidden or done, Home asks **What do you want to work on?**
+with the [work composer](features/canvas.md#work-composer):
 
-1. **Context**: your pinned blocks, as chips. Remove one to leave it out of
-   this request, or choose **Edit context** to pick blocks from any board.
-2. Say what you want in the text field.
-3. Choose what you get: **Work now** (an agent starts at once in its own
-   branch), **Write a spec** (a plan to edit before any code is written),
-   **Prototype** (screens to review) or **Investigate** (an answer on a
-   board tab of its own, with a chat).
-4. Press the button, which reads **Start work**, **Write spec**, **Build
-   prototype** or **Investigate**. There is no dialog: you land on the
-   project, the spec, the prototype or the investigation.
+1. Say what you want in the text box.
+2. Choose a mode: **Ask** (an answer in a chat), **Work** (an agent starts
+   a project in its own branch; turn on **Create a spec first** for a plan
+   to edit before any code is written), **Prototype** (screens to review)
+   or **Investigate** (an answer on a board tab of its own, with a chat).
+3. **Context**: the chips above the text. **+** picks blocks from any
+   board, and **and N pinned** says the board's pinned blocks go along.
+   The board button says where a project goes ("New project in
+   <board>").
+4. Press the button, which reads **Start work**, **Start with a spec**,
+   **Ask**, **Build prototype** or **Investigate**, or `⌘/Ctrl+Enter`.
+   There is no dialog: you land on the chat, the project, the spec, the
+   prototype or the investigation.
 
-Under the field, **Needs you** lists the projects that wait for an answer
-(**Answer**) or are done and wait for a review (**Review**), and **In
-progress** lists the projects and investigations an agent is working on
-(**Open**). The same field is at the bottom of a board when you select
-blocks there; see [the board](features/canvas.md#the-request-field).
+What you write there is kept as you move around: `⌘J` (or `Ctrl+J`) opens
+the same draft in a floating **Start work** composer on any page of the
+workspace. While the guide is open, its **Ask for something** rows bring
+the composer up over the guide with that mode chosen.
 
-A workspace's board opens on an overview of its docs and projects, with the composer at the bottom to start from what you tick; open a doc to get the board's files by kind in the side nav, a composer floating over the doc, and the chats on the right: see [Boards: docs and files](/docs/features/canvas).
+Under the composer, **Needs you** lists the projects that wait for an
+answer (**Answer**) or are done and wait for a review (**Review**), and
+**In progress** lists the projects and investigations an agent is working
+on (**Open**). The same composer comes up at the bottom of a board's canvas
+when you select blocks there.
+
+A workspace's board opens on an overview of its docs and projects; open a doc to write in it, with the board's chats on the right. On a doc, the board overview and a prototype, a **Start work ⌘J** button at the bottom opens the work composer: see [Boards: docs and files](/docs/features/canvas).
 
 ## Finding your way
 
 The left sidebar lists every place of the workspace, in the same spot on
 every page:
 
-- **Home**.
-- **Boards**: one row per board, and **+** for a new board. The open board
-  unfolds under its row with its docs and its open
-  [investigations](features/investigations.md); the chevron before a board
-  unfolds or folds it without opening it.
-- **Work**: **Projects** ("2 need you" when agents wait for an answer),
-  **Monitors** ("1 failing", else "3 waiting"), **Insights**, **Apps**
-  (the number of apps running), **Feedback**, **Pinned** and **Files**.
-- At the foot: **Repositories** and **People** with their counts,
-  **Settings**, and the runner's state, "Runner connected" or "Runner
-  offline".
+- **Home** and **Files**. **Files** opens the
+  [Files panel](features/files.md#files-panel) beside the sidebar.
+- **Boards**: one row per board, and **+** for a new board. A board
+  unfolds under its row into **Docs**, **Prototypes**, **Projects** and
+  **Research** (its [investigations](features/investigations.md)), each
+  with its count and each folding on its own; the chevron before a board
+  unfolds or folds it without opening it. A project that needs you says so.
+- Below a line: **Monitors** ("1 failing", else "3 waiting"),
+  **Insights**, **Apps** (the number of apps running) and **Feedback**.
+- At the foot: **Repositories**, **People**, **Settings**, and the
+  runner's state.
 
-**Boards** and **Work** fold from their headers, like the sections of a code
-editor, and stay folded across reloads; a folded Work still says what needs
-you. The chevron of the **Projects** row unfolds the projects under it,
-grouped **Needs you**, **Working** and **Ready**, one line each, and **All
-projects** at the end (or the Projects label itself) opens the Projects
-page. Rest the pointer on a project, or reach it with the keyboard, to see
-its state in a card beside the sidebar: its steps, agent, changes, checks
-and last update. On a touch screen the **ⓘ** of a row opens the same card
-as a sheet. Opening a project unfolds Projects by itself.
+**Boards** folds from its header, like a section of a code editor, and
+stays folded across reloads. Going to a board or one of its projects
+unfolds the way to it. Every doc, prototype, project and research row has a
+**⋯** menu: **Start work**, **New chat**, **Open beside**, **Add to the
+open composer**, **Copy link**, **Rename**, **Archive** (**Close project** for a project) and more. Drag a
+row onto the work composer to add it as context. The Projects and Pinned
+pages have no row of their own: open them from Search (**Go to projects**,
+**Go to Pinned**).
 
 Drag the sidebar's right edge to make it wider or narrower; a double click
 on the edge gives the default width back.

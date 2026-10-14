@@ -1,13 +1,22 @@
 <script lang="ts" module>
+	import type { IconName } from "../icons.ts";
+
 	/** One line of the excerpt: its number and its markup (escaped or highlighted by the caller). */
 	export interface FilePeekLine {
 		n: number;
 		html: string;
 	}
+
+	/** Something that refers to a file: a doc that places it, a project that started from it. */
+	export interface FileReference {
+		id: string;
+		label: string;
+		icon: IconName;
+	}
 </script>
 
 <script lang="ts">
-	import { portal } from "../anchor.ts";
+	import { portal, type Placement } from "../anchor.ts";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import Skeleton from "../controls/Skeleton.svelte";
@@ -20,8 +29,14 @@
 		name: string;
 		/** Where it is, as a terminal shows it: `~/atlas/web/src/components`. */
 		location: string;
-		/** Language, lines and size: `TypeScript, 182 lines, 5.4 KB`. */
+		/** Kind, lines and size: `TypeScript, 182 lines, 5.4 KB`. */
 		meta?: string;
+		/** Who changed it last, and when: `edited 2 h ago by Henrik`. */
+		edited?: string;
+		/** The docs and projects that refer to the file, as chips under the excerpt. */
+		refs?: FileReference[];
+		/** Where the card stands next to `anchor`: above a link in the chat, beside a row of a file tree. */
+		placement?: Placement;
 		status: "loading" | "ready" | "binary" | "error";
 		lines?: FilePeekLine[];
 		/** The line the link points at. */
@@ -36,7 +51,8 @@
 		onleave?: () => void;
 	}
 
-	let { anchor, name, location, meta, status, lines = [], mark, image, error, inline = false, onenter, onleave }: Props = $props();
+	let { anchor, name, location, meta, edited, refs = [], placement = "top-start", status, lines = [], mark, image, error, inline = false, onenter, onleave }: Props = $props();
+	const facts = $derived([meta, edited].filter(Boolean).join(" · "));
 
 	const CARD = "w-[360px] max-w-[calc(100vw-16px)] overflow-hidden rounded-panel border border-line-strong bg-surface text-fg shadow-overlay";
 </script>
@@ -47,7 +63,7 @@
 		<div class="flex min-w-0 flex-1 flex-col gap-[1px]">
 			<span class="truncate font-mono text-small text-fg">{name}</span>
 			<span class="truncate font-mono text-small text-fg-muted" title={location}>{location}</span>
-			{#if meta}<span class="truncate text-small text-fg-muted">{meta}</span>{/if}
+			{#if facts}<span class="truncate text-small text-fg-muted" data-file-peek-facts>{facts}</span>{/if}
 		</div>
 	</div>
 	{#if status === "loading"}
@@ -71,13 +87,21 @@
 	{:else}
 		<p class="m-0 px-[10px] py-[10px] text-small text-fg-muted">{error || "Could not read the file."}</p>
 	{/if}
+	{#if refs.length}
+		<div class="flex flex-wrap items-center gap-[6px] border-t border-line px-[10px] py-[8px]" data-file-peek-refs>
+			<span class="text-small text-fg-muted">Referenced in</span>
+			{#each refs as ref (ref.id)}
+				<span class="inline-flex h-6 min-w-0 max-w-full items-center gap-[6px] rounded-full border border-line bg-surface px-[8px] text-small text-fg"><Icon name={ref.icon} size={12} class="flex-none text-fg-muted" /><span class="truncate">{ref.label}</span></span>
+			{/each}
+		</div>
+	{/if}
 	<div class="border-t border-line px-[10px] py-[5px] text-small text-fg-muted">Click to open{mark ? ` at line ${mark}` : ""}</div>
 {/snippet}
 
 {#if inline}
 	<div class={CARD} data-file-peek>{@render body()}</div>
 {:else}
-	<div use:portal use:floating={{ anchor, placement: "top-start", gap: 6 }} role="tooltip" data-file-peek class={cx("z-[80]", CARD)} onpointerenter={onenter} onpointerleave={onleave}>
+	<div use:portal use:floating={{ anchor, placement, gap: 6 }} role="tooltip" data-file-peek class={cx("z-[80]", CARD)} onpointerenter={onenter} onpointerleave={onleave}>
 		{@render body()}
 	</div>
 {/if}

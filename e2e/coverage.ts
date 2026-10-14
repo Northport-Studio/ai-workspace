@@ -398,20 +398,30 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/lib/workspace/project-selection.svelte.ts", "apps/web/src/lib/workspace/QueueMergeDialog.svelte", "apps/web/src/lib/container/merge-queue.ts", "apps/api/src/lib/merge-queue.ts", "apps/api/src/v1/merge-queue.ts"],
 		run: ["merge-queue", "spec-flow"],
 	},
-	{ why: "the workspace's sidebar: places, boards, the project list (and its multi-select), the open tab's outline", paths: ["apps/web/src/lib/workspace/WorkspaceNavHost.svelte", "packages/shared/ui/app/WorkspaceNav.svelte", "apps/web/src/lib/workspace/places.ts", "apps/web/src/lib/workspace/nav-tree.svelte.ts", "packages/shared/ui/app/ProjectStateCard.svelte"], run: [...WORKSPACE, "merge-queue", "redesign-criteria"] },
+	{ why: "the workspace's sidebar: Home and Files, boards with their docs, prototypes, projects and research, the rows' ⋯ menus, the open tab's outline", paths: ["apps/web/src/lib/workspace/WorkspaceNavHost.svelte", "packages/shared/ui/app/WorkspaceNav.svelte", "packages/shared/ui/app/NavItemMenu.svelte", "apps/web/src/lib/workspace/nav-items.svelte.ts", "apps/web/src/lib/workspace/places.ts", "apps/web/src/lib/workspace/nav-tree.svelte.ts", "packages/shared/ui/app/ProjectStateCard.svelte"], run: [...WORKSPACE, "merge-queue", "redesign-criteria", "home", "docs", "work-dock", "doc-page"] },
 	{
 		why: "spec blocks on a board, their panel, the thin lines and the one Add menu",
 		paths: ["packages/shared/ui/canvas/{SpecBlock,SpecPanel,AddMenu}.svelte", "packages/shared/src/canvas/spec.ts", "apps/web/src/lib/canvas/{spec-blocks.svelte.ts,BoardSpecPanel.svelte}", "apps/web/src/lib/canvas/blocks/Spec.svelte"],
 		run: ["spec-blocks", "canvas-tools", "spec-flow", "redesign-criteria"],
 	},
 	{
-		why: "Home, the request field (on Home and on a board), the context picker and the getting-started guide",
+		why: "starting work: the one work composer (Home, a board's bar, the ⌘J dock and its Start work button), its draft, where it starts from on a board's page, and the context picker",
+		paths: [
+			"apps/web/src/lib/workspace/{WorkComposer.svelte,WorkDock.svelte,work-draft.svelte.ts,context-ref.ts,request-repos.ts,ContextPickerDialog.svelte,context-picker.svelte.ts}",
+			"apps/web/src/lib/board/work-place.ts",
+			"packages/shared/ui/app/{WorkDockHead,StartWorkButton}.svelte",
+			"packages/shared/ui/app/composer/**",
+		],
+		run: ["work-dock", "doc-page", "composer", "home", "investigations", "stats", "canvas-tools", "prototypes", "prototype-page", "keyboard", "mobile", "workspace", "redesign-criteria", "spec-flow"],
+	},
+	{
+		why: "Home, its work composer and the getting-started guide",
 		paths: [
 			"apps/web/src/routes/(app)/*/w/*/home/**",
 			"apps/web/src/routes/(app)/*/w/*/start/**",
-			"apps/web/src/lib/workspace/{RequestFieldHost.svelte,request.svelte.ts,ContextPickerDialog.svelte,context-picker.svelte.ts,home.svelte.ts}",
+			"apps/web/src/lib/workspace/home.svelte.ts",
 			"apps/web/src/lib/workspace/{GettingStarted.svelte,getting-started.ts}",
-			"packages/shared/ui/app/{RequestField,GettingStartedGuide,QuickStartRow,WorkRow}.svelte",
+			"packages/shared/ui/app/{GettingStartedGuide,QuickStartRow,WorkRow}.svelte",
 			"apps/api/src/lib/quick-start.ts",
 		],
 		run: ["home", "investigations", "stats", "canvas-tools", "prototypes", "keyboard", "mobile", "workspace", "redesign-criteria"],
@@ -476,12 +486,21 @@ export const RULES: readonly Rule[] = [
 	// --- a board as docs ---------------------------------------------------------------------------------------
 	{ why: "a board's uploads page, Move to… and the filing rules", paths: ["apps/web/src/lib/board/{uploads.svelte.ts,UploadsPage.svelte}", "packages/shared/ui/app/{UploadsTable,MoveToPopover,FilingRulesDialog,FiledCard}.svelte", "apps/web/src/routes/(app)/*/w/*/b/*/uploads/**"], run: ["uploads"] },
 	{ why: "a prototype as a page of its own", paths: ["apps/web/src/lib/prototypes/**", "packages/shared/ui/canvas/{PrototypeHeader,PrototypeScreenCard,PrototypeScreenView,ScreenComments}.svelte", "apps/web/src/routes/(app)/*/w/*/b/*/prototypes/**"], run: ["prototype-page"] },
-	{ why: "the composer of a board's doc", paths: ["apps/web/src/lib/board/composer.svelte.ts", "packages/shared/ui/app/DocComposer.svelte"], run: ["composer", "prototype-page"] },
-	{ why: "the chats of a board, per doc", paths: ["apps/web/src/lib/board/{doc-chats.svelte.ts,DocChats.svelte,FilePreviewPane.svelte}"], run: ["doc-chats", "composer"] },
+	{ why: "the chats of a board, per doc: the chat column beside a doc (⌘. hides it), its tabs and history", paths: ["apps/web/src/lib/board/{doc-chats.svelte.ts,DocChats.svelte}"], run: ["doc-chats", "composer", "work-dock", "doc-page"] },
 	{
-		why: "a board as docs: its doc page, its Files panel and the blocks placed in a doc",
-		paths: ["apps/web/src/lib/board/**", "apps/web/src/lib/editor/{page-views.svelte.ts,EmbedView.svelte,CardsView.svelte}", "packages/shared/ui/app/BoardFiles.svelte", "packages/shared/ui/canvas/DocEmbed.svelte", "packages/shared/src/canvas/docs.ts", "apps/runner/src/doc/{docs-files.ts,migrate-docs.ts}"],
-		run: ["docs", "composer", "doc-chats", "uploads", "prototype-page", "board-files"],
+		why: "a doc's header and what hangs under it: the repository selector, the linked work of projects started from the doc, the agent's questions in the doc",
+		paths: [
+			"apps/web/src/lib/board/{DocPage.svelte,doc-repos.ts}",
+			"packages/shared/ui/app/{RepoSelect,LinkedWorkBand,QuestionOption}.svelte",
+			"packages/shared/ui/canvas/{DocQuestion,DocAnswered}.svelte",
+			"packages/shared/src/doc/question.ts",
+		],
+		run: ["docs", "doc-chats", "work-dock", "composer", "doc-page"],
+	},
+	{
+		why: "a board as docs: its overview, its doc page and the blocks placed in a doc",
+		paths: ["apps/web/src/lib/board/**", "apps/web/src/lib/editor/{page-views.svelte.ts,EmbedView.svelte,CardsView.svelte}", "packages/shared/ui/canvas/DocEmbed.svelte", "packages/shared/src/canvas/docs.ts", "apps/runner/src/doc/{docs-files.ts,migrate-docs.ts}"],
+		run: ["docs", "composer", "doc-chats", "uploads", "prototype-page", "board-files", "work-dock", "doc-page"],
 	},
 	{ why: "the list view of a tab and the Pinned page", paths: ["packages/shared/ui/canvas/{BoardList,ListRow,ListSection,BoardViewSwitch}.svelte", "packages/shared/src/canvas/board-outline.ts", "apps/web/src/lib/canvas/{list-rows.ts,board-view.svelte.ts}", "apps/web/src/lib/state/pinned-index.svelte.ts", "apps/web/src/routes/(app)/*/w/*/pinned/**"], run: ["sheets", "mobile", "canvas-tools", "frame", "redesign-criteria"] },
 	{
@@ -509,6 +528,16 @@ export const RULES: readonly Rule[] = [
 			"apps/runner/src/container/**",
 		],
 		run: PROJECT,
+	},
+	{
+		why: "the Files panel beside the sidebar (the bare /files too), the hover preview and the file dialog",
+		paths: [
+			"apps/web/src/routes/(app)/*/w/*/files/**",
+			"apps/web/src/lib/files/{FilesPanelHost.svelte,files-panel.svelte.ts,FileDialogHost.svelte,file-dialog.svelte.ts}",
+			"packages/shared/ui/files/FilesPanel.svelte",
+			"packages/shared/ui/app/{FileDialog,FilePeek}.svelte",
+		],
+		run: ["files", "board-files", "docs", "doc-chats", "uploads", "mobile", "prototype-page"],
 	},
 	{
 		why: "files beside the canvas and their previews",
@@ -554,6 +583,11 @@ export const RULES: readonly Rule[] = [
 			"packages/shared/ui/app/BackgroundWorkList.svelte",
 		],
 		run: ["test-progress", "background"],
+	},
+	{
+		why: "the one composer (its chat and work variants) and the chat tabs, in every chat and wherever work is started",
+		paths: ["packages/shared/ui/app/{Composer,ChatTabs}.svelte"],
+		run: [...AGENT, "doc-chats", "composer", "work-dock", "doc-page", "home", "canvas-tools"],
 	},
 	{
 		why: "the chat and the agent",

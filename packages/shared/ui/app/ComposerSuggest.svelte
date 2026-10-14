@@ -21,11 +21,11 @@
 <div
 	{id}
 	role="listbox"
-	aria-label={items[0]?.kind === "command" ? "Commands" : "Files"}
+	aria-label={items[0]?.kind === "command" ? "Commands" : "Add with @"}
 	class={cx("absolute left-0 right-0 z-20 flex max-h-[240px] flex-col overflow-y-auto rounded-panel border border-line bg-surface p-1 shadow-overlay", placement === "above" ? "bottom-full mb-[6px]" : "top-full mt-[6px]")}
 	data-composer-suggest={items[0]?.kind}
 >
-	{#each items as item, i (item.kind === "command" ? `c:${item.command.name}` : `f:${item.path}`)}
+	{#each items as item, i (item.kind === "command" ? `c:${item.command.name}` : item.kind === "ref" ? `r:${item.ref.id}` : `f:${item.path}`)}
 		<!-- The field keeps the focus: pressing an entry must not blur it first. -->
 		<button
 			type="button"
@@ -41,6 +41,9 @@
 			{#if item.kind === "command"}
 				<span class="flex-none font-mono text-small">/{item.command.name}{#if item.command.args}<span class="text-fg-muted"> {item.command.args}</span>{/if}</span>
 				{#if item.command.summary}<span class="min-w-0 truncate text-small text-fg-muted">{item.command.summary}</span>{/if}
+			{:else if item.kind === "ref"}
+				<span class="min-w-0 flex-1 truncate text-small" data-suggest-ref={item.ref.id}>{item.ref.label}</span>
+				{#if item.ref.group}<span class="flex-none text-small text-fg-muted">{item.ref.group}</span>{/if}
 			{:else}
 				<span class="flex-none font-mono text-small">{item.path.split("/").pop()}</span>
 				<span class="min-w-0 truncate font-mono text-small text-fg-muted" title={item.path}>{item.path}</span>

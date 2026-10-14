@@ -30,6 +30,7 @@
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import Modal from "../Modal.svelte";
+	import QuestionOption from "./QuestionOption.svelte";
 	import Spinner from "../Spinner.svelte";
 	import TextArea from "../TextArea.svelte";
 	import TextField from "../TextField.svelte";
@@ -186,20 +187,7 @@
 					<div role="radiogroup" tabindex="-1" aria-labelledby="{uid}-{q.id}" class="flex flex-col gap-[2px]" onkeydown={(e) => choiceKeydown(e, q)}>
 						{#each q.options ?? [] as option, i (option)}
 							{@const on = answers[q.id] === option}
-							<button
-								type="button"
-								role="radio"
-								aria-checked={on}
-								tabindex={on || (!text(q.id) && i === 0) ? 0 : -1}
-								disabled={busy}
-								onclick={() => onanswer(q.id, option)}
-								class="flex min-h-8 items-center gap-2 rounded-control border-none bg-transparent px-1.5 py-1 text-left text-body text-fg transition-colors duration-150 hover:bg-surface-hover"
-							>
-								<span class={cx("grid h-[14px] w-[14px] flex-none place-items-center rounded-full border-[1.5px]", on ? "border-accent-text" : "border-line-strong")}>
-									{#if on}<span class="h-[6px] w-[6px] rounded-full bg-accent-text"></span>{/if}
-								</span>
-								<span class="min-w-0 flex-1">{option}</span>
-							</button>
+							<QuestionOption label={option} checked={on} tabindex={on || (!text(q.id) && i === 0) ? 0 : -1} disabled={busy} onclick={() => onanswer(q.id, option)} />
 						{/each}
 					</div>
 				{:else if q.type === "multi"}

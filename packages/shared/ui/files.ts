@@ -3,3 +3,4 @@ export { default as FileFinder, type FileFinderGroup, type FileFinderHit } from 
 export { default as FileTree, type FileTreeNode } from "./files/FileTree.svelte";
 export { default as FileTreeSection } from "./files/FileTreeSection.svelte";
 export { default as RepoFileHead } from "./files/RepoFileHead.svelte";
+export { default as FilesPanel } from "./files/FilesPanel.svelte";

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, type NavMenuItem, TopNav, ContextSwitcher, RunnerChip, type RunnerChipKind, PresenceStack, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatList, ChatRail, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab, QueuedMessages, RunnerUpdateDialog } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, type NavMenuItem, TopNav, ContextSwitcher, RunnerChip, type RunnerChipKind, PresenceStack, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatList, ChatRail, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, QuestionOption, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab, QueuedMessages, RunnerUpdateDialog } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -240,6 +240,7 @@
 		},
 		{ id: "s7", kind: "read", label: "Read", detail: "uploads/mood-board.png", input: '{\n  "file_path": "/home/ws/workspace/uploads/mood-board.png"\n}', output: "[image]", href: "#ChatActivity", image: "/og.png" },
 		{ id: "s8", kind: "other", label: "Updated the plan" },
+		{ id: "s8b", kind: "edit", label: "Asked in the doc", detail: "Open questions · 2", asked: 2, input: '{\n  "file_path": "docs/rethinking-the-board.md",\n  "new_string": "```question\\nid: q-research\\n…"\n}' },
 		{ id: "s9", kind: "run", label: "Ran", detail: "bun run typecheck", folder: { name: "ai-workspace", path: "~/workspace/okay-users-reported-the/ai-workspace" }, commands: ["bun run typecheck"], command: "cd ~/workspace/okay-users-reported-the/ai-workspace && bun run typecheck", output: "0 errors" },
 		{
 			id: "s10",
@@ -794,7 +795,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatActivity" note="running (open; steps about a file link to it; a read of an image shows it; a command says what ran, with its folder as a tag, and opens to its commands one by one; a sent message opens to what it says), finished (collapsed), empty">
+<Demo name="ChatActivity" note="running (open; steps about a file link to it; a read of an image shows it; a command says what ran, with its folder as a tag, and opens to its commands one by one; a sent message opens to what it says; an edit that asked in a doc reads Asked in the doc · section · N), finished (collapsed), empty">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-panel bg-surface p-[14px]">
 		<ChatActivity {steps} running open={activityOpen} ontoggle={() => (activityOpen = !activityOpen)} onopen={(id) => (subagentOpened = id)} />
 		<ChatActivity {steps} running={false} summary="Edited 2 files and ran the tests" open={activityDoneOpen} ontoggle={() => (activityDoneOpen = !activityDoneOpen)} />
@@ -1051,6 +1052,16 @@
 			onsubmit={() => {}}
 			picture={(media) => directionPictures[media.path] ?? { status: "unavailable", reason: "No preview" }}
 		/>
+	</div>
+</Demo>
+
+<Demo name="QuestionOption" note="one option of an agent's question, as a radio: plain in the chat's card, picked; framed with a hint as in a doc, picked, disabled">
+	<div class="flex w-[420px] flex-col gap-1.5" role="radiogroup" aria-label="Options">
+		<QuestionOption label="Grid only" onclick={() => {}} />
+		<QuestionOption label="Grid and list" checked onclick={() => {}} />
+		<QuestionOption framed label="Under the board, next to projects" hint="screens.md does this today" onclick={() => {}} />
+		<QuestionOption framed label="Under the doc that started it" checked onclick={() => {}} />
+		<QuestionOption framed label="Both" disabled onclick={() => {}} />
 	</div>
 </Demo>
 

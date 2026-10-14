@@ -1,0 +1,311 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { Page } from "@playwright/test";
+import { type E2E, startE2E, until } from "./harness.ts";
+import { boardGroup, boxOf, dock, drag, grip, journey, keepShot, openCanvas, openDoc, openDock, openFilesPanel, TOP } from "./helpers.ts";
+
+/**
+ * The doc page and what hangs off it: the header (the repository selector, whose choices stay on the doc, "Add
+ * reference", and "Chat N" while ⌘. has the chat column hidden, which a reload keeps); a question the agent wrote into
+ * the doc, answered there and posted to its chat; the ⋯ menu of a row under a board; ⌘J away from a doc; and context
+ * dragged onto the Start work composer from the sidebar and from the Files panel.
+ */
+let e2e: E2E;
+let alex: Page;
+
+const T = { timeout: 20_000 };
+const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
+const ws = () => e2e.seeded.workspace!.id;
+const file = (path: string) => e2e.api<{ content: string }>("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`);
+const put = (path: string, content: string) => e2e.api("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`, { method: "PUT", json: { content } });
+type Chat = { id: string; docId: string | null; messages: number; blockId: string | null };
+const chats = () => e2e.api<{ chats: Chat[] }>("alex", `/v1/workspaces/${ws()}/chats`).then((r) => r.chats.filter((c) => !c.blockId && c.messages > 0));
+const chipIds = () => dock(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
+const closeDock = async () => {
+	if (await dock(alex).count()) await alex.locator("[data-work-dock] [data-work-dock-head] button[aria-label='Close']").click();
+	await alex.locator("[data-work-dock='open']").waitFor({ state: "detached", ...T });
+};
+const reloadDoc = async () => {
+	await alex.reload();
+	await alex.waitForSelector(DOC_READY, T);
+};
+
+beforeAll(async () => {
+	e2e = await startE2E();
+	alex = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
+	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
+	await alex.reload();
+	await openDoc(alex, "Main");
+}, 180_000);
+afterAll(() => e2e?.stop());
+
+describe("the doc page", () => {
+	test(
+		"the header has the repository selector and Add reference; ⌘. hides the chat column, Chat N brings it back, and a reload keeps the choice",
+		journey("doc-page-header", () => [alex], async () => {
+			const page = alex.locator("[data-doc-page]");
+			await page.locator("[data-repo-select]").waitFor(T);
+			await page.locator("[data-doc-add-reference]").waitFor(T);
+			await alex.locator("[data-doc-chats]").waitFor(T);
+			expect(await page.locator("[data-doc-show-chat]").count()).toBe(0);
+
+			await alex.locator(DOC_READY).click();
+			await alex.keyboard.press("ControlOrMeta+Period");
+			await alex.locator("[data-doc-chats]").waitFor({ state: "detached", ...T });
+			const show = page.locator("[data-doc-show-chat]");
+			await show.waitFor(T);
+			expect(await show.innerText()).toMatch(/^Chat/);
+			await keepShot(alex, "doc-page-chat-hidden");
+			await reloadDoc();
+			await alex.locator("[data-doc-page] [data-doc-show-chat]").waitFor(T);
+			expect(await alex.locator("[data-doc-chats]").count()).toBe(0);
+
+			await alex.locator("[data-doc-page] [data-doc-show-chat]").click();
+			await alex.locator("[data-doc-chats]").waitFor(T);
+			await reloadDoc();
+			await alex.locator("[data-doc-chats]").waitFor(T);
+			expect(await alex.locator("[data-doc-page] [data-doc-show-chat]").count()).toBe(0);
+		}),
+	);
+
+	test(
+		"a repository turned on or off in the doc's selector stays that way after a reload",
+		journey("doc-page-repos", () => [alex], async () => {
+			const choices = async () => {
+				await alex.locator("[data-doc-page] [data-repo-select]").click();
+				const list = alex.locator("[data-repo-select-list]");
+				await list.waitFor(T);
+				return list;
+			};
+			const list = await choices();
+			const first = list.locator("[data-repo-choice]").first();
+			const id = (await first.getAttribute("data-repo-choice"))!;
+			const was = (await first.getAttribute("data-on")) !== null;
+			await first.getByRole("checkbox").click();
+			const choice = alex.locator(`[data-repo-select-list] [data-repo-choice='${id}']`);
+			await until("the toggle shows", async () => (await choice.getAttribute("data-on")) !== null, (on) => on === !was);
+			await keepShot(alex, "doc-page-repos");
+			await alex.keyboard.press("Escape");
+			// The doc keeps it: through the runner's .yard/docs.json, so wait until it is written before reloading.
+			await until("the choice is stored", () => file(".yard/docs.json").then((f) => f.content).catch(() => ""), (text) => text.includes(id), 20_000);
+			await reloadDoc();
+			await choices();
+			expect((await choice.getAttribute("data-on")) !== null).toBe(!was);
+			// Back as it was.
+			await choice.getByRole("checkbox").click();
+			await until("back as it was", async () => (await choice.getAttribute("data-on")) !== null, (on) => on === was);
+			await alex.keyboard.press("Escape");
+		}),
+	);
+
+	test(
+		"a question the agent wrote into the doc is a card; a pick replaces it with the answer and Change, and goes to the chat; Change puts the question back",
+		journey("doc-page-question", () => [alex], async () => {
+			// A chat on the doc to ask from.
+			await alex.locator("[data-doc-chats] [data-composer-text]").click();
+			await alex.locator("[data-doc-chats] [data-composer-text]").fill("@@say Let me ask in the doc.");
+			await alex.locator("[data-doc-chats] [data-composer-send]").click();
+			const chat = (await until("a chat on the doc", chats, (list) => list.some((c) => !!c.docId), 30_000)).find((c) => !!c.docId)!;
+
+			const { content } = await file("docs/main.md");
+			const fence = ["```question", "id: q-where", `chat: ${chat.id}`, "of: 1 of 1", "Where should research live?", "- Under the board | screens.md does this today", "- Under the doc that started it", "```"].join("\n");
+			await put("docs/main.md", `${content.trimEnd()}\n\n${fence}\n`);
+			const card = alex.locator(`${DOC_READY} [data-doc-question]`);
+			await card.waitFor({ timeout: 30_000 });
+			expect(await card.innerText()).toContain("The agent asks");
+			expect(await card.innerText()).toContain("Where should research live?");
+			await keepShot(alex, "doc-page-question");
+
+			await card.getByRole("radio", { name: /Under the board/ }).click();
+			const answered = alex.locator(`${DOC_READY} [data-doc-answered]`);
+			await answered.waitFor(T);
+			expect(await answered.innerText()).toContain("Change");
+			await alex.locator(`${DOC_READY}`, { hasText: "Under the board" }).waitFor(T);
+			expect(await card.count()).toBe(0);
+			// Posted to the chat, so the agent sees it.
+			await alex.locator("[data-doc-chats]", { hasText: "You answered in the doc" }).waitFor({ timeout: 30_000 });
+			await keepShot(alex, "doc-page-answered");
+
+			await answered.locator("[data-answer-change]").click();
+			await card.waitFor(T);
+		}),
+	);
+
+	test(
+		"the file dialog offers Attach to chat, Attach to composer and Add to this doc only while each is open, and each one works",
+		journey("doc-page-file-uses", () => [alex], async () => {
+			await put("uploads/use-me.md", "# Use me\n");
+			const panel = await openFilesPanel(alex);
+			const row = panel.locator("[data-file-row='uploads/use-me.md'] [role='treeitem']");
+			const dialog = alex.locator("[data-file-dialog]");
+			const uses = () => dialog.locator("[data-file-use]").evaluateAll((els) => els.map((el) => el.getAttribute("data-file-use")!));
+			const openFile = async () => {
+				await row.waitFor(T);
+				await row.click();
+				await dialog.locator("[data-file-dialog-foot]").waitFor(T);
+			};
+			const closeFile = async () => {
+				await dialog.locator("[data-file-dialog-close] button").click();
+				await dialog.waitFor({ state: "detached", ...T });
+			};
+
+			// On the doc, with its chat open and no composer: the chat and the doc.
+			await openFile();
+			expect(await uses()).toEqual(["chat", "doc"]);
+			await dialog.locator("[data-file-use='chat'] button").click();
+			await alex.locator("[data-doc-chats] [data-chat-reply]", { hasText: "use-me.md" }).waitFor(T);
+			if (await dialog.count()) await closeFile();
+			await openFile();
+			await dialog.locator("[data-file-use='doc'] button").click();
+			await alex.locator(`${DOC_READY} [data-doc-embed], ${DOC_READY} [data-bid]`, { hasText: "use-me" }).first().waitFor(T);
+			if (await dialog.count()) await closeFile();
+
+			// With the Start work composer open, it is offered too, and the file goes into it.
+			await openDock(alex);
+			await openFile();
+			expect(await uses()).toEqual(["chat", "composer", "doc"]);
+			await keepShot(alex, "doc-page-file-uses");
+			await dialog.locator("[data-file-use='composer'] button").click();
+			if (await dialog.count()) await closeFile();
+			await until("the file is in the composer", () => dock(alex).innerText(), (text) => text.includes("use-me.md"));
+			await closeDock();
+
+			// Away from the doc nothing offers Add to this doc.
+			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").first().click();
+			await alex.locator("[data-view='monitors']").waitFor(T);
+			const away = await openFilesPanel(alex);
+			await away.locator("[data-file-row='uploads/use-me.md'] [role='treeitem']").click();
+			await dialog.locator("[data-file-dialog-foot]").waitFor(T);
+			expect(await uses()).not.toContain("doc");
+			expect(await uses()).not.toContain("composer");
+			await closeFile();
+			await away.locator("[data-files-close] button").click();
+			await alex.goBack();
+			await alex.waitForSelector(DOC_READY, T);
+		}),
+	);
+
+	test(
+		"a doc row's ⋯ menu offers Start work, New chat, Open beside, Mention in this chat, Reference in…, Copy link, Rename and Archive, and no Move to board; with the dock open, Add to the open composer too, which adds it",
+		journey("doc-page-row-menu", () => [alex], async () => {
+			const docs = await boardGroup(alex, "docs");
+			// A second doc, for "Reference in…" to offer: Main is not offered for itself.
+			if ((await docs.locator("[data-nav-doc][data-nav-kind='doc']").count()) < 2) {
+				await alex.locator("[data-sidebar='left'] [data-nav-new-doc]").click();
+				await until("an untitled doc opens", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
+			}
+			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
+			const docId = (await row.getAttribute("data-nav-doc"))!;
+			const open = async () => {
+				await row.hover();
+				await row.locator("[data-doc-menu]").click();
+				const menu = alex.locator("[data-nav-item-menu='doc']");
+				await menu.waitFor(T);
+				return menu;
+			};
+			let menu = await open();
+			const commands = async () => menu.locator("[data-nav-item-command], [data-doc-command], [data-nav-item-refer]").evaluateAll((els) => els.map((el) => el.getAttribute("data-nav-item-command") ?? el.getAttribute("data-doc-command") ?? "refer"));
+			const has = await commands();
+			for (const c of ["start-work", "new-chat", "open-beside", "mention", "refer", "copy-link", "rename", "archive"]) expect(has).toContain(c);
+			expect(await menu.innerText()).not.toContain("Move to board");
+			expect(await menu.locator("[data-nav-item-meta]").innerText()).toMatch(/^Doc · /);
+			await keepShot(alex, "doc-page-row-menu");
+			await alex.keyboard.press("Escape");
+			await menu.waitFor({ state: "detached", ...T });
+
+			await openDock(alex);
+			menu = await open();
+			expect(await commands()).toContain("add-to-composer");
+			await menu.locator("[data-doc-command='add-to-composer']").click();
+			await until("the doc is a chip", chipIds, (ids) => ids.includes(`doc:${docId}`));
+			await closeDock();
+		}),
+	);
+
+	test(
+		"on Home a doc row's ⋯ menu still renames, duplicates, archives and deletes: Archive opens the board and archives the doc there",
+		journey("doc-page-home-menu", () => [alex], async () => {
+			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='home']").first().click();
+			await alex.locator("[data-view='home']").waitFor(T);
+			const docs = await boardGroup(alex, "docs");
+			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']:not([data-archived])", { hasText: "Untitled" }).first();
+			const docId = (await row.getAttribute("data-nav-doc"))!;
+			await row.hover();
+			await row.locator("[data-doc-menu]").click();
+			const menu = alex.locator("[data-nav-item-menu='doc']");
+			await menu.waitFor(T);
+			const has = await menu.locator("[data-doc-command]").evaluateAll((els) => els.map((el) => el.getAttribute("data-doc-command")!));
+			for (const c of ["rename", "duplicate", "tick", "archive", "delete"]) expect(has).toContain(c);
+			await menu.locator("[data-doc-command='archive']").click();
+			// Out of the docs (it is listed under Archived, folded).
+			await until("the doc is archived", () => alex.locator(`[data-sidebar='left'] [data-nav-doc='${docId}']:not([data-archived])`).count(), (n) => n === 0, 20_000);
+			await openDoc(alex, "Main");
+		}),
+	);
+
+	test(
+		"⌘J opens the Start work composer away from a doc too, on the Monitors page",
+		journey("doc-page-anywhere", () => [alex], async () => {
+			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").first().click();
+			await alex.locator("[data-view='monitors']").waitFor(T);
+			await openDock(alex);
+			await keepShot(alex, "doc-page-anywhere");
+			await closeDock();
+			await alex.goBack();
+			await alex.waitForSelector(DOC_READY, T);
+		}),
+	);
+
+	test(
+		"a sidebar row and a Files row dragged onto the Start work composer each become a context chip",
+		journey("doc-page-drag", () => [alex], async () => {
+			await openDock(alex);
+			const zone = alex.locator("[data-work-dock='open'] [data-work-drop] [data-composer='work']");
+			const docs = await boardGroup(alex, "docs");
+			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
+			const docId = (await row.getAttribute("data-nav-doc"))!;
+			await row.locator("a").first().dragTo(zone);
+			await until("the dragged doc is a chip", chipIds, (ids) => ids.includes(`doc:${docId}`));
+
+			await put("uploads/dragged-note.md", "# Dragged\n");
+			const panel = await openFilesPanel(alex);
+			const fileRow = panel.locator("[data-file-row='uploads/dragged-note.md'] [role='treeitem']");
+			await fileRow.waitFor(T);
+			const before = (await chipIds()).length;
+			await fileRow.dragTo(zone);
+			const ids = await until("the dragged file is a chip", chipIds, (list) => list.length === before + 1);
+			expect(ids.some((id) => id.includes("dragged-note.md"))).toBe(true);
+			await keepShot(alex, "doc-page-drag");
+			await panel.locator("[data-files-close] button").click();
+			await closeDock();
+		}),
+	);
+
+	test(
+		"a block dragged from the board's canvas onto the Start work composer becomes a context chip, and stays on the canvas",
+		journey("doc-page-drag-block", () => [alex], async () => {
+			// The board's canvas, in a browser that shows it. Pressing a block selects it, and the board's own work bar (the
+			// same draft) takes the dock's place: the block is let go on that.
+			const board = await openCanvas(e2e, "alex", { width: 1440, height: 900 });
+			try {
+				const chips = () => board.locator("[data-work-drop] [data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
+				await openDock(board);
+				const block = board.locator(TOP, { hasText: "Open questions" }).first();
+				const id = (await block.getAttribute("data-bid"))!;
+				const was = await boxOf(block);
+				const zone = await boxOf(board.locator("[data-work-dock='open'] [data-work-drop] [data-composer='work']"));
+				await drag(board, await grip(block), { x: zone.x + zone.width / 2, y: zone.y + zone.height / 2 });
+				await until("the dragged block is a chip", chips, (list) => list.includes(`block:${id}`));
+				// It stays where it was on the canvas.
+				const now = await boxOf(block);
+				expect(Math.round(now.x)).toBe(Math.round(was.x));
+				expect(Math.round(now.y)).toBe(Math.round(was.y));
+			} finally {
+				await board.close();
+			}
+		}),
+	);
+});
+
+test("the doc page logged no errors", () => {
+	expect(e2e.errors).toEqual([]);
+});

@@ -1,11 +1,11 @@
 ---
 title: Tips
 slug: tips
-description: Get better results from Yard's agents and keep a board easy to work with: pinning, groups, the design system, short specs and more.
+description: Get better results from Yard's agents and keep a board easy to work with: pinning, frames, the design system, short specs and more.
 section: How-to
 group: Examples and tips
 order: 2
-updated: 2026-10-09
+updated: 2026-10-14
 covers:
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**
@@ -15,11 +15,11 @@ covers:
 ## Give the agent the design system
 
 An agent builds UI the way you show it. Keep the design system on the
-board as one group: a note listing the components and when to use them,
+board as one frame: a note listing the components and when to use them,
 a screenshot of the colour and spacing tokens, and a link to the live
-component catalogue (Yard's own is at `/design-system`). Pin the group so
+component catalogue (Yard's own is at `/design-system`). Pin the frame so
 it goes along with every project, and say "use the components in the design
-system group" in the prompt.
+system frame" in the prompt.
 
 ## Point at the exact thing
 
@@ -41,11 +41,12 @@ Pin the blocks every conversation needs: the product brief, conventions,
 the design system. Pinned blocks go with every message and every new
 project. Keep pins few: a pin that is not always relevant is noise.
 
-## Group by piece of work
+## Frame by piece of work
 
 Gather everything about one feature (the note, mockups, research links)
-into a group. Selecting the group selects all of it, it moves as one, and
-the board stays readable as it grows. `⌘/Ctrl+G` groups the selection.
+into a [frame](features/groups-and-contexts.md). Selecting the frame selects
+all of it, it moves as one, and the board stays readable as it grows.
+`⌘/Ctrl+G` frames the selection.
 
 ## Keep specs short and checkable
 

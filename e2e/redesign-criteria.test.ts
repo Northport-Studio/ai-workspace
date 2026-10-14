@@ -785,7 +785,7 @@ describe("redesign criteria: prototypes", () => {
 			// The agent's answer, once it has said all of it (it is written out word by word): from the last time it names the prototype.
 			const reply = async (after: number) => {
 				await until("the agent answers", () => chat(alex).innerText(), (text) => text.split(MARK).length - 1 > after, 60_000);
-				await until("the agent is done", () => chat(alex).locator("button:text-is('Send')").count(), (n) => n === 1, 60_000);
+				await until("the agent is done", () => chat(alex).locator("button[data-composer-send][aria-label='Send']").count(), (n) => n === 1, 60_000);
 				const said = await chat(alex).innerText();
 				return said.slice(said.lastIndexOf(MARK));
 			};
@@ -809,7 +809,7 @@ describe("redesign criteria: prototypes", () => {
 			expect(whole).toContain("Say how many assets are selected.");
 
 			// One screen picked in the gallery: the chip names the screen, and only that screen is given.
-			await until("the agent is done", () => chat(alex).locator("button:text-is('Send')").count(), (n) => n === 1, 30_000);
+			await until("the agent is done", () => chat(alex).locator("button[data-composer-send][aria-label='Send']").count(), (n) => n === 1, 30_000);
 			await block(alex).locator("[data-prototype-screen='selecting']").click();
 			await until("the screen is picked", () => block(alex).locator("[data-prototype-screen='selecting']").getAttribute("data-selected"), (v) => v === "true");
 			await until("the context names the screen", () => area.innerText(), (text) => text.includes("Selecting (Bulk select"), 15_000);
@@ -824,7 +824,7 @@ describe("redesign criteria: prototypes", () => {
 			expect(one).not.toContain("round-1/shots/today.png");
 
 			// A second screen picked with it: both, and still not the third.
-			await until("the agent is done again", () => chat(alex).locator("button:text-is('Send')").count(), (n) => n === 1, 30_000);
+			await until("the agent is done again", () => chat(alex).locator("button[data-composer-send][aria-label='Send']").count(), (n) => n === 1, 30_000);
 			await block(alex).locator("[data-prototype-screen='bulk-bar']").click();
 			await until("two chips", () => area.innerText(), (text) => text.includes("Selecting (Bulk select") && text.includes("Bulk bar (Bulk select"), 15_000);
 			seen = await answers();
@@ -982,13 +982,14 @@ describe("redesign criteria: getting started", () => {
 				await page.locator("[data-dialog='share']").waitFor({ state: "detached", ...T });
 			} else expect(await row("invite").locator("button, a[href]").count()).toBe(0);
 
-			// The four "Ask for something" rows: the request field over the guide, with that kind chosen.
-			const ask = page.locator("[data-view='home'] [data-home-ask] [data-request-field='cards']");
-			for (const [step, word] of [["work", "Start work"], ["spec", "Write spec"], ["prototype", "Build prototype"], ["investigate", "Investigate"]] as const) {
+			// The four "Ask for something" rows: the work composer over the guide, with that mode chosen (a spec is Work with
+			// "Create a spec first" on).
+			const ask = page.locator("[data-view='home'] [data-home-ask] [data-composer='work']");
+			for (const [step, mode, word] of [["work", "work", "Start work"], ["spec", "work", "Start with a spec"], ["prototype", "prototype", "Build prototype"], ["investigate", "investigate", "Investigate"]] as const) {
 				await row(step).getByRole("button").click();
 				await ask.waitFor(T);
-				await until(`${step} is the kind`, () => ask.getAttribute("data-request-kind-chosen"), (kind) => kind === step);
-				expect((await ask.locator("[data-request-submit] button").innerText()).trim()).toBe(word);
+				await until(`${step} is the mode`, () => ask.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now"), (now) => now === mode);
+				await until(`its button says ${word}`, () => ask.locator("[data-composer-submit]").innerText(), (text) => text.startsWith(word));
 			}
 			await page.locator("[data-home-ask]").getByRole("button", { name: "Close" }).click();
 			await page.locator("[data-home-ask]").waitFor({ state: "detached", ...T });
@@ -1035,17 +1036,18 @@ describe("redesign criteria: getting started", () => {
 
 describe("redesign criteria: keyboard", () => {
 	test(
-		"all controls are reachable by keyboard with visible focus: the sidebar, the list rows, a spec block's footer, the review's comment field, a stat's Approve and run, the request field, the Monitors rows and the getting-started guide",
+		"all controls are reachable by keyboard with visible focus: the sidebar, the list rows, a spec block's footer, the review's comment field, a stat's Approve and run, the board's work composer, the Monitors rows and the getting-started guide",
 		journey("criteria-keyboard", () => [beside], async () => {
 			const page = (beside = await e2e.open("alex", "/:org/w/:workspace", WIDE));
 			await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 30_000 });
 			await showProjects(page, "boards");
 
-			// The sidebar: Home, a board, "New board", the work places, the foot's rows, and the first row of "On this tab".
+			// The sidebar: Home and Files, a board, "New board", Monitors and the rest, the foot's rows, and the first row of "On this tab".
 			await tabTo(page, nav(page).locator("[data-sidebar-nav='home']"), "sidebar: Home");
+			await tabTo(page, nav(page).locator("[data-sidebar-nav='files']"), "sidebar: Files");
 			await tabTo(page, nav(page).locator("[data-nav-board] [data-sidebar-nav='board']").first(), "sidebar: a board");
 			await tabTo(page, nav(page).getByRole("button", { name: "New board" }), "sidebar: New board");
-			for (const place of ["projects", "monitors", "insights", "apps"]) await tabTo(page, nav(page).locator(`[data-sidebar-nav='${place}']`), `sidebar: ${place}`);
+			for (const place of ["monitors", "insights", "apps", "feedback"]) await tabTo(page, nav(page).locator(`[data-sidebar-nav='${place}']`), `sidebar: ${place}`);
 			for (const row of ["repositories", "people", "settings"]) await tabTo(page, nav(page).locator(`[data-sidebar-foot='${row}']`), `sidebar: ${row}`);
 			await tabTo(page, nav(page).locator("[data-tab-outline] [data-list-row][tabindex='0']").first(), "sidebar: On this tab");
 			// The arrow keys move along the outline's rows, and the row moved to shows it.
@@ -1054,16 +1056,16 @@ describe("redesign criteria: keyboard", () => {
 			// The board's top row: a tab, and "New tab".
 			await tabTo(page, tabs(page).getByRole("tab").first(), "board row: a tab");
 			await tabTo(page, page.locator("[data-sheet-tabs]").getByRole("button", { name: "New tab" }), "board row: New tab");
-			// The request field of a selection: its text, a kind, "Edit context" and the one primary.
+			// The work composer of a selection: "+" for more context, its text, the chosen mode and the one primary.
 			await showBlock(page, e2e.seeded.blocks!.brief);
-			const request = page.locator("[data-board-request] [data-request-field='bar']");
-			await tabTo(page, page.locator("[data-board-request] [data-selection-more]"), "request field: More");
-			await tabTo(page, request.locator("[data-request-text]"), "request field: its text");
+			const request = page.locator("[data-board-request] [data-composer='work']");
+			await tabTo(page, page.locator("[data-board-request] [data-selection-more]"), "work composer: More");
+			await tabTo(page, request.locator("[data-composer-chip-add]"), "work composer: + context");
+			await tabTo(page, request.locator("[data-composer-text]"), "work composer: its text");
 			await page.keyboard.type("x");
-			await tabTo(page, request.locator("[data-request-kind][tabindex='0']"), "request field: the chosen kind");
-			await tabTo(page, request.locator("[data-request-edit-context] button"), "request field: Edit context");
-			await tabTo(page, request.locator("[data-request-submit] button"), "request field: its button");
-			await request.locator("[data-request-text]").fill("");
+			await tabTo(page, request.locator("[data-composer-mode][tabindex='0']"), "work composer: the chosen mode");
+			await tabTo(page, request.locator("[data-composer-submit]"), "work composer: its button");
+			await request.locator("[data-composer-text]").fill("");
 			await page.locator("[data-canvas]").first().focus();
 			await page.keyboard.press("Escape");
 
