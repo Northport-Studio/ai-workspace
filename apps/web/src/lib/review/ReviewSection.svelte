@@ -26,9 +26,11 @@
 		hrefOf: (tab: ReviewTab) => string;
 		/** Puts a change (or, with null, the whole pull request) as a chip in the Agent composer. */
 		onask?: (change: ReviewChange | null) => void;
+		/** Switches the digest back off (it is opt-in). */
+		onturnoff?: () => void;
 	}
 
-	let { container, review, tab, hrefOf, onask }: Props = $props();
+	let { container, review, tab, hrefOf, onask, onturnoff }: Props = $props();
 
 	const digest = $derived(review.digest);
 	const current = $derived(review.state);
@@ -132,6 +134,7 @@
 <section class="flex min-w-0 flex-col gap-4" aria-label="Review" data-review-section={tab} bind:clientWidth={width}>
 	<div class="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-2 border-b border-line">
 		<ViewTabs label="Review" {tabs} value={tab} class="min-w-0 flex-1" />
+		{#if onturnoff}<Button size="sm" variant="secondary" class="mb-1.5" onclick={onturnoff}>Turn off digest</Button>{/if}
 		{#if current && current.repos.length > 1}
 			<Select size="sm" label="Repository" hideLabel value={current.repo} options={current.repos.map((r) => ({ value: r.slug, label: r.name }))} class="mb-1.5 w-[220px] max-w-full" onchange={(v) => void review.pick(v)} />
 		{/if}

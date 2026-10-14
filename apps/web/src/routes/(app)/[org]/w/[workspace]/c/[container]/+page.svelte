@@ -24,6 +24,7 @@
 	import { ProjectChanges } from "#lib/container/project-changes.svelte.ts";
 	import ReportCard from "#lib/container/ReportCard.svelte";
 	import ReviewSection, { REVIEW_TABS, type ReviewTab } from "#lib/review/ReviewSection.svelte";
+	import { digestOptIn } from "#lib/review/digest-optin.svelte.ts";
 	import { ReviewDigestState } from "#lib/review/review-digest.svelte.ts";
 	import type { ReviewChange } from "@yard/shared/contract";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
@@ -523,7 +524,7 @@
 	const reviewTab = $derived<ReviewTab>(REVIEW_TABS.includes(page.url.searchParams.get("review") as ReviewTab) ? (page.url.searchParams.get("review") as ReviewTab) : "brief");
 	const reviewHref = (next: ReviewTab) => `${pageHref}?review=${next}`;
 	/** One state per project in review: keyed on its id, not on every update of the project row. */
-	const reviewId = $derived(reviewing && container && worktrees.length > 0 ? container.id : null);
+	const reviewId = $derived(reviewing && digestOptIn.enabled && container && worktrees.length > 0 ? container.id : null);
 	const review = $derived(reviewId ? new ReviewDigestState(reviewId) : null);
 	/** A head that moved (a commit after the review started) asks for the digest again. */
 	const reviewHead = $derived(worktrees.map((repo) => `${repo.slug}:${repo.commits}/${repo.dirty}`).join("|"));
@@ -963,7 +964,13 @@
 							</div>
 							<!-- One column: the report under Git, so pushing and merging stay at the top. -->
 							{#if !besideReport}<ReportCard {session} {container} {base} />{/if}
-							{#if review}<ReviewSection {container} {review} tab={reviewTab} hrefOf={reviewHref} onask={askAbout} />{/if}
+							{#if review}<ReviewSection {container} {review} tab={reviewTab} hrefOf={reviewHref} onask={askAbout} onturnoff={() => digestOptIn.set(false)} />
+							{:else if reviewing && !digestOptIn.enabled}
+								<section class="flex min-w-0 flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3" aria-label="Review digest" data-review-optin>
+									<p class="m-0 min-w-0 flex-1 text-body text-fg-muted">The review digest is off. Turn it on to have the runner read this project by structure, fold what is proven unchanged and order what to read first. The plain diff stays in Git and Changes.</p>
+									<Button size="sm" onclick={() => digestOptIn.set(true)}>Turn on review digest</Button>
+								</section>
+							{/if}
 						{:else}
 							<!-- What the agent wrote up when the work was done: the overview, before the cards it is made from. -->
 							<ReportCard {session} {container} {base} />
