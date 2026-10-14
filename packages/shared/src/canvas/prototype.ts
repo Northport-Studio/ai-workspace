@@ -5,7 +5,7 @@
  * Pure, shared by the box tool, the runner, the API and the web app.
  */
 import { z } from "zod";
-import { BlockId, BlockPath, type PrototypeComment, type PrototypeScreen } from "./model.ts";
+import { BlockId, BlockPath, NO_CHANGES, PrototypeChanges, type PrototypeComment, type PrototypeScreen } from "./model.ts";
 
 /** The manifest's name inside a prototype's folder. */
 export const PROTOTYPE_MANIFEST = "prototype.json";
@@ -35,7 +35,12 @@ export const ManifestScreen = z
 	.refine((screen) => screen.capture || !!screen.page, "a screen needs its page (only a capture may go without)");
 export type ManifestScreen = z.infer<typeof ManifestScreen>;
 
-export const ManifestRound = z.object({ round: z.number().int().min(1).max(50), screens: z.array(ManifestScreen).min(1).max(60) });
+export const ManifestRound = z.object({
+	round: z.number().int().min(1).max(50),
+	screens: z.array(ManifestScreen).min(1).max(60),
+	/** What this round deliberately changed (with why) and what it deliberately left untouched. Optional: older manifests have none. */
+	changes: PrototypeChanges.optional(),
+});
 
 /**
  * `prototype.json`. Paths are relative to the prototype's folder. The current round is the highest in `rounds`;
@@ -62,6 +67,11 @@ export const PrototypeManifest = z
 			if (seen.has(entry.round)) ctx.addIssue({ code: "custom", path: ["rounds", i, "round"], message: `round ${entry.round} is listed twice` });
 			seen.add(entry.round);
 			const ids = new Set<string>();
+			entry.changes?.changed.forEach((change, k) => {
+				change.screens?.forEach((id, m) => {
+					if (!entry.screens.some((screen) => screen.id === id)) ctx.addIssue({ code: "custom", path: ["rounds", i, "changes", "changed", k, "screens", m], message: `screen ${id} is not in round ${entry.round}` });
+				});
+			});
 			entry.screens.forEach((screen, j) => {
 				if (ids.has(screen.id)) ctx.addIssue({ code: "custom", path: ["rounds", i, "screens", j, "id"], message: `screen ${screen.id} is listed twice in round ${entry.round}` });
 				ids.add(screen.id);
@@ -93,7 +103,9 @@ export interface ManifestView {
 	title: string;
 	round: number;
 	screens: PrototypeScreen[];
-	rounds: { round: number; screens: PrototypeScreen[] }[];
+	/** The current round's change log. */
+	changes: PrototypeChanges;
+	rounds: { round: number; screens: PrototypeScreen[]; changes: PrototypeChanges }[];
 	sources: string[];
 	/** Every file the block will show: the pages and pictures of all rounds. */
 	files: string[];
@@ -102,10 +114,10 @@ export interface ManifestView {
 export function manifestView(manifest: PrototypeManifest, dir: string): ManifestView {
 	const at = (path: string) => `${dir}/${path}`;
 	const screen = (s: ManifestScreen): PrototypeScreen => ({ id: s.id, name: s.name, page: s.page ? at(s.page) : "", image: at(s.image), ...(s.phone ? { phone: at(s.phone) } : {}), ...(s.capture ? { capture: true } : {}) });
-	const ordered = [...manifest.rounds].sort((a, b) => a.round - b.round).map((entry) => ({ round: entry.round, screens: entry.screens.map(screen) }));
+	const ordered = [...manifest.rounds].sort((a, b) => a.round - b.round).map((entry) => ({ round: entry.round, screens: entry.screens.map(screen), changes: entry.changes ?? NO_CHANGES }));
 	const current = ordered.at(-1)!;
 	const sources = [...manifest.sources.files, ...manifest.sources.urls, ...manifest.sources.blocks.map((id) => `block:${id}`)].slice(0, 100);
-	return { title: manifest.title, round: current.round, screens: current.screens, rounds: ordered.slice(0, -1), sources, files: ordered.flatMap((entry) => entry.screens.flatMap((s) => [s.page, s.image, s.phone ?? ""])).filter(Boolean) };
+	return { title: manifest.title, round: current.round, screens: current.screens, changes: current.changes, rounds: ordered.slice(0, -1), sources, files: ordered.flatMap((entry) => entry.screens.flatMap((s) => [s.page, s.image, s.phone ?? ""])).filter(Boolean) };
 }
 
 /** A folder name for a new prototype: `Bulk select in the asset library` → `bulk-select-in-the-asset-library`. */
@@ -298,6 +310,8 @@ export function prototypeRefineMessage(input: {
 	overall?: string;
 	/** Sketches or files attached to it (workspace paths). */
 	attachments?: readonly string[];
+	/** The change log of round `round`, to extend in the next one. */
+	changes?: PrototypeChanges;
 }): string {
 	const next = input.round + 1;
 	const kept = input.screens.filter((screen) => screen.kept !== false);
@@ -324,13 +338,35 @@ export function prototypeRefineMessage(input: {
 	const untouched = kept.filter((screen) => !comments.some((c) => c.screen === screen.id));
 	if (untouched.length) lines.push(`Without a comment, to copy unchanged: ${untouched.map((screen) => screen.name).join(", ")}.`);
 	if (dropped.length) lines.push(`Not kept, so left out of round ${next} (do not copy, rework or render ${dropped.length === 1 ? "it" : "them"}): ${dropped.map((screen) => screen.name).join(", ")}.`);
+	lines.push("", ...changeLogLines(input.changes, input.screens), `Start round ${next}'s \`changes\` from this log: keep every \`untouched\` entry and the \`changed\` entries of screens you copy, and add what these comments change (with why).`);
 	return lines.join("\n").trimEnd();
+}
+
+/** The rule every implementer is told, with or without a log. */
+export const CHANGE_LOG_RULE = "Anything not in the change log must stay as it is in the app; pages drawn simplified or without a feature in the prototype do not mean the feature is removed.";
+export const NO_LOG_RULE = "This prototype has no change log. The real app is the reference for everything the screens do not clearly change: anything not in the change log must stay as it is in the app, and pages drawn simplified or without a feature in the prototype do not mean the feature is removed.";
+
+/** The change log as text lines (a heading, the entries, and the rule). Without entries, the no-log rule alone. */
+export function changeLogLines(changes: PrototypeChanges | undefined, screens: readonly { id: string; name: string }[] = []): string[] {
+	if (!changes || (!changes.changed.length && !changes.untouched.length)) return [NO_LOG_RULE];
+	const name = (id: string) => screens.find((s) => s.id === id)?.name ?? id;
+	const lines = ["Change log of this round:"];
+	if (changes.changed.length) {
+		lines.push("Deliberately changed:");
+		for (const c of changes.changed) lines.push(`- ${oneLine(c.what)} — why: ${oneLine(c.why)}${c.screens?.length ? ` (screens: ${c.screens.map(name).join(", ")})` : ""}`);
+	}
+	if (changes.untouched.length) {
+		lines.push("Deliberately left untouched (redrawn simplified or left out of the mock-up only as a shortcut; keep as in the app):");
+		for (const u of changes.untouched) lines.push(`- ${oneLine(u.what)}${u.note ? ` — ${oneLine(u.note)}` : ""}`);
+	}
+	lines.push(CHANGE_LOG_RULE);
+	return lines;
 }
 
 const encodePath = (path: string): string => path.split("/").map(encodeURIComponent).join("/");
 
 /** What a spec made from a prototype starts with: the screens of the round as pictures, each with its open comments, and the folder. */
-export function prototypeSpecMarkdown(input: { title: string; dir: string; round: number; screens: readonly TextScreen[]; comments: readonly TextComment[] }): string {
+export function prototypeSpecMarkdown(input: { title: string; dir: string; round: number; screens: readonly TextScreen[]; comments: readonly TextComment[]; changes?: PrototypeChanges }): string {
 	const lines = [`# ${input.title || "Untitled prototype"}`, "", `From the prototype in \`${roundDir(input.dir, input.round)}/\` (round ${input.round}, ${count(input.screens.length, "screen", "screens")}). The pages there are static HTML built with the product's own styles: build what they show.`, "", "## Screens", ""];
 	for (const screen of input.screens) {
 		lines.push(`### ${screen.name}`, "", `![${screen.name.replace(/[\[\]]/g, "")}](${encodePath(screen.image)})`, "");
@@ -338,6 +374,7 @@ export function prototypeSpecMarkdown(input: { title: string; dir: string; round
 		const comments = input.comments.filter((c) => c.screen === screen.id);
 		if (comments.length) lines.push("Still to change:", "", ...comments.map((c) => `- ${said(c)}`), "");
 	}
+	lines.push("## Change log", "", ...changeLogLines(input.changes, input.screens), "");
 	lines.push("## Acceptance criteria", "", ...input.screens.map((screen) => `- [ ] ${screen.name} works as its screen shows`), "");
 	return lines.join("\n");
 }
@@ -346,7 +383,7 @@ export function prototypeSpecMarkdown(input: { title: string; dir: string; round
  * What a project made from a prototype is told with its first instructions: where the pages are in its directory, and
  * the open comments per screen as changes still to make. Empty when the prototype has no round yet.
  */
-export function prototypeBrief(input: { title: string; dir: string; round: number; screens: readonly TextScreen[]; comments: readonly TextComment[] }): string {
+export function prototypeBrief(input: { title: string; dir: string; round: number; screens: readonly TextScreen[]; comments: readonly TextComment[]; changes?: PrototypeChanges }): string {
 	if (!input.dir || input.round < 1) return "";
 	const lines = [`The prototype “${input.title || "Untitled prototype"}” (round ${input.round}) is in this project's directory at ${roundDir(input.dir, input.round)}/: static pages built with the product's own styles, with their pictures in shots/. Build what they show.`];
 	const groups = byScreen(input.screens, input.comments);
@@ -354,5 +391,6 @@ export function prototypeBrief(input: { title: string; dir: string; round: numbe
 		lines.push("", "Changes still to make, from the open comments on its screens:");
 		for (const { screen, comments } of groups) for (const comment of comments) lines.push(`- ${screen ? `${screen.name}${screen.page ? ` (${screen.page})` : ""}` : "A removed screen"}: ${said(comment)}`);
 	}
+	lines.push("", ...changeLogLines(input.changes, input.screens));
 	return lines.join("\n");
 }

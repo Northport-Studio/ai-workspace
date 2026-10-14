@@ -594,7 +594,8 @@ const PROTOTYPE_STEPS = (phone: boolean): string => `1. Capture the page as it i
 3. Rebuild the page as static HTML in \`<dir>/round-1/<screen>.html\`, with the product's OWN styles: copy the real CSS and tokens into \`<dir>/round-1/assets/\` and link them with relative paths. Do not restyle it and do not use a CSS framework the product does not use. No scripts that fetch data: the pages are static.
 4. Apply the change that was asked for. One page per screen: each state worth reviewing (the default, a selection, a dialog open, an empty state, an error) is a screen of its own, with a short lowercase id (\`bulk-bar\`) that is also its file name.
 5. Render every screen: \`yard-shot file <dir>/round-1/<screen>.html -o <dir>/round-1/shots/<screen>.png --viewport 1440x900\`${phone ? ", and again at phone size: `-o <dir>/round-1/shots/<screen>-phone.png --viewport 390x844`" : " (at phone size too, `--viewport 390x844` into `shots/<screen>-phone.png`, only when asked)"}. Look at each picture and fix what yard-shot warns about before you go on.
-6. Write \`<dir>/prototype.json\`, the manifest. Paths in it are relative to \`<dir>\`:
+6. Before the manifest, write the round's change log. \`changed\`: what you deliberately changed and why. \`untouched\`: every neighbouring element of the page (a list, a side panel, existing requirements, other features) that you redrew simplified or left out ONLY as a mock-up shortcut. A simplified or dropped element is never a change unless it appears under \`changed\`: whoever builds this prototype keeps everything outside the log as it is in the app.
+7. Write \`<dir>/prototype.json\`, the manifest. Paths in it are relative to \`<dir>\` (\`changes.changed[].screens\` are ids of screens in that round):
 
 \`\`\`json
 {
@@ -603,13 +604,17 @@ const PROTOTYPE_STEPS = (phone: boolean): string => `1. Capture the page as it i
     { "round": 1, "screens": [
       { "id": "today", "name": "The page today", "image": "round-1/shots/today.png", "capture": true },
       { "id": "bulk-bar", "name": "Bulk bar", "page": "round-1/bulk-bar.html", "image": "round-1/shots/bulk-bar.png"${phone ? ', "phone": "round-1/shots/bulk-bar-phone.png"' : ""} }
-    ] }
+    ],
+      "changes": {
+        "changed": [{ "what": "Bulk bar above the asset grid", "why": "Select and act on many assets at once", "screens": ["bulk-bar"] }],
+        "untouched": [{ "what": "Chat list on the right", "note": "drawn as a placeholder only; unchanged in the app" }]
+      } }
   ],
   "sources": { "files": ["repos/<repo>/<path of each file you rebuilt from>"], "urls": ["<each address you captured>"], "blocks": ["<id of each block it was made from>"] }
 }
 \`\`\``;
 
-const PROTOTYPE_REFINE = `To refine (a message lists comments per screen): make the next round in \`<dir>/round-<n+1>/\`. A screen with a comment is reworked there; a screen without one is copied unchanged (its page, and its picture into \`shots/\`); \`assets/\` is copied too; a new screen may be added when a comment asks for one. Keep every screen's id from round to round: comments follow a screen by its id. Render the reworked screens again, add the round to \`rounds\` in the manifest (the earlier rounds stay listed, their folders untouched), and run the same \`yard-canvas prototype\` command. Comments not in the message are not yours to act on. A screen marked not kept (\`"kept": false\` on the block, "(not kept)" in the context) is dropped from the next round: do not copy it, rework it or render it again.`;
+const PROTOTYPE_REFINE = `To refine (a message lists comments per screen): make the next round in \`<dir>/round-<n+1>/\`. A screen with a comment is reworked there; a screen without one is copied unchanged (its page, and its picture into \`shots/\`); \`assets/\` is copied too; a new screen may be added when a comment asks for one. Keep every screen's id from round to round: comments follow a screen by its id. Render the reworked screens again, add the round to \`rounds\` in the manifest (the earlier rounds stay listed, their folders untouched), and run the same \`yard-canvas prototype\` command. Start the new round's \`changes\` from the previous round's log: keep every \`untouched\` entry and the \`changed\` entries of copied screens, and add what the comments change (with why); anything a comment does not change stays under \`untouched\` or outside the log, never a silent change. Comments not in the message are not yours to act on. A screen marked not kept (\`"kept": false\` on the block, "(not kept)" in the context) is dropped from the next round: do not copy it, rework it or render it again.`;
 
 const PROTOTYPES = `# Prototypes
 
