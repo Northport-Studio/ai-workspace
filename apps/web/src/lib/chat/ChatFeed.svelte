@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
+	import { stripReviewExplanations } from "@yard/shared/review";
 	import { BackgroundWorkList, type BackgroundRow, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
 	import { projectTestRuns, type TestRunDto } from "#lib/container/progress.ts";
 	import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
@@ -370,7 +371,7 @@
 						{/if}
 					</div>
 				{:else}
-					{#if stripChatActions(stripChatQuestions(message.text))}
+					{#if stripReviewExplanations(stripChatActions(stripChatQuestions(message.text)))}
 						{@const used = turnUsageText(message)}
 						<!-- svelte-ignore a11y_no_static_element_interactions (only reads when the time is shown) -->
 						<div class="group/reply relative" data-chat-message="agent" onpointerenter={() => (hoveredAt = Date.now())}>

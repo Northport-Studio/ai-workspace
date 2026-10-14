@@ -24,7 +24,7 @@
 		/** The page has one chat and no others: no strip of chat tabs. */
 		single?: boolean;
 		/** Chips of the page's own in the chat's context line, and what removing one does. */
-		chips?: { id: string; label: string }[];
+		chips?: { id: string; label: string; change?: { repo: string; changeId: string; headSha: string } }[];
 		onremovechip?: (id: string) => void;
 		/** "Edit context" in the chat: the picker. */
 		oneditcontext?: () => void;

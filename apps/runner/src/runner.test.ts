@@ -134,6 +134,22 @@ describe("files over RPC", () => {
 		expect(all).toEqual(expect.arrayContaining(["canvas/range-1.md", "canvas/range-2.md", "canvas/range-3.md"]));
 		expect(t.call("git.diffFiles", { root, target: `range:--evil..${shas[2]}` })).rejects.toThrow(/invalid commit/);
 	});
+
+	test("the review digest and the plain diff between its merge base and head list the same files", async () => {
+		const start = (await t.call("git.log", { root, limit: 1 })).commits[0]!.sha;
+		await t.call("fs.write", { root, path: "canvas/review/fee.ts", content: "export function fee(amount: number) {\n  return amount * 0.03;\n}\n" });
+		await t.call("fs.write", { root, path: "canvas/review/notes.md", content: "# Fees\n" });
+		await t.call("git.commit", { root, message: "Fees", author });
+		const digest = await t.call("review.digest", { root, base: start });
+		expect(digest.baseSha).toBe(start);
+		const paths = [...new Set(digest.changes.flatMap((c) => c.paths))].sort();
+		expect(paths).toEqual(["canvas/review/fee.ts", "canvas/review/notes.md"]);
+		expect(digest.stats.unparsed).toEqual([{ path: "canvas/review/notes.md", reason: "noGrammar" }]);
+		expect(digest.changes.find((c) => c.paths[0] === "canvas/review/fee.ts")?.readAs).toBe("TypeScript, structure");
+		const plain = await t.call("git.diffFiles", { root, target: `between:${digest.baseSha}..${digest.headSha}` });
+		expect(plain.files.map((f) => f.path).sort()).toEqual(paths);
+		expect(t.call("git.diffFiles", { root, target: `between:--evil..${digest.headSha}` })).rejects.toThrow(/invalid commit/);
+	});
 });
 
 describe("repositories and worktrees", () => {

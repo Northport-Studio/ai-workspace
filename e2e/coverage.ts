@@ -33,7 +33,7 @@ const WORKSPACE = ["mobile", "canvas", "canvas-tools", "chat", "chat-people", "c
 /** Everything that draws or edits blocks on a canvas. */
 const CANVAS = ["mobile", "canvas", "canvas-view", "canvas-tools", "canvas-connectors", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview", "spec-blocks"] as const;
 /** A project (a "container" in code) and its page. */
-const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
+const PROJECT = ["review-digest", "spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
 /** The agent answering, in a chat or a project. */
 const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "runner-settings", "background", "test-progress"] as const;
 
@@ -387,6 +387,11 @@ export const RULES: readonly Rule[] = [
 		why: "code views and git",
 		paths: ["apps/web/src/routes/(app)/*/w/*/git/**", "apps/web/src/lib/code/**", "apps/web/src/lib/canvas/blocks/Code.svelte", "packages/shared/ui/canvas/{CodeLines,FileBlock,JsonTree,ViewSwitch}.svelte", "packages/shared/ui/container/{CodeView,CommitBox,CommitList,Diff*,GitCard,GitActionBar,ConflictCard,GitOperationDialog,FilePathBar,PaperFileTree,PaperPane,WorktreeChecklist}.svelte", "packages/shared/ui/app/GitPanelRow.svelte", "apps/runner/src/git/**", "docker/box/askpass.sh"],
 		run: ["code", "files", "spec-flow", "groups", "workspace"],
+	},
+	{
+		why: "the review digest of a project in Review: the runner's analysis, its API and read ticks, the brief, the ledger and the plain diff",
+		paths: ["apps/runner/src/review/**", "apps/api/src/lib/review.ts", "apps/api/src/lib/review-explain.ts", "apps/api/src/lib/review-context.ts", "apps/api/src/v1/review.ts", "apps/web/src/lib/review/**", "packages/shared/ui/review/**", "packages/shared/ui/review.ts", "packages/shared/src/review/**", "packages/shared/src/contract/review.ts"],
+		run: ["review-digest", "project-page"],
 	},
 	{
 		why: "the merge queue: queuing from the sidebar's selection, and the server merging one project at a time",

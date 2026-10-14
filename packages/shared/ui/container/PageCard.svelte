@@ -19,8 +19,8 @@
 <!-- One card of a page made of cards (a project's Spec, Progress, Context, Changes, Git): a heading with what it counts or offers, then its content. -->
 <section {id} class="flex min-w-0 scroll-mt-4 flex-col rounded-panel border border-line bg-surface" aria-label={title} data-page-card {...data}>
 	<div class="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0 border-b border-line py-1 pl-4 pr-2">
-		<h2 class="m-0 min-w-0 flex-1 text-body font-bold text-fg">{title}</h2>
-		{#if aside}<span class="flex min-w-0 flex-none flex-wrap items-center gap-1 pr-2 text-small text-fg-muted" data-page-card-aside>{@render aside()}</span>{/if}
+		<h2 class="m-0 min-w-0 max-w-full flex-[1_0_auto] text-body font-bold text-fg">{title}</h2>
+		{#if aside}<span class="flex min-w-0 max-w-full flex-none flex-wrap items-center gap-x-2 gap-y-0.5 pr-2 text-small text-fg-muted" data-page-card-aside>{@render aside()}</span>{/if}
 	</div>
 	<div class={["flex min-w-0 flex-col", flush ? "py-1" : "gap-3 p-4"]}>{@render children()}</div>
 </section>

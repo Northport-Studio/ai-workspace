@@ -509,8 +509,8 @@ chat at the right. No canvas and no floating action bar.
     board" and "Attach" in the heading; "The agent reads what you add at
     its next step." Empty: "Nothing is linked."
   - Changes: the file count and +/−, the three most changed files in mono
-    with their +/−, "Review all 12 files" to the Git view. Empty: "No
-    changes yet."
+    with their +/−, "Review all 12 files" to the Git view (to Changes by
+    structure once the project is in Review). Empty: "No changes yet."
   - Git: the branch in mono, then the steps "Commit the changes" (only when
     files are uncommitted), "Push the branch", "Open a pull request" and
     "Merge", each with one line of state and a done, next or later icon.
@@ -531,6 +531,36 @@ chat at the right. No canvas and no floating action bar.
   text.
 - A finished project: its sections read-only, "Finished 2 days ago" as
   its status and "Reopen" as the one primary button in the header.
+- Review digest (a project in Review, under the report and the Git and
+  Changes cards): `ViewTabs` "Review brief", "Changes by structure 77
+  files", "Plain diff +12,496 −70", kept in `?review=`; a repository
+  `Select` beside them when the project has several. While the runner
+  computes it: "Reading the pull request by structure on the runner." with
+  a `Spinner`.
+  - Review brief: `ReviewHeadline` ("12,566 lines changed. Read 149
+    closely." and the parsers used), `WhatChangedCard` (the agent's bullets,
+    "Explained by the agent from the diff"; hidden until it answers),
+    `BeforeDeployCard` (typed rows with a word tag, the paths in mono, the
+    `.env` snippet, "Copy as checklist"), `ReadFirstList` (a tick, the
+    symbol in mono, the kind as a word on a tint, one sentence, the path,
+    the reach; a row opens in place to `StructureDiff` with Mark read, Ask
+    about this and Plain diff), `EverythingElse` (a bar of line counts with
+    its legend written out, groups with a badge: Read by module, Skim,
+    Covered above, "✓ 7 proofs hold"; a fold opens to `ReviewMeaning` and
+    its proof). Foot: "The plain git diff is always one tab away, and every
+    fold opens to its lines."
+  - Changes by structure: stat tiles (Changed, To read closely, Before you
+    deploy, Folded with proof, and "Moved or repeated, estimated"), a
+    banner naming files read as lines, `Segmented` filters with counts,
+    "You've read 2 of 6" with a meter and "Ask the agent", then
+    `ReviewLedger` (columns Change, Kind, What it does now, Reach, Lines,
+    Read as; groups as rows; folded rows show a stack instead of a tick;
+    stacked rows below 900px of its own width) and `ChangeDetailPanel`
+    beside it from 1100px (below it under that): kind, path, sentence,
+    `StructureDiff` or By meaning, Who calls it (Direct, Through,
+    Measured), Mark read, Ask about this, Plain diff. Keys: j, k, Enter, x.
+  - Plain diff: `DiffFileCard` and `DiffLines` of `git diff <merge base>
+    <head>`, the first four files open.
 - Files, Git and Apps are views: "Project page" at the top left of their
   toolbar row leads back.
 - Files, Git, conflicts and apps: the same tokens; code in Atkinson

@@ -11791,6 +11791,27 @@
 					"allStats": {
 						"type": "boolean"
 					},
+					"reviewChanges": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"repo": {
+									"type": "string",
+									"maxLength": 100
+								},
+								"changeId": {
+									"type": "string",
+									"maxLength": 600
+								}
+							},
+							"required": [
+								"repo",
+								"changeId"
+							]
+						},
+						"maxItems": 10
+					},
 					"draftMonitors": {
 						"type": "object",
 						"properties": {
@@ -14919,6 +14940,960 @@
 				},
 				"required": [
 					"url"
+				]
+			},
+			"ReviewState": {
+				"type": "object",
+				"properties": {
+					"repo": {
+						"type": "string"
+					},
+					"repos": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ReviewRepo"
+						}
+					},
+					"status": {
+						"$ref": "#/components/schemas/ReviewStatus"
+					},
+					"digest": {
+						"$ref": "#/components/schemas/ReviewDigest"
+					},
+					"explanations": {
+						"$ref": "#/components/schemas/ReviewExplanations"
+					},
+					"explaining": {
+						"type": "boolean"
+					},
+					"reads": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string"
+						}
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"computedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"repo",
+					"repos",
+					"status",
+					"digest",
+					"explanations",
+					"explaining",
+					"reads",
+					"error",
+					"computedAt"
+				]
+			},
+			"ReviewRepo": {
+				"type": "object",
+				"properties": {
+					"slug": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"base": {
+						"type": "string"
+					},
+					"prNumber": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"prUrl": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"slug",
+					"name",
+					"base",
+					"prNumber",
+					"prUrl"
+				]
+			},
+			"ReviewStatus": {
+				"type": "string",
+				"enum": [
+					"pending",
+					"ready",
+					"failed"
+				]
+			},
+			"ReviewDigest": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"baseSha": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"headSha": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"truncated": {
+						"type": "boolean"
+					},
+					"stats": {
+						"$ref": "#/components/schemas/ReviewStats"
+					},
+					"changes": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ReviewChange"
+						}
+					},
+					"setup": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ReviewSetupItem"
+						},
+						"maxItems": 300
+					}
+				},
+				"required": [
+					"baseSha",
+					"headSha",
+					"truncated",
+					"stats",
+					"changes",
+					"setup"
+				]
+			},
+			"ReviewStats": {
+				"type": "object",
+				"properties": {
+					"linesChanged": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"linesToRead": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"setupSteps": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"foldedLines": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"movedOrRepeated": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"files": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"parsers": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"maxItems": 50
+					},
+					"unparsed": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string",
+									"maxLength": 1000
+								},
+								"reason": {
+									"type": "string",
+									"enum": [
+										"noGrammar",
+										"parseError",
+										"tooLarge",
+										"binary"
+									]
+								}
+							},
+							"required": [
+								"path",
+								"reason"
+							]
+						},
+						"maxItems": 500
+					}
+				},
+				"required": [
+					"linesChanged",
+					"linesToRead",
+					"setupSteps",
+					"foldedLines",
+					"movedOrRepeated",
+					"files",
+					"parsers",
+					"unparsed"
+				]
+			},
+			"ReviewChange": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"maxLength": 600
+					},
+					"group": {
+						"$ref": "#/components/schemas/ReviewGroup"
+					},
+					"kind": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"paths": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 1000
+						},
+						"minItems": 1,
+						"maxItems": 500
+					},
+					"symbol": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"name": {
+								"type": "string",
+								"maxLength": 300
+							},
+							"kind": {
+								"type": "string",
+								"maxLength": 40
+							}
+						},
+						"required": [
+							"name",
+							"kind"
+						]
+					},
+					"additions": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"deletions": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"contentHash": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"reach": {
+						"$ref": "#/components/schemas/ReviewReach"
+					},
+					"readAs": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"proof": {
+						"$ref": "#/components/schemas/ReviewProof"
+					},
+					"meaning": {
+						"$ref": "#/components/schemas/ReviewMeaning"
+					},
+					"risk": {
+						"type": "object",
+						"properties": {
+							"score": {
+								"type": "number"
+							},
+							"reason": {
+								"type": "string",
+								"maxLength": 300
+							}
+						},
+						"required": [
+							"score",
+							"reason"
+						]
+					},
+					"summary": {
+						"type": "string",
+						"maxLength": 400
+					},
+					"hunks": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ReviewHunk"
+						},
+						"maxItems": 50
+					}
+				},
+				"required": [
+					"id",
+					"group",
+					"kind",
+					"paths",
+					"symbol",
+					"additions",
+					"deletions",
+					"contentHash",
+					"reach",
+					"readAs",
+					"proof",
+					"meaning",
+					"risk",
+					"summary",
+					"hunks"
+				]
+			},
+			"ReviewGroup": {
+				"type": "string",
+				"enum": [
+					"readFirst",
+					"moved",
+					"sameEdit",
+					"newCode",
+					"setup",
+					"tests",
+					"folded"
+				]
+			},
+			"ReviewReach": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"callers": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"testCallers": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"through": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 300
+					},
+					"measured": {
+						"type": "string",
+						"enum": [
+							"syntax",
+							"text"
+						]
+					},
+					"note": {
+						"type": "string",
+						"maxLength": 300
+					}
+				},
+				"required": [
+					"callers",
+					"testCallers",
+					"through",
+					"measured",
+					"note"
+				]
+			},
+			"ReviewProof": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"rule": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"holds": {
+						"type": "boolean"
+					},
+					"detail": {
+						"type": "string",
+						"maxLength": 600
+					}
+				},
+				"required": [
+					"rule",
+					"holds",
+					"detail"
+				]
+			},
+			"ReviewMeaning": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"snapshot"
+								]
+							},
+							"tables": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"maxLength": 200
+										},
+										"status": {
+											"type": "string",
+											"enum": [
+												"new",
+												"changed",
+												"removed"
+											]
+										},
+										"columns": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"name": {
+														"type": "string",
+														"maxLength": 200
+													},
+													"type": {
+														"type": "string",
+														"maxLength": 200
+													},
+													"status": {
+														"type": "string",
+														"enum": [
+															"new",
+															"changed",
+															"removed",
+															"same"
+														]
+													}
+												},
+												"required": [
+													"name",
+													"type",
+													"status"
+												]
+											},
+											"maxItems": 500
+										},
+										"indexes": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"maxLength": 300
+											},
+											"maxItems": 200
+										},
+										"foreignKeys": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"maxLength": 300
+											},
+											"maxItems": 200
+										},
+										"inSql": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"name",
+										"status",
+										"columns",
+										"indexes",
+										"foreignKeys",
+										"inSql"
+									]
+								},
+								"maxItems": 300
+							},
+							"previous": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 1000
+							},
+							"sql": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 1000
+								},
+								"maxItems": 50
+							}
+						},
+						"required": [
+							"type",
+							"tables",
+							"previous",
+							"sql"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"journal"
+								]
+							},
+							"entries": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"tag": {
+											"type": "string",
+											"maxLength": 300
+										},
+										"inPullRequest": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"tag",
+										"inPullRequest"
+									]
+								},
+								"maxItems": 50
+							}
+						},
+						"required": [
+							"type",
+							"entries"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"lockfile"
+								]
+							},
+							"format": {
+								"type": "string",
+								"maxLength": 40
+							},
+							"added": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"maxLength": 300
+										},
+										"from": {
+											"type": [
+												"string",
+												"null"
+											],
+											"maxLength": 100
+										},
+										"to": {
+											"type": [
+												"string",
+												"null"
+											],
+											"maxLength": 100
+										}
+									},
+									"required": [
+										"name",
+										"from",
+										"to"
+									]
+								},
+								"maxItems": 500
+							},
+							"removed": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"maxLength": 300
+										},
+										"from": {
+											"type": [
+												"string",
+												"null"
+											],
+											"maxLength": 100
+										},
+										"to": {
+											"type": [
+												"string",
+												"null"
+											],
+											"maxLength": 100
+										}
+									},
+									"required": [
+										"name",
+										"from",
+										"to"
+									]
+								},
+								"maxItems": 500
+							},
+							"moved": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"maxLength": 300
+										},
+										"from": {
+											"type": [
+												"string",
+												"null"
+											],
+											"maxLength": 100
+										},
+										"to": {
+											"type": [
+												"string",
+												"null"
+											],
+											"maxLength": 100
+										}
+									},
+									"required": [
+										"name",
+										"from",
+										"to"
+									]
+								},
+								"maxItems": 500
+							},
+							"manifests": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 1000
+								},
+								"maxItems": 50
+							}
+						},
+						"required": [
+							"type",
+							"format",
+							"added",
+							"removed",
+							"moved",
+							"manifests"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"generated"
+								]
+							},
+							"detected": {
+								"type": "string",
+								"maxLength": 300
+							},
+							"source": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 1000
+							}
+						},
+						"required": [
+							"type",
+							"detected",
+							"source"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"renames"
+								]
+							},
+							"rows": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"before": {
+											"type": "string",
+											"maxLength": 300
+										},
+										"after": {
+											"type": "string",
+											"maxLength": 300
+										},
+										"pairedBy": {
+											"type": "string",
+											"maxLength": 120
+										},
+										"guess": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"before",
+										"after",
+										"pairedBy",
+										"guess"
+									]
+								},
+								"maxItems": 300
+							},
+							"breaking": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 400
+							}
+						},
+						"required": [
+							"type",
+							"rows",
+							"breaking"
+						]
+					},
+					{
+						"type": "null"
+					}
+				]
+			},
+			"ReviewHunk": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string",
+						"maxLength": 1000
+					},
+					"header": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"lines": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ReviewHunkLine"
+						},
+						"maxItems": 400
+					},
+					"omitted": {
+						"type": "integer",
+						"minimum": 0
+					}
+				},
+				"required": [
+					"path",
+					"header",
+					"lines",
+					"omitted"
+				]
+			},
+			"ReviewHunkLine": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"context",
+							"add",
+							"del",
+							"rename",
+							"collapsed"
+						]
+					},
+					"text": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"oldLine": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"newLine": {
+						"type": [
+							"integer",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"text",
+					"oldLine",
+					"newLine"
+				]
+			},
+			"ReviewSetupItem": {
+				"type": "object",
+				"properties": {
+					"type": {
+						"$ref": "#/components/schemas/ReviewSetupType"
+					},
+					"title": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"detail": {
+						"type": "string",
+						"maxLength": 1000
+					},
+					"paths": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 1000
+						},
+						"maxItems": 200
+					},
+					"snippet": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 4000
+					}
+				},
+				"required": [
+					"type",
+					"title",
+					"detail",
+					"paths",
+					"snippet"
+				]
+			},
+			"ReviewSetupType": {
+				"type": "string",
+				"enum": [
+					"migration",
+					"envNew",
+					"envRemoved",
+					"cron",
+					"routes",
+					"compose",
+					"versions",
+					"inputs",
+					"removed",
+					"guide"
+				]
+			},
+			"ReviewExplanations": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"whatChanged": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"text": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 600
+								},
+								"changeIds": {
+									"type": "array",
+									"items": {
+										"type": "string",
+										"maxLength": 600
+									},
+									"maxItems": 20
+								}
+							},
+							"required": [
+								"text",
+								"changeIds"
+							]
+						},
+						"maxItems": 12
+					},
+					"perChange": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 400
+						}
+					}
+				},
+				"required": [
+					"whatChanged",
+					"perChange"
+				],
+				"additionalProperties": false
+			},
+			"ReviewReadBody": {
+				"type": "object",
+				"properties": {
+					"contentHash": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 80
+					}
+				},
+				"required": [
+					"contentHash"
+				]
+			},
+			"ReviewChecklist": {
+				"type": "object",
+				"properties": {
+					"markdown": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"markdown"
 				]
 			},
 			"PreviewPorts": {
@@ -44372,7 +45347,7 @@
 					{
 						"schema": {
 							"type": "string",
-							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|range:[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
+							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|(range|between):[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
 						},
 						"required": true,
 						"name": "target",
@@ -44512,7 +45487,7 @@
 					{
 						"schema": {
 							"type": "string",
-							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|range:[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
+							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|(range|between):[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
 						},
 						"required": true,
 						"name": "target",
@@ -58351,6 +59326,430 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/HostedTicket"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/review": {
+			"get": {
+				"tags": [
+					"review"
+				],
+				"summary": "The review digest of a project's repository at its current head, with this user's read ticks that still hold. A head with no digest starts one on the runner and answers `pending`: poll until `ready`",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 100
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ReviewState"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/review/read/{changeId}": {
+			"put": {
+				"tags": [
+					"review"
+				],
+				"summary": "Tick a change as read by this user. The tick holds while the change keeps this content hash: a later commit that changes it clears it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 600
+						},
+						"required": true,
+						"name": "changeId",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 100
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ReviewReadBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"review"
+				],
+				"summary": "Take this user's tick off a change",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 600
+						},
+						"required": true,
+						"name": "changeId",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 100
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/review/checklist": {
+			"get": {
+				"tags": [
+					"review"
+				],
+				"summary": "The digest's Before you deploy items as a Markdown checklist (409 `digest_not_ready` before the first digest)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 100
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ReviewChecklist"
 								}
 							}
 						}

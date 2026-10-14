@@ -11,6 +11,7 @@
  */
 import MarkdownIt, { type StateCore, type StateInline } from "markdown-it";
 import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
+import { stripReviewExplanations } from "@yard/shared/review";
 import { readReference } from "@yard/shared/doc";
 import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pill.ts";
 import { escapeHtml, highlightLines, languageFor } from "#lib/code/highlight.ts";
@@ -296,7 +297,7 @@ withImages.core.ruler.push("galleries", galleries);
 withImages.inline.ruler.before("link", "yard_reference", references);
 
 /** The reply without the fences the chat draws as a form or as cards. */
-const prose = (text: string) => stripChatActions(stripChatQuestions(text));
+const prose = (text: string) => stripReviewExplanations(stripChatActions(stripChatQuestions(text)));
 
 /** An agent reply as HTML. Synchronous: code that has not been highlighted yet is shown plain. */
 export function renderMarkdown(text: string, options: RenderOptions = {}): string {

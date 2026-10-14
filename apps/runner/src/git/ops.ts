@@ -271,10 +271,15 @@ export class GitOps {
 	 *  - `base:<ref>`   everything on this branch since it left `<ref>`, plus uncommitted changes
 	 *  - `range:<A>..<B>` the commits from `A` to `B` together: from before `A` (the empty tree when `A` is the
 	 *    first commit) to `B`
+	 *  - `between:<A>..<B>` exactly `git diff A B`: the review digest's merge base and head, nothing uncommitted
 	 */
 	private diffArgs(target: string): { args: string[]; untracked: boolean } {
 		if (target === "uncommitted") return { args: ["HEAD"], untracked: true };
 		if (target.startsWith("base:")) return { args: [`${assertBranchOrSha(target.slice(5))}...`], untracked: true };
+		if (target.startsWith("between:")) {
+			const [from, to] = target.slice(8).split("..");
+			return { args: [assertSha(from ?? ""), assertSha(to ?? "")], untracked: false };
+		}
 		if (target.startsWith("range:")) {
 			const [from, to] = target.slice(6).split("..");
 			return { args: [`${assertSha(from ?? "")}^`, assertSha(to ?? "")], untracked: false };
