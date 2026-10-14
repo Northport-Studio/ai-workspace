@@ -113,7 +113,7 @@
 			return asked === "1";
 		}
 	});
-	const canvasTab = $derived(session.sheet?.kind === "investigation" || canvasFallback);
+	const canvasTab = $derived(session.sheet?.kind === "investigation" || session.sheet?.kind === "canvas" || canvasFallback);
 	let boardScreen = $state.raw<BoardParts | null>(null);
 	$effect(() => {
 		const state = canvas;

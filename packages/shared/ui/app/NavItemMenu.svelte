@@ -2,7 +2,7 @@
 	import type { IconName } from "../icons.ts";
 
 	/** What a row of a board's groups in the sidebar stands for. */
-	export type NavItemKind = "doc" | "prototype" | "project" | "research";
+	export type NavItemKind = "doc" | "prototype" | "project" | "research" | "canvas";
 
 	/** Somewhere "Reference in…" can put the item: a doc, by its group ("Open now", "On Development"). */
 	export interface NavItemTarget {
@@ -14,7 +14,7 @@
 		group: string;
 	}
 
-	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Research" };
+	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Research", canvas: "Canvas" };
 </script>
 
 <script lang="ts">

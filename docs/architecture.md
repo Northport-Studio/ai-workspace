@@ -227,6 +227,12 @@ the tab follow. `POST /v1/investigations/{id}/continue` makes a project (or
 a prototype block on the tab) with every block of the tab as context.
 Deleting the tab closes its chat.
 
+A **canvas** is a `canvas_sheet` of kind `canvas` on a board: its own Yjs
+document, listed under Canvases in the sidebar and kept out of the board's
+tab bar. It reaches a chat whole as `contextCanvases: [{ sheetId }]`, expanded
+by `canvasContext` in `lib/chat/context.ts` (notes as text, images as files,
+archived blocks left out); `contextBlocks` into a canvas is refused.
+
 **What a model may read of a stat.** Each column of an insight source has an
 access, `ai` or `people` (`insight_source.table_structure`; columns that
 look personal are detected by `packages/monitors/src/personal.ts` and start

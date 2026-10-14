@@ -118,6 +118,13 @@ export async function sheetPlace(db: Db, userId: string, workspaceId: string, sh
 	return { sheetId, docId: docIds.sheet(workspaceId, sheetId), name: access.sheet.name, prefix: sheetPrefix(sheetId) };
 }
 
+/** The canvas (a `canvas` sheet) of `workspaceId` a person may open, as a place; null when it is not one, is gone, or they may not open it. */
+export async function canvasPlace(db: Db, userId: string, workspaceId: string, sheetId: string): Promise<SheetPlace | null> {
+	const access = await sheetAccess(db, userId, sheetId);
+	if (!access || access.workspace.id !== workspaceId || access.sheet.kind !== "canvas") return null;
+	return { sheetId, docId: docIds.sheet(workspaceId, sheetId), name: access.sheet.name, prefix: sheetPrefix(sheetId) };
+}
+
 /** A tab as people read it, "Dev, tab Monitors": the tab asked for, or the first tab when it is gone or closed to this person. */
 export async function tabLabel(db: Db, userId: string, workspaceId: string, sheetId: string | null): Promise<string> {
 	const place = (sheetId ? await sheetPlace(db, userId, workspaceId, sheetId) : null) ?? { sheetId: null, name: FIRST_SHEET_NAME };
@@ -141,7 +148,7 @@ export async function otherTabs(db: Db, userId: string, workspaceId: string, exc
 	if (!access) return [];
 	const tabs: SheetPlace[] = [
 		{ sheetId: null, docId: docIds.workspace(workspaceId), name: FIRST_SHEET_NAME, prefix: "" },
-		...(await visibleSheets(db, userId, { workspaceId, role: access.role })).map(({ sheet }) => ({ sheetId: sheet.id, docId: docIds.sheet(workspaceId, sheet.id), name: sheet.name, prefix: sheetPrefix(sheet.id) })),
+		...(await visibleSheets(db, userId, { workspaceId, role: access.role })).filter(({ sheet }) => sheet.kind !== "canvas").map(({ sheet }) => ({ sheetId: sheet.id, docId: docIds.sheet(workspaceId, sheet.id), name: sheet.name, prefix: sheetPrefix(sheet.id) })),
 	];
 	return tabs.filter((tab) => tab.docId !== exceptDocId);
 }
@@ -170,7 +177,7 @@ export async function boardOfTab(db: Db, userId: string, workspaceId: string, sh
 	if (!board) return null;
 	const tabs: SheetPlace[] = [
 		...(board.first ? [{ sheetId: null, docId: docIds.workspace(workspaceId), name: FIRST_SHEET_NAME, prefix: "" }] : []),
-		...sheets.filter(({ sheet }) => sheet.boardId === board.id).map(({ sheet }) => ({ sheetId: sheet.id, docId: docIds.sheet(workspaceId, sheet.id), name: sheet.name, prefix: sheetPrefix(sheet.id) })),
+		...sheets.filter(({ sheet }) => sheet.boardId === board.id && sheet.kind !== "canvas").map(({ sheet }) => ({ sheetId: sheet.id, docId: docIds.sheet(workspaceId, sheet.id), name: sheet.name, prefix: sheetPrefix(sheet.id) })),
 	];
 	return { id: board.id, name: board.name, first: board.first, tabs };
 }

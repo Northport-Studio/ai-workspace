@@ -86,7 +86,7 @@
 	let customizing = $state(false);
 	const customizable = $derived<SidebarCustomizeItem[]>([
 		...lowerAll.map((place) => ({ id: place.id, label: place.label, icon: place.icon, group: "places" as const, hidden: tree.isHidden(place.id as NavItemId) })),
-		...(["docs", "prototypes", "projects", "research"] as const).map((id) => ({ id, label: { docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Research" }[id], icon: { docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
+		...(["docs", "prototypes", "projects", "research", "canvases"] as const).map((id) => ({ id, label: { docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Research", canvases: "Canvases" }[id], icon: { docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
 	]);
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
@@ -130,6 +130,7 @@
 		const docs: NavBoardDoc[] = [];
 		const prototypes: NavBoardDoc[] = [];
 		const research: NavBoardDoc[] = [];
+		const canvases: NavBoardDoc[] = [];
 		const pending: { id: string; name: string; href: string }[] = [];
 		for (const board of all) {
 			const tabs = sheets!.tabsOf(board.id);
@@ -140,6 +141,7 @@
 				const item = investigationOf(sheet, sheets);
 				if (item) research.push({ id: item.sheetId, title: item.title, href: tabHref(base, item.sheetId), icon: "search", kind: "research", current: place === "board" && session.sheetId === item.sheetId, running: item.state === "running", menu: true, board: board.id });
 			}
+			for (const sheet of sheets!.canvasesOf(board.id)) sheet.id && canvases.push({ id: sheet.id, title: sheet.name || "Canvas", href: tabHref(base, sheet.id), icon: "grid", kind: "canvas", current: place === "board" && session.sheetId === sheet.id, menu: true, board: board.id });
 			const known = tree.known[board.id];
 			const boardDocs = isOpen && openDocs ? openDocs.docs : known?.docs.map((doc) => ({ ...doc, current: false, href: boardHref(base, tab?.id ?? null, { doc: doc.id }) }));
 			const boardPrototypes = isOpen && openPrototypes ? openPrototypes : known?.prototypes.map((row) => ({ ...row, current: false, href: prototypeHref(base, board.id, row.id) }));
@@ -155,10 +157,10 @@
 			.map((entry) => entry.row);
 		// What is still working goes last; the rest keeps its order.
 		const idle = <T extends { running?: boolean }>(list: T[]): T[] => [...list.filter((row) => !row.running), ...list.filter((row) => row.running)];
-		return { docs, prototypes: idle(prototypes), projects, research: idle(research), pending };
+		return { docs, prototypes: idle(prototypes), projects, research: idle(research), canvases, pending };
 	});
 	const kinds = $derived.by<NavKindSection[]>(() => {
-		const { docs, prototypes, projects, research, pending } = sections;
+		const { docs, prototypes, projects, research, canvases, pending } = sections;
 		/** "+" starts the composer in the mode of the kind. */
 		const start = (mode: WorkMode) => () => {
 			session.work?.start({ mode });
@@ -172,14 +174,27 @@
 			{ id: "prototypes", label: "Prototypes", items: prototypes, pending, folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
 			{ id: "projects", label: "Projects", items: projects, folded: fold("projects"), addLabel: "New project", onadd: add ? start("work") : undefined },
 			{ id: "research", label: "Research", items: research, folded: fold("research"), addLabel: "New research", onadd: add ? start("investigate") : undefined },
+			{ id: "canvases", label: "Canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && openBoard ? newCanvas : undefined },
 		] satisfies NavKindSection[]).filter((section) => !tree.isHidden(section.id));
 	});
+	/** "+" on Canvases: a new canvas on the open board, opened at once. */
+	async function newCanvas() {
+		const board = openBoard;
+		if (!board || !sheets) return;
+		try {
+			const made = await sheets.create("Canvas", board.id, "canvas");
+			if (variant !== "beside") ontoggle(false);
+			await navigate(tabHref(base, made.id));
+		} catch (error) {
+			session.toast(error instanceof Error ? error.message : "The canvas could not be created", "error");
+		}
+	}
 	/** The open doc, prototype, project or research: its section unfolds, once. */
 	$effect(() => {
-		const { docs, prototypes, projects, research } = sections;
-		const lists = { docs, prototypes, projects, research } as const;
+		const { docs, prototypes, projects, research, canvases } = sections;
+		const lists = { docs, prototypes, projects, research, canvases } as const;
 		let found: [NavKindSection["id"], string] | null = null;
-		for (const kind of ["docs", "prototypes", "projects", "research"] as const) {
+		for (const kind of ["docs", "prototypes", "projects", "research", "canvases"] as const) {
 			const row = lists[kind].find((item) => item.current);
 			if (row) (found = [kind, row.id]);
 		}

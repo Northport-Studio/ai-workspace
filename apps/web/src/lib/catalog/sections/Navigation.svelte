@@ -81,7 +81,7 @@
 			groups: groupsOf("support", { docs: undefined, prototypes: undefined, projects: [], research: [{ id: "inv1", title: "Why do sign-ins fail on Safari?", href: "#inv1", icon: "search", kind: "research", current: current === "inv1", running: true, menu: true }] }),
 		},
 	]);
-	function groupsOf(board: string, rows: Record<NavBoardGroup["id"], NavBoardDoc[] | undefined>): NavBoardGroup[] {
+	function groupsOf(board: string, rows: Partial<Record<NavBoardGroup["id"], NavBoardDoc[] | undefined>>): NavBoardGroup[] {
 		const LABEL = { docs: "Docs", prototypes: "Prototypes", projects: "Projects", research: "Research" } as const;
 		return (["docs", "prototypes", "projects", "research"] as const).map((id) => ({ id, label: LABEL[id], items: rows[id], folded: navGroups.has(`${board}:${id}`) }));
 	}
