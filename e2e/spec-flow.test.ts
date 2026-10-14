@@ -107,7 +107,7 @@ const specEditor = (page: Page) => page.locator("[data-spec-editor]");
  * chat column's "Context N" tab (`showContext` brings them up); on the project page Context is a card.
  */
 const section = (page: Page, id: "spec" | "worktrees" | "context" | "made") => page.locator(`[data-project-section='${id}']`);
-const card = (page: Page, id: "spec" | "progress" | "app" | "context" | "changes" | "git" | "report") => page.locator(`[data-view='container'] [data-project-card='${id}']`);
+const card = (page: Page, id: "spec" | "progress" | "criteria" | "app" | "context" | "changes" | "git" | "report") => page.locator(`[data-view='container'] [data-project-card='${id}']`);
 /** What the project was given and where it works, whichever form the page has. */
 async function showContext(page: Page) {
 	await projectPage(page);
@@ -402,7 +402,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 					// The strip under the stage line counts the plan as everywhere else ("Agent working: 1/4 steps done, 1 in progress: …"); the Spec card counts the criteria.
 					const working = document.querySelector("[data-project-next] [data-working-bar]")?.textContent ?? "";
 					seen.plan.add(working.match(/(\d+\/\d+) steps done/i)?.[1] ?? "");
-					seen.criteria.add(document.querySelector("[data-project-card='spec'] [data-criteria]")?.getAttribute("data-criteria") ?? "");
+					seen.criteria.add(document.querySelector("[data-project-card='criteria'] [data-criteria]")?.getAttribute("data-criteria") ?? "");
 					seen.agent.add(working.match(/Agent working:.*\d+\/\d+ steps done/i)?.[0] ?? "");
 					seen.line.add(document.querySelector("[data-project-stage]")?.getAttribute("data-project-stage") ?? "");
 					seen.steps.add(document.querySelector("[data-project-card='progress']")?.getAttribute("data-plan-steps") ?? "");
@@ -452,8 +452,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await until("the stage line says Review", () => stageLine(alex), (at) => at === "Review");
 			expect(await alex.locator("[data-view='container'] [data-project-next]").count()).toBe(0);
 			await card(alex, "git").locator("[data-spec-actions]").getByRole("button", { name: "Push branch", exact: true }).waitFor(T);
-			// The Spec card counts every criterion as ticked, and the Progress card every step as done.
-			expect(await card(alex, "spec").locator("[data-criteria]").getAttribute("data-criteria")).toBe(`${done.criteria.total}/${done.criteria.total}`);
+			// The Criteria card counts every criterion as ticked, and the Progress card every step as done.
+			expect(await card(alex, "criteria").locator("[data-criteria]").getAttribute("data-criteria")).toBe(`${done.criteria.total}/${done.criteria.total}`);
 			await until("every step of the plan is done", () => card(alex, "progress").getAttribute("data-plan-steps"), (steps) => steps === `${total}/${total}`);
 			expect(await card(alex, "progress").locator("[data-plan-row]:not([data-plan-row='done'])").count()).toBe(0);
 			// +/− arrive with the fresh numbers, on the worktree's row; the Changes card lists the file the agent wrote.

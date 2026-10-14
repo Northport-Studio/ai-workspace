@@ -1725,17 +1725,20 @@ export class Containers {
 
 	/**
 	 * One pull request per pushed branch that has none, as `actor`. Without a description from the caller, each one
-	 * says where it comes from, what the agent reported, its commits and the spec; and when the project spans
-	 * several repositories, every one of its pull requests lists the others.
+	 * lists its commits; only when the workspace opts in (`prProjectContext`) does it also say where it comes from
+	 * (the project in Yard), what the agent said in the chat, and the spec. When the project spans several
+	 * repositories, every one of its pull requests lists the others.
 	 */
 	private async openPulls(row: ContainerRow, ws: WorkspaceRow, runnerId: string, actor: UserRef, token: string, input: { title?: string; body?: string }, automatic: boolean): Promise<{ fullName: string; number: number; url: string; draft: boolean }[]> {
 		const { links, rooms, env } = this.deps;
 		const locked = await this.readOnlyRepos(ws.id);
 		const waiting = (await this.repoRows(row.id)).filter(({ link, repo: r }) => link.mode === "worktree" && link.stats?.pushed && link.prState !== "open" && link.prState !== "merged" && !locked.has(r.id));
 		if (!waiting.length) return [];
-		const spec = await rooms.read(docIds.container(ws.id, row.slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
-		const report = input.body === undefined ? await this.agentReport(row.id) : "";
-		const where = `${env.PUBLIC_WEB_URL.replace(/\/$/, "")}${await this.href(row)}`;
+		// Where it comes from, the chat and the spec are only written when the workspace asks for them.
+		const context = ws.prProjectContext;
+		const spec = context ? await rooms.read(docIds.container(ws.id, row.slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))) : "";
+		const report = input.body === undefined && context ? await this.agentReport(row.id) : "";
+		const where = context ? `${env.PUBLIC_WEB_URL.replace(/\/$/, "")}${await this.href(row)}` : "";
 		// Criteria still open (and not accepted): the pull requests are drafts, and say which ones first.
 		const criteria = await this.openNow(row);
 		const draft = criteria.count > 0;
@@ -1749,12 +1752,12 @@ export class Containers {
 				const log = await links.call(runnerId, "git.log", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, limit: 50, range: `${link.base}..HEAD` });
 				const stats = link.stats!;
 				body = [
-					`From the project [${row.title}](${where}) in the Yard workspace “${ws.name}”.${automatic ? ` Pushed and opened automatically when the agent finished, as ${actor.name}.` : ""}`,
+					context ? `From the project [${row.title}](${where}) in the Yard workspace “${ws.name}”.${automatic ? ` Pushed and opened automatically when the agent finished, as ${actor.name}.` : ""}` : "",
 					report ? `## Summary\n\n${report}` : "",
 					log.commits.length ? `## Commits\n\n${stats.commits} ${stats.commits === 1 ? "commit" : "commits"} on \`${link.branch}\` against \`${base}\`, +${stats.additions} −${stats.deletions}.\n\n${log.commits.map((c) => `- ${c.message.split("\n")[0]}`).join("\n")}` : "",
 					spec.trim()
 						? `<details>\n<summary>Spec</summary>\n\n${spec.trim().slice(0, 12_000)}\n\n</details>`
-						: row.instructions.trim()
+						: context && row.instructions.trim()
 							? `<details>\n<summary>Request</summary>\n\n${row.instructions.trim().slice(0, 4_000)}\n\n</details>`
 							: "",
 				]

@@ -65,6 +65,7 @@ interface Ws {
 	autoApproveSpec: boolean;
 	autoPush: boolean;
 	autoOpenPr: boolean;
+	prProjectContext: boolean;
 	limits: { cpus: number | null; memoryMb: number | null; shmMb?: number | null; checkMemoryMb?: number | null };
 }
 interface Ctr {
@@ -178,6 +179,10 @@ describe("workspace settings", () => {
 			await push.click();
 			expect([await push.getAttribute("aria-checked"), await prs.getAttribute("aria-checked")]).toEqual(["false", "false"]);
 			await prs.click();
+			// Saying where pull requests come from (the project, the chat, the spec) is opt-in.
+			const context = general.getByRole("switch", { name: "Say where pull requests come from" });
+			expect(await context.getAttribute("aria-checked")).toBe("false");
+			await context.click();
 			// The draft is kept while another tab shows.
 			const runner = await show(alex, "runner", "Runner");
 			expect(await runner.locator("[data-runner-card]").getAttribute("data-online")).toBe("true");
@@ -193,7 +198,7 @@ describe("workspace settings", () => {
 			await dialog(alex).waitFor({ state: "detached", ...T });
 			expect(search(alex)).toBe("");
 			expect((await workspace()).deleteWorktreesWhenDone).toBe(!before);
-			expect(await workspace()).toMatchObject({ autoApproveSpec: false, autoPush: true, autoOpenPr: true });
+			expect(await workspace()).toMatchObject({ autoApproveSpec: false, autoPush: true, autoOpenPr: true, prProjectContext: true });
 
 			// A member reads the same tabs; nothing in them can be changed, and there is no Archive.
 			const hers = await openAt(hannah, "general");

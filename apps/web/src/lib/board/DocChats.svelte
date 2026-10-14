@@ -12,8 +12,10 @@
 	import type { ChatController } from "#lib/chat/chat.svelte.ts";
 	import { appendDictated } from "#lib/chat/dictation.svelte.ts";
 	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
+	import { chatRelativePath } from "#lib/chat/file-refs.ts";
 	import { canCaptureScreen, captureScreen } from "#lib/chat/screen-capture.ts";
 	import { homePath } from "#lib/code/roots.ts";
+	import { isWorkspacePath } from "@yard/shared/doc";
 	import { api, unwrap } from "#lib/api.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { BoardState } from "./board.svelte.ts";
@@ -85,6 +87,14 @@
 			return id ? { chat: session.chats.controller(id, tab.id), container: tab.id } : null;
 		}
 		return null;
+	});
+	/** Pictures a chat's tool calls read load from its own directory: the project's, or the workspace home. Agents give them absolute paths in the box. */
+	const srcOf = $derived.by(() => {
+		const container = controller?.container ? (session.containers.find((c) => c.id === controller.container)?.slug ?? null) : null;
+		return (text: string) => {
+			const path = chatRelativePath(text, container);
+			return path && isWorkspacePath(path) ? session.fileUrl(path, container) : null;
+		};
 	});
 	$effect(() => {
 		const current = controller?.chat;
@@ -323,7 +333,7 @@
 			{#if controller}
 				{#key controller.chat}
 					<div class="flex min-h-0 flex-1 flex-col">
-						<ChatFeed chat={controller.chat} {me} intro="" board {filed} onanswer={() => controller?.chat.openQuestions && void controller.chat.answer(controller.chat.openQuestions.questions)} fileSrc={(path) => session.fileUrl(path)} runnerOnline={session.runnerOnline} />
+						<ChatFeed chat={controller.chat} {me} intro="" board {filed} onanswer={() => controller?.chat.openQuestions && void controller.chat.answer(controller.chat.openQuestions.questions)} fileSrc={srcOf} runnerOnline={session.runnerOnline} />
 					</div>
 				{/key}
 			{:else}

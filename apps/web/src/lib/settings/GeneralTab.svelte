@@ -148,11 +148,20 @@
 		/>
 		<ToggleRow
 			title="Open pull requests automatically"
-			description="After the push, each repository gets a pull request with the agent's summary, the commits and the spec. Pull requests of one project link to each other."
+			description="After the push, each repository gets a pull request listing its commits. Pull requests of one project link to each other."
 			checked={form.autoOpenPr}
 			disabled={!canManage}
 			onchange={(checked) => form.setAutoOpenPr(checked)}
 		/>
+		<div data-pr-project-context>
+			<ToggleRow
+				title="Say where pull requests come from"
+				description="Pull requests opened from Yard also link to their project, include the agent's summary from the chat, and the spec. Off: they describe only the change."
+				checked={form.prProjectContext}
+				disabled={!canManage}
+				onchange={(checked) => (form.prProjectContext = checked)}
+			/>
+		</div>
 		<ToggleRow
 			title="Carry on interrupted work when the runner is back"
 			description="When the runner goes offline while an agent is working, its turn carries on where it left off once the runner reconnects, once per reconnect. Off: the chat waits for its owner to press Resume."

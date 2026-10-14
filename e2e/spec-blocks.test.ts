@@ -356,8 +356,8 @@ describe("spec blocks", () => {
 			await until("the worktree's changes", () => worktree.innerText(), (text) => /\+\d+ −\d+/.test(text), 30_000);
 			expect(await doneBar.locator("[data-primary]").count()).toBe(1);
 			expect(await view.locator("[data-spec-actions]").count()).toBe(1);
-			// The Spec card: the criteria it counts, and the way to the whole spec.
-			expect(await view.locator("[data-project-card='spec'] [data-criteria]").getAttribute("data-criteria")).toMatch(/^\d+\/[1-9]\d*$/);
+			// The Criteria card counts the criteria; the Spec card is the way to the whole spec.
+			expect(await view.locator("[data-project-card='criteria'] [data-criteria]").getAttribute("data-criteria")).toMatch(/^\d+\/[1-9]\d*$/);
 			expect(await view.locator("[data-project-card='spec'] [data-spec-open]").count()).toBe(1);
 			// Where it came from: the board its spec block is on, in the head.
 			expect(await alex.locator("[data-project-started]").innerText()).toMatch(/on the board /);

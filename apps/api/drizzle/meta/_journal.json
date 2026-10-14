@@ -512,6 +512,13 @@
       "when": 1791929643769,
       "tag": "0072_freezing_gargoyle",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1791936047226,
+      "tag": "0073_neat_prodigy",
+      "breakpoints": true
     }
   ]
 }
