@@ -262,9 +262,10 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		workOver = target;
 		workOver?.dispatchEvent(new CustomEvent("workrefover", { detail: true }));
 	}
+	/** The work composer under the pointer: the dock over the page, or the board's own bar, which sits inside the canvas. */
 	function workAt(event: PointerEvent): Element | null {
 		const under = document.elementFromPoint(event.clientX, event.clientY);
-		return under && !root.contains(under) ? under.closest(`[${WORK_DROP}]`) : null;
+		return under?.closest(`[${WORK_DROP}]`) ?? null;
 	}
 	/** The blocks being dragged, as the work composer's context. */
 	function draggedRefs(): WorkRef[] {

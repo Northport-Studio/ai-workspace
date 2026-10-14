@@ -150,7 +150,12 @@ export class FilesPanelState {
 		});
 		const prototypes = this.#under(`${dir}prototypes/`, 2);
 		const found = research.map((item) => ({ ...item, rows: this.#under(item.dir, 3, (rest) => !rest.startsWith("prototypes/")) }));
-		if (q && !docs.length && !prototypes.length && !found.some((item) => item.rows.length)) return [];
+		// What was filed into the board's library: its Research folder (a write-up per topic, `files/Research/`) beside the
+		// investigations, and its other folders (`files/<Folder>/`) under `files`.
+		const filedDir = `${dir}files/Research/`;
+		const filed = this.#under(filedDir, 2);
+		const library = this.#under(`${dir}files/`, 2, (rest) => !rest.startsWith("Research/"));
+		if (q && !docs.length && !prototypes.length && !filed.length && !library.length && !found.some((item) => item.rows.length)) return [];
 		const rows: FileTreeNode[] = [this.#folder(key, board.name, 0, { tag: "board", icon: "board" })];
 		if (!this.isOpen(key)) return rows;
 		for (const file of docs) rows.push({ path: file, name: file.slice(`${dir}docs/`.length), depth: 1, dir: false, icon: "file-text" });
@@ -160,9 +165,11 @@ export class FilesPanelState {
 			if (this.isOpen(protoKey)) rows.push(...prototypes);
 		}
 		const researchKey = `${RESEARCH}${board.id}`;
-		if (!q || found.some((item) => item.rows.length)) {
-			rows.push(this.#folder(researchKey, "research", 1, { meta: String(research.length) }));
+		if (!q || filed.length || found.some((item) => item.rows.length)) {
+			const topics = new Set(this.#files.filter((file) => file.startsWith(filedDir)).map((file) => file.slice(filedDir.length).split("/")[0]));
+			rows.push(this.#folder(researchKey, "research", 1, { meta: String(research.length + topics.size) }));
 			if (this.isOpen(researchKey)) {
+				rows.push(...filed);
 				for (const item of found) {
 					if (q && !item.rows.length) continue;
 					const itemKey = item.dir.replace(/\/$/, "");
@@ -170,6 +177,11 @@ export class FilesPanelState {
 					if (this.isOpen(itemKey)) rows.push(...item.rows);
 				}
 			}
+		}
+		const libraryKey = `${dir}files`;
+		if (library.length) {
+			rows.push(this.#folder(libraryKey, "files", 1, { meta: String(this.#count(`${dir}files/`) - this.#count(filedDir)) }));
+			if (this.isOpen(libraryKey)) rows.push(...library);
 		}
 		return rows;
 	}

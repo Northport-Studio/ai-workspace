@@ -63,6 +63,7 @@
 			onpointermove={move}
 			onpointerup={release}
 			onpointercancel={release}
+			role="presentation"
 			data-work-dock="open"
 		>
 			<div class="pointer-events-auto w-full max-w-[760px] rounded-panel shadow-overlay" role="region" aria-label="Start work">

@@ -262,7 +262,7 @@
 <aside class="relative flex h-full min-h-0 w-full flex-col border-l border-line bg-surface" aria-label="Chats" data-doc-chats>
 	<div class="flex flex-none items-center" data-doc-chat-tabs>
 		<div class="min-w-0 flex-1">
-			<ChatTabs tabs={tabList} selected={chats.active} onselect={selectTab} onclose={(id) => (id === NEW_CHAT ? undefined : chats.close(id))} onnew={() => chats.newChat()} newAt="end" onhistory={() => (chats.historyOpen = !chats.historyOpen)} historyOpen={chats.historyOpen} {oncollapse} {collapseShortcut} tall refOf={(id) => {
+			<ChatTabs tabs={tabList} selected={chats.active} onselect={selectTab} onclose={(id) => (id === NEW_CHAT ? undefined : chats.close(id))} onnew={() => chats.newChat()} newAt="end" onhistory={() => (chats.historyOpen = !chats.historyOpen)} historyOpen={chats.historyOpen} historyLabel="All chats by doc" {oncollapse} {collapseShortcut} tall refOf={(id) => {
 				const t = chats.tabs.find((other) => tabKey(other) === id);
 				return t?.kind === "chat" ? { kind: "chat", id: t.id, label: label(t).text } : t?.kind === "project" ? { kind: "project", id: t.id, label: label(t).text } : null;
 			}} />

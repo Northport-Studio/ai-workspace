@@ -70,6 +70,8 @@
 		onhistory?: (anchor: HTMLElement) => void;
 		/** The history is open: its button is pressed. */
 		historyOpen?: boolean;
+		/** What the history button says: "Earlier chats", or "All chats by doc" beside a doc. */
+		historyLabel?: string;
 		/** The last button: the column the tabs head is hidden (⌘.). Without it there is none. */
 		oncollapse?: () => void;
 		/** Said in the collapse button's tooltip: "⌘.". */
@@ -80,7 +82,7 @@
 		refOf?: (id: string) => WorkRef | null;
 	}
 
-	let { tabs, selected, onselect, onclose, onnew, busy = false, onlist, listing = false, newAt = "start", onhistory, historyOpen = false, oncollapse, collapseShortcut, tall = false, refOf }: Props = $props();
+	let { tabs, selected, onselect, onclose, onnew, busy = false, onlist, listing = false, newAt = "start", onhistory, historyOpen = false, historyLabel = "Earlier chats", oncollapse, collapseShortcut, tall = false, refOf }: Props = $props();
 	const working = $derived(tabs.filter((tab) => tab.running).length);
 
 	const describe = (tab: ChatTab) => {
@@ -189,7 +191,7 @@
 	{#if onnew && newAt === "end"}{@render newButton()}{/if}
 	{#if onlist || onhistory || oncollapse}<span class="min-w-0 flex-1"></span>{/if}
 	{#if onhistory}
-		<IconButton label="Earlier chats" size={28} variant="bare" toggle active={historyOpen} onclick={(event) => onhistory?.(event.currentTarget as HTMLElement)}><Icon name="history" size={16} /></IconButton>
+		<IconButton label={historyLabel} size={28} variant="bare" toggle active={historyOpen} onclick={(event) => onhistory?.(event.currentTarget as HTMLElement)}><Icon name="history" size={16} /></IconButton>
 	{/if}
 	{#if oncollapse}
 		<span data-chat-collapse><IconButton label="Hide the chat" shortcut={collapseShortcut} size={28} variant="bare" onclick={() => oncollapse?.()}><Icon name="panel-right" size={16} /></IconButton></span>
