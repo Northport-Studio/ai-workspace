@@ -90,6 +90,26 @@ describe("structure", () => {
 	});
 });
 
+test("every listed language is compared by structure", async () => {
+	const samples: Record<string, [string, string]> = {
+		"a.ts": ["export function f(a: number) {\n  return a;\n}\n", "export function f(a: number) {\n  return a + 1;\n}\n"],
+		"a.tsx": ["export function F() {\n  return <div />;\n}\n", "export function F() {\n  return <span />;\n}\n"],
+		"a.js": ["function f(a) {\n  return a;\n}\n", "function f(a) {\n  return a + 1;\n}\n"],
+		"a.rs": ["fn f() -> u8 {\n    1\n}\n", "fn f() -> u8 {\n    2\n}\n"],
+		"a.go": ["package m\n\nfunc F() int {\n\treturn 1\n}\n", "package m\n\nfunc F() int {\n\treturn 2\n}\n"],
+		"a.py": ["def f():\n    return 1\n", "def f():\n    return 2\n"],
+		"a.tf": ['variable "x" {\n  type = string\n}\n', 'variable "x" {\n  type = number\n}\n'],
+		"a.sql": ["CREATE TABLE foo (id int);\n", "CREATE TABLE foo (id bigint);\n"],
+		"a.json": ['{"a": {"b": 1}}\n', '{"a": {"b": 2}}\n'],
+		"a.yaml": ["a:\n  b: 1\n", "a:\n  b: 2\n"],
+		"a.toml": ["[a]\nb = 1\n", "[a]\nb = 2\n"],
+	};
+	const d = await digestOf(Object.fromEntries(Object.entries(samples).map(([p, [a]]) => [p, a])), Object.fromEntries(Object.entries(samples).map(([p, [, b]]) => [p, b])));
+	expect(d.stats.unparsed).toEqual([]);
+	expect(d.stats.parsers).toEqual(["Go", "HCL", "JSON", "JavaScript", "Python", "Rust", "SQL", "TOML", "TSX", "TypeScript", "YAML"]);
+	for (const path of Object.keys(samples)) expect(d.changes.some((c) => c.paths[0] === path && c.readAs.endsWith(", structure") && c.symbol !== null)).toBe(true);
+});
+
 describe("readers by meaning", () => {
 	test("lockfile formats give packages and versions", () => {
 		expect([...parseBunLock('{ "lockfileVersion": 1, "packages": { "zod": ["zod@4.1.0", "", {}, "sha"], }, }')!]).toEqual([["zod", new Set(["4.1.0"])]]);
