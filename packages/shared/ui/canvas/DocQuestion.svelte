@@ -46,7 +46,7 @@
 	</span>
 	<span class="text-body font-semibold text-fg [overflow-wrap:anywhere]">{data.question}</span>
 	<div role="radiogroup" aria-label={data.question} class="flex flex-col gap-1.5">
-		{#each data.options as option (option.label)}
+		{#each data.options as option, i (i)}
 			<QuestionOption framed label={option.label} hint={option.hint} {disabled} onclick={() => onpick(option.label)} />
 		{/each}
 		{#if other === null}
