@@ -358,9 +358,16 @@ describe("the Apps page", () => {
 		journey("apps-page-domains", () => [alex], async () => {
 			// "Open runner settings": the hosting runner's settings open over the page. Another domain is added there.
 			await alex.locator("[data-open-runner-settings] button").click();
+			await alex.waitForURL((url) => url.searchParams.get("runner") === hostingId && url.searchParams.get("runner-tab") === "hosting", T);
+			// Its setup token was never exchanged: the settings open on the setup steps first, then on its Hosting tab.
+			const setup = alex.locator("[role='dialog']:has([data-runner-setup]) button:has-text('Settings')");
+			await setup.or(alex.locator("[data-runner-settings-tab='hosting']")).first().waitFor(T);
+			if (await setup.isVisible()) {
+				await setup.click();
+				await alex.locator("#runner-settings-tab-hosting").click();
+			}
 			const section = alex.locator("[data-runner-hosting-settings]");
 			await section.waitFor(T);
-			expect(new URL(alex.url()).searchParams.get("runner")).toBe(hostingId);
 			expect(await section.locator("[data-hosting-more-domains]").getAttribute("data-hosting-more-domains")).toBe("0");
 			await section.locator("[data-add-domain] button").click();
 			await section.locator("[data-add-domain-form] input").fill(SECOND);

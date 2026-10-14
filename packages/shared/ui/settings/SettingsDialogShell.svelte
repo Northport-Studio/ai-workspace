@@ -9,8 +9,8 @@
 	interface Props {
 		/** Names the dialog and is its heading: "Workspace settings", "Organization settings". */
 		title: string;
-		/** Whose settings these are, under the title: the workspace's or the organization's name. */
-		subtitle?: string;
+		/** Whose settings these are, under the title: the workspace's or the organization's name, or a line with a status in it. */
+		subtitle?: string | Snippet;
 		items: TabRailItem[];
 		/** The tab on screen. */
 		value: string;
@@ -45,7 +45,8 @@
 	<div class="relative flex min-h-0 flex-1 flex-col" {...data}>
 		<div class="flex flex-none flex-col gap-[2px] border-b border-line py-[14px] pl-[20px] pr-[56px]">
 			<h2 class="m-0 text-body font-semibold">{title}</h2>
-			{#if subtitle}<p class="m-0 truncate text-small text-fg-muted">{subtitle}</p>{/if}
+			{#if typeof subtitle === "string"}<p class="m-0 truncate text-small text-fg-muted">{subtitle}</p>
+			{:else if subtitle}<div class="flex min-w-0 items-center gap-[6px] text-small text-fg-muted">{@render subtitle()}</div>{/if}
 		</div>
 		<div class="flex min-h-0 flex-1 max-sm:flex-col">
 			<TabRail {items} {value} label={tabsLabel} {idPrefix} {onchange} />

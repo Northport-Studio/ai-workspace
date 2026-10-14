@@ -1,0 +1,70 @@
+<script lang="ts">
+	/* The machine the runner is pinned to, and its token: rotating it, and the new one shown in place once rotated. */
+	import { Banner, Button, SettingRow, SettingsSection } from "@yard/shared/ui";
+	import type { RotatedRunnerToken, Runner } from "#lib/state/runners.svelte.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
+
+	interface Props {
+		runner: Runner;
+		/** Set right after a rotation the runner took over its connection; dropped when the tab or the dialog closes. */
+		rotated?: RotatedRunnerToken | null;
+		onresetdevice: () => void;
+		onrotate: () => void;
+		onsetup: () => void;
+		oncopy: (text: string) => void;
+	}
+
+	let { runner, rotated = null, onresetdevice, onrotate, onsetup, oncopy }: Props = $props();
+
+	const DEVICE_STATE: Record<string, string> = { pinned: "Pinned", unpinned: "Not pinned", pending: "Another machine waits" };
+
+	const deviceLine = $derived(
+		!runner.device
+			? "None"
+			: runner.device.state === "unpinned"
+				? runner.version && runner.online
+					? "Not pinned yet. Runners from 0.7 on pin themselves to their machine when they connect; update this one to pin it."
+					: "Not pinned: the next machine that connects with its token is pinned."
+				: [runner.device.hostname ?? "Unknown machine", runner.device.os].filter(Boolean).join(", "),
+	);
+	const lastRotated = $derived(runner.token ? ` Last rotated ${relativeTime(runner.token.rotatedAt)}.` : "");
+	const rotatedBy = $derived(rotated?.runner.token?.rotatedBy?.name ?? null);
+</script>
+
+<SettingsSection title="Machine" description="The runner is pinned to the machine it first connected from: a copied token does not work anywhere else.">
+	<SettingRow label="Machine" description={deviceLine} value={runner.device ? DEVICE_STATE[runner.device.state] : undefined}>
+		{#if runner.device?.state === "pinned"}
+			<Button variant="secondary" size="sm" onclick={onresetdevice}>Reset device</Button>
+		{/if}
+	</SettingRow>
+</SettingsSection>
+
+<SettingsSection title="Token" description="The token connects the machine to Yard.">
+	{#if rotated}
+		<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-runner-rotated="delivered">
+			<Banner>{runner.name} saved the new token and stays connected. Nothing to do on the machine.</Banner>
+			{#if rotated.fromEnv}
+				<p class="m-0 text-small text-fg-muted">
+					This runner reads its token from RUNNER_TOKEN. It keeps working, also after a restart, but set the new value in its compose file or environment when convenient. It is shown only now.
+				</p>
+				<code class="select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{rotated.compose.env}</code>
+			{/if}
+			<div class="flex flex-wrap items-center gap-[8px] text-small text-fg-muted">
+				{#if rotated.fromEnv}<Button variant="secondary" size="sm" onclick={() => oncopy(rotated.compose.env)}>Copy</Button>{/if}
+				<span>Rotated just now{rotatedBy ? ` by ${rotatedBy}` : ""}</span>
+			</div>
+		</div>
+	{:else}
+		<SettingRow
+			label="Rotate token"
+			description={runner.setupPending
+				? "Not set up yet: no machine has connected with its setup token. The setup steps show the token again."
+				: `Rotate it when it may have leaked, or when someone who had it leaves. The old token stops working.${lastRotated}`}
+		>
+			<div class="flex flex-wrap items-center gap-[6px]">
+				{#if runner.setupPending}<Button variant="secondary" size="sm" onclick={onsetup}>Setup steps</Button>{/if}
+				<Button variant="secondary" size="sm" onclick={onrotate}>Rotate token</Button>
+			</div>
+		</SettingRow>
+	{/if}
+</SettingsSection>

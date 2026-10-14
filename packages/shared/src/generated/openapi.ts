@@ -6773,7 +6773,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What runs and waits on an organization's runner, and what failed (org admins) */
+        /** What runs and waits on an organization's runner, and what failed (org members; only admins see other people's turns) */
         get: {
             parameters: {
                 query?: never;
@@ -49933,6 +49933,13 @@ export interface components {
                 edge: boolean;
                 acceptsWorkspaces: boolean;
             };
+            token: {
+                rotatedAt: string;
+                rotatedBy: {
+                    id: string;
+                    name: string;
+                } | null;
+            } | null;
         };
         RunnerDevice: {
             /** @enum {string} */
@@ -50024,7 +50031,16 @@ export interface components {
                 memPercent: number | null;
                 queueLength: number;
                 runningTurns: number;
+                diskUsedBytes: number | null;
+                diskTotalBytes: number | null;
             } | null;
+            hostedApps: number;
+            counts: {
+                running: number;
+                queued: number;
+                held: number;
+                failed: number;
+            };
             entries: components["schemas"]["RunnerQueueEntry"][];
         };
         RunnerQueueEntry: {
@@ -54560,6 +54576,13 @@ export interface components {
                 edge: boolean;
                 acceptsWorkspaces: boolean;
             };
+            token: {
+                rotatedAt: string;
+                rotatedBy: {
+                    id: string;
+                    name: string;
+                } | null;
+            } | null;
             org: {
                 id: string;
                 name: string;

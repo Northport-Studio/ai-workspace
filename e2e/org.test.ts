@@ -453,7 +453,8 @@ describe("organization", () => {
 			const rotate = async (runner: string, setUp = false) => {
 				await page.click(`[data-runner='${runner}'] >> text=Settings`);
 				if (setUp) await page.click("[role='dialog']:has([data-runner-setup]) button:has-text('Settings')");
-				await page.click("[data-runner-settings] button:has-text('Rotate token')");
+				await page.click("#runner-settings-tab-security");
+				await page.click("[data-runner-settings-tab='security'] button:has-text('Rotate token')");
 				const confirm = page.locator("[role='dialog']:has-text('Rotate the token of')");
 				await confirm.waitFor(T);
 				const text = await confirm.innerText();
@@ -468,9 +469,10 @@ describe("organization", () => {
 			expect(command).toMatch(/^yard runner up --api \S+ --token yrs_\S+$/);
 			await page.click("[role='dialog'] button:has-text('Done')");
 
-			// Online: the runner saves the new token over its link and stays connected.
+			// Online: the runner saves the new token over its link and stays connected. The new token shows in place, on the tab.
 			expect(await rotate("northport-gpu-01")).toContain("is online");
-			await page.waitForSelector("[data-runner-rotated='delivered'] >> text=northport-gpu-01 saved the new token", T);
+			await page.waitForSelector("[data-runner-settings-tab='security'] [data-runner-rotated='delivered'] >> text=northport-gpu-01 saved the new token", T);
+			await page.waitForSelector("[data-runner-settings-footer] >> text=The old token no longer works", T);
 			await page.click("[role='dialog'] button:has-text('Done')");
 			await page.waitForSelector("[data-runner='northport-gpu-01'][data-online='true']", T);
 			const info = await e2e.api<{ runners: { name: string; online: boolean }[] }>("alex", "/v1/orgs/:org/runners");

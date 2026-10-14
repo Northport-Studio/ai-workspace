@@ -1809,6 +1809,39 @@
 							"edge",
 							"acceptsWorkspaces"
 						]
+					},
+					"token": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"rotatedAt": {
+								"type": "string"
+							},
+							"rotatedBy": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"name"
+								]
+							}
+						},
+						"required": [
+							"rotatedAt",
+							"rotatedBy"
+						]
 					}
 				},
 				"required": [
@@ -1830,7 +1863,8 @@
 					"agentConcurrency",
 					"load",
 					"updatePending",
-					"hosting"
+					"hosting",
+					"token"
 				]
 			},
 			"RunnerDevice": {
@@ -2235,6 +2269,18 @@
 							},
 							"runningTurns": {
 								"type": "integer"
+							},
+							"diskUsedBytes": {
+								"type": [
+									"number",
+									"null"
+								]
+							},
+							"diskTotalBytes": {
+								"type": [
+									"number",
+									"null"
+								]
 							}
 						},
 						"required": [
@@ -2242,7 +2288,35 @@
 							"cpuPercent",
 							"memPercent",
 							"queueLength",
-							"runningTurns"
+							"runningTurns",
+							"diskUsedBytes",
+							"diskTotalBytes"
+						]
+					},
+					"hostedApps": {
+						"type": "integer"
+					},
+					"counts": {
+						"type": "object",
+						"properties": {
+							"running": {
+								"type": "integer"
+							},
+							"queued": {
+								"type": "integer"
+							},
+							"held": {
+								"type": "integer"
+							},
+							"failed": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"running",
+							"queued",
+							"held",
+							"failed"
 						]
 					},
 					"entries": {
@@ -2254,6 +2328,8 @@
 				},
 				"required": [
 					"host",
+					"hostedApps",
+					"counts",
 					"entries"
 				]
 			},
@@ -22155,6 +22231,39 @@
 							"acceptsWorkspaces"
 						]
 					},
+					"token": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"rotatedAt": {
+								"type": "string"
+							},
+							"rotatedBy": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"name"
+								]
+							}
+						},
+						"required": [
+							"rotatedAt",
+							"rotatedBy"
+						]
+					},
 					"org": {
 						"type": [
 							"object",
@@ -22194,6 +22303,7 @@
 					"load",
 					"updatePending",
 					"hosting",
+					"token",
 					"org"
 				]
 			},
@@ -29455,7 +29565,7 @@
 				"tags": [
 					"runners"
 				],
-				"summary": "What runs and waits on an organization's runner, and what failed (org admins)",
+				"summary": "What runs and waits on an organization's runner, and what failed (org members; only admins see other people's turns)",
 				"parameters": [
 					{
 						"schema": {

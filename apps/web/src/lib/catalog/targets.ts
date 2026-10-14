@@ -266,7 +266,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		// It has never connected, so the dialog opens on its setup steps; "Settings" shows the rest.
-		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-setup] [data-runner-command]" }, { click: "[role='dialog'] button:has-text('Settings')" }, { waitFor: "[data-runner-settings]" }],
+		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-setup] [data-runner-command]" }, { click: "[role='dialog'] button:has-text('Settings')" }, { waitFor: "[data-runner-settings-tab='general'] [data-runner-glance]" }],
 	},
 	{
 		// A runner's Hosting section: on, its domain waiting for the TXT record, a free subdomain through the tunnel.
@@ -276,7 +276,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		mocks: [{ path: "^/v1/orgs/[^/]+/runners/[^/]+/hosting$", method: "GET", body: DEMO_RUNNER_HOSTING }],
-		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-setup] [data-runner-command]" }, { click: "[role='dialog'] button:has-text('Settings')" }, { waitFor: "[data-runner-hosting-settings] [data-dns-records]" }, { hover: "[data-hosting-domain] [data-dns-record='TXT']" }],
+		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-setup] [data-runner-command]" }, { click: "[role='dialog'] button:has-text('Settings')" }, { click: "#runner-settings-tab-hosting" }, { waitFor: "[data-runner-hosting-settings] [data-dns-records]" }, { hover: "[data-hosting-domain] [data-dns-record='TXT']" }],
 	},
 	{
 		// A runner on a Coolify server: port 443 is coolify-proxy's, and one click gives the proxy 127.0.0.1:8443 and a free subdomain.
@@ -286,7 +286,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		mocks: [{ path: "^/v1/orgs/[^/]+/runners/[^/]+/hosting$", method: "GET", body: DEMO_COOLIFY_HOSTING }],
-		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-hosting-port-taken]" }, { hover: "[data-hosting-port-taken]" }],
+		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-setup] [data-runner-command]" }, { click: "[role='dialog'] button:has-text('Settings')" }, { click: "#runner-settings-tab-hosting" }, { waitFor: "[data-hosting-port-taken]" }, { hover: "[data-hosting-port-taken]" }],
 	},
 	{
 		id: "org-runners-rotate-confirm",
@@ -294,7 +294,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-runner-list]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-setup] [data-runner-command]" }, { click: "[role='dialog'] button:has-text('Settings')" }, { click: "[data-runner-settings] button:has-text('Rotate token')" }, { waitFor: "text=Rotate the token of" }],
+		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-setup] [data-runner-command]" }, { click: "[role='dialog'] button:has-text('Settings')" }, { click: "#runner-settings-tab-security" }, { click: "[data-runner-settings] button:has-text('Rotate token')" }, { waitFor: "text=Rotate the token of" }],
 	},
 	{
 		id: "org-runners-rotated",
@@ -306,6 +306,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ click: "[data-runner='yard-server-01'] >> text=Settings" },
 			{ waitFor: "[data-runner-setup] [data-runner-command]" },
 			{ click: "[role='dialog'] button:has-text('Settings')" },
+			{ click: "#runner-settings-tab-security" },
 			{ click: "[data-runner-settings] button:has-text('Rotate token')" },
 			{ click: "[role='dialog']:has-text('Rotate the token of') button:has-text('Rotate token')" },
 			// Offline it cannot take the new token: the dialog sets it up again, with a new setup token and the CLI command.
@@ -322,10 +323,45 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [
 			{ click: "[data-runner='northport-gpu-01'] >> text=Settings" },
 			{ waitFor: "[data-runner-settings]" },
+			{ click: "#runner-settings-tab-security" },
 			{ click: "[data-runner-settings] button:has-text('Rotate token')" },
 			{ click: "[role='dialog']:has-text('Rotate the token of') button:has-text('Rotate token')" },
 			{ waitFor: "[data-runner-rotated='delivered']" },
 		],
+	},
+	// Each tab of a live runner's settings, by its address; and someone who does not manage it.
+	...(["general", "agents", "queue", "hosting", "network", "security"] as const).map((tab) => ({
+		id: `org-runners-tab-${tab}`,
+		path: "/:org/runners",
+		waitFor: "[data-runner-list]",
+		needsStack: true,
+		as: "alex" as const,
+		steps: [{ click: "[data-runner='northport-gpu-01'] >> text=Settings" }, { waitFor: "[data-runner-settings-tab='general'] [data-runner-glance]" }, { click: `#runner-settings-tab-${tab}` }, { waitFor: `[data-runner-settings-tab='${tab}'] [data-settings-panel='${tab}'] > *` }],
+	})),
+	{
+		// A runner behind the newest build: General offers Update now.
+		id: "org-runners-tab-general-update",
+		path: "/:org/runners",
+		waitFor: "[data-runner-list]",
+		needsStack: true,
+		as: "alex",
+		mocks: [{ path: "^/v1/runner/releases$", method: "GET", body: { latest: { version: "99.0.0", builtAt: "2026-10-12T00:00:00.000Z", files: [] }, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 2 } }],
+		steps: [{ click: "[data-runner='northport-gpu-01'] >> text=Settings" }, { waitFor: "[data-runner-settings-tab='general'] [data-runner-update]" }, { hover: "[data-runner-update] button" }],
+	},
+	{
+		id: "org-runners-readonly",
+		// `:runner` is the live runner.
+		path: "/:org?runner=:runner",
+		waitFor: "[data-runner-settings-readonly] [data-runner-glance]",
+		needsStack: true,
+		as: "hannah",
+	},
+	{
+		id: "org-runners-readonly-queue",
+		path: "/:org?runner=:runner&runner-tab=queue",
+		waitFor: "[data-runner-settings-readonly] [data-runner-queue-own]",
+		needsStack: true,
+		as: "hannah",
 	},
 	{
 		id: "org-runners-compose",

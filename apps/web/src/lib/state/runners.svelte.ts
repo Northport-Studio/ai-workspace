@@ -256,6 +256,10 @@ export class RunnersState {
 
 	/** A runner whose update waits for a yes: what it would stop. */
 	confirmUpdate = $state.raw<{ id: string; busy: RunnerBusy } | null>(null);
+	/** The runner whose update request is on its way. */
+	updateBusy = $state<string | null>(null);
+	/** Which choice of the update confirmation is in flight ("Update when idle" or "Stop and update"). */
+	updateMode = $state<"idle" | "force" | null>(null);
 
 	/** What runs on the runner now, as the caller may see it; null when it cannot be read. */
 	async busy(id: string): Promise<RunnerBusy | null> {
