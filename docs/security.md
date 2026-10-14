@@ -86,10 +86,11 @@ integration keys or app and monitor secrets.
   environment. Agent credentials reach a runner for one turn and are removed
   after it. Neither is written to the workspace.
 - An agent turn and a terminal's shell also get a GitHub token, for
-  `git fetch` and `gh` in the box: the token of the person who sent the
+  `git fetch` (and, in a shell only, `gh`) in the box: the token of the person who sent the
   message or opened the terminal, else the installation's. It is in that
-  process's environment only (`GH_TOKEN`, `GITHUB_TOKEN`, and
-  `YARD_GIT_TOKEN` answered by `GIT_ASKPASS`), never in a file or in git's
+  process's environment only (`YARD_GIT_TOKEN` answered by `GIT_ASKPASS`; a
+  shell also gets `GH_TOKEN` and `GITHUB_TOKEN`, an agent turn does not and
+  its `gh` config directory is empty), never in a file or in git's
   config, scrubbed from the runner's log and from what the turn sends to
   the chat. A shell keeps the token it started with until it exits.
 - Box sessions, for the `yard` command inside a box, are put in an agent

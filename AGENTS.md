@@ -55,7 +55,7 @@ the visual contract: `docs/design/`.
   with cookies (CORS allowlist + origin guard). No `hooks.server.ts`, no Vite
   proxy, no server routes.
 - **Verify CLI output before writing a parser.** Run the real tool
-  (`claude`, `codex`, `cursor-agent`, `git`, `gh`, `docker`), look at its
+  (`claude`, `codex`, `cursor-agent`, `git`, `docker`), look at its
   stdout/stderr, and commit a fixture of it next to the parser.
 - **Docs pages.** When a change alters behaviour that a `docs/public` page
   describes (its `covers` lists the code), update the page and its `updated`
