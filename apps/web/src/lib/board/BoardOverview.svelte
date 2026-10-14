@@ -20,9 +20,11 @@
 		phone?: boolean;
 		/** The composer, floating over the bottom of the page. */
 		composer?: Snippet;
+		/** "Files N" in the bar: the board's Files panel, pressed while it is open. */
+		files?: { count: number; open: boolean; ontoggle: () => void };
 	}
 
-	let { session, board, chats, phone = false, composer }: Props = $props();
+	let { session, board, chats, phone = false, composer, files }: Props = $props();
 	let composerHeight = $state(0);
 
 	const base = $derived(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`);
@@ -43,18 +45,20 @@
 </script>
 
 <section class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" aria-label={`${board.host.boardName()}: docs and projects`} data-board-overview-page>
-	{#if !phone}
-		<div class="flex h-12 flex-none items-center gap-2 border-b border-line bg-bg px-4" data-doc-bar>
-			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
-				<span class="truncate">{board.host.boardName()}</span><span aria-hidden="true">/</span><span class="font-medium text-fg">All docs and projects</span>
-			</nav>
-			<span class="flex-1"></span>
-			{#if board.picked.count}
-				<span class="text-small font-medium text-accent-text" data-picked-count>{board.picked.count} picked</span>
-				<button type="button" class="border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-picked-clear onclick={() => board.picked.clear()}>Clear</button>
-			{/if}
-		</div>
-	{/if}
+	<div class={["flex h-12 flex-none items-center border-b border-line bg-bg", phone ? "gap-1 pl-3 pr-1" : "gap-2 px-4"]} data-doc-bar>
+		<nav aria-label="Breadcrumb" class="flex min-w-0 flex-1 items-center gap-1.5 text-small text-fg-muted">
+			<Icon name="board" size={14} class="flex-none" /><span class="truncate">{board.host.boardName()}</span><span aria-hidden="true">/</span><span class="min-w-0 truncate font-medium text-fg">All docs and projects</span>
+		</nav>
+		{#if board.picked.count && !phone}
+			<span class="text-small font-medium text-accent-text" data-picked-count>{board.picked.count} picked</span>
+			<button type="button" class="border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-picked-clear onclick={() => board.picked.clear()}>Clear</button>
+		{/if}
+		{#if files}
+			<button type="button" class={["inline-flex flex-none items-center gap-1.5 rounded-control border px-2.5 text-small font-medium text-fg", phone ? "h-10" : "h-8", files.open ? "border-line-strong bg-surface-active" : "border-line-strong bg-surface hover:bg-surface-hover"]} aria-pressed={files.open} aria-label="Files, {files.count}" data-doc-files onclick={files.ontoggle}>
+				<Icon name="folder" size={14} />Files<span class="font-normal text-fg-muted">{files.count}</span>
+			</button>
+		{/if}
+	</div>
 
 	<div class="min-h-0 flex-1 overflow-y-auto" data-doc-scroll>
 		<div class={["mx-auto flex max-w-[860px] flex-col gap-8 pt-8", phone ? "px-4" : "px-8"]} style="padding-bottom:{composer ? composerHeight + 40 : 64}px">

@@ -6,13 +6,13 @@
 	 * comments a sheet and the chats full screen.
 	 */
 	import { goto } from "$app/navigation";
-	import { AvatarStack, DocComposer, Drawer, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
+	import { AvatarStack, DocComposer, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
 	import type { BoardParts } from "#lib/board/screen.svelte.ts";
 	import DocChats from "#lib/board/DocChats.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
-	import { NavLevel } from "#lib/workspace/nav-level.svelte.ts";
+	import BoardFilesPanel from "#lib/board/BoardFilesPanel.svelte";
+	import { Sheet } from "@yard/shared/ui";
 	import type { PrototypePageState } from "./prototype-page.svelte.ts";
 
 	interface Props {
@@ -32,13 +32,13 @@
 	const saved = $derived(board.canvas.sync === "synced" ? "Saved" : board.canvas.sync === "connecting" ? "Opening…" : "Offline");
 
 	let picker = $state<HTMLInputElement>();
-	let drawer = $state(false);
+	/** A phone: the board's files as a bottom sheet. */
+	let filesSheet = $state(false);
 	let chatsOpen = $state(false);
 	let composerHeight = $state(0);
-	const drawerLevel = new NavLevel();
 	$effect(() => {
 		if (phone && board.shown) {
-			drawer = false;
+			filesSheet = false;
 			chatsOpen = true;
 		}
 	});
@@ -95,7 +95,7 @@
 					<IconButton label="Next screen" size={44} disabled={index >= proto.thumbs.length} onclick={() => step(1)}><Icon name="chevron-right" size={18} /></IconButton>
 				{:else}
 					<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label="The prototype's chat" data-phone-chats onclick={() => (chatsOpen = true)}><Icon name="chat" size={18} /></button>
-					<IconButton label="Docs and files" size={44} onclick={() => (drawer = true)}><Icon name="dots" size={18} /></IconButton>
+					<IconButton label="Files" size={44} onclick={() => (filesSheet = true)}><Icon name="folder" size={18} /></IconButton>
 				{/if}
 			</header>
 		{:else}
@@ -188,6 +188,10 @@
 	</div>
 
 	{#if !phone}
+		<!-- The board's files stay open beside a prototype, with it marked open. -->
+		<div class="flex min-h-0 w-[288px] flex-none max-[1100px]:hidden" data-files-panel>
+			<BoardFilesPanel {session} />
+		</div>
 		<div class={["flex min-h-0 flex-none", chats.activeTab?.kind === "file" ? "w-[460px]" : "w-[420px]"]} style="max-width:40vw">
 			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => parts.page.insert(id)} />
 		</div>
@@ -203,10 +207,10 @@
 	{#if id}{@render comments(id, "", true)}{/if}
 {/if}
 
-{#if phone && drawer}
-	<Drawer label="Docs and files" data={{ "data-board-drawer": "" }} onclose={() => (drawer = false)}>
-		<WorkspaceNavHost {session} open variant="drawer" base={`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`} place="board" level={drawerLevel} ontoggle={(open) => (drawer = open)} onpeople={() => {}} />
-	</Drawer>
+{#if phone && filesSheet}
+	<Sheet title="Files" bare placement="bottom" data={{ "data-board-files-sheet": "" }} onclose={() => (filesSheet = false)}>
+		<BoardFilesPanel {session} variant="sheet" onclose={() => (filesSheet = false)} onopened={() => (filesSheet = false)} />
+	</Sheet>
 {/if}
 
 <input bind:this={picker} type="file" multiple hidden onchange={(event) => {

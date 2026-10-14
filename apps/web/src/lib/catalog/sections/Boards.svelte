@@ -1,13 +1,13 @@
 <script lang="ts">
 	import {
-		BoardNav,
+		BoardFiles,
 		DocComposer,
 		DocEmbed,
 		FiledCard,
 		FilingRulesDialog,
 		MoveToPopover,
 		UploadsTable,
-		type BoardNavDoc,
+		type BoardNavFile,
 		type BoardNavGroup,
 		type DocComposerAttachment,
 		type DocComposerContextItem,
@@ -23,14 +23,13 @@
 
 	const SHOT = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="gray" fill-opacity="0.12"/><rect x="8" y="8" width="36" height="84" fill="gray" fill-opacity="0.3"/><rect x="52" y="8" width="100" height="14" fill="gray" fill-opacity="0.3"/>${[0, 1, 2].map((i) => `<rect x="${52 + i * 34}" y="30" width="30" height="24" fill="gray" fill-opacity="0.22"/>`).join("")}</svg>`)}`;
 
-	// ── Side nav ──
+	// ── Files ──
 	let navQuery = $state("");
 	let ticked = $state.raw<ReadonlySet<string>>(new Set(["hero"]));
 	let folded = $state.raw<ReadonlySet<string>>(new Set(["notes", "links"]));
-	const docs = $derived<BoardNavDoc[]>([
-		{ id: "untitled", title: "Untitled", untitled: true, naming: true, open: true },
-		{ id: "launch", title: "Launch", ticked: ticked.has("launch"), chats: [{ id: "q", label: "Questions", state: "now", current: true }, { id: "h", label: "Hero copy", state: "working 3/7", working: true }], expanded: true },
-		{ id: "pricing", title: "Pricing", ticked: ticked.has("pricing"), chats: [{ id: "t", label: "Tier names", state: "yesterday" }] },
+	const uploaded = $derived<BoardNavFile[]>([
+		{ id: "board-sections", title: "board-sections.png", icon: "image", thumb: SHOT, fresh: true, ticked: ticked.has("board-sections") },
+		{ id: "notes-call", title: "notes-call-oct-12.pdf", icon: "file", meta: "380 KB" },
 	]);
 	const groups = $derived<BoardNavGroup[]>([
 		{ id: "images", label: "Images", icon: "image", count: 2, folded: folded.has("images"), files: [{ id: "hero", title: "hero.png", icon: "image", thumb: SHOT, ticked: ticked.has("hero") }, { id: "today", title: "board-today.png", icon: "image", thumb: SHOT, open: true }] },
@@ -84,32 +83,27 @@
 	let rulesOpen = $state(false);
 </script>
 
-<Demo name="BoardNav" note="a board's side nav: the way back to the workspace with the collapse button beside it, Docs with their chats, Files by kind (Uploads first, Research as its folders), open rows in lichen, ticked rows checked; drop or paste on its foot" surface="deep">
+<Demo name="BoardFiles" note="a board's files, inside the board: a panel at the right of the doc page (Files, with filter, upload and close; a search; Uploads unfolded with its newest files and N new; the kinds folding, Research as its folders; open rows tinted, ticked rows checked; drop or paste on it) and a phone's bottom sheet with the board's name and Take a photo or pick a file" surface="deep">
 	{#snippet children()}
-		<div class="flex h-[620px] w-[264px] flex-col bg-surface">
-			<BoardNav
-				workspace="useyard.app"
-				board="Development"
-				onback={() => (note = "back to the workspace")}
-				oncollapse={() => (note = "collapsed to the rail")}
-				collapseKeys="Ctrl+B"
-				query={navQuery}
-				onquery={(v) => (navQuery = v)}
-				{docs}
-				onadddoc={() => (note = "new doc")}
-				ondocopen={(id) => (note = `open doc ${id}`)}
-				ondoctick={(id) => (ticked = toggle(ticked, id))}
-				ondocexpand={(id) => (note = `chats of ${id}`)}
-				onchatopen={(_d, id) => (note = `open chat ${id}`)}
-				uploads={{ count: 23, fresh: 3, href: "#uploads" }}
-				onuploads={(event) => (event.preventDefault(), (note = "uploads"))}
-				{groups}
-				onfold={(id) => (folded = toggle(folded, id))}
-				onfileopen={(id) => (note = `open ${id}`)}
-				onfiletick={(id) => (ticked = toggle(ticked, id))}
-				onfiles={(files) => (note = `${files.length} dropped`)}
-				draggable
-			/>
+		<div class="flex gap-6">
+			<div class="flex h-[620px] w-[288px] flex-col bg-bg">
+				<BoardFiles
+					query={navQuery}
+					onquery={(v) => (navQuery = v)}
+					uploads={{ count: 23, fresh: 3, href: "#uploads", files: uploaded }}
+					onuploads={(event) => (event.preventDefault(), (note = "uploads"))}
+					{groups}
+					onfold={(id) => (folded = toggle(folded, id))}
+					onfileopen={(id) => (note = `open ${id}`)}
+					onfiletick={(id) => (ticked = toggle(ticked, id))}
+					onfiles={(files) => (note = `${files.length} dropped`)}
+					onclose={() => (note = "closed")}
+					draggable
+				/>
+			</div>
+			<div class="flex h-[620px] w-[390px] flex-col bg-surface">
+				<BoardFiles variant="sheet" board="Development" query="" onquery={noop} uploads={{ count: 23, fresh: 3, href: "#uploads", files: uploaded }} {groups} onfold={(id) => (folded = toggle(folded, id))} onfileopen={(id) => (note = `open ${id}`)} onfiletick={(id) => (ticked = toggle(ticked, id))} onfiles={(files) => (note = `${files.length} picked`)} onclose={() => (note = "closed")} />
+			</div>
 		</div>
 	{/snippet}
 </Demo>

@@ -1,15 +1,17 @@
 <script lang="ts">
 	/*
-	 * The one sidebar of a workspace: Home, its boards (an open investigation under its board), then Projects,
-	 * Monitors, Insights and Apps, and at the foot Repositories, People, Settings and the runner's state. On a board
-	 * the open tab's blocks follow as a tree ("On this tab"). Collapsed it is a rail of icons. It sits beside the page
-	 * on every page, so going somewhere never moves it; a narrow window has it as a drawer, and a phone opens only its
-	 * Boards from the bottom bar. A board's tabs are along the top of the board; the projects are on their own page,
-	 * and one level in from the Projects row: Back, "Projects", then the projects as on their page.
+	 * The one sidebar of a workspace, the same tree on every page: Home, its boards (the open one unfolded to its docs
+	 * and investigations), then Work (Projects, unfolding to the projects, Monitors, Insights, Apps, Feedback, Pinned,
+	 * Files), and at
+	 * the foot Repositories, People, Settings and the runner's state. On a canvas tab the tab's blocks follow as a
+	 * tree ("On this tab"). Collapsed it is a rail of icons. It sits beside the page on every page, so going somewhere
+	 * never moves it; a narrow window and a phone have it as a drawer.
 	 */
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
-	import { ConfirmDialog, ListRow, WorkspaceNav, type ListItem, type NavBoard, type NavFootRow, type NavPlace, type StatusTone } from "@yard/shared/ui";
+	import { ConfirmDialog, ListRow, WorkspaceNav, type ListItem, type NavBoard, type NavBoardDoc, type NavFootRow, type NavPlace, type StatusTone } from "@yard/shared/ui";
+	import { boardDocsProps } from "#lib/board/nav-props.svelte.ts";
+	import { boardHref } from "#lib/board/screen.svelte.ts";
 	import { outlineItems } from "#lib/canvas/list-rows.ts";
 	import { formatKeys } from "#lib/hotkeys.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
@@ -18,20 +20,16 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { investigationOf } from "./investigations.ts";
 	import BoardAccessDialog from "./BoardAccessDialog.svelte";
-	import type { NavLevel } from "./nav-level.svelte.ts";
+	import type { NavTree } from "./nav-tree.svelte.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
 	import ProjectsList from "./ProjectsList.svelte";
-	import { BoardNav } from "@yard/shared/ui";
-	import { boardNavProps } from "#lib/board/nav-props.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
-		/** Open (the lists), or collapsed to the rail. */
+		/** Open (the tree), or collapsed to the rail. */
 		open: boolean;
-		/** `beside` the page, a narrow window's `drawer`, or a phone's `sheet` with one section. */
-		variant: "beside" | "drawer" | "sheet";
-		/** A phone's sheet: only the boards. */
-		only?: "boards";
+		/** `beside` the page, or a narrow window's and a phone's `drawer`. */
+		variant: "beside" | "drawer";
 		/** The workspace's address, `/<org>/w/<workspace>`. */
 		base: string;
 		/** The place on screen. */
@@ -40,8 +38,8 @@
 		/** Beside the page: how wide it is drawn, and what dragging its right edge does. */
 		width?: number;
 		resize?: { min: number; max: number; onresize: (width: number) => void; onend: () => void; onreset: () => void };
-		/** Which level the sidebar shows: the places, or the projects. The layout owns it, so the drawer shows the same. */
-		level?: NavLevel;
+		/** What is folded and unfolded. The layout owns it, so the drawer shows the same tree. */
+		tree: NavTree;
 		/** What the Monitors row says at its right: "1 failing", else "2 waiting". */
 		monitors?: { count?: number; note?: { label: string; tone?: StatusTone } } | null;
 		/** Running apps, on the Apps row. */
@@ -50,20 +48,20 @@
 		people?: number;
 		/** "People" at the foot: the share dialog. */
 		onpeople: () => void;
-		/** Shown at the top of a drawer: the organization switcher, which a narrow top bar has no room for. */
+		/** Shown at the top of a drawer: the organization and the workspace. */
 		header?: Snippet;
 	}
 
-	let { session, open, variant, only, base, place, ontoggle, width, resize, level, monitors = null, apps, people, onpeople, header }: Props = $props();
+	let { session, open, variant, base, place, ontoggle, width, resize, tree, monitors = null, apps, people, onpeople, header }: Props = $props();
 
 	const toggleKeys = formatKeys("Mod+B");
 	const workspace = $derived(session.workspace!);
 	const canEdit = $derived(session.canEdit);
 	const sheets = $derived(session.sheets);
 
-	/** Going somewhere from a drawer or a sheet closes it. */
 	/** The navigation a click in the sidebar started, until it has landed. */
 	let going: Promise<unknown> | null = null;
+	/** Going somewhere from a drawer closes it. */
 	function navigate(href: string) {
 		const started = goto(href).catch(() => {});
 		going = started;
@@ -75,11 +73,13 @@
 	const places = $derived<NavPlace[]>([{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" }]);
 	const needsYou = $derived(session.containers.filter((container) => container.agentState === "awaiting_input").length);
 	const work = $derived<NavPlace[]>([
-		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, current: place === "projects" || place === "project", nested: { label: "Show the projects" }, count: session.containers.length || undefined, note: needsYou ? { label: `${needsYou} ${needsYou === 1 ? "needs" : "need"} you`, tone: "warn" } : undefined },
+		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, current: place === "projects", expanded: tree.projects, count: session.containers.length || undefined, note: needsYou ? { label: `${needsYou} ${needsYou === 1 ? "needs" : "need"} you`, tone: "warn" } : undefined },
 		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, current: place === "monitors", count: monitors?.count, note: monitors?.note },
 		{ id: "insights", label: "Insights", icon: "table", href: `${base}/insights`, current: place === "insights" },
 		{ id: "apps", label: "Apps", icon: "globe", href: `${base}/apps`, current: place === "apps", count: apps || undefined },
 		{ id: "feedback", label: "Feedback", icon: "feedback", href: `${base}/feedback`, current: place === "feedback" },
+		{ id: "pinned", label: "Pinned", icon: "pin", href: `${base}/pinned`, current: place === "pinned" },
+		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
 	]);
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
@@ -96,11 +96,21 @@
 	// ── Boards ──────────────────────────────────────────────────────────
 	/** The tab last shown on each board in this page's life: a board's row goes back to it. */
 	let lastTab = $state.raw<Record<string, string | null>>({});
-	const openBoard = $derived(place === "board" ? sheets?.boardOf(session.sheetId) : undefined);
+	/** The board on screen, on any of its pages (a doc, an investigation, Uploads, a prototype). */
+	const onBoard = $derived(place === "board" || place === "uploads" || place === "prototype");
+	const openBoard = $derived(onBoard ? sheets?.boardOf(session.sheetId) : undefined);
 	$effect(() => {
 		const board = openBoard;
 		const tab = session.sheetId;
-		if (board && lastTab[board.id] !== tab) lastTab = { ...lastTab, [board.id]: tab };
+		if (place === "board" && board && lastTab[board.id] !== tab) lastTab = { ...lastTab, [board.id]: tab };
+	});
+	/** The open board's docs, from the board on screen: archive, naming and what is open are decided there. */
+	const screen = $derived(onBoard ? session.board : null);
+	const openDocs = $derived(screen ? boardDocsProps(screen) : null);
+	$effect(() => {
+		const board = openBoard;
+		const docs = openDocs?.docs;
+		if (board && docs) tree.remember(board.id, docs);
 	});
 	const boards = $derived<NavBoard[]>(
 		(sheets?.boards ?? []).map((board) => {
@@ -108,14 +118,36 @@
 			const remembered = lastTab[board.id];
 			const tab = tabs.find((sheet) => sheet.id === remembered) ?? tabs[0];
 			const manage = canEdit && board.canManage;
-			// An investigation is a tab of its board: it is a row of its own under the board, and the board's count is of its other tabs.
+			const isOpen = openBoard?.id === board.id;
+			// An investigation is a tab of its board: a doc row of its own under the board, and the board's count is of its other tabs.
 			const rows = tabs.flatMap((sheet) => {
 				const item = investigationOf(sheet, sheets);
 				return item ? [{ id: item.sheetId, label: item.title, icon: "search" as const, href: tabHref(base, item.sheetId), current: place === "board" && session.sheetId === item.sheetId, running: item.state === "running" }] : [];
 			});
-			return { id: board.id, name: board.name, icon: board.icon ?? undefined, href: tabHref(base, tab?.id ?? null), current: openBoard?.id === board.id && !rows.some((row) => row.current), tabs: tabs.length - rows.length, canEdit: manage, canDelete: manage && !board.first, restricted: board.access === "restricted", canAccess: !board.first && (manage || board.access === "restricted"), rows };
+			const investigations: NavBoardDoc[] = rows.map((row) => ({ id: row.id, title: row.label, href: row.href, icon: row.icon, current: row.current, running: row.running }));
+			// Its docs: from the board on screen; else as they were when it was last open here (no menu then: the board is not loaded).
+			const own = isOpen && openDocs ? openDocs.docs : tree.known[board.id]?.map((doc) => ({ ...doc, current: false, menu: false, href: boardHref(base, tabs[0]?.id ?? null, { doc: doc.id }) }));
+			const docs = own ? [...own, ...investigations] : undefined;
+			return {
+				id: board.id,
+				name: board.name,
+				icon: board.icon ?? undefined,
+				href: tabHref(base, tab?.id ?? null),
+				current: isOpen && !rows.some((row) => row.current) && !own?.some((doc) => doc.current),
+				tabs: tabs.length - rows.length,
+				canEdit: manage,
+				canDelete: manage && !board.first,
+				restricted: board.access === "restricted",
+				canAccess: !board.first && (manage || board.access === "restricted"),
+				expanded: tree.expanded(board.id),
+				docs,
+				rows,
+				onadddoc: isOpen ? openDocs?.onadddoc && (() => (openDocs.onadddoc!(), variant !== "beside" && ontoggle(false))) : undefined,
+			};
 		}),
 	);
+	/** A doc row's menu acts on the board on screen; another board's docs have none. */
+	const onScreen = (board: string) => (openBoard?.id === board ? openDocs : null);
 	let renamingBoard = $state<string | null>(null);
 	let creatingBoard = $state(false);
 	let deletingBoard = $state.raw<{ id: string; name: string; tabs: number } | null>(null);
@@ -177,16 +209,8 @@
 		}
 	}
 
-	// ── A board as docs: its own side nav, until "← <workspace>" ─────────
-	const screen = $derived(place === "board" || place === "uploads" || place === "prototype" ? session.board : null);
-	$effect(() => {
-		void screen?.board;
-		if (level) level.workspace = false;
-	});
-	const showBoard = $derived(!!screen && !level?.workspace && !only);
-
-	// ── On this tab ─────────────────────────────────────────────────────
-	const tab = $derived(place === "board" ? session.openTab : null);
+	// ── On this tab: a canvas tab's blocks ──────────────────────────────
+	const tab = $derived(place === "board" && !screen ? session.openTab : null);
 	const outline = $derived<ListItem[]>(tab ? outlineItems(tab.blocks(), { titleOf: (block) => tab.titleOf(block), stateOf: (block) => tab.stateOf?.(block) }) : []);
 	const outlineCount = $derived.by(() => {
 		const count = (items: ListItem[]): number => items.reduce((sum, item) => sum + (item.selects ? 0 : 1 + count(item.children ?? [])), 0);
@@ -223,7 +247,6 @@
 			el.click();
 		}
 	}
-
 </script>
 
 {#snippet outlineRows(items: ListItem[], depth: number)}
@@ -237,13 +260,14 @@
 <WorkspaceNav
 	{open}
 	{variant}
-	{only}
 	{places}
 	{boards}
 	{work}
 	{foot}
 	onfoot={footRow}
 	{runner}
+	folded={tree.sections}
+	onfold={(section) => tree.fold(section)}
 	onaddboard={canEdit && sheets?.loaded ? () => void addBoard() : undefined}
 	{renamingBoard}
 	onboardrenamestart={(id) => void startRename(id)}
@@ -255,29 +279,27 @@
 		const board = sheets?.boards.find((b) => b.id === id);
 		if (board) deletingBoard = { id, name: board.name, tabs: sheets!.tabsOf(id).length };
 	}}
+	onboardexpand={(id) => tree.toggleBoard(id)}
+	ondocrename={openDocs?.ondocrename ? (board, doc, title) => onScreen(board)?.ondocrename?.(doc, title) : undefined}
+	ondocarchive={openDocs?.ondocarchive ? (board, doc, archived) => onScreen(board)?.ondocarchive?.(doc, archived) : undefined}
+	ondocdelete={openDocs?.ondocdelete ? (board, doc) => onScreen(board)?.ondocdelete?.(doc) : undefined}
+	ondoctick={openDocs ? (board, doc) => onScreen(board)?.ondoctick(doc) : undefined}
 	onnavigate={navigate}
-	level={level?.open ? "projects" : null}
-	onlevel={level ? (id) => level.set(id === "projects") : undefined}
-	nested={projects}
+	onplaceexpand={(id) => id === "projects" && tree.toggleProjects()}
+	children={projects}
 	{ontoggle}
 	{width}
 	{resize}
 	{toggleKeys}
 	{header}
-	outline={tab && !only && !screen ? outlineSection : undefined}
-	board={showBoard ? boardSection : undefined}
+	outline={tab ? outlineSection : undefined}
 	{outlineCount}
 />
 
-{#snippet boardSection()}
-	{#if screen}
-		{@const props = boardNavProps(session, screen, () => level && (level.workspace = true))}
-		<BoardNav {...props} roomy={variant !== "beside"} oncollapse={variant === "beside" ? () => ontoggle(false) : undefined} collapseKeys={toggleKeys} ondocopen={(id) => (props.ondocopen(id), variant !== "beside" && ontoggle(false))} />
+{#snippet projects(id: string)}
+	{#if id === "projects"}
+		<ProjectsList {session} in="sidebar" roomy={variant !== "beside"} onopen={() => variant !== "beside" && ontoggle(false)} />
 	{/if}
-{/snippet}
-
-{#snippet projects()}
-	<ProjectsList {session} in="sidebar" />
 {/snippet}
 
 {#snippet outlineSection()}

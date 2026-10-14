@@ -79,9 +79,9 @@ export { default as UploadsTable, type UploadRow } from "./app/UploadsTable.svel
 export { default as MoveToPopover, type MoveToOption } from "./app/MoveToPopover.svelte";
 export { default as FilingRulesDialog } from "./app/FilingRulesDialog.svelte";
 export { default as FiledCard } from "./app/FiledCard.svelte";
-export { default as BoardNav, BLOCK_DRAG_TYPE, type BoardNavChat, type BoardNavDoc, type BoardNavFile, type BoardNavGroup } from "./app/BoardNav.svelte";
-export { default as WorkspaceNav, type NavBoard, type NavBoardRow, type NavFootRow, type NavPlace } from "./app/WorkspaceNav.svelte";
-export { default as PlaceBar, type PlaceBarItem } from "./app/PlaceBar.svelte";
+export { default as BoardFiles, BLOCK_DRAG_TYPE, type BoardNavFile, type BoardNavGroup } from "./app/BoardFiles.svelte";
+export { default as ProjectStateCard, type ProjectState, type ProjectStateStep } from "./app/ProjectStateCard.svelte";
+export { default as WorkspaceNav, type NavBoard, type NavBoardDoc, type NavBoardRow, type NavFootRow, type NavPlace } from "./app/WorkspaceNav.svelte";
 export { default as QuickStartRow } from "./app/QuickStartRow.svelte";
 export { default as GettingStartedGuide, type GuideGroup, type GuideRow } from "./app/GettingStartedGuide.svelte";
 export { default as RunnerBusyList, type RunnerBusyRow } from "./app/RunnerBusyList.svelte";

@@ -23,11 +23,15 @@
 		composer?: Snippet;
 		/** What is ticked on the board: "N picked · Clear" in the bar. */
 		picked?: { count: number; onclear: () => void };
-		/** A phone: no breadcrumb row (the header says where), narrower margins. */
+		/** A phone: a shorter bar (the breadcrumb, Files, the chats, ⋯), narrower margins. */
 		phone?: boolean;
+		/** "Files N" in the bar: the board's Files panel, pressed while it is open. */
+		files?: { count: number; open: boolean; ontoggle: () => void };
+		/** A phone: the chats button, with how many the doc has. */
+		chats?: { count: number; onopen: () => void };
 	}
 
-	let { board, docState, people, saved, composer, picked, phone = false }: Props = $props();
+	let { board, docState, people, saved, composer, picked, phone = false, files, chats }: Props = $props();
 
 	const meta = $derived(board.current);
 	const canvas = $derived(board.canvas);
@@ -83,21 +87,29 @@
 </script>
 
 <section class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" aria-label={meta?.title || "Untitled"} data-doc-page={meta?.id}>
-	{#if !phone}
-		<div class="flex h-12 flex-none items-center gap-2 border-b border-line bg-bg px-4" data-doc-bar>
-			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
-				<span class="truncate">{board.host.boardName()}</span><span aria-hidden="true">/</span><span>Docs</span><span aria-hidden="true">/</span><span class={["truncate font-medium text-fg", untitled && "italic"]} data-doc-crumb>{meta?.title || "Untitled"}</span>
-			</nav>
-			<span class="flex-1"></span>
-			{#if picked?.count}
-				<span class="text-small font-medium text-accent-text" data-picked-count>{picked.count} picked</span>
-				<button type="button" class="mr-2 border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-picked-clear onclick={picked.onclear}>Clear</button>
-			{/if}
-			<span class="text-small text-fg-muted" role="status" data-doc-saved>{saved}</span>
-			{#if people.length}<AvatarStack {people} />{/if}
-			<IconButton label="More" onclick={(event) => (menu = event.currentTarget as HTMLElement)}><Icon name="dots" size={16} /></IconButton>
-		</div>
-	{/if}
+	<div class={["flex h-12 flex-none items-center border-b border-line bg-bg", phone ? "gap-1 pl-3 pr-1" : "gap-2 px-4"]} data-doc-bar>
+		<nav aria-label="Breadcrumb" class="flex min-w-0 flex-1 items-center gap-1.5 text-small text-fg-muted">
+			<Icon name="board" size={14} class="flex-none" /><span class={["truncate", phone ? "max-w-[40%] flex-none" : ""]}>{board.host.boardName()}</span><span aria-hidden="true">/</span><span class={["min-w-0 truncate font-medium text-fg", untitled && "italic"]} data-doc-crumb>{meta?.title || "Untitled"}</span>
+		</nav>
+		{#if picked?.count && !phone}
+			<span class="text-small font-medium text-accent-text" data-picked-count>{picked.count} picked</span>
+			<button type="button" class="mr-2 border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-picked-clear onclick={picked.onclear}>Clear</button>
+		{/if}
+		{#if !phone}<span class="text-small text-fg-muted" role="status" data-doc-saved>{saved}</span>{/if}
+		{#if files}
+			<button type="button" class={["inline-flex flex-none items-center gap-1.5 rounded-control border px-2.5 text-small font-medium text-fg", phone ? "h-10" : "h-8", files.open ? "border-line-strong bg-surface-active" : "border-line-strong bg-surface hover:bg-surface-hover"]} aria-pressed={files.open} aria-label="Files, {files.count}" data-doc-files onclick={files.ontoggle}>
+				<Icon name="folder" size={14} />Files<span class="font-normal text-fg-muted">{files.count}</span>
+			</button>
+		{/if}
+		{#if !phone && people.length}<AvatarStack {people} />{/if}
+		{#if chats}
+			<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label={`Chats on this doc: ${chats.count}`} data-phone-chats onclick={chats.onopen}>
+				<Icon name="chat" size={18} />
+				{#if chats.count}<span class="absolute right-0.5 top-0.5 grid min-w-5 place-items-center rounded-full bg-accent px-1 text-small font-semibold leading-5 text-accent-contrast">{chats.count}</span>{/if}
+			</button>
+		{/if}
+		<IconButton label="More" size={phone ? 44 : 32} onclick={(event) => (menu = event.currentTarget as HTMLElement)}><Icon name="dots" size={16} /></IconButton>
+	</div>
 
 	<div class="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-doc-scroll>
 		{#if !meta}

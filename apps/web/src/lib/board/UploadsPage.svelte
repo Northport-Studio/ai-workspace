@@ -8,6 +8,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { BoardParts } from "./screen.svelte.ts";
+	import BoardFilesPanel from "./BoardFilesPanel.svelte";
 	import DocChats from "./DocChats.svelte";
 	import { UPLOAD_KINDS, type UploadsState } from "./uploads.svelte.ts";
 
@@ -37,7 +38,7 @@
 <div class="relative flex min-h-0 min-w-0 flex-1" data-uploads-page>
 	<section class="flex min-h-0 min-w-0 flex-1 flex-col bg-bg" aria-label="Uploads">
 		<div class="flex h-12 flex-none items-center gap-2 border-b border-line px-4" data-doc-bar>
-			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><span class="truncate">{board.host.boardName()}</span><span aria-hidden="true">/</span><span>Files</span><span aria-hidden="true">/</span><span class="font-medium text-fg">Uploads</span></nav>
+			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><Icon name="board" size={14} class="flex-none" /><span class="truncate">{board.host.boardName()}</span><span aria-hidden="true">/</span><span class="font-medium text-fg">Uploads</span></nav>
 			<span class="flex-1"></span>
 			{#if !board.readOnly}<Button variant="secondary" size="sm" onclick={() => picker?.click()}><Icon name="upload" size={14} />Upload</Button>{/if}
 			<IconButton label="More" onclick={(event) => (more = event.currentTarget as HTMLElement)}><Icon name="dots" size={16} /></IconButton>
@@ -70,6 +71,10 @@
 		</div>
 	</section>
 	{#if !phone}
+		<!-- The board's files stay open beside Uploads, with Uploads current. -->
+		<div class="flex min-h-0 w-[288px] flex-none max-[1100px]:hidden" data-files-panel>
+			<BoardFilesPanel {session} />
+		</div>
 		<div class={["flex min-h-0 flex-none", parts.chats.activeTab?.kind === "file" ? "w-[460px]" : "w-[420px]"]} style="max-width:40vw">
 			<DocChats {session} {board} chats={parts.chats} onask={(text) => ((parts.composer.text = text), void parts.composer.send())} oninsert={(id) => parts.page.insert(id)} />
 		</div>

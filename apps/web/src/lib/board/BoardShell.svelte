@@ -1,14 +1,15 @@
 <script lang="ts">
 	/*
-	 * A board on screen: the open doc (or, with none open, all docs and projects) with the composer floating over it, and the chats (and files opened beside
-	 * them) on the right. The side nav is the workspace sidebar's board level (`WorkspaceNavHost`). On a phone the side
-	 * nav is a drawer behind ☰, the composer a bottom sheet and the chats full screen.
+	 * A board on screen: the open doc (or, with none open, all docs and projects) with the composer floating over it, its
+	 * Files panel when "Files" is pressed, and the chats (and files opened beside them) on the right. Its docs are in the
+	 * workspace sidebar's tree, under the board. On a phone the Files panel is a bottom sheet, the composer a bottom
+	 * sheet and the chats full screen.
 	 */
-	import { DocComposer, Drawer, Icon, IconButton } from "@yard/shared/ui";
+	import { DocComposer, Sheet } from "@yard/shared/ui";
 	import BoardSpecPanel from "#lib/canvas/BoardSpecPanel.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import { DOC_PANEL, docPanelWidth } from "#lib/state/layout.svelte.ts";
+	import { DOC_PANEL, docPanelWidth, FILES_PANEL, OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
 	import type { BoardState } from "./board.svelte.ts";
 	import type { DocComposerState } from "./composer.svelte.ts";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
@@ -16,8 +17,7 @@
 	import DocChats from "./DocChats.svelte";
 	import DocPage from "./DocPage.svelte";
 	import BoardOverview from "./BoardOverview.svelte";
-	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
-	import { NavLevel } from "#lib/workspace/nav-level.svelte.ts";
+	import BoardFilesPanel from "./BoardFilesPanel.svelte";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -30,23 +30,15 @@
 	let { session, board, page, chats, composer }: Props = $props();
 
 	let picker = $state<HTMLInputElement>();
-	let drawer = $state(false);
+	/** A phone: the board's files as a bottom sheet. */
+	let filesSheet = $state(false);
 	let chatsOpen = $state(false);
-	/** The drawer's own level: the board's docs and files, or "← workspace" for the places. */
-	const drawerLevel = new NavLevel();
-	// A file opened from the drawer is shown with the chats, full screen.
+	// A file opened from the files sheet is shown with the chats, full screen.
 	$effect(() => {
 		if (phone && board.shown) {
-			drawer = false;
+			filesSheet = false;
 			chatsOpen = true;
 		}
-	});
-	// Another doc (one opened, or a new one) is shown behind the drawer: the drawer gives way to it.
-	let lastDoc: string | null | undefined;
-	$effect(() => {
-		const id = board.docId;
-		if (lastDoc !== undefined && id !== lastDoc) drawer = false;
-		lastDoc = id;
 	});
 	const phone = $derived(viewport.phone);
 	const saved = $derived(board.canvas.sync === "synced" ? (session.dirty.length ? "Saved" : "Saved") : board.canvas.sync === "connecting" ? "Opening…" : "Offline");
@@ -60,6 +52,10 @@
 
 	// The right panel's left edge is dragged to resize it; the layout keeps the width asked for and fits it to the board.
 	const layout = $derived(session.layout);
+	/** "Files N" in the bar: the panel beside the page, or a phone's sheet. */
+	const files = $derived({ count: board.fileCount, open: phone ? filesSheet : layout.filesOpen, ontoggle: () => (phone ? (filesSheet = !filesSheet) : layout.toggleFiles()) });
+	/** Below the overlay width the Files panel lies over the page instead of taking room beside it. */
+	const filesOver = $derived(viewport.width < OVERLAY_BELOW);
 	let shellWidth = $state(0);
 	const panelWidth = $derived(docPanelWidth(shellWidth, layout.docPanelWidth, chats.activeTab?.kind === "file"));
 	const panelMax = $derived(docPanelWidth(shellWidth, DOC_PANEL.max));
@@ -95,20 +91,6 @@
 
 <div class="relative flex min-h-0 min-w-0 flex-1" data-board-shell={board.docId ?? ""} bind:clientWidth={shellWidth}>
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
-		{#if phone}
-			<header class="frame-stone flex h-14 flex-none items-center gap-1 bg-bg px-1 text-fg" data-board-phone-head data-tap-region>
-				<IconButton label="Docs and files" size={44} onclick={() => (drawer = true)}><Icon name="menu" size={18} /></IconButton>
-				<div class="flex min-w-0 flex-1 flex-col px-1">
-					<span class="truncate text-small text-fg-muted" data-phone-board>{board.host.boardName()}{board.current && board.current.naming !== "named" ? " · naming…" : board.picked.count ? ` · ${board.picked.count} picked` : ""}</span>
-					<span class="truncate text-body font-semibold">{board.current ? board.current.title || "Untitled" : "All docs and projects"}</span>
-				</div>
-				<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label={`Chats on this doc: ${chatCount}`} data-phone-chats onclick={() => (chatsOpen = true)}>
-					<Icon name="chat" size={18} />
-					{#if chatCount}<span class="absolute right-0.5 top-0.5 grid min-w-5 place-items-center rounded-full bg-accent px-1 text-small font-semibold leading-5 text-accent-contrast">{chatCount}</span>{/if}
-				</button>
-				<IconButton label="Docs and files" size={44} onclick={() => (drawer = true)}><Icon name="dots" size={18} /></IconButton>
-			</header>
-		{/if}
 		{#if openSpec}
 			<!-- "Edit spec": the spec as a page over the doc, with the spec editor. -->
 			<div class="absolute inset-0 z-20 flex flex-col bg-bg" data-spec-page>
@@ -116,15 +98,22 @@
 			</div>
 		{/if}
 		{#if board.docId}
-			<DocPage {board} docState={page} people={session.everyone} {saved} {phone} picked={{ count: board.picked.count, onclear: () => board.picked.clear() }}>
+			<DocPage {board} docState={page} people={session.everyone} {saved} {phone} {files} chats={phone ? { count: chatCount, onopen: () => (chatsOpen = true) } : undefined} picked={{ count: board.picked.count, onclear: () => board.picked.clear() }}>
 				{#snippet composer()}{@render composerView()}{/snippet}
 			</DocPage>
 		{:else}
-			<BoardOverview {session} {board} {chats} {phone}>
+			<BoardOverview {session} {board} {chats} {phone} {files}>
 				{#snippet composer()}{@render composerView()}{/snippet}
 			</BoardOverview>
 		{/if}
 	</div>
+
+	{#if !phone && layout.filesOpen}
+		<!-- The board's files, at the right of the page; over it in a narrow window. -->
+		<div class={["flex min-h-0 flex-none", filesOver && "absolute inset-y-0 z-20 shadow-overlay"]} style:width="{FILES_PANEL}px" style:right={filesOver ? `${panelWidth}px` : undefined} data-files-panel>
+			<BoardFilesPanel {session} onclose={() => layout.setFiles(false)} />
+		</div>
+	{/if}
 
 	{#if !phone}
 		<div class="relative flex min-h-0 flex-none" style:width="{panelWidth}px" data-doc-panel>
@@ -157,10 +146,10 @@
 	{/if}
 </div>
 
-{#if phone && drawer}
-	<Drawer label="Docs and files" data={{ "data-board-drawer": "" }} onclose={() => (drawer = false)}>
-		<WorkspaceNavHost {session} open variant="drawer" base={`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`} place="board" level={drawerLevel} ontoggle={(open) => (drawer = open)} onpeople={() => {}} />
-	</Drawer>
+{#if phone && filesSheet}
+	<Sheet title="Files" bare placement="bottom" data={{ "data-board-files-sheet": "" }} onclose={() => (filesSheet = false)}>
+		<BoardFilesPanel {session} variant="sheet" onclose={() => (filesSheet = false)} onopened={() => (filesSheet = false)} />
+	</Sheet>
 {/if}
 
 <input bind:this={picker} type="file" multiple hidden data-composer-files onchange={(event) => {

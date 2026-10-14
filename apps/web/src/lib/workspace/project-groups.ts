@@ -12,6 +12,8 @@ export type ProjectGroup = "needs_you" | "review" | "running" | "drafts";
 
 export const GROUP_ORDER: ProjectGroup[] = ["needs_you", "drafts", "review", "running"];
 export const GROUP_HEADING: Record<ProjectGroup, string> = { needs_you: "Needs you", review: "Ready for review", running: "Running", drafts: "Drafts" };
+/** The same groups as the sidebar's tree heads them: short, without counts. */
+export const SIDEBAR_HEADING: Record<ProjectGroup, string> = { needs_you: "Needs you", review: "Ready", running: "Working", drafts: "Drafts" };
 
 type ProjectLike = Pick<ContainerDto, "status" | "agentState" | "flow" | "criteria"> & { repos?: ContainerDto["repos"] };
 

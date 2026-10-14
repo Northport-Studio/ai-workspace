@@ -1,23 +1,20 @@
 <script lang="ts">
 	import { RadioCard, type IconName } from "@yard/shared/ui";
-	import type { Font, ProjectRows, TextSize, Theme } from "#lib/state/appearance.svelte.ts";
+	import type { Font, TextSize, Theme } from "#lib/state/appearance.svelte.ts";
 	import ChoiceLegend from "./ChoiceLegend.svelte";
 
 	interface Props {
 		theme: Theme;
 		textSize: TextSize;
 		font: Font;
-		/** How the sidebar lists projects; the choice is left out where it is not given (onboarding). */
-		projectRows?: ProjectRows;
 		/** In the account settings dialog (see `ChoiceLegend`). */
 		settings?: boolean;
 		ontheme: (theme: Theme) => void;
 		ontextsize: (size: TextSize) => void;
 		onfont: (font: Font) => void;
-		onprojectrows?: (rows: ProjectRows) => void;
 	}
 
-	let { theme, textSize, font, projectRows, settings = false, ontheme, ontextsize, onfont, onprojectrows }: Props = $props();
+	let { theme, textSize, font, settings = false, ontheme, ontextsize, onfont }: Props = $props();
 
 	const THEMES: { value: Theme; label: string; description: string; icon: IconName }[] = [
 		{ value: "system", label: "System", description: "Follow the light or dark setting of this device.", icon: "monitor" },
@@ -32,10 +29,6 @@
 	const FONTS: { value: Font; label: string; description: string; sample: string; sampleClass: string }[] = [
 		{ value: "default", label: "Default", description: "Atkinson Hyperlegible, made for legibility.", sample: "Bulk select in the asset library", sampleClass: "font-default" },
 		{ value: "dyslexic", label: "Dyslexia-friendly", description: "OpenDyslexic: heavier letter bottoms keep letters from turning.", sample: "Bulk select in the asset library", sampleClass: "font-dyslexic" },
-	];
-	const ROWS: { value: ProjectRows; label: string; description: string; icon: IconName }[] = [
-		{ value: "detailed", label: "Detailed", description: "Each project shows its status, progress bar, lines changed and what the agent is on.", icon: "layers" },
-		{ value: "compact", label: "Compact", description: "A status dot and the title. Hover a project to see the rest in a card beside the sidebar.", icon: "list" },
 	];
 </script>
 
@@ -60,11 +53,3 @@
 	{/each}
 </fieldset>
 
-{#if projectRows && onprojectrows}
-	<fieldset class="m-0 flex flex-col gap-2 border-none p-0" data-appearance="project-rows">
-		<ChoiceLegend {settings} title="Projects in the sidebar" description="How much each project shows in the sidebar's list." />
-		{#each ROWS as option (option.value)}
-			<RadioCard name="project-rows" value={option.value} checked={projectRows === option.value} label={option.label} description={option.description} icon={option.icon} onselect={() => onprojectrows(option.value)} />
-		{/each}
-	</fieldset>
-{/if}
