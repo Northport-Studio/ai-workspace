@@ -22,12 +22,6 @@ export const SECTIONS: { id: MonitorSection; label: string; create: string }[] =
 	{ id: "incidents", label: "Incidents", create: "Report incident" },
 ];
 
-/** The section an address asks for: `?section=cron`; Flows otherwise. */
-export function sectionOf(params: Pick<URLSearchParams, "get">): MonitorSection {
-	const wanted = params.get("section");
-	return SECTIONS.some((s) => s.id === wanted) ? (wanted as MonitorSection) : "flows";
-}
-
 /** The address of a section of the Monitors view of the workspace at `base`. */
 export const sectionHref = (base: string, section: MonitorSection): string => `${base}/monitors${section === "flows" ? "" : `?section=${section}`}`;
 

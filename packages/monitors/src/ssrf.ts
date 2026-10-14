@@ -107,10 +107,6 @@ export function classifyAddress(ip: string): AddressClass {
   return classifyIPv4(ip);
 }
 
-export function isBlockedAddress(ip: string): boolean {
-  return classifyAddress(ip) !== "public";
-}
-
 export function checkUrlShape(raw: string): { ok: true } | { ok: false; reason: string } {
   let url: URL;
   try {

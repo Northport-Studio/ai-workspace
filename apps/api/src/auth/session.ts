@@ -83,7 +83,3 @@ export const sessionTokenFromCookieHeader = (header: string | null): string | un
 		.map((p) => p.trim())
 		.find((p) => p.startsWith(`${SESSION_COOKIE}=`))
 		?.slice(SESSION_COOKIE.length + 1);
-
-export async function pruneSessions(db: Db): Promise<void> {
-	await db.delete(session).where(lt(session.expiresAt, new Date()));
-}

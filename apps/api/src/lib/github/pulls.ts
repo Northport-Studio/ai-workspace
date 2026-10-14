@@ -201,11 +201,6 @@ export async function pullState(env: Env, token: string, fullName: string, numbe
 	return { ...pr, mergeable: pr.state === "open" ? toMergeable(p) : null, headSha: p.head.sha, baseSha: p.base?.sha || null };
 }
 
-/** The commit a pull request's branch points at on GitHub now: what its CI checks run on. */
-export async function pullHeadSha(env: Env, token: string, fullName: string, number: number): Promise<string> {
-	return (await githubRest<{ head: { sha: string } }>(env, `/repos/${fullName}/pulls/${number}`, { token })).head.sha;
-}
-
 export type ChecksState = "pending" | "passed" | "failed";
 
 /** What a check run or commit status that finished badly concludes; anything else that finished counts as passed. */

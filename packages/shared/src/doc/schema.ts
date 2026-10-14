@@ -174,9 +174,6 @@ export function parseCodeTarget(target: unknown): CodeTarget | null {
 	return to === undefined ? { repo, path, from } : { repo, path, from, to };
 }
 
-/** The target of a `code` reference to this file (and lines). */
-export const codeTarget = ({ repo, path, from, to }: CodeTarget): string => `${repo}/${path}${from ? `#L${from}${to && to !== from ? `-${to}` : ""}` : ""}`;
-
 export const isReferenceKind = (value: unknown): value is ReferenceKind => typeof value === "string" && (REFERENCE_KINDS as readonly string[]).includes(value);
 
 /** Whether `target` is something a reference of this kind may point at. Everything a reference is drawn from or opens goes through this. */

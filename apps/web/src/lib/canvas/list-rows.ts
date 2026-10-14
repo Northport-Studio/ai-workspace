@@ -52,7 +52,6 @@ const ICON: Record<BlockType, IconName> = {
 	report: "file-text",
 };
 
-export const blockKind = (type: BlockType): string => KIND[type];
 export const blockIcon = (type: BlockType): IconName => ICON[type];
 
 export interface ListRowContext {

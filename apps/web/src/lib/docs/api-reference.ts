@@ -190,4 +190,3 @@ const schemas: ApiSchema[] = (() => {
 export const apiGroups = (): ApiGroup[] => groups;
 export const apiSchemas = (): ApiSchema[] => schemas;
 export const errorBody = (): ApiField[] => fieldsOf(doc.components.schemas.ErrorBody);
-export const apiVersion = (): string => doc.info.version;
