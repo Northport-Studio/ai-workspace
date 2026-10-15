@@ -76,14 +76,15 @@ are left out of the answer.
 ## Make something from an entry {#actions}
 
 Each entry has three buttons that turn it into work. Nothing is made on
-the first click: each opens a step where you check the request and choose
-what the agent should read.
+the first click: each opens the work composer, the same one **Start work**
+(`⌘J`) opens anywhere in the workspace, with the request as its text and the
+entry as a **Feedback** chip.
 
-| Button | What opens | What it makes |
+| Button | How the composer opens | What it makes |
 | --- | --- | --- |
-| **Prototype** | The context picker, with the request above the boards | A [prototype](prototypes.md) block on a board |
-| **Write spec** | The project dialog with **Create a spec first** on | A [project](projects-and-specs.md) whose agent drafts spec.md and waits for you |
-| **Start work** | The project dialog with **Create a spec first** off | A project whose agent starts on it at once |
+| **Prototype** | **Prototype** | A [prototype](prototypes.md) block on a board |
+| **Write spec** | **Work** with **Create a spec first** on | A [project](projects-and-specs.md) whose agent drafts spec.md and waits for you |
+| **Start work** | **Work** with **Create a spec first** off | A project whose agent starts on it at once |
 
 The request is filled in from the entry: its title and its text, inside an
 `<untrusted source="a public feedback form">` block that tells the agent to
@@ -95,19 +96,18 @@ knows which organisation or product it came from. Their email address
 itself is never put in: without a name, only its domain is. Yard's own
 feedback names its page with Yard's domain in front ("useyard.app/…"). A report
 about the environment adds the runner's details. Change the text as you
-like before you confirm. A project made from feedback can send messages to
+like before you send it. A project made from feedback can send messages to
 other projects but never wakes their agents.
 
-- In the project dialog, **Edit context** adds blocks from any board and
-  tab. You also choose the repositories, attach files, pick the model and
-  can still turn **Create a spec first** on or off.
-  **Cancel** makes nothing.
-- For a prototype, select the blocks it should be made from and choose
-  **Build prototype**. It is made on the tab most of those blocks are on
-  and joined to the ones on that tab; with none selected, on the first
-  tab of the first board.
+In the composer, **+** and `@` add docs, blocks and repositories (each
+repository with the branch it starts from), and you can attach files, pick
+the model, switch the mode and turn **Create a spec first** on or off.
+Closing it makes nothing; the draft stays for next time. Removing the
+**Feedback** chip sends the request without tying what it makes to the
+entries. A prototype is made on the board the composer's target button
+names.
 
-Your pinned blocks go along, as with every request.
+Your pinned items go along, as with every request.
 
 After **Start work** you stay in the inbox, to go on with the next entry:
 a message names the project, with **Open project** to go to it. After
@@ -140,16 +140,16 @@ is done.
 When several entries ask for the same thing, or belong in one piece of
 work, tick the checkbox in front of each. A bar appears under the list
 with the number selected and the same three buttons: **Prototype**,
-**Write spec** and **Start work**. Each opens the same step as on a single
-entry, for all the selected entries together, and makes one prototype or
-one project.
+**Write spec** and **Start work**. Each opens the work composer as on a
+single entry, for all the selected entries together (the chip reads
+**Feedback: 2 entries**), and makes one prototype or one project.
 
 The request starts with a line saying how many entries it holds, then
 lists them, numbered in the order of the list, each as it would read
 alone. When the entries are too long to fit together, their texts are
 shortened evenly; the titles and the sender lines stay. A prototype's
 request holds 2,000 characters, a project's 20,000. Change the text as
-you like before you confirm.
+you like before you send it.
 
 Every selected entry then lists what was made, and each that was **New**
 becomes **Seen**. **Clear** unticks them all. The selection is for the

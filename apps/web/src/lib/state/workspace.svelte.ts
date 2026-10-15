@@ -38,6 +38,7 @@ import { projectState } from "#lib/container/done-bar.ts";
 import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 import type { BoardScreen } from "#lib/board/nav-props.svelte.ts";
+import { contextRef, workRef } from "#lib/workspace/context-ref.ts";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
 export type WorkspacePatch = components["schemas"]["UpdateWorkspaceBody"];
@@ -121,14 +122,8 @@ export interface SpecRequest {
 	 * blocks it is connected to are `blocks`). The dialog only confirms the repositories and the model.
 	 */
 	specBlock?: { id: string; title: string };
-	/** "Start work" on a selection of the board: the dialog asks for one line of instructions; the rest is filled in and folded away. */
-	brief?: boolean;
 	/** "Only create the branch" on a repo block's branch or pull request: set up without instructions, no agent starts. */
 	idle?: boolean;
-	/** "Write spec" or "Start work" on feedback entries (one, or several selected together): each then lists the project that was made. */
-	feedbackEntryIds?: string[];
-	/** Called once the feedback entries have been told about the project, so a list showing them can load it. */
-	onlinked?: () => void;
 }
 
 /** Where in a chat a project was proposed: a message and the index of its spec action. */
@@ -1272,9 +1267,13 @@ export class WorkspaceSession {
 		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),
 		toast: (text, tone, action) => session.toast(text, tone, action),
 		createSpec: (blocks, flow) => {
+			// "Start work" on a board (a prototype block's): the work composer, as everywhere else, with the blocks as chips.
+			if (flow === "direct" && !container && session.work) {
+				const boardId = session.sheets?.boardOf(session.sheetId)?.id ?? null;
+				session.work.start({ mode: "work", specFirst: false, refs: blocks.filter(isContextual).map((block) => workRef(contextRef(block, session.sheetId, session.titleOf(block)), boardId)) });
+				return;
+			}
 			session.createSpec(blocks, container, undefined, flow);
-			// "Start work" on a selection of a board asks for one line; the context and the repositories are filled in.
-			if (flow === "direct" && !container && session.specRequest) session.specRequest = { ...session.specRequest, brief: true };
 		},
 		writeSpec: container ? undefined : (block, links, flow) => session.writeSpec(block, links, flow),
 		// Stats are a board's: a project does not make them. A block's log opens in the workspace's chat panel.

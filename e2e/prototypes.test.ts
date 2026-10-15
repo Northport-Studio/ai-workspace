@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardRequest, byId, journey, keepShot, openCanvas, requestFromBoard, selectionOf, toFirstBoard, TOP, WIDE } from "./helpers.ts";
+import { boardRequest, byId, dock, journey, keepShot, openCanvas, requestFromBoard, selectionOf, toFirstBoard, TOP, WIDE } from "./helpers.ts";
 
 /**
  * A prototype, from a selection to a project: "Prototype" on a selected block puts a prototype block on the tab that
@@ -218,13 +218,16 @@ describe("prototypes", () => {
 			await panel.locator("[data-spec-close]").click();
 			await panel.waitFor({ state: "detached", ...T });
 
-			// "Start work" on the prototype: one line is asked, and the project has the pages.
+			// "Start work" on the prototype: the work composer opens with the prototype as a chip, and the project has the pages.
 			const before = await containers();
 			await byId(alex, proto).locator("[data-prototype-actions]").getByRole("button", { name: "Start work" }).click();
-			const dialog = alex.locator("[data-dialog='create-spec'][data-spec-mode='brief']");
-			await dialog.waitFor(T);
-			await dialog.locator("[data-spec-brief] input").fill("Build bulk select as the prototype shows");
-			await dialog.getByRole("button", { name: "Start work" }).click();
+			const composer = dock(alex);
+			await composer.waitFor(T);
+			expect(await alex.locator("[data-dialog='create-spec']").count()).toBe(0);
+			await composer.locator(`[data-composer-chip='prototype:${proto}']`).waitFor(T);
+			await composer.locator("[data-composer-spec-first='off']").waitFor(T);
+			await composer.locator("[data-composer-text]").fill("Build bulk select as the prototype shows");
+			await composer.locator("[data-composer-submit]").click();
 			const made = (await until("the project", containers, (list) => list.length === before.length + 1, 30_000)).find((c) => !before.some((b) => b.id === c.id))!;
 			expect(made.links).toContain(proto);
 			// Its first instructions: what was written, where the pages are, and the open comment under its screen. The used one is not sent.
