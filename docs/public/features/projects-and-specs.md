@@ -778,6 +778,11 @@ runner; its pictures come from the archive.
 the project back: its directory returns from the archive and its worktrees
 are checked out again from their branches.
 
+A branch is checked out in one project only, but a closed project does not
+hold its branch: another project can **Work on existing branch…** with it, or
+work on its pull request, without deleting anything. Reopening the closed
+project then waits until that other project is closed too.
+
 **Delete project…** (in the project's menu) removes it for good, and asks
 again before losing unpushed work. A finished project can be removed with
 **Delete forever…**, in the **More** menu of its page or on its row. Files of deleted projects stay in storage for the
