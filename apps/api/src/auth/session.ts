@@ -21,7 +21,7 @@ export interface AuthContext {
 	apiKey?: ApiKeyAuth;
 }
 
-function cookieOptions(env: Env) {
+export function cookieOptions(env: Env) {
 	const secure = !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(env.PUBLIC_API_URL);
 	return {
 		httpOnly: true,
@@ -47,10 +47,12 @@ export async function startSession(c: Context, db: Db, env: Env, userId: string)
 	setCookie(c, SESSION_COOKIE, token, { ...cookieOptions(env), maxAge: Math.floor(TTL_MS / 1000) });
 }
 
-export async function endSession(c: Context, db: Db, env: Env): Promise<void> {
+/** Ends the request's session. Returns whose it was, so their sockets on it can be closed (`accessChanged`). */
+export async function endSession(c: Context, db: Db, env: Env): Promise<string | null> {
 	const token = getCookie(c, SESSION_COOKIE);
-	if (token) await db.delete(session).where(eq(session.id, await sha256Hex(token)));
+	const [ended] = token ? await db.delete(session).where(eq(session.id, await sha256Hex(token))).returning({ userId: session.userId }) : [];
 	deleteCookie(c, SESSION_COOKIE, cookieOptions(env));
+	return ended?.userId ?? null;
 }
 
 export async function endAllSessions(db: Db, userId: string): Promise<void> {

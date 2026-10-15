@@ -5,6 +5,7 @@ import { fragmentToMarkdown } from "@yard/shared/doc";
 import { Board, BoardIcon, BoardItemsList, BoardMembers, CreateBoardBody, CreatedBoard, CreateSheetBody, DocNameSuggestions, DocNameSuggestionsBody, MigrateDocsResult, Ok, SetBoardMemberBody, SetSheetAccessBody, Sheet, SheetList, UpdateBoardBody, UpdateSheetBody } from "@yard/shared/contract";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
+import { accessChanged } from "../lib/access-changed.ts";
 import { canvasBoard, canvasSheet, canvasSheetMember, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -111,6 +112,8 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 			const access = await sheetAccess(db, userId, sheet.id);
 			return access ? { canEdit: canEditWorkspace(access.sheetRole) } : null;
 		});
+		// The tab's chats (`chat:<id>`) are checked again too, on every socket in the workspace.
+		accessChanged(deps.broker, { workspaceId: sheet.workspaceId });
 	};
 
 	v1.openapi(list, async (c) => {

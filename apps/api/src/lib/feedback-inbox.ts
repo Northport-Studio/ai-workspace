@@ -184,6 +184,12 @@ async function isStarted(deps: Deps, project: { id: string; status: string; unst
 /** The entries of the project's workspace that list it as made from them. */
 const madeFrom = (project: { id: string; workspaceId: string }) => and(eq(feedbackEntry.workspaceId, project.workspaceId), sql`${feedbackEntry.made} @> ${JSON.stringify([{ kind: "project", id: project.id }])}::jsonb`);
 
+/** Whether a project was made from feedback entries: its instructions then hold text anyone could send in a form. */
+export async function madeFromFeedback(deps: Pick<Deps, "db">, project: { id: string; workspaceId: string }): Promise<boolean> {
+	const [row] = await deps.db.select({ id: feedbackEntry.id }).from(feedbackEntry).where(madeFrom(project)).limit(1);
+	return !!row;
+}
+
 /**
  * A project made from feedback was started and its worktrees were set up: the entries it was made from are in
  * progress, and follow the project from there (`markMergedFrom`). `by` is whoever started it. Entries in progress or

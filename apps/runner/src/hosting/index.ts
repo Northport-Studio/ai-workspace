@@ -507,6 +507,7 @@ export class Hosting {
 					quota: this.o.quota,
 					org: this.o.org,
 					networkLabels: proxy.names ? { "yard.runner": proxy.names.id } : undefined,
+					limits: this.o.local.appLimits,
 					emitStatus: (st: HostedInstanceStatus) => this.emit("app.status", st),
 					probe: this.o.probe,
 					fetcher: this.o.fetcher,

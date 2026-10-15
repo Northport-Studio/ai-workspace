@@ -1,4 +1,5 @@
 import { canEditWorkspace, effectiveWorkspaceRole, notFound, type PersonalRunnerPolicy, RequestError, type OrgRole, type WorkspaceRole } from "@yard/shared";
+import { posix } from "node:path";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
@@ -137,6 +138,66 @@ export async function sheetAccess(db: Db, userId: string, sheetId: string, key?:
 	const mine = sheetRoleFor({ role: ws.role, userId }, sheet, member?.role ?? null);
 	if (!mine) return null;
 	return { ...ws, sheet, sheetRole: mine.role, canManage: mine.canManage };
+}
+
+/**
+ * A user's standing on one chat: the workspace's, lowered by the restricted tab it lives on (a block's or an
+ * investigation's chat, `sheetId`) and by its board (`boardId`; a chat from before chats kept it: its tab's board,
+ * else the first board, which cannot be restricted). Null when they may not open it. A board that no longer exists
+ * restricts nothing.
+ */
+export async function chatAccess(db: Db, userId: string, chat: { workspaceId: string; sheetId: string | null; boardId: string | null }, key?: ApiKeyAuth): Promise<(Omit<WorkspaceScope, "auth"> & { chatRole: WorkspaceRole }) | null> {
+	const ws = await workspaceAccess(db, userId, chat.workspaceId, key);
+	if (!ws) return null;
+	let role = ws.role;
+	let boardId = chat.boardId;
+	if (chat.sheetId) {
+		const sheet = await sheetAccess(db, userId, chat.sheetId, key);
+		if (!sheet || sheet.workspace.id !== chat.workspaceId) return null;
+		role = lower(role, sheet.sheetRole);
+		boardId ??= sheet.sheet.boardId;
+	}
+	if (boardId) {
+		const [exists] = await db.select({ id: canvasBoard.id }).from(canvasBoard).where(eq(canvasBoard.id, boardId));
+		if (exists) {
+			const board = await boardAccess(db, userId, boardId, key);
+			if (!board || board.workspace.id !== chat.workspaceId) return null;
+			role = lower(role, board.boardRole);
+		}
+	}
+	return { ...ws, chatRole: role };
+}
+
+/**
+ * The tab a path of the workspace root belongs to: `sheets/<id>/…` (`apps/runner/src/fs/layout.ts`) gives `<id>`;
+ * anything else null. Normalised as the runner's jail does, so `./sheets/x` and `a/../sheets/x` are caught too.
+ */
+export function sheetOfPath(path: string): string | null {
+	const clean = posix.normalize(path.replace(/^\/+/, "") || ".");
+	return clean.match(/^sheets\/([^/]+)(?:\/|$)/)?.[1] ?? null;
+}
+
+/**
+ * Files of a restricted tab (`sheets/<id>/…` in the workspace root) are its own: someone who may not open the tab gets
+ * 404, as for a file that does not exist, and someone who may only view it gets 403 on a change. Paths elsewhere pass.
+ * The box is not covered: an editor's shell can still read every `sheets/` folder (docs/security.md).
+ */
+export async function requireSheetPath(db: Db, userId: string, workspaceId: string, path: string, need: "view" | "edit", key?: ApiKeyAuth): Promise<void> {
+	const id = sheetOfPath(path);
+	if (!id) return;
+	const access = await sheetAccess(db, userId, id, key);
+	if (!access || access.workspace.id !== workspaceId) throw notFound("file_not_found");
+	if (need === "edit" && !canEditWorkspace(access.sheetRole)) throw new RequestError(403, "forbidden", "You have view-only access to this tab.");
+}
+
+/** Drops from a listing of the workspace root what lies in the folder of a tab this person may not open. */
+export async function withoutHiddenSheets<T>(db: Db, userId: string, ws: { workspaceId: string; role: WorkspaceRole }, items: T[], pathOf: (item: T) => string): Promise<T[]> {
+	if (!items.some((item) => sheetOfPath(pathOf(item)))) return items;
+	const open = new Set((await visibleSheets(db, userId, ws)).map((s) => s.sheet.id));
+	return items.filter((item) => {
+		const id = sheetOfPath(pathOf(item));
+		return !id || open.has(id);
+	});
 }
 
 /** The boards of a workspace a person may see, in sidebar order, each with their standing on it. */

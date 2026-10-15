@@ -133,7 +133,10 @@ export function missingPaths(entries: TarEntry[], paths: string[]): string[] {
 	});
 }
 
-/** Unpacks into `target` (which must not exist yet), refusing anything that would write through a symlink. */
+/**
+ * Unpacks into `target` (which must not exist yet), refusing anything that would write through a symlink. Plain
+ * `writeFileSync` is safe here: the directory is the runner's own fresh one, which no box can reach.
+ */
 export function extractTar(entries: TarEntry[], target: string): void {
 	const tmp = `${target}.part-${process.pid}`;
 	rmSync(tmp, { recursive: true, force: true });

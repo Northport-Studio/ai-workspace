@@ -9,7 +9,7 @@ import { container, containerRepo, repo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { findPull, mergePull, openPull, pullMergeability } from "../lib/github/pulls.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireLive, requireWorkspace, type Need } from "../lib/workspace-scope.ts";
+import { requireLive, requireSheetPath, requireWorkspace, type Need, withoutHiddenSheets } from "../lib/workspace-scope.ts";
 
 const tags = ["files and git"];
 const WsParam = z.object({ ws: z.string() });
@@ -61,15 +61,24 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		return { scope, runnerId, root: rootOf(scope.workspace.id, query) };
 	}
 
+	/** A path of the workspace root inside a restricted tab's folder needs that tab (`requireSheetPath`). */
+	const sheetPath = (scope: Awaited<ReturnType<typeof open>>["scope"], query: { scope: string }, path: string, need: "view" | "edit") =>
+		query.scope === "workspace" ? requireSheetPath(deps.db, scope.auth.user.id, scope.workspace.id, path, need, scope.auth.apiKey) : Promise.resolve();
+	/** A listing of the workspace root without the folders of tabs this person may not open. */
+	const visible = <T>(scope: Awaited<ReturnType<typeof open>>["scope"], query: { scope: string }, items: T[], pathOf: (item: T) => string) =>
+		query.scope === "workspace" ? withoutHiddenSheets(deps.db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role }, items, pathOf) : Promise.resolve(items);
+
 	v1.openapi(files, async (c) => {
 		const query = c.req.valid("query");
-		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
-		return c.json(await links.call(runnerId, "git.files", { root }, { timeoutMs: 60_000 }), 200);
+		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		const listed = await links.call(runnerId, "git.files", { root }, { timeoutMs: 60_000 });
+		return c.json({ ...listed, files: await visible(scope, query, listed.files, (path) => path) }, 200);
 	});
 
 	v1.openapi(readFile, async (c) => {
 		const { path, ...query } = c.req.valid("query");
-		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		await sheetPath(scope, query, path, "view");
 		const file = await links.call(runnerId, "fs.read", { root, path });
 		return c.json({ path, content: file.encoding === "utf8" ? file.content : "", binary: file.encoding === "base64", size: file.size, truncated: file.truncated }, 200);
 	});
@@ -77,6 +86,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(writeFile, async (c) => {
 		const { path, ...query } = c.req.valid("query");
 		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
+		await sheetPath(scope, query, path, "edit");
 		const { content, base } = c.req.valid("json");
 		const user = scope.auth.user;
 		// Who wrote it is passed along: when someone later saves over it from an older copy, the conflict can name them.
@@ -96,6 +106,8 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		if (body.to.scope === "repo") throw new RequestError(403, "read_only", "Reference clones are read-only. Put files in the workspace or in a project.");
 		const dir = body.dir ?? "uploads";
 		if (!BlockPath.safeParse(dir).success) throw new RequestError(400, "invalid_path", "Invalid destination.");
+		await sheetPath(scope, from, path, body.move ? "edit" : "view");
+		await sheetPath(scope, body.to, dir, "edit");
 		const project = from.scope === "container" && from.container ? await deps.containers.bySlug(scope.workspace.id, from.container).catch(() => null) : null;
 		const actor = { kind: "project" as const, name: project?.title ?? from.container ?? scope.auth.user.name, ...(from.container ? { container: from.container } : {}), ...(project ? { containerId: project.id } : {}), userId: scope.auth.user.id };
 		const result = await links.call(runnerId, "fs.transfer", { from: root, fromPath: path, to: rootOf(scope.workspace.id, body.to), toDir: dir, move: body.move, actor }, { timeoutMs: 5 * 60_000 });
@@ -113,6 +125,8 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const kept = new Set([".yard", ".git", ".archived"]);
 		if (query.scope === "workspace") {
 			kept.add("repos");
+			// Every tab's folder at once: tabs are deleted as tabs.
+			kept.add("sheets");
 			for (const row of await deps.db.select({ slug: container.slug }).from(container).where(eq(container.workspaceId, scope.workspace.id))) kept.add(row.slug);
 		}
 		const worktrees = new Set<string>();
@@ -123,7 +137,8 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		for (const path of paths) {
 			const parts = path.split("/");
 			if (parts.some((part) => part === "" || part === "." || part === "..")) throw new RequestError(400, "invalid_path", `Invalid path: ${path}`);
-			if (kept.has(parts[0]!) || worktrees.has(path)) throw new RequestError(403, "protected_path", `${path} cannot be deleted from here.`);
+			if ((kept.has(parts[0]!) && !(parts[0] === "sheets" && parts.length > 1)) || worktrees.has(path)) throw new RequestError(403, "protected_path", `${path} cannot be deleted from here.`);
+			await sheetPath(scope, query, path, "edit");
 		}
 		// A folder takes what is inside it: those are not removed twice.
 		const sorted = [...new Set(paths)].sort();
@@ -134,8 +149,9 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(grep, async (c) => {
 		const { q, ...query } = c.req.valid("query");
-		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
-		return c.json(await links.call(runnerId, "fs.grep", { root, query: q }), 200);
+		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		const found = await links.call(runnerId, "fs.grep", { root, query: q });
+		return c.json({ ...found, matches: await visible(scope, query, found.matches, (match) => match.path) }, 200);
 	});
 
 	v1.openapi(status, async (c) => {
@@ -202,7 +218,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(push, async (c) => {
 		const { scope, runnerId, root, repoRow } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
 		const actor = await githubUsers.actor(scope.auth.user);
-		const pushed = await links.call(runnerId, "git.push", { root, auth: { token: actor.token } }, { timeoutMs: 10 * 60_000 });
+		const pushed = await links.call(runnerId, "git.push", { root, auth: { token: actor.token }, url: repoRow.cloneUrl }, { timeoutMs: 10 * 60_000 });
 		// The project's chats say who pushed.
 		await deps.containers.afterWorktreePush(scope.workspace.id, root.container!, repoRow.id, scope.auth.user.name).catch(() => {});
 		return c.json(pushed, 200);

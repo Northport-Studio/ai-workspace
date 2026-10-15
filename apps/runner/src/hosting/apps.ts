@@ -131,6 +131,31 @@ export interface AppsOptions {
 	runnerNetwork?: { join(network: string): Promise<void>; leave(network: string): Promise<void> };
 	/** Labels for the project networks this runner creates (`yard.runner=<id>`), so a runner's networks can be told apart. */
 	networkLabels?: Record<string, string>;
+	/** What one app container may use; `DEFAULT_APP_LIMITS` when not set (`RUNNER_APP_MEMORY`, `_CPUS`, `_PIDS`). */
+	limits?: AppLimits;
+}
+
+export interface AppLimits {
+	memory: string;
+	cpus: string;
+	pids: number;
+}
+
+export const DEFAULT_APP_LIMITS: AppLimits = { memory: "2g", cpus: "2", pids: 1024 };
+
+/** What a database image's entrypoint needs as root before it drops to its own user (`chown` of its data, `gosu`). */
+const DATABASE_CAPS = ["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "FOWNER"];
+
+/**
+ * The isolation flags of an app container: every capability dropped and only what its kind needs added back, and a
+ * memory, CPU and process limit. A database gets what its entrypoint needs; a service or a static site nothing, or
+ * `NET_BIND_SERVICE` for a port below 1024. An image from a Dockerfile is treated like a database (many images start as
+ * root and drop to a user of their own).
+ */
+export function appIsolationArgs(app: Pick<HostedAppRequest["app"], "kind" | "ports">, limits: AppLimits = DEFAULT_APP_LIMITS): string[] {
+	const caps = app.kind === "database" || app.kind === "dockerfile" ? [...DATABASE_CAPS] : [];
+	if (app.ports.some((p) => p.port < 1024)) caps.push("NET_BIND_SERVICE");
+	return ["--cap-drop", "ALL", ...caps.flatMap((cap) => ["--cap-add", cap]), "--pids-limit", String(limits.pids), "--memory", limits.memory, "--memory-swap", limits.memory, "--cpus", limits.cpus];
 }
 
 class Superseded extends Error {}
@@ -328,6 +353,7 @@ export class Apps {
 			"--restart", RESTART_POLICY,
 			"--label", "yard.hosting=1", "--label", `yard.instance=${id}`, "--label", `yard.app=${app.name}`, "--label", `yard.repo=${app.repo}`, "--label", `yard.container=${app.containerId}`, ...(this.o.org ? ["--label", `yard.org=${this.o.org}`] : []),
 			"--security-opt", "no-new-privileges",
+			...appIsolationArgs(app, this.o.limits),
 			...volumes,
 			...envFlags,
 		];

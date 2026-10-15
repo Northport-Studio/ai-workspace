@@ -7,6 +7,7 @@ import { hubRoute } from "./ws/hub.ts";
 import { runnerLinkRoute } from "./ws/runner-link.ts";
 import { terminalRoute } from "./ws/terminal.ts";
 import { websocketHandlers, type WsData } from "./ws/router.ts";
+import { forwardedClient } from "./lib/client-ip.ts";
 
 export interface BootOptions {
 	env?: Env;
@@ -70,8 +71,9 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 			// git and transfer calls wait on the runner for minutes: the idle timeout below must not cut them off (the
 			// proxy in front then answers 502 without CORS headers, which the browser reports as "Failed to fetch").
 			if (LONG_REQUEST.test(url.pathname)) srv.timeout(req, 0);
-			// Rate limits key on the client address; behind a trusted proxy that is the first forwarded hop.
-			const forwarded = env.TRUST_PROXY ? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
+			// Rate limits key on the client address; behind trusted proxies, the entry the nearest of them added
+			// (`TRUST_PROXY_HOPS` from the right), never one the client wrote itself.
+			const forwarded = env.TRUST_PROXY ? forwardedClient(req.headers.get("x-forwarded-for"), env.TRUST_PROXY_HOPS) : undefined;
 			return app.fetch(req, { ip: forwarded || srv.requestIP(req)?.address });
 		},
 		// Bun's default is 10 seconds, shorter than many requests that wait on a runner; 255 is its maximum.

@@ -36,6 +36,7 @@ import { DocRooms } from "./ws/doc-rooms.ts";
 import { Presence } from "./ws/hub.ts";
 import type { WsRoute } from "./ws/router.ts";
 import { type TerminalRecord, Terminals } from "./lib/terminals.ts";
+import type { AccessChange } from "./lib/access-changed.ts";
 import { BoxCli } from "./lib/box-cli.ts";
 import { BoxSessions } from "./lib/box-session.ts";
 import { TestBaselines } from "./lib/test-baselines.ts";
@@ -124,6 +125,8 @@ export interface AppDeps {
 	boxSessions: BoxSessions;
 	/** Called when a terminal is closed through the API. */
 	terminalClosed: ((record: TerminalRecord) => void)[];
+	/** Someone's access to a workspace (or to everything, without one) changed: their terminals are checked again. */
+	terminalAccessChanged: ((change: AccessChange) => Promise<void>)[];
 	/** How many live workspaces a runner hosts. */
 	runnerWorkspaceCount: (runnerId: string) => Promise<number>;
 	/** Called after someone joins through an invite (workspace roles hook in here). */
@@ -144,6 +147,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	if (env.CUSTOMER_SECRETS_SEALED) secrets.refuse = (scope, name) => !isYardOwnSecret(scope, name);
 	const cluster = new Cluster(env, db, masterKey);
 	const links = new LinkRegistry();
+	links.gitHost = new URL(env.GITHUB_WEB_URL).host;
 	const sealed = new SealedStore(db);
 	const deps: AppDeps = {
 		env,
@@ -192,6 +196,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		terminals: new Terminals(),
 		boxSessions: new BoxSessions(masterKey),
 		terminalClosed: [],
+		terminalAccessChanged: [],
 		runnerWorkspaceCount: async () => 0,
 		inviteAccepted: [],
 		wsRoutes: [],

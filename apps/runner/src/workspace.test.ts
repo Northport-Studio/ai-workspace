@@ -376,6 +376,51 @@ describe("history, files and terminals over HTTP", () => {
 		expect((await alex.request(`/v1/workspaces/${wsId}/terminals/${term.id}`, { method: "DELETE" })).status).toBe(200);
 		expect((await alex.json<{ terminals: unknown[] }>(`/v1/workspaces/${wsId}/terminals`)).terminals).toEqual([]);
 	});
+
+	test("another editor only watches a terminal: nothing they type reaches it, and no token is minted for them", async () => {
+		await alex.json(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: "editor" } });
+		const term = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/terminals`, { json: {} });
+		// Asking for a terminal gives Hannah one of her own, not Alex's.
+		const hers = await hannah.json<{ id: string }>(`/v1/workspaces/${wsId}/terminals`, { json: {} });
+		expect(hers.id).not.toBe(term.id);
+
+		const url = `${stack.url.replace("http", "ws")}/ws/terminals/${term.id}?cols=100&rows=30`;
+		const attach = (who: Person) => {
+			const ws = new WebSocket(url, { headers: { cookie: who.cookie, origin: ORIGIN } } as never);
+			const seen = { output: "", system: "" };
+			ws.addEventListener("message", (e) => {
+				const chunk = JSON.parse(String(e.data)) as { type: string; data?: string; message?: string };
+				if (chunk.type === "output" && chunk.data) seen.output += Buffer.from(chunk.data, "base64").toString("utf8");
+				if (chunk.type === "system" && chunk.message) seen.system += chunk.message;
+			});
+			return { ws, seen };
+		};
+		const owner = attach(alex);
+		await until(() => owner.ws.readyState === WebSocket.OPEN, 12_000, "the opener's socket");
+		owner.ws.send(JSON.stringify({ type: "input", data: "echo READY-$((1+1))\n" }));
+		await until(() => owner.seen.output.includes("READY-2"), 8000, "the shell");
+
+		const minted = stack.api.deps.repos.terminalGithub;
+		let mintedFor: string[] = [];
+		stack.api.deps.repos.terminalGithub = async (orgId, userId, workspaceId) => ((mintedFor = [...mintedFor, userId]), minted.call(stack.api.deps.repos, orgId, userId, workspaceId));
+		try {
+			const watcher = attach(hannah);
+			await until(() => watcher.ws.readyState === WebSocket.OPEN && watcher.seen.system.includes("watching"), 12_000, "the watcher's socket");
+			watcher.ws.send(JSON.stringify({ type: "input", data: "echo TYPED-BY-HANNAH-$((2+3))\n" }));
+			owner.ws.send(JSON.stringify({ type: "input", data: "echo FROM-ALEX-$((3+4))\n" }));
+			// The watcher sees the opener's shell; what they typed never ran.
+			await until(() => watcher.seen.output.includes("FROM-ALEX-7"), 8000, "the watcher's output");
+			expect(owner.seen.output).not.toContain("TYPED-BY-HANNAH-5");
+			expect(watcher.seen.output).not.toContain("TYPED-BY-HANNAH-5");
+			expect(mintedFor).toEqual([]);
+			watcher.ws.close();
+		} finally {
+			stack.api.deps.repos.terminalGithub = minted;
+		}
+		owner.ws.close();
+		await alex.request(`/v1/workspaces/${wsId}/terminals/${term.id}`, { method: "DELETE" });
+		await hannah.request(`/v1/workspaces/${wsId}/terminals/${hers.id}`, { method: "DELETE" });
+	});
 });
 
 describe("history remote", () => {

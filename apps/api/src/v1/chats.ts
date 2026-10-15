@@ -4,7 +4,7 @@ import { BlockChatState, Chat, ChatMessage, ChatQueueItem, ChatSummary, ChatUsag
 import type { Context } from "hono";
 import { and, eq, inArray } from "drizzle-orm";
 import type { App, AppEnv } from "../app.ts";
-import { canvasSheet, runner } from "../db/schema/index.ts";
+import { canvasBoard, canvasSheet, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { isSheetChat } from "../lib/chat/engine.ts";
@@ -12,7 +12,7 @@ import { draftMonitorsMessage } from "../lib/chat/prompt.ts";
 import { monitorRefs } from "../lib/monitors/context.ts";
 import { canvasPlace, sheetPlace, tabLabel } from "../lib/sheets.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
-import { boardAccess, type Need, requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
+import { boardAccess, chatAccess, type Need, requireLive, requireWorkspace, satisfies, visibleBoards, visibleSheets } from "../lib/workspace-scope.ts";
 import { isInstanceAdmin } from "../middleware/auth.ts";
 import { MIN_CONCURRENCY_VERSION } from "./runners.ts";
 
@@ -143,7 +143,10 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		if (found.length) throw new RequestError(400, "canvas_blocks_not_context", "A canvas is given as context whole. Its blocks cannot be picked one by one.");
 	}
 
-	/** A chat is reached through its workspace: no access to the workspace, no chat (404). */
+	/**
+	 * A chat is reached through its workspace, and through the restricted tab or board it lives on: no access to
+	 * either, no chat (404, the same answer as for a chat that does not exist).
+	 */
 	async function open(c: Context<AppEnv>, chatId: string, need: Need) {
 		const row = await chats.byId(chatId);
 		if (!row) {
@@ -154,6 +157,9 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 			if (err instanceof RequestError && err.status === 404) throw new RequestError(404, "chat_not_found");
 			throw err;
 		});
+		const standing = await chatAccess(db, scope.auth.user.id, row, scope.auth.apiKey);
+		if (!standing) throw new RequestError(404, "chat_not_found");
+		if (!satisfies(standing.chatRole, need)) throw new RequestError(403, "forbidden", "You have view-only access to this board.");
 		return { row, scope };
 	}
 
@@ -215,7 +221,14 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		// A board this person may not open has no chats for them.
 		if (query.board) await boardIn(scope.workspace.id, scope.auth.user.id, query.board);
 		const canvasId = containerId ? null : await canvasIn(scope.workspace.id, scope.auth.user.id, query.canvas);
-		return c.json({ chats: await chats.list(scope.workspace.id, containerId, scope.auth.user.id, { board: query.board, doc: query.doc, ...(canvasId ? { canvas: canvasId } : {}) }) }, 200);
+		const listed = await chats.list(scope.workspace.id, containerId, scope.auth.user.id, { board: query.board, doc: query.doc, ...(canvasId ? { canvas: canvasId } : {}) });
+		// Chats on boards and tabs this person may not open are not listed (a project's chats have neither).
+		const viewer = { workspaceId: scope.workspace.id, role: scope.role };
+		const boards = new Set((await visibleBoards(db, scope.auth.user.id, viewer)).map((b) => b.board.id));
+		const sheets = new Set((await visibleSheets(db, scope.auth.user.id, viewer)).map((s) => s.sheet.id));
+		// A board that is gone restricts nothing (as in `chatAccess`).
+		const known = new Set((await db.select({ id: canvasBoard.id }).from(canvasBoard).where(eq(canvasBoard.workspaceId, scope.workspace.id))).map((b) => b.id));
+		return c.json({ chats: listed.filter((chat) => (!chat.boardId || !known.has(chat.boardId) || boards.has(chat.boardId)) && (!chat.sheetId || sheets.has(chat.sheetId))) }, 200);
 	});
 
 	v1.openapi(create, async (c) => {

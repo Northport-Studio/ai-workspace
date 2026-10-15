@@ -92,9 +92,9 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 		origin && ctx.webOrigins().includes(origin) ? { "access-control-allow-origin": origin, "access-control-allow-headers": "authorization", "access-control-allow-methods": "GET", vary: "origin" } : {};
 
 	/** The API says whether this ticket may still be used (once). */
-	const authorize = async (ticket: DirectTicketPayload): Promise<boolean> => {
+	const authorize = async (ticket: DirectTicketPayload, path?: string): Promise<boolean> => {
 		try {
-			await ctx.api().call("direct.authorize", { ticketId: ticket.tid });
+			await ctx.api().call("direct.authorize", { ticketId: ticket.tid, ...(path !== undefined ? { path } : {}) });
 			return true;
 		} catch (err) {
 			log.warn("direct_refused", { purpose: ticket.purpose, reason: err instanceof Error ? err.message : String(err) });
@@ -142,8 +142,9 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 			if (url.pathname === "/files" && req.method === "GET") {
 				const raw = req.headers.get("authorization")?.match(/^Yard-Ticket\s+(\S+)$/)?.[1];
 				const ticket = raw ? await readTicket(raw, ctx, "file") : null;
-				if (!ticket || !(await authorize(ticket))) return new Response("ticket refused", { status: 403, headers: cors(origin) });
 				const path = url.searchParams.get("path") ?? "";
+				// A file of the workspace root is named to the API: a restricted tab's files need that tab.
+				if (!ticket || !(await authorize(ticket, ticket.ctr ? undefined : path))) return new Response("ticket refused", { status: 403, headers: cors(origin) });
 				const root = ticket.ctr ? { workspaceId: ticket.ws, scope: "container" as const, container: ticket.ctr } : { workspaceId: ticket.ws, scope: "workspace" as const };
 				try {
 					const file = (await ctx.registry.dispatch("fs.read", { root, path, encoding: "base64", maxBytes: 512 * 1024 * 1024 })) as { content: string };

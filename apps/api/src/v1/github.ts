@@ -1,12 +1,16 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { GithubDisconnectPreview, GithubDisconnectResult, GithubIdentity, InstallUrl, Ok, OrgGithub, SetPatBody } from "@yard/shared/contract";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { App } from "../app.ts";
+import { cookieOptions } from "../auth/session.ts";
 import { githubInstallation, orgMember } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { oauthStates, safeNext } from "../lib/github/oauth-state.ts";
+import { githubRest } from "../lib/github/rest.ts";
 import { OneTimeStates } from "../lib/one-time.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
@@ -14,6 +18,15 @@ import { requireAuth } from "../middleware/auth.ts";
 import { finishGithubSignin } from "./github-signin.ts";
 
 const tags = ["github"];
+
+/**
+ * Ties the OAuth connect flow to the browser that started it: `connect-url` sets this cookie to a hash of the state,
+ * and the callback refuses a state that arrives without it (someone else's link, opened in a victim's browser).
+ */
+const CONNECT_COOKIE = "yard_gh_connect";
+const CONNECT_PATH = "/v1/github/oauth/callback";
+const stateHash = (state: string) => createHash("sha256").update(state).digest("base64url");
+const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const OrgParam = z.object({ org: z.string() });
 
 const status = createRoute({ method: "get", path: "/orgs/{org}/github", tags, summary: "GitHub App installations and the caller's GitHub connection", request: { params: OrgParam }, responses: { 200: jsonRes(OrgGithub), ...errorResponses } });
@@ -56,6 +69,17 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ url: `${ghWeb}/apps/${github.slug}/installations/new?state=${encodeURIComponent(state)}` }, 200);
 	});
 
+	/** Installation ids this GitHub user can see, as GitHub lists them for a user-to-server token. */
+	const visibleInstallations = async (userToken: string): Promise<Set<number>> => {
+		const ids = new Set<number>();
+		for (let page = 1; page <= 10; page++) {
+			const res = await githubRest<{ total_count: number; installations: { id: number }[] }>(env, "/user/installations", { token: userToken, query: { per_page: 100, page } });
+			for (const i of res.installations) ids.add(i.id);
+			if (res.installations.length < 100) break;
+		}
+		return ids;
+	};
+
 	// GitHub sends the browser back after the App is installed. The `state` issued above is what proves which
 	// org and admin started it; the installation id itself is then confirmed with GitHub rather than trusted.
 	const completeInstall = async (c: Context) => {
@@ -70,6 +94,13 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 		const installationId = Number(c.req.query("installation_id"));
 		if (!c.req.query("installation_id") || !Number.isInteger(installationId)) return done("failed");
 		try {
+			// "Request user authorization during installation" also hands back an OAuth code for the installing person.
+			const code = c.req.query("code");
+			if (code) await githubUsers.connectWithCode(state.userId, code).catch(() => {});
+			// The id in the URL is the browser's word only: it is linked when this person's GitHub account can see that
+			// installation (GET /user/installations), so an admin cannot link an installation of someone else's account.
+			const userToken = await githubUsers.token(state.userId).catch(() => null);
+			if (!userToken || !(await visibleInstallations(userToken)).has(installationId)) return done("not_yours");
 			const installation = await github.installation(installationId);
 			const values = { orgId: state.orgId, installationId, accountLogin: installation.account.login, accountType: installation.account.type, suspendedAt: installation.suspended_at ? new Date(installation.suspended_at) : null };
 			const [existing] = await db.select().from(githubInstallation).where(eq(githubInstallation.installationId, installationId));
@@ -77,9 +108,6 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 			if (existing && existing.orgId !== state.orgId) return done("taken");
 			if (existing) await db.update(githubInstallation).set(values).where(eq(githubInstallation.id, existing.id));
 			else await db.insert(githubInstallation).values(values);
-			// "Request user authorization during installation" also hands back an OAuth code for the installing person.
-			const code = c.req.query("code");
-			if (code) await githubUsers.connectWithCode(state.userId, code).catch(() => {});
 		} catch {
 			return done("failed");
 		}
@@ -101,6 +129,7 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireAuth(c, { allowUnverified: true });
 		if (!github.configured) throw new RequestError(409, "github_not_configured", "This Yard instance has no GitHub App configured. Use a personal access token instead.");
 		const state = oauthStates.issue({ mode: "connect", userId: auth.user.id, next: safeNext(c.req.valid("json").next, "/account") });
+		setCookie(c, CONNECT_COOKIE, stateHash(state), { ...cookieOptions(env), path: CONNECT_PATH, maxAge: 10 * 60 });
 		const url = new URL(`${ghWeb}/login/oauth/authorize`);
 		url.searchParams.set("client_id", env.GITHUB_APP_CLIENT_ID!);
 		url.searchParams.set("redirect_uri", `${api}/v1/github/oauth/callback`);
@@ -115,7 +144,10 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 		const state = oauthStates.consume(c.req.query("state"));
 		const code = c.req.query("code");
 		if (state?.mode === "signin") return c.redirect(code ? await finishGithubSignin(c, deps, code, state.next) : `${web}/signin?github=failed`);
-		if (!state || !code) return c.redirect(`${web}/account?github=failed`);
+		// Connecting needs the cookie set where the flow started: a link someone else started fails here.
+		const bound = getCookie(c, CONNECT_COOKIE);
+		deleteCookie(c, CONNECT_COOKIE, { ...cookieOptions(env), path: CONNECT_PATH });
+		if (!state || !code || !bound || !sameHash(bound, stateHash(c.req.query("state")!))) return c.redirect(`${web}/account?github=failed`);
 		const join = state.next.includes("?") ? "&" : "?";
 		try {
 			await githubUsers.connectWithCode(state.userId, code);

@@ -160,9 +160,9 @@ export function registerAppRoutes(v1: App, deps: AppDeps): void {
 	/** One shell per app and person-session: opening it again attaches to the one that is open. */
 	async function openAppTerminal(scope: { auth: { user: { id: string } } }, owner: Parameters<typeof apps.terminalTarget>[0], target: { repo: string; name: string }, container: string | null) {
 		const found = await apps.terminalTarget(owner, target);
-		const open = deps.terminals.forWorkspace(found.workspaceId).find((t) => t.appInstanceId === found.instanceId);
+		const open = deps.terminals.forWorkspace(found.workspaceId).find((t) => t.appInstanceId === found.instanceId && t.userId === scope.auth.user.id);
 		if (open) return { id: open.id, container: open.container, title: open.title };
-		const record = { id: newId("trm"), workspaceId: found.workspaceId, container, appInstanceId: found.instanceId, runnerId: found.runnerId, title: target.name, userId: scope.auth.user.id };
+		const record = { id: newId("trm"), workspaceId: found.workspaceId, container, appInstanceId: found.instanceId, runnerId: found.runnerId, title: target.name, userId: scope.auth.user.id, shared: false };
 		deps.terminals.add(record);
 		return { id: record.id, container, title: record.title };
 	}

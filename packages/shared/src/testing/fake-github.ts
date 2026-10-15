@@ -69,6 +69,8 @@ export interface FakeGithub {
 	conflictUntilPush: Map<number, string | null>;
 	/** Pull request numbers whose merge is refused, as branch protection does while a review is required. */
 	refuseMerge: Set<number>;
+	/** Every installation token minted, in order, with the body it was asked for (`repositories`, `permissions`). */
+	tokenRequests: { installationId: number; body: Record<string, unknown> | null }[];
 	/** Every REST request, in order: the token it came with (empty without one), and whether it was answered "rate limited". */
 	requests: FakeRequest[];
 	/** How many REST requests came with this token. */
@@ -252,8 +254,18 @@ export function startFakeGithub(): FakeGithub {
 		if (m) {
 			const inst = installations.get(Number(m[1]));
 			if (!inst) return notFound();
-			if (m[2]) return json({ token: `ghs_installation_${m[1]}`, expires_at: new Date(Date.now() + 3600_000).toISOString() }, 201);
+			if (m[2]) {
+				fake.tokenRequests.push({ installationId: Number(m[1]), body });
+				return json({ token: `ghs_installation_${m[1]}`, expires_at: new Date(Date.now() + 3600_000).toISOString() }, 201);
+			}
 			return json({ id: Number(m[1]), account: { login: inst.account, type: inst.type }, suspended_at: null });
+		}
+
+		// Installations a user can see: their own account's, and those of accounts they have a repository under.
+		if (path === "/user/installations" && req.method === "GET") {
+			if (!user) return json({ message: "Bad credentials" }, 401);
+			const visible = [...installations].filter(([, i]) => i.account === user.login || [...user.repos].some((r) => r.startsWith(`${i.account}/`)));
+			return json({ total_count: visible.length, installations: visible.map(([id, i]) => ({ id, account: { login: i.account, type: i.type } })) });
 		}
 
 		m = path.match(/^\/user\/installations\/(\d+)\/repositories$/);
@@ -360,6 +372,7 @@ export function startFakeGithub(): FakeGithub {
 		checkReads: 0,
 		conflictUntilPush: new Map(),
 		refuseMerge: new Set(),
+		tokenRequests: [],
 		requests: [],
 		requestCount: (token) => fake.requests.filter((r) => r.token === token).length,
 		rateLimit(count, resetInSeconds = 60, kind = "primary") {

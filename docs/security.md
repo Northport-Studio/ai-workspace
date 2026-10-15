@@ -20,8 +20,10 @@ open. For the runner's own trust model see [runner.md](runner.md#trust-model).
 | Roles inside an organization | Org `owner` / `admin` / `member`; workspace `owner` / `editor` / `viewer`. Insufficient role answers `403`. |
 | Personal runner ↔ everyone else | A personal runner's owner owns the workspaces on it; everyone else, organization admins included, is capped to `viewer` (or `editor` if the owner allows it), in `effectiveWorkspaceRole`. Only the owner can place a workspace or an agent sign-in on it. |
 | API ↔ runner | The runner dials out and authenticates with a token (stored hashed). The API only sends a runner work for workspaces placed on it; a runner's events and requests about a workspace it does not host are ignored or refused. |
-| Runner ↔ box | One POSIX uid per workspace, home mode `0700`; boxes run as that uid with all capabilities dropped, `no-new-privileges`, a process limit and no Docker socket. Paths from the API are resolved component by component so symlinks cannot leave the workspace. |
-| Runner ↔ workspace files | The runner itself (usually root) reads and writes canvas files in homes the workspace user controls. It does so only through `apps/runner/src/fs/safe.ts`: jailed paths, writes to a fresh `O_EXCL | O_NOFOLLOW` file renamed into place, reads of regular files only. Block ids and file paths in canvas documents are validated by the schema before they become file names. |
+| Runner ↔ box | One POSIX uid per workspace, home mode `0700`; boxes run as that uid with all capabilities dropped, `no-new-privileges`, a process limit and no Docker socket. Paths from the API are resolved component by component so symlinks cannot leave the workspace. Each workspace's boxes are on a bridge network of their own (`yard-box-<workspaceId>`), never Docker's default one, so a box cannot reach another workspace's or organization's boxes; a `DOCKER-USER` rule the runner adds at start drops what those networks send to the cloud metadata address (`169.254.169.254`, `fd00:ec2::254`; `RUNNER_BLOCK_METADATA=0` turns it off). |
+| Runner ↔ workspace files | The runner itself (usually root) reads and writes files in homes the workspace user controls, who can swap any of them for a symlink at any moment. It does so only through `apps/runner/src/fs/safe.ts`: a file is opened once with `O_NOFOLLOW` (and `O_NONBLOCK`) and the inode it got is proven to be inside the root (`/proc/self/fd`); directories are opened once and listed, renamed into and removed from through that fd, so a parent swapped for a link after the check changes nothing; writes go to a fresh `O_EXCL | O_NOFOLLOW` file in the opened directory, renamed into place. Block ids and file paths in canvas documents are validated by the schema before they become file names. |
+| Restricted tabs and boards | A tab (or a board) restricted to its list holds for its document, its chats (read, list, send and the live `chat:<id>` channel, `chatAccess`) and its files under `sheets/<id>/` (file API, raw files, listings, search, direct downloads): anyone else gets `404`. The workspace channel `ws:<id>` only carries text-free notices about chats. Inside the box it is not a boundary (see Known limits). |
+| Live connections ↔ access | Access is checked when a socket subscribes and again whenever it changes: removing a member, changing a role, a grant or a tab's list, and ending sessions publish `access.changed` (across API processes). Subscriptions that no longer pass end, sockets opened with an ended session close, and a terminal whose opener can no longer edit the workspace ends. |
 | Browser ↔ a preview of a box port | The API answers `<port>-<project>-<id>.<PREVIEW_URL domain>` itself and relays to the box over the runner's link ([previews.md](previews.md)). A five-minute HMAC ticket for one host becomes a host-only `__yard_preview` cookie; every request checks it and the person's workspace access (cached 30 s). Yard's cookies never reach the box's server and it cannot set them. Nothing opens a port on the runner. |
 | API ↔ bucket | An organization's bucket key is sealed to its vault: a runner holding it signs, the API builds every object key. Browsers only ever get short-lived signed URLs for one object. Yard's own account bucket keys stay in the API's environment. |
 
@@ -85,14 +87,33 @@ integration keys or app and monitor secrets.
 - GitHub tokens reach a runner for one git command, through that command's
   environment. Agent credentials reach a runner for one turn and are removed
   after it. Neither is written to the workspace.
-- An agent turn and a terminal's shell also get a GitHub token, for
-  `git fetch` (and, in a shell only, `gh`) in the box: the token of the person who sent the
-  message or opened the terminal, else the installation's. It is in that
-  process's environment only (`YARD_GIT_TOKEN` answered by `GIT_ASKPASS`; a
-  shell also gets `GH_TOKEN` and `GITHUB_TOKEN`, an agent turn does not and
-  its `gh` config directory is empty), never in a file or in git's
-  config, scrubbed from the runner's log and from what the turn sends to
-  the chat. A shell keeps the token it started with until it exits.
+- An agent turn gets an installation token that can only read the
+  repositories mounted in the workspace (`contents: read`), or none; never a
+  person's own token, since what a turn reads can steer it (decision 24).
+  A terminal's shell gets the token of the person who opened it, else the
+  same read-only one, and only that person types in it or causes it to be
+  minted: other editors may watch a shared terminal, view-only. The token is
+  in that process's environment only (`YARD_GIT_TOKEN` answered by
+  `GIT_ASKPASS`; a shell also gets `GH_TOKEN` and `GITHUB_TOKEN`, an agent
+  turn does not and its `gh` config directory is empty), never in a file or
+  in git's config, scrubbed from the runner's log and from what the turn
+  sends to the chat. A shell keeps the token it started with until it exits.
+- `askpass.sh` hands the token only to `YARD_GIT_HOST` (the API's GitHub
+  host, stamped on every token it sends) over https: a remote the box points
+  elsewhere gets an empty answer.
+- Pushes from Yard go to the repository's URL as the API stores it, never to
+  `origin`. Every git command that carries a token ignores the box user's
+  `~/.gitconfig` (`GIT_CONFIG_GLOBAL=/dev/null`), runs no hooks and no
+  fsmonitor, allows only https (and file in tests), and is refused with
+  `git_config_redirect` when the repository's config rewrites URLs
+  (`insteadOf`), sets a `pushurl`, a proxy, a TLS override or a remote helper.
+- Installation tokens are minted for their use only: read-only contents of
+  one repository to clone and fetch, of the mounted ones for a turn, and
+  contents write on the one repository the history mirror pushes to.
+- Linking a GitHub App installation needs the installing person's GitHub
+  account to see it (`GET /user/installations`), else `github=not_yours`.
+  Connecting a GitHub account is bound to the browser that started it by a
+  ten-minute `HttpOnly` cookie holding a hash of the OAuth state.
 - Box sessions, for the `yard` command inside a box, are put in an agent
   turn's or a terminal's environment, never in a file. Each one is signed,
   expires (6 h for a turn, 12 h for a terminal) and names one person, one
@@ -102,7 +123,7 @@ integration keys or app and monitor secrets.
   (`packages/shared/src/protocol/box-cli.ts`). Read off a box, a session is no
   use anywhere else. Inside the workspace it is as visible as a running
   turn's credentials (see "One uid per workspace" below). A terminal's
-  session acts as the person who opened that shared shell.
+  session acts as the person who opened it; nobody else gets one for it.
 - Integration keys (Mistral, …) are called from a runner holding the vault,
   never from the API. A person's key serves only them; an organization's
   serves only its members, and only when the request names that organization.
@@ -242,7 +263,9 @@ checked like a direct address, against the runner's pinned device key.
 Sign-in (per account and per address), sign-up, verification codes, invites,
 uploads, agent sign-ins, chat messages, container creation and screenshots.
 Limits live in `apps/api/src/lib/rate-limit.ts` and are counted in the
-database, so they hold across restarts and instances.
+database, so they hold across restarts and instances. Behind a proxy
+(`TRUST_PROXY`), the address is the `X-Forwarded-For` entry the proxy added
+(`TRUST_PROXY_HOPS` from the right, one by default), never one the client wrote.
 
 ## Response headers
 
@@ -268,11 +291,19 @@ origin.
   `frame-ancestors`) is read from its headers by the link preview, in the box.
 - Prompt injection: text on the canvas and in repositories reaches agents.
   An agent can only act inside its box, as the workspace user, on that
-  workspace's files. It is told not to push or open pull requests (people
-  do, from Yard, after review), but its turn carries the GitHub token of
-  the person who started it (decision 19), so what it can reach on GitHub
-  is what that person can. Treat an agent's changes as you would a
-  contributor's: review the diff.
+  workspace's files. Its turn's GitHub token can only read the mounted
+  repositories (decision 24): pushing and pull requests are done by people,
+  from Yard, after review. Note and context text is put into the prompt with
+  its section tags neutralised (`</notes>` cannot end the notes), and text
+  from a public feedback form or from another project's agent arrives inside
+  an `<untrusted source="…">` block the agent is told to treat as data. A
+  turn started by another project's message, or of a project made from
+  feedback, can message other projects but never wakes their agents. Treat
+  an agent's changes as you would a contributor's: review the diff.
+- Hosted app containers drop every capability and get back only what their
+  kind needs (a database's entrypoint: `CHOWN SETUID SETGID DAC_OVERRIDE
+  FOWNER`; `NET_BIND_SERVICE` for a port below 1024), with pid, memory and
+  CPU limits (`RUNNER_APP_MEMORY`, `RUNNER_APP_CPUS`, `RUNNER_APP_PIDS`).
 
 ## Known limits
 
@@ -281,14 +312,24 @@ origin.
   member's agent credentials while that member's turn is running there
   (they sit in the box's run directory for the length of the turn). Share
   edit access to a workspace only with people you would share that with.
-- **A narrow race remains on runner-side writes.** A path is checked and
-  then opened; a process in the box that swaps a parent directory for a
-  symlink in between could redirect one write. The window is microseconds
-  and the file name is random, but it is not closed: doing these writes as
-  the workspace uid would close it and is on the roadmap.
+- **Restricted tabs are not a boundary inside the box.** An editor's shell
+  (and an agent's turn) runs as the workspace's one uid and can read every
+  `sheets/<id>/` folder; a symlink planted in the workspace can also lead the
+  file API into one. The restriction holds in the app (API, sockets), not on
+  disk. Keep material from people who may edit the workspace in another
+  workspace.
 - **A box has outbound network access.** Code in a box can reach the
-  internet and anything the runner's network can reach. Put runners on a
-  network where that is acceptable.
+  internet and anything the runner's network can reach, except other
+  workspaces' boxes and the cloud metadata address. Boxes with Docker inside
+  (on their Sysbox sidecar's network) and hosted apps are not covered by the
+  metadata rule, and a runner without `iptables` (a desktop runner, a runner
+  in a container) logs `metadata_block_unavailable`: block it on the host.
+  Put runners on a network where the rest is acceptable.
+  `bun run scripts/check-runner-isolation.ts` on a Linux runner checks the
+  box networks, the metadata rule and hosted apps under their flags.
+- **Non-Linux runners** have no `/proc/self/fd`: file access there falls back
+  to comparing the opened inode with the path's after the open, which closes
+  reads and renames but leaves a smaller window on directory listings.
 - **The API you enrol a runner with can run code on it.** That is the
   product; only enrol runners with an API you trust.
 - **The `process` driver has no isolation at all.** It exists for tests and

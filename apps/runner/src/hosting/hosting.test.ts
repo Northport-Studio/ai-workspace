@@ -19,6 +19,7 @@ import { appAlias } from "./apps.ts";
 import { DbBrowser, checkReadQuery, parseCsv, parseMysqlXml, redisRows } from "./db.ts";
 import { type Docker, dockerAvailable, parsePublishedPorts, parseSs, portHolder, portOwner } from "./docker.ts";
 import { FakeDocker } from "../testing/fake-docker.ts";
+import { appIsolationArgs } from "./apps.ts";
 import { Hosting, type HostingOptions } from "./index.ts";
 import { ForwardAuth } from "./auth.ts";
 import { AppLogs, RING_LINES } from "./logs.ts";
@@ -195,6 +196,11 @@ describe("hosting with Docker", () => {
 
 		// The app container: on its project's network only, with its alias, a restart policy, env values never in argv.
 		const run = docker.calls.find((c) => c[0] === "run" && c.includes("yard-app-hin-web1"))!;
+		// A service gets no capability back (its port is above 1024), and the same limits.
+		expect(run.filter((_, j) => run[j - 1] === "--cap-drop")).toEqual(["ALL"]);
+		expect(run).not.toContain("--cap-add");
+		expect(run.join(" ")).toContain("--pids-limit 1024");
+		expect(run.join(" ")).toContain("--memory 2g");
 		expect(run).toEqual(expect.arrayContaining(["--network", "yard-net-ctr-1", "--network-alias", "web-atlas", "--restart", "on-failure:5", "-e", "API_TOKEN"]));
 		expect(run.filter((a) => a === "--network")).toHaveLength(1);
 		expect(run.join(" ")).not.toContain("sk_live_supersecret");
@@ -309,6 +315,13 @@ describe("hosting with Docker", () => {
 		expect(run).toEqual(expect.arrayContaining(["-v", "yard-vol-ctr_1-atlas-db:/var/lib/postgresql/data", "-e", "POSTGRES_PASSWORD", "--network-alias", "db-atlas", "postgres:16"]));
 		expect(run).not.toContain("-p");
 		expect(docker.envs[i]!.POSTGRES_PASSWORD).toBe("pw-123456");
+		// No capability but what the engine's entrypoint needs, and limits on memory, CPU and processes.
+		const flag = (name: string) => run.filter((_, j) => run[j - 1] === name);
+		expect(flag("--cap-drop")).toEqual(["ALL"]);
+		expect(flag("--cap-add").sort()).toEqual(["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]);
+		expect(flag("--pids-limit")).toEqual(["1024"]);
+		expect(flag("--memory")).toEqual(["2g"]);
+		expect(flag("--cpus")).toEqual(["2"]);
 	});
 
 	test("turning hosting off stops the app containers and removes the proxy; volumes stay", async () => {
@@ -1208,5 +1221,13 @@ describe("forward-auth ticket redirect", () => {
 		const b = await hit(auth, "web-b.example.com", "/");
 		expect(a.headers.get("location")).toBe("https://web-a.example.com/");
 		expect(b.headers.get("location")).toBe("https://web-b.example.com/");
+	});
+});
+
+describe("app container isolation", () => {
+	test("a service binding a low port gets NET_BIND_SERVICE only; limits come from the runner's settings", () => {
+		const args = appIsolationArgs({ kind: "service", ports: [{ port: 80 } as never] }, { memory: "512m", cpus: "0.5", pids: 256 });
+		expect(args).toEqual(["--cap-drop", "ALL", "--cap-add", "NET_BIND_SERVICE", "--pids-limit", "256", "--memory", "512m", "--memory-swap", "512m", "--cpus", "0.5"]);
+		expect(appIsolationArgs({ kind: "static", ports: [{ port: 8080 } as never] })).not.toContain("--cap-add");
 	});
 });

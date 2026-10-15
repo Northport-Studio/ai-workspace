@@ -9,6 +9,7 @@ import type { RunnerSocket } from "../lib/link-registry.ts";
 import { verifyDeviceProof } from "../lib/runner-devices.ts";
 import { completeSetup } from "../lib/runner-setup.ts";
 import { pathMatcher, type WsData, type WsRoute } from "./router.ts";
+import { forwardedClient } from "../lib/client-ip.ts";
 
 const HELLO_TIMEOUT_MS = 5_000;
 const PING_EVERY_MS = 10_000;
@@ -90,7 +91,7 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 			const [row] = await deps.db.select({ id: runner.id, setupTokenHash: runner.setupTokenHash }).from(runner).where(or(eq(runner.tokenHash, hash), eq(runner.setupTokenHash, hash)));
 			// An unknown token is still upgraded and then closed with 4003: a plain HTTP 401 would look
 			// like a network problem to the runner, and it would retry forever.
-			const ip = deps.env.TRUST_PROXY ? (req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null) : null;
+			const ip = deps.env.TRUST_PROXY ? (forwardedClient(req.headers.get("x-forwarded-for"), deps.env.TRUST_PROXY_HOPS) ?? null) : null;
 			return { runnerId: row?.id ?? "", socket: null, greeted: false, lastFrameAt: Date.now(), helloTimer: null, pingTimer: null, hello: null, nonce: null, heldFor: null, ip, setupHash: row && row.setupTokenHash === hash ? hash : null };
 		},
 

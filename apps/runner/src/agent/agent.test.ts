@@ -248,12 +248,13 @@ describe("agent turns", () => {
 		const token = "ghu_turnOnlyToken0123456789abcdef";
 		const script = [
 			// What `gh` and git's askpass see, and the raw token printed on purpose.
-			'@@run test -z "$GH_TOKEN" && test -z "$GITHUB_TOKEN" && test -n "$GH_CONFIG_DIR" && echo "SET-${#YARD_GIT_TOKEN} user=$("$GIT_ASKPASS" Username)"',
-			'@@run test "$("$GIT_ASKPASS" Password)" = "$YARD_GIT_TOKEN" && echo ask-ok',
+			// askpass answers git's prompts for the host the token is for (`YARD_GIT_HOST`), and nothing for another.
+			`@@run test -z "$GH_TOKEN" && test -z "$GITHUB_TOKEN" && test -n "$GH_CONFIG_DIR" && test "$YARD_GIT_HOST" = github.com && echo "SET-\${#YARD_GIT_TOKEN} user=$("$GIT_ASKPASS" "Username for 'https://github.com': ")"`,
+			`@@run test "$("$GIT_ASKPASS" "Password for 'https://x-access-token@github.com': ")" = "$YARD_GIT_TOKEN" && test -z "$("$GIT_ASKPASS" "Password for 'https://evil.example': ")" && echo ask-ok`,
 			"@@run echo leaked=$YARD_GIT_TOKEN",
 			"@@say ok",
 		].join("\n");
-		const s = turn({ prompt: script, github: { token } });
+		const s = turn({ prompt: script, github: { token, host: "github.com" } });
 		await until(() => s.ended !== null, 10_000);
 		expect(s.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
 		const said = JSON.stringify(s.chunks);

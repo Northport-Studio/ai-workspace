@@ -27,6 +27,8 @@ let atlasId: string;
 let noteId: string;
 const sockets: HubSocket[] = [];
 const events: HubEvent[] = [];
+/** Alex's hub connection: the workspace's channel and his own, and a chat's when a test follows one. */
+let socket: HubSocket;
 const alexEvents: HubEvent[] = [];
 
 const rooms = () => stack.api.deps.rooms;
@@ -72,7 +74,7 @@ beforeAll(async () => {
 		return note.id;
 	});
 
-	const socket = new HubSocket({ url: `${stack.url.replace("http", "ws")}/ws`, headers: { cookie: alex.cookie, origin: ORIGIN }, backoffMinMs: 50, pingEveryMs: 60_000 });
+	socket = new HubSocket({ url: `${stack.url.replace("http", "ws")}/ws`, headers: { cookie: alex.cookie, origin: ORIGIN }, backoffMinMs: 50, pingEveryMs: 60_000 });
 	socket.start();
 	sockets.push(socket);
 	let ready = 0;
@@ -211,6 +213,11 @@ describe("the workspace chat", () => {
 		expect(chat).toMatchObject({ status: "idle", messages: [], queue: [], live: null, containerId: null });
 		chatId = chat.id;
 		events.length = 0;
+		// The chat's own events (its text included) are on its channel; the workspace's carries notices only.
+		const own: HubEvent[] = [];
+		let joined = false;
+		socket.subscribe(`chat:${chatId}`, (e) => own.push(e), { onReady: () => (joined = true) });
+		await until(() => joined, 5000, "the chat's channel");
 
 		// Sign-ins are sealed for the org vault (decision 22): the envelope changes when refreshed tokens come back.
 		const sealedSignIn = async () => (await stack.api.deps.db.query.sealedSecret.findMany()).find((s) => s.name.startsWith("agent:") && s.digest)!.envelope;
@@ -227,12 +234,14 @@ describe("the workspace chat", () => {
 		expect(reply.activity).toContainEqual(expect.objectContaining({ kind: "edit", label: "Wrote summary.md", done: true, ok: true }));
 		expect(reply.error).toBeNull();
 
-		// What a browser saw: the same text, piece by piece.
-		const names = events.map((e) => e.name);
+		// What a browser saw: the same text, piece by piece, on the chat's channel; the workspace's heard the status only.
+		const names = own.map((e) => e.name);
 		expect(names).toEqual(expect.arrayContaining(["chat.queue", "chat.message", "chat.status", "chat.delta"]));
-		const streamed = events.filter((e) => e.name === "chat.delta" && (e.payload as { kind: string }).kind === "text").map((e) => (e.payload as { text: string }).text).join("");
+		const streamed = own.filter((e) => e.name === "chat.delta" && (e.payload as { kind: string }).kind === "text").map((e) => (e.payload as { text: string }).text).join("");
 		expect(streamed).toBe(reply.text);
+		expect(own.filter((e) => e.name === "chat.status").map((e) => (e.payload as { status: string }).status)).toEqual(["running", "idle"]);
 		expect(events.filter((e) => e.name === "chat.status").map((e) => (e.payload as { status: string }).status)).toEqual(["running", "idle"]);
+		expect(events.some((e) => e.name === "chat.delta" || e.name === "chat.queue")).toBe(false);
 
 		// The note the agent wrote is on the canvas, and the tokens the CLI refreshed were stored for next time.
 		await until(async () => (await workspaceDoc<boolean>((doc) => readBlocks(doc).some((b) => b.type === "note" && b.file === "canvas/summary.md"))), 8000, "the new note");
@@ -1328,7 +1337,7 @@ describe("work goes on with nobody watching", () => {
 		const socket = new HubSocket({ url: `${stack.url.replace("http", "ws")}/ws`, headers: { cookie: alex.cookie, origin: ORIGIN }, backoffMinMs: 50, pingEveryMs: 60_000 });
 		socket.start();
 		let ready = false;
-		socket.subscribe(`ws:${wsId}`, (e) => seen.push(e), { onReady: () => (ready = true) });
+		socket.subscribe(`chat:${chat.id}`, (e) => seen.push(e), { onReady: () => (ready = true) });
 		await until(() => ready, 5000, "subscribed");
 		await say(alex, chat.id, "@@say begin\n@@sleep 1500\n@@say end");
 		await until(() => seen.some((e) => e.name === "chat.delta"), 10_000, "the reply to start");
@@ -1869,7 +1878,9 @@ describe("background work", () => {
 		const chat = await chatOf(alex, waiting.chatId);
 		expect(chat.status).toBe("background");
 		expect(chat.background).toHaveLength(1);
-		expect(events.some((e) => e.name === "chat.background")).toBe(true);
+		// Background work is the chat's own: told on its channel, never on the workspace's.
+		expect(events.some((e) => e.name === "chat.background")).toBe(false);
+		expect(chat.background[0]).toMatchObject({ state: "running" });
 		expect(events.some((e) => e.name === "container.status" && (e.payload as { agentState: string }).agentState === "background")).toBe(true);
 
 		// The sleep exits: nobody writes, yet the agent picks the work up in the same chat, and that turn decides "done".

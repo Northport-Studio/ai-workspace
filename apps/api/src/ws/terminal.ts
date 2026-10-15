@@ -19,6 +19,10 @@ interface TerminalData {
 	orgId: string;
 	/** Who opened the terminal: the shell reaches GitHub as them. */
 	openedBy: string;
+	/** Who is attached on this socket. */
+	userId: string;
+	/** Anyone but the opener only watches: no input, no token, no `yard` session, and no new shell. */
+	viewOnly: boolean;
 	user?: string;
 	host?: string;
 	/** For the `yard` command in the shell: the person who opened the terminal, in its workspace and project. */
@@ -37,9 +41,9 @@ const clamp = (value: number, fallback: number) => (Number.isFinite(value) && va
  * reattaches to the same session with its recent output replayed.
  */
 export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
-	const sockets = new Map<string, Set<{ close(code: number, reason: string): void }>>();
+	const sockets = new Map<string, Set<{ socket: { close(code: number, reason: string): void }; userId: string }>>();
 	deps.terminalClosed.push((record) => {
-		for (const ws of sockets.get(record.id) ?? []) ws.close(1000, "closed");
+		for (const { socket } of sockets.get(record.id) ?? []) socket.close(1000, "closed");
 		if (deps.links.isOnline(record.runnerId)) {
 			void deps.links
 				.openStream(record.runnerId, "pty.open", { workspaceId: record.workspaceId, container: record.container ?? undefined, terminalId: record.id, cols: 80, rows: 24, appInstanceId: record.appInstanceId })
@@ -48,6 +52,36 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 					stream.close();
 				})
 				.catch(() => {});
+		}
+	});
+
+	/** Ends a terminal: forgets it, closes every socket on it and its shell on the runner. */
+	const closeTerminal = (id: string) => {
+		const record = deps.terminals.get(id);
+		if (!record) return;
+		deps.terminals.remove(id);
+		for (const fn of deps.terminalClosed) fn(record);
+	};
+
+	/**
+	 * Someone's access changed: the terminals they opened end when they can no longer edit that workspace, and the
+	 * sockets they watch other terminals on close. Called from the access-change event (`hub.ts`).
+	 */
+	deps.terminalAccessChanged.push(async ({ userId, workspaceId, sessions }) => {
+		const mayEdit = async (who: string, ws: string) => {
+			const access = await workspaceAccess(deps.db, who, ws);
+			return !!access && canEditWorkspace(access.role);
+		};
+		const records = userId ? deps.terminals.openedBy(userId) : workspaceId ? deps.terminals.forWorkspace(workspaceId) : [];
+		for (const record of records) if (!(await mayEdit(record.userId, record.workspaceId))) closeTerminal(record.id);
+		for (const [terminalId, set] of sockets) {
+			const record = deps.terminals.get(terminalId);
+			if (!record || (workspaceId && !userId && record.workspaceId !== workspaceId)) continue;
+			for (const entry of set) {
+				if (userId && entry.userId !== userId) continue;
+				// Their sessions were ended: a shell attached with one of them goes too (reattaching needs a live one).
+				if (sessions || !(await mayEdit(entry.userId, record.workspaceId))) entry.socket.close(4403, "access_revoked");
+			}
 		}
 	});
 
@@ -76,6 +110,17 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 			// A terminal is a shell in the workspace: viewers do not get one.
 			const access = await workspaceAccess(deps.db, auth.user.id, record.workspaceId, auth.apiKey);
 			if (!access || !canEditWorkspace(access.role)) return new Response("not found", { status: 404 });
+			// Only the opener types in a terminal and only they get its GitHub token; other editors may watch a shared one.
+			const opener = auth.user.id === record.userId;
+			if (!opener && !record.shared) return new Response("not found", { status: 404 });
+			// The shell acts for its opener: one who can no longer edit the workspace ends it, whoever attaches.
+			if (!opener) {
+				const openerAccess = await workspaceAccess(deps.db, record.userId, record.workspaceId);
+				if (!openerAccess || !canEditWorkspace(openerAccess.role)) {
+					closeTerminal(record.id);
+					return new Response("not found", { status: 404 });
+				}
+			}
 			const url = new URL(req.url);
 			return {
 				terminalId: record.id,
@@ -85,9 +130,11 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 				runnerId: record.runnerId,
 				orgId: access.workspace.orgId,
 				openedBy: record.userId,
+				userId: auth.user.id,
+				viewOnly: !opener,
 				user: record.user,
 				host: record.host,
-				boxSession: record.appInstanceId ? "" : deps.boxSessions.issue({ userId: record.userId, workspaceId: record.workspaceId, container: record.container, kind: "terminal", ref: record.id, ttlMs: BOX_SESSION_TTL.terminal }),
+				boxSession: record.appInstanceId || !opener ? "" : deps.boxSessions.issue({ userId: record.userId, workspaceId: record.workspaceId, container: record.container, kind: "terminal", ref: record.id, ttlMs: BOX_SESSION_TTL.terminal }),
 				cols: clamp(Number(url.searchParams.get("cols")), 80),
 				rows: clamp(Number(url.searchParams.get("rows")), 24),
 				stream: null,
@@ -98,13 +145,15 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 		async open(ws, data) {
 			let set = sockets.get(data.terminalId);
 			if (!set) sockets.set(data.terminalId, (set = new Set()));
-			set.add(ws);
+			set.add({ socket: ws, userId: data.userId });
 			try {
 				// `git` and `gh` in the shell reach GitHub as the person who opened the terminal (a shell that is
-				// already running keeps what it started with).
-				const github = data.appInstanceId ? undefined : await deps.repos.boxGithub(data.orgId, data.openedBy, data.workspaceId).catch(() => undefined);
+				// already running keeps what it started with). Someone watching never causes a token to be minted.
+				const github = data.appInstanceId || data.viewOnly ? undefined : await deps.repos.terminalGithub(data.orgId, data.openedBy, data.workspaceId).catch(() => undefined);
+				if (data.viewOnly) ws.send(JSON.stringify({ type: "system", message: "You are watching this terminal. Only the person who opened it can type in it." }));
 				const stream = await deps.links.openStream(data.runnerId, "pty.open", {
 					github,
+					...(data.viewOnly ? { watch: true } : {}),
 					workspaceId: data.workspaceId,
 					container: data.container ?? undefined,
 					terminalId: data.terminalId,
@@ -133,7 +182,8 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 		},
 
 		message(_ws, data, raw) {
-			if (typeof raw !== "string" || !data.stream) return;
+			// What a watcher sends (keys, a resize, a close) never reaches the shell.
+			if (typeof raw !== "string" || !data.stream || data.viewOnly) return;
 			let parsed: ReturnType<typeof PtyClientChunk.safeParse>;
 			try {
 				parsed = PtyClientChunk.safeParse(JSON.parse(raw));
@@ -145,7 +195,8 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 
 		close(ws, data) {
 			data.closed = true;
-			sockets.get(data.terminalId)?.delete(ws);
+			const set = sockets.get(data.terminalId);
+			for (const entry of set ?? []) if (entry.socket === ws) set!.delete(entry);
 			// Closing the stream detaches this viewer; the shell stays for the next attach.
 			data.stream?.close();
 		},

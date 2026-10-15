@@ -3,6 +3,7 @@ import { RequestError, sha256Hex } from "@yard/shared";
 import { ChangePasswordBody, EmailPreferences, EmailUnsubscribed, EmailUnsubscribeQuery, Me, Ok, type Preferences, PreferencesResponse, SignInBody, SignUpBody, TwoFactorChallenge, UpdateEmailPreferencesBody, UpdatePreferencesBody, UpdateProfileBody, UserResponse, VerifyBody } from "@yard/shared/contract";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
+import { accessChanged } from "../lib/access-changed.ts";
 import { dummyVerify, hashPassword, verifyPassword } from "../auth/password.ts";
 import { endAllSessions, endSession, startSession } from "../auth/session.ts";
 import type { Db } from "../db/client.ts";
@@ -102,7 +103,9 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(signOut, async (c) => {
-		await endSession(c, db, env);
+		const ended = await endSession(c, db, env);
+		// Sockets opened with that session close too.
+		if (ended) accessChanged(deps.broker, { userId: ended, sessions: true });
 		return c.json({ ok: true as const }, 200);
 	});
 
@@ -201,6 +204,7 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 		await db.update(user).set({ passwordHash: await hashPassword(body.next) }).where(eq(user.id, auth.user.id));
 		// Every other device is signed out; this one gets a fresh session.
 		await endAllSessions(db, auth.user.id);
+		accessChanged(deps.broker, { userId: auth.user.id, sessions: true });
 		await startSession(c, db, env, auth.user.id);
 		return c.json({ ok: true as const }, 200);
 	});

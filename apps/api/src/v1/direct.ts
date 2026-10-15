@@ -28,7 +28,8 @@ export function registerDirectRoutes(v1: App, deps: AppDeps): void {
 		if (body.purpose === "terminal") {
 			if (!canEditWorkspace(scope.role)) throw new RequestError(403, "forbidden", "Viewers do not get a terminal.");
 			const record = body.terminalId ? deps.terminals.get(body.terminalId) : null;
-			if (!record || record.workspaceId !== scope.workspace.id) throw new RequestError(404, "not_found", "No such terminal in this workspace.");
+			// The direct path carries input: it is for the terminal's opener only (others watch through the relay).
+			if (!record || record.workspaceId !== scope.workspace.id || record.userId !== scope.auth.user.id) throw new RequestError(404, "not_found", "No such terminal in this workspace.");
 		}
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		const [row] = await db.select({ url: runner.directUrl, status: runner.directStatus }).from(runner).where(eq(runner.id, runnerId));

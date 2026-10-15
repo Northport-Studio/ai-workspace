@@ -318,7 +318,22 @@ export class LinkRegistry {
 		}
 	}
 
-	private request(runnerId: string, method: string, params: unknown, timeoutMs: number, id = `a${this.nextId++}`): Promise<{ id: string; result: unknown }> {
+	/**
+	 * The GitHub host (`GITHUB_WEB_URL`). Every GitHub token sent to a runner (`auth` on git calls, `github` on turns
+	 * and terminals) carries it, and `askpass.sh` in the box hands the token to that host only.
+	 */
+	gitHost: string | null = null;
+
+	private withGitHost(params: unknown): unknown {
+		if (!this.gitHost || !params || typeof params !== "object") return params;
+		const p = params as { auth?: { token?: string; host?: string }; github?: { token?: string; host?: string } };
+		const stamp = (v: { token?: string; host?: string } | undefined) => (v?.token && !v.host ? { ...v, host: this.gitHost! } : v);
+		if (!p.auth?.token && !p.github?.token) return params;
+		return { ...p, ...(p.auth ? { auth: stamp(p.auth) } : {}), ...(p.github ? { github: stamp(p.github) } : {}) };
+	}
+
+	private request(runnerId: string, method: string, rawParams: unknown, timeoutMs: number, id = `a${this.nextId++}`): Promise<{ id: string; result: unknown }> {
+		const params = this.withGitHost(rawParams);
 		// Held by another API process: the call goes there (not for streams, whose frames must stay on one process).
 		const holder = this.connections.has(runnerId) ? undefined : this.elsewhere?.holder(runnerId);
 		if (holder && this.elsewhere) {

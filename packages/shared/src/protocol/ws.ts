@@ -93,6 +93,8 @@ export const ServerEventName = z.enum([
 	 * `BlockChatState` with `workspaceId`. The block shows "Working" with the caption from it.
 	 */
 	"block-chat.changed",
+	/** Internal, between API processes (`lib/access-changed.ts`): someone's access changed. Never sent to a browser. */
+	"access.changed",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 

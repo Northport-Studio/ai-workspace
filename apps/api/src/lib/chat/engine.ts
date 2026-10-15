@@ -356,6 +356,21 @@ function shownModel(turn: { reportedModel: string | null; agent: { model: string
 	return turn.agent?.model ?? ranModel(turn);
 }
 
+/**
+ * What the workspace channel hears of a chat event: who may not open a chat (a restricted tab or board) is still
+ * subscribed to its workspace. Status and closing carry no text; a new message says only where and when; a new
+ * chat comes without its title. Pieces of a reply, the queue and background work stay on the chat's channel.
+ */
+export function chatNotice(row: Pick<ChatRow, "id" | "containerId" | "blockId">, name: string, payload: unknown): unknown | null {
+	if (name === "chat.status" || name === "chat.closed") return payload;
+	if (name === "chat.message") {
+		const message = payload as { seq: number; role: string; createdAt: string };
+		return { chatId: row.id, containerId: row.containerId, blockId: row.blockId, seq: message.seq, role: message.role, createdAt: message.createdAt };
+	}
+	if (name === "chat.created") return { ...(payload as ChatSummary), title: null, blockTitle: null };
+	return null;
+}
+
 export class ChatEngine {
 	private readonly live = new Map<string, LiveTurn>();
 	/** Turns Yard carried on by itself in a row, by chat: a turn that keeps getting cut off stops being carried on. */
@@ -833,7 +848,7 @@ export class ChatEngine {
 		// A block's chat is no tab: its block hears of it instead (`blockChatChanged`). An investigation's is its tab's.
 		if (row.blockId || isSheetChat(row)) return;
 		void this.summary(row)
-			.then((summary) => this.deps.broker.publish(`ws:${row.workspaceId}`, "chat.created", summary))
+			.then((summary) => this.publish(row, "chat.created", summary))
 			.catch(() => {});
 	}
 
@@ -954,8 +969,15 @@ export class ChatEngine {
 		return this.live.has(chatId) || this.starting.has(chatId);
 	}
 
+	/**
+	 * Everything about a chat, its text included, goes to the chat's own channel `chat:<id>`, which the hub opens only
+	 * to people who may open the chat (`chatAccess`: its restricted tab or board). The workspace channel only hears
+	 * that a chat changed (`chatNotice`): ids, a status, counts, never text.
+	 */
 	private publish(row: ChatRow, name: "chat.delta" | "chat.message" | "chat.status" | "chat.queue" | "chat.created" | "chat.closed" | "chat.background", payload: unknown): void {
-		this.deps.broker.publish(`ws:${row.workspaceId}`, name, payload);
+		this.deps.broker.publish(`chat:${row.id}`, name, payload);
+		const notice = chatNotice(row, name, payload);
+		if (notice) this.deps.broker.publish(`ws:${row.workspaceId}`, name, notice);
 	}
 
 	private async names(ids: (string | null)[]): Promise<Map<string, string>> {
@@ -1672,8 +1694,9 @@ export class ChatEngine {
 			// Another turn of the same account that just started may be refreshing its tokens: this one starts from those.
 			turn.agent = await agents.beginTurn(turn.turnId, sender.id, turn.agent);
 			// The limit saved for the runner goes with every turn: a runner that restarted, or was offline when it changed, has it again.
-			// `git fetch` and `gh` in the turn: the sender's GitHub, in the process's environment only.
-			const github = await this.deps.repos.boxGithub(ws.orgId, sender.id, ws.id).catch(() => undefined);
+			// `git fetch` in the turn: read-only on the mounted repositories, never the sender's own token (a turn can be
+			// steered by what it reads; pushing goes through Yard). In the process's environment only.
+			const github = await this.deps.repos.turnGithub(ws.orgId, ws.id).catch(() => undefined);
 			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, ws.runnerId ?? "")), author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row), ...(turn.agent.discoverModels ? { discoverModels: true } : {}) };
 			Object.assign(turn, { runnerId: ws.runnerId, runnerVersion: links.version(ws.runnerId), params });
 			const stream = await links.openStream(ws.runnerId, "agent.turn", params, { timeoutMs: 60_000 });

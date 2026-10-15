@@ -53,7 +53,8 @@ export const GitAuthor = z.object({ name: z.string(), email: z.string() });
 export type GitAuthor = z.infer<typeof GitAuthor>;
 
 /** Per-call git credentials. Never persisted on the runner. */
-export const GitAuth = z.object({ token: z.string(), username: z.string().optional() });
+/** A GitHub token for one git command. `host` is the only host `askpass.sh` hands it to (the API's GitHub host). */
+export const GitAuth = z.object({ token: z.string(), username: z.string().optional(), host: z.string().max(255).optional() });
 
 export const GitCommit = z.object({
 	sha: z.string(),
@@ -346,7 +347,8 @@ export const runnerMethods = {
 	"git.commit": defineMethod(z.object({ root: RootRef, message: z.string(), author: GitAuthor }), z.object({ sha: z.string().nullable() })),
 	"git.revert": defineMethod(z.object({ root: RootRef, sha: z.string(), author: GitAuthor }), z.object({ sha: z.string() })),
 	"git.discard": defineMethod(z.object({ root: RootRef, paths: z.array(z.string()) }), OkResult),
-	"git.push": defineMethod(z.object({ root: RootRef, auth: GitAuth, branch: z.string().optional() }), z.object({ branch: z.string() })),
+	/** `url` is the repository's URL as the API stores it: the push goes there, never to whatever `origin` says now. */
+	"git.push": defineMethod(z.object({ root: RootRef, auth: GitAuth, url: z.string().max(500), branch: z.string().optional() }), z.object({ branch: z.string() })),
 	/** Refreshes `origin/*` of a checkout; nothing in the tree moves. */
 	"git.fetch": defineMethod(z.object({ root: RootRef, auth: GitAuth.optional() }), OkResult),
 	/** Fetches, then fast-forwards the branch to its upstream. A diverged branch is left alone (`upstream_diverged`). */
@@ -705,7 +707,7 @@ export type RunnerMethod = keyof typeof runnerMethods;
  * GitHub access for a process in a box (an agent turn, a terminal's shell): the token of the person it acts for, or
  * the installation's for reading. It lives in that process's environment and nowhere else.
  */
-export const BoxGithub = z.object({ token: z.string().min(8).max(4096) });
+export const BoxGithub = z.object({ token: z.string().min(8).max(4096), host: z.string().max(255).optional() });
 
 /** Streams the API opens on a runner. Params are validated; chunks are free-form per stream. */
 export const AgentTurnParams = z.object({
@@ -798,6 +800,8 @@ export const runnerStreams = {
 		boxSession: z.string().max(2048).optional(),
 		/** A GitHub token for `git` and `gh` in this shell, as of when it starts. */
 		github: BoxGithub.optional(),
+		/** Someone other than the opener watching: attach to a running shell only, never start one, and send no input. */
+		watch: z.boolean().optional(),
 		/** A shell inside this hosted app's container (`docker exec`) instead of in a box. */
 		appInstanceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
 	}),
@@ -835,7 +839,8 @@ export const apiMethods = {
 	 * A browser opened a direct connection to this runner with a ticket: may it? Once per ticket. The API checks the
 	 * ticket is for this runner, unused and unexpired, and that its person still has the access it needs.
 	 */
-	"direct.authorize": defineMethod(z.object({ ticketId: z.string() }), z.object({ ok: z.literal(true) })),
+	/** `path`: for a file ticket of the workspace root, the file asked for (a restricted tab's files need that tab). */
+	"direct.authorize": defineMethod(z.object({ ticketId: z.string(), path: z.string().max(1000).optional() }), z.object({ ok: z.literal(true) })),
 	/** A runner asks for signed bucket URLs for files of a workspace it hosts. The API builds the keys. */
 	"storage.sign": defineMethod(
 		z.object({ workspaceId: z.string(), items: z.array(SignItem).max(500) }),

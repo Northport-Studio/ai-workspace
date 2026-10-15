@@ -1,4 +1,6 @@
-import { chownSync, mkdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chownSync, mkdirSync } from "node:fs";
+import { safeMkdir, safeWrite } from "../fs/safe.ts";
 import { tmpdir } from "node:os";
 import { dirname, join, win32 } from "node:path";
 import type { HostExec } from "../exec.ts";
@@ -74,7 +76,16 @@ export function toBoxPath(spec: Pick<BoxSpec, "user" | "home"> & Partial<Pick<Bo
  */
 /** The settings a box is created with and keeps for life: when they change, a stopped box is replaced instead of started again. */
 export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay" | "lxcfs" | "docker">) =>
-	[spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? "", spec.limits.shm ?? "", spec.lxcfs ? "lxcfs" : "", spec.docker ? "docker" : ""].join("/");
+	[spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? "", spec.limits.shm ?? "", spec.lxcfs ? "lxcfs" : "", spec.docker ? "docker" : "", "net1"].join("/");
+
+/**
+ * The bridge network of a workspace's boxes. Every workspace has its own, so a box cannot reach another workspace's (or
+ * org's) boxes: Docker isolates bridges from one another. Its Linux bridge is named `yardb<hash>` (at most 15
+ * characters), which is what the metadata block matches (`box/metadata-block.ts`).
+ */
+export const boxNetwork = (workspaceId: string) => `yard-box-${workspaceId}`;
+export const boxBridge = (workspaceId: string) => `${BOX_BRIDGE_PREFIX}${createHash("sha256").update(workspaceId).digest("hex").slice(0, 10)}`;
+export const BOX_BRIDGE_PREFIX = "yardb";
 
 /** The files LXCFS fakes for a container: `/proc` then reports the box's CPUs, memory and load, not the machine's. */
 export const LXCFS_PROC_FILES = ["cpuinfo", "meminfo", "stat", "loadavg"] as const;
@@ -158,6 +169,8 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?:
 	// Docker inside containers: the workspace sidecar's socket and network, and nothing else. The box keeps every
 	// restriction above; what it starts runs in the sidecar, never on this host's Docker.
 	if (spec.docker) args.push("-v", `${spec.docker.socketDir}:${DOCKER_SOCKET_DIR}`, "--network", spec.docker.network, "-e", `DOCKER_HOST=${DOCKER_HOST}`);
+	// Otherwise the workspace's own bridge, never Docker's default one that every other workspace's boxes share.
+	else args.push("--network", boxNetwork(spec.workspaceId));
 	// Opt-in on desktop runners: windows opened in the box appear on the machine's own screen. Windows has no X11 socket.
 	if (spec.hostDisplay && !windows) args.push("-v", "/tmp/.X11-unix:/tmp/.X11-unix", "-e", `DISPLAY=${spec.hostDisplay}`);
 	for (const [key, value] of Object.entries(spec.env)) args.push("-e", `${key}=${value}`);
@@ -232,8 +245,10 @@ export class DockerDriver implements BoxDriver {
 		} catch {
 			// Not root (development): the box user may not be able to write here.
 		}
-		writeFileSync(join(spec.runDir, "etc", "passwd"), `root:x:0:0:root:/root:/bin/sh\n${spec.user}:x:${spec.uid}:${spec.gid}:Yard workspace:${boxHome(spec)}:/bin/bash\n`, { mode: 0o644 });
-		writeFileSync(join(spec.runDir, "etc", "group"), `root:x:0:\n${spec.group}:x:${spec.gid}:\n`, { mode: 0o644 });
+		// The box user owns the run directory and can swap `etc` for a symlink: written through the jail, never by path.
+		safeMkdir(spec.runDir, "etc");
+		safeWrite(spec.runDir, "etc/passwd", `root:x:0:0:root:/root:/bin/sh\n${spec.user}:x:${spec.uid}:${spec.gid}:Yard workspace:${boxHome(spec)}:/bin/bash\n`, 0o644);
+		safeWrite(spec.runDir, "etc/group", `root:x:0:\n${spec.group}:x:${spec.gid}:\n`, 0o644);
 	}
 
 	async ensure(spec: BoxSpec): Promise<void> {
@@ -265,6 +280,7 @@ export class DockerDriver implements BoxDriver {
 			// Left over from an older runner, made with other settings or from an older image, or it will not start: make a new one. Nothing is lost, the files live in the mounted home.
 			await this.exec0(["docker", "rm", "-f", containerName(spec.id)]);
 		}
+		if (!spec.docker) await this.ensureBoxNetwork(spec.workspaceId);
 		const run = await this.exec0(["docker", ...buildRunArgs(spec, this.image, this.owner, this.org)]);
 		if (run.code !== 0) {
 			if (hostPathMismatch(run.stderr)) {
@@ -303,6 +319,16 @@ export class DockerDriver implements BoxDriver {
 		} catch (err) {
 			log.warn("box_tools_update_failed", { box: spec.id, error: err instanceof Error ? err.message : String(err) });
 		}
+	}
+
+	/** Creates the workspace's box network (`boxNetwork`) unless it is there. */
+	private async ensureBoxNetwork(workspaceId: string): Promise<void> {
+		const name = boxNetwork(workspaceId);
+		if ((await this.exec0(["docker", "network", "inspect", "--format", "{{.Id}}", name])).code === 0) return;
+		const labels = ["--label", "yard.box-network=1", "--label", `yard.workspace=${workspaceId}`, ...(this.owner ? ["--label", `yard.runner=${this.owner}`] : []), ...(this.org ? ["--label", `yard.org=${this.org}`] : [])];
+		const made = await this.exec0(["docker", "network", "create", "--driver", "bridge", "-o", `com.docker.network.bridge.name=${boxBridge(workspaceId)}`, ...labels, name]);
+		// Another start may have made it in between.
+		if (made.code !== 0 && !/already exists/i.test(made.stderr)) throw new Error(`could not create the box network ${name}: ${made.stderr.trim()}`);
 	}
 
 	/** Whether a box made from image `id` runs the image boxes are made from now. When that cannot be told, it does. */
