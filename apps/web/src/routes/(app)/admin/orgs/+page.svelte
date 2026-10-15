@@ -15,7 +15,7 @@
 {:else}
 	<div class="flex flex-col gap-[6px]" data-admin-orgs>
 		{#each admin.orgs as o (o.id)}
-			<SettingsListRow title={o.name} meta="/{o.slug}, {o.members} {o.members === 1 ? 'member' : 'members'}, {o.workspaces} workspaces, {o.runners} runners, created {relativeTime(o.createdAt)}" />
+			<SettingsListRow title={o.name} meta="/{o.slug}, {o.plan.name}{o.plan.version ? ` v${o.plan.version}` : ''}{o.grandfathered ? ' (earlier terms)' : ''}, {o.members} {o.members === 1 ? 'member' : 'members'}, {o.workspaces} workspaces, {o.runners} runners, created {relativeTime(o.createdAt)}" />
 		{/each}
 	</div>
 {/if}

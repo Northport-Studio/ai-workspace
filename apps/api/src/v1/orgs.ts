@@ -7,10 +7,10 @@ import { accessChanged } from "../lib/access-changed.ts";
 import type { Db } from "../db/client.ts";
 import { org, orgMember, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { assertRoomForEditor, assertViewersAllowed } from "../lib/billing.ts";
 import { toMember, toOrg } from "../lib/dto.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember, requireOrgOwner } from "../lib/scope.ts";
+import { defaultTerms, plansOf } from "../lib/plans.ts";
 import { requireAuth } from "../middleware/auth.ts";
 
 const tags = ["orgs"];
@@ -74,7 +74,7 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 		} else {
 			slug = await freeSlug(db, body.name);
 		}
-		const [row] = await db.insert(org).values({ name: body.name, slug, createdBy: auth.user.id }).returning();
+		const [row] = await db.insert(org).values({ name: body.name, slug, createdBy: auth.user.id, ...defaultTerms(await plansOf(db)) }).returning();
 		await db.insert(orgMember).values({ orgId: row!.id, userId: auth.user.id, role: "owner" });
 		return c.json(toOrg(row!, "owner", 1), 200);
 	});
@@ -124,11 +124,9 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 		if (target.role === "owner" && role !== "owner" && (await ownerCount(db, scope.org.id)) <= 1) {
 			throw new RequestError(409, "last_owner", "An organization needs at least one owner.");
 		}
-		// Billing: a viewer who becomes an editor takes a seat, checked like an invite; an editor made a viewer frees one at once,
-		// on a team plan (Solo has no viewers).
-		if (takesSeat(role) && !takesSeat(target.role)) await assertRoomForEditor(db, scope.org, "promote");
-		if (!takesSeat(role) && takesSeat(target.role)) await assertViewersAllowed(db, scope.org, "demote");
 		await db.update(orgMember).set({ role }).where(and(eq(orgMember.orgId, scope.org.id), eq(orgMember.userId, userId)));
+		// Enterprise bills the members who can edit.
+		if (takesSeat(role) !== takesSeat(target.role)) deps.billing.seatsChanged(scope.org.id);
 		accessChanged(deps.broker, { userId, orgId: scope.org.id });
 		const [row] = await db
 			.select({ userId: user.id, name: user.name, email: user.email, role: orgMember.role, createdAt: orgMember.createdAt })
@@ -151,6 +149,7 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 		}
 		if (!leaving && target.role === "admin" && scope.role !== "owner") throw new RequestError(403, "forbidden", "Only an owner can remove an admin.");
 		await db.delete(orgMember).where(and(eq(orgMember.orgId, scope.org.id), eq(orgMember.userId, userId)));
+		deps.billing.seatsChanged(scope.org.id);
 		accessChanged(deps.broker, { userId, orgId: scope.org.id });
 		// What the person hosts on their personal runners stays out of reach of everyone else (they are capped to viewing), so
 		// it is archived: that uploads a final copy, and an admin can put it back on another runner.

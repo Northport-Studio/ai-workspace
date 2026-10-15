@@ -11,6 +11,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Button, ConfirmDialog, FileFinder, FilePreview, FileTree, FileTreeSection, Icon, RepoFileHead, setItemDrag, type FileTreeNode } from "@yard/shared/ui";
+	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import RepoMenu from "#lib/files/RepoMenu.svelte";
 	import "#lib/code/highlight.css";
@@ -195,7 +196,7 @@
 				{#if preview.cut}
 					<p class="m-0 flex-none border-b border-line bg-surface-hover px-4 py-1.5 text-small text-fg-muted" data-repo-file-notice>This file is large: only its beginning is shown. The whole file is on GitHub.</p>
 				{/if}
-				<FilePreview kind={preview.kind} name={open.path} mode="full" src={preview.src} text={preview.text} offline={!shell.runnerOnline} />
+				<MarkdownPictures><FilePreview kind={preview.kind} name={open.path} mode="full" src={preview.src} text={preview.text} offline={!shell.runnerOnline} /></MarkdownPictures>
 			{/if}
 		</section>
 	{/if}

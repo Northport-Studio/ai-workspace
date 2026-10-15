@@ -31,9 +31,11 @@
 		 * anywhere, the wheel zooms at the pointer, and the frame is resized by its corner. `frame` then only gives its width.
 		 */
 		canvas?: boolean;
+		/** Canvas mode: the share of the window's height the frame may take before it is resized by hand (a dialog's has less room). */
+		room?: number;
 	}
 
-	let { src, alt, frame: frameClass = "h-[62vh]", class: klass = "", aspect = false, overlay, floating, onclick, controls = "end", bar, canvas = false }: Props = $props();
+	let { src, alt, frame: frameClass = "h-[62vh]", class: klass = "", aspect = false, overlay, floating, onclick, controls = "end", bar, canvas = false, room = 0.78 }: Props = $props();
 
 	let frame = $state<HTMLElement | null>(null);
 	let img = $state<HTMLImageElement | null>(null);
@@ -58,8 +60,8 @@
 	const MIN_H = 200;
 	const frameHeight = $derived.by(() => {
 		if (size.h) return size.h;
-		const cap = Math.max(MIN_H + 120, innerHeight * 0.78);
-		if (!(natural.w > 0 && natural.h > 0 && fw > 0)) return Math.round(innerHeight * 0.6);
+		const cap = Math.max(MIN_H + 120, innerHeight * room);
+		if (!(natural.w > 0 && natural.h > 0 && fw > 0)) return Math.round(innerHeight * Math.min(room, 0.6));
 		return Math.round(Math.min(cap, Math.max(MIN_H + 120, (fw - 32) * (natural.h / natural.w) + 32)));
 	});
 	let root = $state<HTMLElement | null>(null);

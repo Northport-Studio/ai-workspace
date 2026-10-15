@@ -21,6 +21,7 @@ covers:
   - packages/shared/ui/app/ChatForkConfirm.svelte
   - packages/shared/ui/app/ChatMessage.svelte
   - packages/shared/ui/app/ImageLightbox.svelte
+  - packages/shared/ui/canvas/ScreenStrip.svelte
   - packages/shared/ui/app/ChatActivity.svelte
   - packages/shared/ui/app/QuestionsCard.svelte
   - packages/shared/ui/app/ChatActionCard.svelte
@@ -386,9 +387,12 @@ row form a gallery of thumbnails; pictures the turn made but only named (a
 path in the text, a file a command wrote such as a `yard-shot` capture) are
 added under the reply as **Images from this turn**, once each file exists.
 
-Click a picture to open it in a lightbox. **←** and **→** step through the
-reply's pictures, **Esc** closes, and **Open in Files** opens the file. From
-the lightbox you can:
+Click a picture to open it in the image viewer, the same one a prototype's
+screens open in. The reply's pictures are in a strip at the top; **←** and
+**→** step through them. Zoom with the buttons under the picture, the wheel,
+a pinch or **+** and **−**, drag to move, and **1:1** shows it at its own
+size. **Esc** closes, and **Open in Files** opens the file. Pictures in a
+project's report open the same way. From the viewer you can:
 
 - **Reference in message**: attach the picture to the message you are
   writing, so the agent knows which one you mean.

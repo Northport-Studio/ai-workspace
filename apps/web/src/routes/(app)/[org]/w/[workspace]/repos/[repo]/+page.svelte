@@ -8,6 +8,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { FilePreview, FileTree, Icon, IconButton, RepoFileHead, setItemDrag, type WorkRef } from "@yard/shared/ui";
+	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
 	import "#lib/code/highlight.css";
 	import { useFiles } from "#lib/files/context.ts";
 	import { RepoFilesState } from "#lib/files/repo-files.svelte.ts";
@@ -145,7 +146,7 @@
 							{#if preview.kind === "other"}
 								<p class="m-0 px-4 py-3 text-small text-fg-muted">There is no preview for this kind of file. It can be opened on GitHub.</p>
 							{:else}
-								<FilePreview kind={preview.kind} name={open.path} mode="full" src={preview.src} text={preview.text} offline={!shell.runnerOnline} />
+								<MarkdownPictures><FilePreview kind={preview.kind} name={open.path} mode="full" src={preview.src} text={preview.text} offline={!shell.runnerOnline} /></MarkdownPictures>
 							{/if}
 						</section>
 					{:else}

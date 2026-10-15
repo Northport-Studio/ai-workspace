@@ -1,34 +1,36 @@
 /**
- * Plans, seats and Stripe (docs/public/features/billing.md).
+ * Licenses, Enterprise and Stripe (docs/public/features/billing.md).
  *
- * A seat is an `org_member` row with role owner, admin or member; pending invites never count, and viewers are free
- * on every team plan. Solo is one person: it has no viewers, so they are refused there (invite, accept, making someone
- * a viewer) and any it has put it over its plan. An org with more seats in use than its plan includes, or with viewers
- * on Solo, is *over seats*: its oldest owner (the keeper) keeps full access and
- * every other seat holder is read-only (`workspaceAccess` caps them, writes answer `402 plan_required`). Monitors
- * keep running and alerting whatever billing says: nothing under `lib/monitors` looks at it.
+ * Anyone can join any organization and read what they have access to. Editing needs a license (`lib/licenses.ts`),
+ * except for an organization's owners and whoever created the workspace. A license is a person's own: they pay for
+ * it (Settings → Account → License), or an organization pays for it (Settings → Billing), and either way it counts in
+ * every organization they are in. Each license is a Stripe subscription of its own, so cancelling one never touches
+ * another. Enterprise is bought by an organization: one subscription, a price per seat with a minimum number of
+ * seats, and it licenses every member of that organization there and nowhere else. The seats billed follow its
+ * members who can edit (`syncSeats`, hourly and after a change of members).
  *
- * Stripe is called over plain `fetch` (no SDK): Checkout for a first subscription, the customer portal for payment
- * and invoices, and a subscription update with proration for a change of plan. The webhook is the only thing that
- * sets `org.plan` from Stripe. With `BILLING` unset (self-hosted Yard, development) nothing is limited.
+ * The organization seat plans from before licenses (Team 2/5/10, Business) are archived: an org on one keeps it, and
+ * the licenses it was carried over as, until it renews; it then ends (`endLegacy`) and the org buys licenses or
+ * Enterprise.
+ *
+ * Stripe is called over plain `fetch` (no SDK): Checkout for every purchase, the customer portal for payment and
+ * invoices. The webhook is the only thing that makes a license or sets `org.plan` from Stripe. With `BILLING=0` (a
+ * self-hosted instance that wants no limits) nothing is limited. Monitors keep running whatever billing says.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { type OrgRole, type Plan, type PlanId, type PlanInterval, PAID_PLANS, planById, planFits, planLabel, priceCents, RequestError, smallestPlanFor, takesSeat } from "@yard/shared";
-import type { Billing as BillingDto } from "@yard/shared/contract";
-import { and, asc, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { type OrgRole, type PlanInterval, isFree, money, planLabel, priceCents, RequestError, takesSeat } from "@yard/shared";
+import type { Billing as BillingDto, License as LicenseDto, MyLicense } from "@yard/shared/contract";
+import { and, asc, count, eq, gt, inArray, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
 import type { Db } from "../db/client.ts";
-import { org, orgInvite, orgMember, user } from "../db/schema/index.ts";
+import { license, org, orgInvite, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { renderEmail } from "./email-layout.ts";
+import { type LicenseRow, editsFree, holds, noLicenseRefusal, seatLimited } from "./licenses.ts";
+import { type Catalog, type CatalogPlan, type VersionRow, choosable, defaultTerms, invalidatePlans, limitsOf, planDto, plansOf, stripePrice, termsDto, versionForPrice, versionOf } from "./plans.ts";
 import { type OrgRow, type OrgScope, requireOrgMember } from "./scope.ts";
 
 const SEAT_ROLES = ["owner", "admin", "member"] as const;
-
-/* -------------------------------------------------------------------------------------------------------------
- * Seats
- * ----------------------------------------------------------------------------------------------------------- */
 
 /** Whether the app on this database bills. Keyed by the database so test apps with and without BILLING coexist. */
 const billingOn = new WeakMap<Db, boolean>();
@@ -36,114 +38,30 @@ const billingOn = new WeakMap<Db, boolean>();
 export const setBillingFor = (db: Db, on: boolean): void => void (typeof db === "object" && db !== null && billingOn.set(db, on));
 export const billingEnabled = (db: Db): boolean => (typeof db === "object" && db !== null && billingOn.get(db)) || false;
 
-/** The plan that applies: an ended subscription is Solo again, whatever plan it was. `past_due` keeps its plan. */
-export const effectivePlan = (row: Pick<OrgRow, "plan" | "billingStatus">): Plan => (row.billingStatus === "ended" ? planById("free") : planById(row.plan));
+/** The plan people buy as their own license: the first public paid plan that does not cover an organization. */
+export const licensePlan = (cat: Catalog): CatalogPlan | null => choosable(cat).find((p) => !isFree(p.current) && !p.limits.coversOrg) ?? null;
 
-export interface SeatState {
-	plan: Plan;
-	/** People who can edit, oldest member first. */
-	editors: { userId: string; role: OrgRole; createdAt: Date }[];
-	used: number;
-	/** People who only read. They count only on a plan without viewers (Solo). */
-	viewers: number;
-	overSeats: boolean;
-	/** The oldest owner: keeps full access while the org is over seats. */
-	keeperId: string | null;
-}
-
-async function editorsOf(db: Db, orgId: string) {
-	return db
-		.select({ userId: orgMember.userId, role: orgMember.role, createdAt: orgMember.createdAt })
-		.from(orgMember)
-		.where(and(eq(orgMember.orgId, orgId), inArray(orgMember.role, [...SEAT_ROLES])))
-		.orderBy(asc(orgMember.createdAt), asc(orgMember.userId));
-}
-
-async function viewerCount(db: Db, orgId: string): Promise<number> {
-	const [row] = await db.select({ n: count() }).from(orgMember).where(and(eq(orgMember.orgId, orgId), eq(orgMember.role, "viewer")));
-	return row?.n ?? 0;
-}
-
-const keeperOf = (editors: { userId: string; role: OrgRole }[]): string | null => editors.find((e) => e.role === "owner")?.userId ?? null;
-
-export async function seatState(db: Db, row: OrgRow): Promise<SeatState> {
-	const plan = effectivePlan(row);
-	const editors = await editorsOf(db, row.id);
-	const viewers = await viewerCount(db, row.id);
-	return { plan, editors, used: editors.length, viewers, overSeats: billingEnabled(db) && !planFits(plan, editors.length, viewers), keeperId: keeperOf(editors) };
-}
-
-/**
- * True when this person is read-only because their org is over its seats: billing is on, they hold a seat, the org
- * has more editors than its plan includes, and they are not its keeper. What `workspaceAccess` passes as `readOnly`.
- */
-export async function seatLimited(db: Db, row: OrgRow, userId: string, orgRole: OrgRole): Promise<boolean> {
-	if (!billingEnabled(db) || !takesSeat(orgRole)) return false;
-	const plan = effectivePlan(row);
-	if (plan.seats === null) return false;
-	const editors = await editorsOf(db, row.id);
-	if (planFits(plan, editors.length)) return false;
-	return keeperOf(editors) !== userId;
-}
-
-/** `402 plan_required`, naming the plan that fits in the body (`plan`) and the message. */
-export const planRequired = (plan: Plan, message: string): RequestError => new RequestError(402, "plan_required", message, { plan: plan.id });
-
-/** The refusal for a write by someone who is read-only because of seats. */
-export function overSeatsRefusal(row: Pick<OrgRow, "name">, fits: Plan): RequestError {
-	return planRequired(fits, `${row.name} has more people who can edit than its plan includes, so you can view but not change anything or run agents until a plan fits. ${planLabel(fits)} fits. Monitors keep running.`);
-}
-
-/**
- * Refuses one more editor (an invite, accepting one, or making a viewer an editor) when the plan has no room for
- * them, or the org is already over seats. Viewers never reach this: see `assertViewersAllowed`.
- */
-export async function assertRoomForEditor(db: Db, row: OrgRow, what: "invite" | "accept" | "promote"): Promise<void> {
-	if (!billingEnabled(db)) return;
-	const state = await seatState(db, row);
-	if (planFits(state.plan, state.used + 1)) return;
-	const next = smallestPlanFor(state.used + 1);
-	const head = state.overSeats ? `${row.name} has more people who can edit than ${state.plan.name} includes.` : `${row.name} uses all ${state.plan.seats} ${state.plan.seats === 1 ? "seat" : "seats"} of ${state.plan.name}.`;
-	// Solo has no viewers, so there is nothing free to offer instead.
-	const tail = what === "accept" ? (state.plan.viewers ? "Ask an owner to upgrade, or to invite you as a viewer (free)." : "Ask an owner to upgrade.") : state.plan.viewers ? "Viewers are free and always welcome." : "Viewers are free on every team plan.";
-	throw planRequired(next, `${head} Upgrade to ${planLabel(next)} to ${what === "promote" ? "make more people editors" : "invite more people"}. ${tail}`);
-}
-
-/**
- * Refuses one more viewer (an invite, accepting one, or making an editor a viewer) on a plan that has none: Solo is
- * one person, and only team plans have people who only read.
- */
-export async function assertViewersAllowed(db: Db, row: OrgRow, what: "invite" | "accept" | "demote"): Promise<void> {
-	if (!billingEnabled(db)) return;
-	const state = await seatState(db, row);
-	if (state.plan.viewers) return;
-	// Someone who stops editing frees a seat and becomes a viewer; anyone else is one more viewer.
-	const next = what === "demote" ? smallestPlanFor(state.used - 1, state.viewers + 1) : smallestPlanFor(state.used, state.viewers + 1);
-	const head = `${state.plan.name} is for one person and has no viewers.`;
-	const tail = what === "accept" ? "Ask an owner to upgrade." : what === "demote" ? `Upgrade to ${planLabel(next)} to make people viewers, or remove them.` : `Upgrade to ${planLabel(next)} to invite people who only read.`;
-	throw planRequired(next, `${head} ${tail}`);
-}
-
-/** An org over its seats takes no invites at all until a plan fits. */
-export async function assertNotOverSeats(db: Db, row: OrgRow): Promise<void> {
-	if (!billingEnabled(db)) return;
-	const state = await seatState(db, row);
-	if (!state.overSeats) return;
-	const fits = smallestPlanFor(state.used, state.viewers);
-	if (!state.plan.viewers) throw planRequired(fits, `${state.plan.name} is for one person and ${row.name} has more, so it takes no invites until a plan fits. Upgrade to ${planLabel(fits)}, or remove people.`);
-	throw planRequired(fits, `${row.name} has more people who can edit than ${state.plan.name} includes, so it takes no invites until a plan fits. Upgrade to ${planLabel(fits)}, or make people viewers.`);
-}
+/** The plan an organization buys for all its members: the first public plan that covers one. */
+export const enterprisePlan = (cat: Catalog): CatalogPlan | null => choosable(cat).find((p) => p.limits.coversOrg) ?? null;
 
 /**
  * The caller may change things at the org level (create a workspace, connect a repository): a member who can edit.
- * A viewer gets 403; someone read-only because of seats gets 402.
+ * A viewer gets 403; someone without a license (and not an owner) gets 402.
  */
 export async function requireOrgEditor(c: Context<AppEnv>, orgRef: string): Promise<OrgScope> {
 	const scope = await requireOrgMember(c, orgRef);
 	if (scope.role === "viewer") throw new RequestError(403, "forbidden", "Viewers can look at everything but not change it.");
-	const db = c.get("deps").db;
-	if (await seatLimited(db, scope.org, scope.auth.user.id, scope.role)) throw overSeatsRefusal(scope.org, smallestPlanFor((await editorsOf(db, scope.org.id)).length));
+	if (await seatLimited(c.get("deps").db, scope.org, scope.auth.user.id, scope.role)) throw noLicenseRefusal(scope.org.name);
 	return scope;
+}
+
+/** People who can edit in an org, oldest member first. */
+async function editorsOf(db: Db, orgId: string) {
+	return db
+		.select({ userId: orgMember.userId, role: orgMember.role })
+		.from(orgMember)
+		.where(and(eq(orgMember.orgId, orgId), inArray(orgMember.role, [...SEAT_ROLES])))
+		.orderBy(asc(orgMember.createdAt), asc(orgMember.userId));
 }
 
 /* -------------------------------------------------------------------------------------------------------------
@@ -169,49 +87,87 @@ interface StripeSubscription {
 	customer: string;
 	status: string;
 	current_period_end?: number;
+	cancel_at_period_end?: boolean;
+	schedule?: string | null;
 	metadata?: Record<string, string>;
-	items: { data: { id: string; price: { id: string }; current_period_end?: number }[] };
+	items: { data: { id: string; price: { id: string }; quantity?: number; current_period_end?: number }[] };
 }
+
+/** What Stripe says about a price, as far as the check of a pasted id reads it. */
+interface StripePrice {
+	id: string;
+	active: boolean;
+	currency: string;
+	unit_amount: number | null;
+	recurring: { interval: string; interval_count?: number } | null;
+}
+
+/** `409 payments_not_configured`: billing is on, but this instance cannot take payments (no Stripe key, or no price for the plan). */
+export const paymentsNotConfigured = (message = "Payments are not set up on this instance yet."): RequestError => new RequestError(409, "payments_not_configured", message);
 
 /** How long a webhook signature stays good (Stripe's own default). */
 const SIGNATURE_TOLERANCE_S = 300;
+
+const LIVE = ["active", "trialing", "past_due"];
+const ENDED = ["canceled", "incomplete_expired", "unpaid"];
+
+const subscribed = (row: Pick<OrgRow, "stripeSubscriptionId" | "billingStatus">): boolean => !!row.stripeSubscriptionId && (row.billingStatus === "active" || row.billingStatus === "past_due");
+
+/** The columns that put an org on a version, exactly as it is sold: no grandfathering, nothing pending. */
+const onVersion = (v: VersionRow, interval: PlanInterval | null) => ({
+	plan: v.planId,
+	planVersionId: v.id,
+	limits: v.limits,
+	grandfathered: false,
+	planInterval: isFree(v) ? null : interval,
+	...NO_PENDING,
+});
+const NO_PENDING = { pendingPlanVersionId: null, pendingPlanInterval: null, pendingAt: null, stripeScheduleId: null } as const;
+
+const periodEndOf = (sub: StripeSubscription): Date | null => {
+	const at = sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end;
+	return at ? new Date(at * 1000) : null;
+};
+
+/** On an Enterprise subscription: the version covers the whole org and it is paid (or in Stripe's retries). */
+const onEnterprise = (cat: Catalog, row: OrgRow): boolean => subscribed(row) && versionOf(cat, row).limits.coversOrg;
+
+/** Still on a seat plan from before licenses: a paid plan that does not cover the org. */
+const onLegacy = (cat: Catalog, row: OrgRow): boolean => {
+	const v = versionOf(cat, row);
+	return subscribed(row) && !isFree(v) && !v.limits.coversOrg;
+};
+
+/** Who pays for a license that is being bought. */
+export type LicensePayer = { kind: "self"; user: { id: string; email: string; name: string } } | { kind: "org"; org: OrgRow; holderId: string; by: { id: string; email: string } };
 
 export class Billing {
 	#timer: ReturnType<typeof setInterval> | null = null;
 
 	constructor(private readonly deps: AppDeps) {
 		setBillingFor(deps.db, deps.env.BILLING);
+		// Another API process saved a plan: drop the cached ones here too.
+		deps.cluster?.on?.("plans.changed", () => invalidatePlans(deps.db));
 	}
 
 	get enabled(): boolean {
 		return this.deps.env.BILLING;
 	}
 
-	/** The Stripe price for a plan and interval, from config. */
-	priceFor(plan: PlanId, interval: PlanInterval): string | undefined {
-		const env = this.deps.env;
-		const prices: Record<string, string | undefined> = {
-			"team2:month": env.STRIPE_PRICE_TEAM2_MONTH,
-			"team2:year": env.STRIPE_PRICE_TEAM2_YEAR,
-			"team5:month": env.STRIPE_PRICE_TEAM5_MONTH,
-			"team5:year": env.STRIPE_PRICE_TEAM5_YEAR,
-			"team10:month": env.STRIPE_PRICE_TEAM10_MONTH,
-			"team10:year": env.STRIPE_PRICE_TEAM10_YEAR,
-			"business:month": env.STRIPE_PRICE_BUSINESS_MONTH,
-			"business:year": env.STRIPE_PRICE_BUSINESS_YEAR,
-		};
-		return prices[`${plan}:${interval}`];
+	/** Stripe is set up: there is a key to call it with. Without one, limits still apply and licenses cannot be bought. */
+	get paymentsReady(): boolean {
+		return !!this.deps.env.STRIPE_SECRET_KEY;
 	}
 
-	/** Which plan a Stripe price is, or null for a price this instance does not know. */
-	planForPrice(priceId: string): { plan: PlanId; interval: PlanInterval } | null {
-		for (const p of PAID_PLANS) for (const interval of ["month", "year"] as const) if (this.priceFor(p.id, interval) === priceId) return { plan: p.id, interval };
-		return null;
+	/** Plans changed (Admin → Plans): every API process reads them again. */
+	async plansChanged(): Promise<void> {
+		invalidatePlans(this.deps.db);
+		await this.deps.cluster?.publish?.("plans.changed", {}).catch(() => undefined);
 	}
 
 	async #stripe<T>(method: "GET" | "POST" | "DELETE", path: string, params?: StripeParams): Promise<T> {
 		const key = this.deps.env.STRIPE_SECRET_KEY;
-		if (!key) throw new RequestError(503, "billing_not_configured", "Payments are not set up on this instance yet.");
+		if (!key) throw paymentsNotConfigured();
 		const body = params ? formEncode(params).toString() : undefined;
 		const url = `${this.deps.env.STRIPE_API_URL.replace(/\/+$/, "")}${path}${method === "GET" && body ? `?${body}` : ""}`;
 		const res = await fetch(url, {
@@ -223,105 +179,429 @@ export class Billing {
 		const json = (await res.json().catch(() => ({}))) as T & { error?: { message?: string } };
 		if (!res.ok) {
 			console.error(JSON.stringify({ tag: "stripe_error", path, status: res.status, error: json.error?.message ?? null }));
-			throw new RequestError(502, "stripe_error", json.error?.message ?? "Stripe refused the request.");
+			throw new RequestError(res.status === 404 ? 404 : 502, res.status === 404 ? "stripe_not_found" : "stripe_error", json.error?.message ?? "Stripe refused the request.");
 		}
 		return json;
 	}
 
 	#requireOn(): void {
-		if (!this.enabled) throw new RequestError(409, "billing_off", "This instance does not bill: every organization has every feature and no limit.");
+		if (!this.enabled) throw new RequestError(409, "billing_off", "This instance does not bill: everyone can edit and nothing is limited.");
 	}
 
 	/** The org's Stripe customer, created the first time an owner pays. */
-	async #customer(row: OrgRow, email: string): Promise<string> {
+	async #orgCustomer(row: OrgRow, email: string): Promise<string> {
 		if (row.stripeCustomerId) return row.stripeCustomerId;
 		const created = await this.#stripe<{ id: string }>("POST", "/v1/customers", { name: row.name, email, metadata: { orgId: row.id } });
 		await this.deps.db.update(org).set({ stripeCustomerId: created.id }).where(eq(org.id, row.id));
 		return created.id;
 	}
 
-	#return(row: OrgRow, query = ""): string {
-		return `${this.deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "")}/${row.slug}/settings/billing${query}`;
+	/** A person's own Stripe customer: the one their earlier licenses used, else a new one. */
+	async #userCustomer(u: { id: string; email: string; name: string }): Promise<string> {
+		const known = await this.#ownCustomerOf(u.id);
+		if (known) return known;
+		const created = await this.#stripe<{ id: string }>("POST", "/v1/customers", { name: u.name, email: u.email, metadata: { userId: u.id } });
+		return created.id;
 	}
 
-	/** A Checkout page for a first subscription (or one after the last ended). Stripe Tax adds VAT. */
-	async checkout(row: OrgRow, plan: PlanId, interval: PlanInterval, owner: { email: string }): Promise<string> {
+	async #ownCustomerOf(userId: string): Promise<string | null> {
+		const [row] = await this.deps.db
+			.select({ customer: license.stripeCustomerId })
+			.from(license)
+			.where(and(eq(license.userId, userId), isNull(license.paidByOrgId), isNotNull(license.stripeCustomerId)))
+			.limit(1);
+		return row?.customer ?? null;
+	}
+
+	#web(path: string): string {
+		return `${this.deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "")}${path}`;
+	}
+
+	#orgReturn(row: Pick<OrgRow, "slug">, query = ""): string {
+		return this.#web(`/${row.slug}/settings/billing${query}`);
+	}
+
+	/** The Stripe price for a version and interval, or `409 payments_not_configured` saying what is missing. */
+	#priceOf(version: VersionRow, name: string, interval: PlanInterval): string {
+		if (!this.paymentsReady) throw paymentsNotConfigured();
+		const price = stripePrice(version, interval);
+		if (!price) throw paymentsNotConfigured(`${planLabel({ name, ...version }, interval)} cannot be bought on this instance yet: payments for it are not set up.`);
+		return price;
+	}
+
+	/* ---------------------------------------------------------------------------------------------------------
+	 * Licenses
+	 * ------------------------------------------------------------------------------------------------------- */
+
+	/**
+	 * A Checkout page for one license: the holder's own, or one an organization pays for a member. The license itself
+	 * is made by the webhook once Stripe has the subscription. Refused while the holder already has one that does not
+	 * run out (a license carried over from an old seat plan does).
+	 */
+	async checkoutLicense(payer: LicensePayer, interval: PlanInterval): Promise<string> {
 		this.#requireOn();
-		if (row.stripeSubscriptionId && (row.billingStatus === "active" || row.billingStatus === "past_due")) {
-			throw new RequestError(409, "already_subscribed", "This organization already has a subscription: change its plan instead.");
+		const db = this.deps.db;
+		const cat = await plansOf(db);
+		const target = licensePlan(cat);
+		if (!target) throw new RequestError(404, "plan_not_found", "There is no license to buy on this instance.");
+		const holderId = payer.kind === "self" ? payer.user.id : payer.holderId;
+		if (payer.kind === "org") {
+			const [member] = await db
+				.select({ role: orgMember.role })
+				.from(orgMember)
+				.where(and(eq(orgMember.orgId, payer.org.id), eq(orgMember.userId, holderId)));
+			if (!member) throw new RequestError(404, "not_found", "That person is not a member of this organization.");
 		}
-		const state = await seatState(this.deps.db, row);
-		this.#assertFits(row, planById(plan), state);
-		const price = this.priceFor(plan, interval);
-		if (!price) throw new RequestError(503, "billing_not_configured", `There is no Stripe price for ${planLabel(plan, interval)} on this instance yet.`);
-		const customer = await this.#customer(row, owner.email);
+		const held = (await db.select().from(license).where(and(eq(license.userId, holderId), ne(license.status, "ended")))).filter((l) => holds(l) && !l.expiresAt);
+		if (held.length) {
+			const who = payer.kind === "self" ? "You already have" : "They already have";
+			throw new RequestError(409, "already_licensed", `${who} a license${held.some((l) => l.paidByOrgId) ? ", paid for by an organization" : ""}. It counts in every organization.`);
+		}
+		const price = this.#priceOf(target.current, target.name, interval);
+		const customer = payer.kind === "self" ? await this.#userCustomer(payer.user) : await this.#orgCustomer(payer.org, payer.by.email);
+		const metadata = {
+			kind: "license",
+			userId: holderId,
+			paidByOrgId: payer.kind === "org" ? payer.org.id : "",
+			planVersionId: target.current.id,
+			createdBy: payer.kind === "self" ? payer.user.id : payer.by.id,
+		};
+		const back = payer.kind === "self" ? this.#web("/account/license") : this.#orgReturn(payer.org);
 		const session = await this.#stripe<{ url: string }>("POST", "/v1/checkout/sessions", {
 			mode: "subscription",
 			customer,
-			client_reference_id: row.id,
+			client_reference_id: payer.kind === "self" ? holderId : payer.org.id,
 			line_items: [{ price, quantity: 1 }],
 			automatic_tax: { enabled: true },
 			customer_update: { address: "auto", name: "auto" },
 			tax_id_collection: { enabled: true },
-			subscription_data: { metadata: { orgId: row.id } },
-			metadata: { orgId: row.id },
-			success_url: this.#return(row, "?checkout=done"),
-			cancel_url: this.#return(row),
+			subscription_data: { metadata },
+			metadata,
+			success_url: `${back}?checkout=done`,
+			cancel_url: back,
 		});
 		return session.url;
 	}
 
-	/** Stripe's customer portal: payment method, invoices, billing address. */
-	async portal(row: OrgRow): Promise<string> {
-		this.#requireOn();
-		if (!row.stripeCustomerId) throw new RequestError(409, "no_customer", "There is nothing to manage yet: choose a plan first.");
-		const session = await this.#stripe<{ url: string }>("POST", "/v1/billing_portal/sessions", { customer: row.stripeCustomerId, return_url: this.#return(row) });
-		return session.url;
-	}
-
-	#assertFits(row: Pick<OrgRow, "name">, plan: Plan, state: Pick<SeatState, "used" | "viewers">): void {
-		const { used, viewers } = state;
-		if (planFits(plan, used, viewers)) return;
-		const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
-		// A plan without viewers (Solo) is one person: everyone else has to go, and nobody can be made a viewer.
-		if (!plan.viewers) {
-			const extra = used - plan.seats! + viewers;
-			const has = viewers === 0 ? `${used} who can edit` : used <= plan.seats! ? `${viewers === 1 ? "1 viewer" : `${viewers} viewers`}` : `${used} who can edit and ${viewers === 1 ? "1 viewer" : `${viewers} viewers`}`;
-			throw new RequestError(409, "plan_too_small", `${plan.name} is for ${people(plan.seats!)} and has no viewers, and ${row.name} has ${has}. Remove ${people(extra)} first.`);
-		}
-		const extra = used - plan.seats!;
-		throw new RequestError(
-			409,
-			"plan_too_small",
-			`${plan.name} includes ${people(plan.seats!)} who can edit, and ${row.name} has ${used}. Remove ${people(extra)} or make ${extra === 1 ? "them a viewer" : "them viewers"} first.`,
-		);
+	/** A license that `who` may manage: their own (self-paid), or one this org pays for. */
+	async #licenseFor(id: string, who: { userId: string } | { orgId: string }): Promise<LicenseRow> {
+		const [row] = await this.deps.db.select().from(license).where(eq(license.id, id));
+		const mine = row && ("userId" in who ? row.userId === who.userId && !row.paidByOrgId : row.paidByOrgId === who.orgId);
+		if (!row || !mine) throw new RequestError(404, "not_found", "There is no such license.");
+		return row;
 	}
 
 	/**
-	 * Moves an org with a subscription to another plan at once, with proration both ways (Stripe invoices the
-	 * difference now). Solo ends the subscription. Fewer seats than editors is refused; viewers only count for Solo, which has none.
+	 * Ends a license at the end of what was paid for (`resume` undoes it). A license carried over from an old seat
+	 * plan has no subscription of its own: it ends at once.
 	 */
-	async changePlan(row: OrgRow, plan: PlanId, interval: PlanInterval): Promise<void> {
+	async cancelLicense(id: string, who: { userId: string } | { orgId: string }, resume = false): Promise<void> {
 		this.#requireOn();
-		const state = await seatState(this.deps.db, row);
-		const target = planById(plan);
-		this.#assertFits(row, target, state);
-		const subscribed = !!row.stripeSubscriptionId && (row.billingStatus === "active" || row.billingStatus === "past_due");
-		if (target.id === "free") {
-			if (subscribed) await this.#stripe("DELETE", `/v1/subscriptions/${row.stripeSubscriptionId}`, { prorate: true, invoice_now: true });
-			await this.deps.db.update(org).set({ plan: "free", planInterval: null, billingStatus: subscribed ? "ended" : row.billingStatus, stripeSubscriptionId: null, planRenewsAt: null }).where(eq(org.id, row.id));
+		const row = await this.#licenseFor(id, who);
+		if (row.status === "ended") throw new RequestError(409, "license_ended", "This license has already ended.");
+		if (!row.stripeSubscriptionId) {
+			if (resume) throw new RequestError(409, "license_expires", "This license was carried over from an earlier plan and ends on its own; buy a license to keep editing.");
+			await this.deps.db.update(license).set({ status: "ended", updatedAt: new Date() }).where(eq(license.id, row.id));
 			return;
 		}
-		if (!subscribed) throw new RequestError(409, "checkout_required", "Choose a plan through checkout first.");
-		if (row.plan === target.id && row.planInterval === interval) return;
-		const price = this.priceFor(target.id, interval);
-		if (!price) throw new RequestError(503, "billing_not_configured", `There is no Stripe price for ${planLabel(target, interval)} on this instance yet.`);
+		const sub = await this.#stripe<StripeSubscription>("POST", `/v1/subscriptions/${row.stripeSubscriptionId}`, { cancel_at_period_end: !resume });
+		await this.#applyLicense(sub);
+	}
+
+	/** Stripe's customer portal for a person's own licenses: payment method, invoices. */
+	async licensePortal(userId: string): Promise<string> {
+		this.#requireOn();
+		const customer = await this.#ownCustomerOf(userId);
+		if (!customer) throw new RequestError(409, "no_customer", "There is nothing to manage yet: get a license first.");
+		const session = await this.#stripe<{ url: string }>("POST", "/v1/billing_portal/sessions", { customer, return_url: this.#web("/account/license") });
+		return session.url;
+	}
+
+	/** Makes or updates the license a subscription pays for, as Stripe sees it. */
+	async #applyLicense(sub: StripeSubscription): Promise<void> {
+		const db = this.deps.db;
+		const [existing] = await db.select().from(license).where(eq(license.stripeSubscriptionId, sub.id));
+		const status: LicenseRow["status"] | null = sub.status === "past_due" ? "past_due" : LIVE.includes(sub.status) ? "active" : ENDED.includes(sub.status) ? "ended" : null;
+		// `incomplete`: the first payment is not through yet; nothing is made until it is.
+		if (!status) return;
+		const item = sub.items?.data?.[0];
+		const cat = await plansOf(db);
+		const known = item ? versionForPrice(cat, item.price.id) : null;
+		const values = {
+			status,
+			stripeCustomerId: sub.customer,
+			renewsAt: status === "ended" ? null : periodEndOf(sub),
+			cancelAtPeriodEnd: !!sub.cancel_at_period_end,
+			...(known ? { planVersionId: known.version.id, interval: known.interval } : {}),
+			updatedAt: new Date(),
+		};
+		if (existing) {
+			await db.update(license).set(values).where(eq(license.id, existing.id));
+			return;
+		}
+		const meta = sub.metadata ?? {};
+		if (status === "ended" || !meta.userId) {
+			if (!meta.userId) console.warn(JSON.stringify({ tag: "stripe_license_unmatched", subscription: sub.id }));
+			return;
+		}
+		const [holder] = await db.select({ id: user.id }).from(user).where(eq(user.id, meta.userId));
+		if (!holder) return;
+		const paidBy = meta.paidByOrgId ? ((await db.select({ id: org.id }).from(org).where(eq(org.id, meta.paidByOrgId)))[0]?.id ?? null) : null;
+		await db
+			.insert(license)
+			.values({ ...values, userId: holder.id, paidByOrgId: paidBy, planVersionId: known?.version.id ?? (meta.planVersionId && cat.versions.has(meta.planVersionId) ? meta.planVersionId : null), stripeSubscriptionId: sub.id, createdBy: meta.createdBy || null })
+			.onConflictDoNothing();
+	}
+
+	/** The caller's own licenses, for Settings → Account → License. */
+	async myLicense(userId: string): Promise<MyLicense> {
+		const db = this.deps.db;
+		const cat = await plansOf(db);
+		const target = licensePlan(cat);
+		const rows = await this.#licenseRows(eq(license.userId, userId));
+		return {
+			enabled: this.enabled,
+			paymentsReady: this.enabled && this.paymentsReady,
+			plan: target ? planDto(cat, target) : null,
+			licenses: rows.map((r) => this.#licenseDto(cat, r)),
+			licensed: rows.some((r) => holds(r.license)),
+			hasCustomer: !!(await this.#ownCustomerOf(userId)),
+		};
+	}
+
+	/** Licenses with their holder's name and payer's name, the live ones first, ended ones only from the last 90 days. */
+	async #licenseRows(where: ReturnType<typeof eq>) {
+		const since = new Date(Date.now() - 90 * 86400_000);
+		const rows = await this.deps.db
+			.select({ license, name: user.name, orgName: org.name })
+			.from(license)
+			.innerJoin(user, eq(user.id, license.userId))
+			.leftJoin(org, eq(org.id, license.paidByOrgId))
+			.where(and(where, or(ne(license.status, "ended"), gt(license.updatedAt, since))))
+			.orderBy(asc(license.createdAt));
+		return rows.sort((a, b) => Number(holds(b.license)) - Number(holds(a.license)));
+	}
+
+	#licenseDto(cat: Catalog, r: { license: LicenseRow; name: string; orgName: string | null }): LicenseDto {
+		const l = r.license;
+		const v = l.planVersionId ? cat.versions.get(l.planVersionId) : undefined;
+		const expired = l.status !== "ended" && !holds(l);
+		return {
+			id: l.id,
+			userId: l.userId,
+			name: r.name,
+			paidBy: l.paidByOrgId ? "org" : "self",
+			orgName: r.orgName,
+			plan: v?.planId ?? "license",
+			interval: l.interval ?? null,
+			status: expired ? "ended" : l.status,
+			renewsAt: l.renewsAt?.toISOString() ?? null,
+			cancelAtPeriodEnd: l.cancelAtPeriodEnd,
+			expiresAt: l.expiresAt?.toISOString() ?? null,
+		};
+	}
+
+	/* ---------------------------------------------------------------------------------------------------------
+	 * Enterprise
+	 * ------------------------------------------------------------------------------------------------------- */
+
+	/** Seats an Enterprise subscription bills: its members who can edit, and at least the plan's minimum. */
+	async #seatsFor(row: OrgRow, minSeats: number): Promise<number> {
+		return Math.max(minSeats, (await editorsOf(this.deps.db, row.id)).length);
+	}
+
+	/**
+	 * A Checkout page for Enterprise. An org still on an old seat plan may move to it: that subscription is cancelled
+	 * (prorated) once the new one is through.
+	 */
+	async checkoutEnterprise(row: OrgRow, interval: PlanInterval, owner: { email: string }): Promise<string> {
+		this.#requireOn();
+		const cat = await plansOf(this.deps.db);
+		const target = enterprisePlan(cat);
+		if (!target) throw new RequestError(404, "plan_not_found", "There is no Enterprise plan on this instance.");
+		if (onEnterprise(cat, row)) throw new RequestError(409, "already_subscribed", "This organization already has Enterprise.");
+		if (subscribed(row) && !onLegacy(cat, row)) throw new RequestError(409, "already_subscribed", "This organization already has a subscription.");
+		const price = this.#priceOf(target.current, target.name, interval);
+		const quantity = await this.#seatsFor(row, target.limits.minSeats);
+		const customer = await this.#orgCustomer(row, owner.email);
+		const metadata = { kind: "enterprise", orgId: row.id, planVersionId: target.current.id, replaces: subscribed(row) ? (row.stripeSubscriptionId ?? "") : "" };
+		const session = await this.#stripe<{ url: string }>("POST", "/v1/checkout/sessions", {
+			mode: "subscription",
+			customer,
+			client_reference_id: row.id,
+			line_items: [{ price, quantity }],
+			automatic_tax: { enabled: true },
+			customer_update: { address: "auto", name: "auto" },
+			tax_id_collection: { enabled: true },
+			subscription_data: { metadata },
+			metadata,
+			success_url: this.#orgReturn(row, "?checkout=done"),
+			cancel_url: this.#orgReturn(row),
+		});
+		return session.url;
+	}
+
+	/** Stripe's customer portal for the org: payment method, invoices, billing address. */
+	async portal(row: OrgRow): Promise<string> {
+		this.#requireOn();
+		if (!row.stripeCustomerId) throw new RequestError(409, "no_customer", "There is nothing to manage yet: buy a license or Enterprise first.");
+		const session = await this.#stripe<{ url: string }>("POST", "/v1/billing_portal/sessions", { customer: row.stripeCustomerId, return_url: this.#orgReturn(row) });
+		return session.url;
+	}
+
+	/** Ends Enterprise at the end of the paid period: the org falls back to the default plan then. */
+	async cancelEnterprise(row: OrgRow): Promise<void> {
+		this.#requireOn();
+		const cat = await plansOf(this.deps.db);
+		if (!subscribed(row)) throw new RequestError(409, "not_subscribed", "This organization has no subscription to end.");
+		await this.#releaseSchedule(row);
+		const sub = await this.#stripe<StripeSubscription>("POST", `/v1/subscriptions/${row.stripeSubscriptionId}`, { cancel_at_period_end: true });
+		await this.deps.db
+			.update(org)
+			.set({ pendingPlanVersionId: cat.defaultPlan.current.id, pendingPlanInterval: null, pendingAt: periodEndOf(sub) ?? row.planRenewsAt ?? new Date(), stripeScheduleId: null })
+			.where(eq(org.id, row.id));
+	}
+
+	/** Lets go of a schedule that carried a pending change (from before licenses): the subscription goes on as it is. */
+	async #releaseSchedule(row: Pick<OrgRow, "stripeScheduleId">): Promise<void> {
+		if (!row.stripeScheduleId) return;
+		await this.#stripe("POST", `/v1/subscription_schedules/${row.stripeScheduleId}/release`, {}).catch((err) => {
+			// Already released or finished: nothing is left to undo.
+			if (!(err instanceof RequestError && err.status === 404)) throw err;
+		});
+	}
+
+	/** Keeps a subscription that was set to end ("Keep Enterprise"): it renews as before. */
+	async cancelPending(row: OrgRow): Promise<void> {
+		this.#requireOn();
+		if (!row.pendingPlanVersionId) throw new RequestError(409, "nothing_pending", "There is no change waiting to happen.");
+		const cat = await plansOf(this.deps.db);
+		if (onLegacy(cat, row)) throw new RequestError(409, "legacy_plan", "Plans from before licenses end when they renew. Buy licenses or Enterprise instead.");
+		if (row.stripeScheduleId) await this.#releaseSchedule(row);
+		else if (subscribed(row)) await this.#stripe("POST", `/v1/subscriptions/${row.stripeSubscriptionId}`, { cancel_at_period_end: false });
+		await this.deps.db.update(org).set(NO_PENDING).where(eq(org.id, row.id));
+	}
+
+	/**
+	 * A grandfathered Enterprise org takes its plan's current terms (Settings → Billing, "Switch to current terms"):
+	 * at once, prorated, whichever way the price goes (the coverage is the same).
+	 */
+	async currentTerms(row: OrgRow): Promise<void> {
+		this.#requireOn();
+		const cat = await plansOf(this.deps.db);
+		const p = cat.byId.get(row.plan);
+		if (!p || !onEnterprise(cat, row) || p.current.id === row.planVersionId) throw new RequestError(409, "already_current", "This organization is already on the current terms of its plan.");
+		const interval = row.planInterval ?? "month";
+		const price = this.#priceOf(p.current, p.name, interval);
 		const current = await this.#stripe<StripeSubscription>("GET", `/v1/subscriptions/${row.stripeSubscriptionId}`);
 		const item = current.items.data[0];
 		if (!item) throw new RequestError(502, "stripe_error", "The subscription has no item to change.");
-		// Only the owner's change touches the subscription's price: until then it keeps the price it was bought at.
-		const updated = await this.#stripe<StripeSubscription>("POST", `/v1/subscriptions/${row.stripeSubscriptionId}`, { items: [{ id: item.id, price }], proration_behavior: "always_invoice" });
+		const quantity = await this.#seatsFor(row, p.current.limits.minSeats);
+		const updated = await this.#stripe<StripeSubscription>("POST", `/v1/subscriptions/${row.stripeSubscriptionId}`, {
+			items: [{ id: item.id, price, quantity }],
+			proration_behavior: "always_invoice",
+			metadata: { kind: "enterprise", orgId: row.id, planVersionId: p.current.id },
+		});
+		await this.deps.db.update(org).set({ ...onVersion(p.current, interval), licenseSeats: quantity }).where(eq(org.id, row.id));
 		await this.applySubscription(updated);
+	}
+
+	/**
+	 * Bills an Enterprise org for the members who can edit now (at least the plan's minimum), prorated. Called after a
+	 * change of members and hourly; does nothing when the count did not change.
+	 */
+	async syncSeats(orgId: string): Promise<void> {
+		if (!this.enabled || !this.paymentsReady) return;
+		const db = this.deps.db;
+		const [row] = await db.select().from(org).where(eq(org.id, orgId));
+		if (!row) return;
+		const cat = await plansOf(db);
+		if (!onEnterprise(cat, row)) return;
+		const quantity = await this.#seatsFor(row, limitsOf(cat, row).minSeats);
+		if (quantity === row.licenseSeats) return;
+		const sub = await this.#stripe<StripeSubscription>("GET", `/v1/subscriptions/${row.stripeSubscriptionId}`);
+		const item = sub.items.data[0];
+		if (!item) return;
+		if (item.quantity !== quantity) await this.#stripe("POST", `/v1/subscriptions/${sub.id}`, { items: [{ id: item.id, quantity }], proration_behavior: "create_prorations" });
+		await db.update(org).set({ licenseSeats: quantity }).where(eq(org.id, row.id));
+	}
+
+	/** `syncSeats` without waiting or failing: a change of members never fails on Stripe. */
+	seatsChanged(orgId: string): void {
+		void this.syncSeats(orgId).catch((err) => console.error(JSON.stringify({ tag: "billing_seats_sync_failed", orgId, error: String(err) })));
+	}
+
+	/**
+	 * Orgs still on a seat plan from before licenses: their subscription is set to end when it renews (once), and the
+	 * org falls back to the default plan then. Returns how many were set.
+	 */
+	async endLegacy(): Promise<number> {
+		if (!this.enabled || !this.paymentsReady) return 0;
+		const db = this.deps.db;
+		const cat = await plansOf(db);
+		const rows = await db.select().from(org).where(and(isNotNull(org.stripeSubscriptionId), inArray(org.billingStatus, ["active", "past_due"]), isNull(org.pendingAt)));
+		let ended = 0;
+		for (const row of rows) {
+			if (!onLegacy(cat, row)) continue;
+			try {
+				await this.cancelEnterprise(row);
+				ended++;
+			} catch (err) {
+				console.error(JSON.stringify({ tag: "billing_legacy_end_failed", orgId: row.id, error: String(err) }));
+			}
+		}
+		return ended;
+	}
+
+	/**
+	 * Applies every scheduled change whose time has come and that Stripe's webhook has not brought in yet (the
+	 * hourly fallback). Returns how many.
+	 */
+	async applyDuePending(now = new Date()): Promise<number> {
+		const db = this.deps.db;
+		const cat = await plansOf(db);
+		const due = await db.select().from(org).where(and(isNotNull(org.pendingPlanVersionId), isNotNull(org.pendingAt), lte(org.pendingAt, now)));
+		let applied = 0;
+		for (const row of due) {
+			const to = row.pendingPlanVersionId ? cat.versions.get(row.pendingPlanVersionId) : undefined;
+			if (!to) {
+				await db.update(org).set(NO_PENDING).where(eq(org.id, row.id));
+				continue;
+			}
+			const ending = isFree(to) ? { billingStatus: "ended" as const, stripeSubscriptionId: null, planRenewsAt: null, licenseSeats: null } : {};
+			await db
+				.update(org)
+				.set({ ...onVersion(to, (row.pendingPlanInterval as PlanInterval | null) ?? row.planInterval), ...ending })
+				.where(and(eq(org.id, row.id), eq(org.pendingPlanVersionId, to.id)));
+			applied++;
+		}
+		return applied;
+	}
+
+	/* ---------------------------------------------------------------------------------------------------------
+	 * Prices pasted in Admin → Plans
+	 * ------------------------------------------------------------------------------------------------------- */
+
+	/**
+	 * Checks a pasted Stripe price against what the version sells: it exists, is active, in the version's currency,
+	 * recurring each month or year as the field says, at the version's amount (per seat). Null when it matches; else
+	 * what does not. Yard never creates or changes a price.
+	 */
+	async checkPrice(priceId: string, interval: PlanInterval, cents: number, currency = "usd"): Promise<string | null> {
+		let price: StripePrice;
+		try {
+			price = await this.#stripe<StripePrice>("GET", `/v1/prices/${encodeURIComponent(priceId)}`);
+		} catch (err) {
+			if (err instanceof RequestError && err.status === 404) return `${priceId} does not exist in this Stripe account.`;
+			throw err;
+		}
+		const problems: string[] = [];
+		if (!price.active) problems.push("it is archived (inactive)");
+		if (price.currency?.toLowerCase() !== currency.toLowerCase()) problems.push(`its currency is ${price.currency?.toUpperCase()}, not ${currency.toUpperCase()}`);
+		if (!price.recurring) problems.push("it is a one-time price, not a recurring one");
+		else if (price.recurring.interval !== interval || (price.recurring.interval_count ?? 1) !== 1) problems.push(`it bills every ${price.recurring.interval_count && price.recurring.interval_count > 1 ? `${price.recurring.interval_count} ` : ""}${price.recurring.interval}, not every ${interval}`);
+		if (price.unit_amount !== cents) problems.push(`its amount is ${price.unit_amount === null ? "not fixed" : money(price.unit_amount, price.currency)}, not ${money(cents, currency)}`);
+		return problems.length ? `${priceId}: ${problems.join("; ")}.` : null;
 	}
 
 	/* ---------------------------------------------------------------------------------------------------------
@@ -356,35 +636,59 @@ export class Billing {
 		return rows.find((r) => r.stripeCustomerId === customer) ?? rows[0] ?? null;
 	}
 
-	/** Sets the org's plan from a subscription as Stripe sees it. */
+	/** A subscription that pays for a license (by its metadata, or because a license already has it). */
+	async #isLicense(sub: Pick<StripeSubscription, "id" | "metadata">): Promise<boolean> {
+		if (sub.metadata?.kind === "license") return true;
+		const [row] = await this.deps.db.select({ id: license.id }).from(license).where(eq(license.stripeSubscriptionId, sub.id));
+		return !!row;
+	}
+
+	/**
+	 * Applies a subscription as Stripe sees it: a license's, or an org's (Enterprise, or a plan from before licenses).
+	 * For an org, a price it already has (its own version, also a grandfathered one) changes nothing about its terms;
+	 * another price puts it on exactly that version's terms.
+	 */
 	async applySubscription(sub: StripeSubscription): Promise<void> {
+		if (await this.#isLicense(sub)) return this.#applyLicense(sub);
 		const row = await this.#orgFor(sub.customer, sub.metadata?.orgId);
 		if (!row) {
 			console.warn(JSON.stringify({ tag: "stripe_subscription_unmatched", subscription: sub.id }));
 			return;
 		}
 		// Another subscription than the one we track (an old one ending): only the current one decides.
-		if (row.stripeSubscriptionId && row.stripeSubscriptionId !== sub.id && !["active", "trialing", "past_due"].includes(sub.status)) return;
+		if (row.stripeSubscriptionId && row.stripeSubscriptionId !== sub.id && !LIVE.includes(sub.status)) return;
 		const item = sub.items?.data?.[0];
-		const known = item ? this.planForPrice(item.price.id) : null;
-		const periodEnd = sub.current_period_end ?? item?.current_period_end;
+		const cat = await plansOf(this.deps.db);
+		const own = versionOf(cat, row);
+		const ownInterval = item && own.stripePriceMonth === item.price.id ? "month" : item && own.stripePriceYear === item.price.id ? "year" : null;
+		const known = ownInterval ? { version: own, interval: ownInterval as PlanInterval } : item ? versionForPrice(cat, item.price.id) : null;
 		const base = { stripeCustomerId: sub.customer, stripeSubscriptionId: sub.id };
-		if (sub.status === "active" || sub.status === "trialing" || sub.status === "past_due") {
+		if (LIVE.includes(sub.status)) {
 			if (!known) console.warn(JSON.stringify({ tag: "stripe_unknown_price", price: item?.price.id ?? null }));
+			const terms = !known ? {} : ownInterval && row.planVersionId ? { planInterval: known.interval } : onVersion(known.version, known.interval);
+			// The subscription no longer ends: nothing waits any more.
+			const pendingDone = row.pendingPlanVersionId && !sub.cancel_at_period_end && !row.stripeScheduleId && !sub.schedule ? NO_PENDING : {};
 			await this.deps.db
 				.update(org)
 				.set({
 					...base,
-					...(known ? { plan: known.plan, planInterval: known.interval } : {}),
+					...pendingDone,
+					...terms,
 					billingStatus: sub.status === "past_due" ? "past_due" : "active",
-					planRenewsAt: periodEnd ? new Date(periodEnd * 1000) : null,
-					// A plan that fits now: should it end later, the owner hears about it again.
-					overSeatsNotifiedAt: null,
+					planRenewsAt: periodEndOf(sub),
+					licenseSeats: known?.version.limits.coversOrg ? (item?.quantity ?? null) : null,
 				})
 				.where(eq(org.id, row.id));
+			// Enterprise replaced a plan from before licenses: that subscription ends now, prorated.
+			const replaces = sub.metadata?.replaces;
+			if (replaces && replaces !== sub.id && row.stripeSubscriptionId === replaces) {
+				await this.#stripe("DELETE", `/v1/subscriptions/${replaces}`, { prorate: true }).catch((err) => {
+					if (!(err instanceof RequestError && err.status === 404)) throw err;
+				});
+			}
 			return;
 		}
-		if (sub.status === "canceled" || sub.status === "incomplete_expired" || sub.status === "unpaid") {
+		if (ENDED.includes(sub.status)) {
 			await this.#ended(row.id, sub.customer);
 			return;
 		}
@@ -392,8 +696,13 @@ export class Billing {
 		await this.deps.db.update(org).set({ stripeCustomerId: sub.customer }).where(eq(org.id, row.id));
 	}
 
+	/** The subscription is over: the default plan's current terms, nothing pending. */
 	async #ended(orgId: string, customer: string): Promise<void> {
-		await this.deps.db.update(org).set({ stripeCustomerId: customer, plan: "free", planInterval: null, billingStatus: "ended", stripeSubscriptionId: null, planRenewsAt: null }).where(eq(org.id, orgId));
+		const cat = await plansOf(this.deps.db);
+		await this.deps.db
+			.update(org)
+			.set({ stripeCustomerId: customer, ...defaultTerms(cat), ...NO_PENDING, planInterval: null, billingStatus: "ended", stripeSubscriptionId: null, planRenewsAt: null, licenseSeats: null })
+			.where(eq(org.id, orgId));
 	}
 
 	async handleEvent(event: { type: string; data: { object: Record<string, unknown> } }): Promise<void> {
@@ -401,11 +710,16 @@ export class Billing {
 		switch (event.type) {
 			case "checkout.session.completed": {
 				const customer = object.customer as string | undefined;
-				const orgId = (object.client_reference_id as string | undefined) ?? (object.metadata as Record<string, string> | undefined)?.orgId;
+				const metadata = object.metadata as Record<string, string> | undefined;
+				const subId = object.subscription as string | undefined;
+				if (metadata?.kind === "license") {
+					if (subId) await this.applySubscription(await this.#stripe<StripeSubscription>("GET", `/v1/subscriptions/${subId}`));
+					return;
+				}
+				const orgId = (object.client_reference_id as string | undefined) ?? metadata?.orgId;
 				const row = await this.#orgFor(customer, orgId);
 				if (!row || !customer) return;
 				await this.deps.db.update(org).set({ stripeCustomerId: customer }).where(eq(org.id, row.id));
-				const subId = object.subscription as string | undefined;
 				if (subId) await this.applySubscription(await this.#stripe<StripeSubscription>("GET", `/v1/subscriptions/${subId}`));
 				return;
 			}
@@ -415,14 +729,33 @@ export class Billing {
 				return;
 			case "customer.subscription.deleted": {
 				const sub = object as unknown as StripeSubscription;
+				if (await this.#isLicense(sub)) {
+					await this.#applyLicense({ ...sub, status: "canceled" });
+					return;
+				}
 				const row = await this.#orgFor(sub.customer, sub.metadata?.orgId);
 				if (row && (!row.stripeSubscriptionId || row.stripeSubscriptionId === sub.id)) await this.#ended(row.id, sub.customer);
 				return;
 			}
+			case "subscription_schedule.released":
+			case "subscription_schedule.canceled": {
+				// Released by hand in Stripe's dashboard: the change it carried will not happen.
+				const id = object.id as string | undefined;
+				if (id) await this.deps.db.update(org).set(NO_PENDING).where(and(eq(org.stripeScheduleId, id), isNotNull(org.pendingAt), gt(org.pendingAt, new Date())));
+				return;
+			}
 			case "invoice.payment_failed": {
+				// Full access while Stripe retries; only an ended subscription takes anything away.
+				const subId = object.subscription as string | undefined;
+				if (subId) {
+					const [held] = await this.deps.db.select().from(license).where(eq(license.stripeSubscriptionId, subId));
+					if (held) {
+						if (held.status === "active") await this.deps.db.update(license).set({ status: "past_due", updatedAt: new Date() }).where(eq(license.id, held.id));
+						return;
+					}
+				}
 				const row = await this.#orgFor(object.customer as string | undefined, null);
-				// Full access while Stripe retries; only an ended subscription makes the org over seats.
-				if (row && row.billingStatus === "active") await this.deps.db.update(org).set({ billingStatus: "past_due" }).where(eq(org.id, row.id));
+				if (row && row.billingStatus === "active" && (!subId || row.stripeSubscriptionId === subId)) await this.deps.db.update(org).set({ billingStatus: "past_due" }).where(eq(org.id, row.id));
 				return;
 			}
 		}
@@ -434,86 +767,84 @@ export class Billing {
 
 	async summary(row: OrgRow, caller: { userId: string; role: OrgRole }): Promise<BillingDto> {
 		const db = this.deps.db;
-		const people = await db
+		const cat = await plansOf(db);
+		const on = this.enabled;
+		const members = await db
 			.select({ userId: orgMember.userId, name: user.name, role: orgMember.role })
 			.from(orgMember)
 			.innerJoin(user, eq(user.id, orgMember.userId))
 			.where(eq(orgMember.orgId, row.id))
 			.orderBy(asc(orgMember.createdAt), asc(orgMember.userId));
-		const editors = people.filter((p) => takesSeat(p.role));
-		const viewers = people.filter((p) => !takesSeat(p.role));
-		const plan = effectivePlan(row);
-		const on = this.enabled;
-		const overSeats = on && !planFits(plan, editors.length, viewers.length);
-		const keeperId = keeperOf(editors);
-		const keeper = editors.find((e) => e.userId === keeperId);
-		const [pending] = await db
+		const ids = members.map((m) => m.userId);
+		const held = ids.length ? (await db.select().from(license).where(and(inArray(license.userId, ids), ne(license.status, "ended")))).filter((l) => holds(l)) : [];
+		const byUser = new Map<string, LicenseRow[]>();
+		for (const l of held) byUser.set(l.userId, [...(byUser.get(l.userId) ?? []), l]);
+		const enterprise = onEnterprise(cat, row);
+		const viaOf = (userId: string) => {
+			const mine = byUser.get(userId) ?? [];
+			return mine.some((l) => !l.paidByOrgId) ? ("own" as const) : mine.length ? ("org" as const) : enterprise ? ("enterprise" as const) : null;
+		};
+		const people = members
+			.filter((m) => takesSeat(m.role))
+			.map((m) => {
+				const via = viaOf(m.userId);
+				return { userId: m.userId, name: m.name, role: m.role, licensed: !on || m.role === "owner" || via !== null, via };
+			});
+		const [invites] = await db
 			.select({ n: count() })
 			.from(orgInvite)
 			.where(and(eq(orgInvite.orgId, row.id), isNull(orgInvite.revokedAt), gt(orgInvite.expiresAt, new Date())));
-		const paying = row.billingStatus === "active" || row.billingStatus === "past_due";
+		const version = versionOf(cat, row);
+		const current = cat.byId.get(version.planId)?.current;
+		const interval = row.planInterval ?? "month";
+		// The org's own limits: a grandfathered org keeps a lower minimum.
+		const minSeats = limitsOf(cat, row).minSeats;
+		const seats = row.licenseSeats ?? (await this.#seatsFor(row, minSeats));
+		const callerVia = viaOf(caller.userId);
+		const callerFree = editsFree(caller.role, caller.userId);
 		return {
 			enabled: on,
-			plan: plan.id,
-			interval: plan.id === "free" ? null : (row.planInterval ?? null),
-			status: row.billingStatus,
-			seats: { used: editors.length, included: plan.seats },
-			editors,
-			viewers,
-			pendingInvites: pending?.n ?? 0,
-			overSeats,
-			keeper: keeper ? { userId: keeper.userId, name: keeper.name } : null,
-			readOnly: overSeats && takesSeat(caller.role) && caller.userId !== keeperId,
-			fits: smallestPlanFor(editors.length, viewers.length).id,
-			upgradeTo: on && !planFits(plan, editors.length + 1) ? smallestPlanFor(editors.length + 1).id : null,
-			renewsAt: paying ? (row.planRenewsAt?.toISOString() ?? null) : null,
-			nextChargeCents: paying && plan.id !== "free" ? priceCents(plan, row.planInterval ?? "month") : null,
+			paymentsReady: on && this.paymentsReady,
+			plans: choosable(cat)
+				.filter((p) => !isFree(p.current))
+				.map((p) => planDto(cat, p)),
+			enterprise: enterprise
+				? {
+						plan: version.planId,
+						terms: termsDto(cat, version),
+						interval: row.planInterval ?? null,
+						status: row.billingStatus === "past_due" ? "past_due" : "active",
+						seats,
+						minSeats,
+						renewsAt: row.planRenewsAt?.toISOString() ?? null,
+						nextChargeCents: row.pendingPlanVersionId ? null : priceCents(version, interval) * seats,
+						grandfathered: !!current && current.id !== version.id,
+						currentTerms: current && current.id !== version.id ? termsDto(cat, current) : null,
+						endsAt: row.pendingPlanVersionId && row.pendingAt ? row.pendingAt.toISOString() : null,
+					}
+				: null,
+			people,
+			licenses: (await this.#licenseRows(eq(license.paidByOrgId, row.id))).map((r) => this.#licenseDto(cat, r)),
+			legacy: onLegacy(cat, row) ? { plan: cat.byId.get(row.plan)?.name ?? row.plan, renewsAt: (row.pendingAt ?? row.planRenewsAt)?.toISOString() ?? null } : null,
+			caller: { licensed: !on || callerVia !== null, via: callerVia, free: callerFree, readOnly: on && takesSeat(caller.role) && !callerFree && callerVia === null },
+			pendingInvites: invites?.n ?? 0,
 			canManage: caller.role === "owner",
 			hasCustomer: !!row.stripeCustomerId,
 		};
 	}
 
-	/* ---------------------------------------------------------------------------------------------------------
-	 * The over-seats email
-	 * ------------------------------------------------------------------------------------------------------- */
-
-	/**
-	 * Emails the keeper of every org that is over seats, once (`overSeatsNotifiedAt`): when billing goes live, and
-	 * again only after a plan fitted in between. Returns how many went out.
-	 */
-	async notifyOverSeats(): Promise<number> {
-		if (!this.enabled) return 0;
-		const db = this.deps.db;
-		const counts = await db.select({ orgId: orgMember.orgId, role: orgMember.role, n: count() }).from(orgMember).groupBy(orgMember.orgId, orgMember.role);
-		const used = new Map<string, number>();
-		const viewers = new Map<string, number>();
-		for (const c of counts) {
-			const into = takesSeat(c.role) ? used : viewers;
-			into.set(c.orgId, (into.get(c.orgId) ?? 0) + c.n);
-		}
-		let sent = 0;
-		for (const row of await db.select().from(org)) {
-			const over = !planFits(effectivePlan(row), used.get(row.id) ?? 0, viewers.get(row.id) ?? 0);
-			if (!over) {
-				if (row.overSeatsNotifiedAt) await db.update(org).set({ overSeatsNotifiedAt: null }).where(eq(org.id, row.id));
-				continue;
-			}
-			if (row.overSeatsNotifiedAt) continue;
-			const state = await seatState(db, row);
-			const [keeper] = state.keeperId ? await db.select({ email: user.email, name: user.name }).from(user).where(eq(user.id, state.keeperId)) : [];
-			// Claim it first, so two processes never send it twice.
-			const [claimed] = await db.update(org).set({ overSeatsNotifiedAt: new Date() }).where(and(eq(org.id, row.id), isNull(org.overSeatsNotifiedAt))).returning({ id: org.id });
-			if (!claimed || !keeper) continue;
-			await this.deps.mailer.send({ to: keeper.email, kind: "notify", ...overSeatsEmail(this.deps, { orgName: row.name, slug: row.slug, plan: state.plan, used: state.used, viewers: state.viewers }) });
-			sent++;
-		}
-		return sent;
-	}
-
-	/** Checks now and then hourly, on one API process (`cluster.leader`). Only with BILLING on. */
+	/** Ends legacy plans when they renew, applies scheduled changes that are due, bills Enterprise seats: now and hourly, on one API process (`cluster.leader`). Only with BILLING on. */
 	start(): void {
 		if (!this.enabled || this.#timer) return;
-		const run = () => void this.deps.cluster.leader("billing-over-seats", async () => void (await this.notifyOverSeats())).catch((err) => console.error(JSON.stringify({ tag: "billing_over_seats_failed", error: String(err) })));
+		const run = () =>
+			void this.deps.cluster
+				.leader("billing-hourly", async () => {
+					await this.endLegacy();
+					await this.applyDuePending();
+					const cat = await plansOf(this.deps.db);
+					for (const row of await this.deps.db.select().from(org).where(isNotNull(org.stripeSubscriptionId))) if (onEnterprise(cat, row)) await this.syncSeats(row.id).catch(() => undefined);
+				})
+				.catch((err) => console.error(JSON.stringify({ tag: "billing_hourly_failed", error: String(err) })));
 		this.#timer = setInterval(run, 3600_000);
 		this.#timer.unref?.();
 		setTimeout(run, 10_000).unref?.();
@@ -523,34 +854,4 @@ export class Billing {
 		if (this.#timer) clearInterval(this.#timer);
 		this.#timer = null;
 	}
-}
-
-function overSeatsEmail(deps: Pick<AppDeps, "env">, input: { orgName: string; slug: string; plan: Plan; used: number; viewers: number }) {
-	const fits = smallestPlanFor(input.used, input.viewers);
-	const web = deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "");
-	// Only viewers too many: a plan without them (Solo) that still fits its editors. Nobody loses anything then.
-	const onlyViewers = planFits(input.plan, input.used);
-	const total = input.used + (input.plan.viewers ? 0 : input.viewers);
-	const viewers = input.viewers === 1 ? "1 viewer" : `${input.viewers} viewers`;
-	return {
-		subject: `${input.orgName} needs a plan for ${total} people`,
-		...renderEmail({
-			baseUrl: web,
-			preheader: onlyViewers ? `${input.orgName} has ${viewers}; ${input.plan.name} is for one person.` : `${input.orgName} has ${input.used} people who can edit; ${input.plan.name} includes ${input.plan.seats ?? "any number"}.`,
-			heading: `${input.orgName} needs a plan`,
-			paragraphs: onlyViewers
-				? [
-						`${input.orgName} has ${viewers}, and the ${input.plan.name} plan is for one person, with no viewers. They can still read everything, but ${input.orgName} takes no invites until a plan fits.`,
-						`${planLabel(fits)} fits: viewers are free on every team plan. Or remove them. Nothing is deleted, and monitors keep running and alerting.`,
-					]
-				: [
-						`${input.orgName} has ${input.used} people who can edit, and the ${input.plan.name} plan includes ${input.plan.seats === 1 ? "1" : input.plan.seats}. You keep full access; everyone else can view but not change anything or run agents until a plan fits.`,
-						input.plan.viewers
-							? `${planLabel(fits)} fits. Or make people viewers: people who only read are free on every team plan. Nobody is removed, nothing is deleted, and monitors keep running and alerting.`
-							: `${planLabel(fits)} fits, and people who only read are free on every team plan. Nobody is removed, nothing is deleted, and monitors keep running and alerting.`,
-					],
-			action: { label: "Choose a plan", url: `${web}/${input.slug}/settings/billing` },
-			footer: { reason: `You got this because you are the owner of ${input.orgName} on Yard.` },
-		}),
-	};
 }

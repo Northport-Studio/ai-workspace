@@ -38,9 +38,12 @@ export function cookieFrom(res: Response): string {
 	return header.split(";")[0] ?? "";
 }
 
-/** A fully migrated app on in-memory Postgres. Each call is isolated. */
+/**
+ * A fully migrated app on in-memory Postgres. Each call is isolated. Billing is off unless a test turns it on
+ * (`BILLING: "1"`), so tests about other things are not limited by plans; pass `BILLING: ""` for the default.
+ */
 export async function createTestApp(overrides: Record<string, string> = {}): Promise<TestApp> {
-	const env = loadEnv({ NODE_ENV: "test", WEB_ORIGINS: TEST_ORIGIN, YARD_TEST_ENDPOINTS: "1", ...overrides });
+	const env = loadEnv({ NODE_ENV: "test", WEB_ORIGINS: TEST_ORIGIN, YARD_TEST_ENDPOINTS: "1", BILLING: "0", ...overrides });
 	const dbHandle = await createDb("pglite://memory");
 	await dbHandle.migrate();
 	const deps = createDeps(env, dbHandle.db);

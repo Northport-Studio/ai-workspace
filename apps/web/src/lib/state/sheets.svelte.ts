@@ -100,6 +100,12 @@ export class SheetsState {
 		}
 	}
 
+	/** A prototype just deleted leaves the lists at once, before the server is read again. */
+	forgetPrototype(id: string): void {
+		if (!this.boardItems.some((held) => held.prototypes.some((proto) => proto.id === id))) return;
+		this.boardItems = this.boardItems.map((held) => ({ ...held, prototypes: held.prototypes.filter((proto) => proto.id !== id) }));
+	}
+
 	/** Adds a tab to a board (the first board when none is named), after its others. Resolves to it, or rejects with a readable message. */
 	async create(name: string, boardId?: string, kind?: "tab" | "canvas"): Promise<SheetDto> {
 		const sheet = await unwrap(api.POST("/v1/workspaces/{ws}/sheets", { params: { path: { ws: this.workspaceId } }, body: { name, ...(boardId ? { boardId } : {}), ...(kind ? { kind } : {}) } }));

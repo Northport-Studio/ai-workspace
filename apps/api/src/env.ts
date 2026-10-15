@@ -90,22 +90,14 @@ const EnvSchema = z.object({
 	/** `CLUSTER=memory`: processes with the same group talk to each other (tests run several stacks). */
 	CLUSTER_GROUP: z.string().default("default"),
 	/**
-	 * Plans and seats (docs/public/features/billing.md). Unset (self-hosted Yard, development): nothing is limited;
-	 * viewers are still read-only, which is a role, not billing.
+	 * Plans and seats (docs/public/features/billing.md). On unless `BILLING=0`: every org is limited by its plan, the
+	 * default plan (Solo, one person) included, even before Stripe is set up. `BILLING=0` (a self-hosted instance that
+	 * wants no limits): nothing is limited; viewers are still read-only, which is a role, not billing.
 	 */
-	BILLING: bool(false),
+	BILLING: bool(true),
 	STRIPE_SECRET_KEY: optional,
 	/** The signing secret of the `/v1/webhooks/stripe` endpoint (`whsec_…`). */
 	STRIPE_WEBHOOK_SECRET: optional,
-	/** Stripe price ids per plan and interval; the euro amounts live in packages/shared/src/plans.ts. */
-	STRIPE_PRICE_TEAM2_MONTH: optional,
-	STRIPE_PRICE_TEAM2_YEAR: optional,
-	STRIPE_PRICE_TEAM5_MONTH: optional,
-	STRIPE_PRICE_TEAM5_YEAR: optional,
-	STRIPE_PRICE_TEAM10_MONTH: optional,
-	STRIPE_PRICE_TEAM10_YEAR: optional,
-	STRIPE_PRICE_BUSINESS_MONTH: optional,
-	STRIPE_PRICE_BUSINESS_YEAR: optional,
 	/** Where Stripe's API is. Tests point it at a stand-in. */
 	STRIPE_API_URL: z.string().default("https://api.stripe.com"),
 	/**

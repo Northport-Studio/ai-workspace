@@ -29,17 +29,14 @@
 	import type { Snippet } from "svelte";
 	import Icon from "../Icon.svelte";
 	import Button from "../Button.svelte";
-	import IconButton from "../IconButton.svelte";
 	import TextArea from "../TextArea.svelte";
+	import ScreenStrip from "./ScreenStrip.svelte";
 	import ZoomImage from "./ZoomImage.svelte";
 	import type { ZoomPlace } from "./zoom-view.ts";
 
 	interface Props {
 		name: string;
 		src: string;
-		/** 1-based place among the screens, and how many there are. */
-		index: number;
-		total: number;
 		thumbs: ScreenThumb[];
 		currentId: string;
 		pins: ScreenPin[];
@@ -68,7 +65,7 @@
 		oncomment?: () => void;
 	}
 
-	let { name, src, index, total, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onpin, oncomments, onkept, popover, draft = "", ondraft, oncomment }: Props = $props();
+	let { name, src, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onpin, oncomments, onkept, popover, draft = "", ondraft, oncomment }: Props = $props();
 
 	/** Where the pointer is over the picture's frame, in px, for the "Click to comment" label; null: not over it, or dragging. */
 	let hover = $state<{ x: number; y: number } | null>(null);
@@ -120,21 +117,10 @@
 
 <div class="flex min-w-0 flex-col gap-3" data-screen-view={currentId}>
 	{#if !phone}
-		<div class="flex min-w-0 flex-none items-center gap-2">
-			<button type="button" class="inline-flex h-8 flex-none items-center gap-2 rounded-control border-none bg-transparent px-3 text-small font-medium text-fg hover:bg-surface-hover" data-all-screens onclick={onall}><Icon name="arrow-left" size={16} />All screens</button>
-			<span class="whitespace-nowrap text-small text-fg-muted" data-screen-index>{index} of {total}</span>
-			<span class="flex-1"></span>
-			<span class="flex min-w-0 items-center gap-1.5 overflow-x-auto">
-				{#each thumbs as thumb (thumb.id)}
-					<button type="button" class="flex-none border-none bg-transparent p-0" aria-label={thumb.name} aria-current={thumb.id === currentId ? "true" : undefined} title={thumb.name} onclick={() => onscreen(thumb.id)}>
-						<img src={thumb.src} alt="" class={["block h-8 w-12 rounded-control border object-cover object-left-top", thumb.id === currentId ? "border-accent-text" : "border-line opacity-60", !thumb.kept && "grayscale"]} />
-					</button>
-				{/each}
-			</span>
-			<IconButton label="Previous screen" disabled={!prev} onclick={() => prev && onscreen(prev.id)}><Icon name="chevron-left" size={16} /></IconButton>
-			<IconButton label="Next screen" disabled={!next} onclick={() => next && onscreen(next.id)}><Icon name="chevron-right" size={16} /></IconButton>
+		<ScreenStrip {thumbs} {currentId} onstep={onscreen}>
+			{#snippet lead()}<button type="button" class="inline-flex h-8 flex-none items-center gap-2 rounded-control border-none bg-transparent px-3 text-small font-medium text-fg hover:bg-surface-hover" data-all-screens onclick={onall}><Icon name="arrow-left" size={16} />All screens</button>{/snippet}
 			{@render actions()}
-		</div>
+		</ScreenStrip>
 	{/if}
 	{#if canEdit}
 		<p class="m-0 flex min-w-0 items-center gap-2 text-small text-fg-muted" data-screen-pin-hint>

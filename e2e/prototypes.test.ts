@@ -283,4 +283,37 @@ describe("prototypes", () => {
 		}),
 		180_000,
 	);
+
+	test(
+		"Delete… on a card of the Prototypes list deletes it there, without opening its board; deleted on its own page, the list takes the page's place, so Back does not reopen it",
+		journey("prototype-delete", () => [alex], async () => {
+			const base = new URL(alex.url()).pathname.replace(/\/$/, "");
+			const list = `${base}/prototypes`;
+			await alex.goto(list);
+			const cards = alex.locator("[data-overview-card]");
+			await until("both prototypes are listed", () => cards.count(), (n) => n === 2, 20_000);
+			const card = alex.locator(`[data-overview-card='${proto}']`);
+			await alex.locator(`[data-overview-menu='${proto}']`).click();
+			await alex.getByRole("menuitem", { name: "Delete…" }).click();
+			await alex.getByRole("button", { name: "Delete prototype" }).click();
+			await until("the card is gone", () => card.count(), (n) => n === 0, 20_000);
+			expect(new URL(alex.url()).pathname).toBe(list);
+			await alex.reload();
+			await until("the list is read again", () => cards.count(), (n) => n === 1, 20_000);
+			expect(await card.count()).toBe(0);
+
+			// The other one, from its own page: back on the list, and Back goes to where the person was before it.
+			const other = (await cards.first().getAttribute("data-overview-card"))!;
+			await cards.first().locator("a").click();
+			await alex.waitForURL((url) => url.pathname.endsWith(`/prototypes/${other}`), T);
+			await alex.getByRole("button", { name: "Delete", exact: true }).click();
+			await alex.getByRole("button", { name: "Delete prototype" }).click();
+			await alex.waitForURL((url) => url.pathname === list, T);
+			await until("the list is empty", () => cards.count(), (n) => n === 0, 20_000);
+			await alex.goBack();
+			await until("Back leaves the list", () => new URL(alex.url()).pathname, (path) => path !== list, 20_000);
+			expect(new URL(alex.url()).pathname.endsWith(`/prototypes/${other}`)).toBe(false);
+		}),
+		120_000,
+	);
 });

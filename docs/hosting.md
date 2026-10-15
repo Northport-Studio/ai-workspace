@@ -888,17 +888,30 @@ and administering an instance is here and in [deploy.md](deploy.md).
 
 ### Billing setup
 
-Billing is off unless the API runs with `BILLING=1`: nothing is limited,
-and viewers are still read-only, which is a role, not billing. To bill,
-also set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, one Stripe price per
-plan and interval (`STRIPE_PRICE_TEAM2_MONTH`, `STRIPE_PRICE_TEAM2_YEAR`,
-`STRIPE_PRICE_TEAM5_MONTH`, `STRIPE_PRICE_TEAM5_YEAR`,
-`STRIPE_PRICE_TEAM10_MONTH`, `STRIPE_PRICE_TEAM10_YEAR`,
-`STRIPE_PRICE_BUSINESS_MONTH`, `STRIPE_PRICE_BUSINESS_YEAR`) with Stripe Tax
-on, and point a Stripe webhook at `<api>/v1/webhooks/stripe` for
-`checkout.session.completed`, `customer.subscription.created`,
-`customer.subscription.updated`, `customer.subscription.deleted` and
-`invoice.payment_failed`. What users see of plans and seats is in
+Billing is on unless the API runs with `BILLING=0`: people without a
+license are read-only outside what they own, even before Stripe is set up.
+With `BILLING=0` nothing is limited, and viewers are still read-only, which
+is a role, not billing. To take payments, also set `STRIPE_SECRET_KEY` and
+`STRIPE_WEBHOOK_SECRET`, with Stripe Tax on, and point a Stripe webhook at
+`<api>/v1/webhooks/stripe` for `checkout.session.completed`,
+`customer.subscription.created`, `customer.subscription.updated`,
+`customer.subscription.deleted`, `subscription_schedule.released` and
+`invoice.payment_failed`.
+
+Instance admins manage the plans in **Admin → Plans**
+(`apps/web/src/routes/(app)/admin/plans`, `apps/api/src/v1/admin-plans.ts`):
+change prices, currency and the minimum number of seats, mark a plan as
+covering the whole organization (Enterprise), order, hide or archive it.
+
+Yard never creates Stripe products or prices. For each paid plan version,
+create a monthly and a yearly recurring per-unit price in Stripe's
+dashboard, in the version's currency and at its amounts per seat, and
+paste their ids into Admin → Plans. With a Stripe key set, Yard checks each
+id (it exists, is active, in the right currency, bills every month or year
+as pasted, at the right amount) and refuses one that does not match,
+saying what differs. A paid version without price ids saves and shows as
+"not buyable yet". Stripe prices cannot change, so a new price always means
+new Stripe prices in a new version. What users see of plans and licenses is in
 `docs/public/features/billing.md`.
 
 ### In-app feedback and the admin inbox

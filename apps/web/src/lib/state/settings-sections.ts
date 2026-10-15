@@ -23,6 +23,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 /** Account sub-navigation, under `/account`. Profile is `/account` itself. */
 export const ACCOUNT_SECTIONS = [
 	{ id: "profile", label: "Profile", path: "/account" },
+	{ id: "license", label: "License", path: "/account/license" },
 	{ id: "appearance", label: "Appearance", path: "/account/appearance" },
 	{ id: "context", label: "Agent context", path: "/account/context" },
 	{ id: "security", label: "Security", path: "/account/security" },

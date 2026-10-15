@@ -8,6 +8,7 @@ import { runnerLinkRoute } from "./ws/runner-link.ts";
 import { terminalRoute } from "./ws/terminal.ts";
 import { websocketHandlers, type WsData } from "./ws/router.ts";
 import { forwardedClient } from "./lib/client-ip.ts";
+import { importLegacyStripePrices } from "./lib/plans.ts";
 
 export interface BootOptions {
 	env?: Env;
@@ -28,6 +29,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	const env = options.env ?? loadEnv();
 	const dbHandle = options.dbHandle ?? (await createDb(resolveDatabaseUrl(env)));
 	await dbHandle.migrate();
+	// Plans used to take their Stripe prices from STRIPE_PRICE_* variables: copied into the plans once, then never read.
+	await importLegacyStripePrices(dbHandle.db);
 
 	const deps = createDeps(env, dbHandle.db);
 	await deps.cluster.start(env.DATABASE_URL);

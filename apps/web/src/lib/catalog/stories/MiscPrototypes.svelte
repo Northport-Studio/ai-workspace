@@ -277,8 +277,6 @@
 		<PrototypeScreenView
 			name="A · Page"
 			src={shot("selected")}
-			index={1}
-			total={3}
 			thumbs={[{ id: "page", name: "A · Page", src: shot("selected"), kept: screenKept }, { id: "compose", name: "B · Compose", src: shot("bar"), kept: true }, { id: "stacks", name: "E · Stacks", src: shot("dialog"), kept: false }]}
 			currentId="page"
 			pins={pins ? PINS : []}

@@ -13,6 +13,8 @@
 		current?: boolean;
 		/** Too few seats for the people who edit now: why, in words. */
 		tooSmall?: string;
+		/** It cannot be bought here yet ("Payments are not set up yet"): shown instead of the price's second line. */
+		unavailable?: string;
 	}
 </script>
 
@@ -34,11 +36,11 @@
 <div role="radiogroup" aria-label={label} class="flex flex-col gap-2" data-plan-picker>
 	{#each plans as plan (plan.id)}
 		<span class="contents" data-plan-choice={plan.id}>
-			<OptionRow title={plan.name} description={plan.tooSmall ?? plan.description} selected={value === plan.id} disabled={disabled || !!plan.tooSmall} onselect={() => onchange(plan.id)}>
+			<OptionRow title={plan.name} description={plan.tooSmall ?? plan.description} selected={value === plan.id} disabled={disabled || !!plan.tooSmall || !!plan.unavailable} onselect={() => onchange(plan.id)}>
 				{#snippet trailing()}
 					<span class="flex flex-none flex-col items-end gap-0.5 text-right">
 						<span class="whitespace-nowrap text-body"><span class="font-semibold">{plan.price}</span>{#if plan.per}<span class="text-small text-fg-muted">{` ${plan.per}`}</span>{/if}</span>
-						{#if plan.current}<span class="text-small text-fg-muted">Current plan</span>{:else if plan.perMonth}<span class="text-small text-fg-muted">{plan.perMonth}</span>{/if}
+						{#if plan.current}<span class="text-small text-fg-muted">Current plan</span>{:else if plan.unavailable}<span class="text-small text-fg-muted" data-plan-unavailable>{plan.unavailable}</span>{:else if plan.perMonth}<span class="text-small text-fg-muted">{plan.perMonth}</span>{/if}
 					</span>
 				{/snippet}
 			</OptionRow>

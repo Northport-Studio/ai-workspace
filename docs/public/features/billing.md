@@ -1,105 +1,119 @@
 ---
-title: Plans and billing
+title: Licenses and billing
 slug: features/billing
-description: One flat price per organization, every feature on every plan, viewers free on every team plan, and what happens when a team grows past its plan.
+description: Join any organization and read for free, edit what you own, and edit everywhere else with a per-person license that you or an organization pays for, or with Enterprise for a whole organization.
 section: How-to
 group: Work together
 order: 21
 updated: 2026-10-15
 covers:
   - packages/shared/src/plans.ts
+  - packages/shared/src/contract/plans.ts
+  - apps/api/src/lib/plans.ts
+  - apps/api/src/v1/plans.ts
+  - apps/web/src/lib/docs/demos/PlansDemo.svelte
   - packages/shared/src/sizing.ts
   - apps/api/src/lib/billing.ts
+  - apps/api/src/lib/licenses.ts
+  - apps/web/src/lib/account/LicenseTab.svelte
   - apps/api/src/v1/billing.ts
   - apps/web/src/lib/state/billing.svelte.ts
   - apps/web/src/lib/org-settings/BillingSection.svelte
   - apps/web/src/routes/pricing/**
 ---
 
-Yard runs on your own servers, so one person is free forever, with every
-feature. A team pays one flat price for the whole organization, never per
-seat, and people who only read are free on every team plan. See the prices on
-[Pricing](/pricing).
+Yard runs on your own servers. Anyone can join any organization and read
+everything in it for free, and you always edit what you own. A **license**
+is per person, not per organization: with one you edit in every
+organization you are a member of. See the prices on [Pricing](/pricing).
 
 ## Plans
 
-| Plan | People who can edit | Viewers | Monthly | Yearly |
-| --- | --- | --- | --- | --- |
-| **Solo** | 1 | none | free forever | free forever |
-| **Team 2** | up to 2 | free, unlimited | €9.99 | €99.90 |
-| **Team 5** | up to 5 | free, unlimited | €19.99 | €199.90 |
-| **Team 10** | up to 10 | free, unlimited | €29.99 | €299.90 |
-| **Business** | 11 and more | free, unlimited | €49.99 | €499.90 |
+```demo plans
+```
 
-Yearly is ten times monthly: two months free. Prices include VAT where it
-applies. Every plan has every feature: monitors, workspaces, agents and
-the runners you bring are never limited. Hosting on Yard's runners is a
-separate service.
+This is the list this instance sells, read live from the API
+(`GET /v1/plans`), with the date it last changed. Prices are per seat.
+Yearly is usually ten times monthly: two months free. Prices include VAT
+where it applies.
 
-## Seats
+- **Free**: join any organization and read everything you have access to.
+  You edit the organizations you own and the workspaces you create.
+- **License** ($19.99 a month): yours, in every organization you are in.
+  You pay for it yourself, or an organization pays for it.
+- **Enterprise** ($14.99 a seat a month, from 10 seats): licenses every
+  member of one organization, there only.
 
-Only people who can edit take a seat: owners, admins and members.
-**Viewers** read everything (workspaces, boards, monitors, status pages)
-and get alerts, but cannot change anything, run flows or start agents.
-They are free and unlimited on every team plan. Solo is for one person and
-has no viewers. Pending invites take no seat until they are accepted.
+Every feature comes with every plan. Workspaces, projects, agents,
+monitors and the runners you bring are never counted or limited. Yard does
+not offer hosted runners yet; when they are, they will be billed
+separately.
 
-- On a team plan, inviting a viewer always works.
-- On Solo, inviting a viewer, accepting a viewer invite, or making someone
-  a viewer is refused with the plan that fits: "Upgrade to Team 2
-  (€9.99/month) to invite people who only read".
-- Inviting an editor, accepting an editor invite, or making a viewer an
-  editor when the plan is full is refused with the plan that fits: "Upgrade
-  to Team 2 (€9.99/month) to invite more people". Owners get there in one
-  click.
-- On a team plan, making an editor a viewer frees their seat at once.
+## Who can edit
+
+Without a license you are read-only, except:
+
+- **Owners** edit their own organization.
+- **Whoever created a workspace** edits that workspace.
+
+Everyone else who could edit by role (admins and members) needs a license
+that counts there: their own, one an organization pays for, or the
+organization's Enterprise. Without one they see everything read-only, and a
+change answers `402 plan_required`. **Viewer** is still a role: a viewer
+reads, licensed or not. Invites are never limited by billing: anyone can be
+invited, with any role.
+
+**Hosted domains** (apps and previews on the public edge, `.yrd.sh`) are
+for licensed people only, owners included.
+
+Monitors keep running and alerting whoever is licensed: an outage is never
+hidden because of billing.
 
 See [Sharing and roles](sharing-and-roles.md) for what each role can do.
 
+## Your license
+
+**Account → License** shows whether you have a license and where it comes
+from ("Your own", "Paid by Acme"), with the date it renews or ends.
+
+- **Get a license**: pick monthly or yearly and **Continue to payment**,
+  through Stripe's checkout. It shows here as soon as Stripe confirms it.
+- **Cancel** ends your own license at the end of the period you paid for;
+  **Keep license** undoes that until then.
+- **Manage payment and invoices** opens Stripe's customer portal.
+
+A license an organization pays for works in your other organizations too.
+Only that organization's owners can stop paying for it.
+
 ## Settings → Billing
 
-Every member sees the **Current plan**, **People who can edit** (how many
-of the included, who they are, and **Full** or **Over the limit** when
-that applies), **Viewers (free)**, **Pending invites** and **Next
-charge**. Only owners change the plan; everyone else is told who the
-owners are. Owners also have:
+Every member sees who can edit, who is read-only for want of a license,
+the licenses the organization pays for, and Enterprise. Owners also:
 
-- **Change plan**: pick a plan, **Monthly** or **Yearly, 2 months free**,
-  then **Continue to payment** for the first paid plan, which goes through
-  Stripe's checkout. After that **Change plan** applies at once, and
-  Stripe charges or credits the difference for the rest of the period,
-  both ways. A plan with fewer seats than people who edit cannot be chosen
-  until you remove people or make them viewers (**Make people viewers
-  instead**, or **Remove people instead** on Solo). Choosing Solo ends the
-  subscription; it is refused while the organization has viewers or a
-  second person who edits.
-- **Manage payment and invoices**: Stripe's customer portal, for the card,
-  the billing address and VAT number, and past invoices. It shows once the
-  organization has paid.
+- **Pay for license** next to a member: Stripe's checkout, then the
+  license is theirs, in every organization, for as long as the
+  organization pays. **Stop paying** ends it at the end of the paid
+  period; **Keep paying** undoes that until then.
+- **Enterprise**: monthly or yearly (**Continue to payment**), billed per member who can edit,
+  at least the plan's minimum (10). When members join or leave, the seat
+  count follows, prorated. Enterprise licenses the organization's own
+  members only; people from outside it (shared a single workspace) still
+  need their own license. **Cancel Enterprise** ends it at the end of the
+  period; **Keep Enterprise** undoes that until then.
+- **Manage payment and invoices**: Stripe's customer portal.
 
-A subscription keeps the price it was bought at until its owner changes
-plan.
+When Enterprise's price or minimum changes, an organization on it keeps the terms it bought; Settings → Billing then
+offers **Switch to current terms**.
 
-## Over the limit
+While payments are not set up on an instance (no Stripe key), the plans
+are listed with "Payments are not set up yet" instead of a buy button.
 
-An organization with more people who can edit than its plan includes is
-*over seats*: an organization from before billing, a cancelled
-subscription, or one Stripe ended after failed payments. So is an
-organization on Solo that still has viewers, from a team plan that ended:
-they keep reading, and the last three points below apply.
+## From the team plans
 
-- Nobody is removed and nothing is deleted.
-- The owner (the oldest one, if there are several) keeps full access.
-  Everyone else who holds a seat can view but not change anything or run
-  agents; the API answers `402 plan_required`.
-- Invites are refused until a plan fits.
-- A strip under the top bar of every page of the organization says why.
-  Owners get **Choose a plan** and **Make people viewers** (on Solo,
-  which has no viewers, **Remove people**).
-- Monitors keep running and alerting: an outage is never hidden because of
-  billing.
-
-It ends the moment a plan that fits is active, or enough people are
-removed or, on a team plan, made viewers. The owner gets one email when it starts.
+Before licenses, organizations paid one flat price for a seat plan (Team
+2, 5, 10, Business). Those plans are archived. An organization still on
+one keeps it until the subscription renews: each person who could edit
+there holds a license paid by the organization until then. At renewal the
+subscription ends, and the owner pays for licenses or starts Enterprise.
 
 While a payment fails and Stripe retries, everyone keeps full access.

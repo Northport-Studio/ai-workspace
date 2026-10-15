@@ -157,6 +157,11 @@ sign-in, and only people who can see the project get in. A port can be made
 
 ### Limits on yrd.sh
 
+Starting an app that gets a name on the edge (yrd.sh, or a domain through
+the edge) needs a [license](billing.md), owners included: without one it
+is refused with `402 plan_required`. Apps on your own domain, without the
+edge, need none.
+
 Free names are limited per organization: 10 names, and 10 GB a month through
 the edge (the organization's **Usage** page shows it). Each name takes up to
 1200 requests a minute, and each visitor's address up to 300; over a limit

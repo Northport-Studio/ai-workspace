@@ -13,7 +13,7 @@ Product docs are for people using Yard: members, viewers and an
 organization's own admins (roles, API keys, integrations, their own
 runners). Hosting, instance administration (the **Admin** pages, the
 `admin` API scope, `/v1/admin`, server environment variables) and Yard's
-own billing setup (`BILLING=1`, the Stripe keys and prices) go in
+own billing setup (`BILLING=0`, the Stripe keys and prices) go in
 `docs/hosting.md`, not here. Write from the user's side: "Feedback you send
 goes to the Yard team", not what an instance admin sees.
 
