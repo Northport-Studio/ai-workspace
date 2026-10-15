@@ -132,7 +132,7 @@ The left sidebar lists every place of the workspace, in the same spot on
 every page:
 
 - **Home** and **Files**. **Files** opens the
-  [Files panel](features/files.md#files-panel) beside the sidebar.
+  [Files page](features/files.md#files-page).
 - **Boards**: one row per board, and **+** for a new board. A board
   unfolds under its row into **Docs**, **Prototypes**, **Projects** and
   **Research** (its [investigations](features/investigations.md)), each
