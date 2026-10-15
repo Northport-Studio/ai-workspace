@@ -51,8 +51,12 @@ export class ForwardAuth {
 		this.now = options.now ?? Date.now;
 	}
 
+	private schemeFor(host: string): "http" | "https" {
+		return typeof this.options.scheme === "function" ? this.options.scheme(host) : this.options.scheme;
+	}
+
 	private refuse(host: string, uri: string): Response {
-		const scheme = typeof this.options.scheme === "function" ? this.options.scheme(host) : this.options.scheme;
+		const scheme = this.schemeFor(host);
 		const original = `${scheme}://${host}${uri.startsWith("/") ? uri : "/"}`;
 		const to = new URL("/open-app", this.options.webUrl);
 		to.searchParams.set("url", original);
@@ -124,7 +128,9 @@ export class ForwardAuth {
 			const maxAge = Math.max(1, Math.floor((r.expiresAt - this.now()) / 1000));
 			const secure = typeof this.options.secure === "function" ? this.options.secure(host) : this.options.secure;
 			const cookie = `${HOSTED_COOKIE}=${sid}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
-			return new Response(null, { status: 302, headers: { location: next, "set-cookie": cookie, "cache-control": "no-store" } });
+			// Absolute: a proxy's forwardAuth resolves a relative Location against the runner's own URL.
+			const location = `${this.schemeFor(host)}://${host}${next}`;
+			return new Response(null, { status: 302, headers: { location, "set-cookie": cookie, "cache-control": "no-store" } });
 		}
 		if (this.cookieSession(req.headers.get("cookie"), host)) return new Response(null, { status: 200 });
 		const ticket = req.headers.get(HOSTED_TICKET_HEADER);

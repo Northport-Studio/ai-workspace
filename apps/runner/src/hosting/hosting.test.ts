@@ -20,6 +20,7 @@ import { DbBrowser, checkReadQuery, parseCsv, parseMysqlXml, redisRows } from ".
 import { type Docker, dockerAvailable, parsePublishedPorts, parseSs, portHolder, portOwner } from "./docker.ts";
 import { FakeDocker } from "../testing/fake-docker.ts";
 import { Hosting, type HostingOptions } from "./index.ts";
+import { ForwardAuth } from "./auth.ts";
 import { AppLogs, RING_LINES } from "./logs.ts";
 import { migrateOldHostingConfig } from "./migrate.ts";
 import { missingPaths, readTar, storeSource } from "./preflight.ts";
@@ -258,7 +259,7 @@ describe("hosting with Docker", () => {
 
 		const good = await auth(host, `${HOSTED_AUTH_PATH}?ticket=good-ticket&next=${encodeURIComponent("https://evil.test/")}`);
 		expect(good.status).toBe(302);
-		expect(good.headers.get("location")).toBe("/");
+		expect(good.headers.get("location")).toBe(`https://${host}/`);
 		const cookie = good.headers.get("set-cookie")!;
 		expect(cookie).toMatch(new RegExp(`^${HOSTED_COOKIE}=[^;]+; Path=/; Max-Age=\\d+; HttpOnly; SameSite=Lax$`));
 		const value = cookie.split(";")[0]!;
@@ -834,5 +835,33 @@ describe("source", () => {
 	test("paths through a symlink count as missing; `..` never appears", () => {
 		const entries = readTar(tarball({ "apps/web/index.ts": "" }, { "linked": "/etc" }));
 		expect(missingPaths(entries, ["apps/web", "apps/web/index.ts", "linked/passwd", "linked", "nope", "../etc"])).toEqual(["linked/passwd", "linked", "nope", "../etc"]);
+	});
+});
+
+describe("forward-auth ticket redirect", () => {
+	const make = (scheme: "http" | "https" | ((h: string) => "http" | "https")) =>
+		new ForwardAuth({ check: async () => ({ ok: true, userId: "u", expiresAt: null }), webUrl: "https://yard.test", secure: false, scheme });
+	const hit = (auth: ForwardAuth, host: string, next: string) =>
+		auth.handle(new Request("http://runner:7480/", { headers: { "x-forwarded-host": host, "x-forwarded-uri": `${HOSTED_AUTH_PATH}?ticket=t&next=${encodeURIComponent(next)}`, "x-forwarded-for": "203.0.113.9" } }));
+
+	test("the accepted ticket redirects to an absolute https URL and sets the cookie", async () => {
+		const r = await hit(make("https"), "app.example.com", "/dash?x=1");
+		expect(r.status).toBe(302);
+		expect(r.headers.get("location")).toBe("https://app.example.com/dash?x=1");
+		expect(r.headers.get("set-cookie")).toContain(`${HOSTED_COOKIE}=`);
+	});
+
+	test("the http scheme is kept, and per-host schemes apply", async () => {
+		const auth = make((h) => (h === "plain.test" ? "http" : "https"));
+		expect((await hit(auth, "plain.test", "/")).headers.get("location")).toBe("http://plain.test/");
+		expect((await hit(auth, "secure.test", "/a")).headers.get("location")).toBe("https://secure.test/a");
+	});
+
+	test("two apps on the same port, each its own host, land on their own https URL", async () => {
+		const auth = make("https");
+		const a = await hit(auth, "web-a.example.com", "/");
+		const b = await hit(auth, "web-b.example.com", "/");
+		expect(a.headers.get("location")).toBe("https://web-a.example.com/");
+		expect(b.headers.get("location")).toBe("https://web-b.example.com/");
 	});
 });
