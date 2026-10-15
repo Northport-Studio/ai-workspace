@@ -772,6 +772,18 @@ describe("routes", () => {
 		expect(appRoutes(request({ hosts: [{ port: "web", host: "a`) || Host(`b", visibility: "public", edge: false }] }), "c")).toEqual([]);
 		expect(appAlias("web", "Atlas_UI")).toBe("web-atlas-ui");
 	});
+	test("two apps on port 5173 are each their own container, routed by Host", () => {
+		const one = appRoutes(request({ hosts: [{ port: "web", host: "one-p1.preview.test", visibility: "public", edge: false }] }), "yard-app-one");
+		const two = appRoutes(request({ hosts: [{ port: "web", host: "two-p1.preview.test", visibility: "public", edge: false }] }), "yard-app-two");
+		for (const [i, r] of [...one, ...two].entries()) {
+			r.router = `app-${i}`;
+			r.url = `http://${i === 0 ? "yard-app-one" : "yard-app-two"}:5173`;
+		}
+		const config = appRouteConfig([...one, ...two], { tls: "off", domain: "preview.test", edge: null }) as { http: { routers: Record<string, { rule: string; service: string }>; services: Record<string, { loadBalancer: { servers: { url: string }[] } }> } };
+		const routers = Object.values(config.http.routers);
+		expect(routers.map((r) => r.rule)).toEqual(["Host(`one-p1.preview.test`)", "Host(`two-p1.preview.test`)"]);
+		expect(routers.map((r) => config.http.services[r.service]!.loadBalancer.servers[0]!.url)).toEqual(["http://yard-app-one:5173", "http://yard-app-two:5173"]);
+	});
 });
 
 describe("logs", () => {
