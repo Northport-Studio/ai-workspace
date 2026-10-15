@@ -290,8 +290,18 @@ export class WorkDraft {
 	/** A branch or pull request that arrives as a chip is where the project starts: "existing branch", set to it. */
 	#preselect(ref: WorkRef): void {
 		const repoId = ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined);
-		const branch = ref.kind === "repo" && ref.ref && ref.ref.type !== "commit" ? ref.ref.name : "";
-		if (repoId && branch) this.branchChoices.set(repoId, { kind: "existing", branch });
+		const at = ref.kind === "repo" ? ref.ref : undefined;
+		if (!repoId || !at || at.type === "commit") return;
+		if (at.type === "branch" || !/^\d+$/.test(at.name)) {
+			this.branchChoices.set(repoId, { kind: "existing", branch: at.name });
+			return;
+		}
+		// A pull request named by its number: its branch is read from the repository's open pull requests.
+		this.branchChoices.set(repoId, { kind: "existing", branch: "" });
+		void this.branchChoices.load(repoId).then(() => {
+			const pull = this.branchChoices.list(repoId).pulls.find((entry) => entry.number === (at.number ?? Number(at.name)));
+			if (pull) this.branchChoices.set(repoId, { kind: "existing", branch: pull.branch });
+		});
 	}
 
 	/** "Add this doc": the doc, and the repositories it has selected as repository chips. */

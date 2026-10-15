@@ -3,6 +3,7 @@
  * placed in it or named in its text), on unless turned off, then the workspace's other repositories, off unless turned
  * on. The choices that differ from that are kept on the doc (`DocMeta.repos`).
  */
+import { pageFragment } from "@yard/shared/canvas";
 import type { BoardState } from "./board.svelte.ts";
 
 export interface DocRepo {
@@ -32,5 +33,50 @@ export function docRepos(board: BoardState, docId: string, mounted: { id: string
 	}
 	// A repository turned on that is no longer mounted still counts for the doc's work, by its id.
 	for (const [repoId, on] of Object.entries(overrides)) if (on && !out.some((repo) => repo.repoId === repoId)) out.push({ repoId, name: repoId, fullName: repoId, on });
+	return out;
+}
+
+/** A branch or pull request of a repository a doc names: what "Start work from this doc" starts at. */
+export interface DocRepoRef {
+	/** The repository's directory name, as the reference writes it. */
+	slug: string;
+	ref: { type: "branch" | "pr"; name: string; number?: number };
+}
+
+/**
+ * The `branch` and `pr` references in a doc's page (`slug::name`, `slug::12`) and the `code` references that name a
+ * ref (`slug/path::name`). A reference to a ref wins over the repository mentioned plainly.
+ */
+export function docRepoRefs(board: BoardState, docId: string): DocRepoRef[] {
+	const out: DocRepoRef[] = [];
+	const seen = new Set<string>();
+	const add = (slug: string, ref: DocRepoRef["ref"]) => {
+		const key = `${slug}:${ref.type}:${ref.number ?? ref.name}`;
+		if (slug && !seen.has(key)) {
+			seen.add(key);
+			out.push({ slug, ref });
+		}
+	};
+	const walk = (nodes: readonly unknown[]) => {
+		for (const node of nodes) {
+			const el = node as { nodeName?: string; getAttribute?: (name: string) => unknown; toArray?: () => unknown[] };
+			if (typeof el.getAttribute !== "function") continue;
+			const kind = el.getAttribute("kind");
+			const target = String(el.getAttribute("target") ?? "");
+			if ((el.nodeName === "reference" || el.nodeName === "mention") && (kind === "branch" || kind === "pr")) {
+				const at = target.indexOf("::");
+				if (at > 0) {
+					const name = target.slice(at + 2);
+					if (kind === "pr" && /^\d+$/.test(name)) add(target.slice(0, at), { type: "pr", name, number: Number(name) });
+					else if (kind === "branch" && name) add(target.slice(0, at), { type: "branch", name });
+				}
+			} else if ((el.nodeName === "reference" || el.nodeName === "mention") && kind === "code") {
+				const match = target.match(/^([^/]+)\/.+?::([^#]+)/);
+				if (match) add(match[1]!, { type: "branch", name: match[2]! });
+			}
+			if (typeof el.toArray === "function") walk(el.toArray());
+		}
+	};
+	walk(pageFragment(board.canvas.doc, docId).toArray());
 	return out;
 }

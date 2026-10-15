@@ -47,6 +47,21 @@ export function routeDrop(target: Pick<WorkRef, "kind" | "id">, source: Pick<Wor
 	}
 }
 
+/** What a drop ends in. Every pair has one of these, and a refusal always has its reason. */
+export type DropOutcome = { result: "attached"; route: Exclude<DropRoute, "rejected" | "open"> } | { result: "opens"; route: "open" } | { result: "refused"; reason: string };
+
+/**
+ * The one answer for a pair: what a quick drop of `source` on `target` does. `accepts` of the registered targets is
+ * `result !== "refused"`, so the highlight and the result cannot disagree.
+ */
+export function dropOutcome(target: Pick<WorkRef, "kind" | "id">, source: Pick<WorkRef, "kind" | "id"> & Partial<WorkRef> & { ref?: FlatRef["ref"] }): DropOutcome {
+	const reason = dropRefusal(target, source);
+	if (reason) return { result: "refused", reason };
+	const route = routeDrop(target, source);
+	if (route === "rejected") return { result: "refused", reason: "Not taken here" };
+	return route === "open" ? { result: "opens", route } : { result: "attached", route };
+}
+
 /** The references of a board, as the closure walks them. */
 export interface RefGraph {
 	/** The ids of the blocks a doc places or mentions. */

@@ -4,7 +4,7 @@
  * rule `NavItemActions.attach` applies, so the highlight and the result never disagree.
  */
 import { refFieldsOfItem, registerBuiltinItemTypes, registerDropTarget, type DragItem, type WorkRef } from "@yard/shared/ui";
-import { routeDrop } from "./nav-attach.ts";
+import { dropOutcome } from "./nav-attach.ts";
 
 const asRef = (item: DragItem): Pick<WorkRef, "kind" | "id"> => refFieldsOfItem(item) as Pick<WorkRef, "kind" | "id">;
 
@@ -17,7 +17,7 @@ export function registerNavDropTargets(attach: (kind: string, targetId: string, 
 	for (const kind of ["doc", "project", "prototype", "research", "canvas"] as const) {
 		registerDropTarget({
 			kind,
-			accepts: (item, targetId) => routeDrop({ kind, id: targetId }, asRef(item)) !== "rejected",
+			accepts: (item, targetId) => dropOutcome({ kind, id: targetId }, asRef(item)).result !== "refused",
 			quick: async (items, { targetId }) => {
 				for (const item of items) await attach(kind, targetId, item);
 			},

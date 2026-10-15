@@ -261,12 +261,17 @@ export class NavItemActions {
 		const state = session.containerState;
 		const project = session.containers.find((c) => c.id === target.id);
 		if (!state || !project) return;
-		if (source.kind === "file") return void session.toast("Files of the workspace cannot be attached to a project from here yet", "error");
+		if (source.kind === "file" && !source.repoId) {
+			// A workspace file goes onto the project's canvas as a file block (copied into its uploads).
+			const path = source.path ?? source.id;
+			const added = await session.files.addToCanvas({ root: { scope: "workspace" }, path }, { canvas: project.slug, quiet: true });
+			return void session.toast(added ? `Added ${source.label} to ${target.label}` : `${source.label} could not be added to ${target.label}`, added ? "default" : "error");
+		}
 		const screen = (source.boardId ? this.#loaded(source.boardId) : null) ?? session.board;
 		const board = screen?.board;
 		const names = new Map<string, string>();
 		let found: { blocks: string[]; repos: string[]; docs: string[]; already: boolean };
-		if (source.kind === "repo") {
+		if (source.kind === "repo" || source.kind === "file") {
 			const repoId = source.repoId ?? source.id;
 			const has = project.repos.some((r) => r.repoId === repoId);
 			found = { blocks: [], docs: [], repos: has ? [] : [repoId], already: has };

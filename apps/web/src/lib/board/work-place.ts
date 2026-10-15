@@ -10,7 +10,7 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { WorkPlace, WorkSend } from "#lib/workspace/work-draft.svelte.ts";
 import { pageText, type BoardState } from "./board.svelte.ts";
 import type { DocChatsState } from "./doc-chats.svelte.ts";
-import { docRepos } from "./doc-repos.ts";
+import { docRepoRefs, docRepos } from "./doc-repos.ts";
 
 /** Refine on a prototype's page: the prototype, its chip and what sends the next round. */
 export interface RefinePlace {
@@ -44,6 +44,29 @@ export async function askOnBoard(session: WorkspaceSession, board: BoardState, c
 	return ok;
 }
 
+/** The repositories a doc starts work on: the ones it has on, each at the branch or pull request the doc names. */
+function docWorkRepos(session: WorkspaceSession, board: BoardState, docId: string): WorkRef[] {
+	const mounted = sourcesOf(session.workspace!.id).repos;
+	const refs = docRepoRefs(board, docId);
+	const on = docRepos(board, docId, mounted.map((entry) => ({ id: entry.repo.id, fullName: entry.repo.fullName }))).filter((repo) => repo.on);
+	const plain = (repo: { repoId: string; name: string }): WorkRef => ({ kind: "repo", id: repo.repoId, repoId: repo.repoId, label: repo.name });
+	const out: WorkRef[] = [];
+	for (const repo of on) {
+		const slug = mounted.find((entry) => entry.repo.id === repo.repoId)?.repo.slug;
+		const named = refs.find((entry) => entry.slug === slug);
+		// The doc names a branch or pull request of it: the chip is the repository at that ref.
+		out.push(named ? { ...plain(repo), label: named.ref.type === "pr" ? `${repo.name}#${named.ref.number}` : `${repo.name}@${named.ref.name}`, ref: named.ref } : plain(repo));
+	}
+	// A repository the doc names only through a ref is also where the work starts.
+	for (const named of refs) {
+		const entry = mounted.find((m) => m.repo.slug === named.slug);
+		if (!entry || out.some((ref) => ref.repoId === entry.repo.id)) continue;
+		const name = entry.repo.fullName.split("/").pop() ?? entry.repo.fullName;
+		out.push({ kind: "repo", id: entry.repo.id, repoId: entry.repo.id, label: named.ref.type === "pr" ? `${name}#${named.ref.number}` : `${name}@${named.ref.name}`, ref: named.ref });
+	}
+	return out;
+}
+
 export function boardPlace(session: WorkspaceSession, board: BoardState, chats: DocChatsState, refine: RefinePlace | null): WorkPlace {
 	const boardId = () => board.host.boardId();
 	return {
@@ -54,7 +77,7 @@ export function boardPlace(session: WorkspaceSession, board: BoardState, chats: 
 			// A prototype's page shows no doc.
 			if (refine) return null;
 			const meta = board.current;
-			return meta ? { id: meta.id, title: meta.title || "Untitled", repos: () => docRepos(board, meta.id, sourcesOf(session.workspace!.id).repos.map((mounted) => ({ id: mounted.repo.id, fullName: mounted.repo.fullName }))).filter((repo) => repo.on).map((repo): WorkRef => ({ kind: "repo", id: repo.repoId, repoId: repo.repoId, label: repo.name })) } : null;
+			return meta ? { id: meta.id, title: meta.title || "Untitled", repos: () => docWorkRepos(session, board, meta.id) } : null;
 		},
 		// What is ticked on the board goes along, as chips that come and go with the ticks. A doc ticked by sections goes whole.
 		selection: () => {

@@ -1,6 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { attachTargetOf, closure, dropRefusal, routeDrop, type RefGraph } from "./nav-attach.ts";
+import { registeredEntityKinds } from "@yard/shared/entity";
+import { attachTargetOf, closure, dropOutcome, dropRefusal, routeDrop, type RefGraph } from "./nav-attach.ts";
 
 /** docs: id → blocks it references. */
 function graph(docs: Record<string, string[]>, repos: Record<string, string> = {}): RefGraph {
@@ -91,5 +92,36 @@ describe("routeDrop of a repository", () => {
 		expect(routeDrop({ kind: "doc", id: "d" }, repo)).toBe("doc");
 		expect(routeDrop({ kind: "project", id: "p" }, repo)).toBe("project");
 		expect(routeDrop({ kind: "research", id: "x" }, repo)).toBe("open");
+	});
+});
+
+describe("every kind on every target", () => {
+	const targets = ["doc", "project", "prototype", "research", "canvas"] as const;
+	// The flat kind of an entity kind: a branch or pull request is a repo with a ref.
+	const sources = registeredEntityKinds().map((kind) => {
+		const ref = kind === "repo-branch" ? { type: "branch" as const, name: "main" } : kind === "repo-pr" ? { type: "pr" as const, name: "x", number: 1 } : kind === "repo-commit" ? { type: "commit" as const, name: "abc" } : undefined;
+		const flat = ref ? "repo" : kind;
+		return { kind: flat as never, id: `src-${kind}`, repoId: ref || kind === "repo" || kind === "file" ? "r1" : undefined, ref };
+	});
+
+	for (const target of targets) {
+		test(`${target}: what it accepts is what it attaches, and a refusal has a reason`, () => {
+			for (const source of sources) {
+				const outcome = dropOutcome({ kind: target, id: "t" }, source);
+				const refusal = dropRefusal({ kind: target, id: "t" }, source);
+				if (outcome.result === "refused") {
+					expect(outcome.reason.length).toBeGreaterThan(0);
+					expect(refusal).toBe(outcome.reason);
+					expect(routeDrop({ kind: target, id: "t" }, source)).toBe("rejected");
+				} else {
+					expect(refusal).toBeNull();
+					expect(routeDrop({ kind: target, id: "t" }, source)).not.toBe("rejected");
+				}
+			}
+		});
+	}
+
+	test("nothing is dropped on itself", () => {
+		for (const target of targets) expect(dropOutcome({ kind: target, id: "same" }, { kind: target, id: "same" }).result).toBe("refused");
 	});
 });
