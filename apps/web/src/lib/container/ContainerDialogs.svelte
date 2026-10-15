@@ -4,11 +4,13 @@
 	 * and the confirms before a project is closed (archived, reopenable) or deleted for good.
 	 */
 	import { goto } from "$app/navigation";
-	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal, PlanBar } from "@yard/shared/ui";
 	import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
 	import { closeBody } from "./close-dialog.ts";
+	import { deleteSummary } from "./delete-dialog.ts";
 	import CreateSpecDialog from "./CreateSpecDialog.svelte";
 	import TakeFilesDialog from "./TakeFilesDialog.svelte";
 
@@ -31,6 +33,8 @@
 	const outputs = $derived(containers?.outputsQuestion ?? null);
 	const outputsTitle = $derived(outputs ? ((containers?.byId(outputs.id) ?? containers?.closed.find((item) => item.id === outputs.id))?.title ?? "This project") : "");
 	const closeText = $derived(closing ? closeBody(containers?.byId(closing.id) ?? null) : "");
+	/** How far the doomed project's work is, from its row: it follows the agent while the confirm stays open. */
+	const doomedSummary = $derived(doomed ? deleteSummary(containers?.byId(doomed.id) ?? containers?.closed.find((item) => item.id === doomed.id) ?? null) : null);
 
 	const workspaceHref = () => `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`;
 
@@ -147,7 +151,20 @@
 		busy={containers.isBusy(doomed.id, "remove")}
 		onconfirm={remove}
 		oncancel={cancel}
-	/>
+	>
+		{#if doomedSummary}
+			<div class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-3" data-delete-summary aria-live="polite">
+				<p class="m-0 text-small font-semibold text-fg">Done so far</p>
+				{#if doomedSummary.plan}
+					<p class="m-0 text-body text-fg" data-delete-plan={`${doomedSummary.plan.done}/${doomedSummary.plan.total}`}>{doomedSummary.plan.line}</p>
+					<PlanBar done={doomedSummary.plan.done} active={doomedSummary.plan.active} total={doomedSummary.plan.total} unit={doomedSummary.plan.unit} warn={doomedSummary.plan.warn} />
+				{/if}
+				{#if doomedSummary.now}<p class="m-0 text-small text-fg-muted [overflow-wrap:anywhere]" data-delete-now>{doomedSummary.now}{doomedSummary.updated ? `, ${relativeTime(doomedSummary.updated)}` : ""}</p>{/if}
+				{#if doomedSummary.criteria}<p class="m-0 text-small text-fg-muted">{doomedSummary.criteria}</p>{/if}
+				{#each doomedSummary.warnings as warning (warning)}<p class="m-0 text-small text-warn-text">{warning}</p>{/each}
+			</div>
+		{/if}
+	</ConfirmDialog>
 {/if}
 
 {#if outputs}
