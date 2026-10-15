@@ -145,7 +145,9 @@ case ":$PATH:" in
 			grep -qsF "$LINE" "$PROFILE" || printf '\\n# yard\\n%s\\n' "$LINE" >> "$PROFILE"
 			echo "Added to $(tilde "$PROFILE"). New shells find yard; in this one run: $LINE"
 		else
-			echo "$(tilde "$BIN") is not on your PATH. Add this line to \${PROFILE:+$(tilde "$PROFILE")}\${PROFILE:-your shell's config}, and run it here to use yard in this terminal:"
+			# No apostrophe inside a \${...} word: bash 3.2 (macOS's sh) reads it as an opening quote ("unexpected EOF").
+			if [ -n "$PROFILE" ]; then WHERE="$(tilde "$PROFILE")"; else WHERE="your shell config"; fi
+			echo "$(tilde "$BIN") is not on your PATH. Add this line to $WHERE, and run it here to use yard in this terminal:"
 			echo "  $LINE"
 		fi
 		;;

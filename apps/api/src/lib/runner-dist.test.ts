@@ -193,4 +193,9 @@ describe("install.sh", () => {
 		// `$ARCH…` failed there with "ARCH?: unbound variable" (set -u).
 		expect(installSh("https://api.example.com").match(/\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7F]/g)).toBeNull();
 	});
+
+	test("no apostrophe inside a ${...} expansion: bash 3.2 reads it as an opening quote", () => {
+		// `${PROFILE:-your shell's config}` failed there with "unexpected EOF while looking for matching `''".
+		expect(installSh("https://api.example.com").match(/\$\{[^}\n]*'[^}\n]*\}/g)).toBeNull();
+	});
 });
