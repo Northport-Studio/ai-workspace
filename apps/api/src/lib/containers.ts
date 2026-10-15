@@ -527,7 +527,7 @@ export class Containers {
 	 * place only. The refusal names the project that has it.
 	 */
 	private async pullToWorkOn(ws: WorkspaceRow, actor: UserRef, r: typeof repo.$inferSelect, workspaceBranch: string, number: number, mode: "worktree" | "readonly"): Promise<Awaited<ReturnType<typeof getPull>>> {
-		const { db, env, repos } = this.deps;
+		const { env, repos } = this.deps;
 		if (mode !== "worktree") throw new RequestError(400, "pr_needs_worktree", "A project works on a pull request in a worktree, not a read-only checkout.");
 		const token = await repos.readToken(ws.orgId, actor.id, r.fullName);
 		if (!token) throw new RequestError(412, "github_not_connected", `Yard cannot read ${r.fullName} on GitHub for you. Connect GitHub under Account first.`);
@@ -535,13 +535,33 @@ export class Containers {
 		if (pull.state !== "open") throw new RequestError(409, "pr_not_open", `${r.fullName}#${number} is ${pull.state}. Only an open pull request can start a project.`);
 		if (pull.fork) throw new RequestError(409, "pr_from_fork", `${r.fullName}#${number} comes from a fork: its branch is not in this repository, so a project cannot push to it.`);
 		if (pull.branch === workspaceBranch) throw new RequestError(409, "branch_checked_out", `${pull.branch} is the branch the workspace reads ${r.fullName} at. Switch the repository block to another branch first.`);
-		const [other] = await db
+		const other = await this.branchHolder(ws.id, r.id, pull.branch);
+		if (other) throw new RequestError(409, "branch_in_use", `“${other.title}” already works on ${pull.branch} (${r.fullName}#${number}). A branch can be checked out in one project only: open that project, or close it first.`);
+		return pull;
+	}
+
+	/**
+	 * The open project that has `branch` of a repository checked out as a worktree, other than `except`. A closed
+	 * project is not one: closing removes its worktrees, so its branch is free for another project (reopening it
+	 * checks again).
+	 */
+	private async branchHolder(workspaceId: string, repoId: string, branch: string, except?: string): Promise<{ title: string } | undefined> {
+		const [other] = await this.deps.db
 			.select({ title: container.title })
 			.from(containerRepo)
 			.innerJoin(container, eq(container.id, containerRepo.containerId))
-			.where(and(eq(containerRepo.repoId, r.id), eq(containerRepo.branch, pull.branch), eq(containerRepo.mode, "worktree"), eq(container.workspaceId, ws.id), isNull(container.deletedAt)));
-		if (other) throw new RequestError(409, "branch_in_use", `“${other.title}” already works on ${pull.branch} (${r.fullName}#${number}). A branch can be checked out in one project only: open that project, or close it first.`);
-		return pull;
+			.where(
+				and(
+					eq(containerRepo.repoId, repoId),
+					eq(containerRepo.branch, branch),
+					eq(containerRepo.mode, "worktree"),
+					eq(container.workspaceId, workspaceId),
+					isNull(container.deletedAt),
+					isNull(container.closedAt),
+					except ? ne(container.id, except) : undefined,
+				),
+			);
+		return other;
 	}
 
 	/**
@@ -550,14 +570,10 @@ export class Containers {
 	 * which fetches first).
 	 */
 	private async branchToWorkOn(ws: WorkspaceRow, actor: UserRef, r: typeof repo.$inferSelect, workspaceBranch: string, branch: string, mode: "worktree" | "readonly"): Promise<string> {
-		const { db, links, repos } = this.deps;
+		const { links, repos } = this.deps;
 		if (mode !== "worktree") throw new RequestError(400, "branch_needs_worktree", "A project works on an existing branch in a worktree, not a read-only checkout.");
 		if (branch === workspaceBranch) throw new RequestError(409, "branch_checked_out", `${branch} is the branch the workspace reads ${r.fullName} at. Start a new branch from it instead, or switch the repository block to another branch first.`);
-		const [other] = await db
-			.select({ title: container.title })
-			.from(containerRepo)
-			.innerJoin(container, eq(container.id, containerRepo.containerId))
-			.where(and(eq(containerRepo.repoId, r.id), eq(containerRepo.branch, branch), eq(containerRepo.mode, "worktree"), eq(container.workspaceId, ws.id), isNull(container.deletedAt)));
+		const other = await this.branchHolder(ws.id, r.id, branch);
 		if (other) throw new RequestError(409, "branch_in_use", `“${other.title}” already works on ${branch} of ${r.fullName}. A branch can be checked out in one project only: open that project, or close it first.`);
 		const token = await repos.readToken(ws.orgId, actor.id, r.fullName);
 		const runnerId = this.runnerOf(ws);
@@ -2152,6 +2168,12 @@ export class Containers {
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
 		const rows = await this.repoRows(row.id);
+		// While it was closed, another project may have taken one of its branches: git checks a branch out in one place only.
+		for (const { link, repo: r } of rows) {
+			if (link.mode !== "worktree") continue;
+			const other = await this.branchHolder(ws.id, r.id, link.branch, row.id);
+			if (other) throw new RequestError(409, "branch_in_use", `“${other.title}” works on ${link.branch} of ${r.fullName} now. A branch can be checked out in one project only: close that project first, then reopen this one.`);
+		}
 		for (const { repo: r } of rows) await this.deps.repos.sync(ws, r, actor.id);
 		await links.call(runnerId, "container.reopen", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })) }, { timeoutMs: 15 * 60_000 });
 		for (const { link, repo: r } of rows) {
