@@ -1270,7 +1270,7 @@ own. On a machine where another proxy holds 80 and 443 (Coolify's
 `coolify-proxy`), set **Listen address** in the runner's Hosting settings (or
 `RUNNER_HOSTING_LISTEN`) to a free address and use the edge or that proxy in
 front:
-[hosting.md](hosting.md#runner-behind-coolify).
+[hosting.md](hosting.md#runner-behind-coolify-or-another-proxy).
 
 **What turning it on does:** the runner starts `yard-proxy` on `listen`
 (and `:80` for http-01), writes its routes, serves its own pages on the
