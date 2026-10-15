@@ -5,6 +5,7 @@
 	 */
 	import type { Block } from "@yard/shared/canvas";
 	import { FilePreview } from "@yard/shared/ui";
+	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { useFilePreview } from "#lib/files/use-preview.svelte.ts";
 	import type { BoardState } from "./board.svelte.ts";
@@ -33,7 +34,7 @@
 			{#if shownKind === "other"}
 				<div class="grid h-full place-items-center p-6 text-center text-small text-fg-muted">There is no preview for this kind of file.</div>
 			{:else}
-				<div class="flex h-full min-h-[360px] flex-col"><FilePreview kind={shownKind} name={block.title} mode="full" src={preview.src} text={preview.text} offline={canvas.offline} onretry={() => preview.retry()} /></div>
+				<div class="flex h-full min-h-[360px] flex-col"><MarkdownPictures><FilePreview kind={shownKind} name={block.title} mode="full" src={preview.src} text={preview.text} offline={canvas.offline} onretry={() => preview.retry()} /></MarkdownPictures></div>
 			{/if}
 		{:else if block.type === "note" || block.type === "spec"}
 			<div class="rounded-panel border border-line bg-surface px-5 py-4">

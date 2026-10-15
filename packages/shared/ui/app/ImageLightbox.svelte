@@ -15,11 +15,19 @@
 </script>
 
 <script lang="ts">
+	/*
+	 * Pictures looked at large, the way a prototype shows its screens (`PrototypeScreenView`) without the pins: the
+	 * strip of thumbnails with "2 of 5" and the arrows over the picture, and the picture on a canvas to zoom into, move
+	 * and see at 1:1. Under it, when the caller gives them, the chat's own actions: reference the picture in the message
+	 * being written, or comment on it there.
+	 */
 	import Modal from "../Modal.svelte";
 	import Button from "../Button.svelte";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import TextArea from "../TextArea.svelte";
+	import ScreenStrip from "../canvas/ScreenStrip.svelte";
+	import ZoomImage from "../canvas/ZoomImage.svelte";
 
 	interface Props {
 		images: LightboxImage[];
@@ -47,7 +55,8 @@
 	const count = $derived(images.length);
 	const at = $derived(Math.min(Math.max(index, 0), Math.max(count - 1, 0)));
 	const image = $derived(images[at]);
-	const step = (by: number) => count > 1 && onindex((at + by + count) % count);
+	const step = (by: number) => at + by >= 0 && at + by < count && onindex(at + by);
+	const thumbs = $derived(images.map((thumb, i) => ({ id: String(i), name: thumb.referenced ? `${thumb.name}, referenced` : thumb.name, src: thumb.src })));
 
 	function onkeydown(event: KeyboardEvent): void {
 		if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey) return;
@@ -78,7 +87,6 @@
 					<span class="truncate font-mono text-small text-fg" data-lightbox-name>{image.name}</span>
 					{#if image.location}<span class="truncate font-mono text-small text-fg-muted" title={image.location}>{image.location}</span>{/if}
 				</div>
-				{#if count > 1}<span class="flex-none text-small text-fg-muted tabular-nums" data-lightbox-position>{at + 1} of {count}</span>{/if}
 				{#if image.href}
 					<span class="flex-none" data-lightbox-open><Button size="sm" variant="ghost" href={image.href} onclick={() => onopen?.(at)}>Open in Files</Button></span>
 				{/if}
@@ -86,29 +94,12 @@
 			</div>
 
 			<!-- Focus starts on the picture, so ← and → step at once and no button wears a ring. -->
-			<div class="relative flex min-h-[200px] flex-1 items-center justify-center bg-bg-subtle p-3 outline-none max-sm:min-h-0" tabindex="-1" data-autofocus>
-				<img src={image.src} alt={image.name} class="block max-h-[min(64vh,720px)] max-w-full rounded-control object-contain max-sm:max-h-[50vh]" data-lightbox-image />
-				{#if count > 1}
-					<span class="absolute left-2 top-1/2 -translate-y-1/2"><IconButton label="Previous image" shortcut="←" class="bg-surface" onclick={() => step(-1)}><Icon name="chevron-left" size={20} /></IconButton></span>
-					<span class="absolute right-2 top-1/2 -translate-y-1/2"><IconButton label="Next image" shortcut="→" class="bg-surface" onclick={() => step(1)}><Icon name="chevron-right" size={20} /></IconButton></span>
-				{/if}
-			</div>
-
-			{#if count > 1}
-				<div class="flex flex-none gap-1.5 overflow-x-auto border-t border-line px-3 py-2" role="group" aria-label="Images">
-					{#each images as thumb, i (i)}
-						<button
-							type="button"
-							class={["size-14 flex-none cursor-pointer overflow-hidden rounded-control border bg-surface p-0", i === at ? "border-accent-text outline outline-1 outline-accent-text" : "border-line opacity-70 hover:opacity-100"]}
-							aria-label="{thumb.name}{thumb.referenced ? ', referenced' : ''}"
-							aria-current={i === at ? "true" : undefined}
-							onclick={() => onindex(i)}
-						>
-							<img src={thumb.src} alt="" loading="lazy" class="block size-full object-cover" />
-						</button>
-					{/each}
+			<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 outline-none max-sm:p-3" tabindex="-1" data-autofocus>
+				{#if count > 1}<ScreenStrip {thumbs} currentId={String(at)} noun="image" onstep={(id) => onindex(Number(id))} />{/if}
+				<div class="min-w-0" data-lightbox-image>
+					<ZoomImage src={image.src} alt={image.name} canvas room={oncomment ? 0.48 : 0.62} frame="w-full" controls="start" />
 				</div>
-			{/if}
+			</div>
 
 			{#if onreference || oncomment}
 				<div class="flex flex-none flex-col gap-2 border-t border-line p-3">

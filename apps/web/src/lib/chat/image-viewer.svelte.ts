@@ -13,7 +13,7 @@ export interface ViewerImage extends LightboxImage {
 
 /** The picture links of the reply around `link`, in the order they show, each path once. */
 export function imagesAround(link: HTMLElement): { images: ViewerImage[]; index: number } {
-	const reply = link.closest("[data-chat-message], [data-chat-streaming], [data-report-body]") ?? link.parentElement ?? link;
+	const reply = link.closest("[data-chat-message], [data-chat-streaming], [data-report-body], [data-picture-set]") ?? link.parentElement ?? link;
 	const images: ViewerImage[] = [];
 	let index = 0;
 	for (const anchor of reply.querySelectorAll<HTMLAnchorElement>("a[data-chat-image]")) {

@@ -17,6 +17,7 @@ covers:
   - apps/web/src/lib/code/highlight.ts
   - apps/web/src/lib/canvas/blocks/File.svelte
   - apps/web/src/lib/canvas/blocks/FileExpanded.svelte
+  - apps/web/src/lib/chat/MarkdownPictures.svelte
   - apps/web/src/routes/**/files/+page.svelte
   - packages/shared/ui/app/FileDialog.svelte
   - packages/shared/ui/app/FilePeek.svelte
@@ -157,6 +158,12 @@ Pictures and links in a Markdown preview that use a relative path, such as
 directory (the workspace, or the project). For a file under `.yard/` (a
 project's report) they are read from the task directory. A relative link
 opens that file in Files.
+
+Click a picture in a Markdown preview to open it in the image viewer, the
+same one a prototype's screens open in: the file's pictures in a strip with
+**←** and **→** between them, and the picture on a canvas to zoom (the
+buttons, the wheel, a pinch, or **+** and **−**), move, and see at **1:1**.
+**Esc** closes it. Hold ⌘ or Ctrl when clicking to open the file instead.
 
 If someone else, or an agent, changed the same file meanwhile, Yard merges
 the two. When the changes clash, the file keeps its current version and the

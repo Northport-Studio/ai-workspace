@@ -5,6 +5,7 @@
 	 * shows it alone. Edits go to the workbench, which saves them.
 	 */
 	import { FilePreview, ImageViewer, Skeleton, type FileView } from "@yard/shared/ui";
+	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
 	import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
 	import { useFiles } from "#lib/files/context.ts";
 	import { markdownPath, workspaceUrlFor } from "#lib/files/preview-kind.ts";
@@ -64,7 +65,7 @@
 		{/if}
 	{:else if file.kind === "text" && markdown && view === "preview"}
 		<div class="flex min-h-0 flex-1 flex-col overflow-auto" data-workbench-md-preview>
-			<FilePreview kind="markdown" name={file.path} mode="full" text={{ status: "ready", text: bench.draft, truncated: false, html: mdHtml }} />
+			<MarkdownPictures><FilePreview kind="markdown" name={file.path} mode="full" text={{ status: "ready", text: bench.draft, truncated: false, html: mdHtml }} /></MarkdownPictures>
 		</div>
 	{:else if file.kind === "text"}
 		{@const opened = file.path}
