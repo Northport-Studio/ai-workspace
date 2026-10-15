@@ -118,7 +118,7 @@ you typed as text. Picking one opens a list of the blocks of that kind,
 and the other docs.
 
 To place a file of the workspace, open it from the [Files
-panel](files.md#files-panel) and press **Add to this doc**. Drag a block's
+page](files.md#files-page) and press **Add to this doc**. Drag a block's
 handle to move it: a line shows where it lands, between blocks or between the
 cards of a Cards block. Drag a card to reorder it. A block on its own
 (a picture, a file…) dragged onto a Cards block, by itself or by its handle,
@@ -205,8 +205,8 @@ asks in the chat.
 
 ## Files of a doc {#files}
 
-The files of the workspace are in its [Files panel](files.md#files-panel)
-and on the **Files** page (**Files** in the sidebar): the docs,
+The files of the workspace are in its [Files page](files.md#files-page)
+(**Files** in the sidebar): the docs,
 `prototypes/` and `research/`, then `uploads`, the repositories, monitors and
 sources.
 
