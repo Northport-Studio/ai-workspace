@@ -1557,6 +1557,27 @@ export class Runner {
 		});
 
 		r.stream("pty.open", async (p, stream) => {
+			if (p.appInstanceId) {
+				// A shell in a hosted app's container: no box, no `yard` command, no GitHub token.
+				const instanceId = p.appInstanceId;
+				const existing = this.ptys.get(p.terminalId);
+				let started: Awaited<ReturnType<typeof this.hosting.appTerminal>> | null = null;
+				if (!existing || existing.exited) started = await this.hosting.appTerminal(instanceId, p.cols, p.rows);
+				const session = this.ptys.openWith(p.terminalId, () => started!, () => {});
+				const detach = session.attach((chunk) => {
+					stream.write(chunk);
+					if (chunk.type === "system" && session.exited) stream.end(session.exitCode ?? 0);
+				});
+				session.resize(p.cols, p.rows);
+				stream.onData((chunk) => {
+					const c = chunk as { type?: string; data?: unknown; cols?: unknown; rows?: unknown };
+					if (c.type === "input" && typeof c.data === "string") session.write(c.data);
+					else if (c.type === "resize" && typeof c.cols === "number" && typeof c.rows === "number") session.resize(c.cols, c.rows);
+					else if (c.type === "close") this.ptys.close(p.terminalId);
+				});
+				stream.onEnd(detach);
+				return;
+			}
 			const account = this.account(p.workspaceId);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
 			const release = this.boxes.hold(spec.id, { kind: "cli", workspaceId: p.workspaceId, container: p.container ?? null });

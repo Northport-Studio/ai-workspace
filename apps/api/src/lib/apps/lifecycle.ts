@@ -908,6 +908,13 @@ export class Apps {
 		return this.deps.links.call(inst.runnerId, "app.logs", { instanceId: inst.id, since, tail });
 	}
 
+	/** Where a shell in this app's container runs: its runner and instance. The app must be running. */
+	async terminalTarget(row: AppsOwner, target: AppTarget): Promise<{ runnerId: string; instanceId: string; workspaceId: string }> {
+		const { ctx, inst } = await this.instanceOf(row, target);
+		if (inst.state !== "running") throw new RequestError(409, "app_not_running", `${target.repo}/${target.name} is not running: start it first.`);
+		return { runnerId: inst.runnerId, instanceId: inst.id, workspaceId: ctx.ws.id };
+	}
+
 	private async dbTarget(row: ContainerRow, target: AppTarget) {
 		const { ctx, app, inst } = await this.instanceOf(row, target);
 		if (app.spec.kind !== "database" || !app.spec.engine) throw new RequestError(400, "not_a_database", `${target.repo}/${target.name} is not a database app.`);

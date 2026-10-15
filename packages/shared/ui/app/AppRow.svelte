@@ -76,6 +76,8 @@
 		onstop?: () => void;
 		onrestart?: () => void;
 		onlogs?: () => void;
+		/** Opens a shell in the running app's container. */
+		onterminal?: () => void;
 		/** Database apps only. */
 		onbrowse?: () => void;
 		/** Asks first (the caller's dialog): it removes the instance, and a database's data. */
@@ -107,7 +109,7 @@
 	}
 
 	// `state` comes in as `phase`: a variable of that name would turn `$state` into a store read.
-	let { name, repo, kind, detail, state: phase, error = null, urls = [], source, overrides = null, missing = [], noWorktree = false, blocked = false, readOnly = false, busy = null, active = null, onstart, onstop, onrestart, onlogs, onbrowse, onreset, onedit, onpromote, layout = "card", summary, href, internal = false, onremove, envIssues = 0, onenv, hostRename = null, onrename }: Props = $props();
+	let { name, repo, kind, detail, state: phase, error = null, urls = [], source, overrides = null, missing = [], noWorktree = false, blocked = false, readOnly = false, busy = null, active = null, onstart, onstop, onrestart, onlogs, onterminal, onbrowse, onreset, onedit, onpromote, layout = "card", summary, href, internal = false, onremove, envIssues = 0, onenv, hostRename = null, onrename }: Props = $props();
 
 	const info = $derived(appStateInfo(phase));
 	const notOnBranch = $derived(missing.length > 0);
@@ -120,7 +122,7 @@
 	const shortUrl = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 	/** `line` shows one address: the first, which is the one under the workspace's domain. */
 	const address = $derived(urls[0] ?? null);
-	const hasMenu = $derived(!!(onrestart || onlogs || onbrowse || onreset || onedit || onremove));
+	const hasMenu = $derived(!!(onrestart || onlogs || onterminal || onbrowse || onreset || onedit || onremove));
 	let more = $state<HTMLElement | null>(null);
 	let menuOpen = $state(false);
 	const choose = (run?: () => void) => {
@@ -207,6 +209,7 @@
 		<Menu anchor={more} placement="bottom-end" width={200} label="More for {name}" onclose={() => (menuOpen = false)}>
 			{#if onrestart}<MenuItem disabled={!!busy || cannotStart || !(phase === "running" || phase === "error" || phase === "sleeping")} onselect={() => choose(onrestart)}><span data-app-command="restart">Restart</span></MenuItem>{/if}
 			{#if onlogs}<MenuItem disabled={!phase} onselect={() => choose(onlogs)}><span data-app-command="logs">Logs</span></MenuItem>{/if}
+			{#if onterminal}<MenuItem disabled={phase !== "running"} onselect={() => choose(onterminal)}><span data-app-command="terminal">Terminal</span></MenuItem>{/if}
 			{#if database && onbrowse}<MenuItem disabled={phase !== "running"} onselect={() => choose(onbrowse)}><span data-app-command="data">Browse data</span></MenuItem>{/if}
 			{#if onedit}<MenuItem onselect={() => choose(onedit)}><span data-app-command="edit">Edit</span></MenuItem>{/if}
 			{#if onreset && phase}<MenuItem disabled={!!busy} onselect={() => choose(onreset)}><span data-app-command="reset">Reset</span></MenuItem>{/if}

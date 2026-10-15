@@ -47,6 +47,7 @@ export const appsApi = {
 		return unwrap(api.POST("/v1/containers/{id}/apps/reset", init));
 	},
 	logs: (id: string, repo: string, name: string, since = 0) => unwrap(api.GET("/v1/containers/{id}/apps/{repo}/{name}/logs", { params: { path: { id, repo, name }, query: { since } } })),
+	terminal: (id: string, repo: string, name: string) => unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/terminal", app(id, repo, name))),
 	tables: (id: string, repo: string, name: string) => unwrap(api.GET("/v1/containers/{id}/apps/{repo}/{name}/db/tables", app(id, repo, name))),
 	rows: (id: string, repo: string, name: string, table: string, offset: number, limit: number) => unwrap(api.GET("/v1/containers/{id}/apps/{repo}/{name}/db/rows", { params: { path: { id, repo, name }, query: { table, offset, limit } } })),
 	query: (id: string, repo: string, name: string, sql: string) => unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/db/query", { ...app(id, repo, name), body: { sql } })),
@@ -83,6 +84,7 @@ export const appsApi = {
 		if (kind === "restart") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/restart", init));
 		return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/reset", init));
 	},
+	workspaceTerminal: (ws: string, repo: string, name: string) => unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/terminal", { params: { path: { ws, repo, name } } })),
 	workspaceLogs: (ws: string, repo: string, name: string, since = 0) => unwrap(api.GET("/v1/workspaces/{ws}/apps/{repo}/{name}/logs", { params: { path: { ws, repo, name }, query: { since } } })),
 
 	// ── Apps the agent proposed in a chat ─────────────────────────────

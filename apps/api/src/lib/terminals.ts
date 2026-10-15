@@ -2,6 +2,8 @@ export interface TerminalRecord {
 	id: string;
 	workspaceId: string;
 	container: string | null;
+	/** A shell in this hosted app's container (its instance id) rather than in a box. */
+	appInstanceId?: string;
 	runnerId: string;
 	title: string;
 	/** Who opened it: the `yard` command in this shell acts for them (everyone attached shares the shell). */

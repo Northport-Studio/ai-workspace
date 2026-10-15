@@ -55,7 +55,8 @@ import { RUNNER_VERSION } from "../version.ts";
 import { Apps, type Probe } from "./apps.ts";
 import { ForwardAuth } from "./auth.ts";
 import { DbBrowser } from "./db.ts";
-import { connectNetwork, containerName, type Docker, dockerAvailable, dockerCli, hostProcessOn, networkGateway, portHolder, portOwner, portTakenMessage } from "./docker.ts";
+import { AppTerminal } from "./terminal.ts";
+import { connectNetwork, containerName, type Docker, dockerAvailable, dockerCli, inspectContainer, hostProcessOn, networkGateway, portHolder, portOwner, portTakenMessage } from "./docker.ts";
 import { applyProposal, StaleProposalError } from "./doctor-apply.ts";
 import { canWriteDir, probeRoute, readFirewall } from "./doctor-env.ts";
 import { type DoctorEnv, runDoctor } from "./doctor.ts";
@@ -707,6 +708,16 @@ export class Hosting {
 		if (!/^[A-Za-z0-9_-]{1,64}$/.test(p.instanceId)) throw new RpcError("invalid_params", "an instance id");
 		const db = p.sealedDb ? (JSON.parse(await this.openSealed(p.sealedDb)) as DbCredentials) : p.db;
 		return { container: hostedNames.container(p.instanceId), engine: p.engine, db };
+	}
+
+	/** A shell in a running app's container, for `pty.open`. Refused when the app is not running here. */
+	async appTerminal(instanceId: string, cols: number, rows: number): Promise<AppTerminal> {
+		await this.needApps();
+		const info = await inspectContainer(this.docker, hostedNames.container(instanceId));
+		if (!info?.running) throw new RpcError("app_not_running", "This app is not running: start it first.");
+		const terminal = new AppTerminal(instanceId);
+		terminal.start(cols, rows);
+		return terminal;
 	}
 
 	// ---- doctor ----
