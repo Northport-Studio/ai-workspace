@@ -35,7 +35,7 @@ import { limitsDto, recentOomKills, withOomKills } from "../lib/workspaces.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { keys } from "../lib/storage.ts";
 import type { TerminalRecord } from "../lib/terminals.ts";
-import { requireLive, requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
+import { requireLive, requireSheetPath, requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
 
 const tags = ["workspace content"];
 const WsParam = z.object({ ws: z.string() });
@@ -202,6 +202,8 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		if (!path) throw new RequestError(400, "invalid_request", "path is required");
 		const container = containerOf(c.req.query("container"));
 		const ws = scope.workspace;
+		// A restricted tab's files (images on its canvas) are its own, from the runner and from storage alike.
+		if (!container) await requireSheetPath(db, scope.auth.user.id, ws.id, path, "view", scope.auth.apiKey);
 		const type = mimeFor(path);
 		const headers = {
 			"content-type": type,

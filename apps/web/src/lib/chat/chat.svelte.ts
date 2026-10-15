@@ -416,7 +416,7 @@ export class ChatController {
 
 	// ── Realtime ────────────────────────────────────────────────────────
 
-	/** Takes a `chat.*` event from the workspace channel. Events of other chats are ignored. */
+	/** Takes a `chat.*` event from this chat's own channel (`chat:<id>`). Events of other chats are ignored. */
 	event(name: string, payload: unknown): void {
 		const chatId = (payload as { chatId?: unknown } | null)?.chatId;
 		if (typeof chatId !== "string" || this.#disposed) return;
@@ -1287,20 +1287,28 @@ export class ChatTabs {
 		return true;
 	}
 
-	/** Takes a `chat.*` event from the workspace channel. */
+	/**
+	 * Takes a `chat.*` notice from the workspace channel. It carries no text (a chat may be on a tab someone else may
+	 * not open): a title that is not known yet is read with the list, which only holds the chats this person may open.
+	 */
 	event(name: string, payload: unknown): void {
 		if (this.#disposed || !this.loaded) return;
 		const p = payload as { chatId?: string; id?: string; containerId?: string | null; status?: ChatStatus; createdAt?: string };
 		// A block's own chat (a stat's, a prototype's) is not a tab: it opens from its block ("Open its log").
 		if ((payload as { blockId?: string | null }).blockId) return;
 		if (name === "chat.created") {
-			const summary = payload as ChatSummaryDto;
-			if ((summary.containerId ?? null) !== this.containerId) return;
+			const notice = payload as ChatSummaryDto;
+			if ((notice.containerId ?? null) !== this.containerId) return;
+			const known = this.chats.find((chat) => chat.id === notice.id);
+			const summary = known && notice.title === null ? { ...notice, title: known.title, blockTitle: known.blockTitle } : notice;
 			// A canvas's chats are tabs of that canvas only; the workspace's tabs never show them.
 			if (!this.containerId && (this.canvasId ? summary.scope !== "canvas" || summary.scopeId !== this.canvasId : summary.scope === "canvas")) return;
 			// An empty chat of someone else's is not a tab until they write in it.
 			const mine = summary.owner?.id === this.host.user().id;
-			if (mine || summary.messages > 0) this.#upsert(summary);
+			if (mine || summary.messages > 0) {
+				this.#upsert(summary);
+				if (summary.title === null && summary.messages > 0) void this.#reload();
+			}
 			// Started in another window: it is the one this person's next work goes to here too.
 			if (mine) this.mineId = this.chats.filter((chat) => chat.owner?.id === summary.owner?.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.id ?? summary.id;
 			return;
@@ -1319,10 +1327,12 @@ export class ChatTabs {
 				this.selectedId = this.mineId;
 			}
 		} else if (name === "chat.message") {
-			const message = payload as ChatMessageDto;
+			const message = payload as { chatId: string; seq: number; role: string; createdAt: string };
 			const known = this.chats.find((chat) => chat.id === message.chatId);
 			// A chat that is not a tab yet becomes one when its turn starts (`chat.status` says where it is).
-			if (known) this.#patch(message.chatId, { messages: Math.max(known.messages, message.seq), lastActivityAt: message.createdAt, title: known.title ?? (message.role === "user" ? chatTitle(message.text) : null) });
+			if (known) this.#patch(message.chatId, { messages: Math.max(known.messages, message.seq), lastActivityAt: message.createdAt });
+			// Its first message names the tab: the notice has no text, the list has the title.
+			if (known && known.title === null && message.role === "user") void this.#reload();
 		}
 	}
 
@@ -1370,6 +1380,8 @@ function summaryOf(chat: ChatDto): ChatSummaryDto {
  */
 export class ChatRegistry {
 	#chats = new Map<string, ChatController>();
+	/** Each controller's own channel, `chat:<id>`: its messages, the reply as it comes, its queue. */
+	#chatOffs = new Map<string, () => void>();
 	#tabs = new Map<string, ChatTabs>();
 	#off: (() => void) | null = null;
 	/** The person's own channel: their agent account's plan limits. */
@@ -1403,7 +1415,21 @@ export class ChatRegistry {
 			this.#chats.set(chatId, chat);
 		}
 		this.#listen();
+		this.#follow(chatId, chat);
 		return chat;
+	}
+
+	/** Subscribes a controller to its chat's channel; after a reconnect it reads the chat again (the reply so far included). */
+	#follow(chatId: string, chat: ChatController): void {
+		if (this.#disposed || this.#chatOffs.has(chatId)) return;
+		let joined = false;
+		const off = hub.subscribe(`chat:${chatId}`, (event) => chat.event(event.name, event.payload), {
+			onReady: () => {
+				if (joined && chat.loaded) void chat.load();
+				joined = true;
+			},
+		});
+		this.#chatOffs.set(chatId, off);
 	}
 
 	/** The controller of one chat if something made it already; never makes one. */
@@ -1415,6 +1441,8 @@ export class ChatRegistry {
 	forget(chatId: string): void {
 		this.#chats.get(chatId)?.dispose();
 		this.#chats.delete(chatId);
+		this.#chatOffs.get(chatId)?.();
+		this.#chatOffs.delete(chatId);
 	}
 
 	#listen(): void {
@@ -1430,15 +1458,14 @@ export class ChatRegistry {
 		this.#off = hub.subscribe(
 			`ws:${workspaceId}`,
 			(event) => {
+				// Notices only (no text): the tabs follow them; each open chat hears its own channel (`#follow`).
 				if (!event.name.startsWith("chat.")) return;
-				for (const chat of this.#chats.values()) chat.event(event.name, event.payload);
 				for (const tabs of this.#tabs.values()) tabs.event(event.name, event.payload);
 			},
 			{
 				onReady: () => {
-					// After a reconnect: whatever was missed is in a fresh copy (the reply so far included).
+					// After a reconnect: whatever was missed is in a fresh copy.
 					if (this.#joined) {
-						for (const chat of this.#chats.values()) if (chat.loaded) void chat.load();
 						for (const tabs of this.#tabs.values()) if (tabs.loaded) void tabs.load();
 					}
 					this.#joined = true;
@@ -1453,6 +1480,8 @@ export class ChatRegistry {
 		this.#off = null;
 		this.#offUser?.();
 		this.#offUser = null;
+		for (const off of this.#chatOffs.values()) off();
+		this.#chatOffs.clear();
 		for (const chat of this.#chats.values()) chat.dispose();
 		for (const tabs of this.#tabs.values()) tabs.dispose();
 		this.#chats.clear();

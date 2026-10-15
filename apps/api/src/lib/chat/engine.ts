@@ -356,6 +356,21 @@ function shownModel(turn: { reportedModel: string | null; agent: { model: string
 	return turn.agent?.model ?? ranModel(turn);
 }
 
+/**
+ * What the workspace channel hears of a chat event: who may not open a chat (a restricted tab or board) is still
+ * subscribed to its workspace. Status and closing carry no text; a new message says only where and when; a new
+ * chat comes without its title. Pieces of a reply, the queue and background work stay on the chat's channel.
+ */
+export function chatNotice(row: Pick<ChatRow, "id" | "containerId" | "blockId">, name: string, payload: unknown): unknown | null {
+	if (name === "chat.status" || name === "chat.closed") return payload;
+	if (name === "chat.message") {
+		const message = payload as { seq: number; role: string; createdAt: string };
+		return { chatId: row.id, containerId: row.containerId, blockId: row.blockId, seq: message.seq, role: message.role, createdAt: message.createdAt };
+	}
+	if (name === "chat.created") return { ...(payload as ChatSummary), title: null, blockTitle: null };
+	return null;
+}
+
 export class ChatEngine {
 	private readonly live = new Map<string, LiveTurn>();
 	/** Turns Yard carried on by itself in a row, by chat: a turn that keeps getting cut off stops being carried on. */
@@ -833,7 +848,7 @@ export class ChatEngine {
 		// A block's chat is no tab: its block hears of it instead (`blockChatChanged`). An investigation's is its tab's.
 		if (row.blockId || isSheetChat(row)) return;
 		void this.summary(row)
-			.then((summary) => this.deps.broker.publish(`ws:${row.workspaceId}`, "chat.created", summary))
+			.then((summary) => this.publish(row, "chat.created", summary))
 			.catch(() => {});
 	}
 
@@ -954,8 +969,15 @@ export class ChatEngine {
 		return this.live.has(chatId) || this.starting.has(chatId);
 	}
 
+	/**
+	 * Everything about a chat, its text included, goes to the chat's own channel `chat:<id>`, which the hub opens only
+	 * to people who may open the chat (`chatAccess`: its restricted tab or board). The workspace channel only hears
+	 * that a chat changed (`chatNotice`): ids, a status, counts, never text.
+	 */
 	private publish(row: ChatRow, name: "chat.delta" | "chat.message" | "chat.status" | "chat.queue" | "chat.created" | "chat.closed" | "chat.background", payload: unknown): void {
-		this.deps.broker.publish(`ws:${row.workspaceId}`, name, payload);
+		this.deps.broker.publish(`chat:${row.id}`, name, payload);
+		const notice = chatNotice(row, name, payload);
+		if (notice) this.deps.broker.publish(`ws:${row.workspaceId}`, name, notice);
 	}
 
 	private async names(ids: (string | null)[]): Promise<Map<string, string>> {

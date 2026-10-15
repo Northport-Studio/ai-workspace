@@ -280,6 +280,16 @@ export class InsightsState {
 		}
 	}
 
+	#chatsTimer: ReturnType<typeof setTimeout> | null = null;
+
+	#loadChatsSoon(): void {
+		if (this.#chatsTimer) return;
+		this.#chatsTimer = setTimeout(() => {
+			this.#chatsTimer = null;
+			void this.#loadChats();
+		}, 250);
+	}
+
 	async #loadChats(): Promise<void> {
 		try {
 			const { chats } = await unwrap(api.GET("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: this.host.workspaceId } } }));
@@ -317,7 +327,12 @@ export class InsightsState {
 					const state = event.payload as BlockChatState & { closed?: boolean };
 					const key = `${state.sheetId ?? ""}:${state.blockId}`;
 					if (state.closed) this.#chats.delete(key);
-					else this.#chats.set(key, state);
+					else {
+						// The notice has no text (its tab may be restricted): what the agent does is read from the list.
+						const before = this.#chats.get(key);
+						this.#chats.set(key, { ...state, title: before?.title ?? null, caption: before?.caption ?? null, questions: before?.questions ?? [] });
+						this.#loadChatsSoon();
+					}
 					const card = this.stats.find((entry) => entry.blockId === state.blockId && (entry.sheetId ?? null) === (state.sheetId ?? null));
 					if (card) this.#expected.delete(card.id);
 				}
@@ -331,6 +346,8 @@ export class InsightsState {
 			this.#off = null;
 			if (this.#timer) clearInterval(this.#timer);
 			this.#timer = null;
+			if (this.#chatsTimer) clearTimeout(this.#chatsTimer);
+			this.#chatsTimer = null;
 		};
 	}
 

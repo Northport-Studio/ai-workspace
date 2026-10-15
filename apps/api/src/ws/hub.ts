@@ -7,13 +7,14 @@ import { and, eq } from "drizzle-orm";
 import { resolveSessionToken, sessionTokenFromCookieHeader, type UserRow } from "../auth/session.ts";
 import { orgMember } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { sheetAccess, workspaceAccess } from "../lib/workspace-scope.ts";
+import { chatAccess, sheetAccess, workspaceAccess } from "../lib/workspace-scope.ts";
 import { isAllowedOrigin } from "../middleware/origin-guard.ts";
 import type { Subscriber } from "./broker.ts";
 import type { DocPeer } from "./doc-rooms.ts";
 import { pathMatcher, type WsData, type WsRoute } from "./router.ts";
 
-const MAX_SUBSCRIPTIONS = 64;
+/** Per socket. Each open chat has a channel of its own (`chat:<id>`), beside the workspace, docs and the person. */
+const MAX_SUBSCRIPTIONS = 256;
 
 interface HubData {
 	user: UserRow;
@@ -82,6 +83,11 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 			return member ? { kind: "plain" } : null;
 		}
 		if (prefix === "ws") return (await workspaceAccess(deps.db, user.id, id)) ? { kind: "plain" } : null;
+		// One chat's events, its text included: for people who may open that chat (its restricted tab or board).
+		if (prefix === "chat") {
+			const row = await deps.chats.byId(id);
+			return row && (await chatAccess(deps.db, user.id, row)) ? { kind: "plain" } : null;
+		}
 		if (prefix === "doc") {
 			const ref = parseDocId(id);
 			if (!ref || (ref.container !== null && !isValidContainerSlug(ref.container))) return null;
