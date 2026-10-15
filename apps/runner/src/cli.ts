@@ -25,7 +25,7 @@ import { Link } from "./link.ts";
 import { log, muteLog, redact } from "./log.ts";
 import { configPath, currentToken, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
 import { RpcError, RpcRegistry } from "./rpc.ts";
-import { addOrg, listOrgs, removeOrg } from "./orgs.ts";
+import { addOrg, adoptOrgLayout, listOrgs, removeOrg, rollbackOrgLayout } from "./orgs.ts";
 import { OrgSessions } from "./org-sessions.ts";
 import { Runner } from "./runner.ts";
 import {
@@ -674,6 +674,8 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 	setInterval(() => heartbeatInstanceLock(config.dataDir, config.token), 10_000).unref();
 	const runtime: RuntimeStatus = { pid: process.pid, startedAt: new Date().toISOString(), version: RUNNER_VERSION, service: by, apiUrl: config.apiUrl, connected: false, runnerId: null, changedAt: new Date().toISOString() };
 	writeRuntimeStatus(config.dataDir, runtime);
+	// The first start under the per-org layout moves the single-org state to `orgs/default` (backup kept).
+	await adoptOrgLayout(config, hostExec);
 	const runner = new Runner(config);
 	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir });
 	if (config.mode === "direct") log.warn("not_containerized", { note: "direct mode: workspaces run as processes on this machine" });
@@ -1902,6 +1904,26 @@ async function main(): Promise<number> {
 			releaseOwner(config.dataDir);
 			say(`Released ${config.dataDir}: the next runner to connect claims it.`);
 			return 0;
+		}
+		case "org-layout": {
+			const config = loadConfig();
+			if (process.argv[3] !== "rollback") {
+				fail("usage: yard runner org-layout rollback   (restores the state taken before the per-org layout; stop the runner first, then start the previous version)");
+				return 1;
+			}
+			const running = otherInstance(config.dataDir);
+			if (running !== null) {
+				fail(`a runner is running on this data directory (pid ${running}). Stop it first.`);
+				return 1;
+			}
+			try {
+				rollbackOrgLayout(config.dataDir);
+				say(`Restored the single-org layout in ${config.dataDir} from backup-pre-orgs. Start the previous version of the runner now.`);
+				return 0;
+			} catch (error) {
+				fail(error instanceof Error ? error.message : String(error));
+				return 1;
+			}
 		}
 		case "add-org":
 		case "remove-org": {

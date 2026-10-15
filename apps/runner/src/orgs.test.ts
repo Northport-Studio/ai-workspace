@@ -99,3 +99,38 @@ describe("quota resize and reporting", () => {
 		expect(l.report()).toMatchObject({ orgId: "a", used: { boxes: 2, cpu: 2 }, limit: { cpu: 4 } });
 	});
 });
+
+describe("adopting the per-org layout at start", () => {
+	it("moves state and the vault key, points the config at orgs/default, removes old boxes once, and loadConfig then follows", async () => {
+		const { adoptOrgLayout } = await import("./orgs.ts");
+		const { loadConfig } = await import("./config.ts");
+		mkdirSync(join(dir, "state"));
+		writeFileSync(join(dir, "state", "owner.json"), JSON.stringify({ instanceId: "inst1", runnerId: null }));
+		mkdirSync(join(dir, "home", "yws-1"), { recursive: true });
+		writeFileSync(join(dir, "vault.key"), "{}");
+		const env = { RUNNER_DATA_DIR: dir, RUNNER_DRIVER: "docker" };
+		const config = loadConfig(env);
+		expect(config.orgDir).toBeUndefined();
+		const calls: string[][] = [];
+		const exec = async (argv: string[]) => {
+			calls.push(argv);
+			return { code: 0, stdout: argv[1] === "ps" ? "c1\nc2\n" : "", stderr: "" } as never;
+		};
+		const first = await adoptOrgLayout(config, exec);
+		expect(first.migrated).toBe(true);
+		expect(config).toMatchObject({ orgId: "default", orgDir: join(dir, "orgs", "default"), homeRoot: join(dir, "orgs", "default", "home") });
+		expect(existsSync(join(dir, "orgs", "default", "state", "owner.json"))).toBe(true);
+		expect(existsSync(join(dir, "orgs", "default", "vault.key"))).toBe(true);
+		expect(existsSync(join(dir, "orgs", "default", "home", "yws-1"))).toBe(true);
+		expect(calls).toEqual([["docker", "ps", "-aq", "--filter", "label=yard.runner=inst1"], ["docker", "rm", "-f", "c1", "c2"]]);
+		// Later starts change nothing and remove nothing.
+		calls.length = 0;
+		expect((await adoptOrgLayout(loadConfig(env), exec)).migrated).toBe(false);
+		expect(calls).toEqual([]);
+		expect(loadConfig(env)).toMatchObject({ orgId: "default", orgDir: join(dir, "orgs", "default") });
+		rollbackOrgLayout(dir);
+		expect(existsSync(join(dir, "state", "owner.json"))).toBe(true);
+		expect(existsSync(join(dir, "vault.key"))).toBe(true);
+		expect(loadConfig(env).orgDir).toBeUndefined();
+	});
+});

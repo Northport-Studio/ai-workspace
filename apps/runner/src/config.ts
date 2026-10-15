@@ -4,6 +4,7 @@ import { z } from "zod";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { inContainer } from "./data-dir-mount.ts";
 import { migrateOldHostingConfig } from "./hosting/migrate.ts";
+import { layoutRoot, PRIMARY_ORG } from "./layout.ts";
 import { loadPersistedConfig, RunnerMode, tokenHash } from "./persist.ts";
 
 /** Root on a Unix host: real accounts and /var/lib are available. */
@@ -168,10 +169,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 	const mode = RunnerMode.parse(env.RUNNER_MODE ?? persisted?.mode ?? "docker");
 	const direct = mode === "direct" && env.RUNNER_DRIVER === undefined;
 	const driver = Driver.parse(env.RUNNER_DRIVER ?? (direct ? "process" : "docker"));
+	// Migrated to the per-org layout (`orgs/default`): the first org's state, homes and vault key live there.
+	const orgDir = layoutRoot(dataDir);
 	const config: RunnerConfig = {
 		dataDir,
+		...(orgDir !== dataDir ? { orgId: PRIMARY_ORG, orgDir } : {}),
 		quota: quotaFromEnv(env),
-		homeRoot: resolve(env.RUNNER_HOME_ROOT ?? join(dataDir, "home")),
+		homeRoot: resolve(env.RUNNER_HOME_ROOT ?? join(orgDir, "home")),
 		driver,
 		mode: direct ? "direct" : "docker",
 		posixMode: PosixMode.parse(env.RUNNER_POSIX_MODE ?? defaultPosixMode(driver, direct)),
