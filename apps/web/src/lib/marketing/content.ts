@@ -23,7 +23,7 @@ export const NAV_LINKS: NavLink[] = [
 export const ACCESS_CTA = { label: "Join early access", navLabel: "Join early access", href: "/signup" };
 
 export const HERO = {
-	headline: "A shared workspace where your team plans a change and a coding agent builds it in its own container.",
+	headline: "Hello there coders",
 	lead: "Put the notes, screenshots and code that describe a change on one board, agree on a spec, and review the agent's branch before you push it as yourself.",
 	secondary: { label: "Read the docs", href: "/docs" },
 	note: "Early access: we let teams in a few at a time.",
