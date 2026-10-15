@@ -22,7 +22,17 @@ export interface ChatCommandActions {
 	fork?: () => void;
 	/** `/clear`: the conversation, when there is something to clear. */
 	clear?: () => void;
+	/** `/compact`: summarize this conversation and continue in a new chat that starts from the summary. */
+	compact?: () => void;
 	discard: () => void;
+}
+
+export const COMPACT_PROMPT =
+	"Summarize this conversation so a fresh chat can continue it with no other context. Cover the goal, what was decided and why, what is done (files and changes), what is still open or next, and any constraints or preferences I gave. Be complete but concise, in plain Markdown. Do not make changes or run tools: reply with the summary only.";
+
+/** The first message of the chat `/compact` starts. */
+export function compactedStart(summary: string): string {
+	return `This chat continues an earlier conversation that was compacted. Summary of it:\n\n${summary.trim()}\n\nReply with one short line that you have the context and are ready to continue.`;
 }
 
 export function chatCommands(actions: ChatCommandActions): ComposerCommand[] {
@@ -35,6 +45,7 @@ export function chatCommands(actions: ChatCommandActions): ComposerCommand[] {
 		...(actions.newChat ? [{ name: "new", summary: actions.newChatSummary ?? "Start another chat in a new tab", run: actions.newChat }] : []),
 		...(actions.fork ? [{ name: "fork", summary: "Start my own chat from this one, with this message", run: actions.fork }] : []),
 		...(actions.clear ? [{ name: "clear", summary: "Clear this conversation: the agent starts fresh", run: actions.clear }] : []),
+		...(actions.compact ? [{ name: "compact", summary: "Summarize this conversation and continue in a new chat", run: actions.compact }] : []),
 		{ name: "discard", summary: "Empty the message, its attachments and context", run: actions.discard },
 	];
 }

@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -167,6 +167,10 @@ of what was said in the others, and they can work at the same time.
 - **Clear conversation** (in the chat's **…** menu, or `/clear`)
   empties the chat you are looking at. Yard asks first; after that the
   agent no longer knows what was said.
+- **Compact** (`/compact`) asks the agent to summarize the conversation,
+  then clears it and starts the chat again with that summary as its first
+  message, so the agent continues with the important context and a short
+  history.
 - The **×** on a tab closes that chat. Its tab goes away for everyone. A
   chat with messages asks first. When you close your last one, a new empty
   chat takes its place.
@@ -242,7 +246,7 @@ newly added.
   composer](canvas.md#work-composer) on **Work** with **Create a spec
   first**, with that text and the selected blocks as context (see
   [projects and specs](projects-and-specs.md#create-a-spec)), `/new` starts another chat in a new tab, `/clear` clears the
-  conversation, and `/discard` empties the message, its attachments and
+  conversation, `/compact` summarizes it and continues in a fresh chat, and `/discard` empties the message, its attachments and
   context.
 - Type `@` and part of a name to attach a file from the chat's directory:
   the workspace, or the project with its worktrees.
