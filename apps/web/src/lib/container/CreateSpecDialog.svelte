@@ -56,6 +56,8 @@
 		initialInstructions?: string;
 		initialRepos?: string[];
 		initialAttachments?: string[];
+		/** Names the card mentioned that are not on the canvas: warned about above the buttons. */
+		unresolved?: string[];
 		/** "New project from this" on a pull request or branch: that repository's worktree starts there (a pull request's: on its own branch). */
 		source?: ProjectSource;
 		oncreated: (container: ContainerDto) => void;
@@ -75,7 +77,7 @@
 		idle?: boolean;
 	}
 
-	let { session, blocks, fromChat, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, source, specBlock, brief = false, contextLabel, idle = false, oncreated, onclose }: Props = $props();
+	let { session, blocks, fromChat, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, unresolved = [], source, specBlock, brief = false, contextLabel, idle = false, oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
@@ -421,6 +423,9 @@
 					{error.text}
 					{#if error.code === "agent_not_connected"}<a href="/account#agents" class="underline hover:text-fg">Connect an agent in your account</a>{/if}
 				</Banner>
+			{/if}
+			{#if unresolved.length}
+				<Banner tone="amber">{unresolved.map((n) => `“${n}”`).join(", ")} {unresolved.length === 1 ? "is" : "are"} not on the workspace canvas, so the project will not get {unresolved.length === 1 ? "it" : "them"}.</Banner>
 			{/if}
 		</DialogBody>
 		<DialogFooter justify="between">

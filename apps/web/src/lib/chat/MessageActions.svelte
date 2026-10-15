@@ -92,9 +92,8 @@
 	}
 
 	/** Why some named blocks were left out of the dialog. */
-	function missingText(missing: number, named: number): string {
-		const which = missing === named ? (named === 1 ? "The named block is" : "The named blocks are") : `${plural(missing, "named block")} ${missing === 1 ? "is" : "are"}`;
-		return `${which} not on the workspace canvas, so the dialog leaves ${missing === 1 ? "it" : "them"} out.`;
+	function missingText(names: string[]): string {
+		return `${names.map((n) => `\`${n}\``).join(", ")} ${names.length === 1 ? "is" : "are"} not on the workspace canvas, so the project will not get ${names.length === 1 ? "it" : "them"}.`;
 	}
 
 	function agentButtons(): ChatActionButton[] {
@@ -146,7 +145,7 @@
 					onaction={(id) => void monitors.act(message, index, id)}
 				/>
 			{:else if action.kind === "spec"}
-				{@const missing = state.missing[key] ?? 0}
+				{@const missing = state.missing[key] ?? []}
 				{@const created = state.createdFor(message, index)}
 				{@const latest = created.length ? state.project(created[created.length - 1]!) : undefined}
 				<ChatActionCard
@@ -157,7 +156,7 @@
 					items={state.specBlocks(action)}
 					onitem={(id) => state.showBlock(id)}
 					createdText={createdText(created, latest)}
-					error={missing ? missingText(missing, action.blocks.length) : null}
+					error={missing.length ? missingText(missing) : null}
 					actions={specButtons(created, latest)}
 					onaction={(id) => specAction(message, index, action, id, latest)}
 				/>

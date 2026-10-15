@@ -643,3 +643,12 @@ describe("Draft monitors", () => {
 		expect(prompt).toContain("a person merges it into the workspace");
 	});
 });
+
+describe("projects made from spec cards", () => {
+	test("the list names each project's id and slug, and the spec card teaches listing every mentioned note", () => {
+		const prompt = buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], repos: [], empty: true }, history: [], madeProjects: [{ id: "ctr_abc", slug: "multi-runner", title: "Multi runner", status: "ready" }], message: "follow up" });
+		expect(prompt).toContain("ctr_abc · multi-runner");
+		expect(prompt).toContain("yard chat message project:<slug>");
+		expect(prompt).toContain("List every canvas note the instructions mention");
+	});
+});

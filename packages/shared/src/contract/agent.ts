@@ -183,6 +183,8 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		repos: z.array(z.string().max(100)).max(10).default([]),
 		/** Files under the workspace home (e.g. uploads/logo.png) to attach. */
 		files: z.array(z.string().max(500)).max(20).default([]),
+		/** Names the card mentions (or blocks past the cap) that could not be linked as context; the card warns about them. */
+		unresolved: z.array(z.string().max(200)).max(30).default([]),
 	}),
 	z.object({
 		kind: z.literal("app"),

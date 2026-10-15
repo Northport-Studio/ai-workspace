@@ -15,7 +15,7 @@ let otherChat: string;
 let messageId: string;
 const published: { name: string; payload: unknown }[] = [];
 
-const spec = (title: string) => ({ kind: "spec" as const, title, instructions: title, blocks: [], repos: [], files: [] });
+const spec = (title: string) => ({ kind: "spec" as const, title, instructions: title, blocks: [], repos: [], files: [], unresolved: [] });
 
 beforeAll(async () => {
 	t = await createTestApp();

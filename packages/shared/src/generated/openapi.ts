@@ -53967,6 +53967,8 @@ export interface components {
                 repos: string[];
                 /** @default [] */
                 files: string[];
+                /** @default [] */
+                unresolved: string[];
             } | {
                 /** @enum {string} */
                 kind: "app";
