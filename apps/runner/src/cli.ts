@@ -25,6 +25,8 @@ import { Link } from "./link.ts";
 import { log, muteLog, redact } from "./log.ts";
 import { configPath, currentToken, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
 import { RpcError, RpcRegistry } from "./rpc.ts";
+import { addOrg, adoptOrgLayout, listOrgs, removeOrg, rollbackOrgLayout } from "./orgs.ts";
+import { OrgSessions } from "./org-sessions.ts";
 import { Runner } from "./runner.ts";
 import {
 	controlService,
@@ -672,6 +674,8 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 	setInterval(() => heartbeatInstanceLock(config.dataDir, config.token), 10_000).unref();
 	const runtime: RuntimeStatus = { pid: process.pid, startedAt: new Date().toISOString(), version: RUNNER_VERSION, service: by, apiUrl: config.apiUrl, connected: false, runnerId: null, changedAt: new Date().toISOString() };
 	writeRuntimeStatus(config.dataDir, runtime);
+	// The first start under the per-org layout moves the single-org state to `orgs/default` (backup kept).
+	await adoptOrgLayout(config, hostExec);
 	const runner = new Runner(config);
 	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir });
 	if (config.mode === "direct") log.warn("not_containerized", { note: "direct mode: workspaces run as processes on this machine" });
@@ -693,6 +697,9 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		}
 	}
 
+	// Orgs added with `yard runner add-org` are served by this process too, each in a session of its own.
+	const sessions = new OrgSessions(runner, config, { apiUrl: config.apiUrl });
+	sessions.watch();
 	const state: { outcome: "stopped" | "fatal" | "updated" } = { outcome: "stopped" };
 	/** Who starts the new executable once this one stops. */
 	const restartBy: "service" | "container" | "self" = by ? "service" : existsSync("/.dockerenv") ? "container" : "self";
@@ -791,6 +798,7 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		setInterval(check, config.autoUpdate ? UPDATE_CHECK_EVERY_MS / 6 : UPDATE_CHECK_EVERY_MS).unref?.();
 	});
 	await stopped;
+	await sessions.stop();
 	await runner.stop();
 	clearRuntimeStatus(config.dataDir);
 	releaseInstanceLock(config.dataDir);
@@ -1896,6 +1904,49 @@ async function main(): Promise<number> {
 			releaseOwner(config.dataDir);
 			say(`Released ${config.dataDir}: the next runner to connect claims it.`);
 			return 0;
+		}
+		case "org-layout": {
+			const config = loadConfig();
+			if (process.argv[3] !== "rollback") {
+				fail("usage: yard runner org-layout rollback   (restores the state taken before the per-org layout; stop the runner first, then start the previous version)");
+				return 1;
+			}
+			const running = otherInstance(config.dataDir);
+			if (running !== null) {
+				fail(`a runner is running on this data directory (pid ${running}). Stop it first.`);
+				return 1;
+			}
+			try {
+				rollbackOrgLayout(config.dataDir);
+				say(`Restored the single-org layout in ${config.dataDir} from backup-pre-orgs. Start the previous version of the runner now.`);
+				return 0;
+			} catch (error) {
+				fail(error instanceof Error ? error.message : String(error));
+				return 1;
+			}
+		}
+		case "add-org":
+		case "remove-org": {
+			const config = loadConfig();
+			const [id, token] = process.argv.slice(3).filter((a) => !a.startsWith("-"));
+			try {
+				if (command === "remove-org") {
+					if (!id) throw new Error("usage: yard runner remove-org <org-id>");
+					removeOrg(config.dataDir, id);
+					const running = otherInstance(config.dataDir);
+					say(`Org ${id} removed from this runner${running !== null ? `; the running service (pid ${running}) closes its session within a few seconds` : ""}. Its data stays under ${config.dataDir}/orgs/${id}.`);
+				} else {
+					const t = token ?? process.env.RUNNER_ORG_TOKEN;
+					if (!id || !t) throw new Error("usage: yard runner add-org <org-id> <token>   (or RUNNER_ORG_TOKEN)");
+					addOrg(config.dataDir, id, t);
+					const running = otherInstance(config.dataDir);
+					say(`Org ${id} added (${listOrgs(config.dataDir).length} extra). ${running !== null ? `The running service (pid ${running}) opens its session within a few seconds.` : "Its session opens when the runner starts."}`);
+				}
+				return 0;
+			} catch (error) {
+				fail(error instanceof Error ? error.message : String(error));
+				return 1;
+			}
 		}
 		case "setup":
 			return (await setup(loadConfig(), has("rebuild"))) ? 0 : 1;

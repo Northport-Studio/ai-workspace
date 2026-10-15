@@ -719,7 +719,7 @@ A runner can also run your projects' apps and give each a URL (see
 [Apps](../features/apps.md)). Turn it on in the runner's **Settings →
 Hosting** in Yard; the domain, TLS mode, max apps and the free subdomain on
 yrd.sh are set there. The machine needs Docker: the runner starts a Traefik
-proxy (`yard-proxy`) by itself.
+proxy (`yard-proxy-<id>`, one per runner) by itself.
 
 Only a few settings stay on the machine. Set them, then restart the runner:
 

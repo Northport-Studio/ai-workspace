@@ -170,6 +170,8 @@ export interface ContainerInfo {
 	mounts: { type: string; source: string; destination: string; rw: boolean }[];
 	/** Host ports the container publishes. */
 	ports: { host: string; port: number }[];
+	/** The host addresses published for container ports (`docker inspect`), `host` as Docker prints it. */
+	published: { host: string; port: number; containerPort: number }[];
 }
 
 /** `docker container inspect`, or null when there is no such container. */
@@ -184,6 +186,7 @@ export async function inspectContainer(docker: Docker, name: string): Promise<Co
 			NetworkSettings?: { Networks?: Record<string, { IPAddress?: string; Gateway?: string } | null> | null; Ports?: Record<string, { HostIp?: string; HostPort?: string }[] | null> | null };
 			Mounts?: { Type?: string; Source?: string; Destination?: string; RW?: boolean }[] | null;
 			Config?: { Labels?: Record<string, string> | null; Image?: string };
+			HostConfig?: { PortBindings?: Record<string, { HostIp?: string; HostPort?: string }[] | null> | null };
 		} | null;
 		if (!c) return null;
 		const ips: Record<string, string> = {};
@@ -194,6 +197,14 @@ export async function inspectContainer(docker: Docker, name: string): Promise<Co
 		}
 		const ports: ContainerInfo["ports"] = [];
 		for (const bound of Object.values(c.NetworkSettings?.Ports ?? {})) for (const b of bound ?? []) if (b.HostPort) ports.push({ host: b.HostIp || "0.0.0.0", port: Number(b.HostPort) });
+		const published: ContainerInfo["published"] = [];
+		for (const [key, bindings] of Object.entries(c.HostConfig?.PortBindings ?? c.NetworkSettings?.Ports ?? {})) {
+			const containerPort = Number(key.split("/")[0]);
+			for (const b of bindings ?? []) {
+				const port = Number(b.HostPort);
+				if (Number.isInteger(port) && port > 0) published.push({ host: b.HostIp || "0.0.0.0", port, containerPort });
+			}
+		}
 		return {
 			status: c.State?.Status ?? "unknown",
 			running: c.State?.Running === true,
@@ -205,6 +216,7 @@ export async function inspectContainer(docker: Docker, name: string): Promise<Co
 			networks,
 			mounts: (c.Mounts ?? []).map((m) => ({ type: m.Type ?? "", source: m.Source ?? "", destination: m.Destination ?? "", rw: m.RW !== false })),
 			ports,
+			published,
 		};
 	} catch {
 		return null;
@@ -216,9 +228,10 @@ export async function imageExists(docker: Docker, image: string): Promise<boolea
 }
 
 /** Creates a bridge network unless it exists. */
-export async function ensureNetwork(docker: Docker, name: string): Promise<void> {
+export async function ensureNetwork(docker: Docker, name: string, labels: Record<string, string> = {}): Promise<void> {
 	if ((await docker.run(["network", "inspect", "--format", "{{.Id}}", name])).code === 0) return;
-	const r = await docker.run(["network", "create", "--driver", "bridge", "--label", "yard.hosting=1", name]);
+	const extra = Object.entries(labels).flatMap(([k, v]) => ["--label", `${k}=${v}`]);
+	const r = await docker.run(["network", "create", "--driver", "bridge", "--label", "yard.hosting=1", ...extra, name]);
 	// Another start may have created it in between.
 	if (r.code !== 0 && !/already exists/i.test(r.stderr)) throw new Error(`docker network create ${name}: ${r.stderr.trim()}`);
 }
@@ -335,6 +348,11 @@ export async function containerName(docker: Docker, id: string): Promise<string 
 	const r = await docker.run(["container", "inspect", "--format", "{{.Name}}", id], { timeoutMs: 15_000 });
 	const name = r.code === 0 ? r.stdout.trim().split("\n")[0]!.replace(/^\//, "") : "";
 	return /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name) ? name : null;
+}
+
+/** The names of the networks a container is on (empty when it does not exist). */
+export async function containerNetworks(docker: Docker, name: string): Promise<string[]> {
+	return Object.keys((await inspectContainer(docker, name))?.ips ?? {});
 }
 
 /** Connects a container to a network; already connected is fine. */

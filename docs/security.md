@@ -178,10 +178,10 @@ workspace files and, during a turn, agent credentials. What limits that:
 - The proxy has no Docker socket: routes are files the runner writes, one
   router per host, only for hosts under the runner's **verified** domain or
   its single-label names on the edge. Certificates are only asked for those.
-- App containers join only `yard-net-<project>` and `yard-proxy`, never a
+- App containers join only `yard-net-<project>` and `yard-proxy-<id>`, never a
   box network; they get a packed copy of the source, never the workspace.
 - The runner's own server (forward-auth, its pages) listens on the
-  `yard-proxy` gateway address only.
+  `yard-proxy-<id>` gateway address only.
 - An organization that does not want this on a workspace machine turns
   **Use for workspaces** off on a separate runner (hosting-only).
 - Domains are proven by a DNS TXT record with a token issued for that

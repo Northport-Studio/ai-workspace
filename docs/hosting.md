@@ -54,9 +54,9 @@ ownership) and `apps/api/src/lib/apps/` (config, lifecycle,
 URLs).
 
 **What turning it on does.** With Docker on the machine, the runner pulls
-`traefik:v3.4`, starts the `yard-proxy` container on `listen` (default
+`traefik:v3.4`, starts the `yard-proxy-<id>` container on `listen` (default
 `0.0.0.0:443`, plus `:80` for http-01), writes its configuration and serves
-its own pages on the `yard-proxy` network's gateway address only. Turning it
+its own pages on the `yard-proxy-<id>` network's gateway address only. Turning it
 off stops the app containers and removes the proxy; volumes stay until the
 apps are reset.
 
@@ -73,7 +73,7 @@ said as what it is (`needApps` in `index.ts`, `hostingProblem` in
   step failed. `lastError` says which: a port another container publishes
   ("port 443 is taken by coolify-proxy: set RUNNER_HOSTING_LISTEN to …",
   found with `docker ps` before the proxy is started), no gateway on the
-  `yard-proxy` network, an image that did not pull, a runner container that
+  `yard-proxy-<id>` network, an image that did not pull, a runner container that
   cannot find its own id. The API refuses a start with "Hosting on the
   runner X could not start: <lastError>" before it reaches the runner.
 
@@ -89,20 +89,20 @@ configure is still running waits for it (up to 30 s). The hello's probe
 
 The runner may itself be a container next to the host's Docker
 ([docker-compose.runner.yml](../docker-compose.runner.yml), `/.dockerenv`
-present). The gateway address of `yard-proxy` is then the host's, not the
+present). The gateway address of `yard-proxy-<id>` is then the host's, not the
 runner's, and the host's bridges are not reachable from it, so hosting does
 three things differently:
 
-- it connects its own container to `yard-proxy` (`docker network connect
-  yard-proxy <own id>`; the id comes from `/proc/self/mountinfo`, else
+- it connects its own container to `yard-proxy-<id>` (`docker network connect
+  yard-proxy-<id> <own id>`; the id comes from `/proc/self/mountinfo`, else
   `HOSTNAME`), binds its own pages on `0.0.0.0` and tells Traefik to reach
   them at `http://<own container name>:<port>`. The edge server, on an edge
   runner, is reached the same way;
 - when an app starts it connects its container to the app's
   `yard-net-<project>` too, so the health check reaches the app at its
   address there, and leaves that network before it is removed;
-- it reaches the proxy by name (`yard-proxy:8001` for the tunnel entrypoint,
-  `yard-proxy:8000` to read the origin certificate) instead of the host's
+- it reaches the proxy by name (`yard-proxy-<id>:8001` for the tunnel entrypoint,
+  `yard-proxy-<id>:8000` to read the origin certificate) instead of the host's
   `127.0.0.1`.
 
 When it cannot find its own container, `lastError` says "the runner runs in
@@ -113,7 +113,7 @@ and outside the container, as for boxes ([runner.md](runner.md)).
 ### Runner behind Coolify (or another proxy)
 
 Coolify's own Traefik (`coolify-proxy`), nginx or Caddy may hold ports 80 and
-443 of the machine, so `yard-proxy` cannot have them. The runner handles it:
+443 of the machine, so `yard-proxy-<id>` cannot have them. The runner handles it:
 
 - **Detection.** When `listenFrom` is `default` and the port the proxy wants
   (443, and 80 with `http01`) is held by someone else, `apply()` goes behind
@@ -202,11 +202,11 @@ the reason hosters used to be separate. What keeps the two apart on one
 machine:
 
 - App containers join only their project's network (`yard-net-<project>`)
-  and `yard-proxy`, never a box network, and never get the host's Docker
+  and `yard-proxy-<id>`, never a box network, and never get the host's Docker
   socket. The proxy has no Docker socket either: routes are files.
 - Apps never see workspace files. They get a packed copy of the worktree.
 - The runner's own HTTP server for forward-auth and its pages listens only
-  on the `yard-proxy` gateway address, not on the public port.
+  on the `yard-proxy-<id>` gateway address, not on the public port.
 
 For an organization that wants the old separation, **Use for workspaces**
 off (`acceptsWorkspaces = false`) makes a **hosting-only** runner: it is
@@ -319,7 +319,7 @@ nobody can make the proxy request certificates for random names.
 
 ## The proxy
 
-`yard-proxy` is Traefik v3 in a container (decision 20). The runner writes
+`yard-proxy-<id>` is Traefik v3 in a container (decision 20). The runner writes
 its configuration for the file provider:
 
 - **Entrypoints:** `web` on `listen` (read, write and idle timeouts off, so
@@ -825,7 +825,7 @@ be sent to sign-in, for a `public` one that it needs its own auth and CORS.
 | Events (runner → API) | `app.status`, `app.log`, `hosting.state`, `edge.usage` | `hostingEvents` |
 | Link | `/ws/runner`, protocol 3 | `RunnerCapabilities.hosting = { docker, maxApps }`; an older runner has no hosting |
 | Tunnel | `wss://edge.<edge domain>/__yard/tunnel`, subprotocol `yard-tunnel.<ticket>` | frames in `protocol/tunnel.ts` |
-| Docker names | `yard-proxy` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>` | `hostedNames` |
+| Docker names | `yard-proxy-<id>` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>` | `hostedNames` |
 | Files on the runner | `<data>/hosting/` (proxy config, sources, logs, `hosting.json`: the last settings minus the edge key, and state, for the CLI) | |
 | UI | runner settings → **Hosting** (with "More domains"); admin runner settings → **Public edge**; **Admin → Public hosting**; the project's **Apps** tab ("Runs on"); the workspace's **Apps** page (its own apps, "Hosted on", Domain, Project previews, Environment); `/open-app` | the Hosters pages are gone; their old URLs redirect to Runners. The Apps tab of workspace settings moved to the Apps page |
 | Id prefixes | `hdm`, `phn`, `app`, `aen`, `hin`, `hdc` | |

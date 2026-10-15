@@ -289,6 +289,12 @@
 					{#if line.tone === "neutral"}<span class="min-w-0 flex-1 break-words text-fg">{line.value}</span>{:else}<Status variant="plain" label={line.value} tone={line.tone} />{/if}
 				</div>
 			{/each}
+			{#each hosting.state?.problems ?? [] as problem (problem.kind + (problem.network ?? ""))}
+				<div class="flex flex-col gap-[2px] text-small" data-hosting-problem={problem.kind}>
+					<span class="text-fg">{problem.message}</span>
+					<code class="break-all text-fg-muted">{problem.fix}</code>
+				</div>
+			{/each}
 			{#if hosting.state?.lastError && !official}
 				<a class="text-small text-accent-text underline" href={behindDocs("doctor")} data-hosting-docs-link>Hosting behind Coolify or another proxy: causes and fixes</a>
 			{/if}

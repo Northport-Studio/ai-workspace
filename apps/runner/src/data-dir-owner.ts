@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { layoutRoot } from "./layout.ts";
 import { tokenFingerprint } from "./instance-lock.ts";
 import { writeFileAtomic } from "./persist.ts";
 
@@ -24,7 +25,8 @@ export interface DataDirOwner {
 	host: string;
 }
 
-export const ownerPath = (dataDir: string) => join(dataDir, "state", "owner.json");
+/** `state/owner.json` of the data directory's first org (under `orgs/default` once the layout was migrated). */
+export const ownerPath = (dataDir: string) => join(layoutRoot(dataDir), "state", "owner.json");
 
 export function readOwner(dataDir: string): DataDirOwner | null {
 	const file = ownerPath(dataDir);

@@ -52009,6 +52009,21 @@ export interface components {
                     maxApps: number;
                 };
                 vault?: boolean;
+                quota?: {
+                    orgId: string;
+                    used: {
+                        boxes: number;
+                        apps: number;
+                        cpu: number;
+                        memoryMb: number;
+                    };
+                    limit: {
+                        boxes?: number;
+                        apps?: number;
+                        cpu?: number;
+                        memoryMb?: number;
+                    };
+                };
                 composeFile?: number | null;
             } | null;
             version: string | null;
@@ -52284,7 +52299,7 @@ export interface components {
             lastError: string | null;
             listen?: string | null;
             /** @enum {string|null} */
-            listenFrom?: "env" | "machine" | "yard" | "default" | null;
+            listenFrom?: "env" | "machine" | "yard" | "default" | "auto" | null;
             listenSuggestion?: string | null;
             behindProxy?: {
                 owner: string;
@@ -52294,6 +52309,21 @@ export interface components {
                 bridgeUpstream?: string | null;
                 reason: string;
             } | null;
+            proxyInfo?: {
+                id: string;
+                name: string;
+                network: string;
+                image: string;
+                dataDir: string;
+                adoptedLegacy: boolean;
+            } | null;
+            problems?: {
+                /** @enum {string} */
+                kind: "name_conflict" | "join_failed" | "published_on_loopback" | "proxy_missing";
+                message: string;
+                fix: string;
+                network?: string | null;
+            }[] | null;
         } | null;
         RunnerProxyConfig: {
             /** @enum {string} */
@@ -57015,6 +57045,21 @@ export interface components {
                     maxApps: number;
                 };
                 vault?: boolean;
+                quota?: {
+                    orgId: string;
+                    used: {
+                        boxes: number;
+                        apps: number;
+                        cpu: number;
+                        memoryMb: number;
+                    };
+                    limit: {
+                        boxes?: number;
+                        apps?: number;
+                        cpu?: number;
+                        memoryMb?: number;
+                    };
+                };
                 composeFile?: number | null;
             } | null;
             version: string | null;

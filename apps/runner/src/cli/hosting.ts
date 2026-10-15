@@ -14,7 +14,8 @@ import { applyProposal, StaleProposalError } from "../hosting/doctor-apply.ts";
 import { canWriteDir, lookupAddresses, probeRoute, readFirewall } from "../hosting/doctor-env.ts";
 import { type DoctorEnv, runDoctor } from "../hosting/doctor.ts";
 import { hostingDir } from "../hosting/migrate.ts";
-import { PROXY_CONTAINER, PROXY_IMAGE } from "../hosting/proxy.ts";
+import { peekRunnerId } from "../hosting/identity.ts";
+import { PROXY_IMAGE } from "../hosting/proxy.ts";
 import type { HostingDoctorReport } from "@yard/shared/protocol";
 import { loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
 import { arg, fail, has, say } from "./util.ts";
@@ -169,6 +170,8 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 		const settings = snapshot?.settings ?? null;
 		const chosen = hostingListen(config.hosting, settings?.listen);
 		let listen = snapshot?.state.listen ?? chosen.listen;
+		// This runner's own proxy container: named after its runner id (the legacy `yard-proxy` before one is made).
+		const ownProxyName = snapshot?.state.proxyInfo?.name ?? (peekRunnerId(dir) ? `yard-proxy-${peekRunnerId(dir)}` : "yard-proxy");
 		const env: DoctorEnv = {
 			docker,
 			dockerProbe: () => dockerAvailable(docker),
@@ -177,7 +180,7 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 			canWrite: canWriteDir,
 			firewall: readFirewall,
 			probe: (host) => probeRoute(host),
-			hosting: () => ({ enabled: !!settings?.enabled, domain: settings?.domain ?? null, tls: settings?.tls ?? "off", listen, listenFrom: snapshot?.state.listenFrom ?? chosen.from, ownProxy: PROXY_CONTAINER }),
+			hosting: () => ({ enabled: !!settings?.enabled, domain: settings?.domain ?? null, tls: settings?.tls ?? "off", listen, listenFrom: (snapshot?.state.listenFrom === "auto" ? "default" : snapshot?.state.listenFrom) ?? chosen.from, ownProxy: ownProxyName }),
 		};
 		let doctor = (await runDoctor(env)).report;
 		const out: string[] = [];
@@ -240,14 +243,15 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 		}
 		if (hasDocker) {
 			say2((await imageExists(docker, PROXY_IMAGE)) ? `✓ ${PROXY_IMAGE} is present` : `! ${PROXY_IMAGE} is not pulled yet; turning hosting on pulls it`);
-			const proxy = await inspectContainer(docker, PROXY_CONTAINER);
-			say2(`${mark(!!proxy?.running, !settings?.enabled)} ${PROXY_CONTAINER} ${proxy?.running ? "is running" : "is not running"}`);
+			const proxyName = snapshot?.state.proxyInfo?.name ?? (peekRunnerId(dir) ? `yard-proxy-${peekRunnerId(dir)}` : "yard-proxy");
+			const proxy = await inspectContainer(docker, proxyName);
+			say2(`${mark(!!proxy?.running, !settings?.enabled)} ${proxyName} ${proxy?.running ? "is running" : "is not running"}`);
 			const { listen: address, from } = hostingListen(config.hosting, settings?.listen);
 			say2(`  the proxy listens on ${address} (${LISTEN_FROM[from]})`);
 			const ports = [address, ...(settings?.tls === "http01" ? [`${hostOf(address)}:80`] : [])];
 			for (const listen of ports) {
 				// Another container that publishes the port is named (Coolify's or another proxy); else a bind says whether a process holds it.
-				const holder = await portHolder(docker, hostOf(listen), portOf(listen), PROXY_CONTAINER);
+				const holder = await portHolder(docker, hostOf(listen), portOf(listen), proxyName);
 				if (holder) {
 					say2(`✗ ${portTakenMessage(portOf(listen), holder)}`);
 					ok = false;

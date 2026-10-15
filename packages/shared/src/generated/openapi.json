@@ -1855,6 +1855,59 @@
 							"vault": {
 								"type": "boolean"
 							},
+							"quota": {
+								"type": "object",
+								"properties": {
+									"orgId": {
+										"type": "string"
+									},
+									"used": {
+										"type": "object",
+										"properties": {
+											"boxes": {
+												"type": "integer"
+											},
+											"apps": {
+												"type": "integer"
+											},
+											"cpu": {
+												"type": "number"
+											},
+											"memoryMb": {
+												"type": "number"
+											}
+										},
+										"required": [
+											"boxes",
+											"apps",
+											"cpu",
+											"memoryMb"
+										]
+									},
+									"limit": {
+										"type": "object",
+										"properties": {
+											"boxes": {
+												"type": "integer"
+											},
+											"apps": {
+												"type": "integer"
+											},
+											"cpu": {
+												"type": "number"
+											},
+											"memoryMb": {
+												"type": "number"
+											}
+										}
+									}
+								},
+								"required": [
+									"orgId",
+									"used",
+									"limit"
+								]
+							},
 							"composeFile": {
 								"type": [
 									"integer",
@@ -3167,6 +3220,7 @@
 							"machine",
 							"yard",
 							"default",
+							"auto",
 							null
 						]
 					},
@@ -3217,6 +3271,86 @@
 							"upstream",
 							"reason"
 						]
+					},
+					"proxyInfo": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string",
+								"maxLength": 60
+							},
+							"name": {
+								"type": "string",
+								"maxLength": 100
+							},
+							"network": {
+								"type": "string",
+								"maxLength": 100
+							},
+							"image": {
+								"type": "string",
+								"maxLength": 200
+							},
+							"dataDir": {
+								"type": "string",
+								"maxLength": 500
+							},
+							"adoptedLegacy": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"network",
+							"image",
+							"dataDir",
+							"adoptedLegacy"
+						]
+					},
+					"problems": {
+						"type": [
+							"array",
+							"null"
+						],
+						"items": {
+							"type": "object",
+							"properties": {
+								"kind": {
+									"type": "string",
+									"enum": [
+										"name_conflict",
+										"join_failed",
+										"published_on_loopback",
+										"proxy_missing"
+									]
+								},
+								"message": {
+									"type": "string",
+									"maxLength": 500
+								},
+								"fix": {
+									"type": "string",
+									"maxLength": 500
+								},
+								"network": {
+									"type": [
+										"string",
+										"null"
+									],
+									"maxLength": 100
+								}
+							},
+							"required": [
+								"kind",
+								"message",
+								"fix"
+							]
+						},
+						"maxItems": 20
 					}
 				},
 				"required": [
@@ -24118,6 +24252,59 @@
 							},
 							"vault": {
 								"type": "boolean"
+							},
+							"quota": {
+								"type": "object",
+								"properties": {
+									"orgId": {
+										"type": "string"
+									},
+									"used": {
+										"type": "object",
+										"properties": {
+											"boxes": {
+												"type": "integer"
+											},
+											"apps": {
+												"type": "integer"
+											},
+											"cpu": {
+												"type": "number"
+											},
+											"memoryMb": {
+												"type": "number"
+											}
+										},
+										"required": [
+											"boxes",
+											"apps",
+											"cpu",
+											"memoryMb"
+										]
+									},
+									"limit": {
+										"type": "object",
+										"properties": {
+											"boxes": {
+												"type": "integer"
+											},
+											"apps": {
+												"type": "integer"
+											},
+											"cpu": {
+												"type": "number"
+											},
+											"memoryMb": {
+												"type": "number"
+											}
+										}
+									}
+								},
+								"required": [
+									"orgId",
+									"used",
+									"limit"
+								]
 							},
 							"composeFile": {
 								"type": [
