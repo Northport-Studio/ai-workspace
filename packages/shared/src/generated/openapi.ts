@@ -51330,6 +51330,7 @@ export interface components {
             listen?: string | null;
             /** @enum {string|null} */
             listenFrom?: "env" | "machine" | "yard" | "default" | null;
+            listenSuggestion?: string | null;
             behindProxy?: {
                 owner: string;
                 /** @enum {string} */

@@ -34,8 +34,9 @@ who holds the port it wants (443, and 80 with HTTP-01). It looks at Docker
 (`docker ps`) first and then at the host (`ss`). If another container or
 process holds it, the runner:
 
-- listens on `127.0.0.1:8443` (the next free port when 8443 is taken), never
-  on `0.0.0.0`;
+- listens on the first free port from `127.0.0.1:8443`, never on `0.0.0.0`,
+  and writes the choice down in its data directory, so the address is the
+  same after every restart (see [Several runners on one server](#several));
 - turns TLS off on its side and binds no port 80, so there is no HTTP-01;
 - refuses any `Host` outside your verified domains before it routes;
 - says so in the Hosting settings: *Found coolify-proxy on the port, so this
@@ -47,7 +48,37 @@ picks `0.0.0.0` on its own.
 
 If the port was taken and you set the address yourself, the settings name the
 owner (*Port 443 is held by coolify-proxy*) and offer **Run behind another
-proxy**: one click sets `127.0.0.1:8443` and TLS off.
+proxy**: one click sets the address the runner suggests (never `0.0.0.0`)
+and TLS off.
+
+## Several runners on one server {#several}
+
+Each runner behind the proxy needs **its own listen port**, and the route in
+your proxy points at exactly that port.
+
+- **How the port is chosen.** With no listen address set, a runner takes the
+  first free port from `127.0.0.1:8443` (the second runner gets 8444, and
+  so on) and stores it in its data directory (`behind-listen.json`). Keep
+  that directory on a persistent volume.
+- **It does not move.** At a later start the runner keeps its port. If
+  another process holds it now, hosting stops with an error that names the
+  holder and the next free port. It does not pick another one by itself,
+  because your proxy's file would then point at the wrong port. The Hosting
+  settings offer the suggested address with one click (**Use 127.0.0.1:8444**);
+  save, then copy the updated file.
+- **A saved address that is taken** gets the same error and suggestion.
+- **One file per runner.** The generated file is named after the runner:
+  `yard-<runner>.yaml` (Coolify: `/data/coolify/proxy/dynamic/`), or
+  `yard-<runner>.conf` for nginx. Two runners never overwrite each other's
+  routes.
+- **One wildcard domain, one runner.** `*.apps.example.com` goes to exactly
+  one runner. A second runner needs its own domain or subdomain zone, such as
+  `*.b.apps.example.com`, with its own wildcard certificate.
+- **Stale file.** When the listen port changes, the settings show a banner
+  that the file in your proxy is stale, with the updated YAML to copy.
+
+Keep the address on loopback or a firewalled interface. The settings never
+suggest `0.0.0.0`.
 
 ## Put the config into the other proxy {#snippet}
 

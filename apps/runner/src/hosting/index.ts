@@ -58,13 +58,13 @@ import { DbBrowser } from "./db.ts";
 import { connectNetwork, containerName, type Docker, dockerAvailable, dockerCli, hostProcessOn, networkGateway, portHolder, portOwner, portTakenMessage } from "./docker.ts";
 import { EdgeServer } from "./edge.ts";
 import { AppLogs } from "./logs.ts";
+import { BEHIND_PROXY_PORT, firstFreePort, readChosenListen, suggestionFor, writeChosenListen } from "./listen.ts";
 import { preflight } from "./preflight.ts";
 import { domainOf, type HostingProxy, ownDomains, Proxy, PROXY_CONTAINER, PROXY_NETWORK, type ProxySettings } from "./proxy.ts";
 import { TunnelClient } from "./tunnel.ts";
 
 export const DEFAULT_MAX_APPS = 20;
-/** Where a runner behind another proxy listens first (on 127.0.0.1); the next free port when it is taken. */
-export const BEHIND_PROXY_PORT = 8443;
+export { BEHIND_PROXY_PORT } from "./listen.ts";
 
 /** What `hosting.json` in the hosting directory holds: the last settings and state, for the CLI. */
 export interface HostingSnapshot {
@@ -294,26 +294,65 @@ export class Hosting {
 		return { id: found.id, name };
 	}
 
-	/** Another container already publishes a port the proxy wants: said by name, before `docker run` fails on it. */
+	/**
+	 * Who holds `host:port`, other than this runner's own proxy (null: nobody). Our own container's published port
+	 * shows up in `ss` as `docker-proxy`, so a port the proxy container publishes is never "taken" by that.
+	 */
+	private async holderOf(host: string, port: number): Promise<{ name: string; kind: "container" | "process" | "unknown" } | null> {
+		if ((await portHolder(this.docker, host, port, "")) === PROXY_CONTAINER) return null;
+		return portOwner(this.docker, host, port, PROXY_CONTAINER, this.o.hostProcess ?? hostProcessOn);
+	}
+
+	/** The next free port on loopback from `start`, or null when the next 50 are all taken. */
+	private async nextFreePort(start: number): Promise<number | null> {
+		return firstFreePort(start, async (port) => !!(await this.holderOf("127.0.0.1", port)));
+	}
+
+	/** Another container or process already holds a port the proxy wants: said by name, with the next free port, before `docker run` fails on it. */
 	private async checkPorts(s: HostingSettings): Promise<void> {
 		const ports = [this.listenPort(), ...(s.tls === "http01" ? [80] : [])];
 		for (const port of ports) {
 			if (!port) continue;
-			const holder = await portHolder(this.docker, this.listenHost(), port, PROXY_CONTAINER);
-			if (holder) throw new Error(portTakenMessage(port, holder));
+			const holder = await this.holderOf(this.listenHost(), port);
+			if (!holder) continue;
+			const named = holder.kind === "unknown" && holder.name === "unknown process" ? "another process" : holder.name;
+			const { host, start } = suggestionFor(this.listen);
+			const free = await this.nextFreePort(start);
+			const suggestion = free ? `${host}:${free}` : null;
+			if (port === this.listenPort()) this.update({ listenSuggestion: suggestion });
+			throw new Error(portTakenMessage(port, named, suggestion));
 		}
 	}
 
 	/**
 	 * Another party already holds the port the proxy wants (a container, or a process of the host): the runner goes
 	 * behind it on its own. Only where the operator did not choose the listen address. Null: nothing to do.
+	 *
+	 * The port is chosen once (the first free one from 8443) and written down. After that it is never moved: the
+	 * route in the other proxy points at it, so a port that is taken at a later start is an error, not a new port.
 	 */
 	private async detectBehind(s: HostingSettings): Promise<HostingBehindProxy | null> {
 		const wanted = [this.listenPort(), ...(s.tls === "http01" ? [80] : [])].filter(Boolean);
 		for (const port of wanted) {
-			const owner = await portOwner(this.docker, this.listenHost(), port, PROXY_CONTAINER, this.o.hostProcess ?? hostProcessOn);
+			const owner = await this.holderOf(this.listenHost(), port);
 			if (!owner) continue;
-			const upstream = `127.0.0.1:${await this.freePort(BEHIND_PROXY_PORT)}`;
+			let upstream = readChosenListen(this.o.dataDir);
+			if (upstream) {
+				const taken = await this.holderOf(upstream.slice(0, upstream.lastIndexOf(":")), Number(upstream.slice(upstream.lastIndexOf(":") + 1)));
+				if (taken) {
+					const takenPort = Number(upstream.slice(upstream.lastIndexOf(":") + 1));
+					const { host, start } = suggestionFor(upstream);
+					const free = await this.nextFreePort(start);
+					const suggestion = free ? `${host}:${free}` : null;
+					this.update({ listen: upstream, listenSuggestion: suggestion });
+					throw new Error(`${portTakenMessage(takenPort, taken.name, suggestion)} (this runner chose ${upstream} earlier, and the route in your proxy points at it, so it does not move by itself)`);
+				}
+			} else {
+				const free = await this.nextFreePort(BEHIND_PROXY_PORT);
+				if (!free) throw new Error(`no free port from ${BEHIND_PROXY_PORT} to ${BEHIND_PROXY_PORT + 49} on 127.0.0.1: set a listen address in the runner's Hosting settings`);
+				upstream = `127.0.0.1:${free}`;
+				writeChosenListen(this.o.dataDir, upstream);
+			}
 			const gateway = await networkGateway(this.docker, "bridge");
 			const named = owner.kind === "unknown" && owner.name === "unknown process" ? "another process" : owner.name;
 			return {
@@ -327,22 +366,13 @@ export class Hosting {
 		return null;
 	}
 
-	/** The first port from `start` that nothing listens on (on the host's loopback and as a container's published port). */
-	private async freePort(start: number): Promise<number> {
-		for (let port = start; port < start + 50; port++) {
-			if (await portOwner(this.docker, "127.0.0.1", port, PROXY_CONTAINER, this.o.hostProcess ?? hostProcessOn)) continue;
-			return port;
-		}
-		return start;
-	}
-
 	private async apply(requested: HostingSettings): Promise<void> {
 		const before = this.settings;
 		let s = requested;
 		this.settings = requested;
 		const chosen = hostingListen(this.o.local, s.listen);
 		this.listen = chosen.listen;
-		this.update({ listen: chosen.listen, listenFrom: chosen.from, behindProxy: null });
+		this.update({ listen: chosen.listen, listenFrom: chosen.from, behindProxy: null, listenSuggestion: null });
 		try {
 			if (!s.enabled) {
 				if (before?.enabled || this.proxy || this.edge) await this.disable();

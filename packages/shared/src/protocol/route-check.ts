@@ -41,7 +41,7 @@ export function diagnoseRoute(domain: string, p: RouteProbe): RouteDiagnosis {
 	if (status === 200 && /yard/i.test(body) && /runner/i.test(body)) return diagnosis("ok", `*.${domain} reaches this runner through the proxy.`, null);
 	// Traefik's own answer when no router matches the host.
 	if (status === 404 && /^\s*404 page not found\s*$/i.test(body)) {
-		return diagnosis("no-router", `The proxy has no router for *.${domain} ("404 page not found" / "no available server").`, "Load the generated file in the front proxy (Coolify: /data/coolify/proxy/dynamic/yard.yaml), check its entrypoint name, and that no other router outranks it.");
+		return diagnosis("no-router", `The proxy has no router for *.${domain} ("404 page not found" / "no available server").`, "Load the generated file in the front proxy (Coolify: the yard-<runner>.yaml file in /data/coolify/proxy/dynamic), check its entrypoint name, and that no other router outranks it.");
 	}
 	if (status === 502 || status === 503 || status === 504) {
 		return diagnosis("upstream", `The proxy matched the host but could not reach the runner (HTTP ${status}).`, "Check the upstream address in the file: a proxy in a container cannot reach the host's 127.0.0.1, use the runner's Docker bridge address (172.17.0.1:8443) and allow the port for that network.");

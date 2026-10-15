@@ -986,6 +986,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	/** The proxy config for a runner's verified domains, from its saved settings and its reported state: no round trip to the runner. */
 	const proxyConfigOf = async (id: string, flavor: (typeof PROXY_FLAVORS)[number], which: "loopback" | "bridge"): Promise<z.infer<typeof RunnerProxyConfig>> => {
 		const h = await hostingOf(id);
+		const [row] = await db.select({ name: runner.name }).from(runner).where(eq(runner.id, id));
 		const domains = h.domains.filter((d) => d.status === "verified").map((d) => d.domain);
 		const behind = h.state?.behindProxy ?? null;
 		const upstream = which === "bridge" && behind?.bridgeUpstream ? behind.bridgeUpstream : (behind?.upstream ?? h.state?.listen ?? h.listen ?? null);
@@ -994,7 +995,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (domains.length === 0) return fail("Verify a domain first: the config is written for your verified domains.");
 		if (!upstream) return fail("The runner has not said where it listens yet. Turn hosting on and wait for it to connect.");
 		try {
-			const made = behindConfig(flavor, domains.map((domain) => ({ domain, upstream })));
+			const made = behindConfig(flavor, domains.map((domain) => ({ domain, upstream })), row?.name ?? id);
 			return { ...base, path: made.path, text: made.text, error: null };
 		} catch (err) {
 			if (err instanceof BehindConfigError) return fail(err.message);
