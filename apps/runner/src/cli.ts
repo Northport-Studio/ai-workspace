@@ -25,6 +25,7 @@ import { Link } from "./link.ts";
 import { log, muteLog, redact } from "./log.ts";
 import { configPath, currentToken, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
 import { RpcError, RpcRegistry } from "./rpc.ts";
+import { addOrg, listOrgs, removeOrg } from "./orgs.ts";
 import { Runner } from "./runner.ts";
 import {
 	controlService,
@@ -1896,6 +1897,27 @@ async function main(): Promise<number> {
 			releaseOwner(config.dataDir);
 			say(`Released ${config.dataDir}: the next runner to connect claims it.`);
 			return 0;
+		}
+		case "add-org":
+		case "remove-org": {
+			const config = loadConfig();
+			const [id, token] = process.argv.slice(3).filter((a) => !a.startsWith("-"));
+			try {
+				if (command === "remove-org") {
+					if (!id) throw new Error("usage: yard runner remove-org <org-id>");
+					removeOrg(config.dataDir, id);
+					say(`Org ${id} removed from this runner; its data stays under ${config.dataDir}/orgs/${id}.`);
+				} else {
+					const t = token ?? process.env.RUNNER_ORG_TOKEN;
+					if (!id || !t) throw new Error("usage: yard runner add-org <org-id> <token>   (or RUNNER_ORG_TOKEN)");
+					addOrg(config.dataDir, id, t);
+					say(`Org ${id} added (${listOrgs(config.dataDir).length} extra). Restart the runner service to open its session.`);
+				}
+				return 0;
+			} catch (error) {
+				fail(error instanceof Error ? error.message : String(error));
+				return 1;
+			}
 		}
 		case "setup":
 			return (await setup(loadConfig(), has("rebuild"))) ? 0 : 1;

@@ -24,6 +24,19 @@ const PersistedConfig = z.object({
 	 * the saved `token` is the one to use. Hashes only, never the tokens.
 	 */
 	replacedTokens: z.array(z.string()).optional(),
+	/** Further orgs served by this process (`yard runner add-org`); the top-level token is the first org. */
+	orgs: z
+		.array(
+			z.object({
+				id: z.string(),
+				token: z.string(),
+				replacedTokens: z.array(z.string()).optional(),
+				quota: z
+					.object({ boxes: z.number().int().optional(), apps: z.number().int().optional(), cpu: z.number().optional(), memoryMb: z.number().optional() })
+					.optional(),
+			}),
+		)
+		.optional(),
 	/** Direct runner domain: where this runner listens for browsers (`yard runner direct set`). */
 	direct: z.object({ listen: z.string(), cert: z.string().optional(), key: z.string().optional() }).optional(),
 	/**

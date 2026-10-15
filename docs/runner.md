@@ -1426,3 +1426,20 @@ with the same compose file on the same server, logs `data_dir_taken`
 first one answers (`link_duplicate` in its log, close code 4011); it asks
 again every minute and takes over once the first is gone. Give each machine
 its own runner from Runners → Register runner.
+
+### Several orgs in one runner process
+
+`yard runner add-org <org-id> <token>` stores another org's token in the
+runner's persisted config; `yard runner remove-org <org-id>` removes it and
+keeps its data under `<dataDir>/orgs/<org-id>/`. Each org gets its own data
+subdirectory, Docker label `yard.org=<org-id>`, name prefixes and quota
+(`boxes`, `apps`, `cpu` in cores, `memoryMb`; unset means unlimited). The quota
+is enforced by the runner on the sum over the org's containers, not only per
+container. The first start under the new layout copies state to
+`<dataDir>/backup-pre-orgs/`; to roll back, stop the runner, restore that
+backup and start the previous version.
+
+**Not a hard security boundary.** All orgs of one process share one Docker
+daemon, one proxy and one listen address. Isolation is by labels, name
+prefixes and per-session vaults. That is fine for orgs you run yourself; do not
+rely on it for mutually untrusted tenants.
