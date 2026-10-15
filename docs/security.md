@@ -325,6 +325,8 @@ origin.
   metadata rule, and a runner without `iptables` (a desktop runner, a runner
   in a container) logs `metadata_block_unavailable`: block it on the host.
   Put runners on a network where the rest is acceptable.
+  `bun run scripts/check-runner-isolation.ts` on a Linux runner checks the
+  box networks, the metadata rule and hosted apps under their flags.
 - **Non-Linux runners** have no `/proc/self/fd`: file access there falls back
   to comparing the opened inode with the path's after the open, which closes
   reads and renames but leaves a smaller window on directory listings.
