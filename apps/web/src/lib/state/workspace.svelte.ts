@@ -1046,11 +1046,16 @@ export class WorkspaceSession {
 	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = [], excludedPins: string[] = []): Promise<boolean> {
 		this.layout.setRightOpen(true);
 		if (this.layout.chat === "minimised") this.layout.setChat("open");
-		const tabs = this.chatTabs;
+		// On a project's page the sidebar chat is the project agent's: a question about the workspace goes to a
+		// workspace chat of its own, shown by leaving the project's page.
+		const inProject = !!this.chatScope;
+		const tabs = inProject ? this.chats.tabs(null) : this.chatTabs;
 		if (!tabs.loaded) await tabs.load();
-		if (!tabs.mineId) return false;
-		tabs.select(tabs.mineId);
-		const chat = this.chats.controller(tabs.mineId, tabs.containerId);
+		const chatId = inProject ? await tabs.fresh() : tabs.mineId;
+		if (!chatId) return false;
+		tabs.select(chatId);
+		if (inProject) await goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
+		const chat = this.chats.controller(chatId, tabs.containerId);
 		// Blocks of the tab on screen go by id; one from another tab names its tab.
 		chat.setContext(refs.map((ref) => ({ id: ref.id, label: ref.title.slice(0, 22) || "Untitled", ...(ref.sheetId !== this.sheetId ? { sheetId: ref.sheetId } : {}) })));
 		chat.excludedPins = excludedPins;

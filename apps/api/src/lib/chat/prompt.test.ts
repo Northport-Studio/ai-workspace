@@ -335,15 +335,20 @@ describe("prompts", () => {
 		expect(workspace).toContain("do not run `yard app config set`");
 		expect(workspace).toContain("yard app config show");
 		// Env comes with the proposal: links to siblings, bound databases, generated and to-be-typed secrets.
-		expect(workspace).toContain('"PUBLIC_API_URL": "{{app.api.url}}/api/v1"');
+		expect(workspace).toContain('"PUBLIC_API_URL": "/api"');
+		expect(workspace).toContain("allowedHosts");
 		expect(workspace).toContain('"APP_URL": "{{app.web.url}}"');
+		// Dev servers refuse the hosted hostname unless it is allowed: the injected domain and the allowlist settings are named.
+		expect(workspace).toContain("YARD_HOSTING_DOMAIN");
+		expect(workspace).toContain("Blocked request");
+		for (const setting of ["server.allowedHosts", "allowedDevOrigins", "devServer.allowedHosts", "--allowed-hosts"]) expect(workspace).toContain(setting);
 		expect(workspace).toContain('"secrets": [{ "name": "SECRET_ENCRYPTION_KEYS", "generate": { "bytes": 32, "encoding": "base64", "prefix": "k1:" }');
 		expect(workspace).toContain('{ "app": "redis", "env": "REDIS_URL" }');
 		expect(workspace).toContain("{{app.<name>.host}}");
 		expect(workspace).toContain("YARD_APP_<NAME>_URL");
 		expect(workspace).toContain("browser code reads");
 		expect(workspace).toContain("is only for server-side code");
-		expect(workspace).toContain("only works when the web app itself proxies it");
+		expect(workspace).toContain("only works when the web app proxies it");
 		expect(workspace).toContain('"CORS_ORIGIN": "{{app.web.url}}"');
 		expect(workspace).toContain("An optional integration");
 		expect(workspace).toContain("Never put a secret's value in the reply");

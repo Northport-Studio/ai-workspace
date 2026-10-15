@@ -202,7 +202,8 @@ or `database` (Postgres, MySQL or Redis, with a volume of its own).
 
 An app runs with, in this order (the later one wins):
 
-1. what Yard sets itself: `PORT`, `HOST`, `PUBLIC_URL`, the URLs of the
+1. what Yard sets itself: `PORT`, `HOST`, `PUBLIC_URL`, `YARD_HOSTING_DOMAIN`
+   (the domain your app's address is under), the URLs of the
    other apps of the repository, and each database's URL in the variable the
    app names for it;
 2. the app's own defaults;
@@ -216,6 +217,13 @@ sent back by Yard, and kept out of logs. In a value,
 `{{secret:NAME}}` is filled in with a secret value called `NAME`, and
 `{{app.<name>.url}}` with the URL of another app of the same repository.
 
+### Dev servers and allowed hosts
+
+Vite, SvelteKit, Next.js, Webpack and Angular dev servers refuse hosts they
+do not know, and show "Blocked request. This host is not allowed" at your
+app's address. Read `YARD_HOSTING_DOMAIN` in the project's config to allow
+it, for Vite: `server: { allowedHosts: [".${process.env.YARD_HOSTING_DOMAIN}"] }`.
+
 ### See what an app gets
 
 Open an app's settings (**Edit** on its row). Under the form, **Environment**
@@ -228,7 +236,7 @@ lists every variable that app runs with and where each value comes from:
 | Inherited | values for all apps or for the repository |
 | From the app's config | the app's defaults, including links such as `{{app.api.url}}/api/v1`, shown with the address they resolve to |
 | Databases | the URL of each database the app binds |
-| Set by Yard | `PORT`, `HOST`, `PUBLIC_URL` and the other apps' addresses |
+| Set by Yard | `PORT`, `HOST`, `PUBLIC_URL`, `YARD_HOSTING_DOMAIN` and the other apps' addresses |
 
 Press **Set** or **Change** on a row to give this app its own value: paste a
 secret, type a value, or pick **Link to app** to insert another app's URL.

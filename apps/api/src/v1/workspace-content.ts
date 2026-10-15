@@ -309,7 +309,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(listTerminals, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
-		return c.json({ terminals: terminals.forWorkspace(scope.workspace.id).map(({ id, container, title }) => ({ id, container, title })) }, 200);
+		return c.json({ terminals: terminals.forWorkspace(scope.workspace.id).filter((t) => !t.appInstanceId).map(({ id, container, title }) => ({ id, container, title })) }, 200);
 	});
 
 	v1.openapi(createTerminal, async (c) => {
@@ -319,7 +319,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const container = containerOf(body.container);
 		// Terminals are shared: everyone with edit access attaches to the same shells. Unless another one is asked
 		// for, the first open terminal of the workspace (or of the container) answers.
-		const open = terminals.forWorkspace(scope.workspace.id).filter((t) => t.container === container);
+		const open = terminals.forWorkspace(scope.workspace.id).filter((t) => t.container === container && !t.appInstanceId);
 		if (open[0] && !body.new) return c.json({ id: open[0].id, container: open[0].container, title: open[0].title }, 200);
 		if (open.length >= MAX_TERMINALS) throw new RequestError(409, "too_many_terminals", "Close a terminal before opening another.");
 		// The prompt reads `alex@asset-library`: the person who opened the shell and the workspace, not the POSIX

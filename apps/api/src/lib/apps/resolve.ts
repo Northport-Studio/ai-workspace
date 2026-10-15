@@ -223,6 +223,8 @@ export interface SiblingInfo {
 	name: string;
 	alias: string;
 	url: string | null;
+	/** Visibility of its first port; absent when unknown. */
+	visibility?: "team" | "public";
 	kind: AppSpec["kind"];
 	engine: AppSpec["engine"];
 	port: number | null;
@@ -280,8 +282,28 @@ export function missingLine(vars: EnvVar[]): string | null {
 }
 
 /**
+ * Notes on variables a browser reads (`PUBLIC_*`, `VITE_*`, `NEXT_PUBLIC_*`) that hold the URL of a sibling app:
+ * a `team` app's host-only cookie is not sent to another host, so the browser is sent to sign-in (it looks like a
+ * CORS error); a `public` one is open to anyone and needs its own auth and CORS. Written at the top of the log.
+ */
+export function browserLinkNotes(vars: EnvVar[], siblings: SiblingInfo[]): string[] {
+	const notes: string[] = [];
+	for (const v of vars) {
+		if (!BROWSER_VAR.test(v.name) || v.source.kind !== "link" || !v.raw || !/\{\{\s*app\.[a-z0-9-]+\.url\s*\}\}/.test(v.raw)) continue;
+		const target = siblings.find((s) => s.name === (v.source as { app: string }).app);
+		if (!target || target.kind === "database" || !target.visibility) continue;
+		notes.push(
+			target.visibility === "team"
+				? `note: ${v.name} points the browser at the team app ${target.name}; the browser has no cookie for that host and is sent to sign-in. Use a same-origin path instead: set "forward": [{ "path": "/api", "app": "${target.name}" }] on this app's port and point ${v.name} at /api (or proxy it in this app's own server to http://{{app.${target.name}.host}}:${target.port ?? "<port>"}), or make ${target.name}'s port public with its own auth and CORS. See docs/hosting.md, "Web calls api".`
+				: `note: ${v.name} points the browser at the public app ${target.name}: anyone can reach it, so it needs its own auth and CORS.`,
+		);
+	}
+	return notes;
+}
+
+/**
  * The env one instance runs with, in this order (later wins): what hosting
- * injects (`PORT`, `HOST`, `PUBLIC_URL`, sibling and database
+ * injects (`PORT`, `HOST`, `PUBLIC_URL`, `YARD_HOSTING_DOMAIN`, sibling and database
  * URLs), the app's own defaults, the workspace's values, the project's. It
  * depends on nobody's identity: whoever starts the app gets the same env.
  * Then `{{app.<name>.url}}` and `{{secret:NAME}}` are filled in. Returns
@@ -296,6 +318,8 @@ export function renderEnv(input: {
 	repoId: string;
 	app: string;
 	hosts: PlannedHost[];
+	/** The domain the hosts sit under (the runner's, else the edge's), or null when none is in use. */
+	hostingDomain?: string | null;
 	siblings: SiblingInfo[];
 	layers: EnvLayers;
 	/** `{{secret:NAME}}` that no env row answers: an org secret, or null. */
@@ -318,6 +342,7 @@ export function renderEnv(input: {
 		put("HOST", "0.0.0.0", { kind: "injected" });
 	}
 	if (input.hosts[0]) put("PUBLIC_URL", input.hosts[0].url, { kind: "injected" });
+	if (input.hosts[0] && input.hostingDomain) put("YARD_HOSTING_DOMAIN", input.hostingDomain.replace(/^\.+/, ""), { kind: "injected" });
 	for (const h of input.hosts) if (env[`PUBLIC_URL_${envKey(h.port)}`] === undefined) put(`PUBLIC_URL_${envKey(h.port)}`, h.url, { kind: "injected" });
 	for (const s of input.siblings) {
 		if (s.name === input.app) continue;

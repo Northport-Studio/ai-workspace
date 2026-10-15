@@ -86,10 +86,12 @@ export interface Route {
 	edge: boolean;
 	/** `http://<container>:<port>` on the project network. */
 	url: string;
+	/** A same-origin path on the host: only requests under it go to `url`, with the prefix stripped. */
+	pathPrefix?: string;
 }
 
 /** One route per host the API asked for: each host its own rule and its own port. */
-export function appRoutes(request: Pick<HostedAppRequest, "instanceId" | "hosts" | "app">, container: string): Route[] {
+export function appRoutes(request: Pick<HostedAppRequest, "instanceId" | "hosts" | "app"> & { forwards?: HostedAppRequest["forwards"] }, container: string): Route[] {
 	const routes: Route[] = [];
 	for (const h of request.hosts) {
 		const port = request.app.ports.find((p) => p.name === h.port);
@@ -97,6 +99,9 @@ export function appRoutes(request: Pick<HostedAppRequest, "instanceId" | "hosts"
 		if (!port || !port.public || port.protocol === "tcp" || !HOST.test(host)) continue;
 		const edge = h.edge ?? false;
 		routes.push({ router: `yard-${routerId(request.instanceId)}-${routerId(h.port)}${edge ? "-edge" : ""}`, host, port: port.port, team: h.visibility === "team", edge, url: `http://${container}:${port.port}` });
+		(request.forwards ?? []).filter((f) => f.port === h.port).forEach((f, i) => {
+			routes.push({ router: `yard-${routerId(request.instanceId)}-${routerId(h.port)}${edge ? "-edge" : ""}-fwd${i}`, host, port: port.port, team: h.visibility === "team", edge, url: f.url, pathPrefix: f.path });
+		});
 	}
 	return routes;
 }
@@ -129,10 +134,27 @@ function domainTls(s: Pick<ProxySettings, "tls">, domain: string | null): object
 export function appRouteConfig(routes: Route[], s: Pick<ProxySettings, "tls" | "domain" | "domains" | "edge">): object {
 	const routers: Record<string, object> = {};
 	const services: Record<string, object> = {};
+	const middlewares: Record<string, object> = {};
 	for (const r of routes) {
 		if (!allowedHost(r, s)) continue;
 		const team = r.team ? [`${AUTH_MW}@file`] : [];
 		services[r.router] = { loadBalancer: { servers: [{ url: r.url }], passHostHeader: true } };
+		if (r.pathPrefix) {
+			// Longer rule, so it wins over the host's own router; the sign-in of the host still applies.
+			const strip = `${r.router}-strip`;
+			middlewares[strip] = { stripPrefix: { prefixes: [r.pathPrefix] } };
+			const rule = `Host(\`${r.host}\`) && (Path(\`${r.pathPrefix}\`) || PathPrefix(\`${r.pathPrefix}/\`))`;
+			const mw = [...team, strip, `${STRIP_MW}@file`];
+			if (!r.edge) {
+				const tls = domainTls(s, domainOf(r.host, s));
+				routers[r.router] = { rule, entryPoints: ["web"], service: r.router, priority: 1000, middlewares: mw, ...(tls ? { tls } : {}) };
+			} else if (s.edge?.mode === "tunnel") {
+				routers[r.router] = { rule, entryPoints: ["tunnel"], service: r.router, priority: 1000, middlewares: mw };
+			} else {
+				routers[r.router] = { rule, entryPoints: ["web"], service: r.router, priority: 1000, middlewares: [`${EDGE_MW}@file`, ...mw], tls: {} };
+			}
+			continue;
+		}
 		if (!r.edge) {
 			const tls = domainTls(s, domainOf(r.host, s));
 			routers[r.router] = { rule: `Host(\`${r.host}\`)`, entryPoints: ["web"], service: r.router, middlewares: [...team, `${STRIP_MW}@file`], ...(tls ? { tls } : {}) };
@@ -144,7 +166,7 @@ export function appRouteConfig(routes: Route[], s: Pick<ProxySettings, "tls" | "
 			routers[r.router] = { rule: `Host(\`${r.host}\`)`, entryPoints: ["web"], service: r.router, middlewares: [`${EDGE_MW}@file`, ...team, `${STRIP_MW}@file`], tls: {} };
 		}
 	}
-	return { http: { routers, services } };
+	return { http: { routers, services, ...(Object.keys(middlewares).length ? { middlewares } : {}) } };
 }
 
 /** The domains whose wildcard the entrypoint asks for with dns-01: each verified one, or the edge's on the edge. */
@@ -283,7 +305,13 @@ export class Proxy implements HostingProxy {
 		// Traefik reads its static file once: a change needs the container recreated.
 		const hash = createHash("sha256").update(JSON.stringify([statics, s.listen, s.cert, s.key, s.dnsTokenFile, s.tunnelPort, this.dir, PROXY_IMAGE])).digest("hex").slice(0, 16);
 		const current = await inspectContainer(this.docker, PROXY_CONTAINER);
-		if (current?.running && current.labels["yard.proxy.config"] === hash) return;
+		// The mapping Docker holds is what decides where the proxy listens: a container made with another address is recreated even when the hash matches.
+		const at = s.listen.lastIndexOf(":");
+		const wantHost = s.listen.slice(0, at) || "0.0.0.0";
+		const wantPort = s.listen.slice(at + 1);
+		const published = current?.ports ?? [];
+		const mapped = published.length === 0 || published.some((p) => String(p.port) === wantPort && (p.host === wantHost || (wantHost === "0.0.0.0" && p.host === "::")));
+		if (current?.running && current.labels["yard.proxy.config"] === hash && mapped) return;
 		await removeContainer(this.docker, PROXY_CONTAINER);
 		if (!(await imageExists(this.docker, PROXY_IMAGE))) {
 			const pulled = await this.docker.run(["pull", PROXY_IMAGE], { timeoutMs: 600_000 });
@@ -306,7 +334,7 @@ export class Proxy implements HostingProxy {
 			"--network", PROXY_NETWORK,
 			...ports,
 			"--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-			"--label", "yard.hosting=1", "--label", `yard.proxy.config=${hash}`,
+			"--label", "yard.hosting=1", "--label", `yard.proxy.config=${hash}`, "--label", `yard.proxy.listen=${s.listen}`,
 			"-v", `${staticFile}:/etc/traefik/traefik.yml:ro`,
 			"-v", `${this.dynamicDir}:/etc/traefik/dynamic:ro`,
 			"-v", `${acmeDir}:/acme`,

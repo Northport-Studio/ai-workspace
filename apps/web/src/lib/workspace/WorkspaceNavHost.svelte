@@ -218,6 +218,22 @@
 				if (sheets?.tabsOf(board).length) rows.push({ id: `block:${pin.id}`, title: pin.label || "Block", href: tabHref(base, pin.sheetId ?? sheets.tabsOf(board)[0]?.id ?? null), icon: "square-dashed", kind: "block", pinned: true, menu: true, board, ref: refOfPin(pin) });
 			}
 		}
+		// Blocks pinned on a board (the agent's context pins) are listed here too, so there is one list of what is pinned.
+		const seen = new Set(rows.map((row) => row.id.split("@")[0]));
+		for (const { block, title, sheet, board } of session.pinnedIndex.all.entries) {
+			if (block.type === "repo") {
+				const row = repoRows.find((item) => item.id === block.repoId);
+				if (row && !seen.has(row.id)) {
+					seen.add(row.id);
+					rows.push({ ...row, pinned: true });
+				}
+				continue;
+			}
+			const id = `block:${block.id}`;
+			if (seen.has(id)) continue;
+			seen.add(id);
+			rows.push({ id, title, href: tabHref(base, sheet.id), icon: "square-dashed", kind: "block", pinned: true, menu: true, board: board?.id ?? first, ref: { kind: "block", id: block.id, label: title, sheetId: sheet.id, boardId: board?.id ?? null, blockType: block.type } });
+		}
 		return rows;
 	});
 	/** The repositories connected to the workspace, as rows: draggable like any row, onto Pinned, a doc, a project or the composer. */
@@ -229,7 +245,8 @@
 		});
 	});
 	const pinnedKeys = $derived(new Set(session.pins.list.filter((pin) => !pin.ref).map(pinKey)));
-	const pinnedRepos = $derived(repoRows.map((row) => (pinnedKeys.has(`repo:${row.id}`) ? { ...row, pinned: true } : row)));
+	const boardPinnedRepos = $derived(new Set(session.pinnedIndex.all.entries.flatMap(({ block }) => (block.type === "repo" ? [block.repoId] : []))));
+	const pinnedRepos = $derived(repoRows.map((row) => (pinnedKeys.has(`repo:${row.id}`) || boardPinnedRepos.has(row.id) ? { ...row, pinned: true } : row)));
 	/** A row of a section with its pin icon when pinned. */
 	const mark = (list: NavBoardDoc[], kind: "doc" | "prototype" | "project" | "research") => list.map((item) => (pinnedKeys.has(`${kind}:${item.id}`) ? { ...item, pinned: true } : item));
 	const kinds = $derived.by<NavKindSection[]>(() => {

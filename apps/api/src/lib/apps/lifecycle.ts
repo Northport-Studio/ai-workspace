@@ -23,7 +23,7 @@ import type { AppDeps } from "../../deps.ts";
 import { keys } from "../storage.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
 import { envSecretName, storedOrgSecretNames, storedSecretRows } from "./env.ts";
-import { type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
+import { type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, browserLinkNotes, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
 
 type ContainerRow = typeof container.$inferSelect;
 type WorkspaceRow = typeof workspace.$inferSelect;
@@ -611,6 +611,20 @@ export class Apps {
 		return { url: get!, sha: packed.sha };
 	}
 
+	/** `ports[].forward` as sibling addresses on the project network; one naming an app that is not there is left out. */
+	private forwardsOf(ctx: ProjectContext, app: { repoId: string; name: string; spec: AppSpec }): HostedAppRequest["forwards"] {
+		const out: HostedAppRequest["forwards"] = [];
+		for (const p of app.spec.ports) {
+			for (const f of p.forward ?? []) {
+				const target = ctx.merged.find((a) => a.repoId === app.repoId && a.name === f.app);
+				const port = target?.spec.ports.find((x) => (f.port ? x.name === f.port : x.public || x.protocol === "http")) ?? target?.spec.ports[0];
+				if (!target || !port) continue;
+				out.push({ port: p.name, path: f.path.replace(/\/+$/, ""), url: `http://${networkAlias(this.slugOf(ctx, app.repoId), target.name)}:${port.port}` });
+			}
+		}
+		return out;
+	}
+
 	private siblings(ctx: ProjectContext, repoId: string, creds: Map<string, AppDbCredentials | null>, sealedOut: Record<string, SealedForRunner>): SiblingInfo[] {
 		return ctx.merged
 			.filter((a) => a.repoId === repoId)
@@ -618,6 +632,7 @@ export class Apps {
 				name: a.name,
 				alias: networkAlias(this.slugOf(ctx, repoId), a.name),
 				url: this.hostsOf(ctx, a)[0]?.url ?? null,
+				visibility: this.hostsOf(ctx, a)[0]?.visibility,
 				kind: a.spec.kind,
 				engine: a.spec.engine,
 				port: a.spec.ports[0]?.port ?? null,
@@ -680,7 +695,7 @@ export class Apps {
 		const orgSecrets = new Set([...(await storedOrgSecretNames(db, ctx.ws.orgId, named.map((n) => `app:${n}`)))].map((n) => n.slice(4)));
 		const layers = { workspace: workspaceRows, project: projectRows, secretValues: new Map([...stored].map((id) => [id, "set"])) };
 		for (const app of ctx.merged) {
-			const { vars } = renderEnv({ spec: app.spec, repoId: app.repoId, app: app.name, hosts: this.hostsOf(ctx, app), siblings: this.siblings(ctx, app.repoId, new Map(), {}), layers, orgSecret: (name) => (orgSecrets.has(name) ? "set" : null) });
+			const { vars } = renderEnv({ spec: app.spec, repoId: app.repoId, app: app.name, hosts: this.hostsOf(ctx, app), hostingDomain: ctx.domain ?? ctx.edge?.domain ?? null, siblings: this.siblings(ctx, app.repoId, new Map(), {}), layers, orgSecret: (name) => (orgSecrets.has(name) ? "set" : null) });
 			out.set(`${app.repoId}\u0000${app.name}`, vars.filter((v) => v.status !== "ok").length);
 		}
 		return out;
@@ -724,6 +739,7 @@ export class Apps {
 			repoId: app.repoId,
 			app: app.name,
 			hosts: this.hostsOf(ctx, app),
+			hostingDomain: ctx.domain ?? ctx.edge?.domain ?? null,
 			siblings: this.siblings(ctx, app.repoId, creds, sealed),
 			layers: { workspace: workspaceRows, project: projectRows, secretValues },
 			orgSecret: (name) => orgSecrets.get(name) ?? null,
@@ -805,11 +821,12 @@ export class Apps {
 					app: { ...app.spec, containerId: ctx.key, repo: repoSlug, name: app.name },
 					network: hostedNames.network(ctx.key),
 					hosts: hosts.map((x) => ({ port: x.port, host: x.host, visibility: x.visibility, edge: x.kind === "edge" })),
+					forwards: this.forwardsOf(ctx, app),
 					env: rendered.env,
 					sealed: rendered.sealed,
 					secretNames: rendered.secretNames,
 					// Said in the app's log, not refused: an app may well run without an optional key.
-					notices: [missingLine(rendered.vars)].filter((line): line is string => !!line),
+					notices: [missingLine(rendered.vars), ...browserLinkNotes(rendered.vars, this.siblings(ctx, app.repoId, new Map(), {}))].filter((line): line is string => !!line),
 					source,
 					volumes: this.volumesOf(ctx, app),
 					...dbParams(own),
@@ -906,6 +923,13 @@ export class Apps {
 	async logs(row: AppsOwner, target: AppTarget, since = 0, tail = 500) {
 		const { inst } = await this.instanceOf(row, target);
 		return this.deps.links.call(inst.runnerId, "app.logs", { instanceId: inst.id, since, tail });
+	}
+
+	/** Where a shell in this app's container runs: its runner and instance. The app must be running. */
+	async terminalTarget(row: AppsOwner, target: AppTarget): Promise<{ runnerId: string; instanceId: string; workspaceId: string }> {
+		const { ctx, inst } = await this.instanceOf(row, target);
+		if (inst.state !== "running") throw new RequestError(409, "app_not_running", `${target.repo}/${target.name} is not running: start it first.`);
+		return { runnerId: inst.runnerId, instanceId: inst.id, workspaceId: ctx.ws.id };
 	}
 
 	private async dbTarget(row: ContainerRow, target: AppTarget) {

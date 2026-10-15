@@ -448,7 +448,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(Math.max(...counted.filter(([, of]) => of === total).map(([at]) => at))).toBeGreaterThanOrEqual(total - 2);
 			expect(await stage(alex, slugA)).toContain("Done");
 			// Done with commits that are not pushed, the row says where its branch stands rather than "Done".
-			expect(await row(alex, slugA).innerText()).toContain("Needs push");
+			expect(await row(alex, slugA).innerText()).toContain("Ready to push");
 			// Done with commits that are not pushed: the project is at Review, and the next step is in the Git card.
 			await until("the stage line says Review", () => stageLine(alex), (at) => at === "Review");
 			expect(await alex.locator("[data-view='container'] [data-project-next]").count()).toBe(0);
@@ -506,7 +506,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			}
 			// The other person sees it finished too.
 			expect(await projectFrames(hannah).count()).toBe(0);
-			await until("Needs push in the other person's list", () => row(hannah, slugA).innerText(), (t) => t.includes("Needs push"));
+			await until("Ready to push in the other person's list", () => row(hannah, slugA).innerText(), (t) => t.includes("Ready to push"));
 
 			// The scripted agent kept `.yard/progress.md` in two phases: the plan under the opened spec groups its steps. Done, the row counts the criteria.
 			for (const page of [alex, hannah]) await row(page, slugA).and(listOf(page).locator("[data-progress-source='criteria'][data-progress='100']")).waitFor(T);
@@ -1012,7 +1012,7 @@ describe("the other ways a project can go", () => {
 				expect(pull.draft).toBe(false);
 				await system.filter({ hasText: "Pull requests marked ready for review: the open criteria were accepted as is" }).waitFor(T);
 				// Its pull request is open and ready, so the row says so rather than "Done".
-				await until("the row says Mergeable", () => row(alex, created.slug).locator("[data-status-label]").innerText(), (t) => t === "Mergeable");
+				await until("the row says Ready to merge", () => row(alex, created.slug).locator("[data-status-label]").innerText(), (t) => t === "Ready to merge");
 				await e2e.api("alex", `/v1/containers/${created.id}?force=true`, { method: "DELETE" });
 			} finally {
 				await e2e.api("alex", `/v1/workspaces/${workspaceId}`, { method: "PATCH", json: { autoApproveSpec: false, autoPush: false, autoOpenPr: false } });

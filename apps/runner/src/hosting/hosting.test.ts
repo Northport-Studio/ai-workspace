@@ -20,6 +20,7 @@ import { DbBrowser, checkReadQuery, parseCsv, parseMysqlXml, redisRows } from ".
 import { type Docker, dockerAvailable, parsePublishedPorts, parseSs, portHolder, portOwner } from "./docker.ts";
 import { FakeDocker } from "../testing/fake-docker.ts";
 import { Hosting, type HostingOptions } from "./index.ts";
+import { ForwardAuth } from "./auth.ts";
 import { AppLogs, RING_LINES } from "./logs.ts";
 import { migrateOldHostingConfig } from "./migrate.ts";
 import { missingPaths, readTar, storeSource } from "./preflight.ts";
@@ -548,6 +549,47 @@ describe("a start that finds no apps", () => {
 		}
 	});
 
+	test("a yard-proxy published on another address than the configured listen is recreated, with the hash unchanged", async () => {
+		const docker = new FakeDocker();
+		let hash = "";
+		docker.handler = (args) => {
+			if (args[0] === "container" && args[1] === "inspect" && args.at(-1) === "yard-proxy") {
+				return { code: 0, stdout: JSON.stringify([{ State: { Status: "running", Running: true }, Config: { Labels: { "yard.proxy.config": hash } }, NetworkSettings: { Ports: { "8000/tcp": [{ HostIp: "127.0.0.1", HostPort: "9999" }] } } }]), stderr: "" };
+			}
+			return null;
+		};
+		const { hosting, call } = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "127.0.0.1:8443", listenFrom: "default" }) });
+		try {
+			await call("hosting.configure", settings({ tls: "off" }));
+			const labels = docker.calls.find((c) => c[0] === "run" && c.includes("yard-proxy"))!;
+			hash = labels[labels.indexOf(labels.find((a) => a.startsWith("yard.proxy.config="))!)]!.split("=")[1]!;
+			expect(labels).toContain("yard.proxy.listen=127.0.0.1:8443");
+			docker.calls.length = 0;
+			await call("hosting.configure", settings({ tls: "off" }));
+			expect(docker.calls.some((c) => c[0] === "run" && c.includes("yard-proxy"))).toBe(true);
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("a container on :443 with a bridge gateway: the runner listens on the gateway", async () => {
+		const ps = "coolify-proxy\t0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp";
+		const docker = new FakeDocker();
+		docker.handler = (args) => {
+			if (args[0] === "ps") return { code: 0, stdout: ps, stderr: "" };
+			if (args[0] === "network" && args[1] === "inspect") return { code: 0, stdout: JSON.stringify([{ IPAM: { Config: [{ Gateway: "127.0.0.2" }] } }]), stderr: "" };
+			return null;
+		};
+		const { hosting, call } = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
+		try {
+			const state = await call("hosting.configure", settings({ tls: "http01" }));
+			expect(state.result.behindProxy).toMatchObject({ ownerKind: "container", upstream: "127.0.0.2:8443", bridgeUpstream: "127.0.0.2:8443" });
+			expect(state.result.listen).toBe("127.0.0.2:8443");
+		} finally {
+			hosting.stop();
+		}
+	});
+
 	test("a host process (nginx) on :443 is named and the runner goes behind it, taking the next port when 8443 is taken", async () => {
 		const docker = new FakeDocker();
 		const hostProcess = async (_host: string, port: number) => (port === 443 ? "nginx" : port === 8443 ? "something" : null);
@@ -798,6 +840,31 @@ describe("routes", () => {
 		expect(appRoutes(request({ hosts: [{ port: "web", host: "a`) || Host(`b", visibility: "public", edge: false }] }), "c")).toEqual([]);
 		expect(appAlias("web", "Atlas_UI")).toBe("web-atlas-ui");
 	});
+
+	test("a forward routes <host>/api to the sibling, strips the path, and keeps the host's sign-in", () => {
+		const routes = appRoutes({ ...request(), forwards: [{ port: "web", path: "/api", url: "http://api-atlas:4000" }] }, "yard-app-hin-web1");
+		const fwd = routes.find((r) => r.pathPrefix);
+		expect(fwd).toMatchObject({ host: "web-p1-atlas.preview.test", team: true, url: "http://api-atlas:4000", pathPrefix: "/api" });
+		const config = appRouteConfig(routes, { tls: "off", domain: "preview.test", edge: null }) as { http: { routers: Record<string, { rule: string; middlewares?: string[]; priority?: number }>; middlewares: Record<string, { stripPrefix: { prefixes: string[] } }> } };
+		const router = config.http.routers[fwd!.router]!;
+		expect(router.rule).toBe("Host(`web-p1-atlas.preview.test`) && (Path(`/api`) || PathPrefix(`/api/`))");
+		expect(router.middlewares).toEqual(["yard-team-auth@file", `${fwd!.router}-strip`, "yard-strip-headers@file"]);
+		expect(router.priority).toBe(1000);
+		expect(config.http.middlewares[`${fwd!.router}-strip`]!.stripPrefix.prefixes).toEqual(["/api"]);
+	});
+
+	test("two apps on port 5173 are each their own container, routed by Host", () => {
+		const one = appRoutes(request({ hosts: [{ port: "web", host: "one-p1.preview.test", visibility: "public", edge: false }] }), "yard-app-one");
+		const two = appRoutes(request({ hosts: [{ port: "web", host: "two-p1.preview.test", visibility: "public", edge: false }] }), "yard-app-two");
+		for (const [i, r] of [...one, ...two].entries()) {
+			r.router = `app-${i}`;
+			r.url = `http://${i === 0 ? "yard-app-one" : "yard-app-two"}:5173`;
+		}
+		const config = appRouteConfig([...one, ...two], { tls: "off", domain: "preview.test", edge: null }) as { http: { routers: Record<string, { rule: string; service: string }>; services: Record<string, { loadBalancer: { servers: { url: string }[] } }> } };
+		const routers = Object.values(config.http.routers);
+		expect(routers.map((r) => r.rule)).toEqual(["Host(`one-p1.preview.test`)", "Host(`two-p1.preview.test`)"]);
+		expect(routers.map((r) => config.http.services[r.service]!.loadBalancer.servers[0]!.url)).toEqual(["http://yard-app-one:5173", "http://yard-app-two:5173"]);
+	});
 });
 
 describe("logs", () => {
@@ -902,5 +969,33 @@ describe("source", () => {
 	test("paths through a symlink count as missing; `..` never appears", () => {
 		const entries = readTar(tarball({ "apps/web/index.ts": "" }, { "linked": "/etc" }));
 		expect(missingPaths(entries, ["apps/web", "apps/web/index.ts", "linked/passwd", "linked", "nope", "../etc"])).toEqual(["linked/passwd", "linked", "nope", "../etc"]);
+	});
+});
+
+describe("forward-auth ticket redirect", () => {
+	const make = (scheme: "http" | "https" | ((h: string) => "http" | "https")) =>
+		new ForwardAuth({ check: async () => ({ ok: true, userId: "u", expiresAt: null }), webUrl: "https://yard.test", secure: false, scheme });
+	const hit = (auth: ForwardAuth, host: string, next: string) =>
+		auth.handle(new Request("http://runner:7480/", { headers: { "x-forwarded-host": host, "x-forwarded-uri": `${HOSTED_AUTH_PATH}?ticket=t&next=${encodeURIComponent(next)}`, "x-forwarded-for": "203.0.113.9" } }));
+
+	test("the accepted ticket redirects to an absolute https URL and sets the cookie", async () => {
+		const r = await hit(make("https"), "app.example.com", "/dash?x=1");
+		expect(r.status).toBe(302);
+		expect(r.headers.get("location")).toBe("https://app.example.com/dash?x=1");
+		expect(r.headers.get("set-cookie")).toContain(`${HOSTED_COOKIE}=`);
+	});
+
+	test("the http scheme is kept, and per-host schemes apply", async () => {
+		const auth = make((h) => (h === "plain.test" ? "http" : "https"));
+		expect((await hit(auth, "plain.test", "/")).headers.get("location")).toBe("http://plain.test/");
+		expect((await hit(auth, "secure.test", "/a")).headers.get("location")).toBe("https://secure.test/a");
+	});
+
+	test("two apps on the same port, each its own host, land on their own https URL", async () => {
+		const auth = make("https");
+		const a = await hit(auth, "web-a.example.com", "/");
+		const b = await hit(auth, "web-b.example.com", "/");
+		expect(a.headers.get("location")).toBe("https://web-a.example.com/");
+		expect(b.headers.get("location")).toBe("https://web-b.example.com/");
 	});
 });
