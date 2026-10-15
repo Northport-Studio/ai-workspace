@@ -10,6 +10,7 @@ import { AdminClaims, audit, claimMethod, hasAdmin } from "../lib/admin.ts";
 import { followFeedback } from "../lib/feedback-inbox.ts";
 import { adminTestEmail, approvedEmail } from "../lib/emails.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { plansOf } from "../lib/plans.ts";
 import { isInstanceAdmin, requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
 import { isPendingApproval, setSignupRequiresApproval, signupRequiresApproval } from "../lib/early-access.ts";
 import { API_VERSION } from "../version.ts";
@@ -98,6 +99,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(orgs, async (c) => {
 		requireInstanceAdmin(c);
 		const rows = await db.select().from(org).orderBy(desc(org.createdAt)).limit(500);
+		const cat = await plansOf(db);
 		const result = await Promise.all(
 			rows.map(async (o) => ({
 				id: o.id,
@@ -106,6 +108,8 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 				members: (await db.select({ n: count() }).from(orgMember).where(eq(orgMember.orgId, o.id)))[0]?.n ?? 0,
 				workspaces: (await db.select({ n: count() }).from(workspace).where(eq(workspace.orgId, o.id)))[0]?.n ?? 0,
 				runners: (await db.select({ n: count() }).from(runner).where(eq(runner.orgId, o.id)))[0]?.n ?? 0,
+				plan: { id: o.plan, name: cat.byId.get(o.plan)?.name ?? o.plan, version: (o.planVersionId && cat.versions.get(o.planVersionId)?.version) || null },
+				grandfathered: !!o.planVersionId && cat.byId.get(o.plan)?.current.id !== o.planVersionId,
 				createdAt: o.createdAt.toISOString(),
 			})),
 		);
@@ -281,6 +285,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 				masterKey: env.MASTER_KEY ? ("env" as const) : ("file" as const),
 				directTickets: (await db.select({ n: count() }).from(runner).where(isNotNull(runner.directUrl)))[0]!.n > 0,
 				signupRequiresApproval: await signupRequiresApproval(deps),
+				billing: { enabled: env.BILLING, stripeKey: !!env.STRIPE_SECRET_KEY, stripeWebhook: !!env.STRIPE_WEBHOOK_SECRET },
 			},
 			200,
 		);

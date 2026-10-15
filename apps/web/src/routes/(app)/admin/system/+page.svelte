@@ -22,6 +22,8 @@
 		<SettingRow label="Early access" description="New accounts wait until an admin approves them under People, in Waiting. People who accept an organization invite get in straight away. Off: anyone who signs up is in.">
 			<Toggle checked={s.signupRequiresApproval} label="New accounts wait for approval" disabled={admin.busy !== null} onchange={setEarlyAccess} />
 		</SettingRow>
+		<SettingRow label="Billing" description={s.billing.enabled ? "Plans limit every organization (BILLING is on unless BILLING=0)." : "BILLING=0: nothing is limited."} value={s.billing.enabled ? "On" : "Off"} />
+		<SettingRow label="Stripe" description="STRIPE_SECRET_KEY takes payments; STRIPE_WEBHOOK_SECRET lets Stripe report them. Without a key, limits still apply and paid plans cannot be bought." value={s.billing.stripeKey ? (s.billing.stripeWebhook ? "Configured" : "Key only, no webhook secret") : "Not configured"} />
 		<SettingRow label="Version" description="The API's build." value={s.version} />
 		<SettingRow label="Database" description="Migrations applied." value={String(s.migrations)} />
 		<SettingRow label="Email" description={s.email.delivers ? "Mail is delivered." : "Mail is written to the log only."} value={s.email.transport} />

@@ -111,17 +111,17 @@
 
 	let cpus = $state<number | null>(2);
 	let memory = $state<number | null>(null);
-	// Billing: what the pricing page, Settings → Billing and the over-seats strip are made of.
-	import { euros, PLANS, SIZES } from "@yard/shared";
-	const PLAN_ROWS = PLANS.map((p) => ({ id: p.id, name: p.name, summary: p.summary, monthly: euros(p.monthlyCents), yearly: euros(p.yearlyCents), free: p.monthlyCents === 0 }));
+	// Billing: what the pricing page, Settings → Billing and the read-only strip are made of.
+	import { SIZES } from "@yard/shared";
+	import { demoPlanCatalog } from "../billing-demo.ts";
+	import { planRows } from "#lib/state/public-plans.svelte.ts";
+	const PLAN_ROWS = planRows({ plans: demoPlanCatalog, updatedAt: "2026-10-01T09:00:00.000Z" });
 	const PLAN_CHOICES = [
-		{ id: "free", name: "Solo", description: "1 person, no viewers: remove 3 people first.", price: "€0", per: "", current: true, tooSmall: "1 person, no viewers: remove 3 people first." },
-		{ id: "team2", name: "Team 2", description: "Up to 2 people: remove 1 or make them a viewer first.", price: "€99.90", per: "/ year", perMonth: "€8.32 a month", tooSmall: "Up to 2 people: remove 1 or make them a viewer first." },
-		{ id: "team5", name: "Team 5", description: "Up to 5 people. Fits your 3.", price: "€199.90", per: "/ year", perMonth: "€16.65 a month" },
-		{ id: "team10", name: "Team 10", description: "Up to 10 people.", price: "€299.90", per: "/ year", perMonth: "€24.99 a month" },
-		{ id: "business", name: "Business", description: "11 people and more, no upper limit.", price: "€499.90", per: "/ year", perMonth: "€41.65 a month" },
+		{ id: "free", name: "Free", description: "Join any organization and read; edit what you own or create.", price: "$0", per: "", current: true },
+		{ id: "license", name: "License", description: "Yours in every organization you are in.", price: "$199.90", per: "/ year", perMonth: "$16.65 a month" },
+		{ id: "enterprise", name: "Enterprise", description: "Every member of the organization, from 10 seats.", price: "$149.90", per: "/ seat a year", perMonth: "$12.49 a month", unavailable: "Payments are not set up yet" },
 	];
-	let planChoice = $state("team5");
+	let planChoice = $state("license");
 	const SIZE_ROWS = SIZES.map((s) => ({ id: s.id, label: `${s.label}, ${s.agentsAtOnce} ${s.agentsAtOnce === 1 ? "agent" : "agents"}`, cpus: s.cpus, memoryGb: s.memoryGb, diskGb: s.diskGb, strong: s.id === "solo" }));
 </script>
 

@@ -16,6 +16,7 @@ export type FeedbackItem = S["Feedback"];
 export const ADMIN_SECTIONS = [
 	{ id: "", label: "Overview" },
 	{ id: "orgs", label: "Organizations" },
+	{ id: "plans", label: "Plans" },
 	{ id: "users", label: "People" },
 	{ id: "runners", label: "Runners" },
 	{ id: "public-hosting", label: "Public hosting" },
