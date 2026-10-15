@@ -1249,8 +1249,19 @@ async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 	}
 	const lines = Number(arg("lines") ?? arg("n") ?? 50);
 	const argv = logsCommand(config.dataDir, t, { follow: has("follow") || process.argv.includes("-f"), lines: Number.isFinite(lines) ? lines : 50 }, inst);
-	const proc = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
-	return proc.exited;
+	if (!Bun.which(argv[0])) {
+		fail(`${argv[0]} is not installed here, so the service's log cannot be read from this shell (a container without systemd has none).`);
+		say("  In a container, read the container's output from the host: docker logs <container>");
+		say("  (on Coolify, the application's Logs tab shows the same), or use the host's log viewer.");
+		return 1;
+	}
+	try {
+		const proc = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+		return await proc.exited;
+	} catch (err) {
+		fail(`could not run ${argv[0]}: ${err instanceof Error ? err.message : String(err)}`);
+		return 1;
+	}
 }
 
 /**
