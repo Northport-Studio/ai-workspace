@@ -60,7 +60,7 @@ its own and goes **behind** it: it listens on `127.0.0.1:8443`, turns TLS off
 and takes no port 80. The Hosting settings say so (*Found coolify-proxy on
 the port, so this runner went behind it by itself*). If you had chosen
 another address yourself, they name the holder and offer **Run behind another
-proxy** instead. The page [Hosting behind Coolify or another
+proxy** instead. The page [Hosting behind another
 proxy](behind-proxy.md) explains each part.
 
 Then choose how visitors reach your apps. You have two options.
@@ -90,8 +90,9 @@ passes requests on to the runner.
    **Save hosting**.
 3. `coolify-proxy` is a container, so it cannot reach the runner's
    `127.0.0.1`. In the **Behind another proxy** block choose **Proxy in a
-   container (Docker bridge)**. The settings then show the address (usually
-   `172.17.0.1:8443`). Set it as **Listen address** and save again, and close
+   container (Docker bridge)**. The settings then show the address (the gateway of the
+   network `coolify-proxy` is on, usually the `coolify` network, not
+   `172.17.0.1`). Set it as **Listen address** and save again, and close
    that port to the internet in the server's firewall.
 4. Copy the **Coolify / Traefik** config and save it on the server as
    `/data/coolify/proxy/dynamic/yard.yaml`. Coolify's Traefik loads it
@@ -120,7 +121,7 @@ Common causes:
 | What you see | What to do |
 | --- | --- |
 | `port 443 is taken by coolify-proxy` | Choose **Run behind another proxy** (or leave the listen address empty so the runner picks it). |
-| Test route says *no available server* or *no router* | Coolify's Traefik did not load `yard.yaml`, or its entrypoint is not `https`. See [Check it](behind-proxy.md#doctor). |
+| Test route says *no available server* or *no router* | Coolify's Traefik did not load `yard.yaml`, or its entrypoint is not `https`. See [Test route](behind-proxy.md#test-route); `yard hosting doctor` names the cause. |
 | `port 8443 is taken by …` | Another resource publishes 8443. Pick another free port, such as `127.0.0.1:9443`. |
 | The **Listen address** hint says the machine sets another one | The resource's environment has `RUNNER_HOSTING_LISTEN`, or someone ran `yard runner hosting set --listen` on the machine. The machine's value wins. Remove the variable and redeploy, or run `yard runner hosting set --listen yard` and restart the runner. |
 | The hint says the runner is too old | Restart the resource. The runner fetches the newest build when it starts. Or set `RUNNER_HOSTING_LISTEN=127.0.0.1:8443` in Coolify and redeploy. |
