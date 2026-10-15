@@ -689,6 +689,37 @@ after saving"); a generated one can be switched to **I'll paste my own**,
 which saves it without a value. A malformed secret entry is dropped from the
 proposal, not the app with it (`parseChatActions`).
 
+## Web calls api
+
+A `team` app's cookie (`__yard_app`) is host-only, so code in a browser on
+`web-….` that calls `api-….` carries no cookie for the api host and is sent
+to sign-in; the browser reports it as a CORS error. Server-to-server calls
+over the project network (`http://{{app.api.host}}:<port>`) are not affected.
+Three patterns work:
+
+1. **Same-origin proxy (default for generated setups).** The browser calls a
+   path on its own host (`PUBLIC_API_URL=/api`) and the web app's server
+   forwards it to the api over the project network
+   (`API_PROXY_TARGET=http://{{app.api.host}}:3000`: Vite `server.proxy`,
+   a SvelteKit route or hook, Next `rewrites`). The api stays `team`. A
+   Vite or SvelteKit dev server also needs `server.allowedHosts` to accept the
+   hosted domain.
+2. **Server-side calls.** Load data in `+page.server.ts`, route handlers or
+   server actions, which reach the api by `{{app.api.host}}`.
+3. **Public api with its own auth.** Set the api port's `visibility` to
+   `public` and use `{{app.api.url}}` in the browser variable. Anyone can
+   reach it: it needs its own authentication and CORS for the web origin.
+
+The setup generator (`APPS_ACTION` in `apps/api/src/lib/chat/prompt.ts`)
+proposes pattern 1 for a web app with a `dependsOn` api. On every start,
+`browserLinkNotes` (`apps/api/src/lib/apps/resolve.ts`) writes a note at the
+top of the app's log when a `PUBLIC_*`, `VITE_*` or `NEXT_PUBLIC_*` variable
+holds `{{app.<name>.url}}` of a sibling: for a `team` app that the browser will
+be sent to sign-in, for a `public` one that it needs its own auth and CORS.
+
+A port setting that makes the proxy route `<web host>/api/*` to the api app
+is not built; see [What is not built](#what-is-not-built).
+
 ## Data model and names
 
 | Kind | Name | Notes |
@@ -876,6 +907,7 @@ For the hosted Yard's edge on `yrd.sh`:
 
 Open work is in the [roadmap](roadmap.md); out of scope for this design:
 
+- A port setting that routes `<web host>/api/*` to a sibling api, authenticated by the web host's cookie ([Web calls api](#web-calls-api)).
 - More than one edge, edges by region, or choosing among edges.
 - Custom domains on the edge (a customer's own domain CNAME'd to `yrd.sh`).
 - DNS providers other than Cloudflare for `dns01`.

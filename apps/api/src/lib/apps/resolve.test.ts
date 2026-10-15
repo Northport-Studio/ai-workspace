@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AppSpec } from "@yard/shared/protocol";
-import { type AppEnvRow, hostLabel, hostLabelLegacy, missingLine, plannedHosts, renderEnv, type SiblingInfo } from "./resolve.ts";
+import { type AppEnvRow, browserLinkNotes, hostLabel, hostLabelLegacy, missingLine, plannedHosts, renderEnv, type SiblingInfo } from "./resolve.ts";
 
 const web = AppSpec.parse({ kind: "service", start: "bun run dev", ports: [{ name: "web", port: 5173 }] });
 const two = AppSpec.parse({ kind: "service", start: "bun run dev", ports: [{ name: "site", port: 3000 }, { name: "admin", port: 3001, visibility: "public" }] });
@@ -145,5 +145,18 @@ describe("renderEnv", () => {
 		expect(vars.INTERNAL_WEB).toMatchObject({ value: "http://web-internalize:5173", status: "ok" });
 		expect(vars.DATABASE_URL).toMatchObject({ value: "", secret: true, source: { kind: "database", app: "db" }, status: "ok" });
 		expect(vars.WEBHOOK_SECRET).toMatchObject({ value: "whsec_abc", secret: true, status: "ok" });
+	});
+});
+
+describe("browserLinkNotes", () => {
+	const sib = (visibility: "team" | "public"): SiblingInfo[] => [{ name: "api", alias: "api-x", url: "https://api-x.apps.example.com", visibility, kind: "service", engine: null, port: 3000, db: null }];
+	const vars = (name: string, raw: string | null = "{{app.api.url}}/v1") => [{ name, value: "https://api-x.apps.example.com/v1", raw, secret: false, source: { kind: "link" as const, app: "api" }, status: "ok" as const, detail: null }];
+	test("a team api behind a browser variable is flagged, a server variable is not", () => {
+		expect(browserLinkNotes(vars("PUBLIC_API_URL"), sib("team"))[0]).toContain("sent to sign-in");
+		expect(browserLinkNotes(vars("VITE_API"), sib("team"))).toHaveLength(1);
+		expect(browserLinkNotes(vars("API_URL"), sib("team"))).toEqual([]);
+	});
+	test("a public api needs its own auth and CORS", () => {
+		expect(browserLinkNotes(vars("NEXT_PUBLIC_API"), sib("public"))[0]).toContain("own auth and CORS");
 	});
 });

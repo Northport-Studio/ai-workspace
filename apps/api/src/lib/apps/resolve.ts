@@ -223,6 +223,8 @@ export interface SiblingInfo {
 	name: string;
 	alias: string;
 	url: string | null;
+	/** Visibility of its first port; absent when unknown. */
+	visibility?: "team" | "public";
 	kind: AppSpec["kind"];
 	engine: AppSpec["engine"];
 	port: number | null;
@@ -275,6 +277,28 @@ const rowScope = (r: AppEnvRow) => (r.repoId ? (r.appName ? "app" : "repo") : "a
 export function missingLine(vars: EnvVar[]): string | null {
 	const bad = vars.filter((v) => v.status !== "ok");
 	return bad.length ? `missing: ${bad.map((v) => `${v.name} (${v.detail ?? "needs a value"})`).join(", ")}` : null;
+}
+
+const BROWSER_VAR = /^(PUBLIC_|VITE_|NEXT_PUBLIC_)/;
+
+/**
+ * Notes on variables a browser reads (`PUBLIC_*`, `VITE_*`, `NEXT_PUBLIC_*`) that hold the URL of a sibling app:
+ * a `team` app's host-only cookie is not sent to another host, so the browser is sent to sign-in (it looks like a
+ * CORS error); a `public` one is open to anyone and needs its own auth and CORS. Written at the top of the log.
+ */
+export function browserLinkNotes(vars: EnvVar[], siblings: SiblingInfo[]): string[] {
+	const notes: string[] = [];
+	for (const v of vars) {
+		if (!BROWSER_VAR.test(v.name) || v.source.kind !== "link" || !v.raw || !/\{\{\s*app\.[a-z0-9-]+\.url\s*\}\}/.test(v.raw)) continue;
+		const target = siblings.find((s) => s.name === (v.source as { app: string }).app);
+		if (!target || target.kind === "database" || !target.visibility) continue;
+		notes.push(
+			target.visibility === "team"
+				? `note: ${v.name} points the browser at the team app ${target.name}; the browser has no cookie for that host and is sent to sign-in. Route it through this app's own server (a same-origin /api proxy to http://{{app.${target.name}.host}}:${target.port ?? "<port>"}), or make ${target.name}'s port public with its own auth and CORS. See docs/hosting.md, "Web calls api".`
+				: `note: ${v.name} points the browser at the public app ${target.name}: anyone can reach it, so it needs its own auth and CORS.`,
+		);
+	}
+	return notes;
 }
 
 /**

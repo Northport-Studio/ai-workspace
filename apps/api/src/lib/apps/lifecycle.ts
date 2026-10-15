@@ -23,7 +23,7 @@ import type { AppDeps } from "../../deps.ts";
 import { keys } from "../storage.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
 import { envSecretName, storedOrgSecretNames, storedSecretRows } from "./env.ts";
-import { type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
+import { type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, browserLinkNotes, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
 
 type ContainerRow = typeof container.$inferSelect;
 type WorkspaceRow = typeof workspace.$inferSelect;
@@ -618,6 +618,7 @@ export class Apps {
 				name: a.name,
 				alias: networkAlias(this.slugOf(ctx, repoId), a.name),
 				url: this.hostsOf(ctx, a)[0]?.url ?? null,
+				visibility: this.hostsOf(ctx, a)[0]?.visibility,
 				kind: a.spec.kind,
 				engine: a.spec.engine,
 				port: a.spec.ports[0]?.port ?? null,
@@ -809,7 +810,7 @@ export class Apps {
 					sealed: rendered.sealed,
 					secretNames: rendered.secretNames,
 					// Said in the app's log, not refused: an app may well run without an optional key.
-					notices: [missingLine(rendered.vars)].filter((line): line is string => !!line),
+					notices: [missingLine(rendered.vars), ...browserLinkNotes(rendered.vars, this.siblings(ctx, app.repoId, new Map(), {}))].filter((line): line is string => !!line),
 					source,
 					volumes: this.volumesOf(ctx, app),
 					...dbParams(own),
