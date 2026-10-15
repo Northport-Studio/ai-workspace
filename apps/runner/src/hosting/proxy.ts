@@ -35,6 +35,7 @@ import { resolve } from "node:path";
 import { connectNetwork, type ContainerInfo, type Docker, ensureNetwork, imageExists, inspectContainer, removeContainer } from "./docker.ts";
 import { LEGACY_PROXY, type ProxyNames, proxyNames } from "./identity.ts";
 
+export { memberPrefix };
 export const PROXY_IMAGE = "traefik:v3.4";
 /** Where the proxy's dynamic directory is mounted inside its container: how a container is recognised as this runner's. */
 const DYNAMIC_MOUNT = "/etc/traefik/dynamic";
@@ -50,6 +51,9 @@ const STRIP_MW = "yard-strip-headers";
 const RESOLVER = "yard-acme";
 
 const HOST = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/;
+/** Files of an org sharing the proxy are named `o-<org>--<instance>`: the namespace of its routes. */
+const memberPrefix = (org: string) => `o-${org.toLowerCase().replace(/[^a-z0-9-]/g, "-")}--`;
+const MEMBER_STEM = /^o-.+--/;
 const routerId = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]/g, "-");
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -103,6 +107,8 @@ export interface Route {
 	edge: boolean;
 	/** `http://<container>:<port>` on the project network. */
 	url: string;
+	/** The org of a session sharing this proxy: its team routes use that org's own auth middleware. */
+	org?: string;
 }
 
 /** One route per host the API asked for: each host its own rule and its own port. */
@@ -142,13 +148,44 @@ function domainTls(s: Pick<ProxySettings, "tls">, domain: string | null): object
 	return { certResolver: RESOLVER };
 }
 
+/** A middleware or router name of an org sharing this proxy; the primary's own keep their plain names. */
+const memberName = (name: string, org?: string) => (org ? `${name}-${routerId(org)}` : name);
+
+/** What an org that shares this proxy brings: where its own pages are and the domains it verified. */
+export interface ProxyMember {
+	domains: string[];
+	daemonUrl: string;
+	authPath: string;
+	edgeAuthPath: string;
+}
+
+/** The dynamic file with one member org's middlewares, its own pages and its service. */
+export function memberConfig(org: string, m: ProxyMember, s: Pick<ProxySettings, "tls">): object {
+	const service = memberName("yard-hosting", org);
+	const routers: Record<string, object> = {};
+	m.domains.forEach((d, i) => {
+		const tls = domainTls(s, d);
+		routers[`${service}-${i}`] = { rule: `Host(\`yard.${d}\`) || Host(\`hello.${d}\`) || Host(\`${d}\`)`, entryPoints: ["web"], service, priority: 1000, ...(tls ? { tls } : {}) };
+	});
+	return {
+		http: {
+			routers,
+			services: { [service]: { loadBalancer: { servers: [{ url: m.daemonUrl }], passHostHeader: true } } },
+			middlewares: {
+				[memberName(AUTH_MW, org)]: { forwardAuth: { address: `${m.daemonUrl}${m.authPath}`, trustForwardHeader: false, forwardBody: false, authRequestHeaders: ["Cookie", "X-Yard-Ticket"] } },
+				[memberName(EDGE_MW, org)]: { forwardAuth: { address: `${m.daemonUrl}${m.edgeAuthPath}`, trustForwardHeader: false, forwardBody: false, authRequestHeaders: ["X-Yard-Edge"] } },
+			},
+		},
+	};
+}
+
 /** The dynamic file for one instance's routes, under the current settings. */
 export function appRouteConfig(routes: Route[], s: Pick<ProxySettings, "tls" | "domain" | "domains" | "edge">): object {
 	const routers: Record<string, object> = {};
 	const services: Record<string, object> = {};
 	for (const r of routes) {
 		if (!allowedHost(r, s)) continue;
-		const team = r.team ? [`${AUTH_MW}@file`] : [];
+		const team = r.team ? [`${memberName(AUTH_MW, r.org)}@file`] : [];
 		services[r.router] = { loadBalancer: { servers: [{ url: r.url }], passHostHeader: true } };
 		if (!r.edge) {
 			const tls = domainTls(s, domainOf(r.host, s));
@@ -158,7 +195,7 @@ export function appRouteConfig(routes: Route[], s: Pick<ProxySettings, "tls" | "
 			routers[r.router] = { rule: `Host(\`${r.host}\`)`, entryPoints: ["tunnel"], service: r.router, middlewares: [...team, `${STRIP_MW}@file`] };
 		} else {
 			// Proxy mode: the edge's https to this origin, with the proxy's own certificate, which the edge pins; nothing without its signature.
-			routers[r.router] = { rule: `Host(\`${r.host}\`)`, entryPoints: ["web"], service: r.router, middlewares: [`${EDGE_MW}@file`, ...team, `${STRIP_MW}@file`], tls: {} };
+			routers[r.router] = { rule: `Host(\`${r.host}\`)`, entryPoints: ["web"], service: r.router, middlewares: [`${memberName(EDGE_MW, r.org)}@file`, ...team, `${STRIP_MW}@file`], tls: {} };
 		}
 	}
 	return { http: { routers, services } };
@@ -397,7 +434,33 @@ export class Proxy implements HostingProxy {
 		return this.wantedPorts(s).every((w) => info.published.some((p) => p.containerPort === w.containerPort && p.port === w.port && sameHost(p.host, w.host)));
 	}
 
-	async start(s: ProxySettings): Promise<void> {
+	/** Orgs of other sessions in this process that share this proxy, by org id. */
+	private readonly members = new Map<string, ProxyMember>();
+	/** The settings `start` was given, before the members' domains are added. */
+	private base: ProxySettings | null = null;
+
+	/** The base settings with every member's verified domains added, so their hosts are allowed and certified. */
+	private effective(base: ProxySettings): ProxySettings {
+		const extra = [...this.members.values()].flatMap((m) => m.domains);
+		return extra.length ? { ...base, domains: [...new Set([...(base.domains ?? []), ...extra])] } : base;
+	}
+
+	/** Another org's session shares this proxy: its domains are allowed, its pages and auth are routed to it. */
+	async attach(org: string, member: ProxyMember): Promise<void> {
+		this.members.set(org, member);
+		if (this.base) await this.start(this.base);
+	}
+
+	async detach(org: string): Promise<void> {
+		if (!this.members.delete(org)) return;
+		rmSync(join(this.dynamicDir, `hosting-${routerId(org)}.yml`), { force: true });
+		for (const f of existsSync(this.dynamicDir) ? readdirSync(this.dynamicDir) : []) if (f.startsWith(`app-${memberPrefix(org)}`)) rmSync(join(this.dynamicDir, f), { force: true });
+		if (this.base) await this.start(this.base);
+	}
+
+	async start(given: ProxySettings): Promise<void> {
+		this.base = given;
+		const s = this.effective(given);
 		this.settings = s;
 		if (!this.prepared) await this.prepare();
 		const { container } = this.current;
@@ -411,6 +474,7 @@ export class Proxy implements HostingProxy {
 		// From before hosting was part of the runner: the old name of the runner's own routes.
 		rmSync(join(this.dynamicDir, "hoster.yml"), { force: true });
 		writeJson(join(this.dynamicDir, "hosting.yml"), hostingConfig(s));
+		for (const [org, m] of this.members) writeJson(join(this.dynamicDir, `hosting-${routerId(org)}.yml`), memberConfig(org, m, s));
 		// The settings decide which hosts may have routes: every instance's file is written again.
 		for (const instance of this.published()) this.write(instance);
 		// Traefik reads its static file once: a change needs the container recreated.
@@ -530,6 +594,14 @@ export class Proxy implements HostingProxy {
 		const ids = new Set<string>();
 		if (existsSync(this.routesDir)) for (const f of readdirSync(this.routesDir)) if (f.endsWith(".json")) ids.add(f.slice(0, -5));
 		if (existsSync(this.dynamicDir)) for (const f of readdirSync(this.dynamicDir)) if (f.startsWith("app-") && f.endsWith(".yml")) ids.add(f.slice(4, -4));
+		return [...ids].filter((id) => !MEMBER_STEM.test(id));
+	}
+
+	/** The instance ids a member org has routes for (as the org knows them). */
+	publishedFor(org: string): string[] {
+		const prefix = memberPrefix(org);
+		const ids = new Set<string>();
+		if (existsSync(this.routesDir)) for (const f of readdirSync(this.routesDir)) if (f.endsWith(".json") && f.startsWith(prefix)) ids.add(f.slice(prefix.length, -5));
 		return [...ids];
 	}
 

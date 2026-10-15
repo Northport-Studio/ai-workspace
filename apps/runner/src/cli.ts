@@ -26,6 +26,7 @@ import { log, muteLog, redact } from "./log.ts";
 import { configPath, currentToken, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
 import { RpcError, RpcRegistry } from "./rpc.ts";
 import { addOrg, listOrgs, removeOrg } from "./orgs.ts";
+import { OrgSessions } from "./org-sessions.ts";
 import { Runner } from "./runner.ts";
 import {
 	controlService,
@@ -694,6 +695,9 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		}
 	}
 
+	// Orgs added with `yard runner add-org` are served by this process too, each in a session of its own.
+	const sessions = new OrgSessions(runner, config, { apiUrl: config.apiUrl });
+	sessions.watch();
 	const state: { outcome: "stopped" | "fatal" | "updated" } = { outcome: "stopped" };
 	/** Who starts the new executable once this one stops. */
 	const restartBy: "service" | "container" | "self" = by ? "service" : existsSync("/.dockerenv") ? "container" : "self";
@@ -792,6 +796,7 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		setInterval(check, config.autoUpdate ? UPDATE_CHECK_EVERY_MS / 6 : UPDATE_CHECK_EVERY_MS).unref?.();
 	});
 	await stopped;
+	await sessions.stop();
 	await runner.stop();
 	clearRuntimeStatus(config.dataDir);
 	releaseInstanceLock(config.dataDir);
@@ -1906,12 +1911,14 @@ async function main(): Promise<number> {
 				if (command === "remove-org") {
 					if (!id) throw new Error("usage: yard runner remove-org <org-id>");
 					removeOrg(config.dataDir, id);
-					say(`Org ${id} removed from this runner; its data stays under ${config.dataDir}/orgs/${id}.`);
+					const running = otherInstance(config.dataDir);
+					say(`Org ${id} removed from this runner${running !== null ? `; the running service (pid ${running}) closes its session within a few seconds` : ""}. Its data stays under ${config.dataDir}/orgs/${id}.`);
 				} else {
 					const t = token ?? process.env.RUNNER_ORG_TOKEN;
 					if (!id || !t) throw new Error("usage: yard runner add-org <org-id> <token>   (or RUNNER_ORG_TOKEN)");
 					addOrg(config.dataDir, id, t);
-					say(`Org ${id} added (${listOrgs(config.dataDir).length} extra). Restart the runner service to open its session.`);
+					const running = otherInstance(config.dataDir);
+					say(`Org ${id} added (${listOrgs(config.dataDir).length} extra). ${running !== null ? `The running service (pid ${running}) opens its session within a few seconds.` : "Its session opens when the runner starts."}`);
 				}
 				return 0;
 			} catch (error) {

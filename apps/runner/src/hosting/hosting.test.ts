@@ -24,6 +24,7 @@ import { AppLogs, RING_LINES } from "./logs.ts";
 import { migrateOldHostingConfig } from "./migrate.ts";
 import { missingPaths, readTar, storeSource } from "./preflight.ts";
 import { allowedHost, appRouteConfig, appRoutes, hostingConfig } from "./proxy.ts";
+import { SharedProxy } from "./shared-proxy.ts";
 import { loadPersistedConfig, savePersistedConfig } from "../persist.ts";
 
 const until = async (fn: () => boolean, ms = 5000, what = "a condition") => {
@@ -1071,5 +1072,45 @@ describe("a proxy of its own per runner", () => {
 		} finally {
 			h.hosting.stop();
 		}
+	});
+});
+
+describe("two orgs on one proxy", () => {
+	test("one container and listen address; routes, auth and domains stay per org", async () => {
+		const docker = new FakeDocker();
+		const a = hostingWith(docker, fakeApi());
+		expect((await a.call("hosting.configure", settings())).result).toMatchObject({ proxy: "up" });
+		const proxy = a.hosting.sharedProxy()!;
+		expect(proxy).not.toBeNull();
+		const b = hostingWith(docker, fakeApi(), undefined, { org: "beta", proxy: () => new SharedProxy(() => a.hosting.sharedProxy(), "beta") });
+		expect((await b.call("hosting.configure", settings({ domain: "beta.test" }))).result).toMatchObject({ enabled: true });
+		// One proxy container, created once.
+		expect(docker.calls.filter((c) => c[0] === "run" && c.some((x) => x.startsWith("yard-proxy-")))).toHaveLength(1);
+
+		await a.call("app.start", request({ instanceId: "hin_a" }));
+		await b.call("app.start", request({ instanceId: "hin_b", hosts: [{ port: "web", host: "web-p1-atlas.beta.test", visibility: "team" }] }));
+		await until(() => existsSync(join(a.dir, "proxy", "dynamic", "app-o-beta--hin-b.yml")), 5000, "org B's route file");
+
+		const dyn = join(a.dir, "proxy", "dynamic");
+		const own = JSON.parse(readFileSync(join(dyn, "app-hin-a.yml"), "utf8"));
+		const other = JSON.parse(readFileSync(join(dyn, "app-o-beta--hin-b.yml"), "utf8"));
+		// Org A's team routes use its middleware, org B's its own: a ticket of one never passes for the other.
+		expect(JSON.stringify(own)).toContain("yard-team-auth@file");
+		expect(JSON.stringify(own)).not.toContain("yard-team-auth-beta");
+		expect(JSON.stringify(other)).toContain("yard-team-auth-beta@file");
+		const member = JSON.parse(readFileSync(join(dyn, "hosting-beta.yml"), "utf8"));
+		expect(member.http.middlewares["yard-team-auth-beta"].forwardAuth.address).not.toBe(JSON.parse(readFileSync(join(dyn, "hosting.yml"), "utf8")).http.middlewares["yard-team-auth"].forwardAuth.address);
+		// Instances of org B are not org A's.
+		expect(proxy.published()).toEqual(["hin-a"]);
+		expect(proxy.publishedFor("beta")).toEqual(["hin-b"]);
+		expect(a.hosting.sharedProxy()!.publishedFor("alpha")).toEqual([]);
+
+		// Leaving takes org B's routes and middlewares away; org A's stay.
+		await proxy.detach("beta");
+		expect(existsSync(join(dyn, "app-o-beta--hin-b.yml"))).toBe(false);
+		expect(existsSync(join(dyn, "hosting-beta.yml"))).toBe(false);
+		expect(existsSync(join(dyn, "app-hin-a.yml"))).toBe(true);
+		a.hosting.stop();
+		b.hosting.stop();
 	});
 });

@@ -69,6 +69,14 @@ export const PosixMode = z.enum(["host", "numeric", "off"]);
 export interface RunnerConfig {
 	/** Root for everything the runner owns. */
 	dataDir: string;
+	/**
+	 * The org this session serves and its own directory (`orgs/<id>`): state, run files, archive, trash, homes and the
+	 * vault key live there. Left out: one org, everything under `dataDir`.
+	 */
+	orgId?: string;
+	orgDir?: string;
+	/** A session after the first: its hosting state is under `orgDir` and its proxy is the first org's (shared). */
+	secondary?: boolean;
 	/** Per-org limits for this process's org; a field left out is unlimited. */
 	quota: { boxes?: number; apps?: number; cpu?: number; memoryMb?: number };
 	/** Workspace homes live here, one directory per workspace POSIX user. */
@@ -244,10 +252,13 @@ export function hostingListen(local: Pick<HostingLocal, "listen" | "listenFrom">
 /** Where a direct-mode runner keeps the helper scripts boxes otherwise get from their image. */
 export const directToolsDir = (dataDir: string) => join(dataDir, "tools");
 
-/** Layout under `dataDir`. */
-export const paths = (config: Pick<RunnerConfig, "dataDir">) => ({
-	state: join(config.dataDir, "state"),
-	run: join(config.dataDir, "run"),
-	archive: join(config.dataDir, "archive"),
-	trash: join(config.dataDir, "trash"),
+/** The directory of this session's org: its own under `orgs/`, else the data directory. */
+export const orgRoot = (config: Pick<RunnerConfig, "dataDir" | "orgDir">) => config.orgDir ?? config.dataDir;
+
+/** Layout under the org's directory. */
+export const paths = (config: Pick<RunnerConfig, "dataDir" | "orgDir">) => ({
+	state: join(orgRoot(config), "state"),
+	run: join(orgRoot(config), "run"),
+	archive: join(orgRoot(config), "archive"),
+	trash: join(orgRoot(config), "trash"),
 });

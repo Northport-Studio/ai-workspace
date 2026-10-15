@@ -96,7 +96,7 @@ export const dataDirNotOnHost = (runDir: string, dataDir: string) =>
 export const memoryBytes = (spec: Pick<BoxSpec, "limits">) => (spec.limits.memory ? Number.parseInt(spec.limits.memory, 10) * 1024 * 1024 : 0);
 
 /** `owner` is the data directory's instance id (`data-dir-owner.ts`), so runners sharing one Docker host never take each other's boxes. */
-export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): string[] {
+export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?: string): string[] {
 	const windows = isWindowsPath(spec.home);
 	const args = [
 		"run",
@@ -123,6 +123,7 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): stri
 		"--label",
 		`yard.shape=${boxShape(spec)}`,
 		...(owner ? ["--label", `yard.runner=${owner}`] : []),
+		...(org ? ["--label", `yard.org=${org}`] : []),
 		"-e",
 		`HOME=${boxHome(spec)}`,
 		"-e",
@@ -194,6 +195,8 @@ export class DockerDriver implements BoxDriver {
 		private readonly problem: () => string | null = dataDirProblem,
 		/** The data directory, named in the message when `docker run` fails for want of it. */
 		private readonly dataDir = "",
+		/** The org of a session sharing this process: boxes carry `yard.org=<id>`. */
+		private readonly org?: string,
 	) {}
 
 	/** Whether a box's `yard.runner` label names another runner. A box without one (made before the label) counts as ours. */
@@ -262,7 +265,7 @@ export class DockerDriver implements BoxDriver {
 			// Left over from an older runner, made with other settings or from an older image, or it will not start: make a new one. Nothing is lost, the files live in the mounted home.
 			await this.exec0(["docker", "rm", "-f", containerName(spec.id)]);
 		}
-		const run = await this.exec0(["docker", ...buildRunArgs(spec, this.image, this.owner)]);
+		const run = await this.exec0(["docker", ...buildRunArgs(spec, this.image, this.owner, this.org)]);
 		if (run.code !== 0) {
 			if (hostPathMismatch(run.stderr)) {
 				// Created but never started: removed, so a later try with a fixed data directory starts clean.

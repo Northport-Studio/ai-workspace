@@ -2,6 +2,9 @@ import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFi
 import { join } from "node:path";
 import { loadPersistedConfig, tokenHash, updatePersistedConfig } from "./persist.ts";
 
+/** The first org's namespace under `orgs/` (the layout of a single-org runner moves there). */
+export const PRIMARY_ORG = "default";
+
 const ORG_ID = /^[a-z0-9][a-z0-9_-]{0,62}$/i;
 export const validOrgId = (id: string) => ORG_ID.test(id);
 
@@ -31,6 +34,8 @@ export function listOrgs(dataDir: string): OrgEntry[] {
 /** Stores another org's token. The same token twice, or the same id twice, is refused. */
 export function addOrg(dataDir: string, id: string, token: string): OrgEntry {
 	if (!validOrgId(id)) throw new Error(`invalid org id: ${id}`);
+	if (id === PRIMARY_ORG) throw new Error(`${PRIMARY_ORG} is the first org's own namespace: pick another id`);
+	if (token.trim().length < 3 || /\s/.test(token)) throw new Error("that does not look like a runner token");
 	const saved = loadPersistedConfig(dataDir);
 	const orgs = saved?.orgs ?? [];
 	if (orgs.some((o) => o.id === id)) throw new Error(`org ${id} is already added`);

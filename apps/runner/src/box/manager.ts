@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { type BoxLimits, effectiveLimits, isValidContainerSlug, wholeCores } from "@yard/shared";
 import type { LoadPolicy, LoadState, StoppedBy, WorkspaceAccount } from "@yard/shared/protocol";
 import { RpcError } from "../rpc.ts";
-import type { RunnerConfig } from "../config.ts";
+import { orgRoot, type RunnerConfig } from "../config.ts";
 import { log } from "../log.ts";
 import { stateFile, type StateFile } from "../state.ts";
 import { USER_HOME_DIR } from "../fs/layout.ts";
@@ -117,10 +117,10 @@ export class BoxManager {
 	sidecars: DockerSidecars | undefined;
 
 	constructor(
-		private readonly config: Pick<RunnerConfig, "dataDir" | "boxIdleMinutes"> & Partial<Pick<RunnerConfig, "shareHostDisplay">>,
+		private readonly config: Pick<RunnerConfig, "dataDir" | "orgDir" | "boxIdleMinutes"> & Partial<Pick<RunnerConfig, "shareHostDisplay">>,
 		readonly driver: BoxDriver,
 	) {
-		this.prefs = stateFile(join(config.dataDir, "state"), "boxes", { gpu: {} });
+		this.prefs = stateFile(join(orgRoot(config), "state"), "boxes", { gpu: {} });
 		this.lxcfsDir = driver.name === "docker" && lxcfsAvailable() ? LXCFS_DIR : undefined;
 	}
 
@@ -257,7 +257,7 @@ export class BoxManager {
 			gid: account.gid,
 			home: account.home,
 			workdir: container ? join(account.home, container) : account.home,
-			runDir: join(this.config.dataDir, "run", id),
+			runDir: join(orgRoot(this.config), "run", id),
 			gpu: this.gpuAvailable && (options.gpu ?? !!this.prefs.get().gpu[account.workspaceId]),
 			hostDisplay: this.config.shareHostDisplay && process.env.DISPLAY ? process.env.DISPLAY : undefined,
 			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}), ...cacheEnv(this.driver.name === "docker" ? boxHome(account) : join(account.home, USER_HOME_DIR)), ...limitsEnv(limits) },

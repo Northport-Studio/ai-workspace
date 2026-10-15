@@ -24,7 +24,7 @@ import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./confli
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
 import { DocStore } from "./doc/store.ts";
-import { directToolsDir, paths, type RunnerConfig } from "./config.ts";
+import { directToolsDir, orgRoot, paths, type RunnerConfig } from "./config.ts";
 import { QuotaLedger } from "./quota.ts";
 import { hostExec, type HostExec } from "./exec.ts";
 import { assertChildOfRoot, assertUnderRoot } from "./fs/jail.ts";
@@ -123,6 +123,8 @@ export interface RunnerOptions {
 	docTimings?: { materializeMs?: number; autosaveMs?: number; pollMs?: number };
 	/** Multiplies the sign-in drivers' waits; tests use a small value. */
 	loginTimeScale?: number;
+	/** A session after the first org's: the new token is saved by whoever holds the org list, not in this data directory. */
+	onTokenRotated?: (previous: string | null, token: string) => void;
 	/** Hosting's stand-ins in tests: Docker, the proxy, the health probe, ports. */
 	hosting?: Partial<Pick<HostingOptions, "docker" | "proxy" | "probe" | "fetcher" | "pollMs" | "internalPort" | "edgePort" | "tunnelBackoffMs" | "edgeUsageMs">>;
 }
@@ -209,7 +211,7 @@ export class Runner {
 
 	constructor(
 		readonly config: RunnerConfig,
-		options: RunnerOptions = {},
+		private readonly options: RunnerOptions = {},
 	) {
 		const exec = options.exec ?? hostExec;
 		this.exec = exec;
@@ -218,7 +220,7 @@ export class Runner {
 
 		this.driver =
 			config.driver === "docker"
-				? new DockerDriver(config.boxImage, exec, ensureOwner(config.dataDir).instanceId, dataDirProblem, config.dataDir)
+				? new DockerDriver(config.boxImage, exec, ensureOwner(orgRoot(config)).instanceId, dataDirProblem, config.dataDir, config.orgId)
 				: new ProcessDriver(config.unsafeNoIsolation, {
 						asWorkspaceUser: config.mode === "direct" && config.posixMode === "host",
 						// Tests drive memory kills through a stand-in cgroup; a runner without the fake agent has none.
@@ -227,10 +229,10 @@ export class Runner {
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 					});
 		this.boxes = new BoxManager(config, this.driver);
-		this.quota = new QuotaLedger("default", config.quota);
+		this.quota = new QuotaLedger(config.orgId ?? "default", config.quota);
 		this.boxes.quota = this.quota;
 		this.boxes.onIdle = () => void this.installPendingUpdate();
-		if (config.driver === "docker") this.boxes.sidecars = new DockerSidecars(exec, config.dataDir, DOCKER_SIDECAR_IMAGE, ensureOwner(config.dataDir).instanceId);
+		if (config.driver === "docker") this.boxes.sidecars = new DockerSidecars(exec, config.dataDir, DOCKER_SIDECAR_IMAGE, ensureOwner(orgRoot(config)).instanceId);
 		this.hostSampler = new HostSampler(config.homeRoot);
 		this.boxLoad = new BoxLoadSampler({ driver: this.driver, exec, running: () => this.boxes.runningSpecs(), limitsOf: (id) => this.boxes.limitsOf(id) });
 		const cgroup = new CgroupReader();
@@ -388,7 +390,8 @@ export class Runner {
 		};
 
 		this.hosting = new Hosting({
-			dataDir: hostingDir(config.dataDir),
+			dataDir: hostingDir(config.secondary ? orgRoot(config) : config.dataDir),
+			org: config.orgId,
 			quota: this.quota,
 			local: config.hosting,
 			api: () => this.api,
@@ -399,7 +402,7 @@ export class Runner {
 			...options.hosting,
 		});
 		this.hosting.register(this.registry);
-		this.vault = new RunnerVault(config.dataDir, () => this.link?.runnerId ?? null);
+		this.vault = new RunnerVault(orgRoot(config), () => this.link?.runnerId ?? null);
 		this.vault.register(this.registry);
 		this.registerHandlers();
 
@@ -609,7 +612,9 @@ export class Runner {
 		// Saved before answering: the API revokes the old token as soon as this returns.
 		r.method("runner.rotateToken", (p) => {
 			redact(p.token);
-			saveRotatedToken(this.config.dataDir, this.link?.token ?? this.config.token, p.token);
+			const previous = this.link?.token ?? this.config.token;
+			if (this.options.onTokenRotated) this.options.onTokenRotated(previous, p.token);
+			else saveRotatedToken(this.config.dataDir, previous, p.token);
 			this.config.token = p.token;
 			this.link?.setToken(p.token);
 			log.info("token_rotated", { note: "saved the new runner token; the old one stops working now" });
@@ -1275,7 +1280,7 @@ export class Runner {
 				const err = await new Response(handle.stderr).text();
 				if ((await handle.exited) !== 0) throw new RpcError("git_failed", `git archive failed: ${err.trim().slice(0, 300)}`);
 				if (!url) {
-					storeSource(hostingDir(this.config.dataDir), sha, Buffer.concat(chunks));
+					storeSource(hostingDir(this.config.secondary ? orgRoot(this.config) : this.config.dataDir), sha, Buffer.concat(chunks));
 					return { sha, size };
 				}
 				const res = await fetch(url, { method: "PUT", body: Buffer.concat(chunks), headers: { "content-type": "application/gzip" } });
@@ -1722,7 +1727,7 @@ export class Runner {
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
 			encryptionKey: async (device) => (device.signMessage ? signedEncryptionKey(await this.vault.encryptionKey(), device.signMessage) : null),
 			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
-			verifyOwner: (runnerId): string | null => verifyOwner(this.config.dataDir, runnerId, token),
+			verifyOwner: (runnerId): string | null => verifyOwner(orgRoot(this.config), runnerId, token),
 			onConnected: (runnerId) => {
 				this.api = link;
 				this.credentialReturns.flush();

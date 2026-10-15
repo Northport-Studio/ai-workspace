@@ -101,6 +101,8 @@ const EDGE_SKEW_S = 300;
 export interface HostingOptions {
 	/** The org's quota ledger; app starts are checked against it. */
 	quota?: import("../quota.ts").QuotaLedger;
+	/** The org this hosting serves in a process with several: its app containers carry `yard.org=<id>`. */
+	org?: string;
 	/** `<runner data>/hosting`: app state, sources, logs and the proxy's files. */
 	dataDir: string;
 	local: HostingLocal;
@@ -187,6 +189,11 @@ export class Hosting {
 	}
 
 	/** Where the runner's own pages listen (tests reach them directly), or null. */
+	/** The proxy container's owner, for the sessions of other orgs that share it. Null until the proxy is set up (or a stand-in). */
+	sharedProxy(): Proxy | null {
+		return this.proxy instanceof Proxy ? this.proxy : null;
+	}
+
 	get internalPort(): number | null {
 		return this.server?.port ?? null;
 	}
@@ -490,6 +497,7 @@ export class Hosting {
 					logs: this.logs,
 					proxy,
 					quota: this.o.quota,
+					org: this.o.org,
 					networkLabels: proxy.names ? { "yard.runner": proxy.names.id } : undefined,
 					emitStatus: (st: HostedInstanceStatus) => this.emit("app.status", st),
 					probe: this.o.probe,

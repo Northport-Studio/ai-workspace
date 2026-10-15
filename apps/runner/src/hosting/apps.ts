@@ -119,6 +119,8 @@ export interface AppsOptions {
 	probe?: Probe;
 	/** The org's quota ledger: a start that would pass the app count is refused. */
 	quota?: QuotaLedger;
+	/** The org of a session sharing the process: containers are labelled with it. */
+	org?: string;
 	fetcher?: typeof fetch;
 	/** Health check poll interval floor, for tests. */
 	pollMs?: number;
@@ -324,7 +326,7 @@ export class Apps {
 			"run", "-d", "--name", container,
 			"--network", req.network, "--network-alias", appAlias(app.name, app.repo),
 			"--restart", RESTART_POLICY,
-			"--label", "yard.hosting=1", "--label", `yard.instance=${id}`, "--label", `yard.app=${app.name}`, "--label", `yard.repo=${app.repo}`, "--label", `yard.container=${app.containerId}`,
+			"--label", "yard.hosting=1", "--label", `yard.instance=${id}`, "--label", `yard.app=${app.name}`, "--label", `yard.repo=${app.repo}`, "--label", `yard.container=${app.containerId}`, ...(this.o.org ? ["--label", `yard.org=${this.o.org}`] : []),
 			"--security-opt", "no-new-privileges",
 			...volumes,
 			...envFlags,
