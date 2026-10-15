@@ -24,11 +24,11 @@ export const ACCESS_CTA = { label: "Join early access", navLabel: "Join early ac
 
 export const HERO = {
 	headline: "A shared workspace where your team plans a change and a coding agent builds it in its own container.",
-	lead: "Put the notes, screenshots and code that describe a change on one board, agree on a spec, and review the agent's branch before you push it as yourself.",
+	lead: "Put the notes, screenshots and code that describe a change in one workspace, agree on a spec, and review the agent's branch before you push it as yourself. Keep an eye on what you ship with monitors, status pages, prototypes and hosted apps.",
 	secondary: { label: "Read the docs", href: "/docs" },
 	note: "Early access: we let teams in a few at a time.",
 	/** The hero screenshot, from `bun run capture -- --marketing` (light and dark). */
-	shot: { name: "board", alt: "A Yard board open on a doc: the board's docs and files in a side nav on the left, the doc with cards of notes, a link, a repository and a code excerpt in the middle with the composer under it, and a chat on the doc in a column on the right." },
+	shot: { name: "board", alt: "A Yard workspace open on Home: a side nav with Files, Monitors, Insights, Apps and Feedback above the lists of docs, prototypes, work and repositories, a box asking what you want to work on with Ask, Work, Prototype and Investigate, and the workspace agent's chat in a column on the right." },
 };
 
 /** The walkthrough video slot. Not rendered until there is a video (`url` empty). */
@@ -51,22 +51,22 @@ export const HOW: { heading: string; steps: { title: string; body: string; shot?
 	heading: "How it works",
 	steps: [
 		{
-			title: "Collect the context on the board",
-			body: "Notes, screenshots, files, links and repositories with the exact lines that matter, in docs your team edits together in real time, with the agent's chats beside them.",
+			title: "Collect the context",
+			body: "Notes, screenshots, files, links and repositories with the exact lines that matter, in docs your team edits together in real time, with the agent's chats beside them. Or say what you want on Home and choose Ask, Work, Prototype or Investigate.",
 		},
 		{
 			title: "Write the spec",
-			body: "Ask for a spec from the doc's composer. The agent drafts spec.md with a goal, a plan and acceptance criteria, and asks when something is missing. Edit it together until it says what you want.",
+			body: "Start work with Create a spec first on, or ask for a spec from a doc. The agent drafts spec.md with a goal, a plan and acceptance criteria, and asks when something is missing. Edit it together until it says what you want.",
 			shot: { name: "spec", alt: "A project's spec to review: its goal, the context it used and its acceptance criteria in an editor, Start work at the bottom, and the project agent's chat beside it." },
 		},
 		{
 			title: "The agent works in its own container",
-			body: "Start work and the agent implements the spec on its own branch, in a container on your runner. You follow its plan and the criteria it meets, and when it is done its report says what changed and what it checked.",
+			body: "Start work and the agent implements the spec on its own branch, in a container on your runner. You follow its plan and the criteria it meets, and when it is done its report says what changed and what it checked. The project's web app, API or database can run as a hosted app you open from Yard.",
 			shot: { name: "report", alt: "A finished project's page: the steps Spec, Work, Review and Merged, the agent's report with its summary, what changed, the checks and notes for the reviewer, and the project agent's chat beside it." },
 		},
 		{
 			title: "You review and push",
-			body: "Read the diff, ask for changes in the chat, then push the branch and open the pull request with your own GitHub account. The agent never pushes.",
+			body: "Read the diff, ask for changes in the chat, then push the branch and open the pull request with your own GitHub account. The agent never pushes. Afterwards, flows, cron monitors, status pages and incidents watch what you shipped, and prototypes let you mock the next change on your product's own pages before you spec it.",
 			shot: { name: "git", alt: "A project's Git tab: the worktree's branch with Push and Fetch, its commits in a list, and the diff of every change since the base branch." },
 		},
 	],
@@ -129,7 +129,7 @@ export const FAQ = [
 	},
 	{
 		q: "Which agents and models can I use?",
-		a: "Claude Code (Fable, Opus, Sonnet, Haiku), Codex (GPT-5 Codex, GPT-5) and Cursor (Auto), each with your own account. Admins set a default per organization or workspace, and anyone can pick another model for a message.",
+		a: "Claude Code (Fable, Opus, Sonnet, Haiku), Codex (the models its CLI offers your account) and Cursor (Auto), each with your own account. Organization admins set a default per organization or workspace, and anyone can pick another model for a message.",
 	},
 	{
 		q: "What happens when the agent is missing context?",
@@ -137,7 +137,7 @@ export const FAQ = [
 	},
 	{
 		q: "Do I need to be an engineer to use it?",
-		a: "No. Most of a board is notes, images, files and links, and designers, product people and leads work on the same board as engineers, in real time. Repositories and agents are there for the people who need them.",
+		a: "No. Most of a workspace is notes, images, files and links, and designers, product people and leads work in the same workspace as engineers, in real time. Repositories and agents are there for the people who need them.",
 	},
 	{
 		q: "How do I get access?",

@@ -87,7 +87,7 @@ const doc = document as unknown as { info: { title: string; version: string }; p
 const METHODS = ["get", "post", "put", "patch", "delete"];
 
 /** Tag names as headings. Tags not listed are capitalized as they are. */
-const TITLES: Record<string, string> = { meta: "Health", "api-keys": "API keys", cli: "CLI sign-in", admin: "Instance admins", github: "GitHub", direct: "Direct runner domains" };
+const TITLES: Record<string, string> = { meta: "Health", "api-keys": "API keys", cli: "CLI sign-in", github: "GitHub", direct: "Direct runner domains" };
 
 const refName = (ref: string): string => ref.split("/").pop()!;
 
@@ -159,6 +159,8 @@ const groups: ApiGroup[] = (() => {
 			const op = item[method];
 			if (!op) continue;
 			const tag = op.tags?.[0] ?? "other";
+			// Instance administration is documented in docs/hosting.md, not for members.
+			if (tag === "admin" || path.startsWith("/v1/admin")) continue;
 			if (!byTag.has(tag)) byTag.set(tag, []);
 			byTag.get(tag)!.push(operation(method, path, op));
 		}

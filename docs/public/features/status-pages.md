@@ -5,7 +5,7 @@ description: A public status page built from a workspace's flows and cron monito
 section: How-to
 group: Connect and configure
 order: 21
-updated: 2026-10-10
+updated: 2026-10-15
 covers:
   - apps/api/src/lib/status/*.ts
   - apps/api/src/v1/status-pages.ts
@@ -22,6 +22,23 @@ Yard it belongs to a workspace and is made of **components**, each built from
 that workspace's flows and cron monitors. The page shows each component's
 state now, 90 days of history, open incidents and scheduled maintenance.
 Anyone can read a published page without signing in.
+
+## Set up a page
+
+On the **Monitors** page, open **Alerts, status pages and incidents** and
+press **New status page**: a title and an address, then **Create status
+page**. A new page is a draft. Its page has:
+
+- **Components**: add one by name (**Add component**), tick the flows and
+  cron monitors it is built from, reorder or remove it.
+- **Maintenance**: **Schedule maintenance** with a title, details, start,
+  end and components.
+- **Details**: title, description and address, saved with **Save details**.
+- **Settings**: **Published** (off, the address answers "not found"),
+  **Email subscriptions**, and **Incidents from failing monitors** (**Off**,
+  **Open drafts** or **Open and publish**).
+- **Subscribers**, and **View page** and **Unpublish** or **Publish page** in
+  the header. Its **More** menu has **Incidents**.
 
 ## The public address
 
@@ -99,14 +116,14 @@ and per page.
 
 ## AI-drafted briefs and postmortems
 
-On an incident, **Draft brief** or **Draft postmortem** asks your own agent
+On an incident's page, **Draft brief** or **Draft postmortem** asks your own agent
 account (Claude Code, as for other one-shot questions) to write a draft:
 
 1. Yard collects the evidence from the incident's time range: runs and
    failed steps (status, code, error and assertion results; never response
    bodies), cron pings and executions, alerts and the incident's updates.
-   Secrets are masked, including every secret value of the workspace's
-   monitor environments, before anything is stored or sent.
+   Secrets are masked on your runner, including every secret value of the
+   workspace's monitor environments, before anything is stored or sent.
 2. The agent answers with observations and hypotheses, each citing evidence.
    A claim without a valid citation is dropped (the draft says how many).
 3. You read the draft next to its evidence and apply the fields you choose to

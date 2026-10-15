@@ -5,7 +5,7 @@ description: Open a shell in a workspace or a project's container from the foote
 section: How-to
 group: Run a project
 order: 9
-updated: 2026-10-09
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/workspace/BottomArea.svelte
@@ -33,6 +33,11 @@ open:
   been set up.
 
 To get to another project's terminal, open that project.
+
+A hosted app has a shell of its own too: **Terminal** in an app's menu on the
+[Apps page](apps.md#the-apps-page) opens a shell inside that app's
+container, in a window over the page. It is offered while the app runs, not
+for a database. Reopening it returns to the same shell. It has no GitHub access.
 
 ## More than one terminal
 

@@ -4,7 +4,7 @@ slug: index
 description: Yard is a shared board for a product team, with coding agents that work in their own containers and leave pull requests to review.
 section: Start
 order: 0
-updated: 2026-10-11
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/marketing/content.ts
   - docs/architecture.md
@@ -25,6 +25,8 @@ answers a question on a board tab.
   to one or more and switch between them from the top bar.
 - **Workspaces** are the boards inside an organization. Each one has its
   own files, history, members and chat.
+- **Docs** are the pages of a board: text with blocks placed in it, which
+  gather what a piece of work needs.
 - **Blocks** are what sits on a board: notes, images, files, links,
   repositories, groups and projects.
 - **Projects** are pieces of work handed to an agent. A project starts from
