@@ -604,6 +604,38 @@ stays for values of all apps and of a repository; it is grouped by what a
 value applies to, each app's group opens that app's own Environment, and a
 secret without a value reads **Needs a value**.
 
+## Browser to sibling app
+
+A web front end runs in two places: its server (build, SSR) and the person's
+browser. Only the first is on the project network. Sibling apps reach each other
+there by alias (`<app>-<repo>`), a name a browser cannot resolve.
+
+| Caller | Placeholder | Resolves to |
+| --- | --- | --- |
+| Browser code (`PUBLIC_*`, `VITE_*`, `NEXT_PUBLIC_*`) | `{{app.api.url}}` | the hosted URL, `https://…` |
+| Server-side code (SSR, workers, jobs) | `{{app.api.host}}` plus the port | the internal alias, only inside the project network |
+
+Never use `localhost` or a container name for another app. The framework bakes
+a browser variable in at build time or reads it from a runtime config; set the
+variable name it expects. A relative path such as `/api/...` only works when the
+web app proxies it.
+
+```json
+{ "web": { "env": { "PUBLIC_API_URL": "{{app.api.url}}/api/v1" } },
+  "api": { "env": { "CORS_ORIGIN": "{{app.web.url}}" } } }
+```
+
+The API must allow the web app's hosted origin (CORS); the `CORS_ORIGIN` line
+passes it through the API's `env`. Yard marks a `PUBLIC_*`-style variable that
+links to a `host` in the app's environment list.
+
+### 502 checklist
+
+1. `yard app env <repo>/web`: does the browser variable hold the hosted URL, not a `host` or `http://api:3000`?
+2. Open the browser's network tab and read the URL of the failing call: is it the API's hosted URL, or a relative path on the web app?
+3. `yard app logs <repo>/api`: is the API up and healthy? A route goes live only after the health check passes.
+4. A CORS error instead of a 502: the API's allowed origin must be `{{app.web.url}}`.
+
 ## Previews
 
 One environment per project worktree, started from the project's **Apps**
