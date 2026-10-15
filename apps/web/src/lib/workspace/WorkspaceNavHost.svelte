@@ -31,6 +31,7 @@
 	import { projectGroup, type ProjectGroup } from "./project-groups.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
 	import { recordVisit } from "./recent.svelte.ts";
+	import { relativeTime } from "./time.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 
 	interface Props {
@@ -69,6 +70,10 @@
 	const sheets = $derived(session.sheets);
 	const sources = $derived(sourcesOf(session.workspace!.id));
 	$effect(() => sources.use());
+	$effect(() => session.attention.start());
+	/** A chat of the item waits for an answer: "Needs input", in the warning colour. */
+	const NEEDS_INPUT = { label: "Needs input", tone: "warn" } as const;
+	const asking = (kind: "doc" | "prototype" | "research" | "canvas", id: string) => (session.attention.needsInput(kind, id) ? NEEDS_INPUT : undefined);
 
 	/** Going somewhere from a drawer closes it. */
 	function navigate(href: string): Promise<unknown> {
@@ -176,15 +181,24 @@
 			// An investigation is a tab of its board.
 			for (const sheet of tabs) {
 				const item = investigationOf(sheet, sheets);
-				if (item) research.push({ id: item.sheetId, title: item.title, href: tabHref(base, item.sheetId), icon: "search", kind: "research", current: place === "board" && session.sheetId === item.sheetId, running: item.state === "running", menu: true, board: board.id });
+				if (item) research.push({ id: item.sheetId, title: item.title, href: tabHref(base, item.sheetId), icon: "search", kind: "research", current: place === "board" && session.sheetId === item.sheetId, running: item.state === "running", note: asking("research", item.sheetId), card: { kind: "Investigation", title: item.title, text: item.error ?? undefined, facts: [{ label: "State", value: item.state === "running" ? "Investigating" : item.state === "failed" ? "Failed" : "Finished" }, ...(item.blocksPosted !== null ? [{ label: "Findings", value: String(item.blocksPosted) }] : []), { label: "Board", value: item.board }] }, menu: true, board: board.id });
 			}
-			for (const sheet of sheets!.canvasesOf(board.id)) sheet.id && canvases.push({ id: sheet.id, title: sheet.name || "Canvas", href: tabHref(base, sheet.id), icon: "grid", kind: "canvas", current: place === "board" && session.sheetId === sheet.id, menu: true, board: board.id });
+			for (const sheet of sheets!.canvasesOf(board.id)) sheet.id && canvases.push({ id: sheet.id, title: sheet.name || "Canvas", href: tabHref(base, sheet.id), icon: "grid", kind: "canvas", current: place === "board" && session.sheetId === sheet.id, note: asking("canvas", sheet.id), card: { kind: "Canvas", title: sheet.name || "Canvas", facts: [{ label: "Board", value: board.name }], links: [{ label: "Open canvas", href: tabHref(base, sheet.id) }] }, menu: true, board: board.id });
 			const held = sheets!.boardItems.find((items) => items.boardId === board.id);
 			const kept = lastLive[board.id];
 			const boardDocs = isOpen && openDocs ? openDocs.docs : kept && !screen ? kept.docs : held?.docs.map((doc): NavBoardDoc => ({ id: doc.id, title: doc.title, href: boardHref(base, tab?.id ?? null, { doc: doc.id }), icon: "file-text", untitled: doc.untitled, archived: doc.archived, menu: true }));
 			const boardPrototypes = isOpen && openPrototypes ? openPrototypes : kept && !screen ? kept.prototypes : held?.prototypes.map((row): NavBoardDoc => ({ id: row.id, title: row.title, href: prototypeHref(base, board.id, row.id), icon: "monitor", kind: "prototype", archived: row.archived, menu: true }));
-			for (const doc of boardDocs ?? []) docs.push({ ...doc, board: board.id });
-			for (const row of boardPrototypes ?? []) prototypes.push({ ...row, board: board.id });
+			const docInfo = new Map((held?.docs ?? []).map((doc) => [doc.id, doc]));
+			const prototypeInfo = new Map((held?.prototypes ?? []).map((row) => [row.id, row]));
+			for (const doc of boardDocs ?? []) {
+				const info = docInfo.get(doc.id);
+				const edited = info?.createdAt ? relativeTime(info.createdAt) : "";
+				docs.push({ ...doc, board: board.id, note: doc.note ?? asking("doc", doc.id), card: { kind: "Doc", title: doc.title, text: info?.excerpt || undefined, facts: [...(edited ? [{ label: "Created", value: edited }] : []), { label: "Board", value: board.name }] } });
+			}
+			for (const row of boardPrototypes ?? []) {
+				const info = prototypeInfo.get(row.id);
+				prototypes.push({ ...row, board: board.id, note: row.note ?? asking("prototype", row.id), card: { kind: "Prototype", title: row.title, image: info?.image ?? undefined, facts: [...(info ? [{ label: "Round", value: String(info.round) }] : []), { label: "Board", value: board.name }] } });
+			}
 		}
 		// Needs you first, then done, then drafts, then what is still running; each keeps its order within.
 		const projects = shownProjects.map((container) => ({ ...projectRow(session, container, openProject?.id === container.id), selected: selection.has(container.id), board: first }));
@@ -241,7 +255,7 @@
 		const first = (sheets?.boards ?? [])[0]?.id ?? "";
 		return sources.repos.map(({ repo }) => {
 			const name = repo.fullName.split("/").pop() ?? repo.fullName;
-			return { id: repo.id, title: name, href: `${base}/repos/${encodeURIComponent(repo.slug)}`, icon: "repo" as const, kind: "repo" as const, menu: true, board: first, ref: { kind: "repo" as const, id: repo.id, repoId: repo.id, label: name } };
+			return { id: repo.id, title: name, href: `${base}/repos/${encodeURIComponent(repo.slug)}`, icon: "repo" as const, kind: "repo" as const, menu: true, board: first, ref: { kind: "repo" as const, id: repo.id, repoId: repo.id, label: name }, card: { kind: "Repository", title: repo.fullName, facts: [{ label: "Default branch", value: repo.defaultBranch ?? "main" }], links: [{ label: "Browse files", href: `${base}/repos/${encodeURIComponent(repo.slug)}` }] } };
 		});
 	});
 	const pinnedKeys = $derived(new Set(session.pins.list.filter((pin) => !pin.ref).map(pinKey)));

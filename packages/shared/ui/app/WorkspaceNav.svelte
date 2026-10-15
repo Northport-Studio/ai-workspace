@@ -6,6 +6,7 @@
 	import { refsOfDrop, type WorkRef } from "./composer/work.ts";
 	import { dragKinds } from "../dnd/item.ts";
 	import { createHoldTracker } from "../dnd/hold.ts";
+	import type { ProjectState } from "./ProjectStateCard.svelte";
 
 	/** A place of the workspace: Home and Files at the top, then Monitors, Insights, Apps and Feedback, above the content sections. */
 	export interface NavPlace {
@@ -31,6 +32,23 @@
 		count?: number;
 	}
 
+	/** What a row's hover card shows: facts by kind, or a project's state. */
+	export interface NavCard {
+		/** "Prototype", "Doc"…: the kind in words. */
+		kind: string;
+		title: string;
+		/** A project's state, drawn as its own card. */
+		project?: ProjectState;
+		/** A picture: a prototype's newest screen, a canvas preview. */
+		image?: string;
+		/** The top of a doc, a question, a description. */
+		text?: string;
+		/** Label and value pairs: "Round 3", "Edited 2 hours ago". */
+		facts?: { label: string; value: string }[];
+		/** Quick links. */
+		links?: { label: string; href: string }[];
+	}
+
 	/** A row in a board's groups: a doc, a prototype, a project or an investigation (research). */
 	export interface NavBoardDoc {
 		id: string;
@@ -47,6 +65,8 @@
 		chats?: number;
 		/** Still being worked on: a spinner at the right, and its title greyed in italics. */
 		running?: boolean;
+		/** Shown in a card beside the row while it is hovered. */
+		card?: NavCard;
 		/** A few words at the right, with a tone: a project's "needs you". */
 		note?: { label: string; tone?: StatusTone };
 		/** Picked whole for the composer (a check beside its name). */
@@ -140,6 +160,7 @@
 	import { BOARD_ICONS } from "../../src/contract/sheet.ts";
 	import { cx } from "../cx.ts";
 	import Spinner from "../Spinner.svelte";
+	import ProjectStateCard from "./ProjectStateCard.svelte";
 	import Menu from "../controls/Menu.svelte";
 	import MenuDivider from "../controls/MenuDivider.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
@@ -411,6 +432,23 @@
 	const pinnedCount = $derived(kinds.find((section) => section.id === "pinned")?.items.filter((item) => !item.archived).length ?? 0);
 	/** The row a ref is held over, and whether it has been held long enough to attach. */
 	let hover = $state<{ id: string; armed: boolean } | null>(null);
+
+	// ── Hover cards ──────────────────────────────────────────────────────
+	/** The card beside a hovered row, drawn at fixed coordinates so the sidebar's scroll area does not clip it. */
+	let hoverCard = $state.raw<{ item: NavBoardDoc; x: number; y: number } | null>(null);
+	let hoverCardTimer: ReturnType<typeof setTimeout> | undefined;
+	function showCard(item: NavBoardDoc, el: HTMLElement) {
+		clearTimeout(hoverCardTimer);
+		hoverCardTimer = setTimeout(() => {
+			const rect = el.getBoundingClientRect();
+			const top = Math.max(8, Math.min(rect.top, window.innerHeight - 320));
+			hoverCard = { item, x: rect.right + 8, y: top };
+		}, 450);
+	}
+	function hideCard() {
+		clearTimeout(hoverCardTimer);
+		hoverCard = null;
+	}
 	/** Where in Pinned a dropped ref would go: an index among its rows; null while not over it. */
 	let pinAt = $state<number | null>(null);
 	/** The row whose hold already opened its target, so a long hold opens it once. */
@@ -527,6 +565,30 @@
 	{/if}
 {/snippet}
 
+{#if hoverCard}
+	{@const card = hoverCard.item.card!}
+	<div class="pointer-events-none fixed z-50 flex w-72 flex-col overflow-hidden rounded-control border border-line-strong bg-surface text-small text-fg shadow-lg" style="left:{hoverCard.x}px;top:{hoverCard.y}px" role="tooltip" data-nav-card={hoverCard.item.id}>
+		{#if card.project}
+			<ProjectStateCard {...card.project} />
+		{:else}
+			{#if card.image}<img src={card.image} alt="" class="max-h-40 w-full border-b border-line object-cover object-top" />{/if}
+			<div class="flex flex-col gap-1.5 px-3 py-2.5">
+				<span class="text-small text-fg-muted" data-nav-card-kind>{card.kind}</span>
+				<span class="line-clamp-2 text-body font-semibold">{card.title}</span>
+				{#if card.text}<span class="line-clamp-4 whitespace-pre-line text-fg-muted">{card.text}</span>{/if}
+				{#if card.facts?.length}
+					<dl class="m-0 flex flex-col gap-0.5">
+						{#each card.facts as fact (fact.label)}<div class="flex justify-between gap-3"><dt class="text-fg-muted">{fact.label}</dt><dd class="m-0 truncate text-right">{fact.value}</dd></div>{/each}
+					</dl>
+				{/if}
+				{#if card.links?.length}
+					<div class="flex flex-wrap gap-x-3 text-accent-text">{#each card.links as link (link.label)}<span>{link.label}</span>{/each}</div>
+				{/if}
+			</div>
+		{/if}
+	</div>
+{/if}
+
 {#snippet docRow(board: NavBoard, doc: NavBoardDoc, flat: boolean = false, pinnedIndex: number | null = null)}
 	{@const kind = doc.kind ?? "doc"}
 	{@const armed = hover?.id === doc.id && hover.armed && !!onattachdrop && (attachable?.(doc) ?? false)}
@@ -536,6 +598,10 @@
 		ondragover={(event) => overRow(event, doc, pinnedIndex, event.currentTarget)}
 		ondragleave={(event) => leaveRow(event, doc)}
 		ondrop={(event) => dropOnRow(event, doc, pinnedIndex)}
+		onmouseenter={(event) => doc.card && showCard(doc, event.currentTarget)}
+		onmouseleave={hideCard}
+		onfocusin={(event) => doc.card && showCard(doc, event.currentTarget)}
+		onfocusout={hideCard}
 		data-drop={armed ? "attach" : undefined}
 		data-nav-doc={doc.id} data-nav-kind={kind} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={kind === "doc" && doc.menu ? (doc.ticked ? "on" : "off") : undefined}
 		data-selected={doc.selected ? "" : undefined}
