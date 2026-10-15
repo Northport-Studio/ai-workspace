@@ -1431,13 +1431,32 @@ its own runner from Runners → Register runner.
 
 `yard runner add-org <org-id> <token>` stores another org's token in the
 runner's persisted config; `yard runner remove-org <org-id>` removes it and
-keeps its data under `<dataDir>/orgs/<org-id>/`. Each org gets its own data
-subdirectory, Docker label `yard.org=<org-id>`, name prefixes and quota
-(`boxes`, `apps`, `cpu` in cores, `memoryMb`; unset means unlimited). The quota
-is enforced by the runner on the sum over the org's containers, not only per
-container. The first start under the new layout copies state to
-`<dataDir>/backup-pre-orgs/`; to roll back, stop the runner, restore that
-backup and start the previous version.
+keeps its data under `<dataDir>/orgs/<org-id>/`. With the service running
+both take effect within a few seconds, with no restart: the process opens (or
+closes) a session for that org, each with its own link, vault, directory,
+POSIX accounts, boxes and hosted apps. `default` is the first org's own name.
+
+- **One proxy, one address.** The first org's hosting owns the proxy container
+  and the listen address. Other orgs' hosting attach to it: their routes are
+  files named `o-<org>--<instance>` in the shared dynamic directory, each org
+  has its own forward-auth middleware and its own pages, and the verified
+  domains of every org are allowed on the one proxy.
+- **Labels.** Boxes and app containers carry `yard.org=<org-id>`; a session
+  only ever looks up instances it started itself.
+- **Quotas.** Per org: `boxes`, `apps` (counts), `cpu` (cores), `memoryMb`;
+  unset means unlimited. From `RUNNER_QUOTA_BOXES`, `_APPS`, `_CPU`,
+  `_MEMORY_MB` for the first org, or the org's entry in the persisted config.
+  The runner enforces the sum over the org's containers, not only each one: a
+  start, or a resize in the workspace settings, that would pass a limit is
+  refused with `quota_exceeded`. Used versus limit is in the runner's
+  capabilities (`quota`) and in the `runner.quota` event.
+- **Layout.** The first start of this version moves the single-org state
+  (`state/`, `home/`, `archive/`, `trash/`, `vault.key`) to
+  `<dataDir>/orgs/default/`, after copying it to `<dataDir>/backup-pre-orgs/`,
+  and removes this runner's own boxes once (their homes moved; they are made
+  again on next use). Hosting, the proxy, `config.json`, the lock and the
+  runner id stay at the top. **Rollback:** stop the runner, run
+  `yard runner org-layout rollback`, start the previous version.
 
 **Not a hard security boundary.** All orgs of one process share one Docker
 daemon, one proxy and one listen address. Isolation is by labels, name
