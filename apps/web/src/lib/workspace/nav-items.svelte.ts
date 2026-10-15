@@ -24,7 +24,7 @@ import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { attachTargetOf, closure, routeDrop, type RefGraph } from "./nav-attach.ts";
 
 /** A prototype's own page. */
-export const prototypeHref = (base: string, board: string, block: string): string => `${base}/b/${encodeURIComponent(board)}/prototypes/${encodeURIComponent(block)}`;
+export const prototypeHref = (base: string, board: string, block: string): string => `${base}/prototypes/${encodeURIComponent(block)}${board === "first" ? "" : `?board=${encodeURIComponent(board)}`}`;
 
 /** A project as a row: "needs you" in the warning colour while it waits for an answer, a dot while it runs. */
 export function projectRow(session: WorkspaceSession, container: ContainerDto, current: boolean): NavBoardDoc {

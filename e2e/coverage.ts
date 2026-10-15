@@ -629,7 +629,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "sheets of the workspace canvas: the tabs, who may open a board, and blocks shown on another",
-		paths: ["apps/web/src/lib/canvas/SheetTabs.svelte", "apps/web/src/lib/workspace/BoardAccessDialog.svelte", "apps/web/src/lib/canvas/mirrors.svelte.ts", "apps/web/src/lib/canvas/blocks/Mirror.svelte", "apps/web/src/lib/state/sheets.svelte.ts", "apps/api/src/v1/sheets.ts", "apps/api/src/lib/sheets.ts", "packages/shared/src/contract/sheet.ts"],
+		paths: ["apps/web/src/lib/canvas/SheetTabs.svelte", "apps/web/src/lib/workspace/SheetAccessDialog.svelte", "apps/web/src/lib/canvas/mirrors.svelte.ts", "apps/web/src/lib/canvas/blocks/Mirror.svelte", "apps/web/src/lib/state/sheets.svelte.ts", "apps/api/src/v1/sheets.ts", "apps/api/src/lib/sheets.ts", "packages/shared/src/contract/sheet.ts"],
 		run: ["sheets", "canvas", "redesign-criteria"],
 	},
 	{

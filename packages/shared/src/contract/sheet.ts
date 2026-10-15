@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Who may open a board, every tab of it alike: everyone with access to the workspace, or only the people on its list (and workspace owners). */
+/** Who may open a canvas or a doc's tab: everyone with access to the workspace, or only the people on its list (and workspace owners). */
 export const BoardAccess = z.enum(["workspace", "restricted"]);
 export type BoardAccess = z.infer<typeof BoardAccess>;
 
@@ -34,7 +34,7 @@ export type SheetInvestigation = z.infer<typeof SheetInvestigation>;
 
 /**
  * A sheet of a workspace canvas, as the person asking may see it. The first sheet is the workspace canvas itself:
- * its `id` is null and it cannot be renamed, moved or deleted. Who may open a sheet is its board's to say.
+ * its `id` is null and it cannot be renamed, moved or deleted. Who may open a sheet is its own to say (`access`).
  */
 export const Sheet = z
 	.object({
@@ -52,6 +52,8 @@ export const Sheet = z
 		kind: SheetKind,
 		/** Set on an investigation tab, null on every other. */
 		investigation: SheetInvestigation.nullable(),
+		/** Who may open it: the whole workspace, or only the people on its list (and workspace owners). */
+		access: BoardAccess,
 	})
 	.meta({ id: "Sheet" });
 export type Sheet = z.infer<typeof Sheet>;
@@ -125,6 +127,7 @@ export const UpdateSheetBody = z
 export const BoardMember = z.object({ userId: z.string(), name: z.string(), email: z.string(), role: z.enum(["editor", "viewer"]) }).meta({ id: "BoardMember" });
 export const BoardMembers = z.object({ access: BoardAccess, members: z.array(BoardMember) }).meta({ id: "BoardMembers" });
 export type BoardMembers = z.infer<typeof BoardMembers>;
+export const SetSheetAccessBody = z.object({ access: BoardAccess }).meta({ id: "SetSheetAccessBody" });
 export const SetBoardMemberBody = z.object({ role: z.enum(["editor", "viewer"]) }).meta({ id: "SetBoardMemberBody" });
 
 /** `POST /v1/workspaces/{ws}/boards/{board}/migrate-docs`: how many docs the board's tabs became (0: it was moved before). */

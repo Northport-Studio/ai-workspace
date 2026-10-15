@@ -2,7 +2,7 @@
  * The places of a workspace, as the sidebar and a phone's bottom bar list them, and which one a browser opens the
  * workspace on. Addresses: Home `<base>/home`, the board `<base>` (a tab: `?sheet=<id>`), `<base>/projects`, `<base>/docs`, `<base>/prototypes`, `<base>/canvases`, `<base>/investigate`,
  * `<base>/monitors…`, `<base>/insights`, `<base>/apps`, `<base>/feedback`, `<base>/pinned`, `<base>/files`, a project `<base>/c/<slug>`,
- * a board's Uploads `<base>/b/<board>/uploads` and a prototype `<base>/b/<board>/prototypes/<block>`. A board's doc is
+ * the workspace's Uploads `<base>/uploads` and a prototype `<base>/prototypes/<block>` (the old `<base>/b/<board>/…` addresses redirect there). A doc is
  * `<base>?doc=<id>` (another board than the first: `?sheet=<its first tab>&doc=<id>`).
  * `<base>/start` is the old address of the guide, which is on Home now.
  */
@@ -15,9 +15,12 @@ export function placeOf(pathname: string, base: string): WorkspacePlace {
 	const path = pathname.replace(/\/$/, "");
 	if (path === base) return "board";
 	if (!path.startsWith(`${base}/`)) return "other";
-	const [first, , third] = path.slice(base.length + 1).split("/");
+	const [first, second, third] = path.slice(base.length + 1).split("/");
 	if (first === "c") return "project";
-	// A board's own pages: its Uploads (`b/<board>/uploads`) and a prototype (`b/<board>/prototypes/<block>`).
+	// The Uploads page, and one prototype's page (`prototypes/<block>`; `prototypes` alone is the list).
+	if (first === "uploads") return "uploads";
+	if (first === "prototypes" && second) return "prototype";
+	// The old `b/<board>/…` addresses (they redirect): kept apart from the places they redirect to.
 	if (first === "b") return third === "uploads" ? "uploads" : third === "prototypes" ? "prototype" : "other";
 	return (NAMED as readonly string[]).includes(first ?? "") ? (first as WorkspacePlace) : "other";
 }

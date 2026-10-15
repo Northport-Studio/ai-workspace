@@ -204,11 +204,11 @@ describe("an investigation", () => {
 		expect(list.map((i) => i.sheetId)).toEqual([made.sheetId]);
 		expect(list[0]).toMatchObject({ boardId, boardName: "Creative", state: "running", createdBy: { id: alex.id, name: "Alex Kim" } });
 		expect((await outsider.get(`/v1/workspaces/${wsId}/investigations`)).status).toBe(404);
-		// An investigation on a restricted board is only listed for the people on the board's list (and workspace owners).
-		await t.deps.db.update(canvasBoard).set({ access: "restricted" }).where(eq(canvasBoard.id, boardId));
+		// A restricted investigation is only listed for the people on its list (and workspace owners).
+		await t.deps.db.update(canvasSheet).set({ access: "restricted" }).where(eq(canvasSheet.id, made.sheetId));
 		expect((await json<{ investigations: Investigation[] }>(await viewer.get(`/v1/workspaces/${wsId}/investigations`))).investigations).toEqual([]);
 		expect((await json<{ investigations: Investigation[] }>(await alex.get(`/v1/workspaces/${wsId}/investigations`))).investigations).toHaveLength(1);
-		await t.deps.db.update(canvasBoard).set({ access: "workspace" }).where(eq(canvasBoard.id, boardId));
+		await t.deps.db.update(canvasSheet).set({ access: "workspace" }).where(eq(canvasSheet.id, made.sheetId));
 	});
 
 	test("the turn's end sets the state: finished with the blocks posted, and everyone's tabs are told", async () => {
@@ -230,6 +230,8 @@ describe("an investigation", () => {
 		const prompt = await nextPrompt(n);
 		expect(prompt).toStartWith("<!-- yard:mode=investigate -->");
 		expect(prompt).toContain("This message is a follow-up in the same investigation.");
+		// A follow-up reads the investigation's own tab: the pins of the other tabs were its starting input only.
+		expect(prompt).not.toContain(`[block ${blk.pinned}]`);
 		expect(prompt).toContain(`\`cd sheets/${made.sheetId}\` first`);
 		expect((await investigation(made.sheetId)).state).toBe("running");
 		await endTurn(made.chatId!, 1);

@@ -17326,14 +17326,14 @@ export interface paths {
         };
         trace?: never;
     };
-    "/v1/boards/{id}/members": {
+    "/v1/sheets/{id}/members": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Who is on a board's list */
+        /** Who may open a sheet (a canvas, or a tab with its docs), and who is on its list */
         get: {
             parameters: {
                 query?: never;
@@ -17418,7 +17418,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/boards/{id}/members/{user}": {
+    "/v1/sheets/{id}/access": {
         parameters: {
             query?: never;
             header?: never;
@@ -17426,7 +17426,103 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Put someone on a board's list, or change their role there */
+        /** Open a sheet to the workspace, or restrict it to its list */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetSheetAccessBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BoardMembers"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sheets/{id}/members/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put someone on a sheet's list, or change their role there */
         put: {
             parameters: {
                 query?: never;
@@ -17509,7 +17605,7 @@ export interface paths {
             };
         };
         post?: never;
-        /** Take someone off a board's list */
+        /** Take someone off a sheet's list */
         delete: {
             parameters: {
                 query?: never;
@@ -23582,6 +23678,7 @@ export interface paths {
             parameters: {
                 query?: {
                     container?: string;
+                    canvas?: string;
                 };
                 header?: never;
                 path: {
@@ -23676,6 +23773,7 @@ export interface paths {
             parameters: {
                 query?: {
                     container?: string;
+                    canvas?: string;
                     board?: string;
                     doc?: "none" | string;
                 };
@@ -23760,6 +23858,7 @@ export interface paths {
             parameters: {
                 query?: {
                     container?: string;
+                    canvas?: string;
                     board?: string;
                     doc?: string;
                 };
@@ -51894,6 +51993,8 @@ export interface components {
             /** @enum {string} */
             kind: "tab" | "investigation" | "canvas";
             investigation: components["schemas"]["SheetInvestigation"];
+            /** @enum {string} */
+            access: "workspace" | "restricted";
         };
         SheetInvestigation: {
             question: string;
@@ -51974,6 +52075,10 @@ export interface components {
             email: string;
             /** @enum {string} */
             role: "editor" | "viewer";
+        };
+        SetSheetAccessBody: {
+            /** @enum {string} */
+            access: "workspace" | "restricted";
         };
         SetBoardMemberBody: {
             /** @enum {string} */
@@ -52747,6 +52852,8 @@ export interface components {
             blockTitle: string | null;
             boardId: string | null;
             docId: string | null;
+            scope: components["schemas"]["ChatScopeKind"];
+            scopeId: string | null;
             /** @enum {string} */
             status: "idle" | "running" | "awaiting_input" | "error" | "background";
             messages: components["schemas"]["ChatMessage"][];
@@ -52763,6 +52870,8 @@ export interface components {
             } | null;
             seq: number;
         } | null;
+        /** @enum {string} */
+        ChatScopeKind: "workspace" | "doc" | "prototype" | "project" | "investigation" | "canvas";
         ChatMessage: {
             id: string;
             chatId: string;
@@ -52969,6 +53078,7 @@ export interface components {
             resources?: components["schemas"]["ChatResourcesNotice"];
             followUp?: components["schemas"]["ChatFollowUp"];
             fromProject?: components["schemas"]["ChatProjectRef"];
+            fromChat?: components["schemas"]["ChatFromChat"];
             sentTo?: components["schemas"]["ChatProjectRef"];
             turnUsage: components["schemas"]["ChatTurnUsage"];
             filed?: components["schemas"]["ChatFiledAction"];
@@ -53158,6 +53268,12 @@ export interface components {
             title: string;
             href: string;
         };
+        ChatFromChat: {
+            chatId: string;
+            title: string;
+            /** @enum {string} */
+            scope: "workspace" | "doc" | "prototype" | "project" | "investigation" | "canvas";
+        };
         ChatTurnUsage: {
             inputTokens: number;
             outputTokens: number;
@@ -53222,6 +53338,8 @@ export interface components {
             blockTitle: string | null;
             boardId: string | null;
             docId: string | null;
+            scope: components["schemas"]["ChatScopeKind"];
+            scopeId: string | null;
             title: string | null;
             /** @enum {string} */
             status: "idle" | "running" | "awaiting_input" | "error" | "background";
@@ -53233,6 +53351,7 @@ export interface components {
             boardId?: string;
             docId?: string;
             title?: string;
+            canvasId?: string;
         };
         OpenBlockChatBody: {
             blockId: string;
@@ -53285,6 +53404,7 @@ export interface components {
                 kinds: ("flow" | "cron" | "environment")[];
                 note?: string;
             };
+            location?: components["schemas"]["ChatPlace"];
             boardId?: string;
             docId?: string;
             contextDocs?: components["schemas"]["ChatContextDoc"][];
@@ -53295,6 +53415,14 @@ export interface components {
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;
             effort?: string;
+        };
+        ChatPlace: {
+            /** @enum {string} */
+            page: "workspace" | "docs" | "doc" | "prototypes" | "prototype" | "projects" | "project" | "investigate" | "investigation" | "canvas" | "monitors" | "files" | "other";
+            id?: string;
+            sheetId?: string | null;
+            tab?: string;
+            title?: string;
         };
         ChatContextDoc: {
             docId: string;

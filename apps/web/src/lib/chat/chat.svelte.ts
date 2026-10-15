@@ -1,7 +1,7 @@
 import { activityText, type ChatQuestion, chatTitle, formatAnswers } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
 import type { ChatDelta, ChatLimitsEvent } from "@yard/shared/contract";
-import type { PrototypePrefs } from "@yard/shared/contract";
+import type { ChatPlace, PrototypePrefs } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -153,6 +153,8 @@ export interface ChatHost {
 	sheetId?(): string | null;
 	/** The page a workspace message is written on, when the agent should know: Quick start (it can then do a step of the guide). */
 	place?(): "quick-start" | undefined;
+	/** Where the person is right now (page, item, canvas tab): sent with every workspace message, so the agent is told the place of each one. */
+	location?(): ChatPlace | null;
 	/** The stats a workspace message is asked about (the Insights page): every stat of the page, or the ones named. */
 	stats?(): { allStats: true } | { statIds: string[] } | null;
 	/** Changes of a project's review digest asked about ("Ask about this"): sent with a project chat's message. */
@@ -515,7 +517,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], ...(options.excludedPins?.length && !this.containerId ? { excludedPins: options.excludedPins } : {}), sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.boardId ? { boardId: options.boardId } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.contextCanvases?.length ? { contextCanvases: options.contextCanvases } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], ...(options.excludedPins?.length && !this.containerId ? { excludedPins: options.excludedPins } : {}), sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(this.host.location?.() && !this.containerId ? { location: this.host.location()! } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.boardId ? { boardId: options.boardId } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.contextCanvases?.length ? { contextCanvases: options.contextCanvases } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -1029,6 +1031,8 @@ export class ChatTabs {
 		private readonly registry: ChatRegistry,
 		/** Null for the workspace's chats. */
 		readonly containerId: string | null,
+		/** A canvas (its sheet id): these are that canvas's own chats, which read it whole and nothing else. */
+		readonly canvasId: string | null = null,
 	) {}
 
 	/** Own chats first (in the order they were started, so a new tab opens at their end), then everyone else's by who was active last. */
@@ -1091,7 +1095,7 @@ export class ChatTabs {
 
 	async #fetch(): Promise<boolean> {
 		const ws = this.host.workspaceId();
-		const query = this.containerId ? { container: this.containerId } : {};
+		const query = this.containerId ? { container: this.containerId } : this.canvasId ? { canvas: this.canvasId } : {};
 		try {
 			const [list, mine] = await Promise.all([
 				unwrap(api.GET("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query } })),
@@ -1155,7 +1159,7 @@ export class ChatTabs {
 		this.working = true;
 		try {
 			const ws = this.host.workspaceId();
-			this.add(await unwrap(api.POST("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: this.containerId ? { container: this.containerId } : {} } })));
+			this.add(await unwrap(api.POST("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: this.containerId ? { container: this.containerId } : this.canvasId ? { canvas: this.canvasId } : {} } })));
 			return true;
 		} catch (err) {
 			toasts.show(errorText(err), "error");
@@ -1268,6 +1272,8 @@ export class ChatTabs {
 		if (name === "chat.created") {
 			const summary = payload as ChatSummaryDto;
 			if ((summary.containerId ?? null) !== this.containerId) return;
+			// A canvas's chats are tabs of that canvas only; the workspace's tabs never show them.
+			if (!this.containerId && (this.canvasId ? summary.scope !== "canvas" || summary.scopeId !== this.canvasId : summary.scope === "canvas")) return;
 			// An empty chat of someone else's is not a tab until they write in it.
 			const mine = summary.owner?.id === this.host.user().id;
 			if (mine || summary.messages > 0) this.#upsert(summary);
@@ -1320,6 +1326,8 @@ function summaryOf(chat: ChatDto): ChatSummaryDto {
 		forkedFrom: chat.forkedFrom,
 		boardId: chat.boardId,
 		docId: chat.docId,
+		scope: chat.scope,
+		scopeId: chat.scopeId,
 		blockId: chat.blockId,
 		sheetId: chat.sheetId,
 		blockTitle: chat.blockTitle,
@@ -1351,12 +1359,12 @@ export class ChatRegistry {
 		this.#host = { ...host, forked: (chat) => this.tabs(chat.containerId).add(chat) };
 	}
 
-	/** The tabs of the workspace's chats (`null`) or a container's. */
-	tabs(containerId: string | null): ChatTabs {
-		const key = containerId ?? "";
+	/** The tabs of the workspace's chats (`null`), a container's, or (`canvasId`) one canvas's own chats. */
+	tabs(containerId: string | null, canvasId: string | null = null): ChatTabs {
+		const key = containerId ?? (canvasId ? `canvas:${canvasId}` : "");
 		let tabs = this.#tabs.get(key);
 		if (!tabs) {
-			tabs = new ChatTabs(this.#host, this, containerId);
+			tabs = new ChatTabs(this.#host, this, containerId, containerId ? null : canvasId);
 			this.#tabs.set(key, tabs);
 		}
 		this.#listen();

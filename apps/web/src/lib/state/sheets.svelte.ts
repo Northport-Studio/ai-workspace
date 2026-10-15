@@ -171,39 +171,40 @@ export class SheetsState {
 		await this.load();
 	}
 
-	async boardMembers(id: string): Promise<BoardMembersDto> {
-		return unwrap(api.GET("/v1/boards/{id}/members", { params: { path: { id } } }));
+	async sheetMembers(id: string): Promise<BoardMembersDto> {
+		return unwrap(api.GET("/v1/sheets/{id}/members", { params: { path: { id } } }));
 	}
 
-	async setBoardAccess(id: string, access: BoardDto["access"]): Promise<void> {
-		await unwrap(api.PATCH("/v1/boards/{id}", { params: { path: { id } }, body: { access } }));
+	async setSheetAccess(id: string, access: BoardDto["access"]): Promise<BoardMembersDto> {
+		const members = await unwrap(api.PUT("/v1/sheets/{id}/access", { params: { path: { id } }, body: { access } }));
 		await this.load();
+		return members;
 	}
 
-	async setBoardMember(id: string, userId: string, role: "editor" | "viewer"): Promise<BoardMembersDto> {
-		return unwrap(api.PUT("/v1/boards/{id}/members/{user}", { params: { path: { id, user: userId } }, body: { role } }));
+	async setSheetMember(id: string, userId: string, role: "editor" | "viewer"): Promise<BoardMembersDto> {
+		return unwrap(api.PUT("/v1/sheets/{id}/members/{user}", { params: { path: { id, user: userId } }, body: { role } }));
 	}
 
-	async removeBoardMember(id: string, userId: string): Promise<BoardMembersDto> {
-		return unwrap(api.DELETE("/v1/boards/{id}/members/{user}", { params: { path: { id, user: userId } } }));
+	async removeSheetMember(id: string, userId: string): Promise<BoardMembersDto> {
+		return unwrap(api.DELETE("/v1/sheets/{id}/members/{user}", { params: { path: { id, user: userId } } }));
 	}
 }
 
 type ShareDto = components["schemas"]["Share"];
 
-/** A person on a restricted board's list, or one who could be put on it. */
+/** A person on a restricted canvas or doc's list, or one who could be put on it. */
 export interface BoardPerson {
 	userId: string;
 	name: string;
 	email: string;
-	/** Their role on the board; null when they are not on its list. */
+	/** Their role on it; null when they are not on its list. */
 	role: "editor" | "viewer" | null;
-	/** Workspace owners (and org admins): they always have the board. */
+	/** Workspace owners (and org admins): they always have it. */
 	owner: boolean;
 }
 
-/** Who may open one board, while its Access dialog is open. */
-export class BoardAccessState {
+/** Who may open one canvas (or the tab a doc lives on), while its Access dialog is open. */
+export class SheetAccessState {
 	members = $state.raw<BoardMembersDto | null>(null);
 	/** Everyone who can open the workspace: the list can only narrow it. */
 	share = $state.raw<ShareDto | null>(null);
@@ -213,14 +214,18 @@ export class BoardAccessState {
 
 	constructor(
 		private readonly sheets: SheetsState,
-		readonly boardId: string,
+		readonly sheetId: string,
 	) {}
 
-	get board(): BoardDto | undefined {
-		return this.sheets.boards.find((board) => board.id === this.boardId);
+	get sheet(): SheetDto | undefined {
+		return this.sheets.byId(this.sheetId) ?? undefined;
 	}
 
-	/** The people with access to the workspace, each with their place on this board's list. */
+	get restricted(): boolean {
+		return (this.members?.access ?? this.sheet?.access) === "restricted";
+	}
+
+	/** The people with access to the workspace, each with their place on this item's list. */
 	get people(): BoardPerson[] {
 		const listed = new Map((this.members?.members ?? []).map((member) => [member.userId, member.role]));
 		return (this.share?.members ?? [])
@@ -230,7 +235,7 @@ export class BoardAccessState {
 
 	async load(): Promise<void> {
 		try {
-			const [members, share] = await Promise.all([this.sheets.boardMembers(this.boardId), unwrap(api.GET("/v1/workspaces/{ws}/share", { params: { path: { ws: this.sheets.workspaceId } } }))]);
+			const [members, share] = await Promise.all([this.sheets.sheetMembers(this.sheetId), unwrap(api.GET("/v1/workspaces/{ws}/share", { params: { path: { ws: this.sheets.workspaceId } } }))]);
 			this.members = members;
 			this.share = share;
 			this.error = null;
@@ -241,11 +246,10 @@ export class BoardAccessState {
 		}
 	}
 
-	async #run(work: () => Promise<BoardMembersDto | void>): Promise<void> {
+	async #run(work: () => Promise<BoardMembersDto>): Promise<void> {
 		this.busy = true;
 		try {
-			const members = await work();
-			if (members) this.members = members;
+			this.members = await work();
 			this.error = null;
 		} catch (err) {
 			this.error = errorText(err);
@@ -255,14 +259,11 @@ export class BoardAccessState {
 	}
 
 	setAccess(access: BoardDto["access"]): Promise<void> {
-		return this.#run(async () => {
-			await this.sheets.setBoardAccess(this.boardId, access);
-			return this.sheets.boardMembers(this.boardId);
-		});
+		return this.#run(() => this.sheets.setSheetAccess(this.sheetId, access));
 	}
 
 	/** Puts someone on the list with this role, takes them off it (`none`), or changes their role there. */
 	setRole(userId: string, role: "editor" | "viewer" | "none"): Promise<void> {
-		return this.#run(() => (role === "none" ? this.sheets.removeBoardMember(this.boardId, userId) : this.sheets.setBoardMember(this.boardId, userId, role)));
+		return this.#run(() => (role === "none" ? this.sheets.removeSheetMember(this.sheetId, userId) : this.sheets.setSheetMember(this.sheetId, userId, role)));
 	}
 }
