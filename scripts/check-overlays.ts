@@ -60,12 +60,13 @@ try {
 				for (const el of document.querySelectorAll("*")) {
 					if (el.closest("[inert]") || !shown(el)) continue;
 					const cs = getComputedStyle(el);
-					if (cs.position === "fixed" && (el.textContent?.trim() || el.querySelector("button,input,img,svg"))) out.push(`fixed element: ${label(el)}`);
+					if (cs.position === "fixed" && !el.closest("[data-portal-root]") && (el.textContent?.trim() || el.querySelector("button,input,img,svg"))) out.push(`fixed element: ${label(el)}`);
 					const role = el.getAttribute("role");
 					if (role && /^(dialog|alertdialog|menu|listbox)$/.test(role) || el.hasAttribute("aria-modal")) {
 						let fixed = false;
-						for (let a: Element | null = el; a; a = a.parentElement) if (getComputedStyle(a).position === "fixed") fixed = true;
-						if (fixed || !el.closest("[data-section]")) out.push(`overlay outside its frame: ${label(el)}`);
+						// the viewer's preview frame (data-portal-root) has a transform, so a fixed element inside it is laid out against the frame
+						for (let a: Element | null = el; a && !a.hasAttribute("data-portal-root"); a = a.parentElement) if (getComputedStyle(a).position === "fixed") fixed = true;
+						if (fixed || !el.closest("[data-section],[data-portal-root]")) out.push(`overlay outside its frame: ${label(el)}`);
 					}
 				}
 				return [...new Set(out)];
