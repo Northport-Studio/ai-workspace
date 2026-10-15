@@ -18,6 +18,7 @@
  */
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
+import { refOfPin } from "#lib/state/pins.ts";
 import { refKey, type ComposerAttachment, type ComposerChip, type ComposerPrefs, type ComposerRef, type WorkMode, type WorkRef } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { AgentChoiceState, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
@@ -139,6 +140,8 @@ export class WorkDraft {
 	dock = $state<"closed" | "open" | "minimised">("closed");
 	/** Pinned blocks the person unselected: not sent with this draft (`excludedPins`). */
 	excludedPins = $state.raw<string[]>([]);
+	/** Sidebar pins (their keys) taken out of this compose session. They stay pinned. */
+	excludedSidebar = $state.raw<string[]>([]);
 	/** Composers on the page itself (Home): ⌘J focuses the first instead of opening the dock. */
 	inline = $state.raw<HTMLTextAreaElement[]>([]);
 	/** The dock's text box, to focus it again. */
@@ -267,12 +270,38 @@ export class WorkDraft {
 
 	// ── What it reads ────────────────────────────────────────────────────
 
-	has(ref: Pick<WorkRef, "kind" | "id">): boolean {
+	has(ref: Pick<WorkRef, "kind" | "id" | "ref">): boolean {
 		return this.refs.some((other) => refKey(other) === refKey(ref));
 	}
 
 	add(ref: WorkRef): void {
 		if (!this.has(ref)) this.refs = [...this.refs, ref];
+		this.#preselect(ref);
+	}
+
+	/** A pinned branch or pull request is where its repository starts, until the person picks another. Run from an effect. */
+	seedPinnedBranches(): void {
+		for (const ref of this.sidebarPins) {
+			const repoId = ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined);
+			if (repoId && ref.ref && !(repoId in this.branchChoices.choices)) this.#preselect(ref);
+		}
+	}
+
+	/** A branch or pull request that arrives as a chip is where the project starts: "existing branch", set to it. */
+	#preselect(ref: WorkRef): void {
+		const repoId = ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined);
+		const at = ref.kind === "repo" ? ref.ref : undefined;
+		if (!repoId || !at || at.type === "commit") return;
+		if (at.type === "branch" || !/^\d+$/.test(at.name)) {
+			this.branchChoices.set(repoId, { kind: "existing", branch: at.name });
+			return;
+		}
+		// A pull request named by its number: its branch is read from the repository's open pull requests.
+		this.branchChoices.set(repoId, { kind: "existing", branch: "" });
+		void this.branchChoices.load(repoId).then(() => {
+			const pull = this.branchChoices.list(repoId).pulls.find((entry) => entry.number === (at.number ?? Number(at.name)));
+			if (pull) this.branchChoices.set(repoId, { kind: "existing", branch: pull.branch });
+		});
 	}
 
 	/** "Add this doc": the doc, and the repositories it has selected as repository chips. */
@@ -299,14 +328,25 @@ export class WorkDraft {
 		return (this.place?.selection?.() ?? []).filter((ref) => !keys.has(refKey(ref)));
 	}
 
+	/** The sidebar's pinned items of this workspace that are not out of this compose session and not a chip already. */
+	get sidebarPins(): WorkRef[] {
+		const out = new Set(this.excludedSidebar);
+		const have = new Set([...this.refs.map(refKey), ...this.pins.map((pin) => `block:${pin.id}`)]);
+		return this.session.pins.list.map(refOfPin).filter((ref) => !out.has(refKey(ref)) && !have.has(refKey(ref)));
+	}
+
 	/** Every ref the message reads. */
 	get context(): WorkRef[] {
-		return [...this.refs, ...this.#selected];
+		return [...this.refs, ...this.#selected, ...this.sidebarPins];
 	}
 
 	remove(key: string): void {
 		if (key.startsWith(PIN_PREFIX)) {
 			this.excludedPins = [...new Set([...this.excludedPins, key.slice(PIN_PREFIX.length)])];
+			return;
+		}
+		if (this.sidebarPins.some((ref) => refKey(ref) === key)) {
+			this.excludedSidebar = [...new Set([...this.excludedSidebar, key])];
 			return;
 		}
 		const selected = this.#selected.find((ref) => refKey(ref) === key);
@@ -348,17 +388,22 @@ export class WorkDraft {
 
 	get chips(): ComposerChip[] {
 		const open = this.branchChoices.open?.repoId;
-		const pins = this.pins.map((pin): ComposerChip => ({ id: `${PIN_PREFIX}${pin.id}`, label: pin.label || "Untitled", icon: "note" }));
-		return [...pins, ...this.context.map((ref) => {
-			const repoId = ref.kind === "repo" || ref.kind === "block" ? ref.repoId : undefined;
+		const chipOf = (ref: WorkRef): ComposerChip => {
+			// A repository (or something in one) keeps its branch picker wherever it came from: a pin, a drop or the picker.
+			const repoId = ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined);
 			const branch = this.#makesProject && repoId && this.#worktreeRepo(repoId) ? { branch: { label: this.branchLabel(repoId), open: open === repoId } } : {};
 			return { id: refKey(ref), label: ref.label || "Untitled", icon: REF_ICON[ref.kind], kind: ref.kind === "repo" ? "repo" : undefined, ...branch };
-		})];
+		};
+		const sidebar = new Set(this.sidebarPins.map(refKey));
+		const members: ComposerChip[] = [...this.pins.map((pin): ComposerChip => ({ id: `${PIN_PREFIX}${pin.id}`, label: pin.label || "Untitled", icon: "note" })), ...this.sidebarPins.map(chipOf)];
+		const group: ComposerChip[] = members.length ? [{ id: "pinned", label: `${members.length} Pinned`, icon: "pin", group: members }] : [];
+		return [...group, ...this.context.filter((ref) => !sidebar.has(refKey(ref))).map(chipOf)];
 	}
 
 	showBranch(key: string, anchor: HTMLElement): void {
 		const ref = this.context.find((other) => refKey(other) === key);
-		if (ref?.repoId) this.branchChoices.show(ref.repoId, anchor);
+		const repoId = ref?.repoId ?? (ref?.kind === "repo" ? ref.id : undefined);
+		if (repoId) this.branchChoices.show(repoId, anchor);
 	}
 
 	/** The repositories in the context whose existing branch is still to be picked. */
@@ -369,7 +414,7 @@ export class WorkDraft {
 	}
 
 	get #repoIds(): string[] {
-		return [...new Set(this.context.flatMap((ref) => (ref.kind === "repo" || ref.kind === "block") && ref.repoId ? [ref.repoId] : []))];
+		return [...new Set(this.context.flatMap((ref) => ((ref.kind === "repo" || ref.kind === "block") && (ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined))) || []))];
 	}
 
 	/** The repositories the context names, each in the mode the workspace has it in. */
@@ -491,6 +536,7 @@ export class WorkDraft {
 		this.prefs = { also: [] };
 		this.queued = false;
 		this.excludedPins = [];
+		this.excludedSidebar = [];
 		this.branchChoices.reset();
 	}
 

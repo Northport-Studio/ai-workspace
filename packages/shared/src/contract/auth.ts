@@ -109,6 +109,10 @@ export const NavPin = z
 		path: z.string().max(1024).optional(),
 		/** A repository's id. */
 		repoId: z.string().max(200).optional(),
+		/** A repository's branch or pull request: a moving reference (the sha is not kept). */
+		ref: z
+			.object({ type: z.enum(["branch", "pr", "commit"]), name: z.string().min(1).max(300), number: z.number().int().positive().optional() })
+			.optional(),
 	})
 	.meta({ id: "NavPin" });
 export type NavPin = z.infer<typeof NavPin>;

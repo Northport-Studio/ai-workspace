@@ -208,6 +208,9 @@ export class DocPageState {
 		placeInCards: (ids, cardsIndex, at) => this.placeInCards(ids, cardsIndex, at),
 		filesIntoCards: (files, cardsIndex, at) => this.filesIntoCards(files, cardsIndex, at),
 		card: (ref) => this.card(ref),
+		refuse: (item) => (item.type === "doc" && item.id === this.board.docId ? "A doc cannot reference itself." : null),
+		repoSlug: (repoId) => this.canvas.blocks.find((block): block is BlockOf<"repo"> => block.type === "repo" && (block.id === repoId || block.slug === repoId) && !block.archived)?.slug,
+		notice: (message) => this.canvas.host.toast?.(message),
 		chatName: (chatId) => this.session.chatTabs.chats.find((chat) => chat.id === chatId)?.title || "this doc's chat",
 		answered: (question, answer) => void this.answered(question, answer),
 	};

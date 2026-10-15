@@ -352,7 +352,7 @@ describe("references", () => {
 	const refs = (markdown: string) => {
 		const out: { type: string; kind: string; target: string; title: string }[] = [];
 		markdownToNode(markdown).descendants((node) => {
-			if (node.type.name === "reference" || node.type.name === "mention") out.push({ type: node.type.name, ...(node.attrs as { kind: string; target: string; title: string }) });
+			if (node.type.name === "reference" || node.type.name === "mention") out.push({ type: node.type.name, kind: node.attrs.kind, target: node.attrs.target, title: node.attrs.title });
 		});
 		return out;
 	};

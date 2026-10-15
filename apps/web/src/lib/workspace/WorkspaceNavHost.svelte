@@ -109,7 +109,8 @@
 	function footRow(id: string) {
 		if (variant !== "beside") ontoggle(false);
 		if (id === "people") onpeople();
-		else void openSettings(id === "repositories" ? "repositories" : "general");
+		else if (id === "repositories") void navigate(`${base}/repos`);
+		else void openSettings("general");
 	}
 	const runner = $derived(!session.ready ? null : session.runnerOnline ? { label: "Runner connected", tone: "ok" as const, title: workspace.runner?.name } : { label: "Runner offline", tone: "danger" as const, title: workspace.runner?.name });
 
@@ -198,7 +199,11 @@
 		for (const pin of session.pins.list) {
 			if (pin.kind === "repo") {
 				const row = repoRows.find((item) => item.id === pin.id);
-				if (row) rows.push({ ...row, pinned: true });
+				if (row) {
+					// A pinned branch or pull request is its repository at that ref, its own row with the ref as a note.
+					const at = pin.ref ? `@${pin.ref.type}:${pin.ref.number ?? pin.ref.name}` : "";
+					rows.push({ ...row, id: `${row.id}${at}`, pinned: true, ref: refOfPin(pin), ...(pin.ref ? { note: { label: pin.ref.type === "pr" ? `#${pin.ref.number ?? pin.ref.name}` : pin.ref.name } } : {}) });
+				}
 				continue;
 			}
 			const list = pin.kind === "doc" ? docs : pin.kind === "prototype" ? prototypes : pin.kind === "project" ? projects : pin.kind === "research" ? research : null;
@@ -219,10 +224,10 @@
 		const first = (sheets?.boards ?? [])[0]?.id ?? "";
 		return sources.repos.map(({ repo }) => {
 			const name = repo.fullName.split("/").pop() ?? repo.fullName;
-			return { id: repo.id, title: name, href: `${base}/files`, icon: "repo" as const, kind: "repo" as const, menu: true, board: first, ref: { kind: "repo" as const, id: repo.id, repoId: repo.id, label: name } };
+			return { id: repo.id, title: name, href: `${base}/repos/${encodeURIComponent(repo.slug)}`, icon: "repo" as const, kind: "repo" as const, menu: true, board: first, ref: { kind: "repo" as const, id: repo.id, repoId: repo.id, label: name } };
 		});
 	});
-	const pinnedKeys = $derived(new Set(session.pins.list.map(pinKey)));
+	const pinnedKeys = $derived(new Set(session.pins.list.filter((pin) => !pin.ref).map(pinKey)));
 	const pinnedRepos = $derived(repoRows.map((row) => (pinnedKeys.has(`repo:${row.id}`) ? { ...row, pinned: true } : row)));
 	/** A row of a section with its pin icon when pinned. */
 	const mark = (list: NavBoardDoc[], kind: "doc" | "prototype" | "project" | "research") => list.map((item) => (pinnedKeys.has(`${kind}:${item.id}`) ? { ...item, pinned: true } : item));
@@ -242,7 +247,7 @@
 			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: mark(prototypes, "prototype"), folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
 			{ id: "projects", label: "Work", href: `${base}/projects`, current: place === "projects", items: mark(projects, "project"), folded: fold("projects"), addLabel: "New work", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
 			{ id: "research", label: "Investigate", href: `${base}/investigate`, current: place === "investigate", items: mark(research, "research"), folded: fold("research"), addLabel: "New investigation", onadd: add ? start("investigate") : undefined },
-			{ id: "repos", label: "Repositories", items: pinnedRepos, folded: fold("repos") },
+			{ id: "repos", label: "Repositories", href: `${base}/repos`, current: place === "repos", items: pinnedRepos, folded: fold("repos") },
 			{ id: "canvases", label: "Canvases", href: `${base}/canvases`, current: place === "canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && openBoard ? newCanvas : undefined },
 		]).filter((section) => !tree.isHidden(section.id));
 	});
@@ -391,6 +396,10 @@
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
 	onattachdrop={canEdit ? (target, ref) => void items.attach(items.ref(target.board ?? "", target), ref) : undefined}
 	attachable={(target) => !!dropTargetOf(target.kind ?? "")}
+	onholdopen={(target) => {
+		// Held over a row for a moment: its page opens and the drag goes on there (a doc takes it at the pointer).
+		if (dropTargetOf(target.kind ?? "") && target.href) void navigate(target.href);
+	}}
 	onnavigate={(href) => void navigate(href)}
 	{ontoggle}
 	{width}

@@ -85,28 +85,49 @@ export interface WorkRef {
 	blockType?: string;
 	/** The repository a repo or code block, or a repository, stands for. */
 	repoId?: string;
-	/** A workspace file's path. */
+	/** A workspace file's path, or a file's path in `repoId`. */
 	path?: string;
+	/** A branch, pull request or commit of `repoId`: a moving reference, resolved when it is read. */
+	ref?: WorkRepoRef;
 }
 
-/** The one key of a ref among the chips: `doc:<id>`. */
-export const refKey = (ref: Pick<WorkRef, "kind" | "id">): string => `${ref.kind}:${ref.id}`;
+/** Which branch, pull request or commit of a repository. For a pull request `name` is its branch. */
+export interface WorkRepoRef {
+	type: "branch" | "pr" | "commit";
+	name: string;
+	number?: number;
+}
 
+/** The one key of a ref among the chips: `doc:<id>`; a branch or pull request of a repository adds `@<ref>`. */
+export const refKey = (ref: Pick<WorkRef, "kind" | "id"> & { ref?: WorkRepoRef }): string => `${ref.kind}:${ref.id}${ref.ref ? `@${ref.ref.type}:${ref.ref.number ?? ref.ref.name}` : ""}`;
+
+const REPO_ITEMS: Record<string, WorkRepoRef["type"]> = { "repo-branch": "branch", "repo-pr": "pr", "repo-commit": "commit" };
 const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "board", "monitor", "file", "repo", "chat"]);
 
 /** A `WorkRef` as the one drag item (`setItemDrag(data, itemOfWorkRef(ref))`). */
 export const itemOfWorkRef = (ref: WorkRef): DragItem => ({
-	type: ref.kind === "block" && ref.blockType ? `block:${ref.blockType}` : ref.kind,
-	id: ref.id,
+	type: ref.kind === "block" && ref.blockType ? `block:${ref.blockType}` : ref.kind === "repo" && ref.ref ? `repo-${ref.ref.type}` : ref.kind,
+	id: ref.kind === "repo" && ref.ref ? ref.ref.name : ref.id,
 	label: ref.label,
-	source: { boardId: ref.boardId, sheetId: ref.sheetId, repoId: ref.repoId, path: ref.path },
+	source: { boardId: ref.boardId, sheetId: ref.sheetId, repoId: ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined), path: ref.path },
+	...(ref.ref ? { data: { ref: ref.ref } } : {}),
 });
 
 /** The chip an item stands for, or null for what is not work (text, an address, an upload). */
 export function workRefOfItem(item: DragItem): WorkRef | null {
 	const kind = baseType(item.type);
+	const refType = REPO_ITEMS[kind];
+	if (refType) {
+		// A branch, pull request or commit is its repository at a ref.
+		const repoId = item.source.repoId;
+		if (!repoId) return null;
+		const data = (item.data ?? {}) as { ref?: WorkRepoRef };
+		return { kind: "repo", id: repoId, repoId, label: item.label || repoId, ref: data.ref ?? { type: refType, name: item.id } };
+	}
 	if (!REF_KINDS.has(kind)) return null;
+	const data = (item.data ?? {}) as { ref?: WorkRepoRef };
 	return {
+		...(kind === "repo" && data.ref ? { ref: data.ref } : {}),
 		kind: kind as WorkRef["kind"],
 		id: item.id,
 		label: item.label || "Untitled",

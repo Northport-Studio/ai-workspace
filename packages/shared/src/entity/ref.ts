@@ -1,0 +1,54 @@
+/**
+ * One reference shape for every object of the workspace. A doc, a prototype, a project, a file, a repository, a
+ * branch and a pull request are all an `EntityRef`; pins, composer chips, drag items, chat context and doc
+ * references are serialisations of it (`adapters.ts`). A reference is live: it names the object (and, in a
+ * repository, the ref it is read at) and is resolved when it is read, never copied.
+ */
+
+/** The kinds of the registry (`kinds.ts`). Open for new kinds: a string that is not here is `unknown`. */
+export const ENTITY_KINDS = ["doc", "prototype", "project", "research", "canvas", "board", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "chat", "monitor", "url"] as const;
+export type EntityKind = (typeof ENTITY_KINDS)[number];
+
+export interface EntityScope {
+	boardId?: string | null;
+	sheetId?: string | null;
+	containerId?: string | null;
+	repoId?: string;
+}
+
+/** A repository, and what in it: a ref (branch, pull request, commit), a path and lines. */
+export interface EntityRepo {
+	repoId: string;
+	ref?: { type: "branch" | "pr" | "commit"; name: string; number?: number };
+	path?: string;
+	lines?: { from: number; to?: number };
+}
+
+export interface EntityRef {
+	kind: EntityKind;
+	/** The object's id; a file's path; a url's address. */
+	id: string;
+	label?: string;
+	scope?: EntityScope;
+	repo?: EntityRepo;
+	/** A content hash, or a branch's sha: only for "changed since" hints, never for resolving. */
+	version?: string;
+	/** A block's own type (`note`, `image`). */
+	blockType?: string;
+}
+
+/** One key per thing: two refs with the same key are the same reference. */
+export function entityKey(ref: Pick<EntityRef, "kind" | "id" | "repo">): string {
+	const repo = ref.repo;
+	const at = repo ? `@${repo.repoId}${repo.ref ? `:${repo.ref.type}:${repo.ref.number ?? repo.ref.name}` : ""}` : "";
+	return `${ref.kind}:${ref.id}${at}`;
+}
+
+/** The repository a ref is in or is, if any. */
+export const repoIdOf = (ref: EntityRef): string | undefined => ref.repo?.repoId ?? ref.scope?.repoId ?? (ref.kind === "repo" ? ref.id : undefined);
+
+/** `repo` / `repo@branch` / `repo#12`, as a short label. */
+export function repoRefLabel(repoName: string, ref: EntityRepo["ref"]): string {
+	if (!ref) return repoName;
+	return ref.type === "pr" ? `${repoName}#${ref.number ?? ref.name}` : `${repoName}@${ref.name}`;
+}

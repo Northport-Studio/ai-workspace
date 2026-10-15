@@ -19,3 +19,4 @@ export {
 } from "./dnd/registry.ts";
 export { createHoldTracker, HOLD_MS, type HoldTracker } from "./dnd/hold.ts";
 export { BUILTIN_TYPES, registerBuiltinItemTypes } from "./dnd/types.ts";
+export { docReferenceOfItem, entityOfItem, itemOfEntity, type ItemRepoData } from "./dnd/entity.ts";

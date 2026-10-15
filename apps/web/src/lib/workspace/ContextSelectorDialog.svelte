@@ -14,7 +14,6 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { CATEGORIES, countsOf, filterItems, withChosen, type CatalogCategory, type CatalogItem } from "./context-catalog.ts";
 	import { investigationOf } from "./investigations.ts";
-	import { NavTree } from "./nav-tree.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -33,7 +32,6 @@
 	$effect(() => sources.use());
 	const files = $derived(chatFilesOf(workspace.id, null));
 	$effect(() => files.use());
-	const tree = untrack(() => new NavTree(session.workspace!.id));
 
 	let chosen = $state.raw<WorkRef[]>(untrack(() => [...initial]));
 	let category = $state<CatalogCategory | "all">("all");
@@ -54,13 +52,12 @@
 		const openDocs = open ? boardDocsProps(open).docs : null;
 		const seen = new Set<string>();
 		for (const board of sheets?.boards ?? []) {
-			const docs = board.id === openId && openDocs ? openDocs : (tree.known[board.id]?.docs ?? []);
+			const docs = board.id === openId && openDocs ? openDocs : [];
 			for (const doc of docs) {
 				if (seen.has(doc.id)) continue;
 				seen.add(doc.id);
 				items.push({ category: "docs", ref: { kind: "doc", id: doc.id, label: doc.title || "Untitled", boardId: board.id }, where: board.name });
 			}
-			for (const row of tree.known[board.id]?.prototypes ?? []) items.push({ category: "prototypes", ref: { kind: "prototype", id: row.id, label: row.title || "Prototype", boardId: board.id, blockType: "prototype" }, where: board.name });
 			for (const sheet of sheets!.tabsOf(board.id)) {
 				const item = investigationOf(sheet, sheets);
 				if (item) items.push({ category: "research", ref: { kind: "research", id: item.sheetId, label: item.title || "Research", boardId: board.id }, where: board.name });

@@ -50642,6 +50642,12 @@ export interface components {
             blockType?: string;
             path?: string;
             repoId?: string;
+            ref?: {
+                /** @enum {string} */
+                type: "branch" | "pr" | "commit";
+                name: string;
+                number?: number;
+            };
         };
         RecentItem: {
             /** @enum {string} */

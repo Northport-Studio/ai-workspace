@@ -7,9 +7,11 @@
 		size: "card" | "full";
 		onopen?: () => void;
 		ondropscreen?: (screenId: string) => void;
+		collapsed?: boolean;
+		ontoggle?: (collapsed: boolean) => void;
 	}
 
-	let { data, size, onopen, ondropscreen }: Props = $props();
+	let { data, size, onopen, ondropscreen, collapsed, ontoggle }: Props = $props();
 </script>
 
-<DocEmbed {data} {size} {onopen} {ondropscreen} />
+<DocEmbed {data} {size} {onopen} {ondropscreen} {collapsed} {ontoggle} />

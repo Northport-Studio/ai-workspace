@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { baseType, dragKinds, ITEM_DRAG_TYPE, readDrop, setItemDrag, type DragItem } from "./item.ts";
 import { acceptedBy, itemTypeOf, registerDropTarget, registerItemType } from "./registry.ts";
-import { registerBuiltinItemTypes } from "./types.ts";
+import { docReferenceOfItem, entityOfItem, itemOfEntity } from "./entity.ts";
+import { BUILTIN_TYPES, registerBuiltinItemTypes } from "./types.ts";
 
 /** The part of DataTransfer the helpers use. */
 function transfer(init: Record<string, string> = {}, files: File[] = []): DataTransfer {
@@ -16,6 +17,29 @@ function transfer(init: Record<string, string> = {}, files: File[] = []): DataTr
 		getData: (type: string) => store.get(type) ?? "",
 	} as unknown as DataTransfer;
 }
+
+const sample = (type: string): DragItem => {
+	switch (type) {
+		case "repo-branch":
+			return { type, id: "feature/x", label: "api@feature/x", source: { repoId: "r1" }, data: { ref: { type: "branch", name: "feature/x" }, slug: "api" } };
+		case "repo-pr":
+			return { type, id: "7", label: "api#7", source: { repoId: "r1" }, data: { ref: { type: "pr", name: "7", number: 7 }, slug: "api" } };
+		case "repo-commit":
+			return { type, id: "abc1234", label: "abc1234", source: { repoId: "r1" }, data: { ref: { type: "commit", name: "abc1234" }, slug: "api" } };
+		case "file":
+			return { type, id: "uploads/a.png", label: "a.png", source: { path: "uploads/a.png" } };
+		case "doc":
+			return { type, id: "doc_abc123", label: "Spec", source: { boardId: "b1" } };
+		case "block":
+			return { type, id: "blk_1", label: "Block", source: { boardId: "b1" } };
+		case "url":
+			return { type, id: "https://example.com", label: "x", source: {}, data: { url: "https://example.com" } };
+		case "repo":
+			return { type, id: "r1", label: "api", source: { repoId: "r1" }, data: { slug: "api" } };
+		default:
+			return { type, id: `${type}-1`, label: type, source: {} };
+	}
+};
 
 const doc: DragItem = { type: "doc", id: "d1", label: "Spec", source: { boardId: "b1" }, data: { href: "https://app.test/doc" } };
 
@@ -52,6 +76,39 @@ describe("setItemDrag / readDrop", () => {
 	test("base types", () => {
 		expect(baseType("block:note")).toBe("block");
 		expect(baseType("doc")).toBe("doc");
+	});
+});
+
+describe("every registered type", () => {
+	test("round-trips setItemDrag → readDrop and becomes the same entity", () => {
+		registerBuiltinItemTypes();
+		for (const { type } of BUILTIN_TYPES.filter((t) => t.type !== "text" && t.type !== "image")) {
+			const item = sample(type);
+			const data = transfer();
+			setItemDrag(data, item);
+			const [back] = readDrop(data);
+			expect(back).toEqual(item);
+			expect(entityOfItem(back!)).toEqual(entityOfItem(item));
+		}
+	});
+	test("an entity survives item → entity → item", () => {
+		const branch = sample("repo-branch");
+		const entity = entityOfItem(branch)!;
+		expect(entity).toMatchObject({ kind: "repo-branch", repo: { repoId: "r1", ref: { type: "branch", name: "feature/x" } } });
+		expect(itemOfEntity(entity, "api")).toMatchObject({ type: "repo-branch", source: { repoId: "r1" }, data: { ref: { name: "feature/x" }, slug: "api" } });
+	});
+	test("a doc can hold a reference to a kind it takes: project, canvas, branch, pull request, repo file", () => {
+		registerBuiltinItemTypes();
+		const ids = { project: "proj_abc", canvas: "cnv_abc", research: "res_abc", prototype: "blk_abc" };
+		for (const [type, id] of Object.entries(ids)) {
+			const node = itemTypeOf(type)!.asDocNode!({ type, id, label: "X", source: {} }, { boardId: "b1" });
+			expect(node, type).not.toBeNull();
+		}
+		expect(itemTypeOf("repo-branch")!.asDocNode!(sample("repo-branch"))).toEqual({ node: "reference", attrs: { kind: "branch", target: "api::feature/x", title: "api@feature/x" } });
+		expect(itemTypeOf("repo-pr")!.asDocNode!(sample("repo-pr"))).toEqual({ node: "reference", attrs: { kind: "pr", target: "api::7", title: "api#7" } });
+		const repoFile: DragItem = { type: "file", id: "r1:src/a.ts", label: "a.ts", source: { repoId: "r1", path: "src/a.ts" }, data: { slug: "api", ref: { type: "branch", name: "feature/x" } } };
+		expect(docReferenceOfItem(repoFile)).toEqual({ kind: "code", target: "api/src/a.ts::feature/x", title: "a.ts" });
+		expect(itemTypeOf("file")!.asDocNode!(repoFile)).toEqual({ node: "reference", attrs: { kind: "code", target: "api/src/a.ts::feature/x", title: "a.ts" } });
 	});
 });
 
@@ -96,7 +153,21 @@ describe("registries", () => {
 		registerBuiltinItemTypes();
 		const type = itemTypeOf(doc)!;
 		expect(type.asCanvasBlock!(doc)).toEqual({ type: "link", fields: { url: "https://app.test/doc", title: "Spec" } });
-		expect(type.asDocNode!(doc, { boardId: "b1" })).toEqual({ node: "reference", attrs: { kind: "doc", target: "d1", title: "Spec" } });
-		expect(type.asDocNode!(doc, { boardId: "other" })).toEqual({ node: "reference", attrs: { kind: "link", target: "https://app.test/doc", title: "Spec" } });
+		const real = { ...doc, id: "doc_abc123" };
+		expect(type.asDocNode!(real, { boardId: "b1" })).toEqual({ node: "reference", attrs: { kind: "doc", target: "doc_abc123", title: "Spec" } });
+		expect(type.asDocNode!(real, { boardId: "other" })).toEqual({ node: "reference", attrs: { kind: "link", target: "https://app.test/doc", title: "Spec" } });
+	});
+});
+
+describe("a repository ref as a work ref", () => {
+	test("a branch and a pull request make the repository at that ref and go back to an item", async () => {
+		const { itemOfWorkRef, workRefOfItem } = await import("../app/composer/work.ts");
+		const branch = workRefOfItem({ type: "repo-branch", id: "feat/x", label: "web@feat/x", source: { repoId: "r1" }, data: { ref: { type: "branch", name: "feat/x" } } });
+		expect(branch).toMatchObject({ kind: "repo", id: "r1", repoId: "r1", ref: { type: "branch", name: "feat/x" } });
+		const item = itemOfWorkRef(branch!);
+		expect(item).toMatchObject({ type: "repo-branch", id: "feat/x", source: { repoId: "r1" }, data: { ref: { type: "branch", name: "feat/x" } } });
+		const pull = workRefOfItem({ type: "repo-pr", id: "feat/x", label: "web#12", source: { repoId: "r1" }, data: { ref: { type: "pr", name: "feat/x", number: 12 } } });
+		expect(pull?.ref).toEqual({ type: "pr", name: "feat/x", number: 12 });
+		expect(workRefOfItem({ type: "repo-branch", id: "x", label: "x", source: {} })).toBeNull();
 	});
 });
