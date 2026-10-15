@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from "svelte";
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { ancestorsOf, boardOutline, docIds } from "@yard/shared/canvas";
 	import { BoardList, BoardViewSwitch, EmptyState, Icon, IconButton, type BoardView } from "@yard/shared/ui";
@@ -23,6 +24,7 @@
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
+	import { homeHref } from "#lib/workspace/places.ts";
 	import BoardShell from "#lib/board/BoardShell.svelte";
 	import { openBoardScreen, type BoardParts } from "#lib/board/screen.svelte.ts";
 	import { holdCanvas } from "#lib/board/canvas-hold.ts";
@@ -146,8 +148,10 @@
 		const docs = screen?.board.docs;
 		if (!screen || !docs) return;
 		untrack(() => {
+			// A board has no page of its own any more: without a doc in the address, Home is the place.
 			if (!wantedDoc && !legacySheet) {
 				screen.board.docId = null;
+				void goto(homeHref(base), { replaceState: true });
 				return;
 			}
 			if (!docs.length) return;

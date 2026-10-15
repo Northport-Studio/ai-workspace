@@ -27,7 +27,6 @@
 	import DocChats from "./DocChats.svelte";
 	import BlockFileDialog from "./BlockFileDialog.svelte";
 	import DocPage from "./DocPage.svelte";
-	import BoardOverview from "./BoardOverview.svelte";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -172,8 +171,6 @@
 				onstartwork={startWork ? startDocWork : undefined}
 				onaccess={holder ? openAccess : undefined}
 			/>
-		{:else}
-			<BoardOverview {session} {board} {chats} {phone} />
 		{/if}
 	</div>
 
