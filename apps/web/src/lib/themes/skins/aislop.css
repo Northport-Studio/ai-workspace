@@ -1,22 +1,108 @@
-/* AI Slop: purple gradients, sparkles, rounded everything. The voice is voice.ts; the glow is decor/AiSlop.svelte. */
+/* AI Slop: a dark aurora, glass panels, purple-to-pink gradients, glow and sparkles. The voice is voice.ts; the extra glow and bubble are decor/AiSlop.svelte. */
+@font-face { font-family: "Inter"; src: url("./fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
 [data-skin="aislop"]:not(#_),
 [data-skin="aislop"]:not(#_) .frame-stone,
 [data-skin="aislop"]:not(#_) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
-	color-scheme: light;
-	--bg: #faf5ff; --bg-subtle: #f3e8ff; --canvas: #f3e8ff; --surface: #ffffff; --surface-hover: #f3e8ff; --surface-active: #e9d5ff;
-	--line: #e9d5ff; --line-strong: #c4b5fd; --text: #2e1065; --text-muted: #6b4fa0;
-	--accent: #8b5cf6; --accent-hover: #7c3aed; --accent-contrast: #ffffff; --accent-text: #6d28d9; --accent-subtle: #f3e8ff;
-	--focus: #8b5cf6; --logo: #8b5cf6; --overlay-shadow: 0 12px 40px rgb(139 92 246 / 0.3);
-	--font-ui: "Inter", "Poppins", system-ui, sans-serif;
+	color-scheme: dark;
+	--bg: transparent; --bg-subtle: rgb(255 255 255 / .04); --canvas: transparent; --surface: #1b1240; --surface-hover: #2a1d5c; --surface-active: #3a2678;
+	--line: rgb(255 255 255 / .12); --line-strong: rgb(255 255 255 / .22); --text: #f5f3ff; --text-muted: #c4b5fd;
+	--accent: #a855f7; --accent-hover: #c084fc; --accent-contrast: #fff; --accent-text: #e9d5ff; --accent-subtle: rgb(168 85 247 / .2);
+	--focus: #e879f9; --logo: #c084fc; --overlay-shadow: 0 12px 48px rgb(124 58 237 / .5);
+	--ok: #34d399; --ok-text: #6ee7b7; --ok-bg: rgb(16 185 129 / .18); --warn: #fbbf24; --warn-text: #fcd34d; --warn-bg: rgb(245 158 11 / .18); --danger: #f87171; --danger-text: #fda4af; --danger-bg: rgb(239 68 68 / .18); --info: #60a5fa; --info-text: #93c5fd; --info-bg: rgb(59 130 246 / .18);
+	--font-ui: "Inter", system-ui, sans-serif;
 }
-[data-skin="aislop"]:not(#_) .rounded-control { border-radius: 14px; }
-[data-skin="aislop"]:not(#_) .rounded-panel { border-radius: 24px; }
-[data-skin="aislop"]:not(#_) [data-top-nav] { background: linear-gradient(90deg, #4c1d95, #7c3aed 60%, #ec4899); }
-[data-skin="aislop"]:not(#_) [data-top-nav] { --text: #fff; --text-muted: #f3e8ff; --surface: rgb(255 255 255 / 0.16); --surface-hover: rgb(255 255 255 / 0.28); --surface-active: rgb(255 255 255 / 0.36); --line: rgb(255 255 255 / 0.3); --line-strong: rgb(255 255 255 / 0.5); --accent-text: #fff; color: #fff; }
-[data-skin="aislop"]:not(#_) :is([data-sidebar], [data-workspace-nav]) { background: linear-gradient(#ede9fe, #fdf4ff); color: var(--text); }
-[data-skin="aislop"]:not(#_) button[class*="bg-accent"]:not([class*="bg-accent-subtle"]) { background: linear-gradient(90deg, #8b5cf6, #ec4899); color: #fff; box-shadow: 0 4px 14px rgb(139 92 246 / 0.4); }
-[data-skin="aislop"]:not(#_) [data-doc-title] { background: linear-gradient(90deg, #7c3aed, #ec4899); -webkit-background-clip: text; background-clip: text; color: transparent; }
-[data-skin="aislop"]:not(#_) [data-doc-body] { background: #fff; border-radius: 24px; box-shadow: 0 8px 40px rgb(139 92 246 / 0.15); margin-top: 16px; padding-left: 24px; padding-right: 24px; }
-[data-skin="aislop"]:not(#_) footer[data-tap-region="footer"] { background: #4c1d95; color: #e9d5ff; }
-[data-skin="aislop"]:not(#_) .decor-aurora { position: absolute; inset: 0; background: radial-gradient(60% 40% at 80% 0%, rgb(236 72 153 / 0.18), transparent), radial-gradient(50% 40% at 0% 100%, rgb(139 92 246 / 0.2), transparent); }
-[data-skin="aislop"]:not(#_) .decor-delve { position: absolute; right: 16px; top: 76px; background: #fff; border: 1px solid #c4b5fd; border-radius: 999px; padding: 4px 14px; color: #6d28d9; font-weight: 700; box-shadow: 0 4px 14px rgb(139 92 246 / 0.2); }
+[data-skin="aislop"]:not(#_) { --grad: linear-gradient(90deg, #7c3aed, #db2777); --glow: 0 0 24px rgb(219 39 119 / .55), 0 0 60px rgb(124 58 237 / .4); }
+[data-skin="aislop"]:not(#_)[data-page="workspace"], [data-skin="aislop"]:not(#_) [data-page="workspace"] { background:
+	radial-gradient(600px 420px at 12% 10%, rgb(124 58 237 / .55), transparent 70%),
+	radial-gradient(520px 420px at 85% 20%, rgb(236 72 153 / .45), transparent 70%),
+	radial-gradient(700px 500px at 55% 100%, rgb(59 130 246 / .45), transparent 70%),
+	radial-gradient(400px 300px at 40% 50%, rgb(245 158 11 / .18), transparent 70%), #0b0720; letter-spacing: -.01em; }
+[data-skin="aislop"]:not(#_) :is(.rounded-control) { border-radius: 14px; }
+[data-skin="aislop"]:not(#_) .rounded-panel { border-radius: 22px; }
+[data-skin="aislop"]:not(#_) button:is([data-composer-send], [data-doc-start-work], [data-invite] *, [data-chat-action], [data-doc-add-reference], [data-doc-bar] *, [data-top-nav] *) { border-radius: 9999px; }
+
+/* top bar */
+[data-skin="aislop"]:not(#_) [data-top-nav] { background: rgb(15 10 40 / .5); backdrop-filter: blur(20px); border-bottom: 1px solid rgb(255 255 255 / .1); color: var(--text); }
+[data-skin="aislop"]:not(#_) [data-top-nav] a[aria-label="Yard home"]::after { content: "✨ AI"; font-size: .7rem; font-weight: 600; padding: 1px 8px; border-radius: 9999px; background: var(--grad); color: #fff; margin-left: 4px; }
+[data-skin="aislop"]:not(#_) [data-context-switcher] { background: transparent; border-color: transparent; }
+[data-skin="aislop"]:not(#_) [data-context-switcher] span.truncate { background: linear-gradient(90deg, #c084fc, #f472b6, #fbbf24); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 600; }
+[data-skin="aislop"]:not(#_) [data-top-search] { border-radius: 9999px; background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .15); color: var(--text-muted); }
+[data-skin="aislop"]:not(#_) [data-top-search] span::after { content: " with AI ✨"; }
+[data-skin="aislop"]:not(#_) [data-top-search] kbd { border-radius: 8px; border-color: rgb(255 255 255 / .2); background: transparent; }
+[data-skin="aislop"]:not(#_) [data-invite] button { background: rgb(255 255 255 / .08); border: 1px solid rgb(255 255 255 / .18); color: var(--text); }
+[data-skin="aislop"]:not(#_) :is(button, a)[class*="bg-accent"]:not([class*="bg-accent-subtle"]):not([data-sidebar-nav]) { background: var(--grad); color: #fff; border: 0; box-shadow: var(--glow); }
+[data-skin="aislop"]:not(#_) [data-doc-start-work]::before, [data-skin="aislop"]:not(#_) [data-sidebar-start-work] button::before { content: "✨"; }
+[data-skin="aislop"]:not(#_) span[title][class*="place-items-center"] { background: linear-gradient(135deg, #f0abfc, #818cf8) !important; color: #fff !important; border-radius: 9999px; box-shadow: 0 0 0 2px #0b0720, 0 0 0 4px #c084fc; }
+[data-skin="aislop"]:not(#_) [data-presence] > button:not(:first-child) { margin-left: 4px; }
+
+/* sidebar */
+[data-skin="aislop"]:not(#_) :is([data-sidebar], [data-workspace-nav]) { background: rgb(15 10 40 / .4); backdrop-filter: blur(20px); border-right: 1px solid rgb(255 255 255 / .08); color: var(--text); }
+[data-skin="aislop"]:not(#_) [data-sidebar-nav] { border-radius: 12px; }
+[data-skin="aislop"]:not(#_) [data-sidebar-nav][aria-current="page"] { background: linear-gradient(90deg, rgb(124 58 237 / .8), rgb(219 39 119 / .6)); color: #fff; box-shadow: 0 0 20px rgb(168 85 247 / .5); }
+[data-skin="aislop"]:not(#_) [data-sidebar-nav][aria-current="page"] * { color: #fff; }
+[data-skin="aislop"]:not(#_) [data-nav-section-fold] h2 { text-transform: uppercase; letter-spacing: .08em; font-size: .7rem; color: #a78bfa; }
+[data-skin="aislop"]:not(#_) [data-nav-section-fold] [data-nav-count] { color: #a78bfa; }
+[data-skin="aislop"]:not(#_) [data-nav-note] { padding: 0 8px; border-radius: 9999px; font-size: .7rem; font-weight: 700; white-space: nowrap; color: #fff; background: linear-gradient(90deg, #10b981, #06b6d4); }
+[data-skin="aislop"]:not(#_) [data-nav-note]::before { content: "⚡ "; }
+[data-skin="aislop"]:not(#_) [data-nav-note].text-warn-text { background: linear-gradient(90deg, #f59e0b, #ef4444); color: #fff; }
+[data-skin="aislop"]:not(#_) [data-nav-note].text-danger-text { background: linear-gradient(90deg, #ef4444, #db2777); color: #fff; }
+[data-skin="aislop"]:not(#_) [data-sidebar-section="foot"] { border-color: rgb(255 255 255 / .08); }
+
+/* doc column: the hero (pseudo-elements, scrolling with the doc) and a glass page */
+[data-skin="aislop"]:not(#_) [data-doc-page] { background: transparent; }
+[data-skin="aislop"]:not(#_) [data-doc-bar] { background: transparent; border-color: rgb(255 255 255 / .08); }
+[data-skin="aislop"]:not(#_) [data-doc-bar] button, [data-skin="aislop"]:not(#_) [data-doc-saved] { background: rgb(255 255 255 / .08); border: 1px solid rgb(255 255 255 / .18); color: var(--text); }
+[data-skin="aislop"]:not(#_) [data-doc-scroll] { background-image: radial-gradient(rgb(192 132 252 / .25) 1px, transparent 1.2px); background-size: 24px 24px; }
+[data-skin="aislop"]:not(#_) [data-doc-scroll]::before { content: "✨ New: AI-powered AI"; position: absolute; left: 50%; top: 18px; transform: translateX(-50%); font-size: .75rem; padding: 2px 12px; border-radius: 9999px; border: 1px solid rgb(192 132 252 / .5); background: rgb(168 85 247 / .15); color: #e9d5ff; white-space: nowrap; }
+[data-skin="aislop"]:not(#_) [data-doc-scroll]::after { content: "Unlock the power of your workspace 🚀"; position: absolute; left: 0; right: 0; top: 50px; text-align: center; font-size: 1.7rem; line-height: 2.2rem; font-weight: 700; letter-spacing: -.03em; background: linear-gradient(90deg, #fff 30%, #f472b6 60%, #fbbf24); -webkit-background-clip: text; background-clip: text; color: transparent; }
+[data-skin="aislop"]:not(#_) [data-doc-body] { position: relative; margin-top: 150px; padding-top: 28px; }
+[data-skin="aislop"]:not(#_) [data-doc-body]::before { content: "Seamlessly supercharge collaboration with next-gen, AI-native canvases. It's not just a board, it's a paradigm shift."; position: absolute; left: 50%; transform: translateX(-50%); top: -34px; width: min(560px, 90%); text-align: center; color: #c4b5fd; font-size: .85rem; line-height: 1.2rem; }
+[data-skin="aislop"]:not(#_) [data-doc-title] { color: var(--text); font-weight: 700; letter-spacing: -.03em; }
+[data-skin="aislop"]:not(#_) [data-doc-meta] { color: #a5b4fc; }
+[data-skin="aislop"]:not(#_) .paper-doc, [data-skin="aislop"]:not(#_) .paper-doc :is(p, li, h2) { color: var(--text); }
+[data-skin="aislop"]:not(#_) .paper-doc h2 { font-weight: 700; letter-spacing: -.02em; }
+[data-skin="aislop"]:not(#_) .paper-doc code, [data-skin="aislop"]:not(#_) .chat-md code { background: rgb(168 85 247 / .25); color: #f5d0fe; border-radius: 8px; }
+[data-skin="aislop"]:not(#_) .doc-cards { border: 1px solid rgb(192 132 252 / .4); border-radius: 28px; background: rgb(168 85 247 / .06); }
+[data-skin="aislop"]:not(#_) [data-cards-head] { color: var(--text-muted); }
+[data-skin="aislop"]:not(#_) [data-doc-embed] { border-radius: 22px; background: rgb(255 255 255 / .07); border: 1px solid rgb(255 255 255 / .16); backdrop-filter: blur(16px); box-shadow: 0 8px 32px rgb(76 29 149 / .45), inset 0 1px rgb(255 255 255 / .2); color: var(--text); }
+[data-skin="aislop"]:not(#_) [data-doc-embed] > button, [data-skin="aislop"]:not(#_) [data-doc-embed] button.font-semibold { color: var(--text); font-weight: 700; }
+[data-skin="aislop"]:not(#_) [data-doc-embed] img { border-radius: 12px; border-color: rgb(255 255 255 / .2); background: linear-gradient(135deg, rgb(124 58 237 / .4), rgb(236 72 153 / .3)); }
+[data-skin="aislop"]:not(#_) [data-embed-tag] { border-radius: 9999px; background: var(--grad) !important; color: #fff !important; border: 0; }
+[data-skin="aislop"]:not(#_) [data-doc-embed] .text-accent-text { color: #f0abfc; }
+
+/* chat */
+[data-skin="aislop"]:not(#_) [data-doc-chats] { background: rgb(15 10 40 / .35); backdrop-filter: blur(20px); border-color: rgb(255 255 255 / .08); color: var(--text); }
+[data-skin="aislop"]:not(#_) [data-chat-tabs] { border-color: rgb(255 255 255 / .08); }
+[data-skin="aislop"]:not(#_) [data-chat-tab] { border-radius: 9999px; color: #c4b5fd; }
+[data-skin="aislop"]:not(#_) [data-chat-tab][aria-selected="true"] { background: rgb(255 255 255 / .1); color: #fff; box-shadow: 0 0 0 1px #e879f9; }
+[data-skin="aislop"]:not(#_) [data-chat-on-doc] { border-color: rgb(255 255 255 / .08); color: var(--text-muted); }
+[data-skin="aislop"]:not(#_) [data-chat-feed] { padding-top: 54px; }
+[data-skin="aislop"]:not(#_) [data-chat-message="user"] > div > div { background: linear-gradient(135deg, #7c3aed, #db2777); border-radius: 18px 18px 4px 18px; color: #fff; }
+[data-skin="aislop"]:not(#_) [data-chat-action-state] { border-radius: 18px; background: rgb(255 255 255 / .07); border: 1px solid rgb(255 255 255 / .18); }
+[data-skin="aislop"]:not(#_) [data-chat-action-state] > div:first-child > span:first-child::before { content: "🚀 "; }
+[data-skin="aislop"]:not(#_) [data-chat-action-item] { border-radius: 9999px; background: rgb(255 255 255 / .08); border-color: rgb(255 255 255 / .18); }
+[data-skin="aislop"]:not(#_) [data-chat-action="create"] { background: var(--grad); color: #fff; border: 0; box-shadow: var(--glow); }
+[data-skin="aislop"]:not(#_) [data-chat-action="create"]::before { content: "✨ "; }
+[data-skin="aislop"]:not(#_) [data-chat-reply] { border-color: rgb(255 255 255 / .08); }
+[data-skin="aislop"]:not(#_) [data-chat-message="system"] span:last-child::after { content: " 🤔💭"; }
+
+/* composer: glowing glass */
+[data-skin="aislop"]:not(#_) [data-composer] [data-field="box"] { border-radius: 22px; background: rgb(255 255 255 / .08); border: 1px solid transparent; box-shadow: 0 0 0 1px rgb(232 121 249 / .6), 0 0 30px rgb(168 85 247 / .4); }
+[data-skin="aislop"]:not(#_) [data-work-dock] { background: rgb(40 16 80 / .82); backdrop-filter: blur(14px); border-radius: 22px; }
+[data-skin="aislop"]:not(#_) [data-composer-text] { background: transparent; color: var(--text); }
+[data-skin="aislop"]:not(#_) [data-composer-text]::placeholder { color: #c4b5fd; }
+[data-skin="aislop"]:not(#_) [data-composer-chip] { border-radius: 9999px; background: rgb(255 255 255 / .08); border-color: rgb(255 255 255 / .18); }
+[data-skin="aislop"]:not(#_) [data-composer-mode] { border-radius: 9999px; color: #c4b5fd; }
+[data-skin="aislop"]:not(#_) [data-composer-mode][aria-checked="true"] { background: var(--grad); color: #fff; }
+[data-skin="aislop"]:not(#_) [data-composer-toolbar] button { border-radius: 9999px; }
+[data-skin="aislop"]:not(#_) [data-composer-send] { background: var(--grad); color: #fff; border: 0; border-radius: 9999px; box-shadow: var(--glow); }
+
+/* footer */
+[data-skin="aislop"]:not(#_) footer[data-tap-region="footer"] { background: rgb(15 10 40 / .6); border-top: 1px solid rgb(255 255 255 / .08); color: var(--text-muted); }
+[data-skin="aislop"]:not(#_) footer[data-tap-region="footer"] [data-footer-status] button span::after { content: " · Powered by AI ✨"; color: #e9d5ff; }
+[data-skin="aislop"]:not(#_) dialog, [data-skin="aislop"]:not(#_) .shadow-overlay { background: rgb(27 18 64 / .92); border: 1px solid rgb(255 255 255 / .15); backdrop-filter: blur(20px); }
+
+/* decor */
+[data-skin="aislop"]:not(#_) .decor-aurora { position: absolute; inset: 0; background: radial-gradient(50% 30% at 50% 45%, rgb(245 158 11 / .08), transparent); }
+[data-skin="aislop"]:not(#_) .decor-delve { position: absolute; right: 12px; top: 98px; width: 394px; box-sizing: border-box; padding: 8px 12px; border-radius: 14px; background: linear-gradient(90deg, rgb(124 58 237 / .35), rgb(219 39 119 / .3)); border: 1px solid rgb(255 255 255 / .15); color: #f5f3ff; font-size: .85rem; }
