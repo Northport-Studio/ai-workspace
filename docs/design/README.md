@@ -14,9 +14,52 @@ This folder is the visual contract for `apps/web` and `packages/shared/ui`.
 | [screens.md](screens.md) | One section per screen: its layout, states and the components it is made of. |
 | [coding-notes.md](coding-notes.md) | Behaviour the screens encode (paths, names, timing) and where the build deliberately differs. |
 
-`/design-system` shows every shared component in light and dark, side by
-side. `bun run check:catalog` keeps it complete and `bun run check:tokens`
-keeps components on the tokens.
+`/design-system` is a component viewer: pick a component in the tree, see one
+live instance and change its props from the controls panel. See
+[Stories](#stories) for how to add one. `bun run check:catalog` keeps it
+complete, `bun run check:overlays` keeps it free of dialogs that open on
+their own, and `bun run check:tokens` keeps components on the tokens.
+
+## Stories
+
+A story is one component plus the props a person can change. It lives in
+`apps/web/src/lib/catalog/stories/*.story.ts` and is collected by
+`import.meta.glob`, so there is no registry to edit. The shape follows
+Storybook's CSF (`args`, `argTypes`, named presets).
+
+```ts
+export default [
+  defineStory({
+    component: "Button",            // the name exported from packages/shared/ui; also ?c=
+    title: "Button",
+    section: "primitives",          // a registry.ts section id
+    render: ButtonStory,            // a Svelte component that receives args as props
+    argTypes: {
+      text: { control: "text", label: "Label" },
+      variant: { control: "select", options: ["primary", "secondary", "ghost", "danger"] },
+      loading: { control: "boolean" },
+      open: { control: "action", target: "open" },   // overlays open from a control
+    },
+    args: { text: "Start work", variant: "secondary", loading: false, open: false },
+    presets: { Loading: { variant: "primary", loading: true } },  // "All states" tab
+  }),
+];
+```
+
+- Controls: `select`, `boolean`, `text`, `number`, `range`, `icon`, `action`.
+- `render` is the component itself when it takes plain props (`Status`,
+  `Spinner`), or a small wrapper in `stories/*.svelte` when it needs a
+  snippet, a list or an overlay.
+- An overlay story takes an `open` arg driven by an `action` control and
+  starts closed. Nothing may be open on load; `check:overlays` fails when it is.
+- The viewer keeps the picked component and its args in the URL:
+  `/design-system?c=Button&variant=danger&size=sm&theme=dark&vp=phone&bg=paper&tab=states`.
+  `?section=<id>` still shows one whole section (used by `bun run capture`).
+- A component without a story is listed in the tree and rendered as its
+  section's `<Demo name="…">`, filtered to that one demo and to the chosen
+  theme. Converting one means adding a story and deleting the demo.
+- `bun run check:catalog` accepts a story or a `<Demo>` as coverage; every
+  exported component must have a `covers` entry.
 
 ## Principles
 

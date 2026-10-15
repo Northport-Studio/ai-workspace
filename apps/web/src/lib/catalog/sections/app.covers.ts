@@ -60,4 +60,5 @@ export const covers = [
 	"AccountPanel",
 	"NavMenu",
 	"CommandPalette",
+	"SidebarCustomizeDialog",
 ];
