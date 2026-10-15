@@ -268,6 +268,8 @@ export interface EnvVar {
 	detail: string | null;
 }
 
+/** Names a front end bundles into browser code. */
+const BROWSER_VAR = /^(PUBLIC_|VITE_|NEXT_PUBLIC_|NUXT_PUBLIC_|REACT_APP_|EXPO_PUBLIC_)/;
 const PLACEHOLDER = /\{\{\s*(secret:([A-Za-z0-9_.-]+)|app\.([a-z0-9-]+)\.(url|host))\s*\}\}/g;
 const rowScope = (r: AppEnvRow) => (r.repoId ? (r.appName ? "app" : "repo") : "all");
 
@@ -383,6 +385,8 @@ export function renderEnv(input: {
 				return "";
 			}
 			if (field === "url" && !sibling.url) flag("broken-link", `${all}: the app ${app} has no URL (no domain yet, or no public port)`);
+			// A variable that browser code reads (the bundler exposes PUBLIC_*, VITE_*, NEXT_PUBLIC_*) cannot reach an internal alias.
+			if (field === "host" && BROWSER_VAR.test(name) && status === "ok") detail = `${all} is the internal host, which a browser cannot reach; use {{app.${app}.url}} for ${name}`;
 			return (field === "url" ? sibling.url : sibling.alias) ?? "";
 		});
 		if (usesSecret) secret.add(name);

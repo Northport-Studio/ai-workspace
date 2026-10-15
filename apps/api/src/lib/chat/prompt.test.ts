@@ -341,6 +341,10 @@ describe("prompts", () => {
 		expect(workspace).toContain('{ "app": "redis", "env": "REDIS_URL" }');
 		expect(workspace).toContain("{{app.<name>.host}}");
 		expect(workspace).toContain("YARD_APP_<NAME>_URL");
+		expect(workspace).toContain("browser code reads");
+		expect(workspace).toContain("is only for server-side code");
+		expect(workspace).toContain("only works when the web app itself proxies it");
+		expect(workspace).toContain('"CORS_ORIGIN": "{{app.web.url}}"');
 		expect(workspace).toContain("An optional integration");
 		expect(workspace).toContain("Never put a secret's value in the reply");
 		// Where env is set moved out of the workspace settings.

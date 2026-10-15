@@ -97,6 +97,16 @@ describe("renderEnv", () => {
 	const hosts = (app: string) => [{ port: app, portNumber: 1, host: `${app}-internalize.apps.example.com`, url: `https://${app}-internalize.apps.example.com`, visibility: "team" as const, kind: "domain" as const }];
 	const byName = <T extends { name: string }>(vars: T[]) => Object.fromEntries(vars.map((v) => [v.name, v]));
 
+	test("a browser-style variable that links to a sibling's host is warned about, and one that links to its url is not", () => {
+		const spec = { ...webApp, env: { PUBLIC_API_URL: "http://{{app.api.host}}:3000", VITE_API_URL: "{{app.api.url}}", API_INTERNAL: "http://{{app.api.host}}:3000" } };
+		const out = renderEnv({ spec, repoId: "rep_1", app: "web", hosts: hosts("web"), siblings, layers: { workspace: [], project: [], secretValues: new Map() }, orgSecret: () => null });
+		const vars = byName(out.vars);
+		expect(vars.PUBLIC_API_URL?.status).toBe("ok");
+		expect(vars.PUBLIC_API_URL?.detail).toContain("a browser cannot reach");
+		expect(vars.VITE_API_URL?.detail).toBeNull();
+		expect(vars.API_INTERNAL?.detail).toBeNull();
+	});
+
 	test("a web app's link to its API is the API's hosted URL plus the path; a link to an app that is not there is broken", () => {
 		const out = renderEnv({ spec: webApp, repoId: "rep_1", app: "web", hosts: hosts("web"), siblings, layers: { workspace: [], project: [], secretValues: new Map() }, orgSecret: () => null });
 		expect(out.env.PUBLIC_API_URL).toBe("https://api-internalize.apps.example.com/api/v1");
