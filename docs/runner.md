@@ -1254,7 +1254,7 @@ each a URL. It is turned on and configured in the runner's settings in Yard
 one shows no hosting until it is updated.
 
 **Needs Docker.** Apps run in containers, behind Traefik (`traefik:v3.4`,
-container `yard-proxy`), which the runner pulls and starts itself. Without
+container `yard-proxy-<id>`), which the runner pulls and starts itself. Without
 Docker, hosting reports "Docker is not available" with the reason (not on
 PATH, no permission on the socket, the daemon not running, a timeout) and
 runs nothing. With Docker and a proxy that did not start, it reports that
@@ -1264,7 +1264,7 @@ every 5 min) and probes Docker again when an app is started, so a daemon
 that comes up late or a port that frees needs no restart.
 
 **Runner in a container, and behind Coolify.** A runner started from
-`docker-compose.runner.yml` joins the `yard-proxy` network and each
+`docker-compose.runner.yml` joins the `yard-proxy-<id>` network and each
 project's network itself, because the host's bridge addresses are not its
 own. On a machine where another proxy holds 80 and 443 (Coolify's
 `coolify-proxy`), set **Listen address** in the runner's Hosting settings (or
@@ -1272,9 +1272,44 @@ own. On a machine where another proxy holds 80 and 443 (Coolify's
 front:
 [hosting.md](hosting.md#runner-behind-coolify-or-another-proxy).
 
-**What turning it on does:** the runner starts `yard-proxy` on `listen`
+**Several runners on one server.** Paste the token, start the runner, nothing
+else. Each runner has its own proxy, `yard-proxy-<id>`, and network of the
+same name; starting one never touches another's.
+
+- **Runner id.** Made once into `<data>/runner-id` and read on every start,
+  so moving or renaming the data directory keeps the proxy and its routes.
+  `RUNNER_HOSTING_PROXY_NAME` overrides it. A `yard-proxy` of an earlier
+  version started from this data directory is adopted (renamed, moved to the
+  new network); one from another data directory is left alone.
+- **Port and address.** With no `listen` set and 443 taken by something other
+  than this runner's proxy, the runner picks the first free port, keeps it in
+  `<data>/hosting/listen.json` and binds the Docker bridge gateway
+  (`docker network inspect bridge`, typically `172.17.0.1`), which a front
+  proxy in a container can reach. Never 0.0.0.0 unless you set `listen`.
+- **Healing.** A removed or replaced proxy is set up again on the health
+  check and the project networks are re-joined, without restarting apps. A
+  container of the proxy's name that another runner owns is never removed.
+- **Doctor.** `yard runner hosting doctor` prints the proxy's name, network,
+  listen address (with its source), published port from `docker inspect` and
+  data directory, what to put in your front proxy (domain and upstream), and
+  tests the upstream with a request from a container: any HTTP answer counts,
+  a refusal, a timeout or a 5xx fails.
+
+**Behind Coolify/Traefik.** Coolify's Traefik runs in a container, so
+`127.0.0.1:8443` gives a 502. Use the bridge address `172.17.0.1:8443`:
+allow the port, set the same address as the upstream in the front proxy's
+dynamic config, and expect the `tls off` warning. In compose pass the
+setting through under `environment:`, or a value set only in Coolify never
+reaches the container:
+
+```yaml
+environment:
+  RUNNER_HOSTING_LISTEN: '${RUNNER_HOSTING_LISTEN:-127.0.0.1:8443}'
+```
+
+**What turning it on does:** the runner starts `yard-proxy-<id>` on `listen`
 (and `:80` for http-01), writes its routes, serves its own pages on the
-`yard-proxy` network's gateway only (on all addresses of its own container
+`yard-proxy-<id>` network's gateway only (on all addresses of its own container
 when it is one), and reports `hosting.state` (proxy, ports, certificate,
 Docker and why it does not answer, tunnel, last error). Its domain serves apps only
 after **Verify** found `_yard-verify.<domain> TXT "yard-verify=<token>"`.
@@ -1294,6 +1329,7 @@ runner):
 | Variable | `set` flag | Default | Meaning |
 | --- | --- | --- | --- |
 | `RUNNER_HOSTING_LISTEN` | `--listen <host:port>` | Yard's **Listen address**, else `0.0.0.0:443` | where the proxy listens; wins over the address set in Yard (`--listen yard` drops the saved one) |
+| `RUNNER_HOSTING_PROXY_NAME` | — | the id in `<data>/runner-id` | the runner's id in `yard-proxy-<id>` |
 | `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY` | `--cert <file> --key <file>` | — | the certificate for TLS `manual` |
 | `RUNNER_HOSTING_ACME_EMAIL` | `--acme-email <email>` | — | the Let's Encrypt account for `http01` / `dns01` |
 | `RUNNER_HOSTING_DNS_TOKEN_FILE` | `--dns-token-file <file>` | — | a 0600 file with a Cloudflare API token that may edit the zone's DNS, for `dns01`; mounted read-only into the proxy |

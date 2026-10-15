@@ -3,15 +3,16 @@
  * on in the runner's settings in Yard; here are only the parts that stay on
  * this machine, what the runner last reported, and a doctor.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { hostingListen, type RunnerConfig } from "../config.ts";
 import { inContainer } from "../data-dir-mount.ts";
 import { readSnapshot } from "../hosting/index.ts";
-import { dockerAvailable, dockerCli, imageExists, inspectContainer, portHolder, portTakenMessage } from "../hosting/docker.ts";
+import { type ContainerInfo, type Docker, dockerAvailable, dockerCli, imageExists, inspectContainer, portHolder, portTakenMessage } from "../hosting/docker.ts";
 import { hostingDir } from "../hosting/migrate.ts";
-import { PROXY_CONTAINER, PROXY_IMAGE } from "../hosting/proxy.ts";
+import { peekRunnerId } from "../hosting/identity.ts";
+import { PROXY_IMAGE } from "../hosting/proxy.ts";
 import { diagnoseRoute, isPrivateHost, sampleHost } from "@yard/shared/protocol";
 import { loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
 import { arg, fail, say } from "./util.ts";
@@ -84,13 +85,26 @@ export const upstreamIsPrivate = (listen: string): boolean => {
  * Behind another proxy (detected, or an address set that way): the upstream answers from inside that proxy's
  * container, and a sample host under the domain reaches this runner through it. Each failure is a plain sentence.
  */
+/**
+ * What a 502 from the front proxy most likely means, from what the doctor knows: the proxy is published on loopback
+ * while the upstream it should have is a private address (the runner did not get RUNNER_HOSTING_LISTEN), else a
+ * project network the proxy is not on. Null when neither explains it.
+ */
+export function hint502(o: { published: string | null; configuredUpstream: string | null; proxyName: string; missingNetworks: string[] }): string | null {
+	if (o.published && isLoopback(o.published) && o.configuredUpstream && !isLoopback(o.configuredUpstream) && upstreamIsPrivate(o.configuredUpstream)) {
+		return `the proxy is published on ${o.published.slice(0, o.published.lastIndexOf(":"))}; the runner did not receive RUNNER_HOSTING_LISTEN (${o.configuredUpstream}). Pass it under environment: in compose and restart the runner.`;
+	}
+	if (o.missingNetworks.length) return `the proxy is not on ${o.missingNetworks.join(", ")}: ${o.missingNetworks.map((n) => `docker network connect ${n} ${o.proxyName}`).join("; ")}`;
+	return null;
+}
+
 export async function behindChecks(
-	o: { listen: string; owner: { name: string; kind: string } | null; bridgeUpstream: string | null; domain: string | null; exec: (container: string, url: string) => Promise<boolean>; probe: (host: string) => Promise<{ addresses: string[]; response: { status: number; body: string } | { error: string } }> },
+	o: { listen: string; owner: { name: string; kind: string } | null; bridgeUpstream: string | null; domain: string | null; hint?: () => string | null; exec: (container: string, url: string) => Promise<boolean>; probe: (host: string) => Promise<{ addresses: string[]; response: { status: number; body: string } | { error: string } }> },
 	say: (line: string) => void,
 ): Promise<boolean> {
 	let ok = true;
 	if (!upstreamIsPrivate(o.listen)) {
-		say(`! the proxy listens on ${o.listen}: a runner behind another proxy should listen on 127.0.0.1 (or a private address), not on a public one. Firewall it to the front proxy.`);
+		say(`! the proxy listens on ${o.listen}: a runner behind another proxy should listen on the Docker bridge address (172.17.0.1) or a private one, not on a public one. Firewall it to the front proxy.`);
 		ok = false;
 	} else say(`✓ the upstream ${o.listen} is a loopback or private address`);
 	if (o.owner?.kind === "container") {
@@ -106,11 +120,129 @@ export async function behindChecks(
 	} else if (o.owner) say(`  ${o.owner.name} runs on the host: it reaches ${o.listen} directly.`);
 	if (o.domain) {
 		const host = sampleHost(o.domain);
-		const d = diagnoseRoute(o.domain, await o.probe(host));
+		const got = await o.probe(host);
+		const d = diagnoseRoute(o.domain, got);
 		say(`${d.ok ? "✓" : "✗"} ${host}: ${d.message}${d.fix ? ` ${d.fix}` : ""}`);
+		if ("status" in got.response && got.response.status === 502) {
+			const why = o.hint?.();
+			if (why) say(`  502 from the front proxy: ${why}`);
+		}
 		ok &&= d.ok;
 	}
 	return ok;
+}
+
+/** How a request from a container to the runner's upstream address went. */
+export type UpstreamProbe = { kind: "ok"; status: number } | { kind: "server_error"; status: number } | { kind: "refused" } | { kind: "timeout" } | { kind: "error"; detail: string };
+
+/**
+ * Reads what `wget -S` printed. Any HTTP response below 500 (a 404 included) means the address is reachable from a
+ * container; a 5xx, a refused connection and a timeout are failures, each its own kind.
+ */
+export function classifyProbe(r: { code: number; stdout: string; stderr: string }): UpstreamProbe {
+	const text = `${r.stderr}\n${r.stdout}`;
+	const m = [...text.matchAll(/HTTP\/\d(?:\.\d)?\s+(\d{3})/g)].at(-1);
+	if (m) {
+		const status = Number(m[1]);
+		return status >= 500 ? { kind: "server_error", status } : { kind: "ok", status };
+	}
+	if (r.code === 124 || /timed out|timeout/i.test(text)) return { kind: "timeout" };
+	if (/refused|connection reset|no route to host|unreachable/i.test(text)) return { kind: "refused" };
+	return { kind: "error", detail: text.trim().split("\n").slice(-1)[0]?.slice(0, 200) || `exit ${r.code}` };
+}
+
+/** The doctor's line for a probe, with the hint for its failure. */
+export function upstreamVerdict(p: UpstreamProbe, upstream: string): { ok: boolean; line: string } {
+	if (p.kind === "ok") return { ok: true, line: `✓ a container reaches the upstream ${upstream} (HTTP ${p.status})` };
+	const loop = upstream.startsWith("127.") ? ` ${upstream} is loopback: a container's 127.0.0.1 is its own. Bind the Docker bridge address instead (RUNNER_HOSTING_LISTEN=172.17.0.1:8443).` : "";
+	if (p.kind === "refused") return { ok: false, line: `✗ a container is refused at ${upstream}: nothing listens there for it.${loop} Check the address and port, and that the proxy publishes it (docker ps), or a firewall in between.` };
+	if (p.kind === "timeout") return { ok: false, line: `✗ a container timed out reaching ${upstream}.${loop} A firewall (ufw, the cloud's security group) usually drops the Docker bridge's traffic to this port: allow it.` };
+	if (p.kind === "server_error") return { ok: false, line: `✗ ${upstream} answers ${p.status} to a container: the address is reached, but what answers is not working (the proxy up? yard runner hosting doctor shows its state).` };
+	return { ok: false, line: `✗ the request from a container to ${upstream} failed: ${p.detail}` };
+}
+
+export interface FrontProxyInput {
+	/** The proxy container, as the running runner reports it (`HostingState.proxyInfo`), or what the doctor derived. */
+	info: { id: string | null; name: string; network: string | null; image: string; dataDir: string; adoptedLegacy: boolean };
+	/** The address the running runner uses and where it came from (`LISTEN_FROM` text). */
+	listen: { address: string | null; source: string };
+	/** What `docker inspect` says the proxy publishes for its web port, `host:port`; null: not running. */
+	published: string | null;
+	/** This shell's `RUNNER_HOSTING_LISTEN`. */
+	shellListen: string | null;
+	domain: string | null;
+	/** Other runners' proxies on this daemon with the domains they serve. */
+	others: { name: string; domains: string[] }[];
+}
+
+const anyHost = (h: string) => ["", "0.0.0.0", "::", "[::]"].includes(h);
+/** `host:port` of what Docker publishes against what the runner resolved: the same port, and the same host (any address matches any address). */
+export function samePublish(published: string, listen: string): boolean {
+	const [ph, pp] = [published.slice(0, published.lastIndexOf(":")), published.slice(published.lastIndexOf(":") + 1)];
+	const [lh, lp] = [listen.slice(0, listen.lastIndexOf(":")), listen.slice(listen.lastIndexOf(":") + 1)];
+	return pp === lp && (ph === lh || (anyHost(ph) && anyHost(lh)));
+}
+
+const isLoopback = (listen: string) => listen.startsWith("127.") || listen.startsWith("localhost") || listen.startsWith("[::1]");
+
+/** The "front proxy" block, the mismatches, and what to put in the proxy in front. Lines and whether all is well. */
+export function frontProxyLines(i: FrontProxyInput): { lines: string[]; ok: boolean } {
+	const lines: string[] = [];
+	let ok = true;
+	lines.push("front proxy:");
+	lines.push(`  container      ${i.info.name}`);
+	lines.push(`  network        ${i.info.network ?? "(not reported yet)"}`);
+	lines.push(`  image          ${i.info.image}`);
+	lines.push(`  data directory ${i.info.dataDir}`);
+	lines.push(`  runner id      ${i.info.id ?? "(not made yet: the runner writes runner-id on its first start)"}${i.info.adoptedLegacy ? " (took over a legacy yard-proxy)" : ""}`);
+	lines.push(`  listen         ${i.listen.address ?? "(not reported yet)"} (${i.listen.source})`);
+	lines.push(`  published      ${i.published ?? "the proxy is not running"} (docker inspect ${i.info.name})`);
+	if (i.published && i.listen.address && !samePublish(i.published, i.listen.address)) {
+		lines.push(`✗ the proxy is published on ${i.published} but the runner uses ${i.listen.address}: the runner recreates it within a retry cycle, or restart it (yard runner service restart).`);
+		ok = false;
+	}
+	if (i.shellListen && i.listen.address && i.shellListen !== i.listen.address) {
+		lines.push(`! this shell has RUNNER_HOSTING_LISTEN=${i.shellListen}, but the running runner uses ${i.listen.address}: the service (or the compose file) did not pass it on. Under environment: use RUNNER_HOSTING_LISTEN: '\${RUNNER_HOSTING_LISTEN:-127.0.0.1:8443}'.`);
+		ok = false;
+	}
+	if (i.listen.address) {
+		lines.push("what to put in your front proxy:");
+		if (i.domain) {
+			lines.push(`  domain    ${i.domain}, *.${i.domain}`);
+			lines.push(`  upstream  http://${i.listen.address}`);
+			if (isLoopback(i.listen.address)) lines.push("! that upstream is loopback: a front proxy in a container cannot reach it. Use the Docker bridge address (docker network inspect bridge, typically 172.17.0.1).");
+		} else lines.push(`  upstream  http://${i.listen.address}  (no verified domain yet)`);
+		const clash = i.domain ? i.others.filter((o) => o.domains.includes(i.domain!.toLowerCase())) : [];
+		for (const o of clash) {
+			lines.push(`! ${o.name} on this machine serves ${i.domain} too: two runners cannot share a domain (the front proxy would send each request to only one of them). Give each its own domain.`);
+			ok = false;
+		}
+	}
+	return { lines, ok };
+}
+
+/** The domains another runner's proxy serves, read from its `hosting.yml` (the runner's own names: `yard.<domain>`). */
+export function domainsInHostingConfig(text: string): string[] {
+	return [...new Set([...text.matchAll(/Host\(`yard\.([a-z0-9.-]+)`\)/gi)].map((m) => m[1]!.toLowerCase()))];
+}
+
+/** The other yard proxies on this Docker daemon and the domains they serve (those whose directory this shell can read). */
+async function otherProxies(docker: Docker, own: string): Promise<{ name: string; domains: string[] }[]> {
+	const ps = await docker.run(["ps", "-a", "--filter", "label=yard.hosting=1", "--format", "{{.Names}}"], { timeoutMs: 15_000 });
+	if (ps.code !== 0) return [];
+	const out: { name: string; domains: string[] }[] = [];
+	for (const name of ps.stdout.split("\n").map((n) => n.trim()).filter((n) => n.startsWith("yard-proxy") && n !== own)) {
+		const info: ContainerInfo | null = await inspectContainer(docker, name);
+		const dynamic = info?.mounts.find((m) => m.destination === "/etc/traefik/dynamic");
+		let domains: string[] = [];
+		try {
+			if (dynamic) domains = domainsInHostingConfig(readFileSync(`${dynamic.source}/hosting.yml`, "utf8"));
+		} catch {
+			// Not readable from here (another user's directory, or a path inside another container).
+		}
+		out.push({ name, domains });
+	}
+	return out;
 }
 
 export async function hostingCommand(config: RunnerConfig): Promise<number> {
@@ -198,6 +330,9 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 			ok &&= own.length > 0 && same && !!verify;
 		} else if (settings?.enabled && !settings.public && !settings.edge) say("! no verified domain yet: apps get no URLs until Verify succeeds in the runner's Hosting settings (or Free subdomain is on)");
 		const docker = dockerCli();
+		let publishedNow: string | null = null;
+		let proxyNameNow = "yard-proxy";
+		let missingNow: string[] = [];
 		const probe = await dockerAvailable(docker);
 		const hasDocker = probe.ok;
 		say(`${mark(hasDocker)} docker ${hasDocker ? "answers" : `is not available: ${probe.reason}. This runner cannot run apps`}`);
@@ -212,14 +347,43 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 		}
 		if (hasDocker) {
 			say((await imageExists(docker, PROXY_IMAGE)) ? `✓ ${PROXY_IMAGE} is present` : `! ${PROXY_IMAGE} is not pulled yet; turning hosting on pulls it`);
-			const proxy = await inspectContainer(docker, PROXY_CONTAINER);
-			say(`${mark(!!proxy?.running, !settings?.enabled)} ${PROXY_CONTAINER} ${proxy?.running ? "is running" : "is not running"}`);
-			const { listen: address, from } = hostingListen(config.hosting, settings?.listen);
-			say(`  the proxy listens on ${address} (${LISTEN_FROM[from]})`);
+			const runnerId = snapshot?.state.proxyInfo?.id ?? peekRunnerId(dir);
+			const proxyName = snapshot?.state.proxyInfo?.name ?? (runnerId ? `yard-proxy-${runnerId}` : "yard-proxy");
+			const proxy = await inspectContainer(docker, proxyName);
+			say(`${mark(!!proxy?.running, !settings?.enabled)} ${proxyName} ${proxy?.running ? "is running" : "is not running"}`);
+			// The running runner's own address (this shell may not have been given the same environment).
+			const mine = hostingListen(config.hosting, settings?.listen);
+			const reported = snapshot?.state.listen ?? null;
+			const address = reported ?? mine.listen;
+			const sourceText = snapshot?.state.listenFrom ? (snapshot.state.listenFrom === "auto" ? "chosen by the runner: another proxy holds :443" : LISTEN_FROM[snapshot.state.listenFrom]) : LISTEN_FROM[mine.from];
+			const web = proxy?.published.find((p) => p.containerPort === 8000);
+			const front = frontProxyLines({
+				info: { id: runnerId, name: proxyName, network: snapshot?.state.proxyInfo?.network ?? (runnerId ? `yard-proxy-${runnerId}` : null), image: snapshot?.state.proxyInfo?.image ?? PROXY_IMAGE, dataDir: snapshot?.state.proxyInfo?.dataDir ?? `${dir}/proxy`, adoptedLegacy: snapshot?.state.proxyInfo?.adoptedLegacy ?? false },
+				listen: { address: reported, source: sourceText },
+				published: web ? `${web.host === "" ? "0.0.0.0" : web.host}:${web.port}` : null,
+				shellListen: process.env.RUNNER_HOSTING_LISTEN?.trim() || null,
+				domain: settings?.domain ?? null,
+				others: await otherProxies(docker, proxyName),
+			});
+			for (const line of front.lines) say(line);
+			ok &&= front.ok;
+			publishedNow = web ? `${web.host === "" ? "0.0.0.0" : web.host}:${web.port}` : null;
+			proxyNameNow = proxyName;
+			// Project networks of this daemon that the proxy is not on: a 502 for the apps on them.
+			const nets = await docker.run(["network", "ls", "--filter", "label=yard.hosting=1", "--format", "{{.Name}}"], { timeoutMs: 15_000 });
+			const on = new Set(Object.keys(proxy?.ips ?? {}));
+			missingNow = nets.code === 0 && proxy?.running ? nets.stdout.split("\n").map((n) => n.trim()).filter((n) => n.startsWith("yard-net-") && !on.has(n)) : [];
+			if (reported) {
+				// A request from a container, as the front proxy would make it: any HTTP answer below 500 counts.
+				const r = await docker.run(["run", "--rm", "--network", "bridge", "--entrypoint", "wget", PROXY_IMAGE, "-S", "-q", "-O", "/dev/null", "-T", "5", `http://${reported}/.well-known/yard-runner`], { timeoutMs: 40_000 });
+				const verdict = upstreamVerdict(classifyProbe(r), reported);
+				say(verdict.line);
+				ok &&= verdict.ok;
+			}
 			const ports = [address, ...(settings?.tls === "http01" ? [`${hostOf(address)}:80`] : [])];
 			for (const listen of ports) {
 				// Another container that publishes the port is named (Coolify's or another proxy); else a bind says whether a process holds it.
-				const holder = await portHolder(docker, hostOf(listen), portOf(listen), PROXY_CONTAINER);
+				const holder = await portHolder(docker, hostOf(listen), portOf(listen), proxyName);
 				if (holder) {
 					say(`✗ ${portTakenMessage(portOf(listen), holder)}`);
 					ok = false;
@@ -246,6 +410,7 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 					owner: behind ? { name: behind.owner, kind: behind.ownerKind } : null,
 					bridgeUpstream: behind?.bridgeUpstream ?? null,
 					domain: settings.domain,
+					hint: () => hint502({ published: publishedNow, configuredUpstream: process.env.RUNNER_HOSTING_LISTEN?.trim() || listen, proxyName: proxyNameNow, missingNetworks: missingNow }),
 					exec: async (container, url) => {
 						if (!hasDocker) return false;
 						// The proxy's image has wget (busybox) or curl; each URL is its own argv element.

@@ -124,6 +124,8 @@ export interface AppsOptions {
 	 * it before the network is removed. Absent on a runner that runs on the host.
 	 */
 	runnerNetwork?: { join(network: string): Promise<void>; leave(network: string): Promise<void> };
+	/** Labels for the project networks this runner creates (`yard.runner=<id>`), so a runner's networks can be told apart. */
+	networkLabels?: Record<string, string>;
 }
 
 class Superseded extends Error {}
@@ -299,7 +301,7 @@ export class Apps {
 		}
 
 		this.set(id, "starting");
-		await ensureNetwork(this.o.docker, req.network);
+		await ensureNetwork(this.o.docker, req.network, this.o.networkLabels);
 		if (this.o.proxy && req.hosts.length) await this.o.proxy.join(req.network);
 		await this.o.runnerNetwork?.join(req.network);
 		this.guard(id, gen);
@@ -561,6 +563,36 @@ export class Apps {
 				this.follow(id, l.gen, hostedNames.container(id));
 			}
 		}
+	}
+
+	/**
+	 * Joins the proxy to the project network of every instance that has routes and is running, unless it is on it
+	 * already. Run after the proxy was created, recreated or adopted, after a runner restart, and on the periodic health
+	 * check, so routes work again without restarting the apps. A join that fails is returned per network.
+	 */
+	async rejoin(): Promise<{ failed: { network: string; error: string }[] }> {
+		const failed: { network: string; error: string }[] = [];
+		const proxy = this.o.proxy;
+		if (!proxy) return { failed };
+		const known = proxy.networks ? await proxy.networks() : [];
+		// Not running: nothing to join (the caller reports the proxy itself).
+		if (known === null) return { failed };
+		const have = new Set(known);
+		const wanted = new Set<string>();
+		for (const fileId of proxy.published()) {
+			const info = await inspectContainer(this.o.docker, `yard-app-${fileId}`);
+			if (!info?.running) continue;
+			for (const network of Object.keys(info.ips)) if (network.startsWith("yard-net-")) wanted.add(network);
+		}
+		for (const network of wanted) {
+			if (have.has(network)) continue;
+			try {
+				await proxy.join(network);
+			} catch (err) {
+				failed.push({ network, error: err instanceof Error ? err.message : String(err) });
+			}
+		}
+		return { failed };
 	}
 
 	/** Stops following logs (the containers keep running). */

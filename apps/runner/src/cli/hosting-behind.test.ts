@@ -35,3 +35,53 @@ describe("yard runner hosting doctor, behind another proxy", () => {
 		expect(r.text).toContain(words);
 	});
 });
+
+import { classifyProbe, frontProxyLines, hint502, upstreamVerdict } from "./hosting.ts";
+
+describe("the doctor's request from a container", () => {
+	test("any HTTP answer below 500, a 404 included, is reachable", () => {
+		expect(upstreamVerdict(classifyProbe({ code: 1, stdout: "", stderr: "  HTTP/1.1 404 Not Found\nwget: server returned error: HTTP/1.1 404 Not Found" }), "172.17.0.1:8443").ok).toBe(true);
+		expect(upstreamVerdict(classifyProbe({ code: 0, stdout: "", stderr: "  HTTP/1.1 200 OK" }), "172.17.0.1:8443").ok).toBe(true);
+	});
+	test("a refused connection fails, with the loopback hint", () => {
+		const v = upstreamVerdict(classifyProbe({ code: 1, stdout: "", stderr: "wget: can't connect to remote host: Connection refused" }), "127.0.0.1:8443");
+		expect(v.ok).toBe(false);
+		expect(v.line).toContain("refused");
+		expect(v.line).toContain("loopback");
+	});
+	test("a timeout fails", () => {
+		const v = upstreamVerdict(classifyProbe({ code: 1, stdout: "", stderr: "wget: download timed out" }), "172.17.0.1:8443");
+		expect(v.ok).toBe(false);
+		expect(v.line).toContain("timed out");
+	});
+	test("a 5xx fails", () => {
+		const v = upstreamVerdict(classifyProbe({ code: 1, stdout: "", stderr: "  HTTP/1.1 502 Bad Gateway" }), "172.17.0.1:8443");
+		expect(v).toMatchObject({ ok: false });
+		expect(v.line).toContain("502");
+	});
+});
+
+describe("the doctor's front proxy block", () => {
+	const info = { id: "ab12cd34", name: "yard-proxy-ab12cd34", network: "yard-proxy-ab12cd34", image: "traefik:v3.4", dataDir: "/data/proxy", adoptedLegacy: false };
+	test("prints name, network, listen with source, data dir and the upstream to use", () => {
+		const r = frontProxyLines({ info, listen: { address: "172.17.0.1:8443", source: "chosen by the runner" }, published: "172.17.0.1:8443", shellListen: null, domain: "apps.example.com", others: [] });
+		expect(r.ok).toBe(true);
+		const t = r.lines.join("\n");
+		for (const w of ["yard-proxy-ab12cd34", "172.17.0.1:8443 (chosen by the runner)", "/data/proxy", "upstream  http://172.17.0.1:8443", "apps.example.com"]) expect(t).toContain(w);
+	});
+	test("flags a published port that differs and a shell env the runner did not get", () => {
+		const r = frontProxyLines({ info, listen: { address: "172.17.0.1:8443", source: "env" }, published: "127.0.0.1:8443", shellListen: "172.17.0.1:8443x", domain: null, others: [] });
+		expect(r.ok).toBe(false);
+		expect(r.lines.join("\n")).toContain("published on 127.0.0.1:8443");
+		expect(r.lines.join("\n")).toContain("RUNNER_HOSTING_LISTEN");
+	});
+	test("warns when two runners share a domain", () => {
+		const r = frontProxyLines({ info, listen: { address: "172.17.0.1:8443", source: "env" }, published: "172.17.0.1:8443", shellListen: null, domain: "apps.example.com", others: [{ name: "yard-proxy-ffff", domains: ["apps.example.com"] }] });
+		expect(r.ok).toBe(false);
+		expect(r.lines.join("\n")).toContain("share a domain");
+	});
+	test("a 502 with the proxy on loopback names RUNNER_HOSTING_LISTEN; else a missing network", () => {
+		expect(hint502({ published: "127.0.0.1:8443", configuredUpstream: "172.17.0.1:8443", proxyName: "p", missingNetworks: [] })).toContain("did not receive RUNNER_HOSTING_LISTEN");
+		expect(hint502({ published: "172.17.0.1:8443", configuredUpstream: "172.17.0.1:8443", proxyName: "p", missingNetworks: ["yard-net-x"] })).toContain("docker network connect yard-net-x p");
+	});
+});

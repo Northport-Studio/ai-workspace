@@ -253,8 +253,8 @@ export const HostingListen = z
 		return port >= 1 && port <= 65535;
 	}, "The port must be between 1 and 65535.");
 
-/** Where the listen address a runner uses came from: its environment, its config.json, Yard's setting, or the default. */
-export const HostingListenFrom = z.enum(["env", "machine", "yard", "default"]);
+/** Where the listen address a runner uses came from: its environment, its config.json, Yard's setting, the default, or chosen by the runner itself (`auto`: another proxy holds :443). */
+export const HostingListenFrom = z.enum(["env", "machine", "yard", "default", "auto"]);
 export type HostingListenFrom = z.infer<typeof HostingListenFrom>;
 
 /**
@@ -315,6 +315,29 @@ export const HostingBehindProxy = z.object({
 });
 export type HostingBehindProxy = z.infer<typeof HostingBehindProxy>;
 
+/** One thing wrong with hosting that has a concrete fix, as the apps screen and the doctor show it. */
+export const HostingProblem = z.object({
+	kind: z.enum(["name_conflict", "join_failed", "published_on_loopback", "proxy_missing"]),
+	message: z.string().max(500),
+	/** What to do about it, copyable (`docker network connect yard-net-… yard-proxy-…`). */
+	fix: z.string().max(500),
+	/** The project network a failed join was about. */
+	network: z.string().max(100).nullish(),
+});
+export type HostingProblem = z.infer<typeof HostingProblem>;
+
+/** The proxy a runner runs, for the doctor and the apps screen: `yard-proxy-<id>` and what it sits on. */
+export const HostingProxyInfo = z.object({
+	id: z.string().max(60),
+	name: z.string().max(100),
+	network: z.string().max(100),
+	image: z.string().max(200),
+	dataDir: z.string().max(500),
+	/** A `yard-proxy` of an earlier version, started from this data directory, was taken over. */
+	adoptedLegacy: z.boolean(),
+});
+export type HostingProxyInfo = z.infer<typeof HostingProxyInfo>;
+
 /** How a runner's hosting is doing, as it reports in `hosting.state` (shown live on its settings). */
 export const HostingState = z
 	.object({
@@ -322,7 +345,7 @@ export const HostingState = z
 		docker: z.boolean(),
 		/** Why Docker does not answer (not on PATH, the socket's permissions, no daemon, a timeout); null when it does. Runners before 0.26 do not send it. */
 		dockerReason: z.string().max(400).nullish(),
-		/** The proxy container (`yard-proxy`). */
+		/** The proxy container (`yard-proxy-<id>`). */
 		proxy: z.enum(["off", "starting", "up", "down"]),
 		/** Host ports the proxy is bound to. */
 		ports: z.array(z.string().max(60)).max(8),
@@ -343,6 +366,10 @@ export const HostingState = z
 		listenSuggestion: z.string().max(300).nullish(),
 		/** Set when the runner found another proxy on :443 (or :80) and runs behind it on its own. Runners before 0.40 do not send it. */
 		behindProxy: HostingBehindProxy.nullish(),
+		/** The proxy container, its network, image and data directory. Runners before 0.41 do not send it. */
+		proxyInfo: HostingProxyInfo.nullish(),
+		/** What is wrong and how to fix it: a name conflict, a network the proxy could not join, a loopback publish. */
+		problems: z.array(HostingProblem).max(20).nullish(),
 	})
 	.meta({ id: "HostingState" });
 export type HostingState = z.infer<typeof HostingState>;
