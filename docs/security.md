@@ -189,6 +189,15 @@ workspace files and, during a turn, agent credentials. What limits that:
   (or person) verified (`409 domain_taken`); Yard's own domain, its cookie
   domain and the edge domain are refused.
 
+- **Behind another proxy.** When another proxy holds 80/443 the runner
+  listens on `127.0.0.1` (never `0.0.0.0` by detection), refuses any `Host`
+  outside the verified domains in the proxy's catch-all, and the generated
+  config for the front proxy is validated (a private upstream, plain names)
+  and holds no token. Traefik's file provider is host-trusted: whoever can
+  write its dynamic directory can route any host. Only the front proxy
+  should reach the upstream port (firewall, Docker's `DOCKER-USER` chain):
+  [behind-proxy.md](public/install/behind-proxy.md#security).
+
 **Who can open an app.** `team` apps (the default, on the edge too) use
 forward-auth: a five-minute HMAC ticket for one host, checked with the API,
 turned into a host-only `__yard_app` cookie, so one app's cookie grants

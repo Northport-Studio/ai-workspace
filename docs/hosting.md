@@ -110,39 +110,60 @@ a container but cannot find its own id: …". The proxy's files are mounted
 from the data directory, so that directory must be at the same path inside
 and outside the container, as for boxes ([runner.md](runner.md)).
 
-### Runner behind Coolify
+### Runner behind Coolify (or another proxy)
 
-Coolify's own Traefik (`coolify-proxy`) holds ports 80 and 443 of the
-machine, so `yard-proxy` cannot have them: hosting reports "port 443 is
-taken by coolify-proxy" and `yard runner hosting doctor` says the same. Give
-the proxy a free address: **Listen address** in the runner's Hosting settings
-(`HostingSettings.listen`, from runner 0.29.0; the section offers "Use
-127.0.0.1:8443" when `lastError` names a taken port), or
-`RUNNER_HOSTING_LISTEN` in the runner's environment (commented in
-`docker-compose.runner.yml`), which wins. Then choose how visitors get there
-(the product page is
-[docs/public/install/coolify.md](public/install/coolify.md)):
+Coolify's own Traefik (`coolify-proxy`), nginx or Caddy may hold ports 80 and
+443 of the machine, so `yard-proxy` cannot have them. The runner handles it:
 
-- **The public edge (the simple way).** Set `RUNNER_HOSTING_LISTEN` to
-  `127.0.0.1:8443` and turn on **Free subdomain** in the runner's Hosting
-  settings, in tunnel mode. Apps get names on the edge and come in through
-  the runner's outbound tunnel: no inbound port, no DNS and no certificate
-  on this machine.
-- **A domain of your own, with Coolify's Traefik in front.** Set
-  `RUNNER_HOSTING_LISTEN` to an address `coolify-proxy` can reach (for
-  example `0.0.0.0:8443`, closed to the internet by the firewall), TLS mode
-  **off** in the runner's Hosting settings, and add a dynamic configuration
-  to Coolify's proxy that sends `<domain>` and `*.<domain>` on its https
-  entrypoint to `http://host.docker.internal:8443` with the Host header
-  passed on. Coolify's Traefik then holds the wildcard certificate (a DNS
-  challenge). The domain is verified in Yard by its TXT record as usual.
+- **Detection.** When `listenFrom` is `default` and the port the proxy wants
+  (443, and 80 with `http01`) is held by someone else, `apply()` goes behind
+  it (`detectBehind` in `apps/runner/src/hosting/index.ts`). `portOwner`
+  names the holder: `docker ps` first (`portHolder`), then `ss -ltnp`
+  (`hostProcessOn`). The runner listens on `127.0.0.1:8443` (the next free
+  port when taken), TLS becomes `off`, no :80 is bound, and
+  `HostingState.behindProxy` (`owner`, `ownerKind`, `upstream`,
+  `bridgeUpstream`, `reason`) tells Yard. An address chosen by the machine
+  (`env`, `machine`) or by Yard (`yard`) is kept and the old "port is taken"
+  error stands. Detection never picks `0.0.0.0`.
+- **Host check.** In this mode the catch-all routers take only the verified
+  domains (`yard-catchall` in `hostingConfig`), so any other Host is
+  refused by the proxy before routing.
+- **Config for the other proxy.** `packages/shared/src/protocol/behind-proxy.ts`
+  generates a Traefik file (low-priority `HostRegexp` router, wildcard
+  `tls.domains`, service URL = listen address), an nginx block and a
+  Caddyfile, after validating the domain (`HOST` rule) and the upstream
+  (`host:port`, loopback or private only, never `0.0.0.0`). The API serves it
+  from the saved settings and the reported state:
+  `GET …/runners/{id}/hosting/proxy-config?flavor=traefik|nginx|caddy&upstream=loopback|bridge`.
+  A containerised front proxy cannot reach the host's `127.0.0.1`: the
+  settings offer the Docker bridge gateway (`bridgeUpstream`) too.
+- **Checks.** `POST …/hosting/test-route` (the "Test route" button) requests
+  `https://doctor-xxxxxx.<domain>/.well-known/yard-runner` from the API and
+  `diagnoseRoute` (`route-check.ts`) names the cause: DNS, unreachable,
+  certificate, no router, upstream, wrong target. `yard runner hosting
+  doctor` adds the upstream test from inside the front proxy's container
+  (`docker exec <proxy> wget|curl …`) and the same sample host.
+
+The product page is
+[docs/public/install/behind-proxy.md](public/install/behind-proxy.md); the
+Coolify install is [docs/public/install/coolify.md](public/install/coolify.md).
+The choices remain:
+
+- **The public edge (the simple way).** Free subdomain in tunnel mode: apps
+  get names on the edge and come in through the runner's outbound tunnel; no
+  inbound port, no DNS and no certificate. Not suggested when a custom domain
+  is set.
+- **A domain of your own, with the other proxy in front.** The automatic mode
+  above, and the generated config. The wildcard certificate (DNS-01) stays on
+  the front proxy.
 - **A free port, without another proxy.** `0.0.0.0:8443` with TLS `manual`
   or `dns01` serves https on that port, but app URLs are written without a
   port, so this only works with a port forward from 443 in front.
 
 Not tried on a real Coolify host from this repository's build environment
-(it has no Docker); the fake Docker in `hosting.test.ts` covers the taken
-port, the container networking and the retries.
+(it has no Docker); the fake Docker in `hosting.test.ts`, the generated-config
+snapshots and `hosting-behind.test.ts` cover detection, the config, the
+doctor's causes and the retries.
 
 **Which runner runs a workspace's apps** (`hostingRunnerFor` in
 `apps/api/src/lib/apps/lifecycle.ts`):
@@ -272,7 +293,7 @@ the machine.
 
 | Mode | How | Needs on the machine |
 | --- | --- | --- |
-| `off` | something in front (a proxy or tunnel) serves https; `listen` is plain http | nothing |
+| `off` | something in front (a proxy or tunnel) serves https; `listen` is plain http. The settings show it as **Behind another proxy** when a port holder was detected or the listen address is private | nothing |
 | `manual` | your certificate and key files, which you renew | `yard runner hosting set --cert … --key …` |
 | `http01` | Let's Encrypt, one certificate per router, asked for when the router appears; `:80` serves the challenge and redirects to https | port 80 free; `--acme-email` recommended |
 | `dns01` | one wildcard certificate for `<domain>` and `*.<domain>` by DNS-01, Cloudflare only | `--dns-token-file <file>` (0600, a token that may edit the zone), mounted read-only into the proxy as `CF_DNS_API_TOKEN_FILE` |
@@ -392,6 +413,18 @@ start with free subdomains on:
 
 The app gets both URLs when the runner also has a verified domain; the Apps
 tab marks each as own domain or yrd.sh.
+
+## Names and lookalike labels
+
+`hostLabel` (`apps/api/src/lib/apps/resolve.ts`) never lets a name spell a
+domain: dots and a TLD-like tail (`useyard.app`, `useyard-app`) are dropped
+and a six-character stable id (`shortId`, `packages/shared/src/slug.ts`) keeps
+two names apart, so browsers do not flag `api-useyard-app.<domain>`. Names
+without such a tail keep their labels. An app that runs under a label the
+rules would now change keeps it (`hostsOf` compares with `hostLabelLegacy`
+and the instance's stored `urls`); `ResolvedApp.hostRename` lists the new one
+and `renameHost` on start/restart switches, so an address never changes
+silently.
 
 ## Rate limits and abuse controls
 

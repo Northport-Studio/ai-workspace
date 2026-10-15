@@ -13,7 +13,7 @@ export type AppAction = "start" | "stop" | "restart" | "reset";
 export type EnvEntryInput = PutAppEnvBody["entries"][number];
 
 const app = (id: string, repo: string, name: string) => ({ params: { path: { id, repo, name } } });
-const action = (keepData?: boolean) => (keepData === undefined ? {} : { keepData });
+const action = (keepData?: boolean, renameHost?: boolean) => ({ ...(keepData === undefined ? {} : { keepData }), ...(renameHost ? { renameHost } : {}) });
 /** The full spec, defaults filled in, as the API's schema states it. */
 const full = (spec: AppSpecInput) => ({ spec: AppSpec.parse(spec) });
 
@@ -33,8 +33,8 @@ function withSealedVar<T>(ws: string, value: string | null, secret: boolean, sen
 export const appsApi = {
 	// ── A project's apps ───────────────────────────────────────────────
 	list: (id: string) => unwrap(api.GET("/v1/containers/{id}/apps", { params: { path: { id } } })),
-	action: (id: string, repo: string, name: string, kind: AppAction, keepData?: boolean) => {
-		const init = { ...app(id, repo, name), body: action(keepData) };
+	action: (id: string, repo: string, name: string, kind: AppAction, keepData?: boolean, renameHost?: boolean) => {
+		const init = { ...app(id, repo, name), body: action(keepData, renameHost) };
 		if (kind === "start") return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/start", init));
 		if (kind === "stop") return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/stop", init));
 		if (kind === "restart") return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/restart", init));
@@ -76,8 +76,8 @@ export const appsApi = {
 	// ── A workspace's own apps (run from its copy of each repository) ──
 	workspaceView: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/view", { params: { path: { ws } } })),
 	workspaceRunning: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/running", { params: { path: { ws } } })),
-	workspaceAction: (ws: string, repo: string, name: string, kind: AppAction, keepData?: boolean) => {
-		const init = { params: { path: { ws, repo, name } }, body: action(keepData) };
+	workspaceAction: (ws: string, repo: string, name: string, kind: AppAction, keepData?: boolean, renameHost?: boolean) => {
+		const init = { params: { path: { ws, repo, name } }, body: action(keepData, renameHost) };
 		if (kind === "start") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/start", init));
 		if (kind === "stop") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/stop", init));
 		if (kind === "restart") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/restart", init));

@@ -92,3 +92,6 @@ export function withoutDomainTail(slug: string): string {
 	while (parts.length > 1 && DASHED_TLDS.has(parts[parts.length - 1] as string)) parts.pop();
 	return `${parts.join("-")}-${shortId(slug)}`;
 }
+
+/** What to say next to a name that looks like a domain (a workspace, a project, an app). */
+export const LOOKALIKE_NAME_WARNING = "This looks like a domain; hosted addresses use a shortened name so browsers don't warn.";

@@ -4,7 +4,7 @@ slug: install/coolify
 description: Deploy a Yard runner as a Docker Compose resource on a Coolify server, and host apps on it next to Coolify's own proxy.
 section: Install
 order: 3
-updated: 2026-10-13
+updated: 2026-10-15
 covers:
   - docker-compose.runner.yml
   - apps/runner/src/config.ts
@@ -55,28 +55,22 @@ If Yard shows a red notice about the data directory, see
 
 Open the runner's **Settings** in Yard and turn **Hosting** on.
 
-By default the runner's proxy (`yard-proxy`) listens on port 443. On Coolify
-that port belongs to `coolify-proxy`, so the proxy cannot start. The Hosting
-settings show it under **On the machine**:
-
-```
-port 443 is taken by coolify-proxy: set another listen address in the runner's Hosting settings in Yard …
-```
-
-The settings also offer **Use 127.0.0.1:8443**. Choose it, or type a free
-address in **Listen address**, then **Save hosting**. The runner moves the
-proxy to that address at once, without a restart or a redeploy in Coolify.
+On Coolify, port 443 belongs to `coolify-proxy`. The runner notices that on
+its own and goes **behind** it: it listens on `127.0.0.1:8443`, turns TLS off
+and takes no port 80. The Hosting settings say so (*Found coolify-proxy on
+the port, so this runner went behind it by itself*). If you had chosen
+another address yourself, they name the holder and offer **Run behind another
+proxy** instead. The page [Hosting behind Coolify or another
+proxy](behind-proxy.md) explains each part.
 
 Then choose how visitors reach your apps. You have two options.
 
 ### Option A: a free subdomain (no DNS) {#free-subdomain}
 
-This is the simplest route, and it needs no open port.
+This is the simplest route, and it needs no open port, and no domain.
 
-1. **Listen address**: `127.0.0.1:8443`. It is reachable only from the
-   server itself.
-2. Turn on **Free subdomain on yrd.sh** and pick **Tunnel (no open port)**.
-3. **Save hosting**.
+1. Turn on **Free subdomain on yrd.sh** and pick **Tunnel (no open port)**.
+2. **Save hosting**.
 
 Apps get names such as `web-x7k2.yrd.sh`. Visitors reach them through the
 runner's outbound tunnel. You do not need DNS records, a certificate or a
@@ -87,44 +81,27 @@ Running* and *Tunnel: Connected to the edge*.
 
 Use this option when apps should live under your own domain, such as
 `web-atlas.apps.example.com`. Coolify's Traefik holds the certificate and
-passes requests on to the runner's proxy.
+passes requests on to the runner.
 
-1. **Listen address**: `0.0.0.0:8443`, so `coolify-proxy` can reach it from
-   its container. Close port 8443 to the internet in the server's firewall.
-2. **Domain**: `apps.example.com`. Create the DNS records Yard lists: the
+1. **Domain**: `apps.example.com`. Create the DNS records Yard lists: the
    `_yard-verify` TXT record, and `apps.example.com` and `*.apps.example.com`
    pointing at the server. Then choose **Verify**.
-3. **TLS**: **Off**. The runner's proxy speaks plain http, and Coolify's
-   proxy handles https.
-4. **Save hosting**.
-5. In Coolify, open **Servers → your server → Proxy → Dynamic
-   Configurations** and add a file such as `yard.yaml`:
-
-   ```yaml
-   http:
-     routers:
-       yard:
-         rule: "HostRegexp(`^(.+\\.)?apps\\.example\\.com$`)"
-         entryPoints: [https]
-         service: yard
-         tls:
-           certResolver: letsencrypt
-           domains:
-             - main: apps.example.com
-               sans: ["*.apps.example.com"]
-     services:
-       yard:
-         loadBalancer:
-           passHostHeader: true
-           servers:
-             - url: "http://host.docker.internal:8443"
-   ```
-
-   A wildcard certificate needs a DNS challenge. Set one up for Coolify's
-   proxy as Coolify's documentation describes, or list each app's name under
-   `sans` and use the default resolver. If `host.docker.internal` does not
-   resolve in `coolify-proxy`, use the Docker bridge address, usually
-   `http://172.17.0.1:8443`.
+2. **TLS**: **Behind another proxy** (already chosen when it was detected).
+   **Save hosting**.
+3. `coolify-proxy` is a container, so it cannot reach the runner's
+   `127.0.0.1`. In the **Behind another proxy** block choose **Proxy in a
+   container (Docker bridge)**. The settings then show the address (usually
+   `172.17.0.1:8443`). Set it as **Listen address** and save again, and close
+   that port to the internet in the server's firewall.
+4. Copy the **Coolify / Traefik** config and save it on the server as
+   `/data/coolify/proxy/dynamic/yard.yaml`. Coolify's Traefik loads it
+   without a restart. It has a low-priority router, so Coolify's own apps
+   are not affected.
+5. Give Coolify's proxy a **wildcard certificate** for `apps.example.com` and
+   `*.apps.example.com` with the DNS-01 challenge (see [Wildcard
+   certificates](behind-proxy.md#wildcard)). HTTP-01 cannot issue a wildcard.
+6. Choose **Test route**. It reports whether the wildcard reaches the runner
+   and what is missing: DNS, the router, or the certificate.
 
 ## When hosting does not start
 
@@ -142,7 +119,8 @@ Common causes:
 
 | What you see | What to do |
 | --- | --- |
-| `port 443 is taken by coolify-proxy` | Set **Listen address** as in step 3. |
+| `port 443 is taken by coolify-proxy` | Choose **Run behind another proxy** (or leave the listen address empty so the runner picks it). |
+| Test route says *no available server* or *no router* | Coolify's Traefik did not load `yard.yaml`, or its entrypoint is not `https`. See [Check it](behind-proxy.md#doctor). |
 | `port 8443 is taken by …` | Another resource publishes 8443. Pick another free port, such as `127.0.0.1:9443`. |
 | The **Listen address** hint says the machine sets another one | The resource's environment has `RUNNER_HOSTING_LISTEN`, or someone ran `yard runner hosting set --listen` on the machine. The machine's value wins. Remove the variable and redeploy, or run `yard runner hosting set --listen yard` and restart the runner. |
 | The hint says the runner is too old | Restart the resource. The runner fetches the newest build when it starts. Or set `RUNNER_HOSTING_LISTEN=127.0.0.1:8443` in Coolify and redeploy. |

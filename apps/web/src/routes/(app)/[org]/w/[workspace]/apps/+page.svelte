@@ -122,6 +122,8 @@
 									onstart={() => void apps.startApp(ref)}
 									onstop={() => void apps.stopApp(ref)}
 									onrestart={() => void apps.restartApp(ref)}
+									hostRename={app.hostRename}
+									onrename={() => void apps.renameApp(ref)}
 									onlogs={() => apps.openLogs(ref)}
 									onreset={() => apps.askReset(ref)}
 									onedit={() => apps.edit(app)}

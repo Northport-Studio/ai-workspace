@@ -316,6 +316,13 @@
 				onverify={() => void verifyHosting()}
 				onadddomain={(domain) => hosting.addDomain(domain)}
 				onremovedomain={(domain) => void hosting.removeDomain(domain)}
+				proxyConfig={hosting.proxyConfig}
+				flavor={hosting.flavor}
+				upstream={hosting.upstream}
+				route={hosting.route}
+				onflavor={(f) => hosting.pickFlavor(f)}
+				onupstream={(u) => hosting.pickUpstream(u)}
+				ontestroute={() => void hosting.testRoute()}
 			/>
 		{:else if current === "network"}
 			<NetworkTab {runner} url={directUrl} busy={directBusy} oninput={(v) => (directUrl = v)} onsave={(value) => saveDirect(value)} />
