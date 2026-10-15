@@ -263,3 +263,5 @@ variable and redeploy.
 - Only people who can write to `/data/coolify/proxy/dynamic` on the server
   (or to Coolify's Proxy settings) can change routing. Treat that access as
   root.
+
+Which address the runner listens on behind an existing proxy, and how to read a 502: [Behind an existing proxy](behind-proxy.md#existing).
