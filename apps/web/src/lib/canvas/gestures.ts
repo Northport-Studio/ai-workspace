@@ -57,6 +57,8 @@ const PROJECT_DROP_OVER = "data-project-drop-over";
  * the blocks as `WorkRef`s, without their tab: the composer knows the one on screen).
  */
 const WORK_DROP = "data-work-drop";
+/** The chat composers (the sidebar's, a doc's reply box) hear the same two events. */
+const CHAT_DROP = "data-chat-drop";
 
 type Gesture =
 	/** A finger on a block's scrolling body (`data-scroll`): up and down scroll it; across, it becomes a pan (or a drag of the selected block). */
@@ -264,7 +266,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	/** The work composer under the pointer: the dock over the page, or the board's own bar, which sits inside the canvas. */
 	function workAt(event: PointerEvent): Element | null {
 		const under = document.elementFromPoint(event.clientX, event.clientY);
-		return under?.closest(`[${WORK_DROP}]`) ?? null;
+		return under?.closest(`[${WORK_DROP}],[${CHAT_DROP}]`) ?? null;
 	}
 	/** The blocks being dragged, as the work composer's context. */
 	function draggedRefs(): WorkRef[] {

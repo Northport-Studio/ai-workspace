@@ -126,6 +126,14 @@ export interface ChatContextBlock {
 	sheetId?: string | null;
 }
 
+/** A doc or canvas tab dropped on the composer: context of the next message, whole. */
+export interface ChatDroppedDoc {
+	kind: "doc" | "canvas";
+	/** The doc's id, or the canvas tab's sheet id. */
+	id: string;
+	label: string;
+}
+
 /** A block or repository linked to the project from its chat: a chip until the next message, which names it as newly added. */
 export interface ChatAddedItem {
 	kind: "block" | "repository";
@@ -236,6 +244,8 @@ export class ChatController {
 	context = $state.raw<ChatContextBlock[]>([]);
 	/** Monitors the next message carries as context without a board block ("Flow: Sign in"); they go with that one message. */
 	monitors = $state.raw<ChatContextBlock[]>([]);
+	/** Docs and canvas tabs dropped on the composer; they go with the next message only. */
+	dropped = $state.raw<ChatDroppedDoc[]>([]);
 	/** A project chat: what was linked to the project from the chat since its last message (`ChatAddedItem`). */
 	added = $state.raw<ChatAddedItem[]>([]);
 	attachments = $state.raw<ChatAttachment[]>([]);
@@ -614,18 +624,21 @@ export class ChatController {
 		if (!text) return null;
 		const monitors = this.monitors;
 		const added = this.added;
+		const dropped = this.dropped;
 		this.draft = "";
 		this.attachments = [];
 		this.monitors = [];
 		this.added = [];
+		this.dropped = [];
 		const excludedPins = this.excludedPins;
 		this.excludedPins = [];
 		const newly = added.length ? { blockIds: added.flatMap((a) => (a.kind === "block" ? [a.id] : [])), repos: added.flatMap((a) => (a.kind === "repository" ? [a.name ?? a.label] : [])) } : undefined;
-		const item = await this.#send(text, { ...choice, excludedPins, ...(newly ? { added: newly } : {}), contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
+		const item = await this.#send(text, { ...choice, excludedPins, ...(newly ? { added: newly } : {}), contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), ...(dropped.some((d) => d.kind === "doc") ? { contextDocs: dropped.flatMap((d) => (d.kind === "doc" ? [{ docId: d.id, whole: true }] : [])) } : {}), ...(dropped.some((d) => d.kind === "canvas") ? { contextCanvases: dropped.flatMap((d) => (d.kind === "canvas" ? [{ sheetId: d.id }] : [])) } : {}), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
 		if (!item && this.problem) {
 			if (!this.draft) this.draft = draft;
 			if (!this.monitors.length) this.monitors = monitors;
 			if (!this.added.length) this.added = added;
+			if (!this.dropped.length) this.dropped = dropped;
 			this.attachments = [...files, ...this.attachments];
 		}
 		return item;
@@ -891,6 +904,17 @@ export class ChatController {
 		this.context = this.context.filter((block) => block.id !== blockId);
 		this.monitors = this.monitors.filter((monitor) => monitor.id !== blockId);
 		this.added = this.added.filter((item) => item.id !== blockId);
+		this.dropped = this.dropped.filter((item) => item.id !== blockId);
+	}
+
+	/** Blocks dropped on the composer: context of the next message, once each. */
+	addContext(blocks: ChatContextBlock[]): void {
+		this.context = [...this.context, ...blocks.filter((block, at) => !this.context.some((have) => have.id === block.id) && blocks.findIndex((other) => other.id === block.id) === at)];
+	}
+
+	/** Docs and canvas tabs dropped on the composer: context of the next message only, once each. */
+	addDropped(items: ChatDroppedDoc[]): void {
+		this.dropped = [...this.dropped, ...items.filter((item, at) => !this.dropped.some((have) => have.id === item.id) && items.findIndex((other) => other.id === item.id) === at)];
 	}
 
 	/** Something was linked to the project from this chat: a chip until the next message, which names it as newly added. */
