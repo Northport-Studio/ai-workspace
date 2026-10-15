@@ -23,6 +23,10 @@ covers:
   - apps/runner/src/box/docker-sidecar.ts
   - apps/runner/src/cli/hosting.ts
   - apps/runner/src/hosting/migrate.ts
+  - apps/runner/src/hosting/doctor.ts
+  - apps/runner/src/orgs.ts
+  - apps/web/src/lib/runners/register-steps.ts
+  - docker-compose.runner.yml
 ---
 
 A runner is the machine where workspaces live: their files, containers,
@@ -30,8 +34,10 @@ repositories, terminals and agents. It can be a server, a cloud VM or the
 computer under your desk. A workspace is placed on one runner when it is
 created.
 
-A runner connects **out** to Yard over one connection. It needs no open
-port, no public IP address and no certificate.
+One runner process serves one organization or several: each organization it
+serves gets its own connection, its own data and its own workspaces (see
+[Adding an organization to a runner](#add-org)). A runner connects **out** to
+Yard. It needs no open port, no public IP address and no certificate.
 
 ## Requirements
 
@@ -200,8 +206,8 @@ exits with the setup's exit code, so a failed setup fails `curl … | sh`.
 Running the script again with the **same** token updates `yard` and
 restarts the runner; this holds for the setup token too after it has been
 swapped, since the machine recognises it as its own runner. With **another** token on a machine that already has a
-runner, it asks what to do; see the next section. It never takes over a
-runner without asking.
+runner, it asks what to do; see [Adding an organization to a
+runner](#add-org). It never takes over a runner without asking.
 
 ### Windows
 
@@ -221,27 +227,73 @@ Windows support is experimental.
 yard runner up --token <token>
 ```
 
-## Several runners on one machine {#several-runners}
+## Adding an organization to a runner {#add-org}
 
-One machine can run several runners, for example one per organization.
-Each has its own data directory and its own background service.
+A runner process serves as many organizations as you give it. When the
+machine already runs a runner, you do not install another one: you add the
+organization to the one that is there.
 
-When you run the install script (or `yard runner up`) with a new token on a
-machine that already has a runner, the setup says so and asks:
+Register the runner in the new organization as usual, so that you get its
+setup token. The **macOS / Linux**, **Windows**, **Installed** and **Docker
+Compose** steps in the dialog then show, after the installer, a step *This
+machine already runs a runner?* with the command to copy, with the real
+organization id and token in it:
+
+```sh
+yard runner add-org <org-id> <token>
+```
+
+The running runner opens a session for the organization within a few
+seconds. There is no new service and no restart. Without a running service,
+the session opens when the runner starts. For a runner in a container, run
+it through compose, in the folder of its compose file:
+
+```sh
+docker compose -f runner-compose.yml run --rm runner add-org <org-id> <token>
+```
+
+To stop serving an organization:
+
+```sh
+yard runner remove-org <org-id>
+```
+
+Its session closes within a few seconds and **its data stays**: nothing is
+deleted. Add it again later and its workspaces are there.
+
+**Where an organization's data lives.** Under the runner's data directory,
+in `orgs/<org-id>/`: its workspace state, home directories, archive, trash
+and vault key. Its boxes and app containers carry the label
+`yard.org=<org-id>`. The runner's own identity, `config.json`, the lock and
+hosting (the proxy and its listen address) stay at the top of the data
+directory and are shared by every organization of that runner. Each
+organization still has its own vault and its own quotas.
+
+**Not a hard security boundary.** The organizations of one runner share one
+Docker daemon, one proxy and one listen address; they are kept apart by
+labels, name prefixes and separate vaults. That suits organizations you run
+yourself. For tenants that must not trust each other, use a runner of its own
+for each (see the next section).
+
+### When the install script finds a runner
+
+With **another** token on a machine that already has a runner, the install
+script (or `yard runner up`) says so and asks:
 
 ```
 This machine already has a runner in /var/lib/yard
   runner rnr_…  ·  connected to https://api.useyard.app  ·  service yard-runner (running)
 What should this token do?
-  1) Add a second runner next to it, in /var/lib/yard/runner-2 (recommended)
-  2) Replace that runner: move its service to this token (its workspaces stay in /var/lib/yard)
-Choose 1 or 2 [1]:
+  1) Add this org (org_…) to the existing runner: no new service, no restart (recommended)
+  2) Add a second runner next to it, in /var/lib/yard/runner-2 (advanced)
+  3) Replace that runner: move its service to this token (its workspaces stay in /var/lib/yard)
+Choose 1, 2 or 3 [1]:
 ```
 
-- **1** leaves the first runner and its service as they are, and sets up
-  the new one in the first free `runner-N` folder, with a service of its
-  own.
-- **2** moves the existing service to the new token. The workspaces in that
+- **1** (the default, and what `--yes` picks) is the same as `yard runner
+  add-org` with this token and the organization the token belongs to.
+- **2** is the [advanced option](#several-runners) below.
+- **3** moves the existing service to the new token. The workspaces in that
   directory belong to the old runner: the setup says whether it is running
   on this machine and offers to stop it and release the directory, then
   carries on with the new token. Only do this when the old runner is gone for
@@ -250,12 +302,30 @@ Choose 1 or 2 [1]:
   --token <token> --replace`), joined with `;` on Windows so they run in
   PowerShell 5.
 
-Without a terminal to ask on, nothing is changed and both commands are
-printed. To choose up front, give the new runner its own directory:
+Without a terminal to ask on, nothing is changed and the commands for all
+three are printed, `add-org` first. The same happens when the token's
+organization cannot be resolved (a personal runner's token has none): add it
+by hand with `yard runner add-org <org-id> <token>`.
+
+## Several runners on one machine (advanced) {#several-runners}
+
+Most machines need one runner, however many organizations it serves. Run
+more only when you want a runner to be separate from the first: its own
+data directory, its own service, its own Docker labels and its own update
+and restart schedule, for example for an organization whose workspaces must
+not share a runner with the others.
+
+Each runner has its own data directory and its own background service. To
+choose it up front, answer **2** in the prompt above, or give the new runner
+its own directory:
 
 ```sh
 curl -fsSL https://api.useyard.app/install.sh | sh -s -- --token <token> --data-dir /var/lib/yard/org-b
 ```
+
+Answering **2** leaves the first runner and its service as they are, and
+sets up the new one in the first free `runner-N` folder, with a service of
+its own.
 
 **Services.** The runner in the default data directory keeps the service
 name every install had: `yard-runner` (systemd) or `app.useyard.runner`
@@ -275,6 +345,44 @@ yard runner config show --data-dir /var/lib/yard/runner-2
 
 `yard update` updates `yard` once and restarts every runner service on the
 machine.
+
+Hosting is per runner process: each runner starts its own proxy, so two
+runners that host apps cannot both listen on port 443 of the machine. Give
+one a different address (`yard runner hosting set --listen …`).
+
+## Moving to the per-org layout {#per-org-layout}
+
+A runner that ran before this layout kept one organization's state at the top
+of its data directory. The first start of a version with the per-org layout
+moves it, once, by itself:
+
+- The state (`state/`, `home/`, `archive/`, `trash/`, `vault.key`) moves to
+  `<data-dir>/orgs/default/`, after it was copied to
+  `<data-dir>/backup-pre-orgs/`. `default` is the first organization's own
+  name.
+- The runner's own boxes are removed once. Their home directories moved, so
+  they are made again the next time a workspace is used. Workspace files are
+  not touched.
+- Hosting, the proxy, `config.json`, the lock and the runner id stay at the
+  top.
+
+Nothing else is needed: the runner connects as before, and `add-org` is
+available from then on.
+
+**Rollback.** If you need the previous version back:
+
+```sh
+yard runner service stop
+yard runner org-layout rollback
+```
+
+Then start the previous version of the runner (with a service: install it
+again or pin the previous build, then `yard runner service start`). The
+rollback restores the single-organization layout from `backup-pre-orgs/`; it
+refuses to run while a runner is using the data directory. Organizations that
+were added with `add-org` are not served by the previous version, and any
+change made to the first organization's state after the move is lost, since
+the backup was taken at the move.
 
 ## yard runner up
 
@@ -298,7 +406,7 @@ uses what was saved and only does what is still missing.
 Without the service the runner runs in the terminal until you press Ctrl-C;
 `Setup complete.` is printed once it connects.
 
-One runner runs per data directory. If one started in a terminal is
+A data directory is used by one runner process at a time. If one started in a terminal is
 already running there, `up` says so, with its process id and how to see or
 stop it, and does nothing.
 
@@ -353,7 +461,7 @@ puts it to sleep; the runner reconnects when it wakes.
 ### Running as a dedicated account {#dedicated-account}
 
 On a Linux server a runner can run as an account of its own instead of
-root, say one per organization. As root, once:
+root. As root, once:
 
 ```sh
 useradd -m runner-nps                 # the account
@@ -503,6 +611,24 @@ The API also serves the file at
 docker compose -f runner-compose.yml up -d
 ```
 
+A server that already runs a compose runner takes another organization the
+same way as any runner: `docker compose -f runner-compose.yml run --rm runner
+add-org <org-id> <token>` (see [Adding an organization to a
+runner](#add-org)).
+
+The compose file also passes `RUNNER_HOSTING_LISTEN` through to the runner.
+Leave it as it is unless another proxy on the server holds port 443:
+
+```yaml
+environment:
+  RUNNER_DATA_DIR: ${RUNNER_DATA_DIR:-/var/lib/yard}
+  # Where the runner's proxy (yard-proxy-<id>) listens. The default,
+  # 127.0.0.1:8443, is reachable from the host only. Change it when a proxy
+  # in a container (Coolify's Traefik) has to reach it: use the Docker
+  # bridge address, such as 172.17.0.1:8443 (see "Behind Coolify or Traefik").
+  RUNNER_HOSTING_LISTEN: '${RUNNER_HOSTING_LISTEN:-127.0.0.1:8443}'
+```
+
 Things to know:
 
 - Workspaces still get one container each. The runner starts them through
@@ -562,10 +688,11 @@ To fix a runner deployed this way:
    (`/var/lib/yard/runner-2`).
 4. Redeploy. The red notice goes away once the runner is back online.
 
-### Several runners on one server {#several-compose-runners}
+### Several runners on one server (advanced) {#several-compose-runners}
 
-One server can run several compose runners, for example one per
-organization, or two for the same one. Each further runner needs:
+One compose runner serves every organization you add to it with `add-org`.
+Run a further compose runner only when you want one that is separate: its own
+container, data directory and update schedule. Each further runner needs:
 
 - **Its own token.** Register it in Yard (**Register runner** on the Runners page).
 - **Its own deployment.** A separate Coolify or Portainer resource, or with
@@ -602,7 +729,9 @@ logs `data_dir_taken` and waits until that folder is free. Give it its own
 folder instead.
 
 For runners installed with the install script, see
-[Several runners on one machine](#several-runners).
+[Several runners on one machine](#several-runners). To serve more
+organizations from the runner you have, see [Adding an organization to a
+runner](#add-org).
 
 ## The runner's machine
 
@@ -719,7 +848,8 @@ A runner can also run your projects' apps and give each a URL (see
 [Apps](../features/apps.md)). Turn it on in the runner's **Settings →
 Hosting** in Yard; the domain, TLS mode, max apps and the free subdomain on
 yrd.sh are set there. The machine needs Docker: the runner starts a Traefik
-proxy (`yard-proxy-<id>`, one per runner) by itself.
+proxy (`yard-proxy-<id>`, one per runner process, shared by every
+organization the runner serves) by itself.
 
 Only a few settings stay on the machine. Set them, then restart the runner:
 
@@ -739,6 +869,48 @@ Docker (and says why it does not answer), what the running runner itself
 last saw, the proxy image, ports 443 and 80 (naming a container that already
 holds one), and the tunnel to yrd.sh.
 `yard runner hosting status` shows what the runner last reported.
+
+### What the doctor prints {#hosting-doctor}
+
+`yard runner hosting doctor` prints the proxy diagnosis first (the mode,
+and one line per check, `✓` fine, `!` worth a look, `✗` broken, `-`
+skipped), then the host checks. A runner behind Coolify, healthy:
+
+```
+Mode: coolify — runner runs in a container; proxy is coolify-proxy (Coolify) on 443
+
+✓ Port 443 holder: coolify-proxy holds 443 (a container).
+✓ Listen address: 172.17.0.1:8443 is a loopback or private address.
+✓ Proxy reaches the runner: coolify-proxy shares the network coolify with the runner's container …
+✓ Request from inside the proxy: 172.17.0.1:8443: answers.
+
+✓ hosting.example.com → 203.0.113.10
+✓ *.hosting.example.com (doctor-k3x9ab.hosting.example.com) → 203.0.113.10
+✓ _yard-verify.hosting.example.com TXT "yard-verify=…"
+✓ docker answers
+✓ the runner last saw (2026-10-15T09:12:44Z): docker answers, proxy running
+✓ traefik:v3.4 is present
+✓ yard-proxy-rnr_… is running
+  the proxy listens on 172.17.0.1:8443 (from RUNNER_HOSTING_LISTEN)
+✓ port 8443 is the proxy's
+! tls off: put an https proxy (or tunnel) in front of this port
+```
+
+| Line | What it checks |
+| --- | --- |
+| `<domain> →`, `*.<domain> →` | The domain and a random name under it resolve, to the same address. |
+| `_yard-verify.<domain> TXT` | The ownership record from the runner's Hosting settings is published. |
+| `docker` | Docker answers, and why not when it does not (not on PATH, no permission on the socket, daemon not running). |
+| `the runner last saw` | What the **running** runner itself saw (Docker, proxy), which can differ from this shell's. |
+| `traefik:v3.4 is present` | The proxy image is pulled (turning hosting on pulls it). |
+| `yard-proxy-<id>` and the port lines | The proxy runs, where it listens and why, and that nothing else holds the port; another container holding it is named. |
+| `tls` | `off` is a reminder that an https proxy has to be in front. |
+| `tunnel to the edge` | With a free subdomain on yrd.sh in Tunnel mode: connected or not. |
+
+The exit code is non-zero when a line is `✗`. When the proxy cannot reach
+the runner, the doctor proposes a change (a new listen address and the
+proxy's route file) as a diff and applies it only with `--apply`; add
+`--json` for the report as data.
 
 **Ports.** With a domain of your own the proxy listens on `0.0.0.0:443`
 (`--listen` changes it), and on port 80 too with TLS `http01`. With only a
@@ -772,6 +944,32 @@ Then either turn on **Free subdomain on yrd.sh** in **Tunnel** mode (no open
 port and no certificate on the server), or keep a domain of your own with TLS
 mode **off** and let the other proxy serve https for `<domain>` and
 `*.<domain>` and pass requests on to that address.
+
+### Behind Coolify or Traefik {#behind-coolify}
+
+The usual shape on a server that already runs Coolify:
+
+1. The runner runs in a container (the compose file above). Coolify's proxy
+   (Traefik) holds ports 80 and 443 on the host.
+2. The runner's own proxy, `yard-proxy-<id>`, listens on the **Docker bridge
+   address** and not on loopback, because Coolify's proxy is a container and
+   its `127.0.0.1` is its own:
+
+   ```yaml
+   environment:
+     RUNNER_HOSTING_LISTEN: 172.17.0.1:8443
+   ```
+
+3. In the runner's Hosting settings in Yard, set TLS to **off**: the other
+   proxy terminates https.
+4. Coolify's Traefik serves https for `<domain>` and `*.<domain>` (a
+   wildcard certificate, so DNS-01) and forwards to `172.17.0.1:8443`. Run
+   `yard runner hosting doctor` to get the route file for your proxy.
+
+The step-by-step is in [Run a runner on Coolify](coolify.md), and the Traefik
+route file in [Traefik](behind-traefik.md); this page does not repeat them.
+Firewall `8443` to the proxy: a bridge address is not reachable from outside,
+but a `0.0.0.0` listen address would be.
 
 **When hosting does not start.** The runner's Hosting section and a refused
 start name the cause: **Docker is not available**, with the reason (not on
