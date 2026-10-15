@@ -241,7 +241,7 @@ Common causes:
 | What you see | What to do |
 | --- | --- |
 | `port 443 is taken by coolify-proxy` | Choose **Run behind another proxy** (or leave the listen address empty so the runner picks it). |
-| Test route says *no available server* or *no router* | No Traefik router matched the host: `yard-<runner>.yaml` is not loaded, its entrypoint is not `https`, or another router outranks it. See [No available server](behind-proxy.md#no-server). |
+| Test route says *no available server* or *no router* | No Traefik router matched the host: `yard-<runner>.yaml` is not loaded, its entrypoint is not `https`, or another router outranks it. See [No available server](behind-proxy.md#no-server); `yard hosting doctor` names the cause. |
 | Test route says *HTTP 502/503* | The router matched but Traefik cannot reach the runner. See [step 5](#upstream). |
 | The browser warns *Did you mean …?* | The app name resembles a domain. See [Names](behind-proxy.md#names). |
 | `port 8443 is taken by …` | Another resource or runner holds the port this runner chose earlier. The settings suggest the next free one: apply it, save, and copy the updated file. |
