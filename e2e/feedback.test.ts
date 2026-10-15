@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, setRole, toast } from "./helpers.ts";
-import { untrustedBlock } from "@yard/shared";
+import { untrustedBlock } from "../packages/shared/src/untrusted.ts";
 
 /**
  * A workspace's Feedback page: the hosted form is set up and published from the page, its link opens a form anyone
