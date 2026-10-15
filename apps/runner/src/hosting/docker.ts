@@ -41,6 +41,11 @@ export interface Docker {
 const CLI_ENV = ["PATH", "HOME", "USER", "XDG_RUNTIME_DIR", "TMPDIR", "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"];
 const cliEnvName = (name: string) => CLI_ENV.includes(name) || name.startsWith("DOCKER_") || name.startsWith("BUILDX_") || name.startsWith("BUILDKIT_");
 
+/** The environment the docker CLI itself needs, for a command the runner starts on its own (a terminal). */
+export function dockerCliEnv(): Record<string, string> {
+	return baseEnv();
+}
+
 function baseEnv(extra: Record<string, string> = {}): Record<string, string> {
 	const env: Record<string, string> = {};
 	for (const [k, v] of Object.entries(process.env)) if (v !== undefined && cliEnvName(k)) env[k] = v;

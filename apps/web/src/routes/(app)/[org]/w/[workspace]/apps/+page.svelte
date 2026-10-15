@@ -10,6 +10,7 @@
 	import { AppsPage, appRunsFrom, appSummary } from "#lib/apps/apps-page.svelte.ts";
 	import ConfigDialog from "#lib/apps/ConfigDialog.svelte";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
+	import Terminal from "#lib/terminal/Terminal.svelte";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 
 	const session = useSession();
@@ -125,6 +126,7 @@
 									hostRename={app.hostRename}
 									onrename={() => void apps.renameApp(ref)}
 									onlogs={() => apps.openLogs(ref)}
+									onterminal={app.spec.kind === "database" ? undefined : () => apps.openTerminal(ref)}
 									onreset={() => apps.askReset(ref)}
 									onedit={() => apps.edit(app)}
 									onremove={() => (apps.removing = app)}
@@ -255,6 +257,15 @@
 				oncopy={() => void apps.copyLogs()}
 				onclose={() => apps.closeLogs()}
 			/>
+		</div>
+	</Modal>
+{/if}
+
+{#if apps.terminalOf}
+	{@const ref = apps.terminalOf}
+	<Modal width={820} height={560} sheet label="Terminal of {ref.name}" onclose={() => apps.closeTerminal()}>
+		<div class="flex min-h-0 flex-1 flex-col" data-dialog="app-terminal">
+			<Terminal workspaceId={workspace.id} container={null} terminalId={() => apps.terminalId(ref)} active />
 		</div>
 	</Modal>
 {/if}
