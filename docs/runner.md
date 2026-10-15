@@ -470,7 +470,8 @@ workspaces can show the same number on the host. They stay separate, because
 each box mounts only its own workspace's home.
 
 Installed natively (the install script), the same works without compose:
-run the script with the second token and choose "Add a second runner", or
+run the script with the second token and choose "Add a second runner"
+(advanced; the first choice adds the token's org to the existing runner), or
 pass `--data-dir`. Each runner gets its own service (see above).
 
 ### Direct mode (no containers)
@@ -681,9 +682,11 @@ up` does that for you: with a token that is not the one saved in the data
 directory (a saved token or a claimed `owner.json` there), it first checks
 the token without the device key (so another runner's token is never pinned
 to this directory's key) and, when it is another runner's, asks whether to
-add a second runner in the first free `runner-N` under the default
-directory or to replace the one there. Without a terminal it changes
-nothing and prints both commands; `--replace` chooses the second up front.
+add the token's org to the runner there (`add-org`, the default), to add a
+second runner in the first free `runner-N` under the default directory, or to
+replace the one there. Without a terminal, or when the token has no org, it
+changes nothing and prints the commands; `--replace` chooses replacing up
+front.
 When a runner really takes over a directory for good (the old one was
 deleted), stop it and run `yard runner adopt-data-dir --yes`; the next
 runner to connect claims it. The setup refuses a token whose runner is not

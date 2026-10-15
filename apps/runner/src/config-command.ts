@@ -86,7 +86,7 @@ export function envWinsNotice(key: ConfigKey, env: Record<string, string | undef
 	return `${name} is set in this runner's environment${where ? ` (${where})` : ""}, and the environment wins over saved settings. Change ${name} there instead${key === "token" ? ", or remove it so the saved token is used" : ""}.`;
 }
 
-export type TokenCheck = { ok: true; runnerId: string } | { ok: false; refused: boolean; reason: string };
+export type TokenCheck = { ok: true; runnerId: string; /** The organization the token belongs to, when the API says (org runners only). */ org?: string | null } | { ok: false; refused: boolean; reason: string };
 
 /**
  * `config set token`: the new token is checked with a handshake first and saved only when the API accepts it. A refused

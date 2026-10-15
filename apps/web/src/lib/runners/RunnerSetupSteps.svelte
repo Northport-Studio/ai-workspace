@@ -6,6 +6,7 @@
 	import { Button, Icon, Segmented } from "@yard/shared/ui";
 	import { copyText } from "#lib/state/nav.ts";
 	import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";
+	import { findOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { type Platform, type RegisterStep, registerSteps, STUCK_COMMANDS, stillNotOnline, waitPhase, waitText } from "./register-steps.ts";
 
@@ -26,6 +27,7 @@
 		{ value: "installed", label: "CLI" },
 		{ value: "compose", label: "Docker Compose" },
 	];
+	const orgId = findOrgState()?.org?.id;
 	const phase = $derived(waitPhase(runner));
 	const stuck = $derived(stillNotOnline(runner, now));
 
@@ -43,7 +45,7 @@
 <div class="flex min-w-0 flex-col gap-[12px]" data-runner-command>
 	<div class="max-w-full overflow-x-auto"><Segmented items={PLATFORMS} value={platform} onchange={(v) => (platform = v as Platform)} label="How to run it" /></div>
 	<ol class="m-0 flex list-none flex-col gap-[14px] p-0">
-		{#each registerSteps(platform, result) as step, i (step.id)}
+		{#each registerSteps(platform, result, orgId) as step, i (step.id)}
 			<li class="flex min-w-0 gap-[10px]" data-runner-step={step.id}>
 				<span class="flex h-[20px] w-[20px] flex-none items-center justify-center rounded-full border border-line text-small font-medium text-fg-muted">{i + 1}</span>
 				<div class="flex min-w-0 flex-1 flex-col gap-[7px]">
