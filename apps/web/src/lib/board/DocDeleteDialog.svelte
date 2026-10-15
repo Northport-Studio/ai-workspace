@@ -15,12 +15,16 @@
 	const doc = $derived(board?.deleting ?? null);
 	const prototype = $derived(board?.deletingPrototype ?? null);
 
-	/** A prototype deleted from its own page leaves it for the list: its page is gone. */
+	/**
+	 * A prototype deleted from its own page leaves it for the list: its page is gone, so the list takes its place in the
+	 * history and Back does not land on a page that is no longer there.
+	 */
 	function removePrototype(id: string) {
 		if (!board) return;
 		const onPage = page.url.pathname.includes(`/prototypes/${encodeURIComponent(id)}`) && !page.url.pathname.endsWith("/prototypes");
 		board.removePrototype(id);
-		if (onPage) void goto(`/${page.params.org}/w/${page.params.workspace}/prototypes`);
+		session.sheets?.forgetPrototype(id);
+		if (onPage) void goto(`/${page.params.org}/w/${page.params.workspace}/prototypes`, { replaceState: true });
 	}
 </script>
 
@@ -32,8 +36,10 @@
 		confirmLabel="Delete prototype"
 		tone="danger"
 		onconfirm={() => {
+			// Read before it is cleared: `away` follows the session, and is null once it is.
+			const { confirm } = away;
 			session.awayPrototypeDelete = null;
-			away.confirm();
+			confirm();
 		}}
 		oncancel={() => (session.awayPrototypeDelete = null)}
 	/>

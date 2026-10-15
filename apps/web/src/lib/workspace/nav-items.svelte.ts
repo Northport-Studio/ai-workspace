@@ -15,6 +15,8 @@ import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
 import { setRefDrag, type NavBoardDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
 import { queueCaption } from "#lib/container/merge-queue.ts";
+import { holdCanvas, KEEP_MS } from "#lib/board/canvas-hold.ts";
+import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { BoardScreen } from "#lib/board/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { copyText } from "#lib/state/nav.ts";
@@ -331,6 +333,51 @@ export class NavItemActions {
 		if (made && docsMap(board.canvas.doc).has(made)) board.open(made);
 	}
 
+	/**
+	 * Deletes a prototype of a board that is not on screen where the person is (the Prototypes list, Home), without
+	 * going to the board: its document is opened in the background, the block deleted, and the document let go. On a
+	 * page that shows a canvas (another board's) the document on screen cannot be swapped: the board is opened there.
+	 */
+	async #deletePrototypeAway(boardId: string, item: NavBoardDoc): Promise<void> {
+		const session = this.session;
+		const sheets = session.sheets;
+		if (session.view === "canvas" || session.board || !sheets) {
+			const screen = await this.#open(boardId, this.#boardHref(boardId)).then((open) => (open ? when(() => (open.board.readOnly ? null : open)) : null));
+			if (!screen) return void session.toast("The prototype could not be deleted", "error");
+			screen.board.deletingPrototype = { id: item.id, title: item.title };
+			screen.board.removePrototype(item.id);
+			return sheets?.forgetPrototype(item.id);
+		}
+		const before = session.sheetId;
+		// The document opened here announces its own selection to the chat: the page's comes back once it is let go.
+		const selection = [...session.selection];
+		const view = session.view;
+		const sheetId = sheets.tabsOf(boardId)[0]?.id ?? null;
+		if (before !== sheetId) session.sheetId = sheetId;
+		const docId = session.canvasHost.docId;
+		const held = holdCanvas(session.canvasHost, false, () => new CanvasState(session.canvasHost));
+		const state = held.state;
+		// The index of pins hears this document's edits from this copy only: a second copy on the connection would miss them.
+		const unlive = session.pinnedIndex.setLive({ docId, blocks: () => state.blocks, titleOf: (block) => state.titleOf(block), unpin: (ids) => state.setPinned(ids, false), synced: () => state.sync === "synced" });
+		try {
+			const ready = await when(() => (state.sync === "synced" && !state.readOnly && state.byId.has(item.id) ? state : null));
+			if (!ready?.deleteBlocks([item.id])) return void session.toast("The prototype could not be deleted", "error");
+			sheets.forgetPrototype(item.id);
+			session.toast(`Deleted "${item.title}"`);
+		} finally {
+			unlive();
+			held.release();
+			session.setSelection([...selection]);
+			// The tab the page had comes back once the document is let go, so its pins are the context again.
+			if (before !== sheetId)
+				setTimeout(() => {
+					if (session.sheetId !== sheetId || session.view !== view) return;
+					session.sheetId = before;
+					session.setSelection([...selection]);
+				}, KEEP_MS + 100);
+		}
+	}
+
 	/** A row's new name, typed in it after "Rename". */
 	rename(boardId: string, item: NavBoardDoc, title: string): void {
 		const kind = kindOf(item);
@@ -455,13 +502,7 @@ export class NavItemActions {
 							}
 						: kind === "prototype" && away
 							? () => {
-									session.awayPrototypeDelete = {
-										title: item.title,
-										confirm: there((screen) => {
-											screen.board.deletingPrototype = { id: item.id, title: item.title };
-											screen.board.removePrototype(item.id);
-										}),
-									};
+									session.awayPrototypeDelete = { title: item.title, confirm: () => void this.#deletePrototypeAway(boardId, item) };
 								}
 							: kind === "doc" && canEdit && doc
 					? () => {
