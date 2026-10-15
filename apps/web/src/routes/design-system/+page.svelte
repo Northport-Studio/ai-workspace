@@ -35,7 +35,7 @@
 					<h2 class="m-0 text-h2 font-semibold">{section.title}</h2>
 					<p class="m-0 text-small text-fg-muted">{section.blurb}</p>
 				</div>
-				<Section />
+				<Section {...section.props} />
 			</div>
 		{/each}
 	</main>

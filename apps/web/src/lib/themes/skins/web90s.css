@@ -1,0 +1,26 @@
+/* 1990s web (GeoCities): tiled night sky, Times, blue links, a marquee and a counter in a left column. Links stay links and draggable. */
+[data-skin="web90s"]:not(#_),
+[data-skin="web90s"]:not(#_) .frame-stone,
+[data-skin="web90s"]:not(#_) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
+	color-scheme: light;
+	--bg: #ffffcc; --bg-subtle: #ffff99; --canvas: #ffffcc; --surface: #ffffe0; --surface-hover: #ffff99; --surface-active: #ffcc00;
+	--line: #000080; --line-strong: #000080; --text: #000; --text-muted: #333;
+	--accent: #ff00ff; --accent-hover: #cc00cc; --accent-contrast: #ffff00; --accent-text: #0000ee; --accent-subtle: #ffffe0;
+	--focus: #ff0000; --logo: #ff00ff; --overlay-shadow: none;
+	--font-ui: "Times New Roman", Times, serif;
+}
+[data-skin="web90s"]:not(#_) :is(.rounded-control, .rounded-panel) { border-radius: 0; }
+[data-skin="web90s"]:not(#_) [data-page="workspace"] { background: #000080 radial-gradient(#fff 1px, transparent 1px) 0 0 / 28px 28px; }
+[data-skin="web90s"]:not(#_) a { color: #0000ee; text-decoration: underline; }
+[data-skin="web90s"]:not(#_) a:visited { color: #551a8b; }
+[data-skin="web90s"]:not(#_) button { border: 2px outset #c0c0c0; background: #c0c0c0; color: #000; }
+[data-skin="web90s"]:not(#_) :is([data-top-nav], [data-sidebar], [data-workspace-nav]) { border: 2px ridge #c0c0c0; }
+[data-skin="web90s"]:not(#_) [data-doc-body] { border: 3px ridge #c0c0c0; background: #ffffcc; margin-left: 160px; margin-top: 40px; }
+[data-skin="web90s"]:not(#_) [data-doc-title] { color: #ff0000; font-weight: 700; text-shadow: 2px 2px #ffff00; }
+[data-skin="web90s"]:not(#_) .decor-marquee { position: absolute; left: 0; right: 0; top: 0; height: 28px; background: #000; color: #0f0; overflow: hidden; white-space: nowrap; font: 700 14px/28px "Courier New", monospace; }
+[data-skin="web90s"]:not(#_) .decor-marquee span { display: inline-block; padding-left: 100%; animation: decor-marquee 24s linear infinite; }
+@keyframes decor-marquee { to { transform: translateX(-100%); } }
+[data-skin="web90s"]:not(#_) .decor-column { position: absolute; left: 8px; top: 44px; width: 140px; display: flex; flex-direction: column; gap: 10px; color: #ff0; text-align: center; font-weight: 700; }
+[data-skin="web90s"]:not(#_) .decor-counter span { display: block; background: #000; color: #0f0; font-family: "Courier New", monospace; letter-spacing: 2px; }
+[data-skin="web90s"]:not(#_) .decor-new { color: #f00; animation: decor-blink 1s steps(2) infinite; }
+@keyframes decor-blink { to { visibility: hidden; } }

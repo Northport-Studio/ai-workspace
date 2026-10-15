@@ -210,7 +210,7 @@
 				onswitch={() => nav.toggle("workspace", true)}
 				{orgLinks}
 				links={accountLinks}
-				theme={appearance.theme}
+				theme={appearance.skin ? null : (appearance.theme as "system" | "light" | "dark")}
 				ontheme={(theme) => appearance.setTheme(theme)}
 				onselect={(id) => (id === "feedback" ? onfeedback?.() : id === "profile" ? void openAccount("profile") : undefined)}
 				onsignout={signOut}

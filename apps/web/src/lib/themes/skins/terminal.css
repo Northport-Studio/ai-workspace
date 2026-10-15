@@ -1,0 +1,18 @@
+/* Terminal: green phosphor on black, monospace everywhere. */
+[data-skin="terminal"]:not(#_),
+[data-skin="terminal"]:not(#_) .frame-stone,
+[data-skin="terminal"]:not(#_) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
+	color-scheme: dark;
+	--bg: #000; --bg-subtle: #050a05; --canvas: #000; --surface: #0a0f0a; --surface-hover: #0f1a0f; --surface-active: #143014;
+	--line: #1d4d1d; --line-strong: #2f8f2f; --text: #33ff66; --text-muted: #1fb24a;
+	--accent: #33ff66; --accent-hover: #66ff8a; --accent-contrast: #000; --accent-text: #33ff66; --accent-subtle: #0b2a12;
+	--focus: #33ff66; --logo: #33ff66; --overlay-shadow: 0 0 0 1px #2f8f2f;
+	--ok: #33ff66; --ok-text: #33ff66; --ok-bg: #0b2a12; --warn: #ffd23f; --warn-text: #ffd23f; --warn-bg: #2a2408; --danger: #ff5555; --danger-text: #ff5555; --danger-bg: #2a0b0b; --info: #55ccff; --info-text: #55ccff; --info-bg: #08202a;
+	--font-ui: "Atkinson Hyperlegible Mono", "Courier New", ui-monospace, monospace;
+}
+[data-skin="terminal"]:not(#_) :is(.rounded-control, .rounded-panel, .rounded-full) { border-radius: 0; }
+[data-skin="terminal"]:not(#_) * { text-shadow: 0 0 4px rgb(51 255 102 / 0.35); }
+[data-skin="terminal"]:not(#_) :is(button, input, textarea) { border-radius: 0; }
+[data-skin="terminal"]:not(#_) [data-doc-title] { text-transform: lowercase; }
+[data-skin="terminal"]:not(#_) [data-doc-title]::before { content: "> "; }
+[data-skin="terminal"]:not(#_) .decor-scan { position: absolute; inset: 0; background: repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / 0.25) 2px 3px); pointer-events: none; }

@@ -37,7 +37,8 @@
 		orgLinks?: AccountPanelLink[];
 		/** The rows under "You", then the rest (Docs, shortcuts, feedback). */
 		links: AccountPanelLink[];
-		theme: AccountTheme;
+		/** `null` while a "Just for fun" theme is chosen: none of the three is current. */
+		theme: AccountTheme | null;
 		ontheme: (theme: AccountTheme) => void;
 		onselect: (id: string) => void;
 		onsignout: () => void;

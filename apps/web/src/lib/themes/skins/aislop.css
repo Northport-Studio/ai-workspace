@@ -1,0 +1,22 @@
+/* AI Slop: purple gradients, sparkles, rounded everything. The voice is voice.ts; the glow is decor/AiSlop.svelte. */
+[data-skin="aislop"]:not(#_),
+[data-skin="aislop"]:not(#_) .frame-stone,
+[data-skin="aislop"]:not(#_) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
+	color-scheme: light;
+	--bg: #faf5ff; --bg-subtle: #f3e8ff; --canvas: #f3e8ff; --surface: #ffffff; --surface-hover: #f3e8ff; --surface-active: #e9d5ff;
+	--line: #e9d5ff; --line-strong: #c4b5fd; --text: #2e1065; --text-muted: #6b4fa0;
+	--accent: #8b5cf6; --accent-hover: #7c3aed; --accent-contrast: #ffffff; --accent-text: #6d28d9; --accent-subtle: #f3e8ff;
+	--focus: #8b5cf6; --logo: #8b5cf6; --overlay-shadow: 0 12px 40px rgb(139 92 246 / 0.3);
+	--font-ui: "Inter", "Poppins", system-ui, sans-serif;
+}
+[data-skin="aislop"]:not(#_) .rounded-control { border-radius: 14px; }
+[data-skin="aislop"]:not(#_) .rounded-panel { border-radius: 24px; }
+[data-skin="aislop"]:not(#_) [data-top-nav] { background: linear-gradient(90deg, #4c1d95, #7c3aed 60%, #ec4899); }
+[data-skin="aislop"]:not(#_) [data-top-nav] :is(span, svg, p, button) { color: #fff; }
+[data-skin="aislop"]:not(#_) :is([data-sidebar], [data-workspace-nav]) { background: linear-gradient(#ede9fe, #fdf4ff); color: var(--text); }
+[data-skin="aislop"]:not(#_) button[class*="bg-accent"]:not([class*="bg-accent-subtle"]) { background: linear-gradient(90deg, #8b5cf6, #ec4899); color: #fff; box-shadow: 0 4px 14px rgb(139 92 246 / 0.4); }
+[data-skin="aislop"]:not(#_) [data-doc-title] { background: linear-gradient(90deg, #7c3aed, #ec4899); -webkit-background-clip: text; background-clip: text; color: transparent; }
+[data-skin="aislop"]:not(#_) [data-doc-body] { background: #fff; border-radius: 24px; box-shadow: 0 8px 40px rgb(139 92 246 / 0.15); margin-top: 16px; padding-left: 24px; padding-right: 24px; }
+[data-skin="aislop"]:not(#_) footer[data-tap-region="footer"] { background: #4c1d95; color: #e9d5ff; }
+[data-skin="aislop"]:not(#_) .decor-aurora { position: absolute; inset: 0; background: radial-gradient(60% 40% at 80% 0%, rgb(236 72 153 / 0.18), transparent), radial-gradient(50% 40% at 0% 100%, rgb(139 92 246 / 0.2), transparent); }
+[data-skin="aislop"]:not(#_) .decor-delve { position: absolute; right: 16px; top: 76px; background: #fff; border: 1px solid #c4b5fd; border-radius: 999px; padding: 4px 14px; color: #6d28d9; font-weight: 700; box-shadow: 0 4px 14px rgb(139 92 246 / 0.2); }

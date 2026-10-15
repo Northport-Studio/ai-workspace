@@ -11,7 +11,34 @@
 			// (lib/state/appearance.svelte.ts keeps them in step afterwards).
 			try {
 				var theme = localStorage.getItem("yard:theme");
-				if (theme === "light" || theme === "dark") {
+				// The "Just for fun" themes (lib/themes/registry.ts; a test keeps this table in step):
+				// id: [scheme, ground in light, ground in dark].
+				var PREPAINT = {
+					win98: ["light", "#008080"],
+					aislop: ["light", "#faf5ff"],
+					minimal: ["light", "#ffffff"],
+					saas: ["both", "#f7f8fa", "#0e0f12"],
+					web90s: ["light", "#000080"],
+					web2000s: ["light", "#e8f0fa"],
+					web2010s: ["light", "#ecf0f1"],
+					terminal: ["dark", "#000000"],
+					aqua: ["light", "#dfe5ee"],
+					enterprise: ["light", "#d9dde2"],
+					xmin: ["light", "#ffffff"],
+				};
+				var root = document.documentElement;
+				var skin = Object.prototype.hasOwnProperty.call(PREPAINT, theme) ? PREPAINT[theme] : null;
+				if (skin) {
+					var scheme = skin[0];
+					if (scheme === "both") {
+						var variant = localStorage.getItem("yard:theme-variant");
+						scheme = variant === "light" || variant === "dark" ? variant : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+					}
+					root.dataset.skin = theme;
+					root.dataset.theme = scheme;
+					root.style.setProperty("--skin-ground", scheme === "dark" && skin[2] ? skin[2] : skin[1]);
+					document.querySelector('meta[name="color-scheme"]').content = scheme;
+				} else if (theme === "light" || theme === "dark") {
 					document.documentElement.dataset.theme = theme;
 					document.querySelector('meta[name="color-scheme"]').content = theme;
 				}
@@ -38,6 +65,10 @@
 			html[data-theme="dark"],
 			html[data-theme="dark"] body {
 				background: #151a17;
+			}
+			html[data-skin],
+			html[data-skin] body {
+				background: var(--skin-ground, #ffffff);
 			}
 		</style>
 		<script src="/config.js"></script>

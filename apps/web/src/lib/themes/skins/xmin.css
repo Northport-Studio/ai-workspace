@@ -1,0 +1,27 @@
+/* Extreme minimal: as if the stylesheet never loaded. Browser defaults only; no colour, radius, shadow or icons.
+   Links stay blue and underlined, draggable things keep their cursor and pointer events. */
+[data-skin="xmin"]:not(#_),
+[data-skin="xmin"]:not(#_) .frame-stone,
+[data-skin="xmin"]:not(#_) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
+	color-scheme: light;
+	--bg: #fff; --bg-subtle: #fff; --canvas: #fff; --surface: #fff; --surface-hover: #fff; --surface-active: #fff;
+	--line: #a9a9a9; --line-strong: #767676; --text: #000; --text-muted: #000;
+	--accent: #efefef; --accent-hover: #efefef; --accent-contrast: #000; --accent-text: #0000ee; --accent-subtle: transparent;
+	--focus: #000; --logo: #000; --overlay-shadow: none;
+	--ok: #000; --ok-text: #000; --ok-bg: transparent; --warn: #000; --warn-text: #000; --warn-bg: transparent; --danger: #000; --danger-text: #000; --danger-bg: transparent; --info: #000; --info-text: #000; --info-bg: transparent;
+	--font-ui: "Times New Roman", "Liberation Serif", Times, serif;
+}
+[data-skin="xmin"]:not(#_) :is(.rounded-control, .rounded-panel, .rounded-full) { border-radius: 0; }
+[data-skin="xmin"]:not(#_) :is(svg) { display: none; }
+/* An icon-only button reads as its name, the way an unstyled page would show it. */
+[data-skin="xmin"]:not(#_) button[aria-label]:has(> svg:only-child)::after { content: attr(aria-label); }
+[data-skin="xmin"]:not(#_) * { box-shadow: none; text-shadow: none; }
+[data-skin="xmin"]:not(#_) a { color: #0000ee; text-decoration: underline; }
+[data-skin="xmin"]:not(#_) button { border: 1px solid #767676; border-radius: 2px; background: #efefef; color: #000; font: 13.33px Arial, "Liberation Sans", sans-serif; }
+[data-skin="xmin"]:not(#_) :is(input, textarea, select) { border: 1px solid #767676; border-radius: 2px; background: #fff; color: #000; }
+[data-skin="xmin"]:not(#_) :is([data-top-nav], [data-sidebar], [data-workspace-nav], [data-doc-bar], footer[data-tap-region="footer"]) { background: #fff; color: #000; }
+[data-skin="xmin"]:not(#_) :is([data-top-nav], [data-doc-bar]) { border-bottom: 1px solid #a9a9a9; }
+[data-skin="xmin"]:not(#_) :is([data-sidebar], [data-workspace-nav]) { border-right: 1px solid #a9a9a9; }
+[data-skin="xmin"]:not(#_) footer[data-tap-region="footer"] { border-top: 1px solid #a9a9a9; }
+[data-skin="xmin"]:not(#_) [data-doc-title] { font-size: 2em; font-weight: 700; }
+[data-skin="xmin"]:not(#_) [draggable="true"] { cursor: grab; }

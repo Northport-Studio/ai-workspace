@@ -1,0 +1,21 @@
+/* Corporate enterprise (2012): dense grey panels, a navy ribbon, a session timeout. */
+[data-skin="enterprise"]:not(#_),
+[data-skin="enterprise"]:not(#_) .frame-stone,
+[data-skin="enterprise"]:not(#_) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
+	color-scheme: light;
+	--bg: #f4f5f7; --bg-subtle: #e6e9ed; --canvas: #d9dde2; --surface: #ffffff; --surface-hover: #eef1f5; --surface-active: #d9e1ee;
+	--line: #b9c0ca; --line-strong: #8b95a5; --text: #1d2733; --text-muted: #4a5666;
+	--accent: #1f3d6b; --accent-hover: #2a528f; --accent-contrast: #fff; --accent-text: #1f3d6b; --accent-subtle: #dde6f4;
+	--focus: #1f3d6b; --logo: #1f3d6b; --overlay-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+	--font-ui: Verdana, Tahoma, Geneva, sans-serif;
+}
+[data-skin="enterprise"]:not(#_) :is(.rounded-control, .rounded-panel) { border-radius: 2px; }
+[data-skin="enterprise"]:not(#_) [data-top-nav] { background: linear-gradient(#2a4a7c, #1f3d6b); color: #fff; }
+[data-skin="enterprise"]:not(#_) [data-top-nav] :is(span, svg, p) { color: #fff; }
+[data-skin="enterprise"]:not(#_) :is([data-sidebar], [data-workspace-nav]) { background: #e6e9ed; border-right: 1px solid #8b95a5; }
+[data-skin="enterprise"]:not(#_) [data-doc-bar] { background: linear-gradient(#f8f9fb, #dde1e7); border-bottom: 1px solid #8b95a5; }
+[data-skin="enterprise"]:not(#_) [data-doc-body] { background: #fff; border: 1px solid #b9c0ca; margin-top: 44px; padding-top: 12px; }
+[data-skin="enterprise"]:not(#_) footer[data-tap-region="footer"] { background: #1f3d6b; color: #dde6f4; }
+[data-skin="enterprise"]:not(#_) .decor-ribbon { position: absolute; left: 0; right: 0; top: 0; display: flex; gap: 12px; align-items: center; background: #dde1e7; border-bottom: 1px solid #8b95a5; padding: 4px 12px; font-size: 12px; color: #1d2733; }
+[data-skin="enterprise"]:not(#_) .decor-ribbon .req { margin-left: auto; color: #b3123a; }
+[data-skin="enterprise"]:not(#_) .decor-session { position: absolute; right: 12px; bottom: 120px; background: #fff3cd; border: 1px solid #e0b000; padding: 6px 10px; font-size: 12px; color: #5a4500; }

@@ -1,0 +1,28 @@
+/* SaaS (Linear / Stripe): indigo, soft borders, tight type. Has a light and a dark of its own. */
+[data-skin="saas"]:not(#_),
+[data-skin="saas"]:not(#_) .frame-stone,
+[data-skin="saas"]:not(#_) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
+	color-scheme: light;
+	--bg: #ffffff; --bg-subtle: #f7f8fa; --canvas: #f7f8fa; --surface: #ffffff; --surface-hover: #f1f2f5; --surface-active: #e8eaef;
+	--line: #e6e8ec; --line-strong: #d0d4db; --text: #1b1d23; --text-muted: #5b6270;
+	--accent: #5e6ad2; --accent-hover: #4f5bc4; --accent-contrast: #fff; --accent-text: #4a55b8; --accent-subtle: #eceefb;
+	--focus: #5e6ad2; --logo: #5e6ad2; --overlay-shadow: 0 8px 30px rgb(16 24 40 / 0.12), 0 0 0 1px rgb(16 24 40 / 0.05);
+	--font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+[data-skin="saas"][data-theme="dark"]:not(#_),
+[data-skin="saas"][data-theme="dark"]:not(#_) .frame-stone,
+[data-skin="saas"][data-theme="dark"]:not(#_) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
+	color-scheme: dark;
+	--bg: #0e0f12; --bg-subtle: #14151a; --canvas: #101115; --surface: #16171c; --surface-hover: #1d1f26; --surface-active: #252831;
+	--line: #23252d; --line-strong: #343742; --text: #eceef2; --text-muted: #9aa1b0;
+	--accent: #7c86ec; --accent-hover: #8e97f0; --accent-contrast: #0e0f12; --accent-text: #a0a8f4; --accent-subtle: #1e2140;
+	--focus: #7c86ec; --logo: #7c86ec; --overlay-shadow: 0 8px 30px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+[data-skin="saas"]:not(#_) .rounded-control { border-radius: 6px; }
+[data-skin="saas"]:not(#_) .rounded-panel { border-radius: 10px; }
+[data-skin="saas"]:not(#_) :is([data-top-nav], [data-sidebar], [data-workspace-nav], footer[data-tap-region="footer"]) { background: var(--bg-subtle); }
+[data-skin="saas"]:not(#_) [data-top-nav] { border-bottom: 1px solid var(--line); }
+[data-skin="saas"]:not(#_) :is([data-sidebar], [data-workspace-nav]) { border-right: 1px solid var(--line); }
+[data-skin="saas"]:not(#_) footer[data-tap-region="footer"] { border-top: 1px solid var(--line); }
+[data-skin="saas"]:not(#_) button[class*="bg-accent"]:not([class*="bg-accent-subtle"]) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 1px 2px rgb(16 24 40 / 0.2); }
+[data-skin="saas"]:not(#_) [data-doc-title] { letter-spacing: -0.02em; }

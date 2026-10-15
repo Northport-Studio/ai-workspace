@@ -1,4 +1,6 @@
 import type { Component } from "svelte";
+import ThemeSection from "./sections/ThemeSection.svelte";
+import { THEMES } from "#lib/themes/registry.ts";
 import App from "./sections/App.svelte";
 import Apps from "./sections/Apps.svelte";
 import { covers as appsCovers } from "./sections/apps.covers.ts";
@@ -39,7 +41,9 @@ export interface CatalogSection {
 	id: string;
 	title: string;
 	blurb: string;
-	component: Component;
+	component: Component<any>;
+	/** Props the section's component takes (a theme's section is one component, given the theme). */
+	props?: Record<string, unknown>;
 	/** Names of the shared components this section demonstrates. */
 	covers: string[];
 }
@@ -63,4 +67,13 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "stats", title: "Stats and Quick start", blurb: "A stat as a block on a board in each of its states, the form that adds one, and Getting started: the guide Home shows, and its rows.", component: Stats, covers: statsCovers },
 	{ id: "review", title: "Review digest", blurb: "A project's pull request read for review: the brief (what changed, before you deploy, read these first, everything else) and the ledger of changes by structure, with folds that show their proofs.", component: Review, covers: reviewCovers },
 	{ id: "prototypes", title: "Prototypes", blurb: "A prototype as a block on a board: its gallery of screens in each state, the review it opens into, and the form that starts one.", component: Prototypes, covers: prototypesCovers },
+	// One section per "Just for fun" theme, listed from the theme registry: adding a theme adds its section.
+	...THEMES.map((theme) => ({
+		id: `theme-${theme.id}`,
+		title: `Theme: ${theme.label}`,
+		blurb: theme.description,
+		component: ThemeSection,
+		props: { skin: theme.id },
+		covers: [] as string[],
+	})),
 ];
