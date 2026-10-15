@@ -144,9 +144,21 @@ Coolify's own Traefik (`coolify-proxy`), nginx or Caddy may hold ports 80 and
   doctor` adds the upstream test from inside the front proxy's container
   (`docker exec <proxy> wget|curl …`) and the same sample host.
 
+- **Doctor.** `apps/runner/src/hosting/doctor.ts` is pure over an injected
+  environment and read-only: it states the mode (`host-direct`, `container`,
+  `coolify`, `host-proxy`, `standalone`), runs the checks (holder, proxy
+  networks and gateways from one `docker inspect`, reachability, exec probe,
+  dynamic directory, firewall when readable) and builds a proposal.
+  `hosting.doctor.apply` applies only the proposal whose id it is given and
+  refuses a stale one. The same report serves `yard hosting doctor`, the API
+  (`POST …/hosting/doctor`, `…/doctor/apply`) and the web Hosting doctor.
+
 The product page is
 [docs/public/install/behind-proxy.md](public/install/behind-proxy.md); the
-Coolify install is [docs/public/install/coolify.md](public/install/coolify.md).
+setup pages are [coolify](public/install/coolify.md),
+[nginx](public/install/behind-nginx.md), [Caddy](public/install/behind-caddy.md),
+[Traefik](public/install/behind-traefik.md) and
+[by hand](public/install/behind-manual.md).
 The choices remain:
 
 - **The public edge (the simple way).** Free subdomain in tunnel mode: apps
@@ -889,3 +901,5 @@ Open work is in the [roadmap](roadmap.md); out of scope for this design:
 - Moving the runner's direct address behind the same Traefik. A direct
   address and hosting cannot share `:443`; `yard runner doctor` and
   `yard runner hosting doctor` report the clash.
+
+Which address the runner listens on behind an existing proxy, and how to read a 502: [Behind an existing proxy](public/install/behind-proxy.md#existing).

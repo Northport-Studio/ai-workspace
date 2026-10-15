@@ -755,8 +755,8 @@ notices it and goes **behind** that proxy by itself: it listens on
 `127.0.0.1:8443`, with TLS off and no port 80, and the Hosting settings show
 a config to paste into the other proxy. If you set the address yourself, the
 settings name the holder ("Port 443 is held by coolify-proxy") and offer
-**Run behind another proxy**. [Hosting behind Coolify or another
-proxy](behind-proxy.md) explains it, including why wildcard certificates need
+**Run behind another proxy**. [Hosting behind another
+proxy](behind-proxy.md) explains it, with pages for [nginx](behind-nginx.md), [Caddy](behind-caddy.md), [Traefik](behind-traefik.md) and [a setup by hand](behind-manual.md); `yard hosting doctor` diagnoses it, including why wildcard certificates need
 DNS-01 there and why a domain such as `useyard.app` never appears in an app's
 address; [Run a runner on Coolify](coolify.md) walks through the install.
 `RUNNER_HOSTING_LISTEN` in the runner's environment does the same

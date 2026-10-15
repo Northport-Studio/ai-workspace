@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, isOrgAdmin, RequestError, sha256Hex } from "@yard/shared";
-import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerProxyConfig, RunnerRouteCheck, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateResult, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
+import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerProxyConfig, RunnerRouteCheck, RunnerHostingDoctor, RunnerHostingDoctorApply, RunnerHostingDoctorApplyBody, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateResult, RestartRunnerBody, RunnerRestartResult, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
 import { BehindConfigError, behindConfig, diagnoseRoute, directProofMessage, isPrivateHost, PROXY_FLAVORS, sampleHost } from "@yard/shared/protocol";
 import { and, count, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { Context } from "hono";
@@ -66,6 +66,14 @@ const updateOrg = createRoute({
 		"Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back. With `whenIdle` it answers `{ pending: true }` and the runner installs once nothing runs (runner 0.30.0+; an older one: 409 `runner_update_when_idle_unsupported`).",
 	request: { params: OrgParam.extend({ id: z.string() }), body: { content: { "application/json": { schema: UpdateRunnerNowBody } }, required: false } },
 	responses: { 200: jsonRes(RunnerUpdateResult), ...errorResponses },
+});
+const restartOrg = createRoute({
+	method: "post",
+	path: "/orgs/{org}/runners/{id}/restart",
+	tags,
+	summary: "Restart an online organization runner on the build it has (org admins). While something runs on it, 409 `runner_busy` lists it; with `force` it restarts anyway and the agent turns it cut off carry on once it is back.",
+	request: { params: OrgParam.extend({ id: z.string() }), body: { content: { "application/json": { schema: RestartRunnerBody } }, required: false } },
+	responses: { 200: jsonRes(RunnerRestartResult), ...errorResponses },
 });
 const cancelUpdateOrg = createRoute({
 	method: "post",
@@ -153,6 +161,14 @@ const meUpdateNow = createRoute({
 	request: { params: MeParam, body: { content: { "application/json": { schema: UpdateRunnerNowBody } }, required: false } },
 	responses: { 200: jsonRes(RunnerUpdateResult), ...errorResponses },
 });
+const meRestart = createRoute({
+	method: "post",
+	path: "/me/runners/{id}/restart",
+	tags,
+	summary: "Restart an online personal runner on the build it has. `force` and the 409 `runner_busy` answer as for an organization runner.",
+	request: { params: MeParam, body: { content: { "application/json": { schema: RestartRunnerBody } }, required: false } },
+	responses: { 200: jsonRes(RunnerRestartResult), ...errorResponses },
+});
 const meBusy = createRoute({
 	method: "get",
 	path: "/me/runners/{id}/busy",
@@ -189,6 +205,22 @@ const hostingRoutes = <P extends z.ZodObject>(prefix: string, who: string, param
 		summary: `Test that a sample host under the runner's verified domain reaches it through the proxy in front, and say what is missing: DNS, a router or the certificate (${who})`,
 		request: { params },
 		responses: { 200: jsonRes(RunnerRouteCheck), ...errorResponses },
+	}),
+	doctor: createRoute({
+		method: "post",
+		path: `${prefix}/hosting/doctor`,
+		tags,
+		summary: `Run the runner's hosting doctor (read only): the deployment mode found, a checklist, and a proposed fix as a diff. Changes nothing (${who}). 409 when the runner is offline or too old`,
+		request: { params },
+		responses: { 200: jsonRes(RunnerHostingDoctor), ...errorResponses },
+	}),
+	doctorApply: createRoute({
+		method: "post",
+		path: `${prefix}/hosting/doctor/apply`,
+		tags,
+		summary: `Apply the doctor's proposal with this id, and only what it listed; the doctor then runs again with the route test. A proposal that changed since the report is refused (${who}; audited)`,
+		request: { params, body: jsonBody(RunnerHostingDoctorApplyBody) },
+		responses: { 200: jsonRes(RunnerHostingDoctorApply), ...errorResponses },
 	}),
 	verify: createRoute({ method: "post", path: `${prefix}/hosting/verify`, tags, summary: `Check the runner's hosting domains (their TXT records) and proxy address now (${who})`, request: { params }, responses: { 200: jsonRes(RunnerHosting), ...errorResponses } }),
 	addDomain: createRoute({
@@ -432,6 +464,22 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			if (whenIdle && code === "invalid_params") throw new RequestError(409, "runner_update_when_idle_unsupported", `This runner (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
 			if (code === "runner_busy") throw new RequestError(409, code, (err as Error).message, await busyWork(row, viewerId));
 			if (code && ["up_to_date", "update_unavailable", "update_in_progress"].includes(code)) throw new RequestError(409, code, (err as Error).message);
+			throw err;
+		}
+	}
+
+	/** Asks an online runner to restart on the build it has. Refuses while busy unless `force`, as an update does. */
+	async function restartRunner(row: RunnerRow, viewerId: string, force: boolean) {
+		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This runner is offline. It can be restarted once it reconnects.");
+		if (force) deps.chats.markForResume(row.id);
+		try {
+			return await links.call(row.id, "runner.restart", force ? { force } : {}, { timeoutMs: 30_000 });
+		} catch (err) {
+			const code = (err as { code?: string }).code;
+			if (force) deps.chats.unmarkForResume(row.id);
+			if (code === "unknown_method") throw new RequestError(409, "runner_restart_unsupported", `This runner (${row.version ?? "an older build"}) cannot be restarted from the app. Update it once (Update, or yard update on its machine); after that it can.`);
+			if (code === "runner_busy") throw new RequestError(409, code, (err as Error).message, await busyWork(row, viewerId));
+			if (code && ["restart_unavailable", "update_in_progress"].includes(code)) throw new RequestError(409, code, (err as Error).message);
 			throw err;
 		}
 	}
@@ -872,6 +920,22 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		return c.json(await updateRunner(row, requireAuth(c).user.id, await updateBodyOf(c)), 200);
 	});
 
+	const restartBodyOf = async (c: Context): Promise<boolean> => {
+		const parsed = RestartRunnerBody.safeParse((await c.req.json().catch(() => ({}))) ?? {});
+		return parsed.success ? parsed.data.force : false;
+	};
+
+	v1.openapi(restartOrg, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		const row = await orgRunner(c, orgRef, id);
+		return c.json(await restartRunner(row, requireAuth(c).user.id, await restartBodyOf(c)), 200);
+	});
+
+	v1.openapi(meRestart, async (c) => {
+		const { row, me } = await myRunner(c, c.req.valid("param").id);
+		return c.json(await restartRunner(row, me, await restartBodyOf(c)), 200);
+	});
+
 	v1.openapi(busyOrg, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param");
 		const row = await orgRunner(c, orgRef, id);
@@ -986,6 +1050,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	/** The proxy config for a runner's verified domains, from its saved settings and its reported state: no round trip to the runner. */
 	const proxyConfigOf = async (id: string, flavor: (typeof PROXY_FLAVORS)[number], which: "loopback" | "bridge"): Promise<z.infer<typeof RunnerProxyConfig>> => {
 		const h = await hostingOf(id);
+		const [row] = await db.select({ name: runner.name }).from(runner).where(eq(runner.id, id));
 		const domains = h.domains.filter((d) => d.status === "verified").map((d) => d.domain);
 		const behind = h.state?.behindProxy ?? null;
 		const upstream = which === "bridge" && behind?.bridgeUpstream ? behind.bridgeUpstream : (behind?.upstream ?? h.state?.listen ?? h.listen ?? null);
@@ -994,7 +1059,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (domains.length === 0) return fail("Verify a domain first: the config is written for your verified domains.");
 		if (!upstream) return fail("The runner has not said where it listens yet. Turn hosting on and wait for it to connect.");
 		try {
-			const made = behindConfig(flavor, domains.map((domain) => ({ domain, upstream })));
+			const made = behindConfig(flavor, domains.map((domain) => ({ domain, upstream })), row?.name ?? id);
 			return { ...base, path: made.path, text: made.text, error: null };
 		} catch (err) {
 			if (err instanceof BehindConfigError) return fail(err.message);
@@ -1030,6 +1095,17 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		}
 		const d = diagnoseRoute(domain, { addresses, response });
 		return { ok: d.ok, cause: d.cause, host, message: d.message, fix: d.fix };
+	};
+
+	/** One hosting-doctor call to a runner: offline or too old to know the method is a 409 with the usual wording. */
+	const doctorCall = async <M extends "hosting.doctor" | "hosting.doctor.apply">(row: RunnerRow, method: M, params: Parameters<typeof links.call<M>>[2]) => {
+		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This runner is offline: the doctor runs on the runner itself. Start it, then run the check again.");
+		try {
+			return await links.call(row.id, method, params, { timeoutMs: 60_000 });
+		} catch (err) {
+			if (/unknown method|not supported|no such method/i.test(String(err))) throw new RequestError(409, "runner_update_required", `This runner (${row.version ?? "an older build"}) has no hosting doctor yet. Update it (yard update) first.`);
+			throw err;
+		}
 	};
 
 	/** Saves a runner's hosting settings, claims its domain, checks a proxy address, and tells the runner. */
@@ -1129,6 +1205,35 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(adminHosting.testRoute, async (c) => {
 		requireInstanceAdmin(c);
 		return c.json(await testRouteOf((await officialRunner((c.req.valid("param") as { id: string }).id)).id), 200);
+	});
+	v1.openapi(orgHosting.doctor, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
+		return c.json(await doctorCall(await orgRunner(c, orgRef, id), "hosting.doctor", {}), 200);
+	});
+	v1.openapi(meHosting.doctor, async (c) => {
+		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
+		return c.json(await doctorCall(row, "hosting.doctor", {}), 200);
+	});
+	v1.openapi(adminHosting.doctor, async (c) => {
+		requireInstanceAdmin(c);
+		return c.json(await doctorCall(await officialRunner((c.req.valid("param") as { id: string }).id), "hosting.doctor", {}), 200);
+	});
+	const applyDoctor = async (c: Parameters<typeof requireAuth>[0], row: RunnerRow, proposalId: string) => {
+		const result = await doctorCall(row, "hosting.doctor.apply", { proposalId });
+		await audit(deps, c, { actorId: requireAuth(c).user.id, action: "hosting.doctor_apply", targetKind: "runner", targetId: row.id, payload: { proposalId, applied: result.applied } });
+		return result;
+	};
+	v1.openapi(orgHosting.doctorApply, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
+		return c.json(await applyDoctor(c, await orgRunner(c, orgRef, id), c.req.valid("json").proposalId), 200);
+	});
+	v1.openapi(meHosting.doctorApply, async (c) => {
+		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
+		return c.json(await applyDoctor(c, row, c.req.valid("json").proposalId), 200);
+	});
+	v1.openapi(adminHosting.doctorApply, async (c) => {
+		requireInstanceAdmin(c);
+		return c.json(await applyDoctor(c, await officialRunner((c.req.valid("param") as { id: string }).id), c.req.valid("json").proposalId), 200);
 	});
 	v1.openapi(orgHosting.put, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };

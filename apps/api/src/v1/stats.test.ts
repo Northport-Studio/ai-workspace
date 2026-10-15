@@ -8,7 +8,7 @@ import { addBlock, docIds, getBlock, readBlocks } from "@yard/shared/canvas";
 import type { Chat, InsightCard, InsightResult } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { canvasBoard, canvasBoardMember, canvasSheet, chat, chatQueue, insightBoard, insightCard, insightSnapshot, insightSource, runner, workspace, workspaceMember } from "../db/schema/index.ts";
+import { canvasBoard, canvasSheet, canvasSheetMember, chat, chatQueue, insightBoard, insightCard, insightSnapshot, insightSource, runner, workspace, workspaceMember } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -99,9 +99,9 @@ describe("block chats", () => {
 		// A tab of another workspace, or one that does not exist, is not a place for a chat.
 		expect((await alex.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: "blk_x", sheetId: "sht_00000000000000000000000000" })).status).toBe(404);
 		// The same block id on another tab is another block.
-		const [board] = await t.deps.db.insert(canvasBoard).values({ workspaceId: wsId, name: "Private", position: 9, access: "restricted", createdBy: alex.id }).returning();
-		const [tab] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, boardId: board!.id, name: "Private", createdBy: alex.id }).returning();
-		await t.deps.db.insert(canvasBoardMember).values({ boardId: board!.id, userId: alex.id, role: "editor" });
+		const [board] = await t.deps.db.insert(canvasBoard).values({ workspaceId: wsId, name: "Private", position: 9, createdBy: alex.id }).returning();
+		const [tab] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, boardId: board!.id, name: "Private", access: "restricted", createdBy: alex.id }).returning();
+		await t.deps.db.insert(canvasSheetMember).values({ sheetId: tab!.id, userId: alex.id, role: "editor" });
 		const there = await json<Chat>(await alex.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: "blk_proto", sheetId: tab!.id, title: "Secret plan" }));
 		expect(there.id).not.toBe(mine!.id);
 		expect(there.sheetId).toBe(tab!.id);

@@ -50,15 +50,35 @@ const id = (domain: string) => `yard-${domain.replace(/[^a-z0-9]+/g, "-")}`;
 const re = (domain: string) => domain.replace(/\./g, "\\.");
 
 /** Where Coolify's proxy reads dynamic files from. */
-export const COOLIFY_DYNAMIC_PATH = "/data/coolify/proxy/dynamic/yard.yaml";
+export const COOLIFY_DYNAMIC_DIR = "/data/coolify/proxy/dynamic";
+/** The file of a runner that has no name to go by. */
+export const COOLIFY_DYNAMIC_PATH = `${COOLIFY_DYNAMIC_DIR}/yard.yaml`;
+
+/** A runner's name as a file-name part (`Build box 2` becomes `build-box-2`), or null when nothing usable is left. */
+export function runnerFileSlug(name: string | null | undefined): string | null {
+	const slug = (name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+	return slug || null;
+}
+
+/** One runner, one file: `yard-<runner>.yaml`, so a second runner on the same server never overwrites the first one's routes. */
+export function coolifyDynamicPath(runner?: string | null): string {
+	const slug = runnerFileSlug(runner);
+	return slug ? `${COOLIFY_DYNAMIC_DIR}/yard-${slug}.yaml` : COOLIFY_DYNAMIC_PATH;
+}
 
 /**
  * A Traefik file-provider file (`/data/coolify/proxy/dynamic/yard.yaml` on Coolify). The router has priority 1, the
  * lowest: the exact `Host()` routers Coolify writes for its own apps (their priority is their rule's length) win.
  */
-export function traefikFileConfig(inputs: BehindInput | BehindInput[]): string {
+export function traefikFileConfig(inputs: BehindInput | BehindInput[], runner?: string | null): string {
 	const list = (Array.isArray(inputs) ? inputs : [inputs]).map(validateBehind);
-	const lines = [`# Yard hosting behind this proxy. Save as ${COOLIFY_DYNAMIC_PATH} (Traefik's file provider reloads it).`, "http:", "  routers:"];
+	const lines = [
+		`# Yard hosting behind this proxy. Save as ${coolifyDynamicPath(runner)} (Traefik's file provider reloads it).`,
+		`# One wildcard domain goes to exactly one runner: ${list.map((i) => `*.${i.domain}`).join(", ")} -> ${[...new Set(list.map((i) => i.upstream))].join(", ")}.`,
+		"# Another runner on this server needs its own file, its own port and its own domain.",
+		"http:",
+		"  routers:",
+	];
 	for (const i of list) {
 		lines.push(
 			`    ${id(i.domain)}:`,
@@ -116,8 +136,9 @@ export function caddyConfig(inputs: BehindInput | BehindInput[]): string {
 	return `${blocks.join("\n\n")}\n`;
 }
 
-export function behindConfig(flavor: ProxyFlavor, inputs: BehindInput | BehindInput[]): { flavor: ProxyFlavor; text: string; path: string | null } {
-	if (flavor === "traefik") return { flavor, text: traefikFileConfig(inputs), path: COOLIFY_DYNAMIC_PATH };
-	if (flavor === "nginx") return { flavor, text: nginxConfig(inputs), path: "/etc/nginx/conf.d/yard.conf" };
+export function behindConfig(flavor: ProxyFlavor, inputs: BehindInput | BehindInput[], runner?: string | null): { flavor: ProxyFlavor; text: string; path: string | null } {
+	if (flavor === "traefik") return { flavor, text: traefikFileConfig(inputs, runner), path: coolifyDynamicPath(runner) };
+	const slug = runnerFileSlug(runner);
+	if (flavor === "nginx") return { flavor, text: nginxConfig(inputs), path: `/etc/nginx/conf.d/yard${slug ? `-${slug}` : ""}.conf` };
 	return { flavor, text: caddyConfig(inputs), path: "/etc/caddy/Caddyfile" };
 }

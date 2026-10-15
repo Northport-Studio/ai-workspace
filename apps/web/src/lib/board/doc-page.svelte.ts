@@ -157,8 +157,12 @@ export class DocPageState {
 		}
 		// A prototype is a page of its own: its screens, comments and rounds.
 		if (block.type === "prototype") {
-			const sheet = this.session.sheetId;
-			void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/b/${encodeURIComponent(this.board.host.boardId())}/prototypes/${encodeURIComponent(blockId)}${sheet ? `?sheet=${encodeURIComponent(sheet)}` : ""}`);
+			const query = new URLSearchParams();
+			const boardId = this.board.host.boardId();
+			if (boardId !== "first") query.set("board", boardId);
+			if (this.session.sheetId) query.set("sheet", this.session.sheetId);
+			const search = query.toString();
+			void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/prototypes/${encodeURIComponent(blockId)}${search ? `?${search}` : ""}`);
 			return;
 		}
 		if (block.type === "link" && block.view !== "web") {

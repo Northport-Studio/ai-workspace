@@ -345,6 +345,11 @@
 							<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="From {message.fromProject.title}, sent by its agent" href={message.fromProject.href} linkLabel="Open project" />
 						</div>
 					{/if}
+					{#if message.fromChat}
+						<div data-chat-from-chat={message.fromChat.chatId}>
+							<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="From the chat “{message.fromChat.title}”, sent by its agent" />
+						</div>
+					{/if}
 					{#if message.steered}
 						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="Steered: the agent read it mid-turn" />
 					{/if}

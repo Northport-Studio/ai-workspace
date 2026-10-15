@@ -339,6 +339,8 @@ export const HostingState = z
 		/** The listen address in use, and where it came from. Runners before 0.29 do not send them. */
 		listen: z.string().max(300).nullish(),
 		listenFrom: HostingListenFrom.nullish(),
+		/** Set while the listen address is taken: the next free loopback (or private) address, which the settings offer to apply. */
+		listenSuggestion: z.string().max(300).nullish(),
 		/** Set when the runner found another proxy on :443 (or :80) and runs behind it on its own. Runners before 0.40 do not send it. */
 		behindProxy: HostingBehindProxy.nullish(),
 	})

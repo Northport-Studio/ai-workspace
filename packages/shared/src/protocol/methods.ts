@@ -14,6 +14,7 @@ import { TestRun } from "../contract/test-runs.ts";
 import { BoxPort } from "../contract/previews.ts";
 import { ReviewDigest } from "../contract/review.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
+import { hostingDoctorMethods } from "./hosting-doctor.ts";
 import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts";
 
 /** Where a path is rooted inside a workspace home. */
@@ -210,6 +211,7 @@ export type TestsRunResult = z.infer<typeof TestsRunResult>;
 export const runnerMethods = {
 	/** Hosting (protocol 3): the app methods, its settings and the edge's labels. */
 	...hostingMethods,
+	...hostingDoctorMethods,
 	/** The org vault (decision 22): only runners that report `capabilities.vault` know these. */
 	...vaultMethods,
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
@@ -228,6 +230,8 @@ export const runnerMethods = {
 		z.object({ force: z.boolean().optional(), whenIdle: z.boolean().optional() }),
 		z.union([z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) }), z.object({ pending: z.literal(true) })]),
 	),
+	/** Restart the runner on the build it has, without installing anything. `force`: restart even while work runs (it stops; the API carries the turns on afterwards). Without it a busy runner refuses (`runner_busy`). */
+	"runner.restart": defineMethod(z.object({ force: z.boolean().optional() }), z.object({ restart: z.enum(["service", "container", "self"]) })),
 	/** Drops an update waiting for the runner to be idle (0.30.0+). `cancelled`: there was one. */
 	"runner.cancelUpdate": defineMethod(Empty, z.object({ cancelled: z.boolean() })),
 	/** What holds the runner's boxes now, oldest first: what an update would stop. */

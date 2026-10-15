@@ -15,10 +15,9 @@ let alex: Page;
 const T = { timeout: 20_000 };
 const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
 
-/** The board's Uploads page, by its address: the board on screen is the first one in the sidebar. */
+/** The workspace's Uploads page, by its address. */
 async function openUploads(): Promise<void> {
-	const board = await alex.locator("[data-sidebar='left'] div[data-nav-board]").first().getAttribute("data-nav-board");
-	await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/b/${board}/uploads`);
+	await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/uploads`);
 	await alex.locator("[data-uploads-page]").waitFor(T);
 }
 

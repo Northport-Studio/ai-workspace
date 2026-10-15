@@ -1,3 +1,4 @@
+import type { ChatPlace } from "@yard/shared/contract";
 import type { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
 import { blockTitle, docIds, isContextual, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
 import { ReportReader } from "#lib/container/report-reader.svelte.ts";
@@ -217,7 +218,7 @@ export class WorkspaceSession {
 	/** Which chat the sidebar shows: null is the workspace's, otherwise the open container's. */
 	chatScope = $state.raw<ChatScope | null>(null);
 	/** One controller per chat, so each keeps its messages and its composer while another is shown. */
-	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user, sheetId: () => this.sheetId, place: () => (this.view === "home" && this.quickStart ? "quick-start" : undefined), stats: () => this.chatStats, reviewChanges: () => this.chatReviewChanges });
+	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user, sheetId: () => this.sheetId, place: () => (this.view === "home" && this.quickStart ? "quick-start" : undefined), location: () => this.chatLocation, stats: () => this.chatStats, reviewChanges: () => this.chatReviewChanges });
 	/** The sheets of the workspace canvas this person may open. Set once the row is known. */
 	sheets = $state.raw<SheetsState | null>(null);
 	/** The sheet the workspace canvas shows (`?sheet=<id>`); null is the first sheet, the workspace canvas itself. */
@@ -229,6 +230,8 @@ export class WorkspaceSession {
 	 * `kind` picks the words of the chat's context line (`chatPlaceLabel` in `#lib/workspace/chat-place.ts`).
 	 */
 	chatFocus = $state.raw<{ kind: string; title?: string } | null>(null);
+	/** Where the person is (page, item, canvas tab), reported by the workspace layout and sent with every message. */
+	chatLocation = $state.raw<ChatPlace | null>(null);
 	/** Quick start's progress, while there is something left to do: the sidebar then lists "Quick start, 2 of 5". Null hides the row. */
 	quickStart = $state.raw<{ done: number; total: number } | null>(null);
 	/**
@@ -1043,11 +1046,16 @@ export class WorkspaceSession {
 	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = [], excludedPins: string[] = []): Promise<boolean> {
 		this.layout.setRightOpen(true);
 		if (this.layout.chat === "minimised") this.layout.setChat("open");
-		const tabs = this.chatTabs;
+		// On a project's page the sidebar chat is the project agent's: a question about the workspace goes to a
+		// workspace chat of its own, shown by leaving the project's page.
+		const inProject = !!this.chatScope;
+		const tabs = inProject ? this.chats.tabs(null) : this.chatTabs;
 		if (!tabs.loaded) await tabs.load();
-		if (!tabs.mineId) return false;
-		tabs.select(tabs.mineId);
-		const chat = this.chats.controller(tabs.mineId, tabs.containerId);
+		const chatId = inProject ? await tabs.fresh() : tabs.mineId;
+		if (!chatId) return false;
+		tabs.select(chatId);
+		if (inProject) await goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
+		const chat = this.chats.controller(chatId, tabs.containerId);
 		// Blocks of the tab on screen go by id; one from another tab names its tab.
 		chat.setContext(refs.map((ref) => ({ id: ref.id, label: ref.title.slice(0, 22) || "Untitled", ...(ref.sheetId !== this.sheetId ? { sheetId: ref.sheetId } : {}) })));
 		chat.excludedPins = excludedPins;
@@ -1074,7 +1082,12 @@ export class WorkspaceSession {
 
 	/** Everyone's chats where the sidebar is: the workspace's, or the open container's. */
 	get chatTabs(): ChatTabs {
-		return this.chats.tabs(this.chatScope?.containerId ?? null);
+		return this.chats.tabs(this.chatScope?.containerId ?? null, this.chatCanvasId);
+	}
+
+	/** The canvas whose own chats the panel shows: the open canvas page of the workspace (not a project's). Null elsewhere: the workspace chat. */
+	get chatCanvasId(): string | null {
+		return !this.chatScope && this.chatLocation?.page === "canvas" && this.sheetId && this.sheet?.kind === "canvas" ? this.sheetId : null;
 	}
 
 	/** The chat the sidebar shows, once the tabs know which. Its composer (draft, context, attachments) lives on the controller. */

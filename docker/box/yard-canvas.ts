@@ -60,22 +60,22 @@
  * (`prototype.json`: title, rounds, each screen's id, name, page and picture,
  * sources), connected by thin lines to each `--link` block; every page and
  * picture the manifest names must exist. `--block <id>` fills the block that
- * is already on the board, `--sheet <id>` puts it on that tab of the workspace
+ * is already on the canvas, `--sheet <id>` puts it on that tab of the workspace
  * instead of the first. In a project the folder is in the project's directory
  * and the block is the project's. `list` prints
  * the blocks of this canvas, one JSON line each with its position and size,
  * then its connectors (`type: "edge"`), read from `.yard/canvas/` here: no
  * request is made.
  *
- * A board that keeps docs has no canvas: `size`, `move`, `connect` and
+ * The workspace library has no canvas: `size`, `move`, `connect` and
  * `layout` are refused there. `file` files a block into a folder of the
- * board's library (`Research/editors-compared`) and out of Uploads; a file
+ * workspace library (`Research/editors-compared`) and out of Uploads; a file
  * that is no block yet (`canvas/<name>.md` here, or any file of the workspace
  * such as `research/editors.md` or `uploads/chart.png`) becomes one first.
  * It prints `{ ok, blockId, folder }`. `place` shows a block in a doc (named
  * by its id or its title), at its end or, with `--after`, at the end of the
  * section under that heading: `{ ok, blockId, docId }`. `docs` prints the
- * board's docs (`id`, `title`, `file`) and its folders with how many blocks
+ * workspace's docs (`id`, `title`, `file`) and its folders with how many blocks
  * each.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -265,7 +265,7 @@ async function spec(): Promise<never> {
  */
 async function prototype(): Promise<never> {
 	const [, given] = positional;
-	const usage = "usage: yard-canvas prototype <dir> [--link <target>]... [--block <id>] [--sheet <id>]   (<dir> is prototypes/<slug>, holding prototype.json and round-<n>/; --block fills the prototype block already on the board; --sheet names the tab it is on when that is not the first)";
+	const usage = "usage: yard-canvas prototype <dir> [--link <target>]... [--block <id>] [--sheet <id>]   (<dir> is prototypes/<slug>, holding prototype.json and round-<n>/; --block fills the prototype block already on the canvas; --sheet names the tab it is on when that is not the first)";
 	if (!given) fail(usage);
 	// Files of every tab are in the workspace directory; a project has its own.
 	const filesRoot = root.kind === "project" ? root.dir : root.workspace;
@@ -306,15 +306,15 @@ const FOLDER = /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))[A-Za-z0-9][A-Za-z0-9 ._-]{0,60}(?
 const BLOCK_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
- * A target as the runner reads it: a block id as given; a note of this board's `canvas/` as a path from this board's
- * directory; any other file as a path from the workspace home, where the board's files are.
+ * A target as the runner reads it: a block id as given; a note of this canvas's `canvas/` as a path from this
+ * directory; any other file as a path from the workspace home, where the workspace's files are.
  */
 function targetOf(given: string): string {
 	if (BLOCK_ID.test(given) && !existsSync(resolve(process.cwd(), given))) return given;
 	const abs = resolve(process.cwd(), given);
 	const filesRoot = root.kind === "project" ? root.dir : root.workspace;
 	if (!existsSync(abs)) {
-		// Already a path from the board's directory or the workspace home (`canvas/x.md`, `uploads/x.png`).
+		// Already a path from the task directory or the workspace home (`canvas/x.md`, `uploads/x.png`).
 		if (existsSync(join(root.dir, given)) || existsSync(join(filesRoot, given))) return given.replace(/^\.\//, "");
 		fail(`${given} is not a file or a block id`);
 	}
@@ -329,7 +329,7 @@ function targetOf(given: string): string {
 async function file(): Promise<never> {
 	const [, given] = positional;
 	const folder = flag("--folder");
-	if (!given || !folder) fail("usage: yard-canvas file <path|block> --folder <folder>   (a folder of the board's library, e.g. Research/editors-compared; a file that is no block yet becomes one)");
+	if (!given || !folder) fail("usage: yard-canvas file <path|block> --folder <folder>   (a folder of the workspace library, e.g. Research/editors-compared; a file that is no block yet becomes one)");
 	if (!FOLDER.test(folder)) fail(`${folder} is not a folder name: letters, digits, spaces, dots, dashes and underscores, up to six levels joined by /`);
 	return send({ op: "file", target: targetOf(given), folder });
 }
