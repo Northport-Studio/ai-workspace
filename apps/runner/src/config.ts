@@ -125,6 +125,8 @@ export interface RunnerConfig {
 	directKey: string | null;
 	/** Hosting's machine-local settings (docs/hosting.md); the rest comes from the API in `hosting.configure`. */
 	hosting: HostingLocal;
+	/** Drop traffic from box networks to the cloud metadata address (`box/metadata-block.ts`). On unless `RUNNER_BLOCK_METADATA=0`. */
+	blockMetadata?: boolean;
 }
 
 export interface HostingLocal {
@@ -143,6 +145,8 @@ export interface HostingLocal {
 	webUrl: string | null;
 	/** The tunnel's local entrypoint on 127.0.0.1. */
 	tunnelPort: number;
+	/** What one hosted app container may use (`RUNNER_APP_MEMORY`, `RUNNER_APP_CPUS`, `RUNNER_APP_PIDS`); defaults when unset. */
+	appLimits?: { memory: string; cpus: string; pids: number };
 }
 
 /** RUNNER_QUOTA_BOXES / _APPS / _CPU (cores) / _MEMORY_MB; unset or not a positive number means unlimited. */
@@ -199,6 +203,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		archiveDays: Number(env.RUNNER_ARCHIVE_DAYS ?? 30),
 		housekeepingPingUrl: env.RUNNER_HOUSEKEEPING_PING_URL?.trim() || null,
 		keepAwake: env.RUNNER_KEEP_AWAKE === undefined ? true : flag(env.RUNNER_KEEP_AWAKE),
+		blockMetadata: env.RUNNER_BLOCK_METADATA === undefined ? true : flag(env.RUNNER_BLOCK_METADATA),
 		autoUpdate: flag(env.RUNNER_AUTO_UPDATE),
 		composeFile: composeFileVersion(env, inContainer()),
 		directListen: env.RUNNER_DIRECT_LISTEN ?? persisted?.direct?.listen ?? null,
@@ -213,6 +218,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 			dnsTokenFile: env.RUNNER_HOSTING_DNS_TOKEN_FILE ?? persisted?.hosting?.dnsTokenFile ?? null,
 			webUrl: env.RUNNER_HOSTING_WEB_URL ?? persisted?.hosting?.webUrl ?? null,
 			tunnelPort: Number(env.RUNNER_HOSTING_TUNNEL_PORT ?? persisted?.hosting?.tunnelPort ?? 7481),
+			appLimits: {
+				memory: /^\d+[kmg]?$/i.test(env.RUNNER_APP_MEMORY ?? "") ? env.RUNNER_APP_MEMORY! : "2g",
+				cpus: /^\d+(\.\d+)?$/.test(env.RUNNER_APP_CPUS ?? "") ? env.RUNNER_APP_CPUS! : "2",
+				pids: Number(env.RUNNER_APP_PIDS) > 0 ? Number(env.RUNNER_APP_PIDS) : 1024,
+			},
 		},
 	};
 	if (config.driver === "process" && !config.unsafeNoIsolation) {

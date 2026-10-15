@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { effectiveLimits } from "@yard/shared";
-import { BOX_LAYOUT, boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath } from "./docker.ts";
+import { BOX_LAYOUT, boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath, boxBridge } from "./docker.ts";
 import { buildSidecarArgs, DockerSidecars, hasSysbox, sidecarName, sidecarPaths, workspaceNetwork } from "./docker-sidecar.ts";
 import { BoxManager, limitsEnv, lxcfsAvailable } from "./manager.ts";
 import { BOX_TOOLS_MARKER, boxContextHash } from "./context.ts";
@@ -281,9 +281,11 @@ describe("Docker inside containers: a Sysbox sidecar per workspace", () => {
 		const extra = ["-v", "/var/lib/yard/run/ws_1/docker:/run/yard/docker", "--network", "yard-ws-ws_1", "-e", "DOCKER_HOST=unix:///run/yard/docker/docker.sock"];
 		const at = withDocker.findIndex((_, i) => extra.every((a, j) => withDocker[i + j] === a));
 		expect(at).toBeGreaterThan(-1);
-		// Take those six away (and the shape label, which records the change): what is left is the plain box, as it was.
+		// Take those six away (and the shape label, which records the change): what is left is the plain box, as it was,
+		// without its own workspace network (the sidecar's takes its place).
 		const rest = [...withDocker.slice(0, at), ...withDocker.slice(at + extra.length)].map((a) => (a.startsWith("yard.shape=") ? "shape" : a));
-		expect(rest).toEqual(plain.map((a) => (a.startsWith("yard.shape=") ? "shape" : a)));
+		const net = plain.indexOf("--network");
+		expect(rest).toEqual([...plain.slice(0, net), ...plain.slice(net + 2)].map((a) => (a.startsWith("yard.shape=") ? "shape" : a)));
 		expect(withDocker.join(" ")).toContain("--cap-drop ALL");
 		expect(withDocker.join(" ")).toContain("--security-opt no-new-privileges");
 		expect(withDocker).not.toContain("--privileged");
@@ -292,12 +294,21 @@ describe("Docker inside containers: a Sysbox sidecar per workspace", () => {
 		expect(boxShape({ ...spec, docker: { socketDir: paths.socketDir, network: "yard-ws-ws_1" } })).not.toBe(boxShape(spec));
 	});
 
-	test("with the setting off (the default), a box has no DOCKER_HOST, no socket and no workspace network", () => {
+	test("with the setting off (the default), a box has no DOCKER_HOST, no socket and no sidecar network", () => {
 		const args = buildRunArgs(spec, "yard-box:latest");
 		expect(args.join(" ")).not.toContain("DOCKER_HOST");
 		expect(args.join(" ")).not.toContain("docker.sock");
 		expect(args.join(" ")).not.toContain("/run/yard/docker");
-		expect(args).not.toContain("--network");
+		expect(args.filter((a, i) => args[i - 1] === "--network")).not.toContain("yard-ws-ws_1");
+	});
+
+	test("a box runs on its workspace's own bridge, never Docker's default one shared with other workspaces", () => {
+		const args = buildRunArgs(spec, "yard-box:latest");
+		expect(args.filter((a, i) => args[i - 1] === "--network")).toEqual(["yard-box-ws_1"]);
+		expect(buildRunArgs({ ...spec, workspaceId: "ws_2" }, "yard-box:latest").join(" ")).toContain("--network yard-box-ws_2");
+		// Its Linux bridge is named so the metadata block can match it, within the 15 characters an interface name has.
+		expect(boxBridge("ws_1")).toMatch(/^yardb[0-9a-f]{10}$/);
+		expect(boxBridge("ws_1")).not.toBe(boxBridge("ws_2"));
 	});
 
 	test("the box manager gives a box Docker only when the workspace asked and the runner has Sysbox", () => {
@@ -574,6 +585,8 @@ describe("a box whose image is older than the runner gets the runner's tools", (
 
 	test("a new box made from an image that was not rebuilt (a registry or GPU image, a failed build) gets them too", async () => {
 		const res = await ensure({ exists: false, context: "<no value>" });
-		expect(res.calls.map((c) => c[1])).toEqual(["inspect", "run", "inspect", "exec", "cp"]);
+		// Its workspace network is looked up (and made when missing) before it starts.
+		expect(res.calls.map((c) => c[1]).filter((c) => c !== "network")).toEqual(["inspect", "run", "inspect", "exec", "cp"]);
+		expect(res.calls.some((c) => c[1] === "network" && c.includes("yard-box-ws_1"))).toBe(true);
 	});
 });

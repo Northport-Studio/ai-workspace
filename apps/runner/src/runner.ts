@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from
 import { dirname, join, posix } from "node:path";
 import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
 import type { AgentTurnParams, ConflictActor, ConflictRecord, GitAuthor, LoadPolicy, RootRef, SealTarget, WorkspaceAccount } from "@yard/shared/protocol";
+import { blockMetadata } from "./box/metadata-block.ts";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
@@ -228,6 +229,8 @@ export class Runner {
 						// A runner installed in direct mode has no checkout next to it: `up` unpacks the helpers into the data directory.
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 					});
+		// Boxes never reach the cloud metadata address (the machine's credentials); the first session sets it up.
+		if (config.driver === "docker" && config.blockMetadata !== false && !config.secondary) void blockMetadata(exec);
 		this.boxes = new BoxManager(config, this.driver);
 		this.quota = new QuotaLedger(config.orgId ?? "default", config.quota);
 		this.boxes.quota = this.quota;
