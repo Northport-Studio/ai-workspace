@@ -365,9 +365,12 @@ export class NavItemActions {
 		// Away from the item's board (on Home, say) its own commands open the board first, then act there.
 		const away = !loaded && session.canEdit && (kind === "doc" || kind === "prototype");
 		const there = (act: (screen: BoardScreen) => void) => () =>
-			void this.#open(boardId, this.#boardHref(boardId)).then((screen) => {
-				if (screen && !screen.board.readOnly) act(screen);
-			});
+			void this.#open(boardId, this.#boardHref(boardId))
+				// A board just opened is read-only until its document has synced: wait for it instead of dropping the action.
+				.then((screen) => (screen ? when(() => (screen.board.readOnly ? null : screen)) : null))
+				.then((screen) => {
+					if (screen) act(screen);
+				});
 		const docThere = (act: (screen: BoardScreen, doc: DocMeta) => void) =>
 			there((screen) => {
 				const found = screen.board.docs.find((d) => d.id === item.id);

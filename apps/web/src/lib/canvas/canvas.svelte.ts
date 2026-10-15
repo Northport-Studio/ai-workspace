@@ -2577,9 +2577,9 @@ export class CanvasState {
 
 	// ── Changing blocks ────────────────────────────────────────────────────
 
-	deleteBlocks(ids: string[]): void {
-		if (ids.length === 0) return;
-		this.#edit((doc) => void deleteBlocks(doc, ids, this.#origin), "delete");
+	deleteBlocks(ids: string[]): boolean {
+		if (ids.length === 0) return false;
+		return this.#edit((doc) => void deleteBlocks(doc, ids, this.#origin), "delete");
 	}
 
 	deleteSelection(): void {
