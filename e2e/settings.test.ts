@@ -35,7 +35,12 @@ const dialog = (page: Page) => page.locator("[data-dialog='workspace-settings']"
 /** A tab by its label (Projects carries the number of closed projects after it). */
 const tab = (page: Page, name: string) => dialog(page).getByRole("tab", { name: new RegExp(`^${name}( \\d+)?$`) });
 const panel = (page: Page, name: string) => dialog(page).locator(`[data-settings-panel='${name}']`);
-const search = (page: Page) => new URL(page.url()).search;
+/** The address's query, without the `canvas=1` the harness opens the board with. */
+const search = (page: Page) => {
+	const url = new URL(page.url());
+	url.searchParams.delete("canvas");
+	return url.search;
+};
 /** "Settings" at the foot of the sidebar (an icon on its rail, a row when it is open) opens the dialog on General. */
 const settingsButton = (page: Page) => page.locator("[data-sidebar='left'] [data-sidebar-foot='settings']").first();
 

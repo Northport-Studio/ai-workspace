@@ -259,11 +259,18 @@ export function journey(name: string, pages: () => (Page | undefined)[], run: ()
 /** The tabs of the open board: on the strip along the bottom of the board, or on a phone the row above the tools. */
 export const SHEET_TABS = ":is([data-board-dock], [data-board-tabs-row]) [data-sheet-tabs]";
 
-/** Back to the workspace's first board from anywhere in it: its row in the sidebar, then its first tab on the board's strip of tabs. */
+/**
+ * Back to the workspace's first board, on its first tab, from anywhere in it. Boards are not rows of the sidebar any
+ * more (#237), and the first tab (the workspace canvas) is not a row under Canvases: from a tab of the first board its
+ * strip of tabs, from anywhere else the board's canvas address (`?canvas=1`, the bare address opens Home).
+ */
 export async function toFirstBoard(page: Page): Promise<void> {
-	await showProjects(page, "boards");
-	await page.locator("[data-sidebar='left'] [data-nav-board] [data-sidebar-nav='board'], [data-sidebar='left'] [data-sidebar-nav='board'][data-nav-board]").first().click();
-	await page.locator(`${SHEET_TABS} [data-sheet-tab='first'] [role='tab']`).first().click();
+	const first = page.locator(`${SHEET_TABS} [data-sheet-tab='first'] [role='tab']`).first();
+	if (await first.count()) await first.click();
+	else {
+		const here = new URL(page.url());
+		await page.goto(`${here.origin}${here.pathname.match(/^\/[^/]+\/w\/[^/]+/)![0]}?canvas=1`, { waitUntil: "domcontentloaded" });
+	}
 	await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 15_000 });
 }
 
@@ -299,24 +306,20 @@ export async function openProjectsPage(page: Page): Promise<void> {
 }
 
 /**
- * A group of a board in the sidebar's tree ("docs", "prototypes", "projects", "research"), unfolded: the board's row is
- * unfolded first (the first board without `board`). Returns the board's tree under its row.
+ * A section of the sidebar ("docs", "prototypes", "projects" (Work), "research" (Investigate), "canvases", "pinned"),
+ * unfolded. Each lists every item of its kind across the workspace's boards, as rows `[data-nav-doc]`.
  */
-export async function boardGroup(page: Page, group: "docs" | "prototypes" | "projects" | "research", board?: string): Promise<Locator> {
+export async function navSection(page: Page, section: "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned"): Promise<Locator> {
 	await showProjects(page, "boards");
-	const sidebar = page.locator("[data-sidebar='left']").first();
-	if (await sidebar.locator("[data-sidebar-section='boards'][data-folded]").count()) await sidebar.locator("[data-nav-section-fold='boards']").click();
-	const row = board ? sidebar.locator(`div[data-nav-board='${board}']`) : sidebar.locator("div[data-nav-board]").first();
-	await row.waitFor({ timeout: 20_000 });
-	const id = (await row.getAttribute("data-nav-board"))!;
-	if ((await row.getAttribute("data-expanded")) === null) await row.locator("[data-nav-board-expand]").click();
-	const children = sidebar.locator(`[data-nav-board-docs='${id}']`);
-	const header = children.locator(`[data-nav-group='${group}']`);
-	await header.waitFor({ timeout: 20_000 });
-	if ((await header.getAttribute("data-folded")) !== null) await header.click();
-	await children.locator(`[data-nav-group='${group}']:not([data-folded])`).waitFor({ timeout: 10_000 });
-	return children;
+	const box = page.locator(`[data-sidebar='left'] [data-nav-kind-section='${section}']`).first();
+	await box.waitFor({ timeout: 20_000 });
+	if ((await box.getAttribute("data-folded")) !== null) await box.locator(`[data-nav-section-fold='${section}']`).click();
+	await page.locator(`[data-sidebar='left'] [data-nav-kind-section='${section}']:not([data-folded])`).first().waitFor({ timeout: 10_000 });
+	return box;
 }
+
+/** What a board's group in the sidebar's tree was ("docs", "prototypes", "projects", "research") is a section of its own now. */
+export const boardGroup = (page: Page, group: "docs" | "prototypes" | "projects" | "research"): Promise<Locator> => navSection(page, group);
 
 /** The workspace's Files panel beside the sidebar, opened from "Files" at the top of the sidebar. */
 export async function openFilesPanel(page: Page): Promise<Locator> {

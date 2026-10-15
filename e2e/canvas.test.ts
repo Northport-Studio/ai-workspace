@@ -646,7 +646,8 @@ describe("the workspace canvas, shared by two people", () => {
 					} catch {}
 				});
 				const phone = await context.newPage();
-				await phone.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
+				// The bare address opens Home: the board's canvas is asked for, as the harness's own pages do.
+				await phone.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace?canvas=1")}`, { waitUntil: "domcontentloaded" });
 				await phone.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 				const cdp = await context.newCDPSession(phone);
 				// With Alt held (modifier 1) the note moves by exactly what the finger did: no snapping to a neighbour in line.

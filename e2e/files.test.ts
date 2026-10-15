@@ -33,7 +33,7 @@ const tree = () => page.locator("[data-workbench-tree]");
 const row = (path: string) => tree().locator(`[data-file-row="${path}"]`);
 const rowPaths = () => tree().locator("[data-file-row]").evaluateAll((els) => els.map((el) => el.getAttribute("data-file-row") ?? ""));
 /**
- * Opens the workspace's full Files view, the editor (`/files?editor`: the bare `/files` opens the Files panel on Home),
+ * Opens the workspace's Files page (`/files?editor`, which the bare `/files` is too),
  * or with `path` a project's Files tab instead, e.g. `c/<slug>?tab=files`.
  */
 async function openFiles(path = "files?editor"): Promise<void> {
@@ -103,51 +103,23 @@ describe("the Files view of the workspace", () => {
 	);
 
 	test(
-		"the bare /files opens the Files panel beside the sidebar on Home, hidden files left out; a file shows its preview on hover and opens in the file dialog, where it is edited and saved",
+		"the bare /files is the Files page (the Files panel on Home is gone), hidden files left out; a file opens beside the tree",
 		journey("files-panel", pages, async () => {
 			await put("scope=workspace", "uploads/panel-note.md", "# Panel note\n\nFirst line.\n");
 			await put("scope=workspace", "uploads/.tool-cache", "hidden\n");
 			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
-			await page.waitForURL(/\/home$/, T);
-			const panel = page.locator("[data-files-panel-body]");
-			await panel.waitFor(T);
-			await page.locator("[data-view='home']").waitFor(T);
-			const panelRow = (path: string) => panel.locator(`[data-file-row="${path}"]`);
-			// The tree: a board's folder, tagged, then uploads (open), repos (read-only), monitors and sources.
-			expect(await panel.locator("[data-file-tag='board']").count()).toBeGreaterThan(0);
-			for (const key of ["uploads", "repos:", "monitors:", "contexts"]) await panelRow(key).waitFor(T);
-			await panelRow("uploads/panel-note.md").waitFor(T);
-			await panelRow("uploads/diagram.png").waitFor(T);
-			expect(await panelRow("uploads/.tool-cache").count()).toBe(0);
-			expect(await panel.locator("[data-files-note]").innerText()).toContain("Projects keep their own files");
-			// "Filter files" narrows the tree.
-			await panel.locator("[data-files-filter]").fill("panel-note");
-			await until("only the matching file", () => panel.locator("[data-file-row]:not([data-dir])").count(), (n) => n === 1);
-			await panel.locator("[data-files-filter]").fill("");
-			// Hover: the preview card, with its first lines.
-			await panelRow("uploads/panel-note.md").locator("[role='treeitem']").hover();
-			const peek = page.locator("[data-file-peek]");
-			await peek.waitFor(T);
-			await until("the card shows the first lines", () => peek.innerText(), (text) => text.includes("Panel note"));
-			// Click: the file dialog, over the page, which stays.
-			await panelRow("uploads/panel-note.md").locator("[role='treeitem']").click();
-			const dialog = page.locator("[data-file-dialog]");
-			await dialog.waitFor(T);
-			expect(await dialog.locator("[data-file-dialog-name]").innerText()).toBe("panel-note.md");
-			expect(await page.locator("[data-view='home']").count()).toBe(1);
-			await dialog.locator("[data-file-dialog-mode]").getByRole("tab", { name: "Edit" }).click();
-			await dialog.locator("[data-code-editor][data-ready='true'] .view-line").first().waitFor(T);
-			await dialog.locator(".monaco-editor .view-lines").click();
-			await page.keyboard.press("Control+End");
-			await page.keyboard.type("Edited in the dialog.");
-			await dialog.locator("[data-file-dialog-unsaved]").waitFor(T);
-			await page.keyboard.press("Control+s");
-			await until("saved to disk", () => readFileSync(join(home, "uploads", "panel-note.md"), "utf8"), (text) => text.includes("Edited in the dialog."), 15_000);
-			await dialog.locator("[data-file-dialog-unsaved]").waitFor({ state: "detached", ...T });
-			await dialog.locator("[data-file-dialog-close] button").click();
-			await dialog.waitFor({ state: "detached", ...T });
-			await panel.locator("[data-files-close] button").click();
-			await panel.waitFor({ state: "detached", ...T });
+			await page.locator("[data-view='files']").waitFor(T);
+			expect(new URL(page.url()).pathname).toMatch(/\/files$/);
+			await tree().locator("[role='treeitem']").first().waitFor(T);
+			// The tree: uploads unfolded (if it is not already), its files listed, the hidden one left out.
+			if (!(await row("uploads/panel-note.md").count())) await row("uploads").locator("[role='treeitem']").first().click();
+			await row("uploads/panel-note.md").waitFor(T);
+			await row("uploads/diagram.png").waitFor(T);
+			expect(await row("uploads/.tool-cache").count()).toBe(0);
+			// A click opens it beside the tree, on the same page.
+			await row("uploads/panel-note.md").locator("[role='treeitem']").click();
+			await until("the file is open beside the tree", () => page.locator("[data-file-workbench='workspace']").innerText().catch(() => ""), (text) => text.includes("Panel note"));
+			expect(await page.locator("[data-view='files']").count()).toBe(1);
 		}),
 		90_000,
 	);
