@@ -21,6 +21,7 @@
  * hash of what shapes the build), so a restart with the same source does
  * not build again. The route goes live only after the health check.
  */
+import { QuotaError, type QuotaLedger } from "../quota.ts";
 import { DB_ENGINES, DEFAULT_BASE_IMAGE, type HostedAppRequest, type HostedInstanceState, type HostedInstanceStatus, hostedNames } from "@yard/shared/protocol";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -116,6 +117,8 @@ export interface AppsOptions {
 	proxy: HostingProxy | null;
 	emitStatus: (status: HostedInstanceStatus) => void;
 	probe?: Probe;
+	/** The org's quota ledger: a start that would pass the app count is refused. */
+	quota?: QuotaLedger;
 	fetcher?: typeof fetch;
 	/** Health check poll interval floor, for tests. */
 	pollMs?: number;
@@ -225,6 +228,14 @@ export class Apps {
 		if (!req.network.startsWith("yard-net-")) throw new RpcError("invalid_params", "an app runs on its project's network (yard-net-…)");
 		if (!["service", "static", "dockerfile", "database"].includes(req.app.kind)) throw new RpcError("unsupported", `apps of kind ${req.app.kind} are not supported`);
 
+		if (this.o.quota) {
+			try {
+				this.o.quota.admit(`app:${id}`, { kind: "app" });
+			} catch (err) {
+				if (err instanceof QuotaError) throw new RpcError("quota_exceeded", err.message);
+				throw err;
+			}
+		}
 		const key = this.buildKey(req);
 		const built = this.persisted.instances[id]?.built;
 		const reuse = req.app.kind === "database" || (built?.key === key && (await imageExists(this.o.docker, built.image)));
@@ -491,6 +502,7 @@ export class Apps {
 			this.o.proxy?.unpublish(id);
 			await this.o.docker.run(["stop", "-t", "10", hostedNames.container(id)], { timeoutMs: 60_000 });
 			this.o.logs.push(id, "system", "stopped");
+			this.o.quota?.release(`app:${id}`);
 			this.set(id, "stopped");
 		});
 	}
@@ -512,6 +524,7 @@ export class Apps {
 			const l = this.entry(id);
 			l.sourceSha = null;
 			l.request = null;
+			this.o.quota?.release(`app:${id}`);
 			this.set(id, "stopped");
 		});
 	}

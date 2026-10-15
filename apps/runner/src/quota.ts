@@ -47,7 +47,9 @@ export class QuotaLedger {
 
 	/** Checks and records in one step. */
 	admit(id: string, d: Demand): void {
-		this.check(d);
+		const had = this.items.get(id);
+		// Admitting the same container again (a restart) replaces what it held instead of counting twice.
+		this.check(had ? { ...d, replaces: { cpu: had.cpu, memoryMb: had.memoryMb } } : d);
 		this.items.set(id, { kind: d.kind, cpu: d.cpu ?? 0, memoryMb: d.memoryMb ?? 0 });
 	}
 

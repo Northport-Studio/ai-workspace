@@ -72,3 +72,12 @@ describe("quota ledger", () => {
 		for (let i = 0; i < 50; i++) l.admit(`c${i}`, { kind: "app", cpu: 64, memoryMb: 1e6 });
 	});
 });
+
+describe("quota config", () => {
+	it("RUNNER_QUOTA_* env sets limits; unset stays unlimited", async () => {
+		const { loadConfig } = await import("./config.ts");
+		const base = { RUNNER_DATA_DIR: "/tmp/yard-quota-cfg", RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1" };
+		expect(loadConfig(base).quota).toEqual({});
+		expect(loadConfig({ ...base, RUNNER_QUOTA_BOXES: "3", RUNNER_QUOTA_CPU: "8", RUNNER_QUOTA_MEMORY_MB: "16384" }).quota).toEqual({ boxes: 3, cpu: 8, memoryMb: 16384 });
+	});
+});

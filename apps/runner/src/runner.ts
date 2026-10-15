@@ -25,6 +25,7 @@ import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
 import { DocStore } from "./doc/store.ts";
 import { directToolsDir, paths, type RunnerConfig } from "./config.ts";
+import { QuotaLedger } from "./quota.ts";
 import { hostExec, type HostExec } from "./exec.ts";
 import { assertChildOfRoot, assertUnderRoot } from "./fs/jail.ts";
 import { safeMkdir, safeRead, safeReadText, safeWrite } from "./fs/safe.ts";
@@ -135,6 +136,8 @@ export class Runner {
 	private readonly exec: HostExec;
 	readonly driver: BoxDriver;
 	readonly boxes: BoxManager;
+	/** This org's quota totals: boxes, apps, CPU and memory summed over its containers. */
+	readonly quota: QuotaLedger;
 	/** How busy this machine is, for the health card of every workspace it holds. */
 	private readonly hostSampler: HostSampler;
 	private readonly boxLoad: BoxLoadSampler;
@@ -224,6 +227,8 @@ export class Runner {
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 					});
 		this.boxes = new BoxManager(config, this.driver);
+		this.quota = new QuotaLedger("default", config.quota);
+		this.boxes.quota = this.quota;
 		this.boxes.onIdle = () => void this.installPendingUpdate();
 		if (config.driver === "docker") this.boxes.sidecars = new DockerSidecars(exec, config.dataDir, DOCKER_SIDECAR_IMAGE, ensureOwner(config.dataDir).instanceId);
 		this.hostSampler = new HostSampler(config.homeRoot);
@@ -384,6 +389,7 @@ export class Runner {
 
 		this.hosting = new Hosting({
 			dataDir: hostingDir(config.dataDir),
+			quota: this.quota,
 			local: config.hosting,
 			api: () => this.api,
 			runnerId: () => this.link?.runnerId ?? null,

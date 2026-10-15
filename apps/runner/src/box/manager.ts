@@ -1,3 +1,4 @@
+import type { QuotaLedger } from "../quota.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type BoxLimits, effectiveLimits, isValidContainerSlug, wholeCores } from "@yard/shared";
@@ -71,6 +72,15 @@ export const containerBoxId = (workspaceId: string, slug: string) => `ctr-${work
  * `spec()` is pure, so callers can build a spec to exec into without
  * touching Docker; `ensure()` makes sure it is running.
  */
+/** `2048m` / `2g` as MB; 0 when unset. */
+function parseMemoryMb(memory: string | undefined): number {
+	const m = /^(\d+(?:\.\d+)?)([kmg]?)b?$/i.exec(memory ?? "");
+	if (!m) return 0;
+	const n = Number(m[1]);
+	const unit = m[2]!.toLowerCase();
+	return unit === "g" ? n * 1024 : unit === "k" ? n / 1024 : n;
+}
+
 export class BoxManager {
 	private readonly lastUsed = new Map<string, number>();
 	private readonly busy = new Map<string, number>();
@@ -101,6 +111,8 @@ export class BoxManager {
 	lxcfsDir: string | undefined;
 	/** Set once the machine's capabilities are known: Docker has the Sysbox runtime, so workspaces may have a Docker sidecar. */
 	dockerAvailable = false;
+	/** The org's quota ledger, when it has limits: a start that would pass one is refused before Docker is asked. */
+	quota?: QuotaLedger;
 	/** The workspaces' Docker sidecars (Docker driver only). */
 	sidecars: DockerSidecars | undefined;
 
@@ -266,6 +278,7 @@ export class BoxManager {
 		if (!starting) {
 			starting = (async () => {
 				const wasRunning = await this.driver.running(spec.id);
+				if (this.quota) this.quota.admit(`box:${spec.id}`, { kind: "box", cpu: Number(spec.limits.cpus) || 0, memoryMb: parseMemoryMb(spec.limits.memory) });
 				// The sidecar (and the network the box joins) first; it holds the workspace's own ceilings, not a project's.
 				if (spec.docker && this.sidecars) await this.sidecars.ensure({ workspaceId: spec.workspaceId, gid: spec.gid, limits: limitsFor(this.effectiveLimitsOf(spec.workspaceId, null)) });
 				await this.driver.ensure(spec);
@@ -349,6 +362,7 @@ export class BoxManager {
 	async stop(boxId: string, options: { by?: StoppedBy; paused?: boolean } = {}): Promise<void> {
 		this.seenRunning.delete(boxId);
 		await this.driver.stop(boxId);
+		this.quota?.release(`box:${boxId}`);
 		const by = options.by ?? "system";
 		const paused = by === "system" && !!options.paused;
 		this.recordStop(boxId, { by, paused });
@@ -410,6 +424,7 @@ export class BoxManager {
 	async remove(boxId: string): Promise<void> {
 		this.seenRunning.delete(boxId);
 		await this.driver.remove(boxId);
+		this.quota?.release(`box:${boxId}`);
 		const spec = this.specs.get(boxId);
 		if (spec) this.onStatus?.(spec, false);
 		this.specs.delete(boxId);

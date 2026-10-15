@@ -69,6 +69,8 @@ export const PosixMode = z.enum(["host", "numeric", "off"]);
 export interface RunnerConfig {
 	/** Root for everything the runner owns. */
 	dataDir: string;
+	/** Per-org limits for this process's org; a field left out is unlimited. */
+	quota: { boxes?: number; apps?: number; cpu?: number; memoryMb?: number };
 	/** Workspace homes live here, one directory per workspace POSIX user. */
 	homeRoot: string;
 	driver: z.infer<typeof Driver>;
@@ -134,6 +136,18 @@ export interface HostingLocal {
 	tunnelPort: number;
 }
 
+/** RUNNER_QUOTA_BOXES / _APPS / _CPU (cores) / _MEMORY_MB; unset or not a positive number means unlimited. */
+function quotaFromEnv(env: Record<string, string | undefined>): RunnerConfig["quota"] {
+	const n = (v: string | undefined) => (v !== undefined && Number(v) > 0 ? Number(v) : undefined);
+	const q: RunnerConfig["quota"] = {};
+	const boxes = n(env.RUNNER_QUOTA_BOXES), apps = n(env.RUNNER_QUOTA_APPS), cpu = n(env.RUNNER_QUOTA_CPU), memoryMb = n(env.RUNNER_QUOTA_MEMORY_MB);
+	if (boxes !== undefined) q.boxes = boxes;
+	if (apps !== undefined) q.apps = apps;
+	if (cpu !== undefined) q.cpu = cpu;
+	if (memoryMb !== undefined) q.memoryMb = memoryMb;
+	return q;
+}
+
 const flag = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true";
 
 /** Environment first, then the config persisted by `enroll`. */
@@ -148,6 +162,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 	const driver = Driver.parse(env.RUNNER_DRIVER ?? (direct ? "process" : "docker"));
 	const config: RunnerConfig = {
 		dataDir,
+		quota: quotaFromEnv(env),
 		homeRoot: resolve(env.RUNNER_HOME_ROOT ?? join(dataDir, "home")),
 		driver,
 		mode: direct ? "direct" : "docker",

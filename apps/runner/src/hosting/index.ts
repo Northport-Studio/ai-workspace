@@ -99,6 +99,8 @@ const START_WAIT_MS = 30_000;
 const EDGE_SKEW_S = 300;
 
 export interface HostingOptions {
+	/** The org's quota ledger; app starts are checked against it. */
+	quota?: import("../quota.ts").QuotaLedger;
 	/** `<runner data>/hosting`: app state, sources, logs and the proxy's files. */
 	dataDir: string;
 	local: HostingLocal;
@@ -487,6 +489,7 @@ export class Hosting {
 					dir: this.o.dataDir,
 					logs: this.logs,
 					proxy,
+					quota: this.o.quota,
 					networkLabels: proxy.names ? { "yard.runner": proxy.names.id } : undefined,
 					emitStatus: (st: HostedInstanceStatus) => this.emit("app.status", st),
 					probe: this.o.probe,
