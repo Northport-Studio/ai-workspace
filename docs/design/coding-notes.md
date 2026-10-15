@@ -47,6 +47,14 @@ rules are in [README.md](README.md); this page is about behaviour only.
 | No zoom control, notifications or screenshot button | Zoom / Fit control on the canvas, a notifications bell in the header, Take a screenshot… in a project's menu | Needed by features the prototype does not cover |
 | Home / Auth copy ("approve line by line", tags) | Rewritten for canvas → spec → project → PRs | The prototype flags this copy as outdated |
 
+## Adding a component to the design system
+
+Export it from `packages/shared/ui`, add its name to the section's
+`*.covers.ts`, then add a story in `apps/web/src/lib/catalog/stories/` (see
+[Stories in the README](README.md#stories)). A component that cannot be
+driven by props gets its state exposed as props with defaults, so production
+behaviour is unchanged; fixtures go in `apps/web/src/lib/catalog/*-demo.ts`.
+
 ## Not built yet (roadmap)
 
 Luma, Figma and Linear integrations; approving each AI change to the spec;

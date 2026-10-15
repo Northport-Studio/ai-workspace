@@ -9,7 +9,7 @@
  *
  * Set CHROMIUM_PATH to use a system Chromium instead of Playwright's download.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 
@@ -18,6 +18,10 @@ const args = process.argv.slice(2);
 const given = args.includes("--base-url") ? args[args.indexOf("--base-url") + 1] : undefined;
 
 const ids = [...readFileSync(join(root, "apps/web/src/lib/catalog/registry.ts"), "utf8").matchAll(/\{ id: "([\w-]+)"/g)].map((m) => m[1]!);
+
+const stories = readdirSync(join(root, "apps/web/src/lib/catalog/stories"))
+	.filter((f) => f.endsWith(".story.ts"))
+	.flatMap((f) => [...readFileSync(join(root, "apps/web/src/lib/catalog/stories", f), "utf8").matchAll(/component:\s*"(\w+)"/g)].map((m) => m[1]!));
 
 let server: ReturnType<typeof Bun.spawn> | undefined;
 let base = given ?? "";
@@ -31,13 +35,14 @@ if (!base) {
 	}
 }
 
+const targets = [null, ...ids.map((id) => `section=${id}`), ...stories.flatMap((c) => [`c=${c}`, `c=${c}&tab=states`])];
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const problems: string[] = [];
 try {
 	for (const colorScheme of ["light", "dark"] as const) {
 		const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme });
-		for (const section of [null, ...ids]) {
-			const url = `${base}/design-system${section ? `?section=${section}` : ""}`;
+		for (const target of targets) {
+			const url = `${base}/design-system${target ? `?${target}` : ""}`;
 			await page.goto(url, { waitUntil: "networkidle" });
 			const found = await page.evaluate(() => {
 				const out: string[] = [];
@@ -78,4 +83,4 @@ if (problems.length) {
 	console.error(problems.map((p) => `✗ ${p}`).join("\n"));
 	process.exit(1);
 }
-console.log(`overlays ok — nothing opens on load across ${ids.length + 1} pages, light and dark`);
+console.log(`overlays ok — nothing opens on load across ${targets.length} pages, light and dark`);
