@@ -124,6 +124,8 @@ DNS provider:
 - **nginx**: `certbot` with the provider's DNS plugin.
 
 When the runner's TLS mode is HTTP-01, the settings remind you of this.
+HTTP-01 also needs port 80, which the other proxy holds, so it cannot be the
+runner's own mode here.
 Yard's own `dns01` mode (Cloudflare) is unchanged: it is for a runner that
 holds the ports itself.
 
@@ -148,6 +150,25 @@ address.
 | `could not reach the runner (HTTP 502/503)` | The router matched but the upstream is wrong. | Use the bridge address for a containerised proxy; allow the port. |
 | `answered … but not as this runner` | Another router or site takes the name. | Give Yard's router a rule that matches, or remove the other. |
 
+## "No available server" {#no-server}
+
+Traefik answers *no available server* (or `404 page not found`) when no
+router matched the host. The runner never saw the request. Check, in this
+order:
+
+1. The file is loaded: it is in Traefik's dynamic directory (Coolify: *Proxy →
+   Dynamic Configurations*), and the proxy's log shows no error for it.
+   Choose **Restart Proxy** if Traefik did not pick it up.
+2. The router's `entryPoints` names an entrypoint that exists (`https` on
+   Coolify).
+3. The rule matches the host you opened: the domain is the verified one.
+4. No router with a higher priority claims the name. Yard's router has
+   priority 1 on purpose.
+
+**Test route** and `yard runner hosting doctor` run these checks for a sample
+host. The provider-specific steps for Coolify are on [Run a runner on
+Coolify](coolify.md#route).
+
 ## Names {#names}
 
 Browsers warn about "lookalike" addresses, and `api-useyard-app.apps.example.com`
@@ -162,6 +183,11 @@ word:
 - every other name keeps its label.
 
 The workspace and project name fields warn when a name looks like a domain.
+
+Chrome's *Did you mean …?* warning appears because app hostnames are
+`<app>-<workspace>.<domain>`. A workspace named like a domain, such as
+`useyard.app`, gives `api-useyard-app`, which reads like it. To avoid it,
+rename the workspace slug or the app so it carries no domain-like ending.
 
 An app that already runs under a lookalike address **keeps it**: changing it
 would silently break the old link. The Apps page marks such an app and offers
