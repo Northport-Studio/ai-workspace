@@ -171,17 +171,17 @@ const REVIEW_DONE: Step[] = [{ waitFor: "[data-spec-actions] button, [data-view=
 
 export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// ── Marketing screenshots (`--marketing`) ──────────────────────
-	// The board as it opens: a doc in the main column with its side nav, and the doc's chats in the column at the right.
+	// The workspace as it opens: Home with the box to say what you want to work on, the side nav with its sections, and the workspace agent's chat at the right.
 	{
 		id: "marketing-board",
 		marketing: "board",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-doc-chats]",
+		waitFor: "[data-view='home'] h1",
 		needsStack: true,
 		as: "alex",
-		docs: true,
+		home: true,
 		only: "desktop",
-		steps: [...BOARD_OPEN],
+		steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })] }, { waitFor: "[data-view='home'] h1" }],
 	},
 	{ id: "marketing-spec", marketing: "spec", path: "/:org/w/:workspace/c/:container?tab=spec", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex", only: "desktop" },
 	// Start work, and let the scripted agent finish: its commits fill the Git view, and its report is on the project page.

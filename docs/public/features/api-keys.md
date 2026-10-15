@@ -5,7 +5,7 @@ description: Create, rotate and revoke personal and organization API keys, choos
 section: How-to
 group: Connect and configure
 order: 14
-updated: 2026-10-11
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/settings/ApiKeysPanel.svelte
   - apps/web/src/lib/state/api-keys.svelte.ts
@@ -33,16 +33,19 @@ without a browser. How to use one in a request is in the
   it can do now. Organization admins make them under **Settings**, **API keys**.
 
 No key, whatever its scopes, can manage API keys, sessions, passwords,
-passkeys or two-step sign-in, sign in to agents, connect GitHub,
-approve a CLI sign-in, or start a payment or change the plan (reading it
-works).
+passkeys or two-step sign-in, sign in to agents, connect GitHub, approve a
+CLI sign-in, invite people or change members, change who can open a
+workspace, change storage, integrations or the vault, delete an
+organization, or start a payment or change the plan (reading it works).
+Sign in to the app for these. An organization key also does not reach a
+person's own settings, notifications or invites.
 
 ## Scopes
 
 | Scope | Allows |
 | --- | --- |
 | **Read** | Listing and opening organizations, workspaces, files and chats. |
-| **Write** | Changing things: files, boards, chats, and settings the owner may change. |
+| **Write** | Changing things: files, canvases, chats, and settings the owner may change. |
 | **Runners** | Registering and managing runners. |
 
 Give a key only the scopes it needs. A new key starts with **Read**.

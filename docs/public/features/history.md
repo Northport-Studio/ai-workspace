@@ -5,7 +5,7 @@ description: How a workspace saves every change to git, and how to save by hand,
 section: How-to
 group: Run a project
 order: 11
-updated: 2026-10-09
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/workspace/WorkspaceFooter.svelte
   - apps/web/src/lib/workspace/CommitDiffOverlay.svelte
@@ -45,7 +45,9 @@ an optional description and press **Save** (or `Enter`). Use this when you
 want a named point to come back to, such as "Before the redesign".
 
 Viewers cannot save. While the runner is offline, Save explains that the
-changes are kept and can be saved once it is back.
+changes are kept and can be saved once it is back. The same holds while the
+connection lags: the footer's status reads **Lagging, read-only** until it
+recovers.
 
 ## Looking back
 

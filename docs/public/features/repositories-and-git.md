@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to board
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts

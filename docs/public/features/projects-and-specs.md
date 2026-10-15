@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -30,19 +30,23 @@ covers:
 A **project** is one piece of work handed to an agent. It runs in a
 container of its own, in its own branch, and ends with pull requests. You
 start one from the [work composer](canvas.md#work-composer): on **Home**, or
-with **Start work** (`⌘J`) from any page. Each project lives under the board
-it was made on (its **Projects** in the sidebar) and is one page with its
-agent's chat at the right.
+with **Start work** (`⌘J`) from any page. Projects belong to the workspace and
+are listed under **Work** in the sidebar; each is one page with its agent's
+chat at the right.
 
-## The Projects page {#the-projects-page}
+## The Work page {#the-projects-page}
 
-The **Projects** page lists every open project of the workspace. Open it from
-the command palette (**Go to projects**), **See all** on a board's overview,
-or its address, `/projects`. The page's first line counts them: "5 open, 2
-need you". In the sidebar, each board's **Projects** group lists the projects
-made on that board, "needs you" in the warning colour while an agent waits for
-an answer and a dot while one runs; a project that was not made on a board
-is under the first board.
+The **Work** page lists every open project of the workspace. Open it from
+**Work** in the sidebar, the command palette (**Go to projects**), the key
+`2`, or its address, `/projects`. The page's first line counts them: "5 open,
+2 need you". The sidebar's **Work** section lists the same projects in short
+rows under the headings **Needs you**, **Ready**, **Working** and **Drafts**.
+A row shows an icon for what it needs, then its state in a few words: **Draft**
+or **Stopped**, and once the work is done where its branches stand on the way
+to merged (**Ready to push**, **Ready for PR**, **PR open**, **Ready to
+merge**, **Merged**). Hover a row (or tap ⓘ on a touch screen) for a card with
+more. **All projects** at its foot opens this page, and **+** (**New work**)
+starts a project in the work composer.
 
 - The projects are grouped by what they need: **Needs you** (the agent
   asked a question, or something failed), **Drafts**, **Ready for review**
@@ -54,10 +58,11 @@ is under the first board.
 - **Find a project** appears once there are more than three.
 - **Merge queue** and **Done** are at the foot; see
   [merge queue](#merge-queue) and [close, reopen or delete](#close-reopen-or-delete).
-- **New project** opens Home, where the work composer is.
+- **New work** opens Home, where the work composer is.
+- **⌘-click** (Ctrl-click) or **Shift-click** rows to select several, in the
+  sidebar or here; see [merge queue](#merge-queue).
 
-On a phone, the boards' Projects groups are in the sidebar's drawer, behind
-**☰**.
+On a phone, the sidebar is a drawer, behind **☰**.
 
 ## Create a spec
 
@@ -65,15 +70,18 @@ On a phone, the boards' Projects groups are in the sidebar's drawer, behind
 any page: add what the task is about as chips, write what the project should
 do, choose **Work**, turn on **Create a spec first** and press **Start with a
 spec** (`⌘/Ctrl+Enter`). See [the work composer](canvas.md#work-composer).
-The project is made at once, without a dialog, on the board the target button
-names ("New project in Launch"), and you land on [its spec page](#the-spec-page)
-while the agent writes the plan (on a board's doc or overview, it opens as a
-tab of the chat column instead). The context is what the chips show: what you added, what is
-ticked or selected on the board, and the pinned blocks of the target board.
+The project is made at once, without a dialog, and you land on [its spec
+page](#the-spec-page) while the agent writes the plan (from a doc's or a
+prototype's page it opens as a tab of the chat column instead). The context
+is what the chips show: what you added or dragged in, what is selected on
+the page, and your **Pinned** items (one chip, **N Pinned**, that lists them;
+remove one there to leave it out of this message, it stays pinned).
 Repositories among them are checked out, as a worktree unless the workspace
-has them read-only. A doc of the target board among the chips goes with its
-text, and the project keeps it: the doc shows it as [linked
-work](canvas.md#linked-work). **Write spec** in the command palette and
+has them read-only; a pinned or dropped branch or pull request is where that
+repository's project starts. A doc among the chips goes with its text, and
+the project keeps it: the doc shows it as [linked
+work](canvas.md#linked-work). A project is not made on a board: everything in
+the context is linked to it. **Write spec** in the command palette and
 `/spec` in a chat open the composer with that choice made.
 
 **From a spec block.** Write the spec on the board first
@@ -107,8 +115,10 @@ has:
   the agent and model with its model pill. **Create a spec first** chooses
   between a spec first and starting right away, and its button (**Start with
   a spec** or **Start work**, or `⌘/Ctrl+Enter`) creates the project;
-- the blocks it starts from, as chips you can remove, plus any
-  [pinned blocks](chat.md#context), which are always included;
+- the blocks it starts from, as chips you can remove or change with **Edit
+  context**, plus any [pinned blocks](chat.md#context), which are always
+  included. When the instructions name a file of the workspace canvas that is
+  not there, a note above the buttons says the project will not get it;
 - a **Repositories** list: for each repository, choose **new worktree** (the
   agent may change it) or **read-only** (it may only read it). Repositories
   that a selected repo or code block points at come first, marked **from
@@ -144,20 +154,24 @@ takes them before the agent's first commit: the title, and a branch
 repository. If no suggestion comes, the first name stays. A title you typed
 yourself is kept.
 
-### From what is picked on a board {#spec-from-picked}
+### From what is picked or dragged in {#spec-from-picked}
 
-On a board, what is ticked (docs, sections, prototypes) shows as chips in the
-work composer and goes with the project: **Work** with **Create a spec
-first** writes the spec from it. The spec lives in that project, not on the board; its tab
-in the chat column follows the project. **Write spec** on a prototype's page
-makes a project that writes its spec from that prototype.
+What is ticked or selected on a page (docs, sections, prototypes) shows as
+chips in the work composer and goes with the project: **Work** with **Create
+a spec first** writes the spec from it. You can also drag a doc, file,
+prototype, project, investigation or repository (a sidebar row, or a branch
+or pull request from the repository's page) onto the composer, or choose
+**From the workspace** or **A repository** in its attach menu. The spec
+lives in that project, not on the canvas; its tab in the chat column follows
+the project. **Write spec** on a prototype's page makes a project that
+writes its spec from that prototype.
 
 ## Start without a spec
 
 When the task is clear and you just want it done, use the work composer:
 write what should happen, choose **Work**, leave **Create a spec first** off
 and press **Start work**. The project is made at once and you land on its
-page (on a board's doc or overview, its tab in the chat column). It shows **Setting up**
+page (from a doc or prototype, its tab in the chat column). It shows **Setting up**
 meanwhile, and the agent starts working in the worktrees as soon as it is
 ready, from your words and the chips in the composer's context. There is no spec to review; the Spec card shows the
 request instead, and you can still write a spec there to steer it.
@@ -172,17 +186,17 @@ a pull request works on that pull request's branch); read-only ones are checked 
 the context points at is always checked out, read-only if nobody chose it.
 The **Worktrees** section of the project's page says how that project has
 each repository. The blocks you selected are copied into the project's
-context and stay on the workspace board as well.
+context and stay on the workspace canvas as well.
 
 ### The spec page {#the-spec-page}
 
 A project made with a spec first opens on its spec until you start the
 work. The page is the spec, with the project's chat at the right.
 
-- The header reads **Projects / <name>**, then **Writing spec** while the
+- The header reads **Work / <name>**, then **Writing spec** while the
   agent writes and **Spec to review** once it waits for you. At the right it
   says "Planned by the agent 2 minutes ago. Saved." **More** holds Files,
-  Git, Terminal and Apps, and the project's menu.
+  Git, Terminal, Apps and Ports, and the project's menu.
 - Under it is your request as a small card: who asked and when, the text,
   and "4 in context".
 - Then the spec itself, every part edited in place. Everyone with edit
@@ -209,10 +223,12 @@ Once work started, a project is one page with its agent's chat at the
 right.
 
 The header has the project's title, its status and the links **Files**,
-**Git**, **Terminal** and **Apps** ([Apps](apps.md) runs the project's apps;
+**Git**, **Terminal**, **Apps** and **Ports** ([Apps](apps.md) runs the
+project's apps; [Ports](ports.md) opens a server the project runs;
 **Terminal** opens a shell in the project, see [terminals](terminals.md)).
-Under the title it says how the project started ("Started by Alex on the
-board Dev, 3 hours ago.") with **Open the board**. A line of four stages
+Under the title it says how the project started ("Started by Alex, 3 hours
+ago."), with **Open the board** when it was made from a spec block or
+blocks on a canvas tab. A line of four stages
 shows where it is: **Spec**, **Work**, **Review**, **Merged**. Review means
 the work is done and something is left to commit, push, open or merge;
 Merged means every pull request is merged.
@@ -226,13 +242,13 @@ done** as the filled button. There is never more than one filled button on
 the page.
 
 Once the agent has written its [report](#the-report), the **Report** card
-comes first, across the page.
+comes first, across the page. When the work is done, the report sits beside
+the **Git** and **Changes** cards, where the review happens.
 
 Then the cards, in two columns when there is room:
 
-- **Spec**: the spec's goal, and how many acceptance criteria are met.
-  **Open the spec** shows the whole text beside the cards, to read and edit,
-  with the plan and the progress under it.
+- **Spec**: the spec's goal. **Open the spec** shows the whole text beside
+  the cards, to read and edit, with the plan and the progress under it.
 - **Progress**: one bar for the whole plan: the steps done in green, the
   ones in progress in blue, and what is left, with the numbers under it
   ("5 done, 42%", "3 in progress, 25%", "4 left"). Then the steps being
@@ -240,20 +256,25 @@ Then the cards, in two columns when there is room:
   and those around them, each marked done, in progress, not started or
   **Needs your answer**. **Show N more steps** lists them all; **Plan and
   progress** opens the spec at its plan.
+- **Criteria**: how many acceptance criteria are met, with each one; see
+  [Work](#work). Not shown while the spec has none.
 - **App**: the project's apps that were started, each with its address, its
   state and a link to open it. The card is not shown while none is started.
 - **Context**: what the agent works from, see
   [the project's context](#the-project-s-context).
 - **Changes**: the files the project changed, the most changed first, with
   the lines added and removed. **Review all N files** opens the Git view,
-  or, once the project is in Review, [the review digest](review-digest.md).
+  or, once the project is in Review and you turned the digest on,
+  [the review digest](review-digest.md). The digest is off at first: the
+  Review stage offers **Turn on review digest**, and the plain diff stays in
+  Git and Changes either way.
 - **Git**: the branch, and the steps to the end as a list: commit the
   changes (when files are uncommitted), push the branch, open a pull
   request, merge. Each says where it stands. Once the work is done the next
   step is the page's filled button, here; see
   [done](#done-push-pull-requests-merge).
 
-Under the cards are two sections that fold:
+Under the cards are sections that fold:
 
 - **Worktrees**: every attached repository with its branch, the lines it
   adds and removes, its pull request, and what needs a look first (files not
@@ -261,6 +282,8 @@ Under the cards are two sections that fold:
   the Git view. A read-only repository says so, and **Make writable** gives
   the project a worktree of it on a branch of its own. **Add a repository**
   attaches another one, as a worktree or read-only.
+- **Linked**: the docs, prototypes, files, projects and investigations the
+  project was started with, each opening where it is.
 - **Made by this project**: the monitors and prototypes the project's agent
   made. The section is not shown while there are none.
 
@@ -269,11 +292,10 @@ it. Write there to ask about the work or to change its course; **Steer**
 sends a message into the running turn and **Stop** ends it (see
 [chat](chat.md#steering-a-queued-message)).
 
-Files, Git and Apps open as views of the project with **Project page** at
-their top left to come back; the keys `1` to `4` go to the page, Files, Git
-and Apps. On a phone the links are in the **More** menu beside the status.
-A project has no board of its own. To go back to a workspace board, choose
-it under **Boards** in the sidebar.
+Files, Git, Apps and Ports open as views of the project with **Home** at
+their top left to come back to the project's page; the keys `1` to `4` go to
+the page, Files, Git and Apps. On a phone the links are in the **More** menu
+beside the status. A project has no canvas of its own.
 
 Addresses from before still work: `?tab=spec` opens the spec,
 `?tab=progress` opens it at the plan, and `?tab=context` goes to the

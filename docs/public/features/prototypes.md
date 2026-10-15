@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan on the board
 order: 23
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/PrototypePage.svelte
@@ -149,9 +149,11 @@ a numbered comment there. To comment on the whole screen instead, write in
 **Comment on this screen** under the picture and press **Comment** (or
 Ctrl/⌘+Enter).
 
-A screen shown large zooms like any picture: the wheel with Ctrl or ⌘, a
-pinch, the **+**, **−** and **0** keys, or the controls under it. Drag to
-move a zoomed screen. Pins stay on their spot at any zoom.
+A screen shown large behaves like a small canvas: it fits whole, the mouse
+wheel zooms at the pointer (a trackpad's two-finger scroll moves it), a pinch,
+the **+**, **−** and **0** keys or the controls under it zoom too, and you
+drag it to move it, far in or out. Drag the frame's corner to resize it. Pins
+stay on their spot at any zoom.
 
 On a phone the review is one column: each screen with its comments under
 it.
@@ -178,10 +180,14 @@ The block says **Working** meanwhile, and the round you were looking at
 stays until the new one is in. A comment you write while the agent works is
 kept for the round after.
 
-On the prototype's own page, the **Refine or start work** button at the
-bottom (or `⌘J`) opens the work composer on **Refine** while a round is open,
+On the prototype's own page, the **Refine or start work** button in the
+header (or `⌘J`) opens the work composer on **Refine** while a round is open,
 with a chip such as "Round 24 · 6 comments": what you write goes with the
 comments as an overall comment, and the composer can send without words.
+
+Under a round's screens, a **Change log, round N** says what the agent
+deliberately changed, each with why, and what it **left untouched** (it stays
+as in the app). The project made from the prototype is given the same list.
 
 When the round is in, the comments it used are history. They are no longer
 counted and are not sent again. In the review they are folded under **Used
