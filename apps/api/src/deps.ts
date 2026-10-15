@@ -36,6 +36,7 @@ import { DocRooms } from "./ws/doc-rooms.ts";
 import { Presence } from "./ws/hub.ts";
 import type { WsRoute } from "./ws/router.ts";
 import { type TerminalRecord, Terminals } from "./lib/terminals.ts";
+import type { AccessChange } from "./lib/access-changed.ts";
 import { BoxCli } from "./lib/box-cli.ts";
 import { BoxSessions } from "./lib/box-session.ts";
 import { TestBaselines } from "./lib/test-baselines.ts";
@@ -125,7 +126,7 @@ export interface AppDeps {
 	/** Called when a terminal is closed through the API. */
 	terminalClosed: ((record: TerminalRecord) => void)[];
 	/** Someone's access to a workspace (or to everything, without one) changed: their terminals are checked again. */
-	terminalAccessChanged: ((userId: string, workspaceId?: string) => Promise<void>)[];
+	terminalAccessChanged: ((change: AccessChange) => Promise<void>)[];
 	/** How many live workspaces a runner hosts. */
 	runnerWorkspaceCount: (runnerId: string) => Promise<number>;
 	/** Called after someone joins through an invite (workspace roles hook in here). */

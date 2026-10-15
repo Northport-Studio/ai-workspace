@@ -67,18 +67,20 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 	 * Someone's access changed: the terminals they opened end when they can no longer edit that workspace, and the
 	 * sockets they watch other terminals on close. Called from the access-change event (`hub.ts`).
 	 */
-	deps.terminalAccessChanged.push(async (userId, workspaceId) => {
-		for (const record of deps.terminals.openedBy(userId, workspaceId)) {
-			const access = await workspaceAccess(deps.db, userId, record.workspaceId);
-			if (!access || !canEditWorkspace(access.role)) closeTerminal(record.id);
-		}
+	deps.terminalAccessChanged.push(async ({ userId, workspaceId, sessions }) => {
+		const mayEdit = async (who: string, ws: string) => {
+			const access = await workspaceAccess(deps.db, who, ws);
+			return !!access && canEditWorkspace(access.role);
+		};
+		const records = userId ? deps.terminals.openedBy(userId) : workspaceId ? deps.terminals.forWorkspace(workspaceId) : [];
+		for (const record of records) if (!(await mayEdit(record.userId, record.workspaceId))) closeTerminal(record.id);
 		for (const [terminalId, set] of sockets) {
 			const record = deps.terminals.get(terminalId);
-			if (!record || (workspaceId && record.workspaceId !== workspaceId)) continue;
+			if (!record || (workspaceId && !userId && record.workspaceId !== workspaceId)) continue;
 			for (const entry of set) {
-				if (entry.userId !== userId) continue;
-				const access = await workspaceAccess(deps.db, userId, record.workspaceId);
-				if (!access || !canEditWorkspace(access.role)) entry.socket.close(4403, "access_revoked");
+				if (userId && entry.userId !== userId) continue;
+				// Their sessions were ended: a shell attached with one of them goes too (reattaching needs a live one).
+				if (sessions || !(await mayEdit(entry.userId, record.workspaceId))) entry.socket.close(4403, "access_revoked");
 			}
 		}
 	});
