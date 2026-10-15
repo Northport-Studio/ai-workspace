@@ -44,7 +44,7 @@ export interface ChatActionsHost {
 	 * Opens "Create spec" filled in with a spec action, leaving the canvas selection as it is; returns how many of its
 	 * blocks the canvas does not have. `source` names the card, so the project created is recorded on it.
 	 */
-	proposeSpec(action: SpecAction, source: SpecSource): number;
+	proposeSpec(action: SpecAction, source: SpecSource): string[];
 	/** The title of a workspace canvas block: null when the canvas does not have it, undefined while it cannot be looked up. */
 	blockTitle(id: string): string | null | undefined;
 	/** Brings a block of the workspace canvas into view, without selecting it. */
@@ -119,7 +119,7 @@ export class ChatActionsState {
 	/** Offers turned into the suggestion form ("Not available yet — suggest it"), by action key. */
 	suggesting = $state.raw<Record<string, boolean>>({});
 	/** Blocks a spec card named that the canvas did not have when it was opened, by action key. */
-	missing = $state.raw<Record<string, number>>({});
+	missing = $state.raw<Record<string, string[]>>({});
 	/**
 	 * Projects this tab created from spec cards, oldest first, by action key: the card says so right away, before the
 	 * message comes back with them (`specsCreated`).
@@ -315,10 +315,11 @@ export class ChatActionsState {
 
 	/** The blocks a spec card names, with their titles on the workspace canvas. */
 	specBlocks(action: SpecAction): { id: string; label: string; missing?: boolean }[] {
-		return action.blocks.map((id) => {
+		const blocks = action.blocks.map((id) => {
 			const title = this.host.blockTitle(id);
 			return title === null ? { id, label: "missing", missing: true } : { id, label: title ?? "block" };
 		});
+		return [...blocks, ...(action.unresolved ?? []).map((name) => ({ id: `unresolved:${name}`, label: name, missing: true }))];
 	}
 
 	showBlock(id: string): void {

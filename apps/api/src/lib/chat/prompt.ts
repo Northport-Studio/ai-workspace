@@ -64,6 +64,8 @@ export interface PromptInput {
 	attachments: string[];
 	/** Earlier messages of this chat, oldest first. */
 	history: { who: string; text: string }[];
+	/** Projects made from this chat's spec cards: a project of this list is addressed as `project:<slug>`. */
+	madeProjects?: { id: string; slug: string; title: string; status: string }[];
 	/** The sender carries on a chat someone else wrote in last: this turn starts a new agent session, with only the log. */
 	handover?: boolean;
 	sender: string;
@@ -346,7 +348,7 @@ When something needs a change to a repository (or any work that belongs in a pro
 \`\`\`
 
 - "instructions" is what the project should do, concrete: target paths, names, constraints. It becomes the project's first request.
-- "blocks" are the ids shown as [block …] in the context list (or the file names in .yard/canvas/); "repos" the directory names under repos/ to work in, only repositories that are part of this request; "files" files under the workspace home the project should get, such as uploads that are not on the canvas.
+- "blocks" are the ids shown as [block …] in the context list. List every canvas note the instructions mention, using the file names from .yard/canvas/ when you name them in "instructions" (a file the instructions name that is not on the canvas is shown as missing on the card). "repos" the directory names under repos/ to work in, only repositories that are part of this request; "files" files under the workspace home the project should get, such as uploads that are not on the canvas.
 - A spec is always handed over as a \`spec\` action card, never as a file in canvas/ or a spec block.
 - People see a card with "Select on canvas" and "Create spec…", which opens the dialog filled in; they review it and create the project.`;
 
@@ -787,6 +789,11 @@ function testRunsSection(runs: PromptInput["testRuns"], now = Date.now()): strin
 const HANDOVER =
 	"The earlier turns of this chat were run by another person's agent session, not by you. You start fresh: you do not remember anything beyond the conversation quoted below, so read it for what was asked and done, and check the files rather than assume what that session did.";
 
+function madeProjectsSection(projects: PromptInput["madeProjects"]): string {
+	if (!projects?.length) return "";
+	return `<projects-from-this-chat>\nProjects made from this chat's spec cards (id, slug, title, status). Follow up on one with \`yard chat message project:<slug> --file <path>\`:\n\n${projects.map((p) => `- ${p.id} · ${p.slug} · “${p.title}” · ${p.status}`).join("\n")}\n</projects-from-this-chat>`;
+}
+
 function historySection(history: PromptInput["history"], handover = false): string {
 	if (!history.length) return "";
 	return `${handover ? `${HANDOVER}\n\n` : ""}<conversation>\nEarlier in this chat (oldest first):\n\n${history.map((h) => `${h.who}:\n${quote(h.text)}`).join("\n\n")}\n</conversation>`;
@@ -1118,7 +1125,7 @@ export function buildPrompt(input: PromptInput): string {
 		? "Nothing was selected and no pinned block is linked to this project, so only the spec is given as context. Open canvas/ or run `yard-canvas list` when the message is about something linked to it."
 		: !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = [contextSection(input.context, input.attachments, whole, noContext), input.container ? addedSection(input.added) : ""].filter(Boolean).join("\n\n");
-	const history = [historySection(input.history, input.handover), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
+	const history = [madeProjectsSection(input.madeProjects), historySection(input.history, input.handover), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
@@ -1220,7 +1227,7 @@ const HAND_OVER = `# Handing work to another chat
 Each doc, prototype, investigation, canvas and project has chats of its own, and this chat is the workspace's. When a message is really about one of them, hand it over instead of working on it here:
 
 - \`yard chat list\` — the chats you may write to, with their id, what each is about and who owns it.
-- \`yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>> --file <path>\` — a message to that chat (\`-\` reads stdin). It arrives there marked as coming from this chat, and its agent answers with the same command.`;
+- \`yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>> --file <path>\` — a message to that chat (\`-\` reads stdin). It arrives there marked as coming from this chat, and its agent answers with the same command. A project made from one of this chat's spec cards is listed with its slug in <projects-from-this-chat>.`;
 
 /** What a chat scoped to one item is told: it works on that item, and hands the rest over. */
 function scopeSection(scope: NonNullable<PromptInput["scope"]>): string {

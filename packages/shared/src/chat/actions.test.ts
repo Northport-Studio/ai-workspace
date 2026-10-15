@@ -17,8 +17,8 @@ describe("chat actions", () => {
 		const reply =
 			'That needs a project.\n\n```json chat-actions\n[{"kind":"spec","title":"Add the Yard logo","instructions":"Put the logo in assets/","blocks":["b1"],"repos":["ai-workspace"],"files":["uploads/yard-logo.png"]},{"kind":"spec","title":"x"},{"kind":"spec","title":"Bare","instructions":"Just do it"}]\n```';
 		expect(parseChatActions(reply)).toEqual([
-			{ kind: "spec", title: "Add the Yard logo", instructions: "Put the logo in assets/", blocks: ["b1"], repos: ["ai-workspace"], files: ["uploads/yard-logo.png"] },
-			{ kind: "spec", title: "Bare", instructions: "Just do it", blocks: [], repos: [], files: [] },
+			{ kind: "spec", title: "Add the Yard logo", instructions: "Put the logo in assets/", blocks: ["b1"], repos: ["ai-workspace"], files: ["uploads/yard-logo.png"], unresolved: [] },
+			{ kind: "spec", title: "Bare", instructions: "Just do it", blocks: [], repos: [], files: [], unresolved: [] },
 		]);
 	});
 

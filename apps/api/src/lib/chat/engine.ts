@@ -1,7 +1,7 @@
 import { describeReviewChanges } from "../review-context.ts";
 import { REVIEW_EXPLAIN_MARK } from "../review-explain.ts";
 import { compareVersions, effectiveLimits, memoryKillText, newId, RequestError, smallBox } from "@yard/shared";
-import { blockTitle, boardHasDocs, DEFAULT_FILING_RULES, docIds, docSlugs, folderCounts, getBlock, prototypePrefsText, readBlocks, readDocs, readSettings, SPEC_FRAGMENT } from "@yard/shared/canvas";
+import { blockTitle, boardHasDocs, DEFAULT_FILING_RULES, docIds, docSlugs, folderCounts, getBlock, prototypePrefsText, readBlocks, readDocs, readSettings, resolveSpecFiles, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
 import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatFromChat, type ChatPlace, type ChatScopeKind, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
@@ -863,6 +863,25 @@ export class ChatEngine {
 	 * room, the chats it was started from (each up to where it was forked), however many forks up. Git lines and memory
 	 * kills count; other system lines do not.
 	 */
+	/** The projects created from this chat's spec cards (newest first, at most 20), with the card each came from. */
+	private async projectsFromCards(row: ChatRow): Promise<{ messageId: string; card: string; id: string; slug: string; title: string; status: string }[]> {
+		const { db } = this.deps;
+		const messages = await db
+			.select({ id: chatMessage.id, meta: chatMessage.meta })
+			.from(chatMessage)
+			.where(and(eq(chatMessage.chatId, row.id), eq(chatMessage.role, "agent"), sql`${chatMessage.meta} ? 'specsCreated'`))
+			.orderBy(desc(chatMessage.seq))
+			.limit(20);
+		const entries = messages.flatMap((m) => (m.meta?.specsCreated ?? []).map((e) => ({ messageId: m.id, containerId: e.containerId, card: m.meta?.actions?.[e.index] })));
+		if (!entries.length) return [];
+		const rows = await db.select({ id: container.id, slug: container.slug, title: container.title, status: container.status }).from(container).where(and(eq(container.workspaceId, row.workspaceId), inArray(container.id, [...new Set(entries.map((e) => e.containerId))])));
+		const byId = new Map(rows.map((r) => [r.id, r]));
+		return entries.flatMap((e) => {
+			const made = byId.get(e.containerId);
+			return made ? [{ messageId: e.messageId, card: e.card && "title" in e.card ? e.card.title : made.title, ...made }] : [];
+		}).slice(0, 20);
+	}
+
 	private async historyOf(row: ChatRow, limit: number): Promise<MessageRow[]> {
 		const { db } = this.deps;
 		let earlier = (await db.select().from(chatMessage).where(and(eq(chatMessage.chatId, row.id), inArray(chatMessage.role, ["user", "agent", "system"]))).orderBy(desc(chatMessage.seq)).limit(limit))
@@ -1572,7 +1591,18 @@ export class ChatEngine {
 			// Git lines (a push, a merged pull request) and memory kills are told to the agent too; other system lines are not.
 			const earlier = await this.historyOf(row, handover ? HANDOVER_MESSAGES : HISTORY_MESSAGES);
 			const names = await this.names(earlier.map((m) => m.userId));
-			let history = earlier.filter((m) => m.text.trim()).map((m) => ({ who: m.role === "agent" ? "Agent" : m.role === "system" ? "Yard" : (names.get(m.userId ?? "") ?? "Someone"), text: m.text.length > HISTORY_CHARS ? `${m.text.slice(0, HISTORY_CHARS)}…` : m.text }));
+			// Projects made from this chat's spec cards: told after the card's message and kept as a list beside the history, which is cut.
+			const madeProjects = ctr ? [] : await this.projectsFromCards(row);
+			const projectLine = new Map<string, string>();
+			for (const m of madeProjects) {
+				const line = `Yard: project “${m.title}” was created from the card “${m.card}” — id ${m.id}, slug ${m.slug}; send follow-ups with \`yard chat message project:${m.slug}\`.`;
+				projectLine.set(m.messageId, [projectLine.get(m.messageId), line].filter(Boolean).join("\n"));
+			}
+			let history = earlier.filter((m) => m.text.trim()).map((m) => {
+				const text = m.text.length > HISTORY_CHARS ? `${m.text.slice(0, HISTORY_CHARS)}…` : m.text;
+				const added = projectLine.get(m.id);
+				return { who: m.role === "agent" ? "Agent" : m.role === "system" ? "Yard" : (names.get(m.userId ?? "") ?? "Someone"), text: added ? `${text}\n\n${added}` : text };
+			});
 			if (handover) history = withinBudget(history, HANDOVER_CHARS);
 
 			// What the box can do, and what the sender may change about it: the agent points to a setting or suggests an environment fix.
@@ -1615,6 +1645,7 @@ export class ChatEngine {
 				// A project's attached files are told with every turn, like its linked blocks: one attached while the agent worked reaches it at its next step.
 				attachments: ctr ? [...new Set([...(await attachmentPaths(db, ctr.id)), ...item.attachments])] : item.attachments,
 				history,
+				...(madeProjects.length ? { madeProjects: madeProjects.map(({ id, slug, title, status }) => ({ id, slug, title, status })) } : {}),
 				handover,
 				sender: item.resumesTurnId ? "Yard" : sender.name,
 				// The composer's prototype mode is told with the message, not shown in the chat.
@@ -1884,7 +1915,7 @@ export class ChatEngine {
 			if (turn.partial) turn.blocks.push(turn.partial);
 			const text = redact(turn.blocks.join("\n\n")).trim();
 			const questions = cancelled ? [] : parseChatQuestions(text);
-			const actions = cancelled ? [] : parseChatActions(text);
+			const actions = cancelled ? [] : await this.withSpecFiles(row, parseChatActions(text));
 			let error = cancelled ? null : paused ? { message: "Paused for the move to another runner.", auth: false } : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was stopped or killed (exit 137)." : `The agent exited with code ${code}.`, auth: false } : null));
 			// Cut off by its runner going away (not stopped): it carries on by itself, unless that keeps happening.
 			// A turn cut off by an update someone asked for (Stop and update) always carries on.
@@ -1958,6 +1989,24 @@ export class ChatEngine {
 		agents.endTurn(turn.turnId);
 		// Whatever was sent in the meantime runs next.
 		setTimeout(() => void this.drain(row.id), 0);
+	}
+
+	/**
+	 * Spec cards link the canvas files their instructions mention, not only the blocks the agent listed: the stored card
+	 * is complete, and what could not be linked is named on it. Cards of a project's chat are left as written.
+	 */
+	private async withSpecFiles(row: ChatRow, actions: ChatAction[]): Promise<ChatAction[]> {
+		if (row.containerId || !actions.some((a) => a.kind === "spec")) return actions;
+		const { db, rooms } = this.deps;
+		const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, row.workspaceId));
+		if (!ws?.runnerId) return actions;
+		const blocks = await rooms.read(docIds.workspace(row.workspaceId), ws.runnerId, (doc) => readBlocks(doc)).catch(() => null);
+		if (!blocks) return actions;
+		return actions.map((a) => {
+			if (a.kind !== "spec") return a;
+			const found = resolveSpecFiles(blocks, a.instructions, a.blocks, a.files);
+			return { ...a, blocks: found.blocks, unresolved: found.unresolved };
+		});
 	}
 
 	/**

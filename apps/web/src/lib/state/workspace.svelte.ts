@@ -1,6 +1,6 @@
 import type { ChatPlace } from "@yard/shared/contract";
 import type { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
-import { blockTitle, docIds, isContextual, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
+import { blockTitle, docIds, isContextual, noteFilePath, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
 import { ReportReader } from "#lib/container/report-reader.svelte.ts";
 import type { AgentAccountsState } from "./agent-accounts.svelte.ts";
 import { buildConflictPrompt } from "@yard/shared/chat";
@@ -107,6 +107,8 @@ export interface SpecRequest {
 	repos?: string[];
 	/** Files under the workspace home to attach (`uploads/…`). */
 	attachments?: string[];
+	/** Names the spec card mentioned that the project will not get (not on the canvas): the dialog warns about them. */
+	unresolved?: string[];
 	/** "New project from this" on a repo block's pull request or branch: the project's worktree of that repository starts there. */
 	source?: ProjectSource;
 	/** The sheet the blocks are on, when it is not the first. */
@@ -825,18 +827,26 @@ export class WorkspaceSession {
 	 * workspace canvas; returns how many it does not have (gone, or the canvas is not the page shown). The canvas
 	 * selection is left as it is. `source` names the card, so it can say once the project is created.
 	 */
-	proposeSpec(proposal: { instructions: string; blocks: string[]; repos: string[]; files: string[] }, source?: SpecSource): number {
+	proposeSpec(proposal: { instructions: string; blocks: string[]; repos: string[]; files: string[]; unresolved?: string[] }, source?: SpecSource): string[] {
 		const canvas = this.#workspaceCanvas;
 		const found = proposal.blocks.map((id) => canvas?.block(id)).filter((block): block is Block => !!block && isContextual(block));
+		const foundIds = new Set(found.map((block) => block.id));
+		// Named but not linked: blocks that are not on the canvas, canvas files with no note, and what the API could not resolve.
+		const unresolved = [
+			...proposal.blocks.filter((id) => !foundIds.has(id)),
+			...proposal.files.filter((path) => path.startsWith("canvas/") && !canvas?.blocks().some((block) => noteFilePath(block) === path)),
+			...(proposal.unresolved ?? []),
+		].filter((name, i, all) => all.indexOf(name) === i);
 		this.specRequest = {
 			blocks: found.map((block) => ({ id: block.id, label: this.titleOf(block) || "Untitled" })),
 			from: null,
 			instructions: proposal.instructions,
 			repos: proposal.repos,
 			attachments: proposal.files,
+			...(unresolved.length ? { unresolved } : {}),
 			...(source ? { fromChat: source } : {}),
 		};
-		return proposal.blocks.length - found.length;
+		return unresolved;
 	}
 
 	/** Hears of every project created from a chat's spec card in this tab. Returns the function that stops it. */
