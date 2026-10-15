@@ -21,7 +21,7 @@ export interface AuthContext {
 	apiKey?: ApiKeyAuth;
 }
 
-function cookieOptions(env: Env) {
+export function cookieOptions(env: Env) {
 	const secure = !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(env.PUBLIC_API_URL);
 	return {
 		httpOnly: true,

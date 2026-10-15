@@ -102,7 +102,7 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 			try {
 				// `git` and `gh` in the shell reach GitHub as the person who opened the terminal (a shell that is
 				// already running keeps what it started with).
-				const github = data.appInstanceId ? undefined : await deps.repos.boxGithub(data.orgId, data.openedBy, data.workspaceId).catch(() => undefined);
+				const github = data.appInstanceId ? undefined : await deps.repos.terminalGithub(data.orgId, data.openedBy, data.workspaceId).catch(() => undefined);
 				const stream = await deps.links.openStream(data.runnerId, "pty.open", {
 					github,
 					workspaceId: data.workspaceId,

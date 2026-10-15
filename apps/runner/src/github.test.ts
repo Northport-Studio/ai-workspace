@@ -20,12 +20,20 @@ let atlasRemote: string;
 const WEBHOOK_SECRET = "whsec_test";
 
 /** Follows one redirect by hand, the way a browser would, without sending cookies to GitHub. */
-const hop = async (url: string) => (await fetch(url, { redirect: "manual" })).headers.get("location")!;
+const hop = async (url: string, cookie?: string) => (await fetch(url, { redirect: "manual", headers: cookie ? { cookie } : {} })).headers.get("location")!;
+
+/** Starts connecting GitHub as `person`: the URL to send the browser to, and the cookie that binds the flow to it. */
+async function startConnect(person: Person, next: string): Promise<{ url: string; cookie: string }> {
+	const res = await person.request("/v1/github/connect-url", { json: { next } });
+	const cookie = (res.headers.get("set-cookie") ?? "").split(";")[0]!;
+	return { url: ((await res.json()) as { url: string }).url, cookie };
+}
 
 beforeAll(async () => {
 	gh = startFakeGithub();
 	const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 	stack = await bootStack({
+		YARD_ENABLE_FAKE_AGENT: "1",
 		GITHUB_API_URL: gh.url,
 		GITHUB_WEB_URL: gh.url,
 		GITHUB_APP_ID: "12345",
@@ -83,20 +91,34 @@ describe("connecting GitHub", () => {
 		expect(await hop(back)).toContain("github=failed");
 		expect(await hop(`${stack.url}/v1/github/app/installed?installation_id=1&state=forged`)).toContain("github=failed");
 		const theirOrg = (await mallory.json<{ orgs: { id: string }[] }>("/v1/orgs")).orgs[0]!.id;
+		// Mallory's GitHub account cannot see northport's installation: she cannot link it to her org, whatever id the
+		// browser carries back.
+		const before = (await stack.api.deps.db.query.githubInstallation.findMany()).length;
+		gh.actingAs("mallory");
 		const theirs = await mallory.json<{ url: string }>(`/v1/orgs/${theirOrg}/github/install-url`, { json: {} });
-		expect(await hop(await hop(theirs.url))).toContain("github=taken");
+		expect(await hop(await hop(theirs.url))).toContain("github=not_yours");
+		gh.actingAs("alexkim");
+		expect((await stack.api.deps.db.query.githubInstallation.findMany()).length).toBe(before);
 	});
 
 	test("each person connects their own account by OAuth; a token is an alternative", async () => {
 		expect((await hannah.json<{ connected: boolean }>("/v1/github/me")).connected).toBe(false);
-		const { url } = await hannah.json<{ url: string }>("/v1/github/connect-url", { json: { next: "/account" } });
+		// Without the cookie set when the flow started (a link opened in someone else's browser) the callback fails.
+		const stolen = await startConnect(hannah, "/account");
 		gh.actingAs("hannahlee");
-		expect(await hop(await hop(url))).toBe("http://localhost:5173/account?github=connected");
+		expect(await hop(await hop(stolen.url))).toBe("http://localhost:5173/account?github=failed");
+		expect((await hannah.json<{ connected: boolean }>("/v1/github/me")).connected).toBe(false);
+		const other = await startConnect(hannah, "/account");
+		expect(await hop(await hop(other.url), stolen.cookie)).toBe("http://localhost:5173/account?github=failed");
+
+		const { url, cookie } = await startConnect(hannah, "/account");
+		expect(cookie).toStartWith("yard_gh_connect=");
+		expect(await hop(await hop(url), cookie)).toBe("http://localhost:5173/account?github=connected");
 		expect(await hannah.json("/v1/github/me")).toMatchObject({ connected: true, login: "hannahlee", kind: "app", email: "hannahlee@example.com" });
 
 		// An open redirect through `next` is not possible.
-		const evil = await hannah.json<{ url: string }>("/v1/github/connect-url", { json: { next: "//evil.example/x" } });
-		expect(await hop(await hop(evil.url))).toStartWith("http://localhost:5173/account?");
+		const evil = await startConnect(hannah, "//evil.example/x");
+		expect(await hop(await hop(evil.url), evil.cookie)).toStartWith("http://localhost:5173/account?");
 
 		expect((await mallory.request("/v1/github/pat", { method: "PUT", json: { token: "ghp_definitely-not-a-user-token" } })).status).toBe(400);
 		gh.addUser("mallory-personal-token", { name: "Mallory" });
@@ -192,9 +214,9 @@ describe("signing in with GitHub", () => {
 		expect((await owner.call("/v1/auth/github/signup", { json: { ticket, email: "onlyonce@users.example", name: "Only Once", password: "a long password here" } })).status).toBe(200);
 
 		// Connecting it to someone else, by OAuth or with a token, is refused.
-		const { url } = await mallory.json<{ url: string }>("/v1/github/connect-url", { json: { next: "/account" } });
+		const { url, cookie } = await startConnect(mallory, "/account");
 		gh.actingAs("onlyonce-github-account");
-		expect(await hop(await hop(url))).toBe("http://localhost:5173/account?github=account_taken");
+		expect(await hop(await hop(url), cookie)).toBe("http://localhost:5173/account?github=account_taken");
 		const res = await mallory.request("/v1/github/pat", { method: "PUT", json: { token: "ghp_onlyonce-github-account" } });
 		expect(res.status).toBe(409);
 		expect(((await res.json()) as { code: string }).code).toBe("github_account_taken");
@@ -242,6 +264,19 @@ describe("repositories", () => {
 		expect((await alex.request(`/v1/workspaces/${wsId}/fs/files?scope=repo&repo=../..`)).status).toBe(400);
 		// Another org's repo id cannot be mounted here, and outsiders cannot read.
 		expect((await mallory.request(`/v1/workspaces/${wsId}/fs/files?${q}`)).status).toBe(404);
+	});
+
+	test("an agent's turn gets a read-only installation token for the mounted repositories, never the sender's own", async () => {
+		// Alex has connected GitHub (ghu_alexkim): that token must not reach a turn, which a prompt injection can steer.
+		const before = gh.tokenRequests.length;
+		const chat = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
+		await alex.request(`/v1/chats/${chat.id}/messages`, { json: { text: `@@run printf '%s|%s|%s' "$YARD_GIT_TOKEN" "$YARD_GIT_HOST" "$GH_TOKEN" > canvas/turn-github.txt\n@@say done` } });
+		const read = () => alex.request(`/v1/workspaces/${wsId}/fs/file?scope=workspace&path=canvas/turn-github.txt`);
+		await until(async () => (await read()).status === 200, 30_000, "the turn's file");
+		const { content } = (await (await read()).json()) as { content: string };
+		expect(content).toBe(`ghs_installation_1|${new URL(gh.url).host}|`);
+		expect(content).not.toContain("ghu_");
+		expect(gh.tokenRequests.slice(before)).toContainEqual({ installationId: 1, body: { repositories: ["atlas"], permissions: { contents: "read", metadata: "read" } } });
 	});
 
 	test("a failed fetch is shown with when it happened, and goes once the runner is back and a fetch works", async () => {
@@ -367,6 +402,16 @@ describe("repositories", () => {
 		const res = await alex.request(`/v1/workspaces/${wsId}/git/push?scope=worktree&container=bulk-select&repo=atlas`, { json: {} });
 		expect(res.status).toBe(412);
 		expect(((await res.json()) as { code: string }).code).toBe("github_not_connected");
+	});
+});
+
+describe("installation tokens", () => {
+	test("every one asked for so far was limited to permissions and repositories", () => {
+		expect(gh.tokenRequests.length).toBeGreaterThan(0);
+		for (const { body } of gh.tokenRequests) {
+			expect(body?.permissions).toBeDefined();
+			expect(Array.isArray(body?.repositories)).toBe(true);
+		}
 	});
 });
 

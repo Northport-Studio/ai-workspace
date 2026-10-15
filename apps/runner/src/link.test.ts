@@ -88,11 +88,12 @@ describe("runner link", () => {
 				if (c.type === "output" && c.data) output += Buffer.from(c.data, "base64").toString("utf8");
 			});
 			stream.onEnd(() => (ended = true));
-			stream.write({ type: "input", data: 'echo "LEN-${#GH_TOKEN}-${#GITHUB_TOKEN} ask=$([ -n "$GIT_ASKPASS" ] && "$GIT_ASKPASS" Password | wc -c)"; exit\n' });
+			// askpass answers git's prompt for the GitHub host the API stamped on the token, and nothing for another host.
+			stream.write({ type: "input", data: `echo "LEN-\${#GH_TOKEN}-\${#GITHUB_TOKEN} ask=$([ -n "$GIT_ASKPASS" ] && "$GIT_ASKPASS" "Password for 'https://x-access-token@${links.gitHost}': " | wc -c) other=$([ -n "$GIT_ASKPASS" ] && "$GIT_ASKPASS" "Password for 'https://evil.example': " | wc -c)"; exit\n` });
 			await until(() => ended, 8000, "terminal exit");
 			return output;
 		};
-		expect(await shell("trm_gh", { token })).toContain(`LEN-${token.length}-${token.length} ask=${token.length + 1}`);
+		expect(await shell("trm_gh", { token })).toContain(`LEN-${token.length}-${token.length} ask=${token.length + 1} other=0`);
 		expect(await shell("trm_nogh")).toContain("LEN-0-0 ask=");
 	});
 

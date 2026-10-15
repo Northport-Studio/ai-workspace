@@ -4,6 +4,7 @@ import type { Repo } from "@yard/shared/contract";
 import { and, count, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { canvasSheet, container, containerRepo, githubInstallation, org, orgMember, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { readScope } from "./github/app.ts";
 
 export type RepoRow = typeof repo.$inferSelect;
 
@@ -134,7 +135,7 @@ export class Repos {
 		if (own) return own;
 		const installations = await this.deps.db.select().from(githubInstallation).where(eq(githubInstallation.orgId, orgId));
 		const match = coveredBy(installations, fullName);
-		if (match && this.deps.github.configured) return this.deps.github.installationToken(match.installationId).catch(() => null);
+		if (match && this.deps.github.configured) return this.deps.github.installationToken(match.installationId, readScope([fullName])).catch(() => null);
 		return null;
 	}
 
@@ -232,23 +233,36 @@ export class Repos {
 	}
 
 	/**
-	 * GitHub access for a process in a workspace's box (an agent turn, a terminal): the person's own token when
-	 * they have connected GitHub, else the installation's for a repository mounted in the workspace (reading only,
-	 * as far as that installation reaches). Handed to the runner with the turn or the shell, never stored there.
+	 * GitHub access for an agent's turn: an installation token that can only read the repositories mounted in the
+	 * workspace, or none. Never a person's own token: a turn can be steered by what it reads (a prompt injection), and
+	 * pushing goes through Yard with the pusher's token (`git.push`). Handed to the runner with the turn, never stored.
 	 */
-	async boxGithub(orgId: string, userId: string, workspaceId: string): Promise<{ token: string } | undefined> {
-		const own = await this.deps.githubUsers.token(userId).catch(() => null);
-		if (own) return { token: own };
+	async turnGithub(orgId: string, workspaceId: string): Promise<{ token: string } | undefined> {
 		if (!this.deps.github.configured) return undefined;
 		const mounted = await this.deps.db.select({ fullName: repo.fullName }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, workspaceId));
 		if (mounted.length === 0) return undefined;
 		const installations = await this.deps.db.select().from(githubInstallation).where(eq(githubInstallation.orgId, orgId));
+		// One token reaches one installation: the one covering the most mounted repositories, scoped to those.
+		const byInstallation = new Map<number, string[]>();
 		for (const { fullName } of mounted) {
 			const match = coveredBy(installations, fullName);
-			const token = match ? await this.deps.github.installationToken(match.installationId).catch(() => null) : null;
+			if (match) byInstallation.set(match.installationId, [...(byInstallation.get(match.installationId) ?? []), fullName]);
+		}
+		for (const [installationId, fullNames] of [...byInstallation].sort((a, b) => b[1].length - a[1].length)) {
+			const token = await this.deps.github.installationToken(installationId, readScope(fullNames)).catch(() => null);
 			if (token) return { token };
 		}
 		return undefined;
+	}
+
+	/**
+	 * GitHub access for a terminal's shell: the token of the person who opened it, when they have connected GitHub,
+	 * else what a turn gets. Only ever handed to a shell its opener uses (`ws/terminal.ts`).
+	 */
+	async terminalGithub(orgId: string, userId: string, workspaceId: string): Promise<{ token: string } | undefined> {
+		const own = await this.deps.githubUsers.token(userId).catch(() => null);
+		if (own) return { token: own };
+		return this.turnGithub(orgId, workspaceId);
 	}
 
 	/**

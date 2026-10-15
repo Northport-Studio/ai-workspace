@@ -4,6 +4,18 @@ import { githubRest } from "./rest.ts";
 
 const b64url = (input: Buffer | string) => Buffer.from(input).toString("base64url");
 
+/**
+ * What an installation token may do: GitHub's permission names (`contents`, `metadata`, …) and, unless the token is
+ * for the whole installation, the repositories it reaches (full names; GitHub is sent the names).
+ */
+export interface TokenScope {
+	repositories?: string[];
+	permissions: Record<string, "read" | "write">;
+}
+
+/** Read-only access to the code of the given repositories: what cloning and fetching need. */
+export const readScope = (fullNames: string[]): TokenScope => ({ repositories: fullNames, permissions: { contents: "read", metadata: "read" } });
+
 interface CachedToken {
 	token: string;
 	expiresAt: number;
@@ -15,7 +27,7 @@ interface CachedToken {
  * minted on demand, cached in memory and never stored.
  */
 export class GithubApp {
-	private readonly tokens = new Map<number, CachedToken>();
+	private readonly tokens = new Map<string, CachedToken>();
 
 	constructor(private readonly env: Env) {}
 
@@ -40,17 +52,24 @@ export class GithubApp {
 		return `${header}.${payload}.${b64url(signature)}`;
 	}
 
-	/** A token that acts as the installation (reads and clones). Re-minted when under ten minutes remain. */
-	async installationToken(installationId: number): Promise<string> {
-		const cached = this.tokens.get(installationId);
+	/**
+	 * A token that acts as the installation, limited to `scope`: never everything the installation was granted.
+	 * Cached per installation and scope, re-minted when under ten minutes remain.
+	 */
+	async installationToken(installationId: number, scope: TokenScope): Promise<string> {
+		const repositories = scope.repositories ? [...new Set(scope.repositories.map((fullName) => fullName.split("/").pop()!))].sort() : undefined;
+		const permissions = Object.fromEntries(Object.entries(scope.permissions).sort(([a], [b]) => a.localeCompare(b)));
+		const body = { ...(repositories ? { repositories } : {}), permissions };
+		const key = `${installationId}\n${JSON.stringify(body)}`;
+		const cached = this.tokens.get(key);
 		if (cached && cached.expiresAt - Date.now() > 10 * 60_000) return cached.token;
-		const minted = await githubRest<{ token: string; expires_at: string }>(this.env, `/app/installations/${installationId}/access_tokens`, { method: "POST", token: this.appJwt() });
-		this.tokens.set(installationId, { token: minted.token, expiresAt: Date.parse(minted.expires_at) });
+		const minted = await githubRest<{ token: string; expires_at: string }>(this.env, `/app/installations/${installationId}/access_tokens`, { method: "POST", token: this.appJwt(), body });
+		this.tokens.set(key, { token: minted.token, expiresAt: Date.parse(minted.expires_at) });
 		return minted.token;
 	}
 
 	forgetInstallation(installationId: number): void {
-		this.tokens.delete(installationId);
+		for (const key of this.tokens.keys()) if (key.startsWith(`${installationId}\n`)) this.tokens.delete(key);
 	}
 
 	installation(installationId: number) {
