@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from
 import { dirname, join, posix } from "node:path";
 import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
 import type { AgentTurnParams, ConflictActor, ConflictRecord, GitAuthor, LoadPolicy, RootRef, SealTarget, WorkspaceAccount } from "@yard/shared/protocol";
+import { blockMetadata } from "./box/metadata-block.ts";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
@@ -24,10 +25,11 @@ import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./confli
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
 import { DocStore } from "./doc/store.ts";
-import { directToolsDir, paths, type RunnerConfig } from "./config.ts";
+import { directToolsDir, orgRoot, paths, type RunnerConfig } from "./config.ts";
+import { QuotaLedger } from "./quota.ts";
 import { hostExec, type HostExec } from "./exec.ts";
 import { assertChildOfRoot, assertUnderRoot } from "./fs/jail.ts";
-import { safeMkdir, safeRead, safeReadText, safeWrite } from "./fs/safe.ts";
+import { safeMkdir, safeRead, safeReadText, safeWrite, safeWriteStream } from "./fs/safe.ts";
 import { ARCHIVED_DIR, archivedSheetPath, isValidRepoSlug, repoDir, resolveRoot, sheetPath, USER_HOME_DIR, WORKSPACE_EXCLUDE } from "./fs/layout.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { isRepoPath } from "./git/blobs.ts";
@@ -45,7 +47,7 @@ import { hostingDir } from "./hosting/migrate.ts";
 import { storeSource } from "./hosting/preflight.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
-import { saveRotatedToken } from "./persist.ts";
+import { loadPersistedConfig, saveRotatedToken, updatePersistedConfig } from "./persist.ts";
 import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
 import { dataDirProblem } from "./data-dir-mount.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
@@ -60,6 +62,7 @@ import { type ApiChannel, RpcError, RpcRegistry, type StreamContext } from "./rp
 import { type StateFile, stateFile } from "./state.ts";
 import { SyncEngine } from "./sync/engine.ts";
 import { runHousekeeping } from "./trash.ts";
+import { ReviewDigester } from "./review/digest.ts";
 import { runAtCommit, runSuite } from "./tests/run.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
@@ -84,6 +87,7 @@ const WHILE_FROZEN = new Set([
 	"git.log",
 	"git.files",
 	"git.diff",
+	"review.digest",
 	"history.status",
 	"conflict.list",
 	"conflict.read",
@@ -120,6 +124,8 @@ export interface RunnerOptions {
 	docTimings?: { materializeMs?: number; autosaveMs?: number; pollMs?: number };
 	/** Multiplies the sign-in drivers' waits; tests use a small value. */
 	loginTimeScale?: number;
+	/** A session after the first org's: the new token is saved by whoever holds the org list, not in this data directory. */
+	onTokenRotated?: (previous: string | null, token: string) => void;
 	/** Hosting's stand-ins in tests: Docker, the proxy, the health probe, ports. */
 	hosting?: Partial<Pick<HostingOptions, "docker" | "proxy" | "probe" | "fetcher" | "pollMs" | "internalPort" | "edgePort" | "tunnelBackoffMs" | "edgeUsageMs">>;
 }
@@ -133,6 +139,8 @@ export class Runner {
 	private readonly exec: HostExec;
 	readonly driver: BoxDriver;
 	readonly boxes: BoxManager;
+	/** This org's quota totals: boxes, apps, CPU and memory summed over its containers. */
+	readonly quota: QuotaLedger;
 	/** How busy this machine is, for the health card of every workspace it holds. */
 	private readonly hostSampler: HostSampler;
 	private readonly boxLoad: BoxLoadSampler;
@@ -141,6 +149,7 @@ export class Runner {
 	readonly accounts: PosixAccounts;
 	readonly git: Git;
 	readonly gitOps: GitOps;
+	private readonly reviewDigester: ReviewDigester;
 	readonly ptys = new PtyRegistry();
 	/** The `yard` command in boxes, answered through the link (`box.call`). */
 	/** The `yard` command in boxes; a secret it writes is sealed here before it leaves the machine (decision 22). */
@@ -193,11 +202,17 @@ export class Runner {
 	/** How handlers reach the API. A no-op until the link is up. */
 	api: ApiChannel = nullChannel;
 	/** Set by the daemon (`yard runner start`): installs the newest build and schedules the restart. Null in tests and checkouts. */
+	/** Set by the daemon: restarts into the build already installed. Null in tests and checkouts. */
+	selfRestart: ((force?: boolean) => Promise<{ restart: "service" | "container" | "self" }>) | null = null;
 	selfUpdate: ((force?: boolean) => Promise<{ from: string; to: string; restart: "service" | "container" | "self" }>) | null = null;
+	/** An update asked for "when idle" (`runner.update` with `whenIdle`): installed once nothing holds a box. Kept in memory only. */
+	updatePending = false;
+	/** Told whenever `updatePending` changes (the daemon writes it into its status file). */
+	onUpdatePending?: (pending: boolean) => void;
 
 	constructor(
 		readonly config: RunnerConfig,
-		options: RunnerOptions = {},
+		private readonly options: RunnerOptions = {},
 	) {
 		const exec = options.exec ?? hostExec;
 		this.exec = exec;
@@ -206,7 +221,7 @@ export class Runner {
 
 		this.driver =
 			config.driver === "docker"
-				? new DockerDriver(config.boxImage, exec, ensureOwner(config.dataDir).instanceId, dataDirProblem, config.dataDir)
+				? new DockerDriver(config.boxImage, exec, ensureOwner(orgRoot(config)).instanceId, dataDirProblem, config.dataDir, config.orgId)
 				: new ProcessDriver(config.unsafeNoIsolation, {
 						asWorkspaceUser: config.mode === "direct" && config.posixMode === "host",
 						// Tests drive memory kills through a stand-in cgroup; a runner without the fake agent has none.
@@ -214,8 +229,14 @@ export class Runner {
 						// A runner installed in direct mode has no checkout next to it: `up` unpacks the helpers into the data directory.
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 					});
+		// Boxes never reach the cloud metadata address (the machine's credentials); the first session sets it up.
+		if (config.driver === "docker" && config.blockMetadata !== false && !config.secondary) void blockMetadata(exec);
 		this.boxes = new BoxManager(config, this.driver);
-		if (config.driver === "docker") this.boxes.sidecars = new DockerSidecars(exec, config.dataDir, DOCKER_SIDECAR_IMAGE, ensureOwner(config.dataDir).instanceId);
+		this.quota = new QuotaLedger(config.orgId ?? "default", config.quota);
+		this.boxes.quota = this.quota;
+		this.quota.onChange = () => this.api.emit("runner.quota", this.quota.report());
+		this.boxes.onIdle = () => void this.installPendingUpdate();
+		if (config.driver === "docker") this.boxes.sidecars = new DockerSidecars(exec, config.dataDir, DOCKER_SIDECAR_IMAGE, ensureOwner(orgRoot(config)).instanceId);
 		this.hostSampler = new HostSampler(config.homeRoot);
 		this.boxLoad = new BoxLoadSampler({ driver: this.driver, exec, running: () => this.boxes.runningSpecs(), limitsOf: (id) => this.boxes.limitsOf(id) });
 		const cgroup = new CgroupReader();
@@ -225,6 +246,7 @@ export class Runner {
 		this.recovery = stateFile(dirs.state, "recovery", { held: {} as Record<string, string> });
 		this.git = new Git(this.driver);
 		this.gitOps = new GitOps(this.git);
+		this.reviewDigester = new ReviewDigester(this.git);
 		this.sync = new SyncEngine({
 			stateDir: dirs.state,
 			held: (workspaceId) => !!this.recovery.get().held[workspaceId],
@@ -372,17 +394,23 @@ export class Runner {
 		};
 
 		this.hosting = new Hosting({
-			dataDir: hostingDir(config.dataDir),
+			dataDir: hostingDir(config.secondary ? orgRoot(config) : config.dataDir),
+			org: config.orgId,
+			quota: this.quota,
 			local: config.hosting,
 			api: () => this.api,
 			runnerId: () => this.link?.runnerId ?? null,
 			device: () => this.link?.deviceIdentity ?? null,
 			keys: () => this.link?.directKeys ?? [],
 			open: (v) => this.vault.open(v.sealed, v.aad),
+			persistListen: (listen) => {
+				const saved = loadPersistedConfig(config.dataDir)?.hosting ?? {};
+				updatePersistedConfig(config.dataDir, { hosting: { ...saved, listen } });
+			},
 			...options.hosting,
 		});
 		this.hosting.register(this.registry);
-		this.vault = new RunnerVault(config.dataDir, () => this.link?.runnerId ?? null);
+		this.vault = new RunnerVault(orgRoot(config), () => this.link?.runnerId ?? null);
 		this.vault.register(this.registry);
 		this.registerHandlers();
 
@@ -579,6 +607,19 @@ export class Runner {
 	}
 
 	/** Like `rooted` but without starting a box, for plain file access. */
+	/** A remote URL the API sent for a push: https (a local path only under the test driver), no credentials in it. */
+	private remoteUrl(raw: string): string {
+		let url: URL;
+		try {
+			url = new URL(raw);
+		} catch {
+			throw new RpcError("invalid_url", "invalid remote url");
+		}
+		if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "the remote must use https");
+		if (url.username || url.password) throw new RpcError("invalid_url", "credentials do not belong in the remote url");
+		return url.toString();
+	}
+
 	located(ref: RootRef): { account: WorkspaceAccount; root: string } {
 		const account = this.account(ref.workspaceId);
 		return { account, root: resolveRoot(account, ref) };
@@ -592,15 +633,36 @@ export class Runner {
 		// Saved before answering: the API revokes the old token as soon as this returns.
 		r.method("runner.rotateToken", (p) => {
 			redact(p.token);
-			saveRotatedToken(this.config.dataDir, this.link?.token ?? this.config.token, p.token);
+			const previous = this.link?.token ?? this.config.token;
+			if (this.options.onTokenRotated) this.options.onTokenRotated(previous, p.token);
+			else saveRotatedToken(this.config.dataDir, previous, p.token);
 			this.config.token = p.token;
 			this.link?.setToken(p.token);
 			log.info("token_rotated", { note: "saved the new runner token; the old one stops working now" });
 			return { ok: true as const, fromEnv: this.config.tokenFromEnv === true };
 		});
-		r.method("runner.update", (p) => {
+		r.method("runner.update", async (p) => {
 			if (!this.selfUpdate) throw new RpcError("update_unavailable", "This runner cannot update itself (it runs from a checkout). Update the checkout: git pull && bun install.");
+			// "Update when idle": nothing is cut off; it installs once the last hold is released.
+			if (p.whenIdle && !p.force && this.boxes.anyBusy()) {
+				this.setUpdatePending(true);
+				log.info("update_pending", { work: this.boxes.busyWork().length });
+				return { pending: true as const };
+			}
+			// Asked to update now: a waiting update is replaced by this one (which refuses while busy, unless forced).
+			this.setUpdatePending(false);
 			return this.selfUpdate(p.force === true);
+		});
+		r.method("runner.restart", async (p) => {
+			if (!this.selfRestart) throw new RpcError("restart_unavailable", "This runner cannot restart itself (it runs from a checkout). Restart its process.");
+			this.setUpdatePending(false);
+			return this.selfRestart(p.force === true);
+		});
+		r.method("runner.cancelUpdate", () => {
+			const cancelled = this.updatePending;
+			this.setUpdatePending(false);
+			if (cancelled) log.info("update_pending_cancelled", {});
+			return { cancelled };
 		});
 		r.method("runner.busyWork", () => ({ work: this.boxes.busyWork() }));
 
@@ -790,6 +852,10 @@ export class Runner {
 			const { root, spec } = await this.rooted(p.root);
 			return this.gitOps.diff(spec, root, p.target, p.path, p.maxLines);
 		});
+		r.method("review.digest", async (p) => {
+			const { root, spec } = await this.rooted(p.root);
+			return this.reviewDigester.compute(spec, root, p.base);
+		});
 		r.method("git.commit", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
 			// A half-done merge is not committed from the Git tab by accident: it is finished or aborted on purpose.
@@ -811,7 +877,7 @@ export class Runner {
 		});
 		r.method("git.push", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
-			return { branch: await this.gitOps.push(spec, root, p.auth, p.branch) };
+			return { branch: await this.gitOps.push(spec, root, p.auth, this.remoteUrl(p.url), p.branch) };
 		});
 		r.method("git.fetch", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
@@ -877,15 +943,7 @@ export class Runner {
 		});
 		r.method("history.push", async (p) => {
 			const { root, spec } = await this.rooted({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container ?? undefined });
-			let url: URL;
-			try {
-				url = new URL(p.url);
-			} catch {
-				throw new RpcError("invalid_url", "invalid remote url");
-			}
-			if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "the history remote must use https");
-			if (url.username || url.password) throw new RpcError("invalid_url", "credentials do not belong in the remote url");
-			await this.git.run(spec, root, ["push", "-q", url.toString(), `HEAD:refs/heads/${assertBranch(p.branch)}`], { auth: p.auth, timeoutMs: 5 * 60_000 });
+			await this.git.run(spec, root, ["push", "-q", this.remoteUrl(p.url), `HEAD:refs/heads/${assertBranch(p.branch)}`], { auth: p.auth, timeoutMs: 5 * 60_000 });
 			return { ok: true as const };
 		});
 
@@ -1140,12 +1198,11 @@ export class Runner {
 			const res = await fetch(url);
 			if (!res.ok || !res.body) throw new RpcError("download_failed", `download failed with ${res.status}`);
 			ensureDir(root, dirnameRel(root, target), this.owner(account));
-			const writer = Bun.file(target).writer();
-			for await (const chunk of res.body) writer.write(chunk);
-			await writer.end();
+			// Written beside the target and renamed through the opened parent: never through a planted symlink.
+			const size = await safeWriteStream(root, p.path, res.body);
 			this.accounts.chownTree(target, account);
 			this.changed(account, p.root, [p.path]);
-			return { size: statSync(target).size };
+			return { size };
 		});
 		r.method("sync.now", async (p) => {
 			const result = await this.sync.sync(this.account(p.workspaceId));
@@ -1235,7 +1292,7 @@ export class Runner {
 				const err = await new Response(handle.stderr).text();
 				if ((await handle.exited) !== 0) throw new RpcError("git_failed", `git archive failed: ${err.trim().slice(0, 300)}`);
 				if (!url) {
-					storeSource(hostingDir(this.config.dataDir), sha, Buffer.concat(chunks));
+					storeSource(hostingDir(this.config.secondary ? orgRoot(this.config) : this.config.dataDir), sha, Buffer.concat(chunks));
 					return { sha, size };
 				}
 				const res = await fetch(url, { method: "PUT", body: Buffer.concat(chunks), headers: { "content-type": "application/gzip" } });
@@ -1453,7 +1510,7 @@ export class Runner {
 			const sink = {
 				emit: (event: AgentLoginEvent) => {
 					writing = writing.then(async () => {
-						if (event.type === "authorized" && sealTo.length) return stream.write({ type: "authorized", bundle: "", sealed: await this.vault.sealBundle(sealTo, event.bundle) } satisfies AgentLoginEvent);
+						if (event.type === "authorized" && sealTo.length) return stream.write({ ...event, bundle: "", sealed: await this.vault.sealBundle(sealTo, event.bundle) } satisfies AgentLoginEvent);
 						return stream.write(event);
 					}).catch((err) => stream.write({ type: "error", message: `The sign-in could not be sealed: ${err instanceof Error ? err.message : String(err)}` } satisfies AgentLoginEvent));
 				},
@@ -1519,6 +1576,41 @@ export class Runner {
 		});
 
 		r.stream("pty.open", async (p, stream) => {
+			if (p.watch) {
+				// Watching someone else's shell: its output only. Nothing typed reaches it, and no shell is started.
+				const existing = this.ptys.get(p.terminalId);
+				if (!existing || existing.exited) {
+					stream.write({ type: "system", message: "This terminal is not running. Only the person who opened it can start it." });
+					return stream.end(0);
+				}
+				const detach = existing.attach((chunk) => {
+					stream.write(chunk);
+					if (chunk.type === "system" && existing.exited) stream.end(existing.exitCode ?? 0);
+				});
+				stream.onEnd(detach);
+				return;
+			}
+			if (p.appInstanceId) {
+				// A shell in a hosted app's container: no box, no `yard` command, no GitHub token.
+				const instanceId = p.appInstanceId;
+				const existing = this.ptys.get(p.terminalId);
+				let started: Awaited<ReturnType<typeof this.hosting.appTerminal>> | null = null;
+				if (!existing || existing.exited) started = await this.hosting.appTerminal(instanceId, p.cols, p.rows);
+				const session = this.ptys.openWith(p.terminalId, () => started!, () => {});
+				const detach = session.attach((chunk) => {
+					stream.write(chunk);
+					if (chunk.type === "system" && session.exited) stream.end(session.exitCode ?? 0);
+				});
+				session.resize(p.cols, p.rows);
+				stream.onData((chunk) => {
+					const c = chunk as { type?: string; data?: unknown; cols?: unknown; rows?: unknown };
+					if (c.type === "input" && typeof c.data === "string") session.write(c.data);
+					else if (c.type === "resize" && typeof c.cols === "number" && typeof c.rows === "number") session.resize(c.cols, c.rows);
+					else if (c.type === "close") this.ptys.close(p.terminalId);
+				});
+				stream.onEnd(detach);
+				return;
+			}
 			const account = this.account(p.workspaceId);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
 			const release = this.boxes.hold(spec.id, { kind: "cli", workspaceId: p.workspaceId, container: p.container ?? null });
@@ -1639,7 +1731,33 @@ export class Runner {
 		const found = await detectCapabilities(this.config);
 		this.boxes.gpuAvailable = found.gpu.length > 0;
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
-		return { ...found, hosting: await this.hosting.capabilities(), vault: true };
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true, quota: this.quota.report() };
+	}
+
+	/** Records whether an update waits for the runner to be idle, and tells the API when that changes. */
+	setUpdatePending(pending: boolean): void {
+		if (this.updatePending === pending) return;
+		this.updatePending = pending;
+		this.api.emit("runner.updatePending", { pending });
+		this.onUpdatePending?.(pending);
+	}
+
+	/**
+	 * Installs the update that waits for the runner to be idle, once nothing holds a box: called when the last hold is
+	 * released, and from the daemon's update check as a fallback. A hold taken meanwhile keeps it waiting.
+	 */
+	async installPendingUpdate(): Promise<void> {
+		if (!this.updatePending || !this.selfUpdate || this.boxes.anyBusy()) return;
+		this.setUpdatePending(false);
+		try {
+			const started = await this.selfUpdate(false);
+			log.info("update_pending_installed", { from: started.from, to: started.to });
+		} catch (err) {
+			const code = (err as { code?: string }).code;
+			// Something started in between: wait for it as well.
+			if (code === "runner_busy") return this.setUpdatePending(true);
+			log.warn("update_pending_failed", { code, error: String(err instanceof Error ? err.message : err) });
+		}
 	}
 
 	/** Connects to the API and serves until stopped. */
@@ -1656,10 +1774,12 @@ export class Runner {
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
 			encryptionKey: async (device) => (device.signMessage ? signedEncryptionKey(await this.vault.encryptionKey(), device.signMessage) : null),
 			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
-			verifyOwner: (runnerId): string | null => verifyOwner(this.config.dataDir, runnerId, token),
+			verifyOwner: (runnerId): string | null => verifyOwner(orgRoot(this.config), runnerId, token),
 			onConnected: (runnerId) => {
 				this.api = link;
 				this.credentialReturns.flush();
+				// The API forgets a waiting update whenever the link comes or goes: say it again.
+				if (this.updatePending) link.emit("runner.updatePending", { pending: true });
 				onLink?.(true, runnerId);
 			},
 			onDisconnected: () => {

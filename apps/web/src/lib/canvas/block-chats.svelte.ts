@@ -1,9 +1,10 @@
 /**
  * The chats of the blocks of one tab: a stat or a prototype is made by an agent that works in a chat of the block's
  * own. What a block draws of it is one line (`BlockChatState`): whether its agent works, and what it is doing now.
- * Read once per tab (`GET /v1/workspaces/{ws}/block-chats?sheet=`) while the tab holds such a block, and kept live by
- * `block-chat.changed` on the workspace channel. "Open its log" shows the chat itself in the chat panel
- * (`host.openBlockLog`).
+ * Read per tab (`GET /v1/workspaces/{ws}/block-chats?sheet=`) while the tab holds such a block, and kept live by
+ * `block-chat.changed` on the workspace channel. That notice says how a block's agent stands but carries no text (the
+ * tab may be restricted): the caption, title and questions are read again from the list, which only holds tabs this
+ * person may open. "Open its log" shows the chat itself in the chat panel (`host.openBlockLog`).
  */
 import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
@@ -29,6 +30,7 @@ export class BlockChats {
 	/** When a block was first seen working here (ms), for "Started 20 seconds ago". */
 	readonly #since = new SvelteMap<string, number>();
 	#off: (() => void) | null = null;
+	#reading: ReturnType<typeof setTimeout> | null = null;
 	readonly #stop: () => void;
 
 	constructor(private readonly canvas: CanvasState) {
@@ -161,17 +163,30 @@ export class BlockChats {
 					this.#since.delete(payload.blockId);
 					return;
 				}
-				const { blockId, sheetId, chatId, title, status, working, caption, questions } = payload;
-				this.#set({ blockId, sheetId, chatId, title, status, working, caption, questions: questions ?? [] });
+				const { blockId, sheetId, chatId, status, working } = payload;
+				const before = this.states.get(blockId);
+				this.#set({ blockId, sheetId, chatId, title: before?.title ?? null, status, working, caption: before?.caption ?? null, questions: before?.questions ?? [] });
+				this.#readSoon();
 			},
 			// On every (re)subscription: what was said meanwhile was not heard.
 			{ onReady: () => void this.load() },
 		);
 	}
 
+	/** The text of a change (what the agent does, what it asks) comes from the list: read once things settle. */
+	#readSoon(): void {
+		if (this.#reading) return;
+		this.#reading = setTimeout(() => {
+			this.#reading = null;
+			void this.load();
+		}, 250);
+	}
+
 	#unlisten(): void {
 		this.#off?.();
 		this.#off = null;
+		if (this.#reading) clearTimeout(this.#reading);
+		this.#reading = null;
 	}
 
 	destroy(): void {

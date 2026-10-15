@@ -134,7 +134,7 @@ const CRITERIA = /\n*<!-- yard:criteria -->[\s\S]*?<!-- \/yard:criteria -->\n*/;
  */
 export function withOpenCriteria(body: string, open: { text: string; reason?: string | null }[]): string {
 	const section = open.length
-		? `<!-- yard:criteria -->\n## Open criteria\n\nThis pull request is a draft until these acceptance criteria of the spec are ticked, or accepted as they are in Yard:\n\n${open.map((c) => `- [ ] ${c.text}${c.reason ? `\n  - Open: ${c.reason}` : ""}`).join("\n")}\n<!-- /yard:criteria -->`
+		? `<!-- yard:criteria -->\n## Open criteria\n\nThis pull request is a draft until these acceptance criteria of the spec are ticked, or accepted as they are:\n\n${open.map((c) => `- [ ] ${c.text}${c.reason ? `\n  - Open: ${c.reason}` : ""}`).join("\n")}\n<!-- /yard:criteria -->`
 		: "";
 	const rest = body.replace(CRITERIA, "\n\n").trim();
 	return section ? `${section}\n\n${rest}`.trim() : rest;
@@ -199,11 +199,6 @@ export async function pullState(env: Env, token: string, fullName: string, numbe
 	const p = await githubRest<GithubPull & { mergeable?: boolean | null; mergeable_state?: string; head: { sha: string }; base?: { sha?: string } }>(env, `/repos/${fullName}/pulls/${number}`, { token });
 	const pr = toPr(p);
 	return { ...pr, mergeable: pr.state === "open" ? toMergeable(p) : null, headSha: p.head.sha, baseSha: p.base?.sha || null };
-}
-
-/** The commit a pull request's branch points at on GitHub now: what its CI checks run on. */
-export async function pullHeadSha(env: Env, token: string, fullName: string, number: number): Promise<string> {
-	return (await githubRest<{ head: { sha: string } }>(env, `/repos/${fullName}/pulls/${number}`, { token })).head.sha;
 }
 
 export type ChecksState = "pending" | "passed" | "failed";

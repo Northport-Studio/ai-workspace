@@ -130,7 +130,7 @@
 	const snap = $derived(snapGuides(canvas));
 	const guides = $derived(snap.guides);
 	/** The toolbar's "Archived (N)" list. */
-	const KIND: Record<string, string> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", mirror: "Shown from another sheet", chatlog: "Chat log", setup: "Setup", container: "Project", tree: "Tree", flow: "Flow", cron: "Cron monitor", insight: "Insight", environment: "Environment", spec: "Spec", prototype: "Prototype", stat: "Stat" };
+	const KIND: Record<string, string> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", mirror: "Shown from another sheet", chatlog: "Chat log", setup: "Setup", container: "Project", tree: "Tree", flow: "Flow", cron: "Cron monitor", insight: "Insight", environment: "Environment", spec: "Spec", prototype: "Prototype", stat: "Stat", report: "Report" };
 	const archivedItems = $derived<ArchivedItem[]>(
 		canvas.host.container ? [] : canvas.archived.map((block) => ({ id: block.id, title: canvas.titleOf(block), kind: KIND[block.type] ?? block.type, project: block.archived?.project, when: relativeTime(block.archived?.at) })),
 	);
@@ -273,11 +273,15 @@
 
 	/** The selection's "More" menu over the request field, and the button it hangs from. */
 	let moreAnchor = $state<HTMLElement | null>(null);
-	const moreEntries = $derived([...(pinnable.length ? [{ id: "pin", label: allPinned ? "Unpin" : "Pin" }] : []), ...sheetActions.map((action) => ({ id: action.id, label: action.label }))]);
+	const navPins = $derived(canvas.host.sidebarPins);
+	/** One block selected: "Pin to the sidebar" lists it in the nav's Pinned section. */
+	const navPinnable = $derived(navPins && selected.length === 1 ? selected[0]! : null);
+	const moreEntries = $derived([...(navPinnable ? [{ id: "pin-nav", label: navPins!.isPinned(navPinnable) ? "Unpin from the sidebar" : "Pin to the sidebar" }] : []), ...(pinnable.length ? [{ id: "pin", label: allPinned ? "Unpin" : "Pin" }] : []), ...sheetActions.map((action) => ({ id: action.id, label: action.label }))]);
 	function more(id: string) {
 		const anchor = moreAnchor;
 		moreAnchor = null;
-		if (id === "pin") canvas.setPinned(pinnable.map((block) => block.id), !allPinned);
+		if (id === "pin-nav" && navPinnable) navPins?.toggle({ id: navPinnable.id, type: navPinnable.type, title: canvas.titleOf(navPinnable) });
+		else if (id === "pin") canvas.setPinned(pinnable.map((block) => block.id), !allPinned);
 		else if (anchor) selectionAction(id, anchor);
 	}
 	/** With nothing selected a spec, a project and a chat message start from the pinned blocks alone (the API adds them). */
@@ -311,7 +315,9 @@
 	const cursor = $derived(offline ? "not-allowed" : moving ? "grabbing" : canvas.mode === "hand" || canvas.spaceHeld ? "grab" : "default");
 	/** What is on screen while the runner is away, for the pill's tooltip. */
 	const offlineDetail = $derived(
-		canvas.showingSnapshot
+		canvas.lagging
+			? "The connection is lagging. Nothing can be changed until it recovers, so nothing typed is lost on the way."
+			: canvas.showingSnapshot
 			? "This is the last synced copy of the canvas. It can be edited again when the runner is back."
 			: canvas.sync === "unavailable"
 				? "There is no copy of the canvas to show until the runner is back."
@@ -464,7 +470,7 @@
 		{#if offline}
 			<!-- Top centre, and red: the banner above the page is easy to miss; this one is where the work is. Under the controls where they take the whole edge. -->
 			<div class="pointer-events-none absolute inset-x-[14px] z-20 flex justify-center" style="top:{pillTop}px">
-				<span class="pointer-events-auto max-w-full" bind:clientHeight={offlineHeight} data-canvas-status="offline" data-canvas-offline-pill><CanvasOfflinePill detail={offlineDetail} /></span>
+				<span class="pointer-events-auto max-w-full" bind:clientHeight={offlineHeight} data-canvas-status="offline" data-canvas-offline-pill data-lagging={canvas.lagging ? "" : undefined}><CanvasOfflinePill detail={offlineDetail} {...canvas.lagging ? { text: "Connection lagging, read-only", tone: "warn" as const } : {}} /></span>
 			</div>
 		{/if}
 

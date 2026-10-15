@@ -181,17 +181,42 @@ async function isStarted(deps: Deps, project: { id: string; status: string; unst
 	return !!one;
 }
 
+/** The entries of the project's workspace that list it as made from them. */
+const madeFrom = (project: { id: string; workspaceId: string }) => and(eq(feedbackEntry.workspaceId, project.workspaceId), sql`${feedbackEntry.made} @> ${JSON.stringify([{ kind: "project", id: project.id }])}::jsonb`);
+
+/** Whether a project was made from feedback entries: its instructions then hold text anyone could send in a form. */
+export async function madeFromFeedback(deps: Pick<Deps, "db">, project: { id: string; workspaceId: string }): Promise<boolean> {
+	const [row] = await deps.db.select({ id: feedbackEntry.id }).from(feedbackEntry).where(madeFrom(project)).limit(1);
+	return !!row;
+}
+
 /**
- * A project made from feedback was started and its worktrees were set up: the entries it was made from are done.
- * `by` is whoever started it. Entries done already keep who marked them. Never fails what it follows.
+ * A project made from feedback was started and its worktrees were set up: the entries it was made from are in
+ * progress, and follow the project from there (`markMergedFrom`). `by` is whoever started it. Entries in progress or
+ * done already keep who marked them. Never fails what it follows.
  */
 export async function markStartedFrom(deps: Deps, project: { id: string; workspaceId: string }, by: { id: string; name: string } | null): Promise<void> {
 	try {
 		const rows = await deps.db
 			.select()
 			.from(feedbackEntry)
-			.where(and(eq(feedbackEntry.workspaceId, project.workspaceId), ne(feedbackEntry.status, "done"), sql`${feedbackEntry.made} @> ${JSON.stringify([{ kind: "project", id: project.id }])}::jsonb`));
-		await updateEntries(deps, rows, { status: "done" }, { id: by?.id ?? null, name: by?.name ?? "Yard", projectId: project.id });
+			.where(and(madeFrom(project), inArray(feedbackEntry.status, ["new", "seen"])));
+		await updateEntries(deps, rows, { status: "in_progress" }, { id: by?.id ?? null, name: by?.name ?? "Yard", projectId: project.id });
+	} catch (err) {
+		console.error(JSON.stringify({ tag: "feedback_progress_failed", containerId: project.id, error: String(err) }));
+	}
+}
+
+/**
+ * The project's pull requests are all merged: the entries it was made from are done, by that project, and archived.
+ * Called when a merge completes the project, so an entry a person moves back afterwards stays where they put it.
+ * Never fails what it follows.
+ */
+export async function markMergedFrom(deps: Deps, project: { id: string; workspaceId: string }, by: { id: string | null; name: string | null } | null): Promise<void> {
+	try {
+		const rows = await deps.db.select().from(feedbackEntry).where(madeFrom(project));
+		const open = rows.filter((r) => r.status !== "done" || !r.archivedAt);
+		await updateEntries(deps, open, { status: "done", archived: true }, { id: by?.id ?? null, name: by?.name ?? "Yard", projectId: project.id });
 	} catch (err) {
 		console.error(JSON.stringify({ tag: "feedback_done_failed", containerId: project.id, error: String(err) }));
 	}
@@ -212,7 +237,7 @@ export async function addEntryLink(deps: Deps, row: EntryRow, body: AddFeedbackL
 		const [project] = await db.select({ id: container.id, title: container.title, status: container.status, unstarted: container.unstarted }).from(container).where(and(eq(container.id, body.id), eq(container.workspaceId, row.workspaceId)));
 		if (!project) throw notFound("container_not_found");
 		made = { kind: "project", id: project.id, title: project.title, byId: by.id, byName: by.name, at: new Date().toISOString() };
-		// Linked after the project was already set up and started (`markStartedFrom` ran before the link was there).
+		// Linked after the project was already set up and started (`markStartedFrom` ran before the link was there): in progress.
 		if (await isStarted(deps, project)) started = project.id;
 	} else {
 		// The first tab has no row of its own: it is the first board's.
@@ -229,7 +254,7 @@ export async function addEntryLink(deps: Deps, row: EntryRow, body: AddFeedbackL
 		.set({ made: sql`(select coalesce(jsonb_agg(m.v order by m.n), '[]'::jsonb) from (select v, n from jsonb_array_elements(${feedbackEntry.made} || ${JSON.stringify([made])}::jsonb) with ordinality as e(v, n) order by n desc limit ${MADE_MAX}) m)` })
 		.where(eq(feedbackEntry.id, row.id))
 		.returning();
-	if (started && next!.status !== "done") return updateEntry(deps, next!, { status: "done" }, { ...by, projectId: started });
+	if (started && (next!.status === "new" || next!.status === "seen")) return updateEntry(deps, next!, { status: "in_progress" }, { ...by, projectId: started });
 	return next!.status === "new" ? updateEntry(deps, next!, { status: "seen" }, by) : next!;
 }
 

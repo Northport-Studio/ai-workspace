@@ -24,7 +24,6 @@ import {
 	placeNew,
 	prototypeRefineMessage,
 	prototypeRequestMessage,
-	prototypeSpecMarkdown,
 	refinable,
 	roundDir,
 	screenContextId,
@@ -40,6 +39,7 @@ import {
 } from "@yard/shared/canvas";
 import type { PrototypeTile, ReviewComment, ReviewHistory, ReviewScreen } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
+import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
 
 /** What a prototype started from a board's composer brings: the run's preferences, the docs and files it reads, where it was started. */
@@ -47,8 +47,12 @@ export interface PrototypeRun {
 	prefs?: PrototypePrefs;
 	contextDocs?: { docId: string; whole: boolean; sections?: string[] }[];
 	attachments?: string[];
+	/** Pinned blocks the person unselected in the composer: left out of the first round's context. */
+	excludedPins?: string[];
 	boardId?: string;
 	docId?: string;
+	/** The agent, model and effort its first round runs with; left out, the workspace's default. */
+	choice?: AgentChoice;
 	/** The prototype's own chat, once it has its first message. */
 	onchat?: (chatId: string, blockId: string) => void;
 }
@@ -270,7 +274,7 @@ export class PrototypeBlocks {
 		this.form = null;
 		canvas.select([id]);
 		canvas.revealBlock(id);
-		const text = prototypeRequestMessage({ what, from, phone: form.phone, blocks: links.map((block) => canvas.titleOf(block) || "Untitled") }, run?.prefs);
+		const text = prototypeRequestMessage({ what, from, phone: form.phone, blocks: links.map((block) => canvas.titleOf(block) || "Untitled"), attachments: (run?.attachments?.length ?? 0) + (run?.contextDocs?.length ?? 0) }, run?.prefs);
 		await this.#ask(made, text, links.map((block) => block.id), run);
 		return { id, title };
 	}
@@ -302,7 +306,7 @@ export class PrototypeBlocks {
 			const sheetId = chats.sheetId;
 			const title = (block.type === "prototype" ? this.titleOf(block) : canvas.titleOf(block)).slice(0, 200);
 			const chat = await unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: host.workspaceId } }, body: { blockId: block.id, sheetId, title } }));
-			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, contextBlockIds, sheetId, attachments: run?.attachments ?? [], ...(run?.contextDocs?.length ? { contextDocs: run.contextDocs } : {}), ...(run?.boardId ? { boardId: run.boardId } : {}), ...(run?.docId ? { docId: run.docId } : {}) } }));
+			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, contextBlockIds, sheetId, attachments: run?.attachments ?? [], ...(run?.excludedPins?.length ? { excludedPins: run.excludedPins } : {}), ...(run?.contextDocs?.length ? { contextDocs: run.contextDocs } : {}), ...(run?.boardId ? { boardId: run.boardId } : {}), ...(run?.docId ? { docId: run.docId } : {}), ...(run?.choice?.provider ? { provider: run.choice.provider, model: run.choice.model || undefined, effort: run.choice.effort || undefined } : {}) } }));
 			run?.onchat?.(chat.id, block.id);
 			return true;
 		} catch (err) {
@@ -478,7 +482,7 @@ export class PrototypeBlocks {
 			);
 			if (!ok || sent.length === 0) return;
 			this.editing = null;
-			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: sent });
+			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: sent, changes: block.changes });
 			await this.#ask(block, text, [block.id]);
 		} finally {
 			this.busy.delete(block.id);
@@ -520,7 +524,7 @@ export class PrototypeBlocks {
 			// The agent's replies go along under what they answer, so it knows what it said it would do.
 			const sentIds = new Set(sent.map((c) => c.id));
 			const replies = block.comments.filter((c) => c.agent && c.replyTo && sentIds.has(c.replyTo));
-			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: [...sent, ...replies], overall, attachments: input.attachments });
+			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: [...sent, ...replies], changes: block.changes, overall, attachments: input.attachments });
 			return await this.#ask(block, text, [block.id], { attachments: input.attachments, ...input.run });
 		} finally {
 			this.busy.delete(block.id);
@@ -547,16 +551,13 @@ export class PrototypeBlocks {
 	}
 
 	/**
-	 * "Create spec": a spec block next to the prototype, connected to it and to the blocks it was made from. Its text
-	 * starts with the screens of the round as pictures, each with its open comments, and names the folder.
+	 * "Create spec": a project that writes its spec from the prototype (the new-project dialog, spec flow). The spec lives
+	 * in that project, not on the board; the prototype's pages are copied in and its open comments are in its instructions.
 	 */
 	createSpec(block: PrototypeBlock): void {
-		const canvas = this.canvas;
-		if (canvas.readOnly) return canvas.refused();
-		const about = specLinks(canvas.connectors, block.id).flatMap((id) => canvas.byId.get(id) ?? []).filter((other) => other.type !== "spec");
-		const markdown = prototypeSpecMarkdown({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: pendingComments(block.comments) });
+		if (this.canvas.readOnly) return this.canvas.refused();
 		this.close();
-		canvas.specs.add({ links: [block, ...about], markdown });
+		this.canvas.host.createSpec([block], "spec");
 	}
 
 	/** "Start work": a project with the prototype as context. Its pages are copied in, and its open comments are the first instructions. */

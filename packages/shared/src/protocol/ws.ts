@@ -51,7 +51,11 @@ export const ServerEventName = z.enum([
 	"canvas.dirty",
 	"history.changed",
 	"notification",
+	/** On a person's own channel: notifications of theirs no longer need them (what they asked for was done), `{ ids, settledAt }`. */
+	"notification.settled",
 	"agent.login",
+	/** On a person's own channel: one of their agent accounts was signed out or signed in again, `{ accountId, status }`. */
+	"agent.account",
 	/** On a person's own channel: their agent account's plan limits changed during a turn of one of their chats, a `ChatLimitsEvent`. */
 	"agent.limits",
 	/** Edits made while the runner was away reached it: `{ docId, applied, restoreSha }`. */
@@ -89,6 +93,8 @@ export const ServerEventName = z.enum([
 	 * `BlockChatState` with `workspaceId`. The block shows "Working" with the caption from it.
 	 */
 	"block-chat.changed",
+	/** Internal, between API processes (`lib/access-changed.ts`): someone's access changed. Never sent to a browser. */
+	"access.changed",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 

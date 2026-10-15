@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-13
+updated: 2026-10-15
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -33,10 +33,11 @@ agent reads when nothing is selected. Choose, or press **Skip setup**; both
 are in Account settings afterwards. See
 [account preferences](features/account-preferences.md).
 
-Yard may be in **early access**: the sign-up form then says **Request
-early access**, and after you confirm your address you see "You're on the
-early access list" until an administrator lets you in. You get a "You're
-in" email when they do. An invitation skips the wait.
+Yard may be in **early access**: the sign-up form then says **Join early
+access**, and after you confirm your address you see "You're on the early
+access list" until the Yard team lets you in; **Check again** looks
+whether you are in yet. You get an email when you are. An invitation skips
+the wait.
 
 ## Set up your organization
 
@@ -63,11 +64,15 @@ A workspace needs a runner: the machine where its files, containers and
 agents live. An organization admin registers one from the **Runners** menu
 in the top bar. Yard shows a one-line command with a token to run on
 the machine; once it connects, the runner shows as online and new workspaces
-can use it. [Connect a runner](install/runner.md) has the details.
+can use it. If the machine already runs a runner, the same dialog also
+gives a command that adds your organization to it instead of installing a
+second one. [Connect a runner](install/runner.md) has the details.
 
 ## Open a workspace
 
-From the switcher at the left of the top bar (your organisation and workspace), choose **New workspace**, give it a
+From the switcher at the left of the top bar (your organisation and workspace),
+which lists each workspace with how many open projects it has ("3 active
+projects") and its repositories, choose **New workspace**, give it a
 name, pick the runner it lives on (and whether it may use the runner's GPU)
 and, when the organization has several, the storage bucket.
 
@@ -88,60 +93,76 @@ Only the first open row has the filled button. **Hide the guide** puts it
 away for everyone; **Show the quick start** in the workspace menu of the top
 bar brings it back. See [the guide](features/stats.md#quick-start).
 
-With the guide hidden or done, Home asks **What do you want to do?** with
-one field:
+With the guide hidden or done, Home asks **What do you want to work on?**
+with the [work composer](features/canvas.md#work-composer):
 
-1. **Context**: your pinned blocks, as chips. Remove one to leave it out of
-   this request, or choose **Edit context** to pick blocks from any board.
-2. Say what you want in the text field.
-3. Choose what you get: **Work now** (an agent starts at once in its own
-   branch), **Write a spec** (a plan to edit before any code is written),
-   **Prototype** (screens to review) or **Investigate** (an answer on a
-   board tab of its own, with a chat).
-4. Press the button, which reads **Start work**, **Write spec**, **Build
-   prototype** or **Investigate**. There is no dialog: you land on the
-   project, the spec, the prototype or the investigation.
+1. Say what you want in the text box.
+2. Choose a mode: **Ask** (an answer in a chat), **Work** (an agent starts
+   a project in its own branch; turn on **Create a spec first** for a plan
+   to edit before any code is written), **Prototype** (screens to review)
+   or **Investigate** (an answer on a board tab of its own, with a chat).
+3. **Context**: the chips above the text. **+** picks blocks from any
+   board, and **and N pinned** says the board's pinned blocks go along.
+   The board button says where a project goes ("New project in
+   <board>").
+4. Press the button, which reads **Start work**, **Start with a spec**,
+   **Ask**, **Build prototype** or **Investigate**, or `⌘/Ctrl+Enter`.
+   There is no dialog: you land on the chat, the project, the spec, the
+   prototype or the investigation.
 
-Under the field, **Needs you** lists the projects that wait for an answer
-(**Answer**) or are done and wait for a review (**Review**), and **In
-progress** lists the projects and investigations an agent is working on
-(**Open**). The same field is at the bottom of a board when you select
-blocks there; see [the board](features/canvas.md#the-request-field).
+What you write there is kept as you move around: `⌘J` (or `Ctrl+J`) opens
+the same draft in a floating **Start work** composer on any page of the
+workspace. While the guide is open, its **Ask for something** rows bring
+the composer up over the guide with that mode chosen.
 
-A workspace's board opens on a **doc**, with the board's files by kind in the side nav, a composer floating over the doc, and the chats on the right: see [Boards: docs and files](/docs/features/canvas).
+Under the composer, **Needs you** lists the projects that wait for an
+answer (**Answer**) or are done and wait for a review (**Review**), and
+**In progress** lists the projects and investigations an agent is working
+on (**Open**). The same composer comes up at the bottom of a board's canvas
+when you select blocks there.
+
+A workspace has no overview page of its own: its address opens on Home. Open
+a doc from the sidebar to write in it, with the board's chats on the right.
+On a doc and a prototype, a **Start work ⌘J** button at the bottom opens
+the work composer: see [Boards: docs and files](features/canvas.md).
 
 ## Finding your way
 
 The left sidebar lists every place of the workspace, in the same spot on
 every page:
 
-- **Home**.
-- **Boards**: one row per board, with the number of its tabs, and **+** for
-  a new board. An open [investigation](features/investigations.md) is a row
-  under its board.
-- **Work**: **Projects** ("2 need you" when agents wait for an answer),
-  **Monitors** ("1 failing", else "3 waiting"), **Insights** and **Apps**
-  (the number of apps running).
-- At the foot: **Repositories** and **People** with their counts,
-  **Settings**, and the runner's state, "Runner connected" or "Runner
-  offline".
+- **Home** and **Files**. **Files** opens the
+  [Files page](features/files.md#files-page).
+- **Boards**: one row per board, and **+** for a new board. A board
+  unfolds under its row into **Docs**, **Prototypes**, **Projects** and
+  **Research** (its [investigations](features/investigations.md)), each
+  with its count and each folding on its own; the chevron before a board
+  unfolds or folds it without opening it. A project that needs you says so.
+- Below a line: **Monitors** ("1 failing", else "3 waiting"),
+  **Insights**, **Apps** (the number of apps running) and **Feedback**.
+- At the foot: **Repositories**, **People**, **Settings**, and the
+  runner's state.
 
-The **Projects** row lists the projects in the sidebar itself, in place of
-the places, and **Projects** at the top of that list opens the Projects
-page: each project is a card under
-**Needs you**, **Ready for review**, **Drafts** or **Running**. The arrow
-at the top left goes back to the places. Opening a project shows this list
-by itself.
+**Pinned** lists what you and the board have pinned, blocks and
+repositories alike.
+**Boards** folds from its header, like a section of a code editor, and
+stays folded across reloads. Going to a board or one of its projects
+unfolds the way to it. Every doc, prototype, project and research row has a
+**⋯** menu: **Start work**, **New chat**, **Open beside**, **Add to the
+open composer**, **Copy link**, **Rename**, **Archive** (**Close project** for a project) and more. Drag a
+row onto the work composer to add it as context. The Projects and Pinned
+pages have no row of their own: open them from Search (**Go to projects**,
+**Go to Pinned**).
 
 Drag the sidebar's right edge to make it wider or narrower; a double click
 on the edge gives the default width back.
 
 `⌘B` (or `Ctrl+B`) collapses the sidebar to a rail of icons or opens it
-again, and the choice is kept across reloads. The keys `1` to `4` go to
-Home, the board, Projects and Monitors. On a phone the bottom bar has
-**Home**, **Boards**, **Projects** and **Monitors**; Insights, Apps, Pinned,
-Files, Repositories and the workspace settings are in the switcher's sheet,
-which opens from the organisation and workspace names at the top left.
+again, and the choice is kept across reloads. While it is collapsed,
+resting the pointer on the rail's expand button floats the sidebar open
+over the page. The keys `1` to `3` go to Home, Work (the projects) and
+Monitors. On a phone and in a narrow window,
+**☰** at the top left opens the same sidebar as a drawer.
 On a computer the switcher lists your organisations at its left and the
 workspaces of this one at its right. Rest the pointer on another
 organisation (or move to it with the arrow keys) to see its workspaces
@@ -156,8 +177,10 @@ and **Go to** follows them there. On a phone the faces are one pill that opens
 **Here now**, with **Invite people** at its foot.
 
 The top bar shows the runner only when it matters: a red **Runner offline**
-chip while it is away (the workspace is read-only until it is back), or a
-yellow **Runner busy** chip while it is close to a limit. The chip opens what
+chip while it is away, a yellow **Connection lagging** chip while it does
+not answer in time (both with a **Read-only** badge: nothing can be changed
+until it recovers), or a yellow **Runner busy** chip while it is close to a
+limit. The chip opens what
 that means, **Check again**, and the runner's settings. On a phone it is a
 strip under the top bar. A healthy runner is shown in the footer only.
 

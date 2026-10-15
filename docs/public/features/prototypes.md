@@ -5,8 +5,12 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan on the board
 order: 23
-updated: 2026-10-13
+updated: 2026-10-15
 covers:
+  - apps/web/src/lib/prototypes/stage.ts
+  - apps/web/src/lib/prototypes/PrototypePage.svelte
+  - apps/web/src/lib/board/work-place.ts
+  - packages/shared/ui/canvas/PrototypeHeader.svelte
   - apps/web/src/lib/canvas/prototype-blocks.svelte.ts
   - apps/web/src/lib/canvas/BoardPrototypes.svelte
   - apps/web/src/lib/canvas/PrototypeReviewHost.svelte
@@ -15,6 +19,7 @@ covers:
   - packages/shared/ui/canvas/PrototypeBlock.svelte
   - packages/shared/ui/canvas/PrototypeReview.svelte
   - packages/shared/ui/canvas/PrototypeForm.svelte
+  - packages/shared/ui/canvas/PrototypeScreenView.svelte
   - packages/shared/src/canvas/prototype.ts
   - docker/box/yard-canvas.ts
 ---
@@ -30,15 +35,18 @@ does not use real data.
 
 ## Start one
 
-There are three ways.
+There are four ways.
 
-- In the [request field](canvas.md#the-request-field), on Home or on a
-  board: say what to mock, choose **Prototype** and press **Build
-  prototype**. On a board the selected blocks (a note, a support thread, a
-  repository) are its context and the block goes on the open tab; from Home
-  it goes on the first tab of the first board. There is no form. Only
-  blocks of that tab are joined to the prototype: blocks picked from other
-  tabs and files attached to the request do not go along yet.
+- In the [work composer](canvas.md#work-composer), on Home or with **Start
+  work** (`⌘J`) on any page: say what to mock, choose **Prototype** and
+  press **Build prototype**. It is made on the board the target button
+  names. On that board's doc or overview it is made there with the chips
+  (docs, ticked things, attached files) as its context, and opens as a tab of
+  the chat column; on a canvas the selected blocks (a note, a
+  support thread, a repository) are its context and the block goes on the
+  open tab. From anywhere else it goes on the first tab of the target board,
+  joined to the blocks among the chips; files attached there do not go along
+  yet. There is no form.
 - Press **Add**, then **Prototype**.
 - Ask in the chat: "prototype bulk select on the assets page".
 - From a finished [investigation](investigations.md): **Build prototype**.
@@ -79,6 +87,23 @@ as a form. Send your answer and the block is back to **Working**. The
 opened review shows the same question with **Answer**, and a list of the
 board marks the block **Needs you**.
 
+### When there is nothing to go on
+
+With context (linked blocks, a page to start from or attachments) the agent
+builds at once. A request with none of these, or one too vague to build
+from, makes the agent ask first, with questions in the chat: what the page
+is for and who uses it, the platform, and **References**, which you must
+answer:
+
+- **Research similar products and designs**;
+- **Find reference images for me to approve**: the agent saves candidate
+  pictures to `uploads/refs/` and asks you to approve them, each picture an
+  option, before it builds;
+- **No references, just start**.
+
+Meanwhile the block shows **Needs your answers** with **Answer**, which opens
+its chat.
+
 The files are in the workspace, where [Files](files.md) shows them:
 
 ```
@@ -117,10 +142,24 @@ can have several comments, from several people; everyone on the board sees
 them at once. You can edit or delete your own while it is open. There is no
 approve and no reject: a screen is right when nobody has a comment left.
 
+On the prototype's own page, a screen shown large says **Click anywhere on
+the screen to pin a comment to that spot**, and a **Click to comment** label
+follows the pointer over the picture. Click a spot (without dragging) to pin
+a numbered comment there. To comment on the whole screen instead, write in
+**Comment on this screen** under the picture and press **Comment** (or
+Ctrl/⌘+Enter).
+
+A screen shown large behaves like a small canvas: it fits whole, the mouse
+wheel zooms at the pointer (a trackpad's two-finger scroll moves it), a pinch,
+the **+**, **−** and **0** keys or the controls under it zoom too, and you
+drag it to move it, far in or out. Drag the frame's corner to resize it. Pins
+stay on their spot at any zoom.
+
 On a phone the review is one column: each screen with its comments under
 it.
 
-A prototype asked for from the composer can say what it is for that run:
+A prototype asked for from the work composer can say what it is for that run
+(**Specify**):
 the kind of thing (web app, mobile app, dashboard, landing page, email,
 slides…), how many directions, how finished it looks (wireframe, product
 styles or polished), and which states to show too (empty states, errors,
@@ -141,6 +180,15 @@ The block says **Working** meanwhile, and the round you were looking at
 stays until the new one is in. A comment you write while the agent works is
 kept for the round after.
 
+On the prototype's own page, the **Refine or start work** button in the
+header (or `⌘J`) opens the work composer on **Refine** while a round is open,
+with a chip such as "Round 24 · 6 comments": what you write goes with the
+comments as an overall comment, and the composer can send without words.
+
+Under a round's screens, a **Change log, round N** says what the agent
+deliberately changed, each with why, and what it **left untouched** (it stays
+as in the app). The project made from the prototype is given the same list.
+
 When the round is in, the comments it used are history. They are no longer
 counted and are not sent again. In the review they are folded under **Used
 for round N** on their screen. The round switch at the top shows earlier
@@ -148,11 +196,11 @@ rounds, read-only, each with the comments it was made from.
 
 ## Make a spec or a project from it
 
-**Create spec** adds a [spec block](canvas.md#specs-on-the-board) joined to
-the prototype and to the blocks the prototype was made from. Its text
-starts with the screens of the current round as pictures, each with its
-open comments, and names the folder. Edit it like any spec, then press
-**Write spec**.
+**Create spec** (**Write spec** on the prototype's page) makes a project that
+writes its spec first: the new-project dialog opens with the prototype as
+context, and the agent writes the spec in that project. A board keeps
+prototypes and docs; specs live in projects. To keep going on the board,
+refine the prototype instead.
 
 **Start work** makes a project straight from the prototype and asks only
 for one line.
@@ -162,6 +210,26 @@ round's folder is copied into the project's directory at the same path, and
 the prototype is listed in the project's context. Comments that are still
 open go with it: the project's first instructions list them per screen, as
 changes still to make. Comments a round already used are not sent.
+
+## Where it stands
+
+A prototype's page says where it stands next to its name, so you do not
+have to work it out from the round number:
+
+- **Making round N**: the agent is making the first round, or the next one
+  after **Refine**.
+- **In review**: the round is in. Beside it, how many comments wait for
+  **Refine**.
+- **Spec written**: a spec block is joined to it, but no project was made
+  from it yet.
+- **In a project**: a project was made from it (or from its spec), or links
+  it. Beside it, the project's name and status; press it to open the
+  project. Several open ones say **In N projects**.
+- **Done**: every project made from it is closed or has its pull requests
+  merged or closed.
+
+A project decides over everything else: once there is one, more comments
+or a new round do not change the stage.
 
 ## As chat context
 

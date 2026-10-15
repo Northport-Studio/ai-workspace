@@ -31,6 +31,16 @@ describe("runnerChip", () => {
 		expect(runnerChip({ ...base, online: false, storage: false })!.facts.find((f) => f.label === "Storage")?.value).toBe("None connected");
 	});
 
+	test("lagging: read-only, why, and how long; offline wins over it", () => {
+		const chip = runnerChip({ ...base, lag: { reason: "no-reply", sinceReplyMs: 18_400 } })!;
+		expect(chip.kind).toBe("lagging");
+		expect(chip.detail).toBe("no reply for 18 s");
+		expect(chip.explanation).toContain("read-only");
+		expect(runnerChip({ ...base, lag: { reason: "reconnecting", sinceReplyMs: 3_000 } })!.detail).toBe("reconnecting");
+		expect(runnerChip({ ...base, online: false, lag: { reason: "no-reply", sinceReplyMs: 18_400 } })!.kind).toBe("offline");
+		expect(runnerChip({ ...base, lag: { reason: "runner-quiet", sinceReplyMs: 1_000 }, load: { level: "high", reasons: ["cpu"] } })!.kind).toBe("lagging");
+	});
+
 	test("busy: what is high", () => {
 		const chip = runnerChip({ ...base, load: { level: "high", reasons: ["cpu", "memory"] } })!;
 		expect(chip.kind).toBe("busy");
@@ -48,6 +58,12 @@ describe("notificationRow", () => {
 		const row = notificationRow({ id: "1", kind: "needs_input", title: "Needs your input", body: "Which tab?\nmore", href: "/n/w/ai/c/rethinking-the-board?chat=1", readAt: null, createdAt: new Date(NOW - 120_000).toISOString() }, NOW);
 		expect(row).toMatchObject({ where: "rethinking-the-board", text: "Which tab?", unread: true, today: true, when: "2m ago" });
 		expect(notificationRow({ id: "2", kind: "done", title: "Done", body: "", href: "/n/w/ai", readAt: "x", createdAt: new Date(NOW - 3 * 86_400_000).toISOString() }, NOW)).toMatchObject({ where: "ai", text: undefined, unread: false, today: false });
+	});
+
+	test("a settled notification reads as handled and not unread", () => {
+		const row = notificationRow({ id: "3", kind: "needs_input", title: "Needs your input", body: "", href: "/n/w/ai", readAt: "2026-10-13T10:00:00.000Z", settledAt: "2026-10-13T10:00:00.000Z", createdAt: new Date(NOW).toISOString() }, NOW);
+		expect(row).toMatchObject({ unread: false, handled: true });
+		expect(notificationRow({ id: "4", kind: "done", title: "Done", body: "", href: "/n/w/ai", readAt: null, settledAt: null, createdAt: new Date(NOW).toISOString() }, NOW).handled).toBe(false);
 	});
 
 	test("a link outside a workspace has no where", () => {

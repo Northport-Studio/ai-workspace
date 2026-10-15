@@ -110,7 +110,7 @@ describe("git actions of a worktree", () => {
 	test("pull fast-forwards to the branch's upstream, and leaves a diverged branch alone", async () => {
 		expect(await failure(() => t.call("git.pull", { root }))).toBe("no_upstream");
 		// The process driver has no askpass and a file:// remote needs no token.
-		await t.call("git.push", { root, auth: { token: "unused" } });
+		await t.call("git.push", { root, auth: { token: "unused" }, url: `file://${remote}` });
 		expect((await t.call("git.pull", { root })).updated).toBe(false);
 
 		// Someone pushes to the project's branch from elsewhere: the worktree is behind its upstream.
@@ -138,7 +138,7 @@ describe("git actions of a worktree", () => {
 		// Put the branch back in step for what follows: the other clone takes this side.
 		await git(other, "fetch", "-q", "origin");
 		await git(tree, "merge", "-q", "--no-edit", `origin/ctr/${SLUG}`);
-		await t.call("git.push", { root, auth: { token: "unused" } });
+		await t.call("git.push", { root, auth: { token: "unused" }, url: `file://${remote}` });
 	});
 
 	test("a conflict with the base is previewed without touching the tree, and an update that hits it leaves the worktree as it was", async () => {
@@ -192,7 +192,7 @@ describe("git actions of a worktree", () => {
 		expect((await t.call("git.log", { root, limit: 1 })).commits[0]).toMatchObject({ author: "Alex Kim" });
 
 		// Pushed, the branch on the remote merges into main without a conflict: what GitHub calls mergeable.
-		await t.call("git.push", { root, auth: { token: "unused" } });
+		await t.call("git.push", { root, auth: { token: "unused" }, url: `file://${remote}` });
 		expect(await t.call("git.conflictPreview", { root, base: BASE })).toEqual({ conflicts: false, files: [] });
 		await git(other, "fetch", "-q", "origin");
 		await git(other, "checkout", "-q", "main");

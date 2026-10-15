@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until, addOnCanvas } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, drag, idOf, journey, openCanvas, posOf, selectionOf, setRole, showProjects, toast, topCount } from "./helpers.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, drag, idOf, journey, keepShot, openCanvas, posOf, selectionOf, setRole, showProjects, toast, topCount } from "./helpers.ts";
 
 /**
  * The frame around the canvas: the workspace list, sidebars, history,
@@ -207,9 +207,9 @@ describe("the workspace frame", () => {
 			expect(await alex.locator("[data-canvas-dock], [data-chat-bar]").count()).toBe(0);
 			const cover = () => alex.locator("[data-content]").evaluate((el) => Math.round(parseFloat(getComputedStyle(el).getPropertyValue("--chat-cover"))));
 			expect(await cover()).toBe(456);
-			// The board's tabs are in its top row, over the panel.
-			const boardTabs = await boxOf(alex.locator("[data-view-row] [data-sheet-tabs]"));
-			expect(boardTabs.y + boardTabs.height).toBeLessThanOrEqual(start.y + 1);
+			// The board's tabs are on the strip along the bottom, and stop short of the panel.
+			const boardTabs = await boxOf(alex.locator("[data-board-dock] [data-dock-boards]"));
+			expect(boardTabs.x + boardTabs.width).toBeLessThanOrEqual(start.x + 1);
 			expect(Math.abs(start.y + start.height - (dock.y + dock.height))).toBeLessThanOrEqual(1);
 			expect(dock.x + dock.width - (start.x + start.width)).toBeLessThanOrEqual(16);
 			// Its head does not move it.
@@ -355,19 +355,23 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"the board has one toolbar row: its tabs first, then the Canvas/List switch, the tools and the zoom at the right; it has no view tabs",
+		"the board has one toolbar row: the Canvas/List switch, the tools and the zoom at the right; its tabs are on a strip of their own along the bottom; it has no view tabs",
 		journey("workspace-view-tabs", pages, async () => {
 			const page = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 });
 			try {
 				await page.waitForSelector(CANVAS_READY, T);
-				// One row above the board: the tabs, the mode switch, the tools, the zoom on the right.
+				// One row above the board: the mode switch, the tools, the zoom on the right. The tabs are not in it.
 				const row = await boxOf(page.locator("[data-view='canvas'] [data-canvas-topbar]"));
-				for (const part of ["[data-sheet-tabs]", "[data-canvas-mode-switch]", "[data-canvas-toolbar]", "[data-canvas-zoom]"]) {
+				for (const part of ["[data-canvas-mode-switch]", "[data-canvas-toolbar]", "[data-canvas-zoom]"]) {
 					const box = await boxOf(page.locator(`[data-view='canvas'] ${part}`).first());
 					expect({ part, level: Math.abs(box.y + box.height / 2 - (row.y + row.height / 2)) < 3 }).toEqual({ part, level: true });
 				}
-				const [tabs, mode] = [await boxOf(page.locator("[data-view='canvas'] [data-view-row] [data-sheet-tabs]")), await boxOf(page.locator("[data-view='canvas'] [data-canvas-mode-switch]"))];
-				expect(tabs.x).toBeLessThan(mode.x);
+				expect(await page.locator("[data-view='canvas'] [data-canvas-topbar] [data-sheet-tabs]").count()).toBe(0);
+				// The tabs: a 40px strip along the bottom, under the canvas.
+				const [tabs, area] = [await boxOf(page.locator("[data-view='canvas'] [data-board-dock] [data-sheet-tabs]")), await boxOf(page.locator("[data-view='canvas'] [data-canvas-area]"))];
+				expect(tabs.y).toBeGreaterThanOrEqual(area.y + area.height - 1);
+				expect(Math.round((await boxOf(page.locator("[data-view='canvas'] [data-board-dock]"))).height)).toBe(40);
+				await keepShot(page, "board-tabs-strip");
 				const zoom = await boxOf(page.locator("[data-view='canvas'] [data-canvas-zoom]"));
 				expect(row.x + row.width - (zoom.x + zoom.width)).toBeLessThan(24);
 				// The row has no view tabs: the workspace's places are in the sidebar. It has the Canvas/List switch.
@@ -460,7 +464,7 @@ describe("the workspace frame", () => {
 					await page.locator(`[data-view='container'] ${ready}`).waitFor(T);
 					expect(await row.count()).toBe(1);
 					expect(await row.locator("[data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["page"]);
-					expect(await row.locator("[data-view-tab='page']").innerText()).toBe("Project page");
+					expect(await row.locator("[data-view-tab='page']").innerText()).toBe("Home");
 					expect(await row.locator("[data-project-view-name]").innerText()).toBe(name);
 					const [back, viewName, rowBox] = [await boxOf(row.locator("[data-view-tab='page']")), await boxOf(row.locator("[data-project-view-name]")), await boxOf(row)];
 					expect(back.x + back.width).toBeLessThanOrEqual(viewName.x);
@@ -478,7 +482,7 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"the sidebar sits beside the board, the files and a project alike; collapsing it holds on every page and across a reload; its rail has the places and the boards, no projects",
+		"the sidebar sits beside the board, the files and a project alike; collapsing it holds on every page and across a reload; its rail has Home, Files, the boards and the lower places, no projects",
 		journey("workspace-sidebar-pins", pages, async () => {
 			const wide = { width: 1440, height: 900 };
 			const page = await e2e.open("alex", "/:org/w/:workspace", wide);
@@ -508,23 +512,30 @@ describe("the workspace frame", () => {
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
 				await page.waitForSelector(CANVAS_READY, T);
 				await rail.waitFor(T);
+				// The bare /files is the Files panel beside the sidebar, on Home.
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/files`, { waitUntil: "domcontentloaded" });
+				await page.locator("[data-files-panel-body]").waitFor(T);
 				await rail.waitFor(T);
 				await page.reload({ waitUntil: "domcontentloaded" });
 				await rail.waitFor(T);
-				// The rail has Home, a board and the work places, each an icon, and the foot's rows; no project is in it.
-				expect(await rail.locator("[data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "board", "projects", "monitors", "insights", "apps", "feedback"]);
+				// The rail has Home and Files, a board, and Monitors, Insights, Apps and Feedback, each an icon, and the foot's rows; no project is in it.
+				expect(await rail.locator("[data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "files", "board", "monitors", "insights", "apps", "feedback"]);
 				expect(await rail.locator("[data-sidebar-foot]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-foot")))).toEqual(["repositories", "people", "settings"]);
 				expect(await rail.locator("[data-rail-project], [data-container-row]").count()).toBe(0);
-				// Files is not a place of the sidebar: nothing in the rail is marked there. Monitors is, and is marked.
-				expect(await rail.locator("[aria-current='page']").count()).toBe(0);
+				// Files is a toggle for its panel: pressed while the panel is open; Monitors is marked once it is open.
+				await page.locator("[data-files-panel-body]").waitFor(T);
+				expect(await rail.locator("[data-sidebar-nav='files']").getAttribute("aria-pressed")).toBe("true");
 				await rail.locator("[data-sidebar-nav='monitors']").click();
 				await page.locator("[data-view='monitors']").waitFor(T);
 				expect(await rail.locator("[aria-current='page']").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["monitors"]);
-				// A project marks Projects.
+				await rail.locator("[data-sidebar-nav='files']").click();
+				await page.locator("[data-files-panel-body]").waitFor({ state: "detached", ...T });
+				expect(await rail.locator("[data-sidebar-nav='files']").getAttribute("aria-pressed")).toBe("false");
+				// A project marks the board it belongs to (filled; the page is the project's, not the board's).
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${project.slug}`, { waitUntil: "domcontentloaded" });
 				await page.locator("[data-view='container']").waitFor(T);
-				await until("Projects is the place", () => rail.locator("[aria-current='page']").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav"))), (ids) => ids.join() === "projects");
+				await until("its board is marked", () => rail.locator("[data-sidebar-nav='board']").first().evaluate((el) => el.classList.contains("bg-accent")), Boolean);
+				expect(await rail.locator("[aria-current='page']").count()).toBe(0);
 				await rail.locator("[data-sidebar-nav='board']").click();
 				await page.waitForSelector(CANVAS_READY, T);
 			} finally {
@@ -540,8 +551,8 @@ describe("the workspace frame", () => {
 			// (A project's own views are another journey's subject: only that the frame holds around one.)
 			const views: [path: string, ready: string][] = [
 				["", CANVAS_READY],
-				["/files", "[data-file-workbench] :is([data-code-editor][data-ready='true'] .view-line, [data-workbench-md-preview])"],
-				["/home", "[data-view='home'] [data-request-field='cards']"],
+				["/files?editor", "[data-file-workbench] :is([data-code-editor][data-ready='true'] .view-line, [data-workbench-md-preview])"],
+				["/home", "[data-view='home'] [data-composer='work']"],
 				["/projects", "[data-view='projects'] [data-projects-list]"],
 				["/monitors", "[data-view='monitors'] [data-monitors-list]"],
 				[`/c/${e2e.seeded.container!.slug}`, "[data-view='container']"],
@@ -560,21 +571,22 @@ describe("the workspace frame", () => {
 						await page.waitForSelector(ready, { timeout: 20_000 });
 						// Collapsed where it was open (beside a project's page on a wide window).
 						if (await page.locator("[data-projects-panel='open']").count()) await page.locator("[data-projects-panel='open']").getByRole("button", { name: "Collapse" }).click();
-						// A phone has no rail: the places are along the bottom.
+						// A phone has no rail: the tree is behind ☰ in the top bar.
 						if (viewport.width >= 900) await page.locator("[data-projects-panel='rail']").waitFor(T);
 						else expect(await page.locator("[data-projects-panel]").count()).toBe(0);
 						// A project has its chat as a fixed column on a wide window: there it is part of the page, not over it.
 						await page.locator("[data-chat-window='minimised'], [data-chat-window][data-chat-pinned]").first().waitFor(T);
 						expect({ view: path || "/", width: viewport.width, covered: await covered(page) }).toEqual({ view: path || "/", width: viewport.width, covered: [] });
 					}
-					// On a phone each opens over the view, and closes again.
+					// On a phone each opens over the view, and closes again: the tree behind ☰, then the chat.
 					if (viewport.width < 900) {
-						await page.locator("[data-place-bar] [data-place='boards']").click();
-						await page.locator("[data-place-list='boards'] [data-sheet-close]").click();
+						await page.locator("[data-sidebar-open]").click();
+						await page.locator("[data-projects-panel='drawer'] [data-sidebar-toggle] button").click();
+						await page.locator("[data-projects-panel='drawer']").waitFor({ state: "detached", ...T });
 						await page.locator("[data-chat-bar-phone] [data-chat-bar] button").click();
 						await page.locator("[data-chat-sheet] [data-chat-header]").getByRole("button", { name: "Close chat" }).click();
 						expect(await page.locator("[data-sidebar='right']").count()).toBe(0);
-						expect(await page.locator("[data-place-list]").count()).toBe(0);
+						expect(await page.locator("[data-place-bar]").count()).toBe(0);
 					}
 				} finally {
 					await page.context().close();
@@ -853,7 +865,7 @@ describe("the workspace frame", () => {
 			await alex.locator("[data-canvas]").first().click({ position: { x: 5, y: 5 } });
 			await openPalette();
 			const sections = await palette.locator("[data-palette-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-palette-section")));
-			expect(sections).toEqual(["Projects", "Actions"]);
+			expect(sections).toEqual(["Work", "Actions"]);
 			// The palette's own shortcut, from KEYS, as this machine writes it.
 			expect(await palette.innerText()).toContain("Ctrl K");
 			// ↓ and ↑ move the selection.
@@ -922,15 +934,16 @@ describe("the workspace frame", () => {
 			await openPalette();
 			await search.fill("write spec");
 			await alex.keyboard.press("Enter");
-			// "Write spec" goes to Home with that kind chosen and what was selected on the board as chips: no dialog.
-			await alex.waitForURL(/\/home$/, T);
-			const spec = alex.locator("[data-view='home'] [data-request-field='cards']");
+			// "Write spec" brings up the work composer (the board's bar, with a selection) on Work with "Create a spec first"
+			// on, and what was selected on the board as a chip: no dialog.
+			const spec = alex.locator("[data-work-dock='open'] [data-composer='work'], [data-board-request] [data-composer='work']").first();
 			await spec.waitFor(T);
-			expect(await spec.getAttribute("data-request-kind-chosen")).toBe("spec");
-			expect((await spec.locator("[data-request-submit] button").innerText()).trim()).toBe("Write spec");
-			expect(await spec.locator("[data-request-chip]:not([data-pinned])").count()).toBe(1);
+			await until("Work is the mode", () => spec.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now"), (mode) => mode === "work");
+			expect(await spec.locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("on");
+			expect(await spec.locator("[data-composer-submit]").innerText()).toMatch(/^Start with a spec/);
+			expect(await spec.locator(`[data-composer-chip='block:${note}']`).count()).toBe(1);
 			expect(await alex.locator("[data-dialog='create-spec']").count()).toBe(0);
-			await alex.goBack();
+			await alex.keyboard.press("Escape");
 			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 
 			// The other quick actions, each by its dialog or page.
@@ -972,7 +985,7 @@ describe("the workspace frame", () => {
 			await palette.waitFor({ state: "detached", ...T });
 
 			// On the Files view and a project's Git tab; not in the code editor, whose Ctrl+K is its own.
-			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/files`, { waitUntil: "domcontentloaded" });
+			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/files?editor`, { waitUntil: "domcontentloaded" });
 			// A Markdown file opens rendered: its Source is the editor.
 			await alex.locator("[data-file-workbench] :is([data-code-editor][data-ready='true'] .view-line, [data-workbench-md-preview])").first().waitFor({ timeout: 20_000 });
 			const source = alex.locator("[data-workbench-md-view='preview'] [data-view='raw']");

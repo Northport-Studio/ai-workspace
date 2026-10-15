@@ -1,8 +1,9 @@
 <script lang="ts" module>
-	export { containerStatusInfo, criteriaLabel, criteriaSentence, openCriteriaCount, type ContainerAgentState, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo } from "./container-status.ts";
+	export { allPrsMerged, containerStatusInfo, criteriaLabel, criteriaSentence, openCriteriaCount, shipState, SHIP_STATUS, type ContainerAgentState, type ContainerShip, type ContainerShipRepo, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo, type ContainerStatusPr, worktreePrs } from "./container-status.ts";
 </script>
 
 <script lang="ts">
+	import type { Snippet } from "svelte";
 	import { portal } from "../anchor.ts";
 	import PlanBar from "../container/PlanBar.svelte";
 	import { floating } from "../controls/floating.ts";
@@ -11,7 +12,7 @@
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
 	import Status, { type StatusTone } from "../Status.svelte";
-	import { containerStatusInfo, type ContainerAgentState, type ContainerStatus, type ContainerStatusCriteria } from "./container-status.ts";
+	import { containerStatusInfo, type ContainerAgentState, type ContainerShip, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusPr } from "./container-status.ts";
 
 	interface Props {
 		title: string;
@@ -22,6 +23,10 @@
 		agentState: ContainerAgentState;
 		/** The spec's criteria: a done project with some still open (and not accepted) reads "K criteria open". */
 		criteria?: ContainerStatusCriteria | null;
+		/** Where a done project's branches stand (`shipState`): it reads "Ready to push", "Ready for PR", "Ready to merge", "Merged"… instead of "Done". */
+		ship?: ContainerShip | null;
+		/** Its worktrees\' pull requests: all merged reads "Merged" once it is done. */
+		prs?: readonly ContainerStatusPr[] | null;
 		/** Tooltip on the status label: why the agent stopped. */
 		statusTitle?: string;
 		additions: number;
@@ -76,6 +81,18 @@
 		compact?: boolean;
 		/** A compact row's card drawn under it, where it stands, instead of on hover (the design-system catalog). */
 		peek?: boolean;
+		/** What the compact row's card shows (`ProjectStateCard`), in place of the status and bar; the pointer can reach it, for its Open. */
+		card?: Snippet;
+		/** A compact row's status as an icon before the title (a chat bubble, a spinner, a pull request); the dot goes to its right. */
+		icon?: { name: IconName; spin?: boolean; tone?: StatusTone } | null;
+		/** A few words at the right of a compact row: "Queued #2". */
+		note?: string | null;
+		/** Touch screens (no hover): an ⓘ button at the right of a compact row shows its state. */
+		oninfo?: () => void;
+		/** Roomier rows, for touch (44px). */
+		roomy?: boolean;
+		/** A compact row's left padding (px), to indent it in a tree. */
+		inset?: number;
 	}
 
 	let {
@@ -84,6 +101,8 @@
 		direct = false,
 		agentState,
 		criteria = null,
+		ship = null,
+		prs = null,
 		statusTitle,
 		additions,
 		deletions,
@@ -109,9 +128,15 @@
 		dropActive = false,
 		compact = false,
 		peek = false,
+		card: cardBody,
+		icon = null,
+		note = null,
+		oninfo,
+		roomy = false,
+		inset,
 	}: Props = $props();
 
-	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria }));
+	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria, ship, prs }));
 	const LEGACY: Record<string, StatusTone> = { accent: "info", amber: "warn", red: "danger" };
 	const queueTone = $derived<StatusTone | null>(queue ? (LEGACY[queue.tone] ?? (queue.tone as StatusTone)) : null);
 
@@ -147,6 +172,7 @@
 	// ── Compact: the dot, and the card on hover ─────────────────────────
 	const dotTone = $derived(failing ? "danger" : blocked ? "warn" : info.tone);
 	const DOT: Record<StatusTone, string> = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", info: "bg-info", neutral: "bg-fg-muted" };
+	const ICON_TONE: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
 	/** The row the card hangs beside, and whether it shows. */
 	let row = $state<HTMLElement | null>(null);
 	let cardOpen = $state(false);
@@ -170,11 +196,19 @@
 		clearTimeout(timer);
 		cardOpen = false;
 	}
+	/** Leaving the row for a card the pointer can reach: it stays while the pointer gets there. */
+	function leaveRow() {
+		if (!cardBody || !cardOpen) return hoverOut();
+		clearTimeout(timer);
+		timer = setTimeout(() => (cardOpen = false), 200);
+	}
 	function focusIn(event: FocusEvent) {
 		if (compact && !peek && !renaming && (event.target as HTMLElement).matches?.(":focus-visible")) showCard();
 	}
+	let cardEl = $state<HTMLElement | null>(null);
 	function focusOut(event: FocusEvent) {
-		if (!row?.contains(event.relatedTarget as Node | null)) hoverOut();
+		const to = event.relatedTarget as Node | null;
+		if (!row?.contains(to) && !cardEl?.contains(to)) hoverOut();
 	}
 	$effect(() => {
 		if (!compact || renaming) hoverOut();
@@ -254,7 +288,7 @@
 	data-row-compact={compact || undefined}
 	style="--row-actions:{actions.length * 26 + 2}px"
 	onpointerenter={hoverIn}
-	onpointerleave={hoverOut}
+	onpointerleave={leaveRow}
 	onpointerdown={hoverOut}
 	onfocusin={focusIn}
 	onfocusout={focusOut}
@@ -262,10 +296,11 @@
 	<button
 		type="button"
 		onclick={onselect}
+		style={compact && inset !== undefined ? `padding-left:${inset}px` : undefined}
 		aria-current={active ? "page" : undefined}
 		data-selected={selected || undefined}
 		class={cx(
-			compact ? "flex min-h-8 w-full items-center rounded-control border px-2 text-left text-fg transition-colors duration-150 max-sm:min-h-11" : "flex w-full flex-col gap-2 rounded-panel border p-2.5 text-left text-fg transition-colors duration-150",
+			compact ? cx("flex w-full items-center rounded-control border px-2 text-left text-fg transition-colors duration-150", roomy ? "min-h-11" : "min-h-8 max-sm:min-h-11") : "flex w-full flex-col gap-2 rounded-panel border p-2.5 text-left text-fg transition-colors duration-150",
 			dropActive ? "border-focus bg-accent-subtle" : selected ? "border-line-strong bg-surface-active" : active ? (compact ? "border-transparent bg-accent-subtle" : "border-line bg-accent-subtle") : compact ? "border-transparent bg-transparent hover:bg-surface-hover" : "border-line bg-transparent hover:bg-surface-hover",
 			// The canvas marks the row itself (`data-project-drop-over`) while blocks are dragged over it.
 			"group-data-[project-drop-over]:border-focus group-data-[project-drop-over]:bg-accent-subtle",
@@ -274,6 +309,8 @@
 		<span class={cx("flex items-center gap-2", compact && "min-w-0 flex-1")}>
 			{#if selected}
 				<span class="grid size-4 flex-none place-items-center rounded-control bg-accent text-accent-contrast" aria-hidden="true" data-row-selected><Icon name="check" size={14} /></span>
+			{:else if compact && icon}
+				<Icon name={icon.name} size={14} class={cx("flex-none", icon.spin && "animate-spin", icon.tone ? ICON_TONE[icon.tone] : "text-fg-muted")} />
 			{:else if compact}
 				<!-- The status in a dot, in its tone; the word is read out, and shown in the card. -->
 				<span class="grid size-4 flex-none place-items-center" data-row-dot={dotTone}>
@@ -285,6 +322,24 @@
 				class={cx("min-w-0 flex-1 truncate text-body font-medium", actions.length > 0 && "group-focus-within:pr-[var(--row-actions)] group-hover:pr-[var(--row-actions)] [@media(hover:none)]:pr-[var(--row-actions)]")}
 				{title}>{title}</span
 			>
+			{#if compact && note}<span class="min-w-0 max-w-[45%] flex-none truncate text-small text-fg-muted" title={note} data-row-note>{note}</span>{/if}
+			{#if compact && total > 0}
+				<!-- Progress as a ring (as the context usage in the chat box): done solid, in progress lighter. -->
+				<svg class="size-4 flex-none -rotate-90" viewBox="0 0 16 16" role="img" aria-label={progressText(shares, unit)} data-row-ring data-ring-percent={shares.donePercent}>
+					<title>{progressText(shares, unit)}</title>
+					<circle cx="8" cy="8" r="6" fill="none" stroke-width="2.5" class="stroke-line-strong" opacity="0.5" />
+					{#if shares.done + shares.active > 0}
+						<circle cx="8" cy="8" r="6" fill="none" stroke-width="2.5" class="stroke-accent" opacity="0.45" pathLength="100" stroke-dasharray="{((shares.done + shares.active) / total) * 100} 100" />
+					{/if}
+					{#if shares.done > 0}
+						<circle cx="8" cy="8" r="6" fill="none" stroke-width="2.5" class="stroke-accent" pathLength="100" stroke-dasharray="{(shares.done / total) * 100} 100" />
+					{/if}
+				</svg>
+			{/if}
+			{#if compact && icon}
+				<span class="grid size-4 flex-none place-items-center" data-row-dot={dotTone}><span class={cx("size-2 rounded-full", DOT[dotTone])}></span></span>
+			{/if}
+			{#if compact && oninfo}<span class="hidden w-8 flex-none [@media(hover:none)]:block" aria-hidden="true"></span>{/if}
 			{#if compact}<span class="sr-only">, {info.label}</span>{/if}
 		</span>
 		{#if !compact}{@render details()}{/if}
@@ -332,9 +387,30 @@
 			{/each}
 		</div>
 	{/if}
+	{#if compact && oninfo && !renaming}
+		<!-- Touch screens have no hover: ⓘ shows the project's state. A tap on the row opens the project. -->
+		<button type="button" class="absolute right-0.5 top-1/2 hidden size-10 -translate-y-1/2 place-items-center rounded-control border-none bg-transparent text-fg-muted [@media(hover:none)]:grid" aria-label={`State of ${title}`} data-row-info onclick={oninfo}>
+			<Icon name="info" size={18} />
+		</button>
+	{/if}
 </div>
 {#if compact && peek}
 	<div class="mt-1 flex w-full flex-col gap-2 rounded-panel border border-line-strong bg-surface p-2.5 text-fg shadow-overlay" data-row-card="inline">{@render card()}</div>
+{:else if compact && cardOpen && row && cardBody}
+	<!-- Beside the sidebar, at the row's height. The pointer can go onto it (for Open); leaving both closes it. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		bind:this={cardEl}
+		use:portal
+		use:floating={{ anchor: row, placement: "right-start", gap: 8, shift: cardShift }}
+		class="z-[80] flex w-[340px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface text-fg shadow-overlay"
+		data-row-card
+		onpointerenter={() => clearTimeout(timer)}
+		onpointerleave={hoverOut}
+		onfocusout={focusOut}
+	>
+		{@render cardBody()}
+	</div>
 {:else if compact && cardOpen && row}
 	<!-- Beside the sidebar, at the row's height; the pointer passes through it, so leaving the row closes it. -->
 	<div use:portal use:floating={{ anchor: row, placement: "right-start", gap: 8, shift: cardShift }} role="tooltip" class="pointer-events-none z-[80] flex w-[300px] max-w-[calc(100vw-16px)] flex-col gap-2 rounded-panel border border-line-strong bg-surface p-2.5 text-fg shadow-overlay" data-row-card>

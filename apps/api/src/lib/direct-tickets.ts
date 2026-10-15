@@ -3,7 +3,7 @@ import { directProofMessage, type DirectTicketPayload } from "@yard/shared/proto
 import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
 import { directTicket, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { workspaceAccess } from "./workspace-scope.ts";
+import { requireSheetPath, workspaceAccess } from "./workspace-scope.ts";
 
 const TICKET_TTL_MS = 60_000;
 const SECRET = { scope: "instance" as const, owner: "direct", name: "ticket-key" };
@@ -32,7 +32,7 @@ export class DirectTickets {
 
 	install(): void {
 		this.deps.links.handle("direct.authorize", async (runnerId, params) => {
-			await this.authorize(runnerId, params.ticketId);
+			await this.authorize(runnerId, params.ticketId, params.path);
 			return { ok: true as const };
 		});
 		// Used tickets and expired ones are of no further use.
@@ -108,7 +108,7 @@ export class DirectTickets {
 	}
 
 	/** One use per ticket, for the runner it names, while its person still has the access it needs. */
-	async authorize(runnerId: string, ticketId: string): Promise<void> {
+	async authorize(runnerId: string, ticketId: string, path?: string): Promise<void> {
 		const { db } = this.deps;
 		const [claimed] = await db
 			.update(directTicket)
@@ -120,6 +120,12 @@ export class DirectTickets {
 		const access = await workspaceAccess(db, claimed.userId, claimed.workspaceId);
 		if (!access || access.workspace.runnerId !== runnerId) throw new RequestError(403, "ticket_refused", "This person no longer has access to that workspace here.");
 		if (claimed.purpose === "terminal" && !canEditWorkspace(access.role)) throw new RequestError(403, "ticket_refused", "Viewers do not get a terminal.");
+		// A file of the workspace root (the runner names it) in a restricted tab's folder needs that tab, as through the API.
+		if (claimed.purpose === "file" && path !== undefined) {
+			await requireSheetPath(db, claimed.userId, claimed.workspaceId, path, "view").catch(() => {
+				throw new RequestError(403, "ticket_refused", "This person may not open that file.");
+			});
+		}
 	}
 
 	/**

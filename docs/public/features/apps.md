@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your runne
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -44,7 +44,9 @@ DNS to set up per app.
   port 5173"), where it runs from, its address with a link to open it, and
   its state. A database, or an app with no public port, reads **Internal
   only, no address**. **Start** and **Stop** are on the row; Restart, Logs,
-  Edit, Reset and Remove are in its menu. The repository's own menu has
+  Terminal, Edit, Reset and Remove are in its menu. **Terminal** opens a
+  shell inside the app's container while it runs (not offered for a
+  database). The repository's own menu has
   **Add app here**, **Save as org default** and **Set up with the agent**.
 - **Hosted on** names the runner. With more than one to choose from, it is a
   list: pick a runner, or leave the choice to Yard.
@@ -166,7 +168,7 @@ the edge (the organization's **Usage** page shows it). Each name takes up to
 the answer is `429` and the visitor retries later. Request bodies are capped
 at 50 MB. Starting an app that would need an eleventh name is refused: reset
 an app you no longer need first (resetting without keeping data frees its
-name). Yard's admins can suspend a name or an organization that is used for
+name). The Yard team can suspend a name or an organization that is used for
 abuse; it then answers "not found".
 
 Names on yrd.sh share one domain, so until `yrd.sh` is on the Public Suffix
@@ -207,7 +209,8 @@ or `database` (Postgres, MySQL or Redis, with a volume of its own).
 
 An app runs with, in this order (the later one wins):
 
-1. what Yard sets itself: `PORT`, `HOST`, `PUBLIC_URL`, the URLs of the
+1. what Yard sets itself: `PORT`, `HOST`, `PUBLIC_URL`, `YARD_HOSTING_DOMAIN`
+   (the domain your app's address is under), the URLs of the
    other apps of the repository, and each database's URL in the variable the
    app names for it;
 2. the app's own defaults;
@@ -221,6 +224,25 @@ sent back by Yard, and kept out of logs. In a value,
 `{{secret:NAME}}` is filled in with a secret value called `NAME`, and
 `{{app.<name>.url}}` with the URL of another app of the same repository.
 
+### Dev servers and allowed hosts
+
+Vite, SvelteKit, Next.js, Webpack and Angular dev servers refuse hosts they
+do not know, and show "Blocked request. This host is not allowed" at your
+app's address. Read `YARD_HOSTING_DOMAIN` in the project's config to allow
+it, for Vite: `server: { allowedHosts: [".${process.env.YARD_HOSTING_DOMAIN}"] }`.
+
+### Calling another app from the browser
+
+A web front end runs on its server and in the visitor's browser, and only the
+server can reach another app by its internal name. A variable the browser
+reads (`PUBLIC_*`, `VITE_*`, `NEXT_PUBLIC_*`) should hold `{{app.api.url}}`,
+the other app's public address, never `localhost` or an internal name. That
+app must allow the web app's address (CORS). If the target is a **team**
+app, the browser has no sign-in cookie for the other host and the call fails
+like a CORS error; the first lines of the app's log say so when a browser
+variable points at a team app. Serve it from the same address instead: the
+app's setup can forward a path of the web app's port to a sibling app.
+
 ### See what an app gets
 
 Open an app's settings (**Edit** on its row). Under the form, **Environment**
@@ -233,7 +255,7 @@ lists every variable that app runs with and where each value comes from:
 | Inherited | values for all apps or for the repository |
 | From the app's config | the app's defaults, including links such as `{{app.api.url}}/api/v1`, shown with the address they resolve to |
 | Databases | the URL of each database the app binds |
-| Set by Yard | `PORT`, `HOST`, `PUBLIC_URL` and the other apps' addresses |
+| Set by Yard | `PORT`, `HOST`, `PUBLIC_URL`, `YARD_HOSTING_DOMAIN` and the other apps' addresses |
 
 Press **Set** or **Change** on a row to give this app its own value: paste a
 secret, type a value, or pick **Link to app** to insert another app's URL.
@@ -247,7 +269,7 @@ A row in the list of apps shows how many variables still need attention
 ("2 need a value"); pressing it opens that app's Environment. An app with
 missing values still starts, and the first line of its log says what is
 missing, for example
-`missing: STRIPE_SECRET_KEY (needs a value)`.
+`missing: API_TOKEN (needs a value)`.
 
 **Environment** on the Apps page (and the Env panel of a project) is the
 place for values shared by all apps or by a repository. It is grouped by

@@ -1,33 +1,27 @@
 <script lang="ts">
 	/*
-	 * A file of the board opened beside the chats: the file itself (a PDF paged, a picture, a note's text), what it is
-	 * and where it is used, and that opening it did not tick it. Insert places it in the open doc.
+	 * A file of the board, shown in the file dialog (`BlockFileDialog`): the file itself (a PDF paged, a picture, a
+	 * note's text, a link, a prototype's screens).
 	 */
 	import type { Block } from "@yard/shared/canvas";
-	import { Button, Checkbox, FilePreview, Icon } from "@yard/shared/ui";
+	import { FilePreview } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { useFilePreview } from "#lib/files/use-preview.svelte.ts";
-	import { relativeTime } from "#lib/workspace/time.ts";
-	import { formatBytes, type BoardState } from "./board.svelte.ts";
+	import type { BoardState } from "./board.svelte.ts";
 
 	interface Props {
 		board: BoardState;
 		block: Block;
 		fileUrl: (path: string) => string;
-		me: string;
-		oninsert: () => void;
+		/** What the block is, in a word: `PDF`, `Image`, `Note`. */
+		kindLabel: string;
 	}
 
-	let { board, block, fileUrl, me, oninsert }: Props = $props();
+	let { board, block, fileUrl, kindLabel }: Props = $props();
 
 	const canvas = $derived(board.canvas);
 	const path = $derived(block.type === "image" || block.type === "file" ? block.file : "");
 	const preview = useFilePreview(() => ({ canvas: board.canvas, file: path && !("uploading" in block && block.uploading) ? path : null, name: "title" in block ? String(block.title) : path, mime: block.type === "file" ? block.mime : undefined, eager: true }));
-	const kindLabel = $derived(block.type === "file" ? ((block.title || block.file).split(".").pop() ?? "File").toUpperCase() : block.type === "image" ? "Image" : block.type === "note" ? "Note" : block.type === "link" ? "Link" : block.type === "code" ? "Code" : block.type === "prototype" ? "Prototype" : block.type === "spec" ? "Spec" : "Block");
-	const by = $derived(block.byId === me ? "you" : (block.by ?? "someone"));
-	const where = $derived(block.filed === false ? "Uploads" : (block.folder ?? board.groups.find((g) => g.blocks.some((b) => b.id === block.id))?.label ?? ""));
-	const placedIn = $derived(board.placedIn(block.id));
-	const ticked = $derived(board.picked.isBlock(block.id));
 	const shownKind = $derived(preview.kind === "other" && preview.text?.status === "ready" ? "text" : preview.kind);
 </script>
 
@@ -59,18 +53,6 @@
 			</div>
 		{:else}
 			<div class="grid h-full place-items-center p-6 text-center text-small text-fg-muted">{board.titleOf(block)}</div>
-		{/if}
-	</div>
-	<div class="flex flex-none flex-col gap-2 border-t border-line bg-surface p-3 text-small" data-file-preview-foot>
-		<p class="m-0 text-fg-muted" data-file-facts>{[kindLabel, block.type === "file" ? formatBytes(block.size) : "", `${block.filed === false ? "uploaded" : "added"} by ${by}${block.createdAt ? `, ${relativeTime(block.createdAt)}` : ""}`, where].filter(Boolean).join(" · ")}</p>
-		<p class="m-0 text-fg-muted" data-file-placed>{placedIn.length ? `Placed in ${placedIn.length} doc${placedIn.length === 1 ? "" : "s"}: ${placedIn.map((d) => d.title || "Untitled").join(", ")}` : "Not placed in a doc yet"}</p>
-		{#if !ticked}<p class="m-0 flex items-center gap-1.5 text-fg-muted" data-file-not-ticked><Icon name="eye" size={12} />Open, not ticked: the composer doesn't read it until you tick it</p>{/if}
-		<div class="flex flex-wrap items-center gap-2">
-			{#if board.current && !board.readOnly}<Button variant="secondary" size="sm" onclick={oninsert}><Icon name="plus" size={14} />Insert into {board.current.title || "Untitled"}</Button>{/if}
-			<label class="inline-flex items-center gap-1 text-fg" data-file-tick><Checkbox checked={ticked} label="Tick for the composer" onchange={(on) => board.picked.toggleBlock(block.id, on)} />Tick for the composer</label>
-		</div>
-		{#if path}
-			<a class="inline-flex w-fit items-center gap-1.5 rounded-control px-1 text-small font-medium text-fg no-underline hover:bg-surface-hover" href={fileUrl(path)} download={"title" in block ? String(block.title) : undefined} data-file-download><Icon name="download" size={14} />Download</a>
 		{/if}
 	</div>
 </div>

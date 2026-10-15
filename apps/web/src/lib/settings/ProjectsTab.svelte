@@ -1,9 +1,9 @@
 <script lang="ts">
 	/* Projects: the open ones with what can be done to each, and the closed ones: reopen, delete one, or delete them all. */
 	import { untrack } from "svelte";
-	import { Banner, Button, EmptyState, Modal, SettingsListRow, SettingsSection, Status, TextField, containerStatusInfo } from "@yard/shared/ui";
+	import { Banner, Button, EmptyState, Modal, SettingsListRow, SettingsSection, Status, TextField, containerStatusInfo, worktreePrs } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { statusCriteria } from "#lib/state/containers.svelte.ts";
+	import { statusCriteria, statusShip } from "#lib/state/containers.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { bytes } from "./format.ts";
 	import type { ProjectsSettings } from "./projects.svelte.ts";
@@ -33,7 +33,7 @@
 <SettingsSection title={`Open projects (${projects.open.length})`} description="Each project has its own container. Stopping the agent leaves the project as it is; closing archives it and removes its container.">
 	<div class="flex min-w-0 flex-col gap-[6px]" data-open-projects>
 		{#each projects.open as container (container.id)}
-			{@const info = containerStatusInfo(container.status, { direct: container.flow === "direct", agentState: container.agentState, criteria: statusCriteria(container) })}
+			{@const info = containerStatusInfo(container.status, { direct: container.flow === "direct", agentState: container.agentState, criteria: statusCriteria(container), ship: statusShip(container), prs: worktreePrs(container.repos) })}
 			<div data-open-project={container.slug}>
 				<SettingsListRow title={container.title} meta={projects.agentText(container)} value={size(container.slug)} busy={projects.isBusy(container.id)}>
 					{#snippet leading()}<span title={container.error ?? undefined} data-status-pill={info.kind}><Status tone={info.tone} label={info.label} /></span>{/snippet}

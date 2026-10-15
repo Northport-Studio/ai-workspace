@@ -1,13 +1,14 @@
 import { containerBranch, criterionKey, isValidContainerSlug, progressFinished, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { listAttachments } from "./container-attachments.ts";
 import { boardOfTab, pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheets.ts";
-import { addBlock, Block, CanvasSettings, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
+import { addBlock, Block, boardHasDocs, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerArchive, ContainerOutputs, ContainerReport, ContainerStatus, ContainerStatusEvent, FileConflict, MergeOutputsResult, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, titleFromMarkdown } from "@yard/shared/doc";
 import { byTab, projectLinks } from "./chat/context.ts";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
+import type * as Y from "yjs";
 import type { CreateContainerBody } from "@yard/shared/contract";
 import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas } from "../db/schema/index.ts";
 import { criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
@@ -19,8 +20,8 @@ import { containerStatusInfo, criteriaSentence } from "@yard/shared/ui/app/conta
 import { titleOf } from "./chat/context.ts";
 import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
-import { markStartedFrom } from "./feedback-inbox.ts";
-import { notify } from "./notify.ts";
+import { markMergedFrom, markStartedFrom } from "./feedback-inbox.ts";
+import { notify, settle, subjects } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
 import { provisionInput } from "./workspaces.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
@@ -232,6 +233,8 @@ export class Containers {
 			chatLogBlockId: row.chatLogBlockId,
 			specBlockId: row.specBlockId,
 			sourceSheetId: row.sourceSheetId,
+			sourceDocId: row.sourceDocId,
+			linkedItems: row.linkedItems ?? [],
 			closedAt: row.closedAt?.toISOString() ?? null,
 			unstarted: row.unstarted,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
@@ -413,7 +416,7 @@ export class Containers {
 			// What the AI name is made from besides the instructions: each linked block's title and the start of a note's text.
 			const named: NameInput["context"] = inside.map((b) => ({ title: titleOf(b), excerpt: b.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))).slice(0, 400) : undefined }));
 			// A prototype among the context brings what is still asked of its screens: the project's first instructions list it.
-			const briefs = inside.flatMap((b) => (b.type === "prototype" ? [prototypeBrief({ title: b.title, dir: b.dir, round: b.round, screens: b.screens, comments: pendingComments(b.comments) })] : [])).filter(Boolean);
+			const briefs = inside.flatMap((b) => (b.type === "prototype" ? [prototypeBrief({ title: b.title, dir: b.dir, round: b.round, screens: b.screens, comments: pendingComments(b.comments), changes: b.changes })] : [])).filter(Boolean);
 			return { linkable, repoIds, named, spec, briefs, prototypeTitle: inside.find((b) => b.type === "prototype")?.title ?? "", mirrors: inside.filter((b): b is Extract<typeof b, { type: "mirror" }> => b.type === "mirror" && !b.hidden) };
 		});
 		if (spec === "missing") throw new RequestError(404, "spec_block_not_found", "That spec is not on this tab any more.");
@@ -427,6 +430,12 @@ export class Containers {
 		// tab once the project is set up (`provision`). Other boards are kept apart. A block already linked through a mirror here is not linked twice.
 		const mirrored = new Set([...resolved.values()].map((source) => source.block.id));
 		const board = await boardOfTab(db, creator.id, ws.id, place.sheetId);
+		// The doc it was started from is one of this board's: its docs are kept in the board's first tab.
+		if (body.docId) {
+			const home = board?.tabs[0];
+			const known = home ? await rooms.read(home.docId, runnerId, (doc) => !!getDoc(doc, body.docId!)) : false;
+			if (!known) throw new RequestError(404, "doc_not_found", "That doc is not on this board.");
+		}
 		const pinned = (await pinnedElsewhere(db, rooms, runnerId, creator.id, ws.id, place.docId, board)).map((tab) => ({ sheet: tab.sheetId, pins: tab.pins.filter((pin) => !mirrored.has(pin.block.id) && pin.block.type !== "spec") })).filter((tab) => tab.pins.length > 0);
 		for (const tab of pinned) {
 			for (const pin of tab.pins) {
@@ -452,7 +461,7 @@ export class Containers {
 					ids,
 					repoIds: inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])),
 					named: inside.map((b) => ({ title: titleOf(b), excerpt: b.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))).slice(0, 400) : undefined })),
-					briefs: inside.flatMap((b) => (b.type === "prototype" ? [prototypeBrief({ title: b.title, dir: b.dir, round: b.round, screens: b.screens, comments: pendingComments(b.comments) })] : [])).filter(Boolean),
+					briefs: inside.flatMap((b) => (b.type === "prototype" ? [prototypeBrief({ title: b.title, dir: b.dir, round: b.round, screens: b.screens, comments: pendingComments(b.comments), changes: b.changes })] : [])).filter(Boolean),
 				};
 			});
 			for (const repoId of found.repoIds) if (repoId) repoIds.add(repoId);
@@ -482,7 +491,7 @@ export class Containers {
 		const slug = await this.freeSlug(ws.id, title);
 		const [row] = await db
 			.insert(container)
-			.values({ workspaceId: ws.id, slug, title, instructions, flow: body.flow, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, specBlockId: spec ? body.specBlockId! : null })
+			.values({ workspaceId: ws.id, slug, title, instructions, flow: body.flow, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, sourceDocId: body.docId ?? null, linkedItems: (body.linkedItems ?? []).filter((item, at, all) => all.findIndex((other) => other.kind === item.kind && other.id === item.id) === at), specBlockId: spec ? body.specBlockId! : null })
 			.returning();
 		if (chosen.length) {
 			await db.insert(containerRepo).values(
@@ -1223,6 +1232,12 @@ export class Containers {
 		return this.refresh(next).catch(() => next);
 	}
 
+	/** The project's "needs your input" and "stopped with an error" notifications no longer need anyone. */
+	private async settleAsks(containerId: string): Promise<void> {
+		await settle(this.deps, subjects.containerInput(containerId));
+		await settle(this.deps, subjects.containerError(containerId));
+	}
+
 	private async onTurnEnd(end: TurnEnd): Promise<void> {
 		if (!end.chat.containerId) return;
 		const row = await this.byId(end.chat.containerId);
@@ -1236,7 +1251,8 @@ export class Containers {
 		}
 		const who = end.mode === "implement" ? (row.startedBy ?? end.userId) : end.userId;
 		const href = await this.href(row);
-		const tell = (kind: "needs_input" | "done" | "error", title: string, body: string) => notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href, email: kind === "needs_input" ? "agent_input" : "agent_result" });
+		const subject = (kind: "needs_input" | "done" | "error") => (kind === "needs_input" ? subjects.containerInput(row.id) : kind === "error" ? subjects.containerError(row.id) : undefined);
+		const tell = (kind: "needs_input" | "done" | "error", title: string, body: string) => notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href, email: kind === "needs_input" ? "agent_input" : "agent_result", subject: subject(kind) });
 
 		// A turn that was cut off and carries on by itself is not an error of the project's.
 		const failed = end.continues ? null : end.error;
@@ -1361,7 +1377,7 @@ export class Containers {
 		for (const { link, repo: r } of await trees()) {
 			if (link.stats!.commits === 0 || (link.stats!.pushed && link.stats!.unpushed === 0)) continue;
 			try {
-				await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token: git.token } }, { timeoutMs: 10 * 60_000 });
+				await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token: git.token }, url: r.cloneUrl }, { timeoutMs: 10 * 60_000 });
 				pushed.push(r.fullName);
 			} catch (err) {
 				failed.push(`${r.fullName} could not be pushed: ${reason(err)}`);
@@ -1477,7 +1493,7 @@ export class Containers {
 		const changed = additions !== row.additions || deletions !== row.deletions || criteriaChanged || progress !== undefined || report !== undefined || gitState(rows) !== gitState(await this.repoRows(row.id));
 		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}), ...(report !== undefined ? { report, reportAt: report === null ? null : new Date() } : {}) }, { quiet: true });
 		if (progress !== undefined) this.publishProgress(next);
-		if (report !== undefined) this.publishReport(next);
+		if (report !== undefined) this.reportChanged(row, next);
 		if (changed || adopted) this.announce(next);
 		// The pull requests say which criteria are open, and are drafts until none are.
 		if (criteriaChanged && rows.some(({ link }) => link.prState === "open" && link.prNumber)) this.syncCriteriaPullsSoon(next);
@@ -1557,8 +1573,15 @@ export class Containers {
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.progress", { workspaceId: row.workspaceId, containerId: row.id, progress: row.progress ?? null });
 	}
 
+	/** A report written or removed: everyone's cards read it again, and a first one goes up large beside the project (`placeReport`). */
+	private reportChanged(before: ContainerRow, row: ContainerRow): void {
+		this.publishReport(row);
+		if (before.report || !row.report) return;
+		void this.placeReport(row).catch((err) => console.error(JSON.stringify({ tag: "report_block_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
+	}
+
 	private publishReport(row: ContainerRow): void {
-		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.report", { workspaceId: row.workspaceId, containerId: row.id, reportAt: row.report ? (row.reportAt?.toISOString() ?? null) : null });
+		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.report", { workspaceId: row.workspaceId, containerId: row.id, container: row.slug, reportAt: row.report ? (row.reportAt?.toISOString() ?? null) : null });
 	}
 
 	/** The project's report, as the agent wrote it. Read from the project's row: a closed project still has it. */
@@ -1684,7 +1707,7 @@ export class Containers {
 			// Read-only in this workspace: its commits stay where they are.
 			if (locked.has(r.id)) continue;
 			this.notePush(row.id, r.id, actor.name);
-			await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token } }, { timeoutMs: 10 * 60_000 });
+			await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token }, url: r.cloneUrl }, { timeoutMs: 10 * 60_000 });
 			// GitHub looks at the pull request again after a push: what was known about merging it is not true any more.
 			if (link.prState === "open") await this.deps.db.update(containerRepo).set({ prMergeable: "unknown" }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
 		}
@@ -1710,17 +1733,20 @@ export class Containers {
 
 	/**
 	 * One pull request per pushed branch that has none, as `actor`. Without a description from the caller, each one
-	 * says where it comes from, what the agent reported, its commits and the spec; and when the project spans
-	 * several repositories, every one of its pull requests lists the others.
+	 * lists its commits; only when the workspace opts in (`prProjectContext`) does it also say where it comes from
+	 * (the project in Yard), what the agent said in the chat, and the spec. When the project spans several
+	 * repositories, every one of its pull requests lists the others.
 	 */
 	private async openPulls(row: ContainerRow, ws: WorkspaceRow, runnerId: string, actor: UserRef, token: string, input: { title?: string; body?: string }, automatic: boolean): Promise<{ fullName: string; number: number; url: string; draft: boolean }[]> {
 		const { links, rooms, env } = this.deps;
 		const locked = await this.readOnlyRepos(ws.id);
 		const waiting = (await this.repoRows(row.id)).filter(({ link, repo: r }) => link.mode === "worktree" && link.stats?.pushed && link.prState !== "open" && link.prState !== "merged" && !locked.has(r.id));
 		if (!waiting.length) return [];
-		const spec = await rooms.read(docIds.container(ws.id, row.slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
-		const report = input.body === undefined ? await this.agentReport(row.id) : "";
-		const where = `${env.PUBLIC_WEB_URL.replace(/\/$/, "")}${await this.href(row)}`;
+		// Where it comes from, the chat and the spec are only written when the workspace asks for them.
+		const context = ws.prProjectContext;
+		const spec = context ? await rooms.read(docIds.container(ws.id, row.slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))) : "";
+		const report = input.body === undefined && context ? await this.agentReport(row.id) : "";
+		const where = context ? `${env.PUBLIC_WEB_URL.replace(/\/$/, "")}${await this.href(row)}` : "";
 		// Criteria still open (and not accepted): the pull requests are drafts, and say which ones first.
 		const criteria = await this.openNow(row);
 		const draft = criteria.count > 0;
@@ -1734,12 +1760,12 @@ export class Containers {
 				const log = await links.call(runnerId, "git.log", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, limit: 50, range: `${link.base}..HEAD` });
 				const stats = link.stats!;
 				body = [
-					`From the project [${row.title}](${where}) in the Yard workspace “${ws.name}”.${automatic ? ` Pushed and opened automatically when the agent finished, as ${actor.name}.` : ""}`,
+					context ? `From the project [${row.title}](${where}) in the Yard workspace “${ws.name}”.${automatic ? ` Pushed and opened automatically when the agent finished, as ${actor.name}.` : ""}` : "",
 					report ? `## Summary\n\n${report}` : "",
 					log.commits.length ? `## Commits\n\n${stats.commits} ${stats.commits === 1 ? "commit" : "commits"} on \`${link.branch}\` against \`${base}\`, +${stats.additions} −${stats.deletions}.\n\n${log.commits.map((c) => `- ${c.message.split("\n")[0]}`).join("\n")}` : "",
 					spec.trim()
 						? `<details>\n<summary>Spec</summary>\n\n${spec.trim().slice(0, 12_000)}\n\n</details>`
-						: row.instructions.trim()
+						: context && row.instructions.trim()
 							? `<details>\n<summary>Request</summary>\n\n${row.instructions.trim().slice(0, 4_000)}\n\n</details>`
 							: "",
 				]
@@ -1877,6 +1903,16 @@ export class Containers {
 		}
 		// Conflicts are noticed, not done by anyone.
 		if (found.conflict.notice) await this.gitEvent(row, { ...event("pr_conflicting"), by: null, onGitHub: false });
+		if (pr.state === "merged" && (!samePr || before.prState !== "merged")) await this.afterMerge(row, by.name);
+	}
+
+	/**
+	 * A pull request of the project was merged: once every branch with work on it is merged, the feedback the project
+	 * was made from is done and archived.
+	 */
+	private async afterMerge(row: ContainerRow, byName: string | null): Promise<void> {
+		const shipped = (await this.repoRows(row.id)).filter(({ link }) => link.mode === "worktree" && (link.prNumber || (link.stats?.commits ?? 0) > 0));
+		if (shipped.length && shipped.every(({ link }) => link.prState === "merged")) await markMergedFrom(this.deps, row, byName ? { id: null, name: byName } : null);
 	}
 
 	/**
@@ -1964,6 +2000,46 @@ export class Containers {
 		return this.set(row.id, { chatLogBlockId: blockId });
 	}
 
+	/**
+	 * Puts a report block on the board the project came from (`sourceSheetId`) and on the project's own canvas. The
+	 * block holds only the project: it reads the report from the API, so a later report shows in the same block.
+	 * Once per document: a board that already has one for this project keeps it. On the board it goes beside the
+	 * project's block (its spec block, its chat log) or a block it was made from, or on a board with docs in the first doc that places the spec
+	 * block or a block it links; a board with neither gets none (a block dropped in an empty spot would only pile up).
+	 */
+	async placeReport(row: ContainerRow): Promise<string[]> {
+		const { rooms } = this.deps;
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const W = DEFAULT_WIDTH.report;
+		const H = DEFAULT_HEIGHT.report ?? 560;
+		/** `beside`: the block it goes next to; `board`: on a board, where a report with no place there is left out. */
+		const place = (doc: Y.Doc, beside: Block | undefined, board: boolean): string | null => {
+			const blocks = readBlocks(doc);
+			if (blocks.some((b) => b.type === "report" && b.containerId === row.id)) return null;
+			const near = [row.specBlockId, ...row.links].filter((b): b is string => !!b);
+			const target = boardHasDocs(doc) ? readDocs(doc).find((meta) => pageBlockIds(pageFragment(doc, meta.id)).some((b) => near.includes(b))) : undefined;
+			if (board && !beside && !target) return null;
+			const spot = beside ? { x: beside.x + beside.w + 24, y: beside.y } : null;
+			const free = spot && !blocks.some((b) => !b.parent && b.x < spot.x + W && b.x + b.w > spot.x && b.y < spot.y + H && b.y + (b.h ?? 120) > spot.y);
+			const at = spot && free ? spot : emptySpot(blocks, W, H);
+			const id = addBlock(doc, { type: "report", x: at.x, y: at.y, w: W, h: H, containerId: row.id, slug: row.slug, title: row.title, by: "Agent" }).id;
+			if (target) placeInDoc(doc, target.id, [id], "end");
+			return id;
+		};
+		const added: string[] = [];
+		const board = await rooms.edit(docIds.sheet(ws.id, row.sourceSheetId), runnerId, (doc) => {
+			const blocks = readBlocks(doc);
+			// Beside the project's own block, else a block it was made from.
+			const beside = blocks.find((b) => (row.blockId && b.id === row.blockId) || (row.specBlockId && b.id === row.specBlockId) || (b.type === "chatlog" && b.containerId === row.id)) ?? blocks.find((b) => !b.parent && row.links.includes(b.id));
+			return place(doc, beside, true);
+		});
+		if (board) added.push(board);
+		const own = await rooms.edit(docIds.container(ws.id, row.slug), runnerId, (doc) => place(doc, undefined, false));
+		if (own) added.push(own);
+		return added;
+	}
+
 	/** Work that exists only in this container's worktrees. */
 	private async unsavedWork(row: ContainerRow): Promise<string[]> {
 		await this.refresh(row).catch(() => {});
@@ -2000,7 +2076,9 @@ export class Containers {
 		row = await this.withoutFrame(row);
 		rooms.drop(docIds.container(ws.id, row.slug));
 		for (const { link, repo: r } of rows) if (link.mode === "worktree" && link.stats) await this.deps.db.update(containerRepo).set({ stats: { ...link.stats, removed: true } }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
-		return this.set(row.id, { closedAt: new Date(), blockId: null, agentState: "idle" });
+		const closed = await this.set(row.id, { closedAt: new Date(), blockId: null, agentState: "idle" });
+		await this.settleAsks(row.id);
+		return closed;
 	}
 
 	/** "Made by this project": the monitors its agent made that are not merged into the workspace yet, and the tab a merge would put them on. */
@@ -2123,6 +2201,7 @@ export class Containers {
 		rooms.drop(docIds.container(ws.id, row.slug));
 		const [gone] = await db.update(container).set({ deletedAt: new Date(), agentState: "idle" }).where(eq(container.id, row.id)).returning();
 		if (gone) this.announce(gone, true);
+		await this.settleAsks(row.id);
 	}
 
 	/**
@@ -2226,9 +2305,16 @@ export class Containers {
 			if (status !== "running" && status !== "idle") return;
 			const current = await this.byId(row.containerId);
 			if (!current) return;
-			if (status === "running" && current.agentState !== "running") await this.set(current.id, { agentState: "running", error: null });
+			if (status === "running" && current.agentState !== "running") {
+				await this.set(current.id, { agentState: "running", error: null });
+				// At work again: its question was answered (here, by someone else or from the CLI) and its error is behind it.
+				await this.settleAsks(current.id);
+			}
 			// A cut-off turn queued to carry on (it may wait for the runner): no longer the project's error.
-			else if (status === "idle" && current.agentState === "error" && (await chats.resuming(row.id))) await this.set(current.id, { agentState: "idle", error: null });
+			else if (status === "idle" && current.agentState === "error" && (await chats.resuming(row.id))) {
+				await this.set(current.id, { agentState: "idle", error: null });
+				await settle(this.deps, subjects.containerError(current.id));
+			}
 		});
 		chats.backgroundChanged.push(async (row) => {
 			if (!row.containerId) return;
@@ -2262,7 +2348,7 @@ export class Containers {
 			if (!(await workspaces.hostedBy(runnerId, p.workspaceId))) return;
 			const row = await this.bySlug(p.workspaceId, p.container);
 			if (!row || row.closedAt || (row.report ?? null) === p.report) return;
-			this.publishReport(await this.set(row.id, { report: p.report, reportAt: p.report === null ? null : new Date() }, { quiet: true }));
+			this.reportChanged(row, await this.set(row.id, { report: p.report, reportAt: p.report === null ? null : new Date() }, { quiet: true }));
 		});
 
 		// Commits and edits inside a container change what its cards show.
@@ -2329,7 +2415,8 @@ export class Containers {
 		}
 
 		workspaces.counters.push(async (workspaceId) => {
-			const rows = await db.select({ agentState: container.agentState }).from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt)));
+			// Closed projects stay listed in the sidebar's folded section, but the count is of the open ones.
+			const rows = await db.select({ agentState: container.agentState }).from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt), isNull(container.closedAt)));
 			return { containerCount: rows.length, agentWorking: rows.some((r) => r.agentState === "running") };
 		});
 	}

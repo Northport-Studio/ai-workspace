@@ -1,153 +1,367 @@
 ---
 title: "Boards: docs and files"
 slug: features/canvas
-description: A board opens on a doc, with its files by kind in the side nav, a composer that reads what is ticked, chats per doc, Uploads, and the canvas projects keep.
+description: Docs that gather what a piece of work needs, listed with prototypes, projects and research in the sidebar, one composer to start work from anywhere (⌘J), chats per doc, Uploads, and the canvases the workspace and its projects keep.
 section: How-to
 group: Plan on the board
 order: 1
-updated: 2026-10-13
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/board/**
   - apps/web/src/lib/editor/page-views.svelte.ts
   - apps/web/src/routes/(app)/*/w/*/b/*/uploads/**
-  - packages/shared/ui/app/BoardNav.svelte
-  - packages/shared/ui/app/DocComposer.svelte
+  - packages/shared/ui/app/Composer.svelte
+  - packages/shared/ui/app/composer/**
+  - packages/shared/ui/app/StartWorkButton.svelte
+  - packages/shared/ui/app/WorkDockHead.svelte
+  - packages/shared/ui/app/LinkedWorkBand.svelte
+  - packages/shared/ui/app/RepoSelect.svelte
   - packages/shared/ui/app/UploadsTable.svelte
   - packages/shared/ui/app/MoveToPopover.svelte
   - packages/shared/ui/app/FilingRulesDialog.svelte
   - packages/shared/ui/app/FiledCard.svelte
-  - packages/shared/ui/app/WriteSpecDialog.svelte
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
   - packages/shared/src/canvas/**
+  - packages/shared/src/doc/question.ts
   - apps/web/src/lib/state/offline-edits.ts
-  - packages/shared/ui/app/RequestField.svelte
-  - apps/web/src/lib/workspace/request.svelte.ts
-  - apps/web/src/lib/workspace/RequestFieldHost.svelte
+  - apps/web/src/lib/workspace/work-draft.svelte.ts
+  - apps/web/src/lib/workspace/WorkComposer.svelte
+  - apps/web/src/lib/workspace/WorkDock.svelte
+  - apps/web/src/lib/workspace/context-ref.ts
   - apps/web/src/lib/workspace/ContextPickerDialog.svelte
+  - apps/web/src/lib/workspace/ContextSelectorDialog.svelte
+  - apps/web/src/lib/workspace/WorkspaceNavHost.svelte
+  - apps/web/src/lib/workspace/SectionOverviewPage.svelte
+  - apps/web/src/lib/workspace/SheetAccessDialog.svelte
+  - packages/shared/ui/app/NavItemMenu.svelte
+  - packages/shared/ui/app/WorkspaceNav.svelte
+  - packages/shared/ui/app/SidebarCustomizeDialog.svelte
   - apps/web/src/lib/workspace/context-picker.svelte.ts
 ---
 
-A board is where a piece of work is gathered: what people said, the screens as
-they are today, the code it touches. It opens on a **doc**, a page of text and
-blocks that grows downwards, and keeps everything else in its **side nav**,
-grouped by kind. A **composer** floats at the bottom of the doc; what you ask
-there is answered in the **chats** on the right, each kept with the doc it was
-started on. The boards are listed in the sidebar, under **Home**; everyone in
-the workspace sees the same board, live.
+A **doc** is where a piece of work is gathered: what people said, the
+screens as they are today, the code it touches. It is a page of text and
+blocks that grows downwards: pasted text, files, repositories, other docs,
+prototypes, projects and research. Nothing is opened for you: the workspace
+opens on **Home**, and you pick a doc from the sidebar or from the **Docs**
+page. Work starts from one **composer**, which **Start work** (or `⌘J`, from
+anywhere in the workspace) opens over whatever you are looking at. The
+projects that come out of it are listed under **Work**. What you ask is
+answered in the **chats** on the right, each kept with the doc it was started
+on. Everyone in the workspace sees the same docs, live.
 
-On a board the sidebar shows the board's docs and files, with **← workspace**
-at the top to go back to the places. The button beside it (or `⌘B`/`Ctrl+B`)
-collapses the sidebar to its rail, as on every other page, and its right edge
-is dragged to make it wider.
+The sidebar is the same on every page. At the top are **Home** and **Files**,
+then **Monitors**, **Insights**, **Apps** and **Feedback**. Under them come
+the lists of what the workspace holds, each folding on its own, with a **+**
+that starts the composer in its mode and a name that opens a page of its own:
+**Pinned**, **Docs** (**+** is **New doc**; archived docs wait under
+**Archived**), **Prototypes**, **Work** (the projects: "needs you" in the
+warning colour, a dot while one runs), **Investigate** (each
+[investigation](investigations.md), a dot while it runs), **Repositories** and
+**Canvases**. At the foot are **Repositories**, **People**, **Settings** and
+the runner's state. **Customize sidebar** at the head of the lower places
+hides a list or a place and puts them in your order; hidden pages still open
+by their address. The button on the Home row (or `⌘B`/`Ctrl+B`) collapses the
+sidebar to its rail, and its right edge is dragged to make it wider. The keys
+`1` to `3` go to Home, Work and Monitors.
+
+The **Docs**, **Prototypes**, **Canvases** and **Investigate** pages show
+every item as a card with a search field and a **New …** button; a card has
+the same **⋯** menu as its sidebar row.
+
+Every row of a doc, prototype, project or research has a **⋯** menu. It
+starts with what the item is ("Doc · Launch · 3 references", "Project ·
+Launch · edited 2h ago") and three tiles: **Start work** (the [work
+composer](#start-work) with the item in its context), **New chat** (a chat
+on it in the chat column) and **Open beside** (a tab in the chat column).
+Under **Use it as context**: **Add to the open composer** (while one is
+open), **Mention in this chat** (puts an `@` mention in the open chat's
+message), **Add to…** (a doc or an open project: the same as dropping the row
+on it) and **Reference in…**, a searchable list of docs (**Open now** first),
+which puts a reference to the item at the end of the doc you pick. Then **Pin
+to the sidebar** (**Unpin**), **Copy link**, **Rename**, **Duplicate** (docs),
+**Tick the whole doc** (docs), **Archive** or **Restore** (docs; **Close
+project** for a project) and **Delete…** (docs and prototypes). A row can
+also be dragged onto the work composer, a chat's reply box, a doc or a
+project to add it as context.
+
+**Pinned** lists what you pinned from a row's menu or by dragging it there
+(docs, prototypes, projects, research, repositories, files), in your order, and
+the blocks pinned on a canvas. Pins are yours; they do not change what the
+agent reads.
 
 ## Docs {#docs}
 
-A doc is text with the board's blocks placed in it: one block at full width
+A doc is text with blocks placed in it: one block at full width
 (a picture, a file with its preview, a code excerpt, a project with its
 progress, a prototype), or several as **Cards**, a group that wraps three to a
-row. **Docs** in the side nav lists them; **+** adds one. A new doc is
-**Untitled**: once something is written in it, it offers three names (from
-your own agent account), and takes the first one after five minutes if nobody
-picks one. Its row says **naming…** until then.
+row. The **Docs** list in the sidebar and the **Docs** page show them; **+**
+(**New doc**) adds one. A new doc is **Untitled**: once something is written in it, it offers
+three names (from your own agent account), and takes the first one after five
+minutes if nobody picks one. Its row says **naming…** until then. A new
+workspace has no doc yet: **New doc** on the Docs page makes the first.
+
+An archived doc leaves the list and waits under **Archived** in the sidebar's
+Docs list and last on the Docs page; **Restore** (in its menu, or on its
+page) brings it back. **Delete…** asks first, and any doc can go, the last
+one too; you land on Home. The files placed in a deleted doc stay in the
+workspace's files.
 
 Type **/** on an empty line for **Blocks**: Cards, Image or video, File, Code
 from a repository, Link, Project and Table, each with a line saying what it is.
+They, headings and the divider only appear on an otherwise empty line. After
+a space in a line of text, **/** offers **Mention a repository…** instead
+("See /repo"), put in the line; inside a word (`a/b`) it opens nothing.
 The menu filters as you type (`/car`); **Enter** inserts, **Esc** keeps what
-you typed as text. Picking one opens a list of the board's blocks of that kind.
+you typed as text. Picking one opens a list of the blocks of that kind,
+and the other docs.
 
-Drag a row from the side nav into the doc: a line shows where it lands, between
-blocks or between the cards of a Cards block. Drag a block's handle to move it,
-and a card to reorder it. A block on its own (a picture, a file…) dragged onto a
-Cards block, by itself or by its handle, becomes one of its cards. A file
-dropped from your computer onto the doc is uploaded into **Uploads** and placed
-where it was dropped; dropped onto a Cards block, it becomes a card there.
+To place a file of the workspace, open it from the [Files
+page](files.md#files-page) and press **Add to this doc**. Drag a block's
+handle to move it: a line shows where it lands, between blocks or between the
+cards of a Cards block. Drag a card to reorder it. A block on its own
+(a picture, a file…) dragged onto a Cards block, by itself or by its handle,
+becomes one of its cards. A file dropped from your computer onto the doc is
+uploaded into **Uploads** and placed where it was dropped; dropped onto a
+Cards block, it becomes a card there.
 
 Click a card to select it: a picture or file pasted then goes in right after
 that card. With the Cards block selected, or the cursor inside it, pasted files
 go in as its last cards.
 
 Each doc is a Markdown file on the runner, `docs/<slug>.md`: its title as the
-heading, a placed block as `[[block:<id>]](label)`, a Cards block as a
-` ```cards ` fence of them. Editing that file (an agent, or you in a terminal)
+heading, a placed block as `[[block:<id>]](label)`, another doc as
+`[[doc:<id>]](title)`, a Cards block as a ` ```cards ` fence of them, and a
+question the agent asks as a ` ```question ` fence (see
+[below](#questions)). Editing that file (an agent, or you in a terminal)
 changes the doc for everyone.
 
-Boards from before docs were moved once, for everyone: each tab became a doc
+Canvases from before docs were moved once, for everyone: each tab became a doc
 named after it, a group became a heading followed by a Cards block of its
 members, and the other blocks are listed in reading order. An old link to a tab
 opens the doc it became.
 
-## The side nav: files by kind {#files}
+## The doc page {#doc-page}
 
-Under the docs, **Files** lists the board's blocks by kind: **Uploads** (with
-how many are new), Images, Files, Notes, Links, Code excerpts, Research (as its
-folders), Prototypes (with their round), Repositories and Projects; Specs,
-Monitors and Stats when the board has some. Each group folds and shows its
-count. **Find in this board** filters the docs and the files. On a phone the
-side nav is a drawer behind **☰**.
+The doc's header has the doc's title, with its **Saved** pill; then, at the
+right, **N picked · Clear** while something is ticked, **Start work**, the
+doc's repositories, **Add reference**, **Chat N** while the chat column is
+hidden, who else has the doc open, and the **⋯** menu (Rename, Tick the whole
+doc, **Access…** for whoever manages it, Collapse or Expand prototypes,
+Archive or Restore, Delete…). **Access…** sets who can open the doc: see
+[sharing and roles](sharing-and-roles.md#boards). On a phone the header keeps
+the title, **Start work**, the chats button with how many chats the doc has,
+and **⋯**.
 
-**Opening and ticking are separate.** Clicking a file's name opens it beside the
-chats (a PDF paged, a picture, a note's text) with what it is, the docs it is
-placed in, **Insert into <doc>**, **Tick for the composer** and **Download**: it is
-not read by the composer until you tick it. Its box ticks it. A doc's box picks
-the **whole doc**; the doc then says so, and a box in the doc's margin picks a
-single section instead. The bar shows **N picked · Clear**.
+**Add reference** opens the **/** menu on a new line at the end of the doc.
+References read as typed cards, each with its kind: **Linked file** (a file
+of a repository, with its lines), **Repo**, **Doc**, **Prototype** (its first
+kept screen, its round and how many screens), **Project** (its state and how
+many steps are done) and **Research** (what the agent filed under Research).
+A card opens what it points at.
+
+### Repositories of a doc {#doc-repos}
+
+The repository button in the header shows the initials of the doc's
+repositories and how many there are ("2 repos"). It opens a list:
+
+- **Referenced in this doc**: the repositories the doc places (a repository
+  or code block in it) or mentions in its text, each with why ("placed in
+  it", "mentioned in it"). They are on unless you turn them off.
+- **Workspace repositories**: the workspace's other repositories, off unless
+  you turn them on.
+- **Connect another repository…** opens the workspace settings on
+  Repositories.
+
+The repositories that are on become the repository context of work you start
+from the doc: **Add this doc** in the work composer adds them as repository
+chips. The choice is kept on the doc, for everyone.
+
+### Linked work {#linked-work}
+
+A project started with the doc in its context keeps the doc it came from. The doc then shows a band under its header, one
+row per open project, the running ones first: **Linked work:** the project,
+its state ("Working", "Needs you"), its progress, "step 3 of 6" and **Open
+project**.
+
+### The agent asks in the doc {#questions}
+
+When something about a doc is still open and only a person can decide it,
+the agent of a chat on that doc asks in the doc itself, in the section the
+question is about, rather than in the chat. The question is a card: "The
+agent asks · from chat “Pain points”", "2 of 2" when it asks several, the
+question, its options (with a hint where one helps), and **Something else…**
+to write an answer of your own. In the chat the step reads **Asked in the doc
+· <section> · N**.
+
+Pick an option and your pick is written in the question's place, with "Your
+pick, from the agent's question · just now · Change" under it; **Change**
+puts the question back. The chat that asked gets "You answered in the doc:
+“…”", so the agent carries on from it. A question fence the doc cannot read
+stays a code block. Viewers see the questions without being able to answer.
+The agent asks in the doc on runners from version 0.31.0; on older ones it
+asks in the chat.
+
+## Files of a doc {#files}
+
+The files of the workspace are in its [Files page](files.md#files-page)
+(**Files** in the sidebar): the docs,
+`prototypes/` and `research/`, then `uploads`, the repositories, monitors and
+sources.
+
+**Opening and ticking are separate.** A file opened from a doc block, the
+Files panel, Uploads, a chat or a prototype's page opens in the **file
+dialog** over the page, which stays as it was beneath: the file itself (a PDF
+paged, a picture, a note's text), what it is, where it is, who added it and
+the docs it is placed in. **Use it:** offers what is open now: **Attach to
+chat** (the chat shown), **Attach to composer** (while the work composer is
+open) and **Add to this doc** (places it in the open doc), then **Copy path**
+and **Download**. Opening a file does not tick it.
+
+To tick a doc, use its box on the overview, or **Tick the whole doc** in its
+**⋯** menu (on the page or its row); the doc then says so, and a box in the
+doc's margin picks a single section instead. The bar shows **N picked ·
+Clear**. What is ticked stays ticked when you switch pages, and goes with work
+started from there as chips of their own (see [below](#work-composer)).
+
+**The page you are on is not read by itself.** The open doc is never ticked
+or added for you: the work composer offers it with **Add this doc** instead,
+and a chat on the doc reads it anyway.
 
 ## The composer {#composer}
 
-The composer reads what is ticked, or, with nothing ticked, the open doc and
-every block placed in it. Its chip says what that is ("Launch and its 4
-references"); open it for the list, with what is **not read**. **@** (or
-**Add**) searches the board's docs and files to tick more. What the chip lists
-is exactly what is sent.
+Every box you write in to start something or to reply is the same composer, in
+one of two variants. Both have the same tools: the paperclip's **Attach**
+menu (this device, a workspace file with `@`, and, where they apply, a board,
+a repository or a screenshot), `@` to add a doc, a block, a repository or a
+file, `/` commands, the microphone, the model pill (the agent, model and
+effort), what the conversation used, and **Queue**, **Steer** and **Stop**
+while an agent works. Pasting or dropping files attaches them, up to 50 MB
+each; a file that is too large, or whose upload stops, stays out and the
+message can still be sent.
 
-Pick what should happen, then **Send** (`⌘↵`):
+- The **chat** variant replies in a chat: `Enter` sends. It is the box under
+  every chat (see [chat](chat.md#commands-files-and-dictation)).
+- The **work** variant starts something: on Home, in the [Start
+  work](#start-work) composer that floats over any page, over a
+  [canvas](#canvas-composer), and as the instructions of the [Write spec
+  dialog](projects-and-specs.md#the-write-spec-dialog). `Enter` starts a new
+  line; `⌘/Ctrl+Enter` presses its button.
 
-- **Ask** answers in the chat tab shown (a new chat on the doc when it shows
-  another doc's chat).
-- **Work** starts a project with what is picked; its tab follows its progress.
-- **Spec** opens **Write a spec from what is picked**: it lists what the spec
-  reads (a prototype comes in whole, its kept screens as pictures and their
-  comments as notes; open it to leave single screens out), saves the spec under
-  **Specs** at once, and the agent writes it out while you watch. **Edit spec**
-  opens it; **Create project** makes the project from it.
-- **Prototype** makes a prototype. **Specify** sets this run's Kind,
-  Directions, Look and Also show (empty states, errors, loading, dialogs); the
-  next run starts from "Nothing set" again.
-- **Refine**, on a prototype's page, makes its next round.
+### The work composer {#work-composer}
 
-**Attach** takes files from your computer, the board, a link, a screenshot or a
-repository, up to 50 MB each; pasting or dropping on the composer does the
-same. Attached files are kept in **Uploads**, so the doc and later questions can
-use them; a recording is transcribed. A file that is too large, or whose upload
-stops, stays out, and the message can still be sent. While an answer comes,
-**Send** is **Stop**. Offline, the message is kept as a draft and sent when the
-connection is back.
+Write what you want, then pick what it starts:
+
+- **Ask** answers in a chat: on a board, in its chat column (the chat shown
+  when it is on the open doc, else a new one); anywhere else, in your
+  workspace chat. With something in the context it can go without words.
+- **Work** starts a project with what is in the context, made on the board
+  the target button names ("New project in Launch": the board you are on,
+  else the first; only boards you can edit are offered). **Create a spec
+  first** decides how it starts: off, the agent starts on the code right away
+  ("Start work"); on, you get a plan to edit before any code is written
+  ("Start with a spec"). See [projects and specs](projects-and-specs.md). On a
+  doc or the overview the project opens as a tab of the chat column;
+  elsewhere you land on its page. A project started with a doc of its board in the context keeps
+  that doc ([linked work](#linked-work)), and the doc's text goes with its
+  instructions.
+- **Prototype** makes a [prototype](prototypes.md) on the target board.
+  **Specify** sets this run's Kind, Directions, Look and Also show (empty
+  states, errors, loading, dialogs); the next run starts from "Nothing set"
+  again.
+- **Investigate** asks a question on a tab of the target board: see
+  [investigations](investigations.md).
+- **Refine**, offered on a prototype's page while a round is open, makes its
+  next round from the comments ("Round 24 · 6 comments"), with your words as
+  an overall comment.
+
+The button follows the choice: **Ask**, **Start work** or **Start with a
+spec**, **Build prototype**, **Investigate** or **Refine**. `/ask`, `/work`,
+`/prototype`, `/investigate`, `/spec` (Work with a spec first), `/model`,
+`/attach` and `/discard` do the same from the text.
+
+**The context is the chips** over the text: nothing is added for you but the
+board or monitor `⌘J` was pressed on. Add more with **+** (the context picker,
+see [below](#context-picker)), `@`, **Attach** (**A board** opens the same
+picker; **A repository** lists the workspace's repositories), a drag from the
+sidebar, the Files panel, a board's canvas or a chat tab, or **Add this doc**.
+On a board, what is ticked (or, on a canvas, selected) shows as chips too,
+and removing such a chip unticks it. "and 2 pinned" after the chips says how
+many pinned blocks of the target board go along, as they do with every chat
+and project. For **Work**, each repository chip shows where the project
+starts in it (`new from main` by default); see [the branch a project starts
+from](repositories-and-git.md#the-branch-a-project-starts-from).
+
+When the runner is offline, or for a viewer, the line under the composer says
+why and nothing can be started. Offline, what you wrote is kept as a draft in
+this browser and sent when the connection is back.
+
+### Start work from anywhere: ⌘J {#start-work}
+
+`⌘J` (`Ctrl+J`) opens the **Start work** composer from any page of the
+workspace: it floats at the bottom centre of the page, "Start work · stays
+here while you look around". It is not a dialog: the sidebar, the page and
+the chat stay usable, and it keeps what you wrote while you move around the
+workspace, from doc to doc or to a project. Its grip moves it; **Minimise**
+(or `Esc`) folds it to a **Start work** pill at the bottom of the page
+(**Start work · draft** while something is written), and `⌘J` brings it back
+or gives it the focus. On a phone it is a sheet from the bottom. There is one
+draft per workspace: Home's composer shows the same one, and `⌘J` on Home
+goes to it.
+
+On a doc, an overview or a prototype's page a **Start work ⌘J** button floats
+at the bottom of the page and opens it. `⌘J` on a board's overview or canvas
+adds the board to its context, and on a monitor's page the monitor. A doc is
+never added by itself: opened on a doc,
+a banner says "“Launch” is not in context. Work starts only from what you
+add here." **Add this doc** adds it, with the repositories that are on in its
+[repository list](#doc-repos); the **×** dismisses the banner.
+
+Drag a row of the sidebar (a doc, prototype, project or research), a row of
+the Files panel, a chat tab or blocks of a canvas onto it: it gets an accent
+border and "Drop to add as context", and what you drop becomes a chip.
 
 ## Chats belong to a doc {#chats}
 
 The right column holds the open chats as tabs: a spinner while the agent works,
 a dot for a new answer, and the doc's name when the chat is on another doc
-than the one open (with a banner that leads to the open doc's chats). The
-history (🕘) lists every chat of the board by doc, the board's own last. Opening
-a doc brings up its chats; a doc's row in the side nav unfolds to them. The
-field under a chat replies in that chat. A turn that could not finish offers
-**Retry**; one you stopped says what it did and offers **Continue**.
+than the one open (with a banner that leads to the open doc's chats). **+**
+after the tabs starts a new chat, and the history (🕘) lists every chat of the
+board by doc, the board's own last. Under the tabs, one line says what a chat
+here does: "Focused on this doc · reads the board, repos and files · edits the
+doc", with "N more" when the doc has other chats. Opening a doc brings up its
+chats; how many chats a doc has shows on its row in the sidebar. A chat tab
+can be dragged onto the work composer as context.
 
-Drag the column's left edge to make it wider or narrower, for a file opened
-beside the chats as much as for a chat; double-click the edge for the default
-width again. The width is kept in this browser across reloads. With the edge
-focused, `←` and `→` resize it by 16 pixels and `Home` resets it.
+The box under a chat replies in that chat, in the composer's chat variant,
+with a **This doc** chip; **+** after it adds with `@`. It has the model
+pill, the paperclip (this device, a workspace file with `@`, or a
+screenshot), the microphone, `/` commands, and **Queue**, **Steer** and
+**Stop** while the agent works. Under a new chat it makes the chat when you
+send or attach. A turn that could not finish offers **Retry**; one you
+stopped says what it did and offers **Continue**.
+
+The last button of the tabs hides the column, as `⌘.` (`Ctrl+.`) does;
+**Chat N** in the doc's header (or `⌘.` again) brings it back. Whether it is
+hidden is kept in this browser, for every doc. `⌘B` still collapses the
+sidebar.
+
+Drag the column's left edge to make it wider or narrower; double-click the
+edge for the default width again. The width is kept in this browser across
+reloads. With the edge focused, `←` and `→` resize it by 16 pixels and
+`Home` resets it.
 
 ## Uploads and folders {#uploads}
 
-Everything uploaded, pasted or dropped lands in **Uploads** first, newest on
-top, by day, with where it came from ("Composer, asking on Launch", "Dropped on
-the side") and where it is used. Nothing is filed for you: **Move to…**
-suggests the folder where similar files already are and the kind's own group,
-lists the folders, and makes a new one. Moving keeps a block's id, so every doc
-and chat that uses it keeps working; on the runner its file moves to
-`files/<folder>/`. **Not moved yet** hides what was moved.
+Everything uploaded, pasted or dropped lands in **Uploads** first (the
+`uploads` folder of the Files panel). A board's Uploads page lists it newest
+on top, by day, with where it came from ("Composer, asking on Launch",
+"Dropped on the side") and where it is used. Nothing is filed for you:
+**Move to…** suggests the folder where similar files already are and the
+kind's own group, lists the folders, and makes a new one. Moving keeps a
+block's id, so every doc and chat that uses it keeps working; on the runner
+its file moves to `files/<folder>/`. **Not moved yet** hides what was moved.
 
 **Delete** (the bin on a row, or on the selection) asks first and says which
 docs use the file, since they lose it. The toast's **Undo** brings it back.
@@ -169,10 +383,11 @@ have no canvas.
 
 ## Prototypes and specs {#prototypes}
 
-A prototype is a page of its own, opened from the side nav or from a doc it is
-placed in: see [Prototypes](/docs/features/prototypes). Placed in a doc it
-follows its latest round and shows only its kept screens; ticked, the composer
-reads those screens' pictures and their comments.
+A prototype is a page of its own, opened from the board's **Prototypes** in
+the sidebar or from a doc it is placed in: see
+[Prototypes](/docs/features/prototypes). Placed in a doc it follows its latest
+round and shows only its kept screens; in the work composer's context it
+brings those screens' pictures and their comments.
 
 ## The canvas {#canvas}
 
@@ -188,10 +403,10 @@ the same board, live, with each other's pointers and selections.
 
 ### Adding blocks
 
-There is one row above the board. It starts with the board's
-[tabs](#board-tabs), then **Select** and **Hand**, the tools, the
-**Canvas** and **List** switch, and the zoom at its right end. On a phone the
-tabs are a row of their own above it, and the tool row keeps **Select**,
+There is one row above the board: **Select** and **Hand**, the tools, the
+**Canvas** and **List** switch, and the zoom at its right end. The board's
+[tabs](#board-tabs) are on a strip of their own along the bottom. On a phone
+the tabs are a row of their own above the tools, and the tool row keeps **Select**,
 **Hand**, **Add** and **…**; the other tools, zooming, **Fit** and 100% are
 under **…**, and a pinch zooms. The keys `1` to `4` go to Home, the board,
 Projects and Monitors.
@@ -338,49 +553,25 @@ workspace and for new projects. A pinned block has a ring and a
 **Pinned** tag, selected or not; **Unpin** is in the same menu. **Link to
 project**, also there, puts the block into an existing project.
 
-### The request field {#the-request-field}
+### The work composer on a canvas {#canvas-composer}
 
-While blocks are selected, a field stands at the bottom of the board. It is
-the same field as on Home: you say what you want, and choose what comes
-back. It is centred on the board; on a window narrower than 900px it is a
-strip across the bottom of the board, above the chat button. Press `R` to
-open it with nothing selected; its **×**, or `Esc` in the empty field, puts
-it away again. Viewers do not get it.
+While blocks are selected, the [work composer](#work-composer) stands at the
+bottom of the canvas, with the selection as chips. It is centred on the
+canvas; on a window narrower than 900px it is a strip across the bottom of the
+canvas, above the chat button. Press `R` to open it with nothing selected;
+then `Esc` in it puts it away again. Viewers do not get it. While it is there,
+`⌘J` goes to it rather than to the floating one, and it holds the same draft.
 
-- **Context** lists the selected blocks as chips, each with its kind and
-  title. Remove a chip with its **×** and that block is deselected. "and 2
-  pinned" after the chips says how many pinned blocks go along, as they do
-  with every chat and every new project.
-- **Edit context** opens the picker (below) to add blocks from other tabs
-  and boards, or to leave pinned ones out of this request.
-- **Attach** uploads a file for this request only. It is not put on a
-  board.
-- The text field takes what you want, in your own words.
-- Under it you choose what you get, with one sentence on each:
-  - **Work now**: for a fix or a small change. An agent starts at once in
-    its own project and branch. See
-    [start without a spec](projects-and-specs.md#start-without-a-spec).
-  - **Write a spec**: for a larger task. You get a plan to edit before any
-    code is written. See
-    [the spec page](projects-and-specs.md#the-spec-page).
-  - **Prototype**: for something new. You get screens to review and comment
-    on, as a block on this tab. See [prototypes](prototypes.md).
-  - **Investigate**: for a question. The answer is posted on a board tab of
-    its own, with a chat. See [investigations](investigations.md).
-  - **Ask in chat**: for a quick question. Your own board chat opens with
-    the selected blocks as its context, and what you typed is sent there. With
-    nothing typed, the chat opens ready for you to write.
-- The model button chooses the agent and model for this request, and the
-  microphone dictates into the text.
-- The one filled button follows the choice: **Start work**, **Write spec**,
-  **Build prototype**, **Investigate** or **Ask in chat**. `⌘/Ctrl+Enter`
-  presses it. It needs some text, except for **Ask in chat**. There is no dialog after it: you land on the project, the
-  spec, the prototype block or the investigation's tab.
+- Remove a chip with its **×** and that block is deselected. "and 2 pinned"
+  after the chips says how many pinned blocks go along.
+- **+** (or **A board** under **Attach**) opens the picker (below) to add
+  blocks from other tabs and boards.
+- A prototype asked for here goes on the open tab, joined to the selected
+  blocks.
+- Starting something clears the selection.
 
-When the runner is offline, the field says so and nothing can be started.
-
-Over the field, at the right, a line says how many blocks are selected, with
-**More** for what else the selection can do:
+Over the composer, at the right, a line says how many blocks are selected,
+with **More** for what else the selection can do:
 
 - **Pin** makes the selection part of every chat message and every new
   project of the workspace. It reads **Unpin** when everything selected is
@@ -393,8 +584,8 @@ Over the field, at the right, a line says how many blocks are selected, with
 
 ### Edit context: the picker {#context-picker}
 
-**Edit context** opens **Context for this request**, a dialog with two
-sides.
+**+** in the work composer (or **A board** under its **Attach**) opens
+**Context for this work**, a dialog with two sides.
 
 - Left, **Boards**: every board, with how many of its blocks you have chosen
   ("2 selected"). Under them, **Whole things**: **Pinned blocks**,
@@ -409,8 +600,7 @@ sides.
 - The foot lists what is **In context** as chips, each with an **×**, then
   **Cancel** and **Use N blocks**.
 
-Blocks can come from several boards and tabs in one request. A pinned block
-you remove here is left out of this request only; it stays pinned.
+Blocks can come from several boards and tabs in one request.
 
 The same picker adds blocks to a project (**Add from a board** on its
 page): blocks already in the project are faded and marked **In project**.
@@ -420,8 +610,8 @@ page): blocks already in the project are faded and marked **In project**.
 A **spec** is a block: a document for one piece of work, with text,
 pictures and checklists. **Add**, then **Spec** puts an empty one on the
 tab. A workspace can hold many, on any board and tab. To have the agent
-write the spec for you, use **Write a spec** in the
-[request field](#the-request-field) instead.
+write the spec for you, use **Work** with **Create a spec first** in the
+[work composer](#work-composer) instead.
 
 The block shows the spec's title, its first paragraph and first picture, a
 count ("3 linked blocks, 4 criteria, 1 image") and its state. Click it to
@@ -480,8 +670,10 @@ workspace. The first icon, **Board**, is the one every board starts with.
 Workspace owners and whoever made the board can change it, as they can
 rename it.
 
-A board has **tabs**, like the sheets of a spreadsheet. They are at the left
-of the row above the board.
+A board has **tabs**, like the sheets of a spreadsheet. They are on a strip
+along the bottom of the board, drawn as sheets: the open tab is raised, with
+its line on top, and their menus open upwards. The strip stops short of an
+open chat panel. On a phone they are a row above the tools instead.
 
 - **+** adds a tab. Double-click a tab to rename it; its menu moves it
   left or right and deletes it.
@@ -489,15 +681,15 @@ of the row above the board.
   [investigation](investigations.md)'s tab; an investigation is also a row
   under its board in the sidebar.
 - **Find on all boards** at the right of the tabs searches every board.
-- Each tab has its own blocks and its own pins. The chat and the request
-  field take their context from the tab that is open.
+- Each tab has its own blocks and its own pins. The chat and the work
+  composer take their context from the tab that is open.
 - The open tab is in the page's address, so a link opens that tab.
 - **Canvas** and **List** switch how the tab is shown. The list is the same
   blocks in sections that fold (Specs, Prototypes, Repositories, Groups,
   Notes and files, Links, Stats, Monitors), with the same selection. It is
   what a window narrower than 900px starts with.
-- **Show on sheet** in a block's **…** menu (or in **More** over the request
-  field) shows the same block on another tab, at a place and size of its own
+- **Show on sheet** in a block's **…** menu (or in **More** over the work
+  composer) shows the same block on another tab, at a place and size of its own
   there, with a **From <board>** tag. Text written in a note shown this way
   changes it everywhere. Deleting it there only takes it off that tab;
   if the original is deleted, a **Removed** placeholder stays until you
@@ -533,12 +725,21 @@ Everyone on the board sees the others live:
   person). Blocks
   an agent made have no marker.
 
-## When the runner is offline
+## When the runner is offline or the connection lags
 
-The board lives on the workspace's runner. When the runner goes offline, or
-the connection lags, a red **Runner offline, read-only** pill shows at the
-top of the board. You can still look around, pan and zoom, but changes are
-refused with a message until the runner is back.
+The board lives on the workspace's runner. When the runner goes offline, a
+red **Runner offline, read-only** pill shows at the top of the board. When
+only the connection lags (no reply for over 12 seconds, the runner silent
+for over 20, or the connection being opened again), a yellow **Connection
+lagging, read-only** pill shows instead. Either way you can still look
+around, pan and zoom, but changes are refused with a message until it is
+back.
+
+The top bar says it too, on every page of the workspace: a red **Runner
+offline** chip or a yellow **Connection lagging** chip, each with a
+**Read-only** badge and how long it has lasted. Click it for what it means
+and **Check again**. A lag usually clears by itself within seconds, and the
+chip goes with it.
 
 Edits that were already on their way when the runner went are not lost. The
 footer counts them as changes waiting for the runner. When it is back, Yard
@@ -546,7 +747,7 @@ applies them, says "Applied N changes made while the runner was away", and
 offers **Undo** if you would rather not keep them.
 
 The footer's right end shows one status for the workspace: **Connected**,
-**Under load**, **Lagging**, **Runner offline** or **Not set up**. Click it for the details:
+**Under load**, **Lagging, read-only**, **Runner offline** or **Not set up**. Click it for the details:
 **Connection** (how long a round trip to the API and on to the runner takes,
 when the last reply came, and the recent round trips), **Runner** (online or
 offline, whether the workspace is read-only, and how busy the runner's

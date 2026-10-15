@@ -149,6 +149,8 @@
 								onstart={() => void view.startApp(ref)}
 								onstop={() => void view.stopApp(ref)}
 								onrestart={() => void view.restartApp(ref)}
+								hostRename={app.hostRename}
+								onrename={() => void view.renameApp(ref)}
 								onlogs={() => view.toggleLogs(ref)}
 								onbrowse={() => view.toggleData(ref)}
 								onreset={() => view.askReset(ref)}

@@ -3,6 +3,7 @@ import { effectiveWorkspaceRole, isOrgAdmin, RequestError } from "@yard/shared";
 import { CreateWorkspaceBody, Ok, SetQuickStartBody, SetShareRoleBody, SetWorkspaceLogoBody, Share, ShareInviteBody, ShareInviteResult, UpdateWorkspaceBody, Workspace, UnarchiveBody } from "@yard/shared/contract";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { App } from "../app.ts";
+import { accessChanged as announceAccess } from "../lib/access-changed.ts";
 import { normaliseHistoryRemote } from "../lib/history-remote.ts";
 import { provisionInput } from "../lib/workspaces.ts";
 import { orgMember, repo, runner, user, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
@@ -219,6 +220,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		const row = Object.keys(values).length ? await workspaces.set(ws.id, values) : ws;
 		// Name, defaults and who may open it: everyone with the workspace open reads it again.
 		if (Object.keys(values).length) deps.broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, access: rest.orgAccess !== undefined });
+		if (rest.orgAccess !== undefined) announceAccess(deps.broker, { workspaceId: ws.id });
 		return c.json(await workspaces.toDto(row ?? ws, scope.role), 200);
 	});
 
@@ -287,7 +289,11 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(share, async (c) => c.json(await describeShare(await requireWorkspace(c, c.req.valid("param").ws)), 200));
 
 	/** Open tabs re-read the workspace, so someone whose access changed sees it at once. */
-	const accessChanged = (workspaceId: string) => deps.broker.publish(`ws:${workspaceId}`, "workspace.status", { workspaceId, access: true });
+	const accessChanged = (workspaceId: string, userId?: string) => {
+		deps.broker.publish(`ws:${workspaceId}`, "workspace.status", { workspaceId, access: true });
+		// Live sockets and terminals of someone who lost access close (ws/hub.ts).
+		announceAccess(deps.broker, { workspaceId, ...(userId ? { userId } : {}) });
+	};
 
 	v1.openapi(setRole, async (c) => {
 		const { ws, userId } = c.req.valid("param");
@@ -299,7 +305,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		if (isOrgAdmin(member.role)) throw new RequestError(409, "is_admin", "Org owners and admins always have full access.");
 		if (role === null) await db.delete(workspaceMember).where(and(eq(workspaceMember.workspaceId, scope.workspace.id), eq(workspaceMember.userId, userId)));
 		else await db.insert(workspaceMember).values({ workspaceId: scope.workspace.id, userId, role }).onConflictDoUpdate({ target: [workspaceMember.workspaceId, workspaceMember.userId], set: { role } });
-		accessChanged(scope.workspace.id);
+		accessChanged(scope.workspace.id, userId);
 		return c.json(await describeShare(scope), 200);
 	});
 
@@ -314,7 +320,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		if (existing) {
 			if (!isOrgAdmin(existing.orgRole)) {
 				await db.insert(workspaceMember).values({ workspaceId: scope.workspace.id, userId: existing.id, role }).onConflictDoUpdate({ target: [workspaceMember.workspaceId, workspaceMember.userId], set: { role } });
-				accessChanged(scope.workspace.id);
+				accessChanged(scope.workspace.id, existing.id);
 			}
 			return c.json({ outcome: "granted" as const, url: null }, 200);
 		}

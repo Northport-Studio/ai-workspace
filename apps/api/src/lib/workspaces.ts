@@ -128,6 +128,7 @@ export class Workspaces {
 			autoApproveSpec: row.autoApproveSpec,
 			autoPush: row.autoPush,
 			autoOpenPr: row.autoOpenPr,
+			prProjectContext: row.prProjectContext,
 			autoResume: row.autoResume,
 			verificationDepth: row.verificationDepth,
 			mergeQueueWaitForChecks: row.mergeQueueWaitForChecks,
@@ -546,7 +547,9 @@ export class Workspaces {
 				const owner = url.pathname.split("/").filter(Boolean)[0]?.toLowerCase();
 				const installations = await db.select().from(githubInstallation).where(eq(githubInstallation.orgId, row.orgId));
 				const match = installations.find((i) => i.accountLogin.toLowerCase() === owner && !i.suspendedAt);
-				if (match) auth = { token: await github.installationToken(match.installationId) };
+				// Writing the code of that one repository, nothing else the installation may do.
+				const fullName = url.pathname.replace(/^\/+|\.git$|\/+$/g, "");
+				if (match) auth = { token: await github.installationToken(match.installationId, { repositories: [fullName], permissions: { contents: "write", metadata: "read" } }) };
 			}
 		} catch {
 			return false;

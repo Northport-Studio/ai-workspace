@@ -181,6 +181,14 @@ describe("the bar under a finished project's spec", () => {
 		expect(road(project([AT.merge!, { ...AT["open-pr"]!, slug: "design-system" }]))).toBe("open-prs: (Push branch) | Open PRs* [Queue for merge] | Close project");
 	});
 
+	test("unfinished plan steps: Continue working is primary, merging stays but is not", () => {
+		const bar = doneBar(project([AT.merge!]), null, 2);
+		expect(bar.actions[0]).toMatchObject({ id: "continue", primary: true });
+		expect(bar.actions.find((a) => a.id === "merge-close")?.primary).toBeUndefined();
+		expect(bar.head).toBe("2 steps are not done");
+		expect(doneBar(project([AT.merge!]), null, 0).actions[0]).not.toMatchObject({ id: "continue" });
+	});
+
 	test("in the merge queue: the bar says where the queue is, and offers Remove (and Retry once it failed)", () => {
 		const open = [AT.conflict!];
 		expect(road(project(open, { state: "queued", position: 2, error: null, paused: false }))).toBe("queued: Queued……* | Pause queue | Remove from queue | Close project");

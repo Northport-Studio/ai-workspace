@@ -35,15 +35,16 @@ afterAll(() => e2e?.stop());
 
 describe("prototypes", () => {
 	test(
-		"Build prototype on a selection, from the request field: the block appears at once, working, joined to the selected block by a thin line; then it shows the gallery, and the files are in Files",
+		"Build prototype on a selection, from the board's work composer: the block appears at once, working, joined to the selected block by a thin line; then it shows the gallery, and the files are in Files",
 		journey("prototype-make", () => [alex], async () => {
 			await byId(alex, brief).locator("[data-note-head]").click();
 			await until("one block selected", () => selectionOf(alex), (ids) => ids.length === 1);
 			const before = await alex.locator(TOP).count();
-			// The request field has the selected block as its context; "Prototype" is one of its four kinds. No form, no dialog.
+			// The board's work composer has the selected block as its context; "Prototype" is one of its four modes. No form, no dialog.
 			const field = boardRequest(alex);
 			await field.waitFor(T);
-			expect(await field.locator("[data-request-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-request-chip")))).toEqual([brief]);
+			expect(await field.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")))).toEqual([`block:${brief}`]);
+			expect(await field.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "prototype", "investigate"]);
 			await requestFromBoard(alex, "prototype", "Bulk select in the asset library");
 			expect(await alex.locator("[data-dialog], [data-add-prototype]").count()).toBe(0);
 
@@ -242,7 +243,7 @@ describe("prototypes", () => {
 	);
 
 	test(
-		"the agent asks before the first round: the block says Needs you with the question, Answer opens its chat with the form, and the answer sets it to work again",
+		"the agent asks before the first round: the block says Needs your answers with the question, Answer opens its chat with the form, and the answer sets it to work again",
 		journey("prototype-question", () => [alex], async () => {
 			// "Start work" left the project open: back to the board.
 			await toFirstBoard(alex);
@@ -258,7 +259,7 @@ describe("prototypes", () => {
 
 			// The question is on the block, not only in its chat: Needs you, what is asked, and Answer as the one button.
 			await until("the block asks", () => asked.getAttribute("data-prototype-state"), (s) => s === "asking", 60_000);
-			expect(await asked.innerText()).toContain("Needs you");
+			expect(await asked.innerText()).toContain("Needs your answers");
 			expect((await asked.locator("[data-prototype-asking] [data-prototype-question]").innerText()).trim()).toBe("Which page does it start from?");
 			expect(await asked.locator("[data-prototype-empty]").count()).toBe(0);
 			expect(await asked.locator("[data-prototype-actions] button").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["Answer"]);

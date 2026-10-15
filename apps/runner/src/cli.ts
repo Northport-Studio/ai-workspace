@@ -23,8 +23,10 @@ import { readOwner, releaseOwner } from "./data-dir-owner.ts";
 import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
 import { log, muteLog, redact } from "./log.ts";
-import { configPath, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
+import { configPath, currentToken, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
 import { RpcError, RpcRegistry } from "./rpc.ts";
+import { addOrg, adoptOrgLayout, listOrgs, removeOrg, rollbackOrgLayout } from "./orgs.ts";
+import { OrgSessions } from "./org-sessions.ts";
 import { Runner } from "./runner.ts";
 import {
 	controlService,
@@ -84,6 +86,10 @@ Usage:
                                                   and DNS, the TXT record, Docker, ports and the edge tunnel checked
   yard runner hosting set [--listen <host:port>] [--cert <file> --key <file>] [--acme-email <email>] [--dns-token-file <file>]
                                                   Hosting's settings that stay on this machine
+  yard runner add-org <org-id> <token>            Add an organization to this runner: it serves it too, within seconds, no restart
+  yard runner remove-org <org-id>                 Stop serving an organization; its data stays under <data-dir>/orgs/<org-id>
+  yard runner org-layout rollback                 Restore the state taken before the per-org layout (stop the runner first,
+                                                  then start the previous version)
   yard runner doctor                              Check this machine can host workspaces
   yard runner status                              Show the saved configuration
   yard runner adopt-data-dir --yes                Let the next runner to connect claim this data directory (it belonged to another runner)
@@ -91,8 +97,9 @@ Usage:
                                                   and restart every runner service on this machine. --force installs it again
   yard version
 
-  Every runner command takes --data-dir <path> to pick the runner: one runner per data directory, each with its own
-  service (default: /var/lib/yard as root on Linux, ~/.yard otherwise).
+  One runner process serves many organizations (yard runner add-org). A machine rarely needs more than one runner;
+  for an advanced setup with several, every runner command takes --data-dir <path> to pick the runner, each with its
+  own service (default: /var/lib/yard as root on Linux, ~/.yard otherwise).
 
 Working with Yard:
   yard login [--api <url>] [--scopes read,write] [--no-browser]
@@ -215,7 +222,7 @@ async function checkToken(config: RunnerConfig, apiUrl: string, token: string, o
 	link.start();
 	try {
 		await waitFor(() => link.runnerId !== null || link.refusal !== null || link.duplicate, 15_000);
-		if (link.runnerId) return { ok: true, runnerId: link.runnerId };
+		if (link.runnerId) return { ok: true, runnerId: link.runnerId, org: link.org };
 		if (link.refusal) return { ok: false, refused: true, reason: link.refusal };
 		// The API knows the token, but this runner is connected already (its service, still on the old settings).
 		if (link.duplicate) return { ok: true, runnerId: readOwner(config.dataDir)?.runnerId ?? readRuntimeStatus(config.dataDir)?.runnerId ?? "connected elsewhere" };
@@ -614,7 +621,8 @@ async function holderKind(dataDir: string, holder: number): Promise<ServiceManag
 	return state?.pid === holder ? serviceManager() : null;
 }
 
-const linkLine = (status: RuntimeStatus) => (status.connected ? `connected to ${status.apiUrl} as ${status.runnerId} (since ${status.changedAt})` : `not connected to ${status.apiUrl ?? "the API"} since ${status.changedAt}; it keeps trying`);
+const linkLine = (status: RuntimeStatus) =>
+	`${status.connected ? `connected to ${status.apiUrl} as ${status.runnerId} (since ${status.changedAt})` : `not connected to ${status.apiUrl ?? "the API"} since ${status.changedAt}; it keeps trying`}${status.updatePending ? "; an update installs once nothing runs" : ""}`;
 
 /** What `start` and `up` say instead of starting a second runner. */
 function alreadyRunning(holder: number, service: ServiceManager | null, status: RuntimeStatus | null, shared?: { dataDir: string; token: string | null }): void {
@@ -671,6 +679,8 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 	setInterval(() => heartbeatInstanceLock(config.dataDir, config.token), 10_000).unref();
 	const runtime: RuntimeStatus = { pid: process.pid, startedAt: new Date().toISOString(), version: RUNNER_VERSION, service: by, apiUrl: config.apiUrl, connected: false, runnerId: null, changedAt: new Date().toISOString() };
 	writeRuntimeStatus(config.dataDir, runtime);
+	// The first start under the per-org layout moves the single-org state to `orgs/default` (backup kept).
+	await adoptOrgLayout(config, hostExec);
 	const runner = new Runner(config);
 	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir });
 	if (config.mode === "direct") log.warn("not_containerized", { note: "direct mode: workspaces run as processes on this machine" });
@@ -692,6 +702,9 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		}
 	}
 
+	// Orgs added with `yard runner add-org` are served by this process too, each in a session of its own.
+	const sessions = new OrgSessions(runner, config, { apiUrl: config.apiUrl });
+	sessions.watch();
 	const state: { outcome: "stopped" | "fatal" | "updated" } = { outcome: "stopped" };
 	/** Who starts the new executable once this one stops. */
 	const restartBy: "service" | "container" | "self" = by ? "service" : existsSync("/.dockerenv") ? "container" : "self";
@@ -735,6 +748,11 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 			log.info("updated", { from: update.current, to: update.latest, restart: restartBy });
 			state.outcome = "updated";
 		};
+		// "Update when idle" from the app: `yard runner service status` says so while it waits.
+		runner.onUpdatePending = (pending) => {
+			runtime.updatePending = pending;
+			writeRuntimeStatus(config.dataDir, runtime);
+		};
 		// Asked for by an admin in the app.
 		runner.selfUpdate = async (force = false) => {
 			if (!compiled) throw new RpcError("update_unavailable", "This runner runs from a checkout. Update the checkout: git pull && bun install.");
@@ -752,7 +770,20 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 			return { from: update.current, to: update.latest, restart: restartBy };
 		};
 
+		// Asked for by an admin in the app: the same exit as after an update, on the build already installed.
+		runner.selfRestart = async (force = false) => {
+			if (installing || state.outcome === "updated") throw new RpcError("update_in_progress", "An update or restart is already under way.");
+			if (!force && runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this runner. Try again when it is idle.");
+			if (force) log.info("restart_forced", { work: runner.boxes.busyWork().length });
+			log.info("restart_requested", { restart: restartBy });
+			state.outcome = "updated";
+			setTimeout(resolve, 500);
+			return { restart: restartBy };
+		};
+
 		const check = async () => {
+			// An update asked for "when idle" whose last hold ended without the runner noticing.
+			await runner.installPendingUpdate();
 			try {
 				const update = await checkForUpdate(config.apiUrl!);
 				if (!update) return;
@@ -772,6 +803,7 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		setInterval(check, config.autoUpdate ? UPDATE_CHECK_EVERY_MS / 6 : UPDATE_CHECK_EVERY_MS).unref?.();
 	});
 	await stopped;
+	await sessions.stop();
 	await runner.stop();
 	clearRuntimeStatus(config.dataDir);
 	releaseInstanceLock(config.dataDir);
@@ -1046,7 +1078,7 @@ async function listCommand(): Promise<number> {
 			file,
 			state: state.running ? "running" : state.state,
 			enabled: state.enabled,
-			link: runtime && state.running && runtime.pid === state.pid ? (runtime.connected ? `connected as ${runtime.runnerId}` : "not connected") : null,
+			link: runtime && state.running && runtime.pid === state.pid ? `${runtime.connected ? `connected as ${runtime.runnerId}` : "not connected"}${runtime.updatePending ? " · update waits until idle" : ""}` : null,
 			apiUrl: saved?.apiUrl ?? null,
 			enrolled: !!saved?.token,
 		});
@@ -1121,7 +1153,7 @@ async function serviceStatusCommand(config: RunnerConfig): Promise<number> {
 		restarts: state?.restarts ?? null,
 		waitingFor: waiting ? holder : null,
 		terminalRunner: holder !== null && holder !== state?.pid ? holder : null,
-		link: runtime ? { connected: runtime.connected, apiUrl: runtime.apiUrl, runnerId: runtime.runnerId, since: runtime.changedAt, pid: runtime.pid } : null,
+		link: runtime ? { connected: runtime.connected, apiUrl: runtime.apiUrl, runnerId: runtime.runnerId, since: runtime.changedAt, pid: runtime.pid, updatePending: runtime.updatePending === true } : null,
 		log: logTarget,
 		recentLogs: logs,
 	};
@@ -1241,8 +1273,19 @@ async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 	}
 	const lines = Number(arg("lines") ?? arg("n") ?? 50);
 	const argv = logsCommand(config.dataDir, t, { follow: has("follow") || process.argv.includes("-f"), lines: Number.isFinite(lines) ? lines : 50 }, inst);
-	const proc = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
-	return proc.exited;
+	if (!Bun.which(argv[0] ?? "")) {
+		fail(`${argv[0]} is not installed here, so the service's log cannot be read from this shell (a container without systemd has none).`);
+		say("  In a container, read the container's output from the host: docker logs <container>");
+		say("  (on Coolify, the application's Logs tab shows the same), or use the host's log viewer.");
+		return 1;
+	}
+	try {
+		const proc = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+		return await proc.exited;
+	} catch (err) {
+		fail(`could not run ${argv[0]}: ${err instanceof Error ? err.message : String(err)}`);
+		return 1;
+	}
 }
 
 /**
@@ -1304,7 +1347,7 @@ const holdsRunner = (dir: string) => !!loadPersistedConfig(dir)?.token || !!read
  */
 function secondRunnerDir(base: string, token: string): { dir: string; existing: boolean } {
 	for (const dir of [...installedServices().map((s) => s.instance.dataDir), ...runnerDirs(base)]) {
-		if (dir !== base && loadPersistedConfig(dir)?.token === token) return { dir, existing: true };
+		if (dir !== base && loadPersistedConfig(dir)?.token === currentToken(dir, token)) return { dir, existing: true };
 	}
 	for (let n = 2; ; n++) {
 		const dir = join(base, `runner-${n}`);
@@ -1359,7 +1402,7 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 		failStep("Data directory", "no usable data directory given", [], `${upCommand} --data-dir <path>`);
 		return 1;
 	}
-	if (!token || token === saved?.token) return { dir: current };
+	if (!token || currentToken(current, token) === saved?.token) return { dir: current };
 	const second = secondRunnerDir(current, token);
 	if (second.existing) return { dir: second.dir, note: "this token's runner, set up earlier" };
 	if (owner?.runnerId) {
@@ -1382,20 +1425,44 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 	const runnerId = owner?.runnerId ?? readRuntimeStatus(current)?.runnerId;
 	say(`This machine already has a runner in ${current}`);
 	say(`  ${[runnerId ? `runner ${runnerId}` : "a runner", saved?.apiUrl ? `connected to ${saved.apiUrl}` : null, state ? `service ${serviceName(inst, t)} (${state.running ? "running" : state.state})` : "no service"].filter(Boolean).join("  ·  ")}`);
-	say("What should this token do?");
-	say(`  1) Add a second runner next to it, in ${second.dir} (recommended)`);
-	say(`  2) Replace that runner: move its service to this token (its workspaces stay in ${current})`);
 	const replaceSteps = owner?.runnerId ? commandChain(["yard runner service stop", "yard runner adopt-data-dir --yes", "yard runner up --token <token> --replace"]) : "yard runner up --token <token> --replace";
+	const secondCommand = `yard runner up --token <token> --data-dir ${second.dir}   (the install script takes --data-dir too)`;
+	// The org the token belongs to: what `add-org` needs. Asked without the device key, so nothing is pinned by asking.
+	const api = (arg("api") ?? saved?.apiUrl ?? DEFAULT_API_URL).replace(/\/$/, "");
+	let who = await checkToken(loadConfig(), api, token, { device: false });
+	if (!who.ok && who.refused && /refused this machine/.test(who.reason)) who = await checkToken(loadConfig(), api, token);
+	const orgId = who.ok ? who.org : null;
+	if (!orgId) {
+		failStep("Data directory", `this token's organization could not be resolved${who.ok ? " (a personal or official runner has none)" : `: ${who.reason}`}`, [`to add a second runner:  ${secondCommand}`, `to replace that runner:  ${replaceSteps}`], "to add an organization to the existing runner: yard runner add-org <org-id> <token>");
+		return 1;
+	}
+	const addCommand = `yard runner add-org ${orgId} <token>${dataDirFlag(current)}`;
+	say("What should this token do?");
+	say(`  1) Add this org (${orgId}) to the existing runner: no new service, no restart (recommended)`);
+	say(`  2) Add a second runner next to it, in ${second.dir} (advanced)`);
+	say(`  3) Replace that runner: move its service to this token (its workspaces stay in ${current})`);
 	let answer: string | null;
 	if (has("yes")) answer = "1";
 	else {
-		answer = ask(prompt("Choose 1 or 2", "Enter for 1"));
+		answer = ask(prompt("Choose 1, 2 or 3", "Enter for 1")) ;
 		if (answer === null) {
-			failStep("Data directory", "nothing was changed: there is no terminal to ask on", [`to replace that runner instead:  ${replaceSteps}`], `to add a second runner: yard runner up --token <token> --data-dir ${second.dir}   (the install script takes --data-dir too)`);
+			failStep("Data directory", "nothing was changed: there is no terminal to ask on", [`to add a second runner:  ${secondCommand}`, `to replace that runner:  ${replaceSteps}`], `to add this org to the existing runner: ${addCommand}`);
 			return 1;
 		}
+		if (answer.trim() === "") answer = "1";
 	}
-	if (answer.trim() === "2") {
+	if (answer.trim() === "1") {
+		try {
+			addOrg(current, orgId, token);
+		} catch (error) {
+			failStep("Data directory", error instanceof Error ? error.message : String(error), [`to add a second runner:  ${secondCommand}`, `to replace that runner:  ${replaceSteps}`], addCommand);
+			return 1;
+		}
+		const running = otherInstance(current);
+		say(stepLine("Data directory", "done", `${orgId} added to the runner in ${current}. ${running !== null ? `The running service (pid ${running}) opens its session within a few seconds.` : "Its session opens when the runner starts."}`));
+		return 0;
+	}
+	if (answer.trim() === "3") {
 		if (owner?.runnerId) {
 			// Its workspaces belong to that runner: the new one would be refused the data directory at its first connection.
 			// Asked here, the steps are done here: its service stopped, the directory released, then this runner takes it.
@@ -1504,7 +1571,7 @@ async function up(): Promise<number> {
 	}
 
 	// 2. Token: checked and saved before anything that can fail, so it is never asked for twice.
-	let token = tokenArg ?? null;
+	let token = tokenArg ? currentToken(before.dataDir, tokenArg) : null;
 	if (!token && !before.token) {
 		token = tty ? askSecret(prompt("Runner token", "from Yard → Runners → Register runner; typing is hidden")) : null;
 		if (!token) {
@@ -1867,6 +1934,49 @@ async function main(): Promise<number> {
 			say(`Released ${config.dataDir}: the next runner to connect claims it.`);
 			return 0;
 		}
+		case "org-layout": {
+			const config = loadConfig();
+			if (process.argv[3] !== "rollback") {
+				fail("usage: yard runner org-layout rollback   (restores the state taken before the per-org layout; stop the runner first, then start the previous version)");
+				return 1;
+			}
+			const running = otherInstance(config.dataDir);
+			if (running !== null) {
+				fail(`a runner is running on this data directory (pid ${running}). Stop it first.`);
+				return 1;
+			}
+			try {
+				rollbackOrgLayout(config.dataDir);
+				say(`Restored the single-org layout in ${config.dataDir} from backup-pre-orgs. Start the previous version of the runner now.`);
+				return 0;
+			} catch (error) {
+				fail(error instanceof Error ? error.message : String(error));
+				return 1;
+			}
+		}
+		case "add-org":
+		case "remove-org": {
+			const config = loadConfig();
+			const [id, token] = process.argv.slice(3).filter((a) => !a.startsWith("-"));
+			try {
+				if (command === "remove-org") {
+					if (!id) throw new Error("usage: yard runner remove-org <org-id>");
+					removeOrg(config.dataDir, id);
+					const running = otherInstance(config.dataDir);
+					say(`Org ${id} removed from this runner${running !== null ? `; the running service (pid ${running}) closes its session within a few seconds` : ""}. Its data stays under ${config.dataDir}/orgs/${id}.`);
+				} else {
+					const t = token ?? process.env.RUNNER_ORG_TOKEN;
+					if (!id || !t) throw new Error("usage: yard runner add-org <org-id> <token>   (or RUNNER_ORG_TOKEN)");
+					addOrg(config.dataDir, id, t);
+					const running = otherInstance(config.dataDir);
+					say(`Org ${id} added (${listOrgs(config.dataDir).length} extra). ${running !== null ? `The running service (pid ${running}) opens its session within a few seconds.` : "Its session opens when the runner starts."}`);
+				}
+				return 0;
+			} catch (error) {
+				fail(error instanceof Error ? error.message : String(error));
+				return 1;
+			}
+		}
 		case "setup":
 			return (await setup(loadConfig(), has("rebuild"))) ? 0 : 1;
 		case "direct":
@@ -1874,7 +1984,8 @@ async function main(): Promise<number> {
 		case "hosting":
 			return hostingCommand(loadConfig());
 		case "enroll": {
-			const token = arg("token");
+			const given = arg("token");
+			const token = given ? currentToken(loadConfig().dataDir, given) : undefined;
 			const apiUrl = (arg("api") ?? DEFAULT_API_URL).replace(/\/$/, "");
 			if (!token) {
 				fail("usage: yard runner enroll --token <token> [--api <url>]");

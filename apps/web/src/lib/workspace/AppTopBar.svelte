@@ -45,17 +45,15 @@
 		onworkspaceaction?: (id: string) => void;
 		/** The organisation's home is the page shown: "All workspaces" is the place you are in. */
 		home?: boolean;
-		/** On a narrow window that is not a phone, the button that opens the workspace's sidebar as a drawer; `needsYou` projects wait for the person. */
-		projects?: { count: number; needsYou: number; open: boolean; onopen: () => void };
+		/** A narrow window and a phone: ☰ at the left opens the workspace's sidebar as a drawer; `needsYou` projects wait for the person. */
+		sidebar?: { needsYou: number; open: boolean; onopen: () => void };
 		/** Who has the workspace open, this person included. */
 		people?: PresencePerson[];
-		/** The runner, when it is offline or near a limit (`runnerChip`); null when it is fine. */
+		/** The runner, when it is offline, lagging or near a limit (`runnerChip`); null when it is fine. */
 		runner?: (RunnerChipState & { onretry?: () => void; retrying?: boolean; onmove?: () => void; settingsHref?: string }) | null;
-		/** More of the phone's switcher sheet: the workspace's places that its bottom bar has no room for; `close` closes the sheet. */
-		places?: Snippet<[close: () => void]>;
 	}
 
-	let { nav, orgSlug, org, workspace = null, admin, menus, links = [], onsearch, onshare, onfeedback, home = false, projects, people, runner = null, places, workspaceActions = [], onworkspaceaction }: Props = $props();
+	let { nav, orgSlug, org, workspace = null, admin, menus, links = [], onsearch, onshare, onfeedback, home = false, sidebar, people, runner = null, workspaceActions = [], onworkspaceaction }: Props = $props();
 
 	let accountOpen = $state(false);
 	let presenceOpen = $state(false);
@@ -130,6 +128,22 @@
 </script>
 
 <TopNav homeHref="/{orgSlug}" {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {menus} {onsearch}>
+	{#snippet lead()}
+		{#if sidebar}
+			<button
+				type="button"
+				class={["relative grid size-11 flex-none place-items-center rounded-control border-none text-fg", sidebar.open ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]}
+				aria-label="Open the sidebar{sidebar.needsYou ? `, ${sidebar.needsYou} need you` : ''}"
+				aria-haspopup="dialog"
+				aria-expanded={sidebar.open}
+				data-sidebar-open
+				onclick={sidebar.onopen}
+			>
+				<Icon name="menu" size={20} />
+				{#if sidebar.needsYou}<span class="absolute right-2 top-2 size-2 rounded-full bg-warn" aria-hidden="true"></span>{/if}
+			</button>
+		{/if}
+	{/snippet}
 	{#snippet switchers()}
 		<ContextSwitcher
 			org={{ id: org?.id ?? orgSlug, name: orgName }}
@@ -149,23 +163,8 @@
 			loading={nav.preview ? !nav.previewLoaded : !nav.workspaces.loaded}
 			onaction={(action) => (action.id === "new" ? nav.openNew() : onworkspaceaction?.(action.id))}
 			{phone}
-			more={places}
 			class={phone ? "max-w-[220px]" : "max-w-[440px]"}
 		/>
-		{#if projects}
-			<button
-				type="button"
-				class={["relative inline-flex h-10 flex-none items-center gap-1.5 rounded-control border border-line-strong px-2.5 text-body text-fg", projects.open ? "bg-surface-active" : "bg-surface hover:bg-surface-hover"]}
-				aria-label="Boards and projects{projects.needsYou ? `, ${projects.needsYou} need you` : ''}"
-				aria-haspopup="dialog"
-				aria-expanded={projects.open}
-				data-projects-button
-				onclick={projects.onopen}
-			>
-				<Icon name="panel-left" size={16} /><span>Places</span>
-				{#if projects.needsYou}<span class="absolute right-[3px] top-[3px] size-2 rounded-full bg-accent" aria-hidden="true"></span>{/if}
-			</button>
-		{/if}
 	{/snippet}
 	{#snippet status()}
 		{#if runner && !phone}
@@ -209,7 +208,7 @@
 				onswitch={() => nav.toggle("workspace", true)}
 				{orgLinks}
 				links={accountLinks}
-				theme={appearance.theme}
+				theme={appearance.skin ? null : (appearance.theme as "system" | "light" | "dark")}
 				ontheme={(theme) => appearance.setTheme(theme)}
 				onselect={(id) => (id === "feedback" ? onfeedback?.() : id === "profile" ? void openAccount("profile") : undefined)}
 				onsignout={signOut}

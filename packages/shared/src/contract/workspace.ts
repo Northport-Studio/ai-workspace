@@ -111,6 +111,8 @@ export const Workspace = z
 		autoPush: z.boolean(),
 		/** After that push, pull requests are opened for the branches that have none. Only with `autoPush`. */
 		autoOpenPr: z.boolean(),
+		/** Pull requests Yard opens say where they come from (the project's link, the agent's summary from the chat, the spec). Off by default: they describe only the change. */
+		prProjectContext: z.boolean(),
 		/** A chat whose turn was cut off by its runner going offline carries on by itself when the runner is back. */
 		autoResume: z.boolean(),
 		/** How far its agents go to verify their work; a project may set its own. */
@@ -180,6 +182,7 @@ export const UpdateWorkspaceBody = z
 		autoPush: z.boolean(),
 		/** Needs `autoPush`: turning this on turns that on, and turning that off turns this off. */
 		autoOpenPr: z.boolean(),
+		prProjectContext: z.boolean(),
 		autoResume: z.boolean(),
 		verificationDepth: VerificationDepth,
 		mergeQueueWaitForChecks: z.boolean(),

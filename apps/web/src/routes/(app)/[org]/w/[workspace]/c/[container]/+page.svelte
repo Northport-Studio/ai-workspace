@@ -5,7 +5,8 @@
 	 * While its spec is written or waits for a review (`creating` or `draft`, flow `spec`) the page is the spec: the
 	 * request, the spec in the block editor, "Context N" as a tab of the chat, and "Start work" at its foot.
 	 * Once started it is the project page: its name, where it is (Spec, Work, Review, Merged), and the cards Spec,
-	 * Progress, App, Context, Changes and Git, with Worktrees and what it made as sections under them. The next step is
+	 * Progress, Criteria, App, Context, Changes and Git (beside the report once the work is done, for the review), with Worktrees and
+	 * what it made as sections under them. The next step is
 	 * the page's one primary button (`SpecActions`). Files, Git and Apps are views the header links to
 	 * (`?tab=files|git|apps|ports`); the spec opens over the project page (`?open=spec`). A finished project shows its
 	 * sections read-only (`ClosedProject`).
@@ -14,22 +15,27 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { Block } from "@yard/shared/canvas";
-	import { Avatar, Banner, Button, ConfirmDialog, CriteriaProgress, DialogBody, DialogFooter, DialogHeader, Icon, IconButton, ListSection, Menu, MenuDivider, MenuItem, Modal, PageCard, PaperPane, ProjectRow, Select, Skeleton, SpecPanel, Spinner, StageTracker, Status, Tag, type SelectOption } from "@yard/shared/ui";
+	import { Avatar, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Icon, IconButton, ListSection, Menu, MenuDivider, MenuItem, Modal, PageCard, PaperPane, ProjectRow, Select, Skeleton, SpecPanel, Spinner, StageTracker, Status, Tag, type SelectOption } from "@yard/shared/ui";
 	import AppCard from "#lib/container/AppCard.svelte";
 	import ChangesCard from "#lib/container/ChangesCard.svelte";
+	import CriteriaCard from "#lib/container/CriteriaCard.svelte";
 	import ProgressCard from "#lib/container/ProgressCard.svelte";
 	import { ProjectAttachments } from "#lib/container/project-attachments.svelte.ts";
 	import { ProjectChanges } from "#lib/container/project-changes.svelte.ts";
 	import ReportCard from "#lib/container/ReportCard.svelte";
+	import ReviewSection, { REVIEW_TABS, type ReviewTab } from "#lib/review/ReviewSection.svelte";
+	import { digestOptIn } from "#lib/review/digest-optin.svelte.ts";
+	import { ReviewDigestState } from "#lib/review/review-digest.svelte.ts";
+	import type { ReviewChange } from "@yard/shared/contract";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
 	import { blockIcon } from "#lib/canvas/list-rows.ts";
 	import { agentAtWork } from "#lib/state/containers.svelte.ts";
 	import ClosedProject from "#lib/container/ClosedProject.svelte";
 	import ProjectProgress from "#lib/container/ProjectProgress.svelte";
 	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
-	import type { ContextRef } from "#lib/workspace/request.svelte.ts";
+	import type { ContextRef } from "#lib/workspace/context-ref.ts";
 	import SpecActions from "#lib/container/SpecActions.svelte";
-	import { BLOCK_KIND, gitLadder, isMade, pinnedLine, PROJECT_STAGES, projectStage, specOutline, startedLine, worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
+	import { BLOCK_KIND, gitLadder, isMade, linkedItemsOf, linkedLine, type LinkedItemRef, pinnedLine, PROJECT_STAGES, projectStage, specOutline, startedLine, worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { baseName } from "#lib/container/git-ladder.ts";
 	import ExpandOverlay from "#lib/canvas/ExpandOverlay.svelte";
@@ -38,6 +44,8 @@
 	import ProjectPrototypes from "#lib/canvas/ProjectPrototypes.svelte";
 	import { tabName } from "#lib/state/sheets.svelte.ts";
 	import { tabHref } from "#lib/workspace/places.ts";
+	import { boardHref } from "#lib/board/screen.svelte.ts";
+	import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
 	import AppsPanel from "#lib/apps/AppsPanel.svelte";
 	import PortsPanel from "#lib/container/PortsPanel.svelte";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
@@ -209,6 +217,33 @@
 
 	// ── Sections ────────────────────────────────────────────────────────
 	let folded = $state.raw<ReadonlySet<ProjectSectionId>>(new Set());
+	// ── Linked: what the project was started with ─────────────────────
+	let linkedFolded = $state(false);
+	const LINKED_ICON = { doc: "file-text", prototype: "monitor", file: "file", project: "layers", research: "search" } as const;
+	const LINKED_KIND = { doc: "Doc", prototype: "Prototype", file: "File", project: "Project", research: "Research" } as const;
+	function linkedTitle(item: LinkedItemRef): string {
+		if (item.kind === "project") {
+			const found = containers.items.find((other) => other.id === item.id);
+			return found ? found.title || found.slug : (item.label ?? "Project");
+		}
+		if (item.kind === "file") return item.label || item.id.split("/").pop() || item.id;
+		return item.label || "Untitled";
+	}
+	/** Where an item opens; null while it cannot be told (a file). */
+	function linkedHref(item: LinkedItemRef): string | null {
+		const sheets = session.sheets;
+		if (item.kind === "project") {
+			const found = containers.items.find((other) => other.id === item.id);
+			return found ? session.containerHref(found.slug) : null;
+		}
+		if (item.kind === "research") return tabHref(base, item.id);
+		const board = item.boardId ?? sheets?.boards[0]?.id;
+		if (!board) return null;
+		if (item.kind === "prototype") return prototypeHref(base, board, item.id);
+		if (item.kind === "doc") return boardHref(base, sheets?.tabsOf(board)[0]?.id ?? null, { doc: item.id });
+		return null;
+	}
+
 	function fold(id: ProjectSectionId, on = !folded.has(id)) {
 		const next = new Set(folded);
 		if (on) next.add(id);
@@ -374,15 +409,6 @@
 	const criteria = $derived(view && synced && view.criteria && view.criteria.total > 0 ? view.criteria : (container?.criteria ?? { done: 0, total: 0 }));
 	const specLoading = $derived(!!container && container.status !== "creating" && !specText && (!view || (view.canvas.sync !== "synced" && view.canvas.sync !== "unavailable")));
 	const specError = $derived(view?.canvas.sync === "unavailable" && !specText ? `spec.md cannot be opened right now${session.runnerOnline ? "." : ": the runner is offline."}` : null);
-	/** The base commits blocked criteria were compared against, one per repository, shown beside the criteria count. */
-	const baselines = $derived.by(() => {
-		const seen = new Map<string, { repo: string; branch: string; sha: string; count: number }>();
-		for (const item of container?.criteria.open ?? []) {
-			const b = item.blocked;
-			if (b && !seen.has(b.repo)) seen.set(b.repo, { repo: b.repo, branch: baseName(b.branch), sha: b.baseSha, count: b.count });
-		}
-		return [...seen.values()];
-	});
 	/** The board tab the project was made on: the spec block it started from is there. */
 	const source = $derived.by(() => {
 		const sheets = session.sheets;
@@ -475,6 +501,8 @@
 	const TWO_COLUMNS = 720;
 	const twoColumns = $derived(pageWidth >= TWO_COLUMNS);
 	const worktrees = $derived(repos.filter((repo) => repo.mode === "worktree"));
+	/** A done project is reviewed: its Git card and its changes come up beside the report. */
+	const reviewing = $derived(container?.status === "done");
 	const ladder = $derived(container ? gitLadder(container.repos, container.status === "done" && !agentAtWork(container)) : []);
 
 	// The files the worktrees changed, read again whenever a worktree's numbers move (a commit, an edit by the agent).
@@ -490,6 +518,42 @@
 			// A worktree with nothing changed is not asked: right after a project is made its worktree may not be there yet.
 			if (container) void target.load(container.workspaceId, container.slug, worktrees.filter((repo) => repo.commits > 0 || repo.dirty > 0 || repo.additions > 0 || repo.deletions > 0).map((repo) => ({ slug: repo.slug, base: repo.base })));
 		});
+	});
+
+	// ── The review of a done project: its digest, the tab in the URL (`?review=brief|structure|diff`) ──
+	const reviewTab = $derived<ReviewTab>(REVIEW_TABS.includes(page.url.searchParams.get("review") as ReviewTab) ? (page.url.searchParams.get("review") as ReviewTab) : "brief");
+	const reviewHref = (next: ReviewTab) => `${pageHref}?review=${next}`;
+	/** One state per project in review: keyed on its id, not on every update of the project row. */
+	const reviewId = $derived(reviewing && digestOptIn.enabled && container && worktrees.length > 0 ? container.id : null);
+	const review = $derived(reviewId ? new ReviewDigestState(reviewId) : null);
+	/** A head that moved (a commit after the review started) asks for the digest again. */
+	const reviewHead = $derived(worktrees.map((repo) => `${repo.slug}:${repo.commits}/${repo.dirty}`).join("|"));
+	$effect(() => {
+		const current = review;
+		void reviewHead;
+		if (!current) return;
+		untrack(() => void current.load());
+	});
+	$effect(() => {
+		const current = review;
+		return () => current?.dispose();
+	});
+
+	// "Ask about this": a change (or the whole pull request) as a chip in the Agent composer; the change goes with the next message.
+	type AskChip = { id: string; label: string; change?: { repo: string; changeId: string; headSha: string } };
+	let asked = $state<AskChip[]>([]);
+	function askAbout(change: ReviewChange | null) {
+		const current = review?.state;
+		if (!current?.digest) return;
+		const pr = current.repos.find((r) => r.slug === current.repo)?.prNumber;
+		const chip: AskChip = change ? { id: `review:${change.id}`, label: `<> ${change.symbol?.name ?? change.paths[0]}`, change: { repo: current.repo, changeId: change.id, headSha: current.digest.headSha } } : { id: "review:pr", label: pr ? `#${pr}` : "This pull request" };
+		if (!asked.some((c) => c.id === chip.id)) asked = [...asked, chip];
+		session.layout?.setChat("open");
+	}
+	$effect(() => {
+		const changes = asked.flatMap((c) => (c.change ? [{ repo: c.change.repo, changeId: c.change.changeId }] : []));
+		untrack(() => (session.chatReviewChanges = changes));
+		return () => untrack(() => (session.chatReviewChanges = []));
 	});
 
 	// ── Files attached to the project ───────────────────────────────────
@@ -569,7 +633,7 @@
 	{#if container && status && specStatus}
 		<header class="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-bg px-4 py-2 md:min-h-14 md:px-6" data-project-header data-no-clip="project header">
 			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-3 max-sm:basis-full">
-				<a href={`${base}/projects`} class="inline-flex flex-none items-center text-body text-fg-muted no-underline hover:underline max-sm:min-h-11" data-project-crumb>Projects</a>
+				<a href={`${base}/projects`} class="inline-flex flex-none items-center text-body text-fg-muted no-underline hover:underline max-sm:min-h-11" data-project-crumb>Work</a>
 				<span class="flex-none text-fg-muted" aria-hidden="true">/</span>
 				{#if renaming}
 					{@render nameField("h-9 text-body font-semibold")}
@@ -736,6 +800,28 @@
 	{/if}
 {/snippet}
 
+<!-- What the project was linked to when started: docs, prototypes, files, other projects and research, each opening where it is. -->
+{#snippet linkedSection()}
+	{#if container}
+		{@const items = linkedItemsOf(container)}
+		{#if items.length}
+			<div id="linked" class="scroll-mt-4" data-project-section="linked" data-linked={items.length}>
+				<ListSection label="Linked" count={linkedLine(items)} open={!linkedFolded} ontoggle={() => (linkedFolded = !linkedFolded)}>
+					{#each items as item (`${item.kind}:${item.id}`)}
+						{@const href = linkedHref(item)}
+						{@const title = linkedTitle(item)}
+						<div class="flex min-h-9 items-center gap-2 px-3 text-small" data-linked-item={`${item.kind}:${item.id}`}>
+							<Icon name={LINKED_ICON[item.kind]} size={14} class="flex-none text-fg-muted" />
+							{#if href}<a class="min-w-0 flex-1 truncate text-fg no-underline hover:underline" {href} onclick={(event) => { if (!(event.metaKey || event.ctrlKey || event.shiftKey)) (event.preventDefault(), void goto(href)); }}>{title}</a>{:else}<span class="min-w-0 flex-1 truncate">{title}</span>{/if}
+							<span class="flex-none text-fg-muted">{LINKED_KIND[item.kind]}</span>
+						</div>
+					{/each}
+				</ListSection>
+			</div>
+		{/if}
+	{/if}
+{/snippet}
+
 {#snippet madeSection()}
 	{#if container && openable}
 		<!-- Hidden entirely while the project made nothing. It stays mounted: the list inside reads what there is. -->
@@ -804,13 +890,15 @@
 					{:else}
 						<p class="m-0 text-body text-fg-muted" data-spec-summary-state="empty">{canEdit ? "The spec is empty. Open it and write what should be built." : "The spec is empty."}</p>
 					{/if}
-					{#if criteria.total > 0}
-						<div data-criteria={`${criteria.done}/${criteria.total}`}><CriteriaProgress done={criteria.done} total={criteria.total} {baselines} ticks={container.criteria.ticks} lastCheck={container.criteria.lastCheck} /></div>
-					{/if}
 				</div>
 			{/if}
 		</PageCard>
 	{/if}
+{/snippet}
+
+{#snippet reviewCards()}
+	{@render gitCard()}
+	{#if container && worktrees.length > 0}<ChangesCard {container} {changes} gitHref={review ? reviewHref("structure") : hrefFor("git")} />{/if}
 {/snippet}
 
 {#snippet gitCard()}
@@ -863,12 +951,35 @@
 								<SpecActions {session} {view} {container} ongit={(repo) => void showGit(repo)} />
 							</div>
 						{/if}
-						<!-- What the agent wrote up when the work was done: the overview, before the cards it is made from. -->
-						<ReportCard {session} {container} {base} />
+						{#if reviewing}
+							<!-- The work is done: what the agent wrote up, with Git (push, pull request, merge) and the changes beside it, where the review happens. -->
+							{@const besideReport = !!container.reportAt && twoColumns}
+							<div class={["grid min-w-0 items-start gap-4", besideReport ? "grid-cols-[minmax(0,1fr)_minmax(320px,400px)]" : twoColumns ? "grid-cols-2" : "grid-cols-1"]} data-project-review={besideReport ? "beside" : "above"}>
+								{#if besideReport}
+									<ReportCard {session} {container} {base} />
+									<div class="flex min-w-0 flex-col gap-4">{@render reviewCards()}</div>
+								{:else}
+									{@render reviewCards()}
+								{/if}
+							</div>
+							<!-- One column: the report under Git, so pushing and merging stay at the top. -->
+							{#if !besideReport}<ReportCard {session} {container} {base} />{/if}
+							{#if review}<ReviewSection {container} {review} tab={reviewTab} hrefOf={reviewHref} onask={askAbout} onturnoff={() => digestOptIn.set(false)} />
+							{:else if reviewing && !digestOptIn.enabled}
+								<section class="flex min-w-0 flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3" aria-label="Review digest" data-review-optin>
+									<p class="m-0 min-w-0 flex-1 text-body text-fg-muted">The review digest is off. Turn it on to have the runner read this project by structure, fold what is proven unchanged and order what to read first. The plain diff stays in Git and Changes.</p>
+									<Button size="sm" onclick={() => digestOptIn.set(true)}>Turn on review digest</Button>
+								</section>
+							{/if}
+						{:else}
+							<!-- What the agent wrote up when the work was done: the overview, before the cards it is made from. -->
+							<ReportCard {session} {container} {base} />
+						{/if}
 						<div class={["grid min-w-0 items-start gap-4", twoColumns ? "grid-cols-2" : "grid-cols-1"]} data-project-cards={twoColumns ? "2" : "1"}>
 							<div class="flex min-w-0 flex-col gap-4">
 								{@render specCard()}
 								{#if container.status !== "creating"}<ProgressCard {container} onplan={() => openSpec("plan")} />{/if}
+								{#if container.status !== "creating" && criteria.total > 0}<CriteriaCard {container} {criteria} outline={outline.criteria} onspec={() => openSpec()} />{/if}
 								{#if startedApps.length > 0}<AppCard apps={startedApps} appsHref={hrefFor("apps")} />{/if}
 							</div>
 							<div class="flex min-w-0 flex-col gap-4">
@@ -880,11 +991,14 @@
 									{/each}
 									<p class="m-0 px-4 pb-2 pt-1 text-small text-fg-muted">The agent reads what you add at its next step.</p>
 								</PageCard>
-								{#if worktrees.length > 0 && container.status !== "creating"}<ChangesCard {container} {changes} gitHref={hrefFor("git")} />{/if}
-								{@render gitCard()}
+								{#if !reviewing}
+									{#if worktrees.length > 0 && container.status !== "creating"}<ChangesCard {container} {changes} gitHref={hrefFor("git")} />{/if}
+									{@render gitCard()}
+								{/if}
 							</div>
 						</div>
 						{#if repos.length > 0 || canEdit}{@render worktreesSection()}{/if}
+						{@render linkedSection()}
 						{@render madeSection()}
 					</div>
 				</div>
@@ -919,13 +1033,13 @@
 			{#if specPage}
 				<PageWithChat {session} placeholder="Say what to change in the spec" contextCount={contextTotal} context={contextTab}>{@render specView()}</PageWithChat>
 			{:else}
-				<PageWithChat {session} title="Agent" status={chatStatus} placeholder={container.status === "done" ? "Ask for a change, or about the work" : "Steer the agent, or ask about the work"}>{@render projectView()}</PageWithChat>
+				<PageWithChat {session} title="Agent" status={chatStatus} chips={asked} onremovechip={(id) => (asked = asked.filter((c) => c.id !== id))} placeholder={asked.length ? "Ask about this change" : container.status === "done" ? "Ask for a change, or about the work" : "Steer the agent, or ask about the work"}>{@render projectView()}</PageWithChat>
 			{/if}
 		{:else}
 			{@render header()}
 			<!-- A view the header links to: the way back to the page first, then the view's own tools. -->
 			<ViewRow>
-				<a href={pageHref} class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control px-2 text-small font-medium text-fg no-underline hover:bg-surface-hover max-sm:h-11" data-view-tab="page" data-project-back><Icon name="arrow-left" size={16} class="text-fg-muted" />Project page</a>
+				<a href={pageHref} class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control px-2 text-small font-medium text-fg no-underline hover:bg-surface-hover max-sm:h-11" data-view-tab="page" data-project-back><Icon name="home" size={16} class="text-fg-muted" />Home</a>
 				<span class="h-6 w-px flex-none bg-line" aria-hidden="true"></span>
 				<span class="flex-none text-small font-semibold text-fg" data-project-view-name>{tab === "files" ? "Files" : tab === "git" ? "Git" : tab === "ports" ? "Ports" : "Apps"}</span>
 				{#if tab === "files" && roots.length > 1}

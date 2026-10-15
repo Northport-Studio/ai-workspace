@@ -1,7 +1,7 @@
 import { activityText, type ChatQuestion, chatTitle, formatAnswers } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
 import type { ChatDelta, ChatLimitsEvent } from "@yard/shared/contract";
-import type { PrototypePrefs } from "@yard/shared/contract";
+import type { ChatPlace, PrototypePrefs } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -46,8 +46,13 @@ export interface AgentChoice {
 	effort?: string;
 }
 
+/** What `submit` sends with besides the composer's own: the agent, and the board's doc the message was written on. */
+export type SubmitChoice = AgentChoice & Pick<SendOptions, "boardId" | "docId">;
+
 export interface SendOptions extends AgentChoice {
 	contextBlockIds?: string[];
+	/** Pinned blocks left out of this message's context (the pin chips the person unselected). */
+	excludedPins?: string[];
 	/** Context blocks from other tabs than the open one, each with its tab. */
 	blocks?: { sheetId: string | null; blockId: string }[];
 	/** Paths of uploaded files. */
@@ -62,9 +67,12 @@ export interface SendOptions extends AgentChoice {
 	boardId?: string;
 	docId?: string;
 	/** Docs of the board given as context, whole or by section (the composer's ticks). */
+	contextCanvases?: { sheetId: string }[];
 	contextDocs?: { docId: string; whole: boolean; sections?: string[] }[];
 	/** The composer's prototype mode: the preferences of this run. */
 	prototypePrefs?: PrototypePrefs;
+	/** A project chat: what was linked to the project from the chat since its last message. */
+	added?: { blockIds: string[]; repos: string[] };
 }
 
 /** The turn in progress, as far as this tab has seen it. */
@@ -118,6 +126,24 @@ export interface ChatContextBlock {
 	sheetId?: string | null;
 }
 
+/** A doc or canvas tab dropped on the composer: context of the next message, whole. */
+export interface ChatDroppedDoc {
+	kind: "doc" | "canvas";
+	/** The doc's id, or the canvas tab's sheet id. */
+	id: string;
+	label: string;
+}
+
+/** A block or repository linked to the project from its chat: a chip until the next message, which names it as newly added. */
+export interface ChatAddedItem {
+	kind: "block" | "repository";
+	/** The block's id, or the repository's id. */
+	id: string;
+	label: string;
+	/** A repository's full name, as the agent is told it. */
+	name?: string;
+}
+
 /** Why the last send was refused. */
 export interface SendProblem {
 	/** `agent_not_connected`, `runner_offline`, `container_deleted`, `forbidden`, `rate_limited`, or the API's code. */
@@ -135,8 +161,12 @@ export interface ChatHost {
 	sheetId?(): string | null;
 	/** The page a workspace message is written on, when the agent should know: Quick start (it can then do a step of the guide). */
 	place?(): "quick-start" | undefined;
+	/** Where the person is right now (page, item, canvas tab): sent with every workspace message, so the agent is told the place of each one. */
+	location?(): ChatPlace | null;
 	/** The stats a workspace message is asked about (the Insights page): every stat of the page, or the ones named. */
 	stats?(): { allStats: true } | { statIds: string[] } | null;
+	/** Changes of a project's review digest asked about ("Ask about this"): sent with a project chat's message. */
+	reviewChanges?(): { repo: string; changeId: string }[];
 	/** A chat of this person's own was started from another one: it is shown, with the message on its way. */
 	forked?(chat: ChatDto): void;
 }
@@ -214,6 +244,10 @@ export class ChatController {
 	context = $state.raw<ChatContextBlock[]>([]);
 	/** Monitors the next message carries as context without a board block ("Flow: Sign in"); they go with that one message. */
 	monitors = $state.raw<ChatContextBlock[]>([]);
+	/** Docs and canvas tabs dropped on the composer; they go with the next message only. */
+	dropped = $state.raw<ChatDroppedDoc[]>([]);
+	/** A project chat: what was linked to the project from the chat since its last message (`ChatAddedItem`). */
+	added = $state.raw<ChatAddedItem[]>([]);
 	attachments = $state.raw<ChatAttachment[]>([]);
 	/**
 	 * A queued message being edited in the composer: its text is the draft, and what was typed before waits in `put`
@@ -382,7 +416,7 @@ export class ChatController {
 
 	// ── Realtime ────────────────────────────────────────────────────────
 
-	/** Takes a `chat.*` event from the workspace channel. Events of other chats are ignored. */
+	/** Takes a `chat.*` event from this chat's own channel (`chat:<id>`). Events of other chats are ignored. */
 	event(name: string, payload: unknown): void {
 		const chatId = (payload as { chatId?: unknown } | null)?.chatId;
 		if (typeof chatId !== "string" || this.#disposed) return;
@@ -466,6 +500,17 @@ export class ChatController {
 		return (await this.#send(text, options)) !== null;
 	}
 
+	/**
+	 * `send`, then straight into the running turn (a board's doc composer, whose text is not this chat's draft). True
+	 * once it is queued: when the turn cannot take it now, it stays queued and runs next.
+	 */
+	async sendAndSteer(text: string, options: SendOptions = {}): Promise<boolean> {
+		const item = await this.#send(text, options);
+		if (!item) return false;
+		await this.steer(item.id);
+		return true;
+	}
+
 	/** `send`, answering with the queued item (null when it was not queued). */
 	async #send(text: string, options: SendOptions): Promise<ChatQueueItemDto | null> {
 		const body = text.trim();
@@ -482,7 +527,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.boardId ? { boardId: options.boardId } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], ...(options.excludedPins?.length && !this.containerId ? { excludedPins: options.excludedPins } : {}), sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(this.host.location?.() && !this.containerId ? { location: this.host.location()! } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.boardId ? { boardId: options.boardId } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.contextCanvases?.length ? { contextCanvases: options.contextCanvases } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -506,7 +551,7 @@ export class ChatController {
 	}
 
 	/** Sends what is in the composer with the chosen agent. The draft comes back if the send is refused. */
-	async submit(choice: AgentChoice = {}): Promise<boolean> {
+	async submit(choice: SubmitChoice = {}): Promise<boolean> {
 		if (this.editing) return this.saveEdit();
 		return (await this.#submit(choice)) !== null;
 	}
@@ -515,7 +560,7 @@ export class ChatController {
 	 * Sends what is in the composer straight into the running turn: it is queued, then steered. When the turn cannot
 	 * take it now, it stays queued and runs next.
 	 */
-	async steerDraft(choice: AgentChoice = {}): Promise<boolean> {
+	async steerDraft(choice: SubmitChoice = {}): Promise<boolean> {
 		const item = await this.#submit(choice);
 		return item ? this.steer(item.id) : false;
 	}
@@ -566,7 +611,7 @@ export class ChatController {
 	}
 
 	/** `submit`, answering with the queued item (null when nothing was queued). */
-	async #submit(choice: AgentChoice): Promise<ChatQueueItemDto | null> {
+	async #submit(choice: SubmitChoice): Promise<ChatQueueItemDto | null> {
 		if (this.uploading) {
 			toasts.show("Wait for the upload to finish.");
 			return null;
@@ -578,13 +623,22 @@ export class ChatController {
 		const text = draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : "");
 		if (!text) return null;
 		const monitors = this.monitors;
+		const added = this.added;
+		const dropped = this.dropped;
 		this.draft = "";
 		this.attachments = [];
 		this.monitors = [];
-		const item = await this.#send(text, { ...choice, contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
+		this.added = [];
+		this.dropped = [];
+		const excludedPins = this.excludedPins;
+		this.excludedPins = [];
+		const newly = added.length ? { blockIds: added.flatMap((a) => (a.kind === "block" ? [a.id] : [])), repos: added.flatMap((a) => (a.kind === "repository" ? [a.name ?? a.label] : [])) } : undefined;
+		const item = await this.#send(text, { ...choice, excludedPins, ...(newly ? { added: newly } : {}), contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), ...(dropped.some((d) => d.kind === "doc") ? { contextDocs: dropped.flatMap((d) => (d.kind === "doc" ? [{ docId: d.id, whole: true }] : [])) } : {}), ...(dropped.some((d) => d.kind === "canvas") ? { contextCanvases: dropped.flatMap((d) => (d.kind === "canvas" ? [{ sheetId: d.id }] : [])) } : {}), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
 		if (!item && this.problem) {
 			if (!this.draft) this.draft = draft;
 			if (!this.monitors.length) this.monitors = monitors;
+			if (!this.added.length) this.added = added;
+			if (!this.dropped.length) this.dropped = dropped;
 			this.attachments = [...files, ...this.attachments];
 		}
 		return item;
@@ -839,6 +893,9 @@ export class ChatController {
 
 	// ── Composer ────────────────────────────────────────────────────────
 
+	/** Pinned blocks the next message leaves out (set by the work composer's Ask; one message only). */
+	excludedPins: string[] = [];
+
 	setContext(blocks: ChatContextBlock[]): void {
 		this.context = blocks;
 	}
@@ -846,6 +903,23 @@ export class ChatController {
 	removeContext(blockId: string): void {
 		this.context = this.context.filter((block) => block.id !== blockId);
 		this.monitors = this.monitors.filter((monitor) => monitor.id !== blockId);
+		this.added = this.added.filter((item) => item.id !== blockId);
+		this.dropped = this.dropped.filter((item) => item.id !== blockId);
+	}
+
+	/** Blocks dropped on the composer: context of the next message, once each. */
+	addContext(blocks: ChatContextBlock[]): void {
+		this.context = [...this.context, ...blocks.filter((block, at) => !this.context.some((have) => have.id === block.id) && blocks.findIndex((other) => other.id === block.id) === at)];
+	}
+
+	/** Docs and canvas tabs dropped on the composer: context of the next message only, once each. */
+	addDropped(items: ChatDroppedDoc[]): void {
+		this.dropped = [...this.dropped, ...items.filter((item, at) => !this.dropped.some((have) => have.id === item.id) && items.findIndex((other) => other.id === item.id) === at)];
+	}
+
+	/** Something was linked to the project from this chat: a chip until the next message, which names it as newly added. */
+	addLinked(items: ChatAddedItem[]): void {
+		this.added = [...this.added, ...items.filter((item) => !this.added.some((have) => have.id === item.id))];
 	}
 
 	/** Uploads files into the workspace as attachments of the next message. */
@@ -972,6 +1046,8 @@ export class ChatTabs {
 	/** How many messages of each chat this tab has shown: the rest are unread. A chat is counted from when it was first listed. */
 	#seen = $state<Record<string, number>>({});
 	#load: Promise<boolean> | null = null;
+	/** Chats closed in this view: a list fetched before the close finished must not bring their tabs back. */
+	#closed = new Set<string>();
 	#disposed = false;
 
 	constructor(
@@ -979,6 +1055,8 @@ export class ChatTabs {
 		private readonly registry: ChatRegistry,
 		/** Null for the workspace's chats. */
 		readonly containerId: string | null,
+		/** A canvas (its sheet id): these are that canvas's own chats, which read it whole and nothing else. */
+		readonly canvasId: string | null = null,
 	) {}
 
 	/** Own chats first (in the order they were started, so a new tab opens at their end), then everyone else's by who was active last. */
@@ -1022,23 +1100,42 @@ export class ChatTabs {
 	}
 
 	load(): Promise<boolean> {
-		this.#load ??= this.#fetch().finally(() => (this.#load = null));
-		return this.#load;
+		return this.#load ?? this.#start(this.#fetch());
+	}
+
+	/** Loads again once the fetch already running is done, so what it lists is the state after a change. */
+	#reload(): Promise<boolean> {
+		const running = this.#load;
+		return this.#start(running ? running.then(() => this.#fetch()) : this.#fetch());
+	}
+
+	#start(fetch: Promise<boolean>): Promise<boolean> {
+		const load = fetch.finally(() => {
+			if (this.#load === load) this.#load = null;
+		});
+		this.#load = load;
+		return load;
 	}
 
 	async #fetch(): Promise<boolean> {
 		const ws = this.host.workspaceId();
-		const query = this.containerId ? { container: this.containerId } : {};
+		const query = this.containerId ? { container: this.containerId } : this.canvasId ? { canvas: this.canvasId } : {};
 		try {
 			const [list, mine] = await Promise.all([
 				unwrap(api.GET("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query } })),
 				unwrap(api.GET("/v1/workspaces/{ws}/chat", { params: { path: { ws }, query } })),
 			]);
 			if (this.#disposed) return false;
-			this.registry.controller(mine.id, this.containerId).adopt(mine);
-			this.mineId = mine.id;
-			const known = new Map(list.chats.filter((chat) => !chat.blockId).map((chat) => [chat.id, chat]));
-			if (!known.has(mine.id)) known.set(mine.id, summaryOf(mine));
+			const known = new Map(list.chats.filter((chat) => !chat.blockId && !this.#closed.has(chat.id)).map((chat) => [chat.id, chat]));
+			if (this.#closed.has(mine.id)) {
+				// Fetched before the close finished: this person's chat is their newest one still open.
+				const me = this.host.user().id;
+				this.mineId = [...known.values()].filter((chat) => chat.owner?.id === me).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.id ?? null;
+			} else {
+				this.registry.controller(mine.id, this.containerId).adopt(mine);
+				this.mineId = mine.id;
+				if (!known.has(mine.id)) known.set(mine.id, summaryOf(mine));
+			}
 			this.chats = [...known.values()];
 			this.#know(this.chats);
 			if (!this.selectedId || !known.has(this.selectedId)) this.selectedId = this.#preferred();
@@ -1086,7 +1183,7 @@ export class ChatTabs {
 		this.working = true;
 		try {
 			const ws = this.host.workspaceId();
-			this.add(await unwrap(api.POST("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: this.containerId ? { container: this.containerId } : {} } })));
+			this.add(await unwrap(api.POST("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: this.containerId ? { container: this.containerId } : this.canvasId ? { canvas: this.canvasId } : {} } })));
 			return true;
 		} catch (err) {
 			toasts.show(errorText(err), "error");
@@ -1116,11 +1213,13 @@ export class ChatTabs {
 	async close(chatId: string): Promise<boolean> {
 		if (this.working) return false;
 		this.working = true;
+		this.#closed.add(chatId);
 		try {
 			await unwrap(api.DELETE("/v1/chats/{id}", { params: { path: { id: chatId } } }));
 			this.#remove(chatId);
 			return true;
 		} catch (err) {
+			this.#closed.delete(chatId);
 			toasts.show(errorText(err), "error");
 			return false;
 		} finally {
@@ -1136,6 +1235,7 @@ export class ChatTabs {
 		const shown = this.selectedId === chatId;
 		try {
 			const fresh = await unwrap(api.POST("/v1/chats/{id}/clear", { params: { path: { id: chatId } } }));
+			this.#closed.add(chatId);
 			this.add(fresh, shown);
 			this.#remove(chatId);
 			return true;
@@ -1166,13 +1266,14 @@ export class ChatTabs {
 		// Everyone has a chat of their own to write in: the server makes the next one, and it is shown where the closed one was.
 		if (!this.mineId) {
 			const shown = this.selectedId === null;
-			void this.load().then(() => {
+			void this.#reload().then(() => {
 				if (shown && this.mineId) this.selectedId = this.mineId;
 			});
 		}
 	}
 
 	#upsert(summary: ChatSummaryDto): void {
+		if (this.#closed.has(summary.id)) return;
 		// A chat someone else started with messages in it: those are new to this person.
 		if (this.#seen[summary.id] === undefined) this.#seen = { ...this.#seen, [summary.id]: summary.owner?.id === this.host.user().id ? summary.messages : 0 };
 		const at = this.chats.findIndex((chat) => chat.id === summary.id);
@@ -1186,24 +1287,35 @@ export class ChatTabs {
 		return true;
 	}
 
-	/** Takes a `chat.*` event from the workspace channel. */
+	/**
+	 * Takes a `chat.*` notice from the workspace channel. It carries no text (a chat may be on a tab someone else may
+	 * not open): a title that is not known yet is read with the list, which only holds the chats this person may open.
+	 */
 	event(name: string, payload: unknown): void {
 		if (this.#disposed || !this.loaded) return;
 		const p = payload as { chatId?: string; id?: string; containerId?: string | null; status?: ChatStatus; createdAt?: string };
 		// A block's own chat (a stat's, a prototype's) is not a tab: it opens from its block ("Open its log").
 		if ((payload as { blockId?: string | null }).blockId) return;
 		if (name === "chat.created") {
-			const summary = payload as ChatSummaryDto;
-			if ((summary.containerId ?? null) !== this.containerId) return;
+			const notice = payload as ChatSummaryDto;
+			if ((notice.containerId ?? null) !== this.containerId) return;
+			const known = this.chats.find((chat) => chat.id === notice.id);
+			const summary = known && notice.title === null ? { ...notice, title: known.title, blockTitle: known.blockTitle } : notice;
+			// A canvas's chats are tabs of that canvas only; the workspace's tabs never show them.
+			if (!this.containerId && (this.canvasId ? summary.scope !== "canvas" || summary.scopeId !== this.canvasId : summary.scope === "canvas")) return;
 			// An empty chat of someone else's is not a tab until they write in it.
 			const mine = summary.owner?.id === this.host.user().id;
-			if (mine || summary.messages > 0) this.#upsert(summary);
+			if (mine || summary.messages > 0) {
+				this.#upsert(summary);
+				if (summary.title === null && summary.messages > 0) void this.#reload();
+			}
 			// Started in another window: it is the one this person's next work goes to here too.
 			if (mine) this.mineId = this.chats.filter((chat) => chat.owner?.id === summary.owner?.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.id ?? summary.id;
 			return;
 		}
 		if (!p.chatId) return;
 		if (name === "chat.closed") {
+			this.#closed.add(p.chatId);
 			this.#remove(p.chatId);
 			return;
 		}
@@ -1215,10 +1327,12 @@ export class ChatTabs {
 				this.selectedId = this.mineId;
 			}
 		} else if (name === "chat.message") {
-			const message = payload as ChatMessageDto;
+			const message = payload as { chatId: string; seq: number; role: string; createdAt: string };
 			const known = this.chats.find((chat) => chat.id === message.chatId);
 			// A chat that is not a tab yet becomes one when its turn starts (`chat.status` says where it is).
-			if (known) this.#patch(message.chatId, { messages: Math.max(known.messages, message.seq), lastActivityAt: message.createdAt, title: known.title ?? (message.role === "user" ? chatTitle(message.text) : null) });
+			if (known) this.#patch(message.chatId, { messages: Math.max(known.messages, message.seq), lastActivityAt: message.createdAt });
+			// Its first message names the tab: the notice has no text, the list has the title.
+			if (known && known.title === null && message.role === "user") void this.#reload();
 		}
 	}
 
@@ -1246,6 +1360,8 @@ function summaryOf(chat: ChatDto): ChatSummaryDto {
 		forkedFrom: chat.forkedFrom,
 		boardId: chat.boardId,
 		docId: chat.docId,
+		scope: chat.scope,
+		scopeId: chat.scopeId,
 		blockId: chat.blockId,
 		sheetId: chat.sheetId,
 		blockTitle: chat.blockTitle,
@@ -1264,6 +1380,8 @@ function summaryOf(chat: ChatDto): ChatSummaryDto {
  */
 export class ChatRegistry {
 	#chats = new Map<string, ChatController>();
+	/** Each controller's own channel, `chat:<id>`: its messages, the reply as it comes, its queue. */
+	#chatOffs = new Map<string, () => void>();
 	#tabs = new Map<string, ChatTabs>();
 	#off: (() => void) | null = null;
 	/** The person's own channel: their agent account's plan limits. */
@@ -1277,12 +1395,12 @@ export class ChatRegistry {
 		this.#host = { ...host, forked: (chat) => this.tabs(chat.containerId).add(chat) };
 	}
 
-	/** The tabs of the workspace's chats (`null`) or a container's. */
-	tabs(containerId: string | null): ChatTabs {
-		const key = containerId ?? "";
+	/** The tabs of the workspace's chats (`null`), a container's, or (`canvasId`) one canvas's own chats. */
+	tabs(containerId: string | null, canvasId: string | null = null): ChatTabs {
+		const key = containerId ?? (canvasId ? `canvas:${canvasId}` : "");
 		let tabs = this.#tabs.get(key);
 		if (!tabs) {
-			tabs = new ChatTabs(this.#host, this, containerId);
+			tabs = new ChatTabs(this.#host, this, containerId, containerId ? null : canvasId);
 			this.#tabs.set(key, tabs);
 		}
 		this.#listen();
@@ -1297,7 +1415,21 @@ export class ChatRegistry {
 			this.#chats.set(chatId, chat);
 		}
 		this.#listen();
+		this.#follow(chatId, chat);
 		return chat;
+	}
+
+	/** Subscribes a controller to its chat's channel; after a reconnect it reads the chat again (the reply so far included). */
+	#follow(chatId: string, chat: ChatController): void {
+		if (this.#disposed || this.#chatOffs.has(chatId)) return;
+		let joined = false;
+		const off = hub.subscribe(`chat:${chatId}`, (event) => chat.event(event.name, event.payload), {
+			onReady: () => {
+				if (joined && chat.loaded) void chat.load();
+				joined = true;
+			},
+		});
+		this.#chatOffs.set(chatId, off);
 	}
 
 	/** The controller of one chat if something made it already; never makes one. */
@@ -1309,6 +1441,8 @@ export class ChatRegistry {
 	forget(chatId: string): void {
 		this.#chats.get(chatId)?.dispose();
 		this.#chats.delete(chatId);
+		this.#chatOffs.get(chatId)?.();
+		this.#chatOffs.delete(chatId);
 	}
 
 	#listen(): void {
@@ -1324,15 +1458,14 @@ export class ChatRegistry {
 		this.#off = hub.subscribe(
 			`ws:${workspaceId}`,
 			(event) => {
+				// Notices only (no text): the tabs follow them; each open chat hears its own channel (`#follow`).
 				if (!event.name.startsWith("chat.")) return;
-				for (const chat of this.#chats.values()) chat.event(event.name, event.payload);
 				for (const tabs of this.#tabs.values()) tabs.event(event.name, event.payload);
 			},
 			{
 				onReady: () => {
-					// After a reconnect: whatever was missed is in a fresh copy (the reply so far included).
+					// After a reconnect: whatever was missed is in a fresh copy.
 					if (this.#joined) {
-						for (const chat of this.#chats.values()) if (chat.loaded) void chat.load();
 						for (const tabs of this.#tabs.values()) if (tabs.loaded) void tabs.load();
 					}
 					this.#joined = true;
@@ -1347,6 +1480,8 @@ export class ChatRegistry {
 		this.#off = null;
 		this.#offUser?.();
 		this.#offUser = null;
+		for (const off of this.#chatOffs.values()) off();
+		this.#chatOffs.clear();
 		for (const chat of this.#chats.values()) chat.dispose();
 		for (const tabs of this.#tabs.values()) tabs.dispose();
 		this.#chats.clear();

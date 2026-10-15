@@ -42,6 +42,11 @@ export const AppPort = z.object({
 	public: z.boolean().default(true),
 	/** Who may open the URL: `team` needs a Yard sign-in with access to the project, `public` is anyone. Defaults to the app's. */
 	visibility: z.enum(["team", "public"]).optional(),
+	/**
+	 * Same-origin paths: requests to `<this host><path>/…` go to a sibling app of the project (with the path
+	 * stripped), behind this host's own sign-in, so browser code calls it without CORS or a second cookie.
+	 */
+	forward: z.array(z.object({ path: z.string().max(100).regex(/^\/[A-Za-z0-9._~\-/]*[A-Za-z0-9._~-]$/, "a path such as /api"), app: AppName, port: AppName.optional() })).max(8).optional(),
 });
 export type AppPort = z.infer<typeof AppPort>;
 
@@ -168,6 +173,8 @@ export const HostedAppRequest = z.object({
 	 * which arrives through the tunnel or, in proxy mode, only with a valid edge signature.
 	 */
 	hosts: z.array(z.object({ port: AppName, host: z.string().max(253), visibility: z.enum(["team", "public"]), edge: z.boolean().default(false) })),
+	/** `ports[].forward`, resolved by the API: the sibling's address on the project network. */
+	forwards: z.array(z.object({ port: AppName, path: z.string().max(100), url: z.string().max(300) })).default([]),
 	/** The env the app runs with, resolved by the API; `secret` names are redacted from logs. Secrets are `sealedToken`s. */
 	env: z.record(z.string(), z.string()),
 	/** The sealed values `env`'s tokens name (decision 22): the runner opens them. Only sent to runners with `capabilities.vault`. */
@@ -253,8 +260,8 @@ export const HostingListen = z
 		return port >= 1 && port <= 65535;
 	}, "The port must be between 1 and 65535.");
 
-/** Where the listen address a runner uses came from: its environment, its config.json, Yard's setting, or the default. */
-export const HostingListenFrom = z.enum(["env", "machine", "yard", "default"]);
+/** Where the listen address a runner uses came from: its environment, its config.json, Yard's setting, the default, or chosen by the runner itself (`auto`: another proxy holds :443). */
+export const HostingListenFrom = z.enum(["env", "machine", "yard", "default", "auto"]);
 export type HostingListenFrom = z.infer<typeof HostingListenFrom>;
 
 /**
@@ -291,6 +298,53 @@ export const HostingSettings = z.object({
 });
 export type HostingSettings = z.infer<typeof HostingSettings>;
 
+/** Whether `host` (no port) is an address only this machine or its private networks reach: loopback, RFC 1918, link-local, or a Docker bridge. */
+export function isPrivateHost(host: string): boolean {
+	const h = host.replace(/^\[|\]$/g, "").toLowerCase();
+	if (h === "localhost" || h === "::1") return true;
+	const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+	if (!m) return false;
+	const [a, b] = [Number(m[1]), Number(m[2])];
+	if ([a, b, Number(m[3]), Number(m[4])].some((n) => n > 255)) return false;
+	return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+}
+
+/** Why a runner runs behind another proxy, as detected: who holds the port, and where this runner listens for it. */
+export const HostingBehindProxy = z.object({
+	/** The container or process that holds :443 (or :80), as named by `docker ps` or `ss`. */
+	owner: z.string().max(200),
+	ownerKind: z.enum(["container", "process", "unknown"]),
+	/** Where the other proxy sends traffic to: this runner's listen address. */
+	upstream: z.string().max(300),
+	/** The Docker bridge gateway address (`172.17.0.1:8443`) a containerised front proxy can reach, when there is one. */
+	bridgeUpstream: z.string().max(300).nullish(),
+	reason: z.string().max(400),
+});
+export type HostingBehindProxy = z.infer<typeof HostingBehindProxy>;
+
+/** One thing wrong with hosting that has a concrete fix, as the apps screen and the doctor show it. */
+export const HostingProblem = z.object({
+	kind: z.enum(["name_conflict", "join_failed", "published_on_loopback", "proxy_missing"]),
+	message: z.string().max(500),
+	/** What to do about it, copyable (`docker network connect yard-net-… yard-proxy-…`). */
+	fix: z.string().max(500),
+	/** The project network a failed join was about. */
+	network: z.string().max(100).nullish(),
+});
+export type HostingProblem = z.infer<typeof HostingProblem>;
+
+/** The proxy a runner runs, for the doctor and the apps screen: `yard-proxy-<id>` and what it sits on. */
+export const HostingProxyInfo = z.object({
+	id: z.string().max(60),
+	name: z.string().max(100),
+	network: z.string().max(100),
+	image: z.string().max(200),
+	dataDir: z.string().max(500),
+	/** A `yard-proxy` of an earlier version, started from this data directory, was taken over. */
+	adoptedLegacy: z.boolean(),
+});
+export type HostingProxyInfo = z.infer<typeof HostingProxyInfo>;
+
 /** How a runner's hosting is doing, as it reports in `hosting.state` (shown live on its settings). */
 export const HostingState = z
 	.object({
@@ -298,7 +352,7 @@ export const HostingState = z
 		docker: z.boolean(),
 		/** Why Docker does not answer (not on PATH, the socket's permissions, no daemon, a timeout); null when it does. Runners before 0.26 do not send it. */
 		dockerReason: z.string().max(400).nullish(),
-		/** The proxy container (`yard-proxy`). */
+		/** The proxy container (`yard-proxy-<id>`). */
 		proxy: z.enum(["off", "starting", "up", "down"]),
 		/** Host ports the proxy is bound to. */
 		ports: z.array(z.string().max(60)).max(8),
@@ -315,6 +369,14 @@ export const HostingState = z
 		/** The listen address in use, and where it came from. Runners before 0.29 do not send them. */
 		listen: z.string().max(300).nullish(),
 		listenFrom: HostingListenFrom.nullish(),
+		/** Set while the listen address is taken: the next free loopback (or private) address, which the settings offer to apply. */
+		listenSuggestion: z.string().max(300).nullish(),
+		/** Set when the runner found another proxy on :443 (or :80) and runs behind it on its own. Runners before 0.40 do not send it. */
+		behindProxy: HostingBehindProxy.nullish(),
+		/** The proxy container, its network, image and data directory. Runners before 0.41 do not send it. */
+		proxyInfo: HostingProxyInfo.nullish(),
+		/** What is wrong and how to fix it: a name conflict, a network the proxy could not join, a loopback publish. */
+		problems: z.array(HostingProblem).max(20).nullish(),
 	})
 	.meta({ id: "HostingState" });
 export type HostingState = z.infer<typeof HostingState>;

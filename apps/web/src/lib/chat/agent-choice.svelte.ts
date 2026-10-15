@@ -31,6 +31,8 @@ function read(workspaceId: string): AgentChoice {
 export class AgentChoiceState {
 	readonly accounts = new AgentAccountsState();
 	choice = $state.raw<AgentChoice>({});
+	/** The model pill the picker hangs from while it is open. */
+	anchor = $state<HTMLElement | null>(null);
 
 	constructor(
 		private readonly workspaceId: string,
@@ -102,6 +104,16 @@ export class AgentChoiceState {
 		return this.effort ? `${name}, ${this.effort[0]!.toUpperCase()}${this.effort.slice(1)}` : name;
 	}
 
+	/** What a request body carries: only what was picked here, else the workspace's defaults apply on the server. */
+	get body(): { provider?: AgentProvider; model?: string; effort?: string } {
+		return this.choice.provider ? { provider: this.choice.provider, model: this.model || undefined, effort: this.effort || undefined } : {};
+	}
+
+	/** Opens the picker from `anchor`, or closes it when it is open. */
+	toggle(anchor: HTMLElement): void {
+		this.anchor = this.anchor ? null : anchor;
+	}
+
 	select(provider: string, model: string): void {
 		const efforts = this.accounts.catalog.find((agent) => agent.provider === provider)?.efforts ?? [];
 		const effort = this.effort || this.choice.effort;
@@ -121,4 +133,9 @@ export class AgentChoiceState {
 			// Storage is full or blocked: the pick lasts until the page is closed.
 		}
 	}
+}
+
+/** The pick of a workspace, falling back on its default agent, model and effort: what every composer of it starts from. */
+export function workspaceAgent(session: { workspace: { id: string; defaultAgent?: string | null; defaultModel?: string | null; defaultEffort?: string | null } | null }): AgentChoiceState {
+	return new AgentChoiceState(session.workspace!.id, () => ({ provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null }));
 }

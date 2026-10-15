@@ -2,12 +2,14 @@ import { randomToken, sha256Hex } from "@yard/shared";
 import { LINK_PROTOCOL_MIN, LINK_PROTOCOL_VERSION, LinkCloseCode, type LinkHello, LinkMessage } from "@yard/shared/protocol";
 import type { z } from "zod";
 import type { ServerWebSocket } from "bun";
-import { eq } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 import { org, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { RunnerSocket } from "../lib/link-registry.ts";
 import { verifyDeviceProof } from "../lib/runner-devices.ts";
+import { completeSetup } from "../lib/runner-setup.ts";
 import { pathMatcher, type WsData, type WsRoute } from "./router.ts";
+import { forwardedClient } from "../lib/client-ip.ts";
 
 const HELLO_TIMEOUT_MS = 5_000;
 const PING_EVERY_MS = 10_000;
@@ -29,6 +31,8 @@ interface LinkData {
 	heldFor: string | null;
 	/** Where the connection came from, for the admin's view of a device change. */
 	ip: string | null;
+	/** Connected with the runner's setup token (its hash): once greeted, it is handed the runner token in exchange. */
+	setupHash: string | null;
 }
 
 /**
@@ -67,6 +71,8 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 		data.greeted = true;
 		data.socket!.send({ type: "welcome", runnerId: data.runnerId, serverTime: new Date().toISOString(), directKeys, webOrigins: deps.env.WEB_ORIGINS, ...listed });
 		startPings(ws, data);
+		// The first real connection swaps the setup token for the runner token (lib/runner-setup.ts).
+		if (data.setupHash) void completeSetup(deps, data.runnerId, data.setupHash).catch((err) => console.error(JSON.stringify({ tag: "runner_setup_failed", runnerId: data.runnerId, error: String(err) })));
 		await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
 		// After the welcome: make the org's vault if it has none, and hand the runner the vault keys it holds.
 		deps.vaults.connected(data.runnerId);
@@ -80,11 +86,13 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 			const header = req.headers.get("authorization") ?? "";
 			const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
 			if (!token) return new Response("missing token", { status: 401 });
-			const [row] = await deps.db.select({ id: runner.id }).from(runner).where(eq(runner.tokenHash, await sha256Hex(token)));
+			// The runner token, or the setup token of a runner that has not connected yet.
+			const hash = await sha256Hex(token);
+			const [row] = await deps.db.select({ id: runner.id, setupTokenHash: runner.setupTokenHash }).from(runner).where(or(eq(runner.tokenHash, hash), eq(runner.setupTokenHash, hash)));
 			// An unknown token is still upgraded and then closed with 4003: a plain HTTP 401 would look
 			// like a network problem to the runner, and it would retry forever.
-			const ip = deps.env.TRUST_PROXY ? (req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null) : null;
-			return { runnerId: row?.id ?? "", socket: null, greeted: false, lastFrameAt: Date.now(), helloTimer: null, pingTimer: null, hello: null, nonce: null, heldFor: null, ip };
+			const ip = deps.env.TRUST_PROXY ? (forwardedClient(req.headers.get("x-forwarded-for"), deps.env.TRUST_PROXY_HOPS) ?? null) : null;
+			return { runnerId: row?.id ?? "", socket: null, greeted: false, lastFrameAt: Date.now(), helloTimer: null, pingTimer: null, hello: null, nonce: null, heldFor: null, ip, setupHash: row && row.setupTokenHash === hash ? hash : null };
 		},
 
 		open(ws, data) {

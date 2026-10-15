@@ -57,6 +57,8 @@ export const AgentAccount = z
 		isActive: z.boolean(),
 		/** Workspaces this account is pinned to. Non-empty: it runs only there, and is never the provider's default. */
 		workspaces: z.array(z.object({ id: z.string(), name: z.string(), orgName: z.string() })),
+		/** The provider account it is signed in as (its email), as the CLI said at sign-in; null until then and for a key. */
+		email: z.string().nullable(),
 		lastUsedAt: z.string().nullable(),
 		createdAt: z.string(),
 	})
@@ -64,6 +66,9 @@ export const AgentAccount = z
 export type AgentAccount = z.infer<typeof AgentAccount>;
 
 export const AgentAccountWorkspaceParam = z.object({ id: z.string(), ws: z.string() });
+
+/** A new name for an agent account: what settings, the model picker and the usage popover call it. */
+export const RenameAgentAccountBody = z.object({ label: z.string().trim().min(1).max(60) }).meta({ id: "RenameAgentAccountBody" });
 
 export const CreateAgentAccountBody = z
 	.object({
@@ -148,8 +153,8 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		kind: z.literal("feedback"),
 		title: z.string().max(140),
 		summary: z.string().max(2000),
-		/** `environment`: something the box or runner lacks (a package, a GPU, a device), sent as a problem for Yard to fix. */
-		area: z.enum(["environment"]).optional(),
+		/** `environment`: something the box or runner lacks (a package, a GPU, a device), sent as a problem for Yard to fix. Any other value is ignored, so the card still renders as ordinary feedback. */
+		area: z.enum(["environment"]).optional().catch(undefined),
 	}),
 	z.object({
 		kind: z.literal("configure"),
@@ -178,6 +183,8 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		repos: z.array(z.string().max(100)).max(10).default([]),
 		/** Files under the workspace home (e.g. uploads/logo.png) to attach. */
 		files: z.array(z.string().max(500)).max(20).default([]),
+		/** Names the card mentions (or blocks past the cap) that could not be linked as context; the card warns about them. */
+		unresolved: z.array(z.string().max(200)).max(30).default([]),
 	}),
 	z.object({
 		kind: z.literal("app"),
@@ -322,7 +329,7 @@ export const Feedback = z
 		workspaceId: z.string().nullable(),
 		chatId: z.string().nullable(),
 		messageId: z.string().nullable(),
-		status: z.enum(["new", "seen", "done"]),
+		status: z.enum(["new", "seen", "in_progress", "done"]),
 		/** Put away by an instance admin; null while it is in the inbox. */
 		archivedAt: z.string().nullable(),
 		context: FeedbackContext.nullable(),
@@ -433,6 +440,10 @@ export const ChatFollowUp = z.object({ containerId: z.string(), slug: z.string()
 export type ChatFollowUp = z.infer<typeof ChatFollowUp>;
 
 /** Another project of the workspace a chat message came from or went to (`yard project message`), and its place in the web app. */
+/** A user message another chat's agent sent (`yard chat message`): the chat it came from. */
+export const ChatFromChat = z.object({ chatId: z.string(), title: z.string(), scope: z.enum(["workspace", "doc", "prototype", "project", "investigation", "canvas"]) }).meta({ id: "ChatFromChat" });
+export type ChatFromChat = z.infer<typeof ChatFromChat>;
+
 export const ChatProjectRef = z.object({ containerId: z.string(), slug: z.string(), title: z.string(), href: z.string() }).meta({ id: "ChatProjectRef" });
 export type ChatProjectRef = z.infer<typeof ChatProjectRef>;
 
@@ -479,9 +490,10 @@ export const ChatMessage = z
 		monitorsSkipped: z.array(z.number().int()).default([]),
 		/**
 		 * Set on a failed turn. `auth` means the sender's agent account needs signing in again. `interrupted`: the turn
-		 * was cut off by its runner going away and was not carried on by itself; Resume continues it.
+		 * was cut off by its runner going away and was not carried on by itself; Resume continues it. `accountId`: with
+		 * `auth`, the account that was refused, so the notice signs that one in again.
 		 */
-		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional() }).nullable(),
+		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional(), accountId: z.string().optional() }).nullable(),
 		cancelled: z.boolean(),
 		agent: z.object({ provider: AgentProvider, model: z.string().nullable() }).nullable(),
 		/** System lines about the project's branches. */
@@ -504,6 +516,8 @@ export const ChatMessage = z
 		followUp: ChatFollowUp.optional(),
 		/** A user message another project's agent sent with `yard project message`: that project. */
 		fromProject: ChatProjectRef.optional(),
+		/** A user message another chat's agent sent with `yard chat message`: that chat. */
+		fromChat: ChatFromChat.optional(),
 		/** A system line saying an agent of this chat sent a message to another project: which one. */
 		sentTo: ChatProjectRef.optional(),
 		/** Agent messages: what the turn used. Null on older messages and on turns that never reached the agent. */
@@ -555,6 +569,10 @@ export const ChatFork = z.object({ chatId: z.string(), owner: ChatPerson.nullabl
  * A block's own chat (a prototype, a stat): the block it works for and its name, on the tab `sheetId` (null: the
  * first tab). `blockId` is null for every other chat. A block's chat is not among the workspace's chat tabs.
  */
+/** The kinds of scope a chat has (`ChatSummary.scope`). */
+export const ChatScopeKind = z.enum(["workspace", "doc", "prototype", "project", "investigation", "canvas"]).meta({ id: "ChatScopeKind" });
+export type ChatScopeKind = z.infer<typeof ChatScopeKind>;
+
 const ChatBlockRef = {
 	blockId: z.string().nullable(),
 	/** Also set, with `blockId` null, on an investigation's chat: the investigation's tab. */
@@ -564,6 +582,10 @@ const ChatBlockRef = {
 	boardId: z.string().nullable(),
 	/** The doc of that board it was started from (its composer); null: on the board, no doc. */
 	docId: z.string().nullable(),
+	/** What the chat is about: it reads that item only. `workspace` chats are context aware wherever the person is. */
+	scope: ChatScopeKind,
+	/** The item of that scope (project id, block id, canvas or investigation tab, doc id); null for the workspace. */
+	scopeId: z.string().nullable(),
 };
 
 /** How a block's chat is doing, for the block itself: "Working" with what the agent does right now. */
@@ -647,6 +669,10 @@ export const ChatContextDoc = z
 	.meta({ id: "ChatContextDoc" });
 export type ChatContextDoc = z.infer<typeof ChatContextDoc>;
 
+/** A canvas (a `canvas` sheet of the board) given as context: the whole of it, never single blocks. */
+export const ChatContextCanvas = z.object({ sheetId: z.string().max(40) }).meta({ id: "ChatContextCanvas" });
+export type ChatContextCanvas = z.infer<typeof ChatContextCanvas>;
+
 /** The composer's prototype mode: what is made, how many directions, how finished, and which extra states (`prototypePrefsText`). */
 export const PrototypePrefs = z
 	.object({
@@ -663,9 +689,34 @@ const DocRefId = z.string().regex(/^doc_[0-9a-z]{6,40}$/);
 
 /** `POST /v1/workspaces/{ws}/chats`: a new chat, stored with the board and doc it was started from (a doc's composer). */
 export const CreateChatBody = z
-	.object({ boardId: z.string().max(40).optional(), docId: DocRefId.optional(), title: z.string().trim().max(200).optional() })
+	.object({ boardId: z.string().max(40).optional(), docId: DocRefId.optional(), title: z.string().trim().max(200).optional(), canvasId: z.string().max(40).optional() })
 	.meta({ id: "CreateChatBody" });
 export type CreateChatBody = z.infer<typeof CreateChatBody>;
+
+/** What was linked to a project from its chat since the chat's last message: block ids and repository full names. */
+export const ChatAdded = z
+	.object({ blockIds: z.array(z.string().max(200)).max(50).default([]), repos: z.array(z.string().max(200)).max(20).default([]) })
+	.meta({ id: "ChatAdded" });
+export type ChatAdded = z.infer<typeof ChatAdded>;
+
+/**
+ * Where the person is when they send a message: the page, the item on it and, on a canvas, the tab. Sent with every
+ * message of a workspace chat, so the agent is told the place this message was written in, not the one the chat began in.
+ */
+export const ChatPlace = z
+	.object({
+		page: z.enum(["workspace", "docs", "doc", "prototypes", "prototype", "projects", "project", "investigate", "investigation", "canvas", "monitors", "files", "other"]),
+		/** The item the page shows: a doc id, a prototype block id, a project slug. */
+		id: z.string().max(200).optional(),
+		/** The canvas tab (sheet) on screen; null: the first tab. */
+		sheetId: z.string().max(40).nullable().optional(),
+		/** The name of the canvas tab on screen. */
+		tab: z.string().max(200).optional(),
+		/** What the person sees the item called. */
+		title: z.string().max(300).optional(),
+	})
+	.meta({ id: "ChatPlace" });
+export type ChatPlace = z.infer<typeof ChatPlace>;
 
 export const SendChatBody = z
 	.object({
@@ -693,6 +744,11 @@ export const SendChatBody = z
 		/** Every stat of the workspace the sender may open, instead of `statIds`. */
 		allStats: z.boolean().optional(),
 		/**
+		 * Changes of the project's review digest asked about ("Ask about this"): the repository and the change id. The
+		 * agent gets each change's paths, structure hunks and reach from the digest. Only in a project's chat.
+		 */
+		reviewChanges: z.array(z.object({ repo: z.string().max(100), changeId: z.string().max(600) })).max(10).optional(),
+		/**
 		 * "Draft monitors": the turn drafts monitors for these repositories (directory names under `repos/`) and kinds on
 		 * the tab `sheetId` names. The agent gets the fixed instructions with the turn; the chat shows one sentence
 		 * ("Draft monitors for atlas: flows, on Dev, tab Monitors.") and the person's optional line (`note`), which replace `text`. Ignored in a project.
@@ -700,13 +756,22 @@ export const SendChatBody = z
 		draftMonitors: z
 			.object({ repos: z.array(z.string().regex(/^[A-Za-z0-9._-]{1,100}$/)).min(1).max(20), kinds: z.array(z.enum(["flow", "cron", "environment"])).min(1).max(3), note: z.string().trim().max(500).optional() })
 			.optional(),
+		/** Where the person is as they send this message (page, item, canvas tab). Told to the agent each time; never stored as the chat's home. */
+		location: ChatPlace.optional(),
 		/** The board and doc the message was written in: a chat with no doc yet is stored with them (the first message wins). */
 		boardId: z.string().max(40).optional(),
 		docId: DocRefId.optional(),
 		/** Docs of the board given as context: their Markdown, and the blocks they place. Ignored in a project. */
 		contextDocs: z.array(ChatContextDoc).max(20).optional(),
+		/** Canvases of the workspace given as context, each whole (its notes as text, its images and files as paths). Ignored in a project; one the sender may not open gives nothing. */
+		contextCanvases: z.array(ChatContextCanvas).max(10).optional(),
 		/** The composer's prototype mode: told to the agent as one line ("For this run: …"). */
 		prototypePrefs: PrototypePrefs.optional(),
+		/**
+		 * A project chat only: the blocks and repositories (full names) linked to the project from the chat since its
+		 * last message. The turn names them as newly added, so the agent acts on them.
+		 */
+		added: ChatAdded.optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "SendChatBody" });
@@ -932,6 +997,22 @@ export const AttachContainerFileBody = z
 	})
 	.meta({ id: "AttachContainerFileBody" });
 
+/** What a project is linked to: a doc, prototype, file, other project or piece of research of the workspace. */
+export const ProjectLinkKind = z.enum(["doc", "prototype", "file", "project", "research"]);
+export type ProjectLinkKind = z.infer<typeof ProjectLinkKind>;
+export const ProjectLink = z
+	.object({
+		kind: ProjectLinkKind,
+		/** The item's id: a doc id, a prototype's block id, a file path, a project's id, a research tab's id. */
+		id: z.string().trim().min(1).max(500),
+		/** What it was called when linked, for when the item is not at hand. */
+		label: z.string().trim().max(200).optional(),
+		/** The board a doc, prototype or research lives on. */
+		boardId: z.string().max(40).optional(),
+	})
+	.meta({ id: "ProjectLink" });
+export type ProjectLink = z.infer<typeof ProjectLink>;
+
 export const Container = z
 	.object({
 		id: z.string(),
@@ -981,6 +1062,10 @@ export const Container = z
 		specBlockId: z.string().nullable().default(null),
 		/** The tab (sheet) it was made on; null for the first tab of the first board. */
 		sourceSheetId: z.string().nullable().default(null),
+		/** The board doc it was started from (the work composer with that doc in its context), on the board of `sourceSheetId`; null otherwise. */
+		sourceDocId: z.string().nullable().default(null),
+		/** The docs, prototypes, files, projects and research it was linked to when started, beside `sourceDocId`. */
+		linkedItems: z.array(ProjectLink).default([]),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec.md edit starts it. */
@@ -1020,6 +1105,10 @@ export const CreateContainerBody = z
 		sheetId: z.string().max(40).nullable().optional(),
 		/** Context blocks of any tab, beside `blockIds`: those on `sheetId` are linked like `blockIds`, the others from their own tab (one the creator may open). */
 		blocks: z.array(BlockRef).max(100).optional(),
+		/** The doc of the board of `sheetId` the work was started from: the project keeps it (`sourceDocId`), and the doc shows the project as linked work. A doc of another board is refused. */
+		docId: z.string().regex(/^doc_[0-9a-z]{6,40}$/).optional(),
+		/** Everything the work was started with in its context: docs, prototypes, files, other projects and research. The project keeps them and shows them, and each shows the project as linked work. No board is needed. */
+		linkedItems: z.array(ProjectLink).max(100).optional(),
 		/** Pinned blocks the person took out of the request (the chips they removed): linked like every pin, and left out of the project's context from its first turn (its page shows them as left out). */
 		excludedPins: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).max(200).optional(),
 		repos: z
@@ -1169,6 +1258,8 @@ export const Notification = z
 		/** Path in the web app to open. */
 		href: z.string(),
 		readAt: z.string().nullable(),
+		/** When what it asked for was done (by anyone, anywhere): it is read and shown as handled. */
+		settledAt: z.string().nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "Notification" });

@@ -5,7 +5,7 @@ description: Discuss blocks and passages of a spec in comment threads, mention p
 section: How-to
 group: Plan on the board
 order: 13
-updated: 2026-10-08
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/comments/**
   - packages/shared/ui/comments/**
@@ -29,9 +29,10 @@ or choose **Comments (N)** from the block's **…** menu, to open them again.
 ## Commenting on a passage of a spec
 
 In a project's spec, select the sentence or passage you mean and press
-**Comment on the selected text** below the document. The new thread quotes
-the passage, so everyone knows what it is about. All the spec's threads are
-listed under the document, open ones first.
+**Comment on the selected text** in the **Comments** section below the
+document. The new thread quotes the passage, so everyone knows what it is
+about. All the spec's threads are listed there, and the heading counts the
+open ones.
 
 Comments on passages of notes, and markers in the spec's margin that follow
 the text, are not available yet.
@@ -53,7 +54,9 @@ has a link to turn it off again, no sign-in needed.
 
 When a thread is settled, press **Resolve**. It stays visible, marked
 **resolved** with the name of the person who resolved it, and its badge no
-longer counts it. **Reopen** brings it back. Answering a resolved thread
+longer counts it, and the mentions and replies in it stop asking for anyone
+in the **Notifications** menu. **Reopen** brings the thread back (those
+notifications stay cleared).  Answering a resolved thread
 reopens it too.
 
 ## Editing and deleting

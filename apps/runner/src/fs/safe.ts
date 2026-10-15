@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readSync, renameSync, rmdirSync, rmSync, writeSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readlinkSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, type Stats, writeSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 import { log } from "../log.ts";
+import { RpcError } from "../rpc.ts";
 import { assertChildOfRoot, assertEntryUnderRoot, assertUnderRoot } from "./jail.ts";
 
 /**
@@ -15,10 +16,161 @@ import { assertChildOfRoot, assertEntryUnderRoot, assertUnderRoot } from "./jail
  *   O_NOFOLLOW` and are then renamed over the target, which replaces a
  *   symlink rather than writing through it;
  * - reads open the resolved path with `O_NOFOLLOW` and accept only regular
- *   files.
+ *   files, then prove the inode they opened is inside `root` (`openUnder`):
+ *   the jail checks a path, but a parent directory swapped for a symlink
+ *   between that check and the `open` would otherwise take the read out;
+ * - directories are opened once and everything below them is reached
+ *   through `/proc/self/fd/<fd>` (`openDirUnder`), the equivalent of
+ *   `openat`/`renameat`: no ancestor is resolved by name again.
  */
 
 const MAX_READ = 16 * 1024 * 1024;
+
+/** `/proc/self/fd` names an open fd's inode without resolving any path again. Linux only; elsewhere checks fall back to comparing inodes. */
+const PROC_FD = existsSync("/proc/self/fd") ? "/proc/self/fd" : null;
+
+const escape = (why: string) => new RpcError("invalid_path", why);
+
+function insideRoot(root: string, path: string): boolean {
+	const real = realpathSync(root);
+	return path === real || path.startsWith(real + sep);
+}
+
+/** Throws unless the inode behind `fd` is the one `again()` names now, inside `root`. */
+function verifyOpened(fd: number, stat: Stats, root: string, again: () => string): void {
+	if (PROC_FD) {
+		const opened = readlinkSync(`${PROC_FD}/${fd}`).replace(/ \(deleted\)$/, "");
+		if (!insideRoot(root, opened)) throw escape("path resolves outside the workspace");
+		return;
+	}
+	let now: Stats;
+	try {
+		now = lstatSync(again());
+	} catch {
+		throw escape("path changed while it was opened");
+	}
+	if (now.dev !== stat.dev || now.ino !== stat.ino) throw escape("path changed while it was opened");
+}
+
+export interface Opened {
+	fd: number;
+	stat: Stats;
+	/** A path that names the opened inode itself (`/proc/self/fd/<fd>` on Linux); entries below a directory are reached through it. */
+	path: string;
+	close(): void;
+}
+
+function opened(fd: number, stat: Stats, abs: string): Opened {
+	return { fd, stat, path: PROC_FD ? `${PROC_FD}/${fd}` : abs, close: () => closeSync(fd) };
+}
+
+/**
+ * Opens a file under `root` for reading: the jail resolves the path, the final component is opened with `O_NOFOLLOW`
+ * (and `O_NONBLOCK`, so a planted FIFO cannot hang the runner), and the opened inode is proven to be inside `root`.
+ * Throws `invalid_path` for an escape and the `open` error (ENOENT, ELOOP) otherwise. The caller closes it.
+ */
+export function openUnder(root: string, relPath: string): Opened {
+	const abs = assertChildOfRoot(root, relPath);
+	const fd = openSync(abs, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+	try {
+		const stat = fstatSync(fd);
+		verifyOpened(fd, stat, root, () => assertChildOfRoot(root, relPath));
+		return opened(fd, stat, abs);
+	} catch (err) {
+		closeSync(fd);
+		throw err;
+	}
+}
+
+/** Opens a directory under `root` (the root itself for "") the same way. Throws as `openUnder`, ENOTDIR for a file. */
+export function openDirUnder(root: string, relPath: string): Opened {
+	const abs = assertUnderRoot(root, relPath);
+	const fd = openSync(abs, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+	try {
+		const stat = fstatSync(fd);
+		verifyOpened(fd, stat, root, () => assertUnderRoot(root, relPath));
+		return opened(fd, stat, abs);
+	} catch (err) {
+		closeSync(fd);
+		throw err;
+	}
+}
+
+/**
+ * Opens the real directory `name` inside an open directory, never through a link: `openat(parent, name, O_NOFOLLOW)`.
+ * Null when it is missing, a link or not a directory.
+ */
+export function openChildDir(parent: Opened, name: string): Opened | null {
+	const abs = join(parent.path, name);
+	let fd: number;
+	try {
+		fd = openSync(abs, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+	} catch {
+		return null;
+	}
+	const stat = fstatSync(fd);
+	if (!PROC_FD) {
+		// Without /proc the name is resolved again by path: only accept it when it is still the same inode.
+		try {
+			const now = lstatSync(abs);
+			if (now.dev !== stat.dev || now.ino !== stat.ino) throw new Error("changed");
+		} catch {
+			closeSync(fd);
+			return null;
+		}
+	}
+	return opened(fd, stat, abs);
+}
+
+/**
+ * Runs `fn` with the verified parent directory of an entry and the entry's name, for operations on the entry itself
+ * (lstat, rename, remove): the parent is opened once, so a parent swapped for a symlink afterwards changes nothing.
+ */
+export function withEntryUnder<T>(root: string, relPath: string, fn: (parent: Opened, name: string) => T): T {
+	const abs = assertEntryUnderRoot(root, relPath);
+	const name = abs.slice(abs.lastIndexOf("/") + 1);
+	const real = realpathSync(root);
+	const parentRel = dirname(abs) === real ? "" : dirname(abs).slice(real.length + 1);
+	const parent = openDirUnder(root, parentRel);
+	try {
+		return fn(parent, name);
+	} finally {
+		parent.close();
+	}
+}
+
+function readAll(fd: number, size: number, from = 0): Buffer {
+	const buf = Buffer.alloc(size);
+	let read = 0;
+	while (read < size) {
+		const n = readSync(fd, buf, read, size - read, from + read);
+		if (n === 0) break;
+		read += n;
+	}
+	return buf.subarray(0, read);
+}
+
+/**
+ * A regular file's first `maxBytes`, with its full size: what `fs.read` returns. Throws `not_found`, `not_a_file` or
+ * `invalid_path`; never reads through a symlink at any component.
+ */
+export function safeReadCapped(root: string, relPath: string, maxBytes: number): { data: Buffer; size: number } {
+	let file: Opened;
+	try {
+		file = openUnder(root, relPath);
+	} catch (err) {
+		if (err instanceof RpcError) throw err;
+		const code = (err as { code?: string }).code;
+		if (code === "ELOOP") throw escape("path is a link");
+		throw new RpcError("not_found", "file not found");
+	}
+	try {
+		if (!file.stat.isFile()) throw new RpcError("not_a_file", "not a file");
+		return { data: readAll(file.fd, Math.min(file.stat.size, maxBytes)), size: file.stat.size };
+	} finally {
+		file.close();
+	}
+}
 
 /** Creates a directory (and its parents) under `root`. Returns its real path. */
 export function safeMkdir(root: string, relPath: string): string {
@@ -30,58 +182,79 @@ export function safeMkdir(root: string, relPath: string): string {
 /** Writes a file under `root`, replacing whatever has that name. Returns its path. */
 export function safeWrite(root: string, relPath: string, data: string | Uint8Array, mode = 0o644): string {
 	const abs = assertEntryUnderRoot(root, relPath);
-	const dir = dirname(abs);
-	mkdirSync(dir, { recursive: true });
-	const tmp = join(dir, `.yard-tmp-${randomBytes(8).toString("hex")}`);
-	const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, mode);
-	try {
-		const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;
-		let written = 0;
-		while (written < bytes.length) written += writeSync(fd, bytes, written, bytes.length - written);
-	} catch (err) {
+	mkdirSync(dirname(abs), { recursive: true });
+	// The temporary file and the rename go through the opened parent directory, so a parent swapped for a symlink
+	// after the check above cannot move the write outside `root`.
+	withEntryUnder(root, relPath, (parent, name) => {
+		const tmp = join(parent.path, `.yard-tmp-${randomBytes(8).toString("hex")}`);
+		const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, mode);
+		try {
+			const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;
+			let written = 0;
+			while (written < bytes.length) written += writeSync(fd, bytes, written, bytes.length - written);
+		} catch (err) {
+			closeSync(fd);
+			rmSync(tmp, { force: true });
+			throw err;
+		}
 		closeSync(fd);
-		rmSync(tmp, { force: true });
-		throw err;
-	}
-	closeSync(fd);
+		try {
+			renameSync(tmp, join(parent.path, name));
+		} catch (err) {
+			rmSync(tmp, { force: true });
+			throw err;
+		}
+	});
+	return abs;
+}
+
+/**
+ * `safeWrite` for a body that arrives in chunks (a download): written to a fresh file in the opened parent directory
+ * and renamed over the target. Returns the number of bytes written.
+ */
+export async function safeWriteStream(root: string, relPath: string, chunks: AsyncIterable<Uint8Array>, mode = 0o644): Promise<number> {
+	const abs = assertEntryUnderRoot(root, relPath);
+	mkdirSync(dirname(abs), { recursive: true });
+	const name = abs.slice(abs.lastIndexOf("/") + 1);
+	const real = realpathSync(root);
+	const parent = openDirUnder(root, dirname(abs) === real ? "" : dirname(abs).slice(real.length + 1));
+	const tmp = join(parent.path, `.yard-tmp-${randomBytes(8).toString("hex")}`);
+	let size = 0;
 	try {
-		renameSync(tmp, abs);
+		const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, mode);
+		try {
+			for await (const chunk of chunks) {
+				let written = 0;
+				while (written < chunk.length) written += writeSync(fd, chunk, written, chunk.length - written);
+				size += chunk.length;
+			}
+		} finally {
+			closeSync(fd);
+		}
+		renameSync(tmp, join(parent.path, name));
 	} catch (err) {
 		rmSync(tmp, { force: true });
 		throw err;
+	} finally {
+		parent.close();
 	}
-	return abs;
+	return size;
 }
 
 /** A regular file's contents, or null when it is missing, not a regular file, or resolves outside `root`. */
 export function safeRead(root: string, relPath: string, maxBytes = MAX_READ): Buffer | null {
-	let abs: string;
+	let file: Opened;
 	try {
-		abs = assertChildOfRoot(root, relPath);
+		file = openUnder(root, relPath);
 	} catch (err) {
 		if ((err as { code?: string }).code === "invalid_path") log.warn("unsafe_path_refused", { root, path: relPath, reason: (err as Error).message });
 		return null;
 	}
-	let fd: number;
 	try {
-		fd = openSync(abs, constants.O_RDONLY | constants.O_NOFOLLOW);
-	} catch {
-		return null;
-	}
-	try {
-		const stat = fstatSync(fd);
-		if (!stat.isFile()) return null;
-		const size = Math.min(stat.size, maxBytes);
-		const buf = Buffer.alloc(size);
-		let read = 0;
-		while (read < size) {
-			const n = readSync(fd, buf, read, size - read, read);
-			if (n === 0) break;
-			read += n;
-		}
-		return buf.subarray(0, read);
+		if (!file.stat.isFile()) return null;
+		return readAll(file.fd, Math.min(file.stat.size, maxBytes));
 	} finally {
-		closeSync(fd);
+		file.close();
 	}
 }
 
@@ -90,26 +263,20 @@ export function safeRead(root: string, relPath: string, maxBytes = MAX_READ): Bu
  * that is still being written is followed. Null as `safeRead`. A file that became shorter is read from its start.
  */
 export function safeReadFrom(root: string, relPath: string, offset: number, maxBytes = 1024 * 1024): { data: Buffer; size: number; offset: number } | null {
-	let fd: number;
+	let file: Opened;
 	try {
-		fd = openSync(assertChildOfRoot(root, relPath), constants.O_RDONLY | constants.O_NOFOLLOW);
+		file = openUnder(root, relPath);
 	} catch {
 		return null;
 	}
 	try {
-		const stat = fstatSync(fd);
+		const { stat } = file;
 		if (!stat.isFile()) return null;
 		const from = offset > stat.size ? 0 : offset;
-		const buf = Buffer.alloc(Math.min(stat.size - from, maxBytes));
-		let read = 0;
-		while (read < buf.length) {
-			const n = readSync(fd, buf, read, buf.length - read, from + read);
-			if (n === 0) break;
-			read += n;
-		}
-		return { data: buf.subarray(0, read), size: stat.size, offset: from + read };
+		const data = readAll(file.fd, Math.min(stat.size - from, maxBytes), from);
+		return { data, size: stat.size, offset: from + data.length };
 	} finally {
-		closeSync(fd);
+		file.close();
 	}
 }
 
@@ -135,10 +302,18 @@ export function safeRemove(root: string, relPath: string): void {
 
 /** Names in a directory under `root`; empty when it is missing or not inside. */
 export function safeList(root: string, relPath: string): string[] {
+	let dir: Opened;
 	try {
-		return readdirSync(assertUnderRoot(root, relPath));
+		dir = openDirUnder(root, relPath);
 	} catch {
 		return [];
+	}
+	try {
+		return readdirSync(dir.path);
+	} catch {
+		return [];
+	} finally {
+		dir.close();
 	}
 }
 

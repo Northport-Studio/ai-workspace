@@ -1,5 +1,5 @@
 {
-  "id": "de781f9f-a778-4fbb-a9b7-f85895547798",
+  "id": "ca56473b-a8cc-47df-9dd5-9ba7a08a3971",
   "prevId": "2c66d6be-8fc0-4580-a650-7e7459e3c0f6",
   "version": "7",
   "dialect": "postgresql",
@@ -552,49 +552,6 @@
           "notNull": true,
           "default": "'free'"
         },
-        "plan_version_id": {
-          "name": "plan_version_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "limits": {
-          "name": "limits",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "grandfathered": {
-          "name": "grandfathered",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "pending_plan_version_id": {
-          "name": "pending_plan_version_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pending_plan_interval": {
-          "name": "pending_plan_interval",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pending_at": {
-          "name": "pending_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stripe_schedule_id": {
-          "name": "stripe_schedule_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "plan_interval": {
           "name": "plan_interval",
           "type": "text",
@@ -712,32 +669,6 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "org_plan_version_id_plan_version_id_fk": {
-          "name": "org_plan_version_id_plan_version_id_fk",
-          "tableFrom": "org",
-          "tableTo": "plan_version",
-          "columnsFrom": [
-            "plan_version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "org_pending_plan_version_id_plan_version_id_fk": {
-          "name": "org_pending_plan_version_id_plan_version_id_fk",
-          "tableFrom": "org",
-          "tableTo": "plan_version",
-          "columnsFrom": [
-            "pending_plan_version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "org_created_by_user_id_fk": {
           "name": "org_created_by_user_id_fk",
           "tableFrom": "org",
@@ -1007,262 +938,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.plan": {
-      "name": "plan",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "summary": {
-          "name": "summary",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "public": {
-          "name": "public",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "is_default": {
-          "name": "is_default",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "archived_at": {
-          "name": "archived_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stripe_product_id": {
-          "name": "stripe_product_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "plan_one_default_idx": {
-          "name": "plan_one_default_idx",
-          "columns": [
-            {
-              "expression": "is_default",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"plan\".\"is_default\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.plan_version": {
-      "name": "plan_version",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "plan_id": {
-          "name": "plan_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "monthly_cents": {
-          "name": "monthly_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "yearly_cents": {
-          "name": "yearly_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'eur'"
-        },
-        "limits": {
-          "name": "limits",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "stripe_price_month": {
-          "name": "stripe_price_month",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stripe_price_year": {
-          "name": "stripe_price_year",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "plan_version_plan_version_idx": {
-          "name": "plan_version_plan_version_idx",
-          "columns": [
-            {
-              "expression": "plan_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "version",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "plan_version_month_idx": {
-          "name": "plan_version_month_idx",
-          "columns": [
-            {
-              "expression": "stripe_price_month",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "plan_version_year_idx": {
-          "name": "plan_version_year_idx",
-          "columns": [
-            {
-              "expression": "stripe_price_year",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "plan_version_plan_id_plan_id_fk": {
-          "name": "plan_version_plan_id_plan_id_fk",
-          "tableFrom": "plan_version",
-          "tableTo": "plan",
-          "columnsFrom": [
-            "plan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "plan_version_created_by_user_id_fk": {
-          "name": "plan_version_created_by_user_id_fk",
-          "tableFrom": "plan_version",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.secret": {
       "name": "secret",
       "schema": "",
@@ -1481,6 +1156,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "setup_token_hash": {
+          "name": "setup_token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "capabilities": {
           "name": "capabilities",
@@ -1810,6 +1491,13 @@
           "nullsNotDistinct": false,
           "columns": [
             "token_hash"
+          ]
+        },
+        "runner_setup_token_hash_unique": {
+          "name": "runner_setup_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "setup_token_hash"
           ]
         }
       },

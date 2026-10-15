@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { agentsAtOnceNote, belowMinimum } from "@yard/shared";
 	import { onMount } from "svelte";
-	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, RunnerDeviceChange, RunnerRow, Segmented, SettingsHeading, Skeleton, TextField } from "@yard/shared/ui";
+	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, RunnerDeviceChange, RunnerRow, RunnerUpdateDialog, Segmented, SettingsHeading, Skeleton, TextField } from "@yard/shared/ui";
 	import { admin, type AdminRunner } from "#lib/admin/admin.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
 	import { page } from "$app/state";
-	import { DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, runnerSpec, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
+	import { busyRows, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, runnerSpec, runnerUpdateNotice, type UpdateMode } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { LoadForm, retriedText, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "#lib/runners/load.svelte.ts";
@@ -110,10 +110,23 @@
 	const hostingBadge = (runner: AdminRunner): string | undefined =>
 		runner.hosting.enabled ? (runner.hosting.domainStatus === "verified" && runner.hosting.domain ? runner.hosting.domain : runner.hosting.publicSubdomains ? "yrd.sh" : "") : undefined;
 
-	async function update(runner: AdminRunner) {
-		const started = await admin.updateRunner(runner);
-		if (started) toasts.show(`${runner.name} is updating to ${started.to}. It goes offline for a moment.`);
-		else toasts.show(admin.error ?? "Could not update the runner", "error");
+	/** Which update choice of the dialog is in flight. */
+	let updateMode = $state<"idle" | "force" | null>(null);
+
+	async function update(runner: AdminRunner, mode: UpdateMode = "now") {
+		updateMode = mode === "now" ? null : mode;
+		const started = await admin.updateRunner(runner, mode);
+		updateMode = null;
+		// Something runs on it: the confirmation lists it and asks whether to wait or stop it.
+		if (started === "confirm") return;
+		if (!started) toasts.show(admin.error ?? "Could not update the runner", "error");
+		else if ("pending" in started) toasts.show(`${runner.name} updates once nothing runs on it.`);
+		else toasts.show(mode === "force" ? `${runner.name} is updating to ${started.to}. The stopped agent turns carry on once it is back.` : `${runner.name} is updating to ${started.to}. It goes offline for a moment.`);
+	}
+
+	async function cancelUpdate(runner: AdminRunner) {
+		if (await admin.cancelRunnerUpdate(runner)) toasts.show(`${runner.name} no longer waits to update.`);
+		else toasts.show(admin.error ?? "Could not cancel the update", "error");
 	}
 </script>
 
@@ -146,8 +159,10 @@
 						<Button variant="ghost" size="sm" onclick={() => openHosting(runner)}>{runner.hosting.edge ? "Public edge" : "Hosting"}</Button>
 					{/if}
 					<Button variant="ghost" size="sm" onclick={() => openLimit(runner)}>{runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY} at once, {runner.load.cpuThreshold}% load</Button>
-					{#if runner.online && runnerUpdateNotice(runner, admin.latestRunner)}
-						<Button variant="primary" size="sm" loading={admin.busy === `update:${runner.id}`} onclick={() => update(runner)}>Update</Button>
+					{#if runner.updatePending}
+						<Button variant="ghost" size="sm" onclick={() => cancelUpdate(runner)}>Cancel update</Button>
+					{:else if runner.online && runnerUpdateNotice(runner, admin.latestRunner)}
+						<Button variant="primary" size="sm" loading={admin.busy === `update:${runner.id}` && !updateMode} onclick={() => update(runner)}>Update</Button>
 					{/if}
 				{/snippet}
 			</RunnerRow>
@@ -165,6 +180,24 @@
 			{/if}
 		{/each}
 	</div>
+{/if}
+
+{#if admin.confirmUpdate}
+	{@const pending = admin.confirmUpdate}
+	{@const target = admin.runners?.find((r) => r.id === pending.id)}
+	<RunnerUpdateDialog
+		runner={target?.name ?? "the runner"}
+		version={pending.busy.version ?? target?.version}
+		rows={busyRows(pending.busy)}
+		hidden={pending.busy.hidden}
+		listed={pending.busy.listed}
+		whenIdle={pending.busy.whenIdle}
+		turns={pending.busy.work.some((item) => item.kind === "turn")}
+		busy={admin.busy === `update:${pending.id}` ? updateMode : null}
+		onidle={() => target && void update(target, "idle")}
+		onforce={() => target && void update(target, "force")}
+		oncancel={() => (admin.confirmUpdate = null)}
+	/>
 {/if}
 
 {#if limitRunner}
@@ -236,7 +269,7 @@
 				<Button variant="primary" size="sm" loading={admin.busy === "register"} disabled={name.trim().length < 3} onclick={register}>Register</Button>
 			</DialogFooter>
 		{:else}
-			<DialogHeader title="Start {created.name}" description="Run this on the machine. The token is shown only now." />
+			<DialogHeader title="Start {created.name}" description="Run this on the machine. Its setup token connects the machine once; the machine then gets a token of its own." />
 			<DialogBody>
 				<code class="block select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{created.command}</code>
 			</DialogBody>

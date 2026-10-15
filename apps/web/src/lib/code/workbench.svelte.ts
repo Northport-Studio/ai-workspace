@@ -7,7 +7,7 @@
 import type { PaperFileNode } from "@yard/shared/ui";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
-import { fileView } from "#lib/files/view-options.svelte.ts";
+import { fileView, INTERNAL } from "#lib/files/view-options.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { FileSearch } from "./file-search.svelte.ts";
@@ -15,7 +15,6 @@ import type { SpecifierHit } from "./navigation.ts";
 import { ancestors, eventTouches, isImagePath, rootLabel, rootQuery, treeRows, type CodeRoot } from "./roots.ts";
 import { addTab, closeTab } from "./search.ts";
 
-const INTERNAL = /^\.yard(\/|$)/;
 
 export interface OpenFile {
 	path: string;
@@ -98,7 +97,11 @@ export class WorkbenchState {
 
 	start(): () => void {
 		const off = hub.subscribe(`ws:${this.options.workspaceId}`, (event) => {
-			if ((event.name !== "fs.changed" && event.name !== "git.changed") || !eventTouches(this.options.root, event.payload)) return;
+			// A report arriving means the agent wrote `.yard/report.md`, which no fs event announces. One removed (the
+			// project closing, its directory going to the archive) leaves nothing here to list.
+			const payload = event.payload as { container?: string; reportAt?: string | null } | null;
+			const report = event.name === "container.report" && (this.options.root.scope === "container" || this.options.root.scope === "worktree") && payload?.container === this.options.root.container && !!payload?.reportAt;
+			if (!report && ((event.name !== "fs.changed" && event.name !== "git.changed") || !eventTouches(this.options.root, event.payload))) return;
 			this.#timer ??= setTimeout(() => {
 				this.#timer = null;
 				void this.refresh();
@@ -211,6 +214,25 @@ export class WorkbenchState {
 		this.tabs = tabs;
 		if (next) void this.#load(next);
 		else this.#clear();
+	}
+
+	/**
+	 * Files or folders were deleted from this root: their tabs close without asking (their unsaved edits have
+	 * nowhere to go), the open file gives way to the next tab, and the tree is listed again.
+	 */
+	removed(paths: readonly string[]): void {
+		const gone = (file: string) => paths.some((path) => file === path || file.startsWith(`${path}/`));
+		const active = this.path;
+		let tabs = this.tabs;
+		let next = active;
+		for (const tab of this.tabs.filter(gone)) ({ tabs, next } = closeTab(tabs, tab, next));
+		this.tabs = tabs;
+		if (this.pending && ((this.pending.open && gone(this.pending.open)) || (this.pending.close && gone(this.pending.close)))) this.pending = null;
+		if (active && gone(active)) {
+			if (next) void this.#load(next);
+			else this.#clear();
+		}
+		void this.refresh();
 	}
 
 	confirmSwitch(): void {

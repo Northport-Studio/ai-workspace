@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-13
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -14,6 +14,8 @@ covers:
   - apps/web/src/lib/workspace/PageWithChat.svelte
   - apps/web/src/lib/workspace/chat-pin.ts
   - packages/shared/ui/app/Composer.svelte
+  - packages/shared/ui/app/composer/ComposerAttachMenu.svelte
+  - packages/shared/ui/app/composer/ComposerChips.svelte
   - packages/shared/ui/app/ContextChips.svelte
   - packages/shared/ui/app/ChatTabs.svelte
   - packages/shared/ui/app/ChatForkConfirm.svelte
@@ -35,7 +37,24 @@ the bar under the page: open, it is a panel standing on the bar's bottom
 edge at the right, 440px wide. Your chats and everyone else's are tabs inside the
 panel, under its header: the open one is outlined, a dot shows a chat whose
 agent is working, and **+** starts a new chat of your own. One chat is open
-at a time.
+at a time. A tab can be dragged onto the [Start work
+composer](canvas.md#start-work) to give it the chat as context.
+
+The **list** button at the end of the tabs shows every chat as a list in
+place of the conversation: whose it is, when it was last active, the
+messages you have not read, and **Working**, **Needs you** or **Failed**
+while its agent works, waits for your answer or stopped on an error. Its
+heading counts the chats that are working and the ones that need you, and a
+dot on the button shows that an agent is working while the list is closed.
+Pick a chat to open it; press the button again to go back.
+
+As a column, the chat collapses the way the left sidebar does: the
+**Collapse the chat** button in its header (or `⇧⌘B`, `Ctrl+Shift+B`
+elsewhere) folds it to a narrow rail. The rail holds the button that opens
+the column again, **+** for a new chat, and one avatar per chat with a dot
+while its agent works (blue), needs you (amber) or failed (red). Pick an
+avatar to open the column on that chat. Whether it is collapsed is kept per
+browser.
 
 The header has two buttons. **Expand** (a square) makes the panel 640px
 wide, from just under the toolbar row to the bottom; **Shrink** (two
@@ -131,10 +150,11 @@ and choose **Start my own chat from this one** in the chat's **…** menu (or
 that quotes theirs as text. Viewers can read chats but not write in them.
 
 On a board that keeps [docs](canvas.md#docs), a chat belongs to the board
-and to the doc it was started from: a doc's composer lists that doc's chats,
-and a chat started on the board takes the doc of its first message. A doc
-(or some of its sections, by heading) can be given as context: the agent
-gets its text and the blocks it shows.
+and to the doc it was started from: a doc's chat column lists that doc's
+chats (see [chats belong to a doc](canvas.md#chats)), and a chat started on
+the board takes the doc of its first message. A doc (or some of its sections,
+by heading) can be given as context: the agent gets its text and the blocks
+it shows.
 
 ## Several conversations, and clearing one
 
@@ -147,6 +167,10 @@ of what was said in the others, and they can work at the same time.
 - **Clear conversation** (in the chat's **…** menu, or `/clear`)
   empties the chat you are looking at. Yard asks first; after that the
   agent no longer knows what was said.
+- **Compact** (`/compact`) asks the agent to summarize the conversation,
+  then clears it and starts the chat again with that summary as its first
+  message, so the agent continues with the important context and a short
+  history.
 - The **×** on a tab closes that chat. Its tab goes away for everyone. A
   chat with messages asks first. When you close your last one, a new empty
   chat takes its place.
@@ -190,14 +214,17 @@ people" are left out before the message reaches a model. An answer that was
 given stats ends with a line Yard writes, not the model: "Read: Newest
 customers. Not read: name and email, which are set to "Only people"." Remove
 the chip to ask without the stats. **Edit context** there opens the same
-picker as the [request field](canvas.md#context-picker), so a question can
-take a repository and blocks from any board and tab. See
+[context picker](canvas.md#context-picker) as the work composer, so a
+question can take a repository and blocks from any board and tab. See
 [what the AI may read](stats.md#field-access).
 
 ## Attachments
 
-Attach files with the **Attach files** button in the composer, by pasting, or by dropping them on the
-composer. They upload into the workspace and the agent can open them. A file
+Attach files with the composer's **Attach** button, by pasting, or by
+dropping them on the composer. Where there is more to attach from than your
+device, the button opens a menu: **This device**, **A workspace file** (starts
+an `@` search) and, in a board's chats, **A screenshot** of a screen, window
+or tab you share. They upload into the workspace and the agent can open them. A file
 can be at most 50 MB, or 200 MB when the organization has a storage bucket.
 On a board that keeps [docs](canvas.md#docs), what you attach also lands in
 the board's Uploads.
@@ -205,14 +232,21 @@ Files already in the workspace or a project are attached by typing `@` and
 part of the name (see below); nothing is uploaded, the agent is told where
 they are.
 
+In a project's chat the menu also has **A board**, which picks blocks from a
+board, and **A repository**, which picks a repository. A block or repository you pick is linked to the project and
+shows as a chip in the composer; your next message tells the agent it was
+newly added.
+
 ## Commands, files and dictation
 
 - Type `/` at the start of a message for commands: `/stop` stops the
   agent's turn, `/model` opens the agent and model picker, `/attach` opens
-  the file picker, `/spec <what it should do>` opens Home's request field
-  set to **Write a spec**, with that text and the selected blocks as context
-  (see [projects and specs](projects-and-specs.md#create-a-spec)), `/new` starts another chat in a new tab, `/clear` clears the
-  conversation, and `/discard` empties the message, its attachments and
+  the file picker, `/screenshot` (in a board's chats) attaches a screenshot,
+  `/spec <what it should do>` opens the [work
+  composer](canvas.md#work-composer) on **Work** with **Create a spec
+  first**, with that text and the selected blocks as context (see
+  [projects and specs](projects-and-specs.md#create-a-spec)), `/new` starts another chat in a new tab, `/clear` clears the
+  conversation, `/compact` summarizes it and continues in a fresh chat, and `/discard` empties the message, its attachments and
   context.
 - Type `@` and part of a name to attach a file from the chat's directory:
   the workspace, or the project with its worktrees.
@@ -239,11 +273,11 @@ after **Stop**. Take one back with ×, or all of yours with **Clear all**
 (shown with two or more; the workspace owner clears everyone's). When the
 runner is busy with other turns, the chat shows your place in its queue ("Queued: position 1 on the runner"). **Start
 now** next to it runs your turn right away, on top of what the runner is
-already doing. **Change limit** opens the runner's settings, where **Agents
+already doing. **Change limit** opens the runner's settings on **Agents and load**, where **Agents
 at once** says how many turns it runs before the next ones wait; the link
 shows for people who manage the runner (organization admins, or its owner
-for a personal runner). On a runner shared by every organization, turns
-start in order and only an instance admin sees either link.
+for a personal runner). On a runner Yard shares between organizations,
+turns start in order and neither link shows.
 
 ### Steering a queued message
 
@@ -320,7 +354,8 @@ is back**; the chat then waits for its owner to press **Resume**.
 A ring in the composer, before **Send**, shows the AI usage. Press it for
 the details: what the conversation used (input, output and prompt-cache
 tokens, the number of turns, and the cost when the agent reports one, as
-Claude Code does). Resting on a reply shows what that one turn used. The
+Claude Code does). The details start with the agent account in use and the
+provider account it is signed in as ("Claude 2 · x@example.com"). The
 ring appears once the conversation has used something.
 
 When your agent account reports its plan limits (a Claude subscription: the
@@ -334,6 +369,10 @@ key, Codex and Cursor show tokens (and cost when reported) only. See
 [agents](agents.md#plan-limits).
 
 ## Replies
+
+Resting the pointer on a message, yours or the agent's, shows how long ago
+it was sent and, for a reply, what that turn used ("5m ago · 3.2k tokens");
+the full date is in its tooltip.
 
 A reply shows the agent's text and, folded underneath, the steps it took
 (files read and changed, commands run) and its plan. When the agent looked
@@ -371,7 +410,10 @@ same chips appear in notes and specs, where the link stays an ordinary
 Markdown link.
 
 If your agent account was signed out, the reply says so with **Sign in
-again**.
+again**, which opens the sign-in dialog right on the chat's page for that
+account. Once the account is signed in again (there, or from settings in
+another tab), the notice turns into "Signed in again" with **Try again**,
+which sends the message once more.
 
 ## Subagents
 
@@ -427,7 +469,11 @@ link with it. The agent reads the line in its next turn. See
 
 When an agent cannot continue without you, it ends with questions. They
 show as a form: pick one option, tick several, or type an answer, then
-choose **Submit**. In a project, the project shows **Needs input**
+choose **Submit**. A chat on a doc asks what is still open about the doc in
+the doc itself instead, in the section it is about; the step reads **Asked
+in the doc · <section> · N**, and your pick there comes back to the chat as
+"You answered in the doc: “…”". See [the agent asks in the
+doc](canvas.md#questions). In a project, the project shows **Needs input**
 until you answer, and the person who started the work is notified.
 
 When the choice is between things to look at, such as design directions,

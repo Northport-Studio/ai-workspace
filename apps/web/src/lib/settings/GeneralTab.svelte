@@ -1,5 +1,6 @@
 <script lang="ts">
 	/* General: what the workspace is called, the model its agents start with, what happens to worktrees, what runs by itself, and archiving it. */
+	import { LOOKALIKE_NAME_WARNING, looksLikeDomain } from "@yard/shared";
 	import { Avatar, Button, ConfirmDialog, DangerRow, Icon, Menu, MenuItem, Popover, RepoPicker, Select, SettingsSection, TextField, ToggleRow } from "@yard/shared/ui";
 	import { page } from "$app/state";
 	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
@@ -56,6 +57,7 @@
 		label="Name"
 		name="workspace-name"
 		value={form.name}
+		hint={looksLikeDomain(form.name) ? LOOKALIKE_NAME_WARNING : undefined}
 		disabled={!canManage}
 		oninput={(value) => (form.name = value)}
 		onenter={onsave}
@@ -148,11 +150,20 @@
 		/>
 		<ToggleRow
 			title="Open pull requests automatically"
-			description="After the push, each repository gets a pull request with the agent's summary, the commits and the spec. Pull requests of one project link to each other."
+			description="After the push, each repository gets a pull request listing its commits. Pull requests of one project link to each other."
 			checked={form.autoOpenPr}
 			disabled={!canManage}
 			onchange={(checked) => form.setAutoOpenPr(checked)}
 		/>
+		<div data-pr-project-context>
+			<ToggleRow
+				title="Say where pull requests come from"
+				description="Pull requests opened from Yard also link to their project, include the agent's summary from the chat, and the spec. Off: they describe only the change."
+				checked={form.prProjectContext}
+				disabled={!canManage}
+				onchange={(checked) => (form.prProjectContext = checked)}
+			/>
+		</div>
 		<ToggleRow
 			title="Carry on interrupted work when the runner is back"
 			description="When the runner goes offline while an agent is working, its turn carries on where it left off once the runner reconnects, once per reconnect. Off: the chat waits for its owner to press Resume."

@@ -1,6 +1,9 @@
 <script lang="ts" module>
-	/** Why the top bar shows the runner at all: it is away, it is near a limit, or it is not the organisation's default. */
-	export type RunnerChipKind = "offline" | "busy" | "elsewhere";
+	/**
+	 * Why the top bar shows the runner at all: it is away, the connection to it is lagging, it is near a limit, or it is
+	 * not the organisation's default. Offline and lagging make the workspace read-only, and the chip says so.
+	 */
+	export type RunnerChipKind = "offline" | "lagging" | "busy" | "elsewhere";
 </script>
 
 <script lang="ts">
@@ -14,7 +17,7 @@
 		kind: RunnerChipKind;
 		/** The runner's name: `debian-runner-hel-1`. */
 		name: string;
-		/** After the chip's word: "4 min" offline, "CPU 94%" busy. */
+		/** After the chip's word: "4 min" offline, "No reply for 18 s" lagging, "CPU 94%" busy. */
 		detail?: string;
 		/** Under the name in the card: "Offline since 10:42, 4 minutes ago". */
 		since?: string;
@@ -38,11 +41,14 @@
 
 	let anchor = $state<HTMLButtonElement | null>(null);
 
-	const WORD: Record<RunnerChipKind, string> = { offline: "Runner offline", busy: "Runner busy", elsewhere: "" };
+	const WORD: Record<RunnerChipKind, string> = { offline: "Runner offline", lagging: "Connection lagging", busy: "Runner busy", elsewhere: "" };
 	const label = $derived(kind === "elsewhere" ? name : WORD[kind]);
-	const tone = $derived(kind === "offline" ? "danger" : kind === "busy" ? "warn" : "info");
-	const icon = $derived(kind === "offline" ? ("x-circle" as const) : kind === "busy" ? ("activity" as const) : ("server" as const));
+	/** Nothing can be changed while it shows: the chip says "Read-only" in so many words, not only by its colour. */
+	const readOnly = $derived(kind === "offline" || kind === "lagging");
+	const tone = $derived(kind === "offline" ? "danger" : kind === "busy" || kind === "lagging" ? "warn" : "info");
+	const icon = $derived(kind === "offline" ? ("x-circle" as const) : kind === "lagging" ? ("clock" as const) : kind === "busy" ? ("activity" as const) : ("server" as const));
 	const TONE = { danger: "bg-danger-bg text-danger-text", warn: "bg-warn-bg text-warn-text", info: "bg-info-bg text-info-text" };
+	const BORDER = { danger: "border-danger", warn: "border-warn", info: "border-info" };
 </script>
 
 {#snippet card()}
@@ -51,9 +57,14 @@
 			<span class={cx("grid size-10 flex-none place-items-center rounded-control", TONE[tone])}><Icon name="server" size={20} /></span>
 			<div class="min-w-0 flex-1">
 				<p class="m-0 truncate font-semibold text-fg">{name}</p>
-				{#if since}<p class={cx("m-0 text-small", kind === "offline" ? "text-danger-text" : kind === "busy" ? "text-warn-text" : "text-fg-muted")}>{since}</p>{/if}
+				{#if since}<p class={cx("m-0 text-small", tone === "danger" ? "text-danger-text" : tone === "warn" ? "text-warn-text" : "text-fg-muted")}>{since}</p>{/if}
 			</div>
 		</div>
+		{#if readOnly}
+			<p class={cx("m-0 flex items-center gap-2 rounded-control px-2.5 py-1.5 text-small font-medium", TONE[tone])} data-runner-readonly>
+				<Icon name="lock" size={14} class="flex-none" />{kind === "offline" ? "Read-only until the runner is back" : "Read-only until the connection recovers"}
+			</p>
+		{/if}
 		{#if explanation}<p class="m-0 text-small text-fg-muted">{explanation}</p>{/if}
 		{#if facts.length}
 			<dl class="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-small">
@@ -81,7 +92,9 @@
 		onclick={() => ontoggle(!open)}
 	>
 		<Icon name={icon} size={16} class="flex-none" />
-		<span class="min-w-0 flex-1 truncate">{label}{#if detail}<span class="font-normal"> · {detail}</span>{/if}{#if kind === "offline"}<span class="font-normal"> · changes are kept</span>{/if}</span>
+		<!-- The read-only badge says what matters most; "changes are kept" is in the sheet it opens. -->
+		<span class="min-w-0 flex-1 truncate">{label}{#if detail}<span class="font-normal">{` · ${detail}`}</span>{/if}</span>
+		{#if readOnly}<span class="flex flex-none items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-small font-semibold" data-runner-readonly><Icon name="lock" size={12} />Read-only</span>{/if}
 		<Icon name="chevron-right" size={16} class="flex-none" />
 	</button>
 	{#if open}
@@ -96,7 +109,7 @@
 		class={cx(
 			"inline-flex h-10 min-w-0 flex-none items-center gap-1.5 rounded-control border px-3 text-small font-medium transition-colors duration-150",
 			TONE[tone],
-			open || kind === "offline" ? (kind === "offline" ? "border-danger" : kind === "busy" ? "border-warn" : "border-info") : "border-transparent",
+			open || readOnly ? BORDER[tone] : "border-transparent",
 		)}
 		aria-haspopup="dialog"
 		aria-expanded={open}
@@ -106,6 +119,7 @@
 		<Icon name={icon} size={16} class="flex-none" />
 		<span class="truncate">{label}</span>
 		{#if detail}<span class="flex-none font-normal">· {detail}</span>{/if}
+		{#if readOnly}<span class="ml-0.5 flex flex-none items-center gap-1 rounded-full bg-surface px-2 py-0.5 font-semibold" data-runner-readonly><Icon name="lock" size={12} />Read-only</span>{/if}
 	</button>
 	{#if open}
 		<Popover {anchor} placement="bottom-start" width={336} padding={12} gap={8} {label} onclose={() => ontoggle(false)}>

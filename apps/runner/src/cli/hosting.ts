@@ -7,18 +7,28 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { hostingListen, type RunnerConfig } from "../config.ts";
-import { inContainer } from "../data-dir-mount.ts";
+import { inContainer, readOwnContainerId } from "../data-dir-mount.ts";
 import { readSnapshot } from "../hosting/index.ts";
-import { dockerAvailable, dockerCli, imageExists, inspectContainer, portHolder, portTakenMessage } from "../hosting/docker.ts";
+import { dockerAvailable, dockerCli, hostProcessOn, imageExists, inspectContainer, portHolder, portTakenMessage } from "../hosting/docker.ts";
+import { applyProposal, StaleProposalError } from "../hosting/doctor-apply.ts";
+import { canWriteDir, lookupAddresses, probeRoute, readFirewall } from "../hosting/doctor-env.ts";
+import { type DoctorEnv, runDoctor } from "../hosting/doctor.ts";
 import { hostingDir } from "../hosting/migrate.ts";
-import { PROXY_CONTAINER, PROXY_IMAGE } from "../hosting/proxy.ts";
+import { peekRunnerId } from "../hosting/identity.ts";
+import { PROXY_IMAGE } from "../hosting/proxy.ts";
+import type { HostingDoctorReport } from "@yard/shared/protocol";
 import { loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
-import { arg, fail, say } from "./util.ts";
+import { arg, fail, has, say } from "./util.ts";
 
 export const HOSTING_USAGE = `yard runner hosting — this runner's hosting (turned on and configured in its settings in Yard)
 
   yard runner hosting status          What the runner last reported: domain, TLS, proxy, ports, tunnel
-  yard runner hosting doctor          DNS for <domain> and *.<domain>, the _yard-verify TXT record, Docker (and why it
+  yard runner hosting doctor [--json] [--apply]
+  yard hosting doctor [--json] [--apply]
+                                      First the deployment mode found (who holds 80/443, host or container, which
+                                      proxy), then a checklist (✓ ok, ! warn, ✗ fail, - skipped) and a proposed fix as
+                                      a diff. Read only: --apply writes the proposal after printing it. --json prints
+                                      the report. Also: DNS for <domain> and *.<domain>, the _yard-verify TXT record, Docker (and why it
                                       does not answer), what the running runner itself last saw, the proxy image,
                                       ports 80/443 and the container that holds them, a clash with a direct address,
                                       the edge tunnel
@@ -71,6 +81,20 @@ export function hostingClash(config: Pick<RunnerConfig, "directListen" | "hostin
 	if (!config.directListen) return null;
 	if (portOf(config.directListen) !== portOf(config.hosting.listen)) return null;
 	return `the direct address (${config.directListen}) and hosting (${config.hosting.listen}) both want port ${portOf(config.hosting.listen)}: move one (yard runner direct set --listen …, or yard runner hosting set --listen …)`;
+}
+
+const MARK = { ok: "✓", warn: "!", fail: "✗", skipped: "-" } as const;
+
+/** The report as lines: the mode first, then the checklist, then the proposal as a diff and the manual steps. */
+export function formatDoctorReport(report: HostingDoctorReport): string[] {
+	const lines = [`Mode: ${report.mode} — ${report.modeSummary}`, ""];
+	for (const c of report.checks) lines.push(`${MARK[c.status]} ${c.title}: ${c.reason}`);
+	if (report.proposal) {
+		lines.push("", `Proposed change: ${report.proposal.summary}`, "", report.proposal.unifiedDiff.trimEnd());
+		if (report.proposal.manual.length) lines.push("", "By hand:", ...report.proposal.manual.map((m) => `  - ${m.replace(/\n/g, "\n    ")}`));
+		lines.push("", report.proposal.applicable ? "Nothing is changed until you run it with --apply (or click Apply in the runner's Hosting settings)." : "This cannot be applied from here: make the changes above by hand.");
+	}
+	return lines;
 }
 
 export async function hostingCommand(config: RunnerConfig): Promise<number> {
@@ -140,80 +164,129 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 		return 0;
 	}
 	if (sub === "doctor") {
-		let ok = true;
-		const mark = (good: boolean, warn = false) => (good ? "✓" : warn ? "!" : "✗");
+		const json = has("json");
+		const apply = has("apply");
+		const docker = dockerCli();
 		const settings = snapshot?.settings ?? null;
-		if (!settings?.enabled) say("! hosting is off on this runner (or it never connected since it was turned on): turn it on in the runner's settings in Yard");
+		const chosen = hostingListen(config.hosting, settings?.listen);
+		let listen = snapshot?.state.listen ?? chosen.listen;
+		// This runner's own proxy container: named after its runner id (the legacy `yard-proxy` before one is made).
+		const ownProxyName = snapshot?.state.proxyInfo?.name ?? (peekRunnerId(dir) ? `yard-proxy-${peekRunnerId(dir)}` : "yard-proxy");
+		const env: DoctorEnv = {
+			docker,
+			dockerProbe: () => dockerAvailable(docker),
+			inContainer: () => (inContainer() ? { id: readOwnContainerId() } : null),
+			hostProcess: hostProcessOn,
+			canWrite: canWriteDir,
+			firewall: readFirewall,
+			probe: (host) => probeRoute(host),
+			hosting: () => ({ enabled: !!settings?.enabled, domain: settings?.domain ?? null, tls: settings?.tls ?? "off", listen, listenFrom: (snapshot?.state.listenFrom === "auto" ? "default" : snapshot?.state.listenFrom) ?? chosen.from, ownProxy: ownProxyName }),
+		};
+		let doctor = (await runDoctor(env)).report;
+		const out: string[] = [];
+		if (apply) {
+			if (!doctor.proposal) out.push("Nothing to apply: the doctor has no change to propose.");
+			else if (!doctor.proposal.applicable) out.push("The proposal cannot be applied from here; the steps are listed above.");
+			else {
+				try {
+					const done = await applyProposal(env, doctor.proposal.id, {
+						setListen: (l) => {
+							const saved = loadPersistedConfig(config.dataDir)?.hosting ?? {};
+							updatePersistedConfig(config.dataDir, { hosting: { ...saved, listen: l } });
+							listen = l;
+						},
+					});
+					out.push(...done.applied.map((a) => `applied: ${a}`), "Restart the runner (yard runner service restart) so it listens there, then run the doctor again to test the route.");
+					doctor = done.report;
+				} catch (err) {
+					if (!(err instanceof StaleProposalError)) throw err;
+					out.push(`✗ ${err.message}`);
+				}
+			}
+		}
+		if (json) {
+			say(JSON.stringify(doctor, null, 2));
+		} else {
+			for (const l of formatDoctorReport(doctor)) say(l);
+			for (const l of out) say(l);
+			say("");
+		}
+		let ok = !doctor.checks.some((c) => c.status === "fail");
+		const lines: string[] = [];
+		const say2 = (l: string) => void lines.push(l);
+		const mark = (good: boolean, warn = false) => (good ? "✓" : warn ? "!" : "✗");
+		if (!settings?.enabled) say2("! hosting is off on this runner (or it never connected since it was turned on): turn it on in the runner's settings in Yard");
 		const domain = settings?.domain ?? null;
 		if (domain) {
 			const own = await lookup(domain);
 			const probe = `doctor-${Math.random().toString(36).slice(2, 8)}.${domain}`;
 			const wild = await lookup(probe);
-			say(`${mark(own.length > 0)} ${domain} → ${own.join(", ") || "does not resolve"}`);
+			say2(`${mark(own.length > 0)} ${domain} → ${own.join(", ") || "does not resolve"}`);
 			const same = wild.length > 0 && wild.join() === own.join();
-			say(`${mark(same)} *.${domain} (${probe}) → ${wild.join(", ") || "does not resolve"}${wild.length && !same ? ` (not the same as ${domain})` : ""}`);
+			say2(`${mark(same)} *.${domain} (${probe}) → ${wild.join(", ") || "does not resolve"}${wild.length && !same ? ` (not the same as ${domain})` : ""}`);
 			const records = await txt(`_yard-verify.${domain}`);
 			const verify = records.find((r) => r.startsWith("yard-verify="));
-			say(`${mark(!!verify)} _yard-verify.${domain} TXT ${verify ? `"${verify}"` : "is missing: copy it from the runner's Hosting settings"}`);
+			say2(`${mark(!!verify)} _yard-verify.${domain} TXT ${verify ? `"${verify}"` : "is missing: copy it from the runner's Hosting settings"}`);
 			ok &&= own.length > 0 && same && !!verify;
-		} else if (settings?.enabled && !settings.public && !settings.edge) say("! no verified domain yet: apps get no URLs until Verify succeeds in the runner's Hosting settings (or Free subdomain is on)");
-		const docker = dockerCli();
+		} else if (settings?.enabled && !settings.public && !settings.edge) say2("! no verified domain yet: apps get no URLs until Verify succeeds in the runner's Hosting settings (or Free subdomain is on)");
 		const probe = await dockerAvailable(docker);
 		const hasDocker = probe.ok;
-		say(`${mark(hasDocker)} docker ${hasDocker ? "answers" : `is not available: ${probe.reason}. This runner cannot run apps`}`);
+		say2(`${mark(hasDocker)} docker ${hasDocker ? "answers" : `is not available: ${probe.reason}. This runner cannot run apps`}`);
 		ok &&= hasDocker;
 		// The running runner's own view (this command is another process, and may see Docker differently).
 		const seen = snapshot?.state ?? null;
 		if (seen && settings?.enabled) {
-			say(`${mark(seen.docker && seen.proxy !== "down", seen.proxy === "starting")} the runner last saw (${snapshot!.at}): docker ${seen.docker ? "answers" : `not available${seen.dockerReason ? ` (${seen.dockerReason})` : ""}`}, proxy ${seen.proxy}`);
-			if (hasDocker && !seen.docker) say("! the runner last saw no Docker, and it answers here now: the runner retries by itself within 5 minutes (or restart it: yard runner service restart)");
-			if (!hasDocker && seen.docker) say("! Docker answered for the runner and does not answer here: is this shell's user in the docker group, and is it the same Docker?");
+			say2(`${mark(seen.docker && seen.proxy !== "down", seen.proxy === "starting")} the runner last saw (${snapshot!.at}): docker ${seen.docker ? "answers" : `not available${seen.dockerReason ? ` (${seen.dockerReason})` : ""}`}, proxy ${seen.proxy}`);
+			if (hasDocker && !seen.docker) say2("! the runner last saw no Docker, and it answers here now: the runner retries by itself within 5 minutes (or restart it: yard runner service restart)");
+			if (!hasDocker && seen.docker) say2("! Docker answered for the runner and does not answer here: is this shell's user in the docker group, and is it the same Docker?");
 			if (!settings.edge) ok &&= seen.docker && seen.proxy !== "down";
 		}
 		if (hasDocker) {
-			say((await imageExists(docker, PROXY_IMAGE)) ? `✓ ${PROXY_IMAGE} is present` : `! ${PROXY_IMAGE} is not pulled yet; turning hosting on pulls it`);
-			const proxy = await inspectContainer(docker, PROXY_CONTAINER);
-			say(`${mark(!!proxy?.running, !settings?.enabled)} ${PROXY_CONTAINER} ${proxy?.running ? "is running" : "is not running"}`);
+			say2((await imageExists(docker, PROXY_IMAGE)) ? `✓ ${PROXY_IMAGE} is present` : `! ${PROXY_IMAGE} is not pulled yet; turning hosting on pulls it`);
+			const proxyName = snapshot?.state.proxyInfo?.name ?? (peekRunnerId(dir) ? `yard-proxy-${peekRunnerId(dir)}` : "yard-proxy");
+			const proxy = await inspectContainer(docker, proxyName);
+			say2(`${mark(!!proxy?.running, !settings?.enabled)} ${proxyName} ${proxy?.running ? "is running" : "is not running"}`);
 			const { listen: address, from } = hostingListen(config.hosting, settings?.listen);
-			say(`  the proxy listens on ${address} (${LISTEN_FROM[from]})`);
+			say2(`  the proxy listens on ${address} (${LISTEN_FROM[from]})`);
 			const ports = [address, ...(settings?.tls === "http01" ? [`${hostOf(address)}:80`] : [])];
 			for (const listen of ports) {
 				// Another container that publishes the port is named (Coolify's or another proxy); else a bind says whether a process holds it.
-				const holder = await portHolder(docker, hostOf(listen), portOf(listen), PROXY_CONTAINER);
+				const holder = await portHolder(docker, hostOf(listen), portOf(listen), proxyName);
 				if (holder) {
-					say(`✗ ${portTakenMessage(portOf(listen), holder)}`);
+					say2(`✗ ${portTakenMessage(portOf(listen), holder)}`);
 					ok = false;
 					continue;
 				}
 				// From inside a container a bind says nothing about the host's ports: only containers were checked.
 				if (inContainer()) {
-					say(`${mark(true, !proxy?.running)} port ${portOf(listen)} ${proxy?.running ? "is the proxy's" : "is not published by another container (a process on the host itself is not seen from this container)"}`);
+					say2(`${mark(true, !proxy?.running)} port ${portOf(listen)} ${proxy?.running ? "is the proxy's" : "is not published by another container (a process on the host itself is not seen from this container)"}`);
 					continue;
 				}
 				const taken = await portTaken(hostOf(listen), portOf(listen));
 				// Taken by the proxy itself is as it should be.
-				say(`${mark(!taken || !!proxy?.running)} port ${portOf(listen)} ${taken ? (proxy?.running ? "is the proxy's" : "is taken by something else on this machine") : "is free"}`);
+				say2(`${mark(!taken || !!proxy?.running)} port ${portOf(listen)} ${taken ? (proxy?.running ? "is the proxy's" : "is taken by something else on this machine") : "is free"}`);
 				ok &&= !taken || !!proxy?.running;
 			}
 		}
 		const clash = hostingClash(config);
 		if (clash) {
-			say(`✗ ${clash}`);
+			say2(`✗ ${clash}`);
 			ok = false;
 		}
-		say(settings?.tls === "off" ? "! tls off: put an https proxy (or tunnel) in front of this port" : settings ? `✓ tls ${settings.tls}${settings.tls === "manual" ? ` with ${config.hosting.cert ?? "no certificate file (yard runner hosting set --cert … --key …)"}` : ""}` : "");
+		say2(settings?.tls === "off" ? "! tls off: put an https proxy (or tunnel) in front of this port" : settings ? `✓ tls ${settings.tls}${settings.tls === "manual" ? ` with ${config.hosting.cert ?? "no certificate file (yard runner hosting set --cert … --key …)"}` : ""}` : "");
 		if (settings?.tls === "dns01" && !config.hosting.dnsTokenFile) {
-			say("✗ dns-01 needs a Cloudflare token file: yard runner hosting set --dns-token-file <file>");
+			say2("✗ dns-01 needs a Cloudflare token file: yard runner hosting set --dns-token-file <file>");
 			ok = false;
 		}
 		if (settings?.public) {
 			const tunnel = snapshot?.state.tunnel ?? "off";
 			if (settings.public.mode === "tunnel") {
-				say(`${mark(tunnel === "connected")} tunnel to the edge (${settings.public.edgeDomain}): ${tunnel}${snapshot?.tunnelError ? ` (${snapshot.tunnelError})` : ""}`);
+				say2(`${mark(tunnel === "connected")} tunnel to the edge (${settings.public.edgeDomain}): ${tunnel}${snapshot?.tunnelError ? ` (${snapshot.tunnelError})` : ""}`);
 				ok &&= tunnel === "connected";
-			} else say(`${mark(!!snapshot?.state.fingerprint)} proxy mode: the edge pins ${snapshot?.state.fingerprint ?? "no certificate yet"}`);
+			} else say2(`${mark(!!snapshot?.state.fingerprint)} proxy mode: the edge pins ${snapshot?.state.fingerprint ?? "no certificate yet"}`);
 		}
-		if (snapshot?.state.lastError) say(`✗ last error: ${snapshot.state.lastError}`);
+		if (snapshot?.state.lastError) say2(`✗ last error: ${snapshot.state.lastError}`);
+		if (!json) for (const l of lines.filter(Boolean)) say(l);
 		return ok ? 0 : 1;
 	}
 	fail(`unknown: yard runner hosting ${sub}`);

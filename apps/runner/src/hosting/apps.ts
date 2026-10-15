@@ -21,6 +21,7 @@
  * hash of what shapes the build), so a restart with the same source does
  * not build again. The route goes live only after the health check.
  */
+import { QuotaError, type QuotaLedger } from "../quota.ts";
 import { DB_ENGINES, DEFAULT_BASE_IMAGE, type HostedAppRequest, type HostedInstanceState, type HostedInstanceStatus, hostedNames } from "@yard/shared/protocol";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -116,6 +117,10 @@ export interface AppsOptions {
 	proxy: HostingProxy | null;
 	emitStatus: (status: HostedInstanceStatus) => void;
 	probe?: Probe;
+	/** The org's quota ledger: a start that would pass the app count is refused. */
+	quota?: QuotaLedger;
+	/** The org of a session sharing the process: containers are labelled with it. */
+	org?: string;
 	fetcher?: typeof fetch;
 	/** Health check poll interval floor, for tests. */
 	pollMs?: number;
@@ -124,6 +129,33 @@ export interface AppsOptions {
 	 * it before the network is removed. Absent on a runner that runs on the host.
 	 */
 	runnerNetwork?: { join(network: string): Promise<void>; leave(network: string): Promise<void> };
+	/** Labels for the project networks this runner creates (`yard.runner=<id>`), so a runner's networks can be told apart. */
+	networkLabels?: Record<string, string>;
+	/** What one app container may use; `DEFAULT_APP_LIMITS` when not set (`RUNNER_APP_MEMORY`, `_CPUS`, `_PIDS`). */
+	limits?: AppLimits;
+}
+
+export interface AppLimits {
+	memory: string;
+	cpus: string;
+	pids: number;
+}
+
+export const DEFAULT_APP_LIMITS: AppLimits = { memory: "2g", cpus: "2", pids: 1024 };
+
+/** What a database image's entrypoint needs as root before it drops to its own user (`chown` of its data, `gosu`). */
+const DATABASE_CAPS = ["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "FOWNER"];
+
+/**
+ * The isolation flags of an app container: every capability dropped and only what its kind needs added back, and a
+ * memory, CPU and process limit. A database gets what its entrypoint needs; a service or a static site nothing, or
+ * `NET_BIND_SERVICE` for a port below 1024. An image from a Dockerfile is treated like a database (many images start as
+ * root and drop to a user of their own).
+ */
+export function appIsolationArgs(app: Pick<HostedAppRequest["app"], "kind" | "ports">, limits: AppLimits = DEFAULT_APP_LIMITS): string[] {
+	const caps = app.kind === "database" || app.kind === "dockerfile" ? [...DATABASE_CAPS] : [];
+	if (app.ports.some((p) => p.port < 1024)) caps.push("NET_BIND_SERVICE");
+	return ["--cap-drop", "ALL", ...caps.flatMap((cap) => ["--cap-add", cap]), "--pids-limit", String(limits.pids), "--memory", limits.memory, "--memory-swap", limits.memory, "--cpus", limits.cpus];
 }
 
 class Superseded extends Error {}
@@ -223,6 +255,14 @@ export class Apps {
 		if (!req.network.startsWith("yard-net-")) throw new RpcError("invalid_params", "an app runs on its project's network (yard-net-…)");
 		if (!["service", "static", "dockerfile", "database"].includes(req.app.kind)) throw new RpcError("unsupported", `apps of kind ${req.app.kind} are not supported`);
 
+		if (this.o.quota) {
+			try {
+				this.o.quota.admit(`app:${id}`, { kind: "app" });
+			} catch (err) {
+				if (err instanceof QuotaError) throw new RpcError("quota_exceeded", err.message);
+				throw err;
+			}
+		}
 		const key = this.buildKey(req);
 		const built = this.persisted.instances[id]?.built;
 		const reuse = req.app.kind === "database" || (built?.key === key && (await imageExists(this.o.docker, built.image)));
@@ -299,7 +339,7 @@ export class Apps {
 		}
 
 		this.set(id, "starting");
-		await ensureNetwork(this.o.docker, req.network);
+		await ensureNetwork(this.o.docker, req.network, this.o.networkLabels);
 		if (this.o.proxy && req.hosts.length) await this.o.proxy.join(req.network);
 		await this.o.runnerNetwork?.join(req.network);
 		this.guard(id, gen);
@@ -311,8 +351,9 @@ export class Apps {
 			"run", "-d", "--name", container,
 			"--network", req.network, "--network-alias", appAlias(app.name, app.repo),
 			"--restart", RESTART_POLICY,
-			"--label", "yard.hosting=1", "--label", `yard.instance=${id}`, "--label", `yard.app=${app.name}`, "--label", `yard.repo=${app.repo}`, "--label", `yard.container=${app.containerId}`,
+			"--label", "yard.hosting=1", "--label", `yard.instance=${id}`, "--label", `yard.app=${app.name}`, "--label", `yard.repo=${app.repo}`, "--label", `yard.container=${app.containerId}`, ...(this.o.org ? ["--label", `yard.org=${this.o.org}`] : []),
 			"--security-opt", "no-new-privileges",
+			...appIsolationArgs(app, this.o.limits),
 			...volumes,
 			...envFlags,
 		];
@@ -489,6 +530,7 @@ export class Apps {
 			this.o.proxy?.unpublish(id);
 			await this.o.docker.run(["stop", "-t", "10", hostedNames.container(id)], { timeoutMs: 60_000 });
 			this.o.logs.push(id, "system", "stopped");
+			this.o.quota?.release(`app:${id}`);
 			this.set(id, "stopped");
 		});
 	}
@@ -510,6 +552,7 @@ export class Apps {
 			const l = this.entry(id);
 			l.sourceSha = null;
 			l.request = null;
+			this.o.quota?.release(`app:${id}`);
 			this.set(id, "stopped");
 		});
 	}
@@ -561,6 +604,36 @@ export class Apps {
 				this.follow(id, l.gen, hostedNames.container(id));
 			}
 		}
+	}
+
+	/**
+	 * Joins the proxy to the project network of every instance that has routes and is running, unless it is on it
+	 * already. Run after the proxy was created, recreated or adopted, after a runner restart, and on the periodic health
+	 * check, so routes work again without restarting the apps. A join that fails is returned per network.
+	 */
+	async rejoin(): Promise<{ failed: { network: string; error: string }[] }> {
+		const failed: { network: string; error: string }[] = [];
+		const proxy = this.o.proxy;
+		if (!proxy) return { failed };
+		const known = proxy.networks ? await proxy.networks() : [];
+		// Not running: nothing to join (the caller reports the proxy itself).
+		if (known === null) return { failed };
+		const have = new Set(known);
+		const wanted = new Set<string>();
+		for (const fileId of proxy.published()) {
+			const info = await inspectContainer(this.o.docker, `yard-app-${fileId}`);
+			if (!info?.running) continue;
+			for (const network of Object.keys(info.ips)) if (network.startsWith("yard-net-")) wanted.add(network);
+		}
+		for (const network of wanted) {
+			if (have.has(network)) continue;
+			try {
+				await proxy.join(network);
+			} catch (err) {
+				failed.push({ network, error: err instanceof Error ? err.message : String(err) });
+			}
+		}
+		return { failed };
 	}
 
 	/** Stops following logs (the containers keep running). */

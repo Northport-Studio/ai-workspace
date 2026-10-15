@@ -82,6 +82,14 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * posted. A turn that a project message started never wakes another agent.
 	 */
 	z.object({ op: z.literal("projects.message"), to: Slug, text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional() }),
+	/** `yard chat list`: the chats of the workspace this person may write to (their own, and block and investigation chats), with what each is about. */
+	z.object({ op: z.literal("chat.list") }),
+	/**
+	 * `yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace>`: a message from this box's chat to another
+	 * chat of the workspace, shown there as coming from the sending chat. A turn that such a message started never wakes
+	 * another chat.
+	 */
+	z.object({ op: z.literal("chat.message"), to: z.string().trim().min(1).max(200), text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional() }),
 	/**
 	 * `yard project note <project>`: a Markdown note on another open project's canvas, titled `title` and ending with a
 	 * line naming this project. Nothing is posted in its chat and no turn starts.

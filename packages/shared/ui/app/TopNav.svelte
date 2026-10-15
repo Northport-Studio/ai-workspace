@@ -7,6 +7,8 @@
 	interface Props {
 		/** Where the logo goes: the organisation's home. */
 		homeHref: string;
+		/** Before the logo: the ☰ that opens a narrow window's sidebar as a drawer. */
+		lead?: Snippet;
 		/** Organisation / workspace: the `ContextSwitcher`. */
 		switchers: Snippet;
 		/** After the switcher: the runner, only when it matters (`RunnerChip`). */
@@ -34,13 +36,14 @@
 		menuDot?: boolean;
 	}
 
-	let { homeHref, switchers, status, search, menus, links = [], actions, menuOpen = false, onmenu = () => {}, onsearch, onshare, onfeedback, rows, menuDot = false }: Props = $props();
+	let { homeHref, lead, switchers, status, search, menus, links = [], actions, menuOpen = false, onmenu = () => {}, onsearch, onshare, onfeedback, rows, menuDot = false }: Props = $props();
 	const uid = $props.id();
 	const hasMenu = $derived(links.length > 0 || !!menus);
 </script>
 
 <!-- Its own width decides when the menus fold into "Menu" (48rem, the md breakpoint in the app), so a narrow bar never crowds them. -->
 <header class="frame-stone @container relative z-40 flex h-14 flex-none items-center gap-1 bg-bg px-2 text-fg sm:gap-2 sm:px-3" data-top-nav data-no-clip="top bar" data-tap-region="top bar">
+	{@render lead?.()}
 	<Logo href={homeHref} markOnly size={24} label="Yard home" class="max-sm:hidden" />
 	<nav aria-label="Organisation and workspace" class="flex min-w-0 flex-[0_1_auto] items-center gap-0.5">
 		{@render switchers()}

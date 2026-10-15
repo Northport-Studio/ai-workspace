@@ -4,6 +4,7 @@ import { z } from "zod";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { inContainer } from "./data-dir-mount.ts";
 import { migrateOldHostingConfig } from "./hosting/migrate.ts";
+import { layoutRoot, PRIMARY_ORG } from "./layout.ts";
 import { loadPersistedConfig, RunnerMode, tokenHash } from "./persist.ts";
 
 /** Root on a Unix host: real accounts and /var/lib are available. */
@@ -69,6 +70,16 @@ export const PosixMode = z.enum(["host", "numeric", "off"]);
 export interface RunnerConfig {
 	/** Root for everything the runner owns. */
 	dataDir: string;
+	/**
+	 * The org this session serves and its own directory (`orgs/<id>`): state, run files, archive, trash, homes and the
+	 * vault key live there. Left out: one org, everything under `dataDir`.
+	 */
+	orgId?: string;
+	orgDir?: string;
+	/** A session after the first: its hosting state is under `orgDir` and its proxy is the first org's (shared). */
+	secondary?: boolean;
+	/** Per-org limits for this process's org; a field left out is unlimited. */
+	quota: { boxes?: number; apps?: number; cpu?: number; memoryMb?: number };
 	/** Workspace homes live here, one directory per workspace POSIX user. */
 	homeRoot: string;
 	driver: z.infer<typeof Driver>;
@@ -114,6 +125,8 @@ export interface RunnerConfig {
 	directKey: string | null;
 	/** Hosting's machine-local settings (docs/hosting.md); the rest comes from the API in `hosting.configure`. */
 	hosting: HostingLocal;
+	/** Drop traffic from box networks to the cloud metadata address (`box/metadata-block.ts`). On unless `RUNNER_BLOCK_METADATA=0`. */
+	blockMetadata?: boolean;
 }
 
 export interface HostingLocal {
@@ -132,6 +145,20 @@ export interface HostingLocal {
 	webUrl: string | null;
 	/** The tunnel's local entrypoint on 127.0.0.1. */
 	tunnelPort: number;
+	/** What one hosted app container may use (`RUNNER_APP_MEMORY`, `RUNNER_APP_CPUS`, `RUNNER_APP_PIDS`); defaults when unset. */
+	appLimits?: { memory: string; cpus: string; pids: number };
+}
+
+/** RUNNER_QUOTA_BOXES / _APPS / _CPU (cores) / _MEMORY_MB; unset or not a positive number means unlimited. */
+function quotaFromEnv(env: Record<string, string | undefined>): RunnerConfig["quota"] {
+	const n = (v: string | undefined) => (v !== undefined && Number(v) > 0 ? Number(v) : undefined);
+	const q: RunnerConfig["quota"] = {};
+	const boxes = n(env.RUNNER_QUOTA_BOXES), apps = n(env.RUNNER_QUOTA_APPS), cpu = n(env.RUNNER_QUOTA_CPU), memoryMb = n(env.RUNNER_QUOTA_MEMORY_MB);
+	if (boxes !== undefined) q.boxes = boxes;
+	if (apps !== undefined) q.apps = apps;
+	if (cpu !== undefined) q.cpu = cpu;
+	if (memoryMb !== undefined) q.memoryMb = memoryMb;
+	return q;
 }
 
 const flag = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true";
@@ -146,9 +173,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 	const mode = RunnerMode.parse(env.RUNNER_MODE ?? persisted?.mode ?? "docker");
 	const direct = mode === "direct" && env.RUNNER_DRIVER === undefined;
 	const driver = Driver.parse(env.RUNNER_DRIVER ?? (direct ? "process" : "docker"));
+	// Migrated to the per-org layout (`orgs/default`): the first org's state, homes and vault key live there.
+	const orgDir = layoutRoot(dataDir);
 	const config: RunnerConfig = {
 		dataDir,
-		homeRoot: resolve(env.RUNNER_HOME_ROOT ?? join(dataDir, "home")),
+		...(orgDir !== dataDir ? { orgId: PRIMARY_ORG, orgDir } : {}),
+		quota: quotaFromEnv(env),
+		homeRoot: resolve(env.RUNNER_HOME_ROOT ?? join(orgDir, "home")),
 		driver,
 		mode: direct ? "direct" : "docker",
 		posixMode: PosixMode.parse(env.RUNNER_POSIX_MODE ?? defaultPosixMode(driver, direct)),
@@ -172,6 +203,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		archiveDays: Number(env.RUNNER_ARCHIVE_DAYS ?? 30),
 		housekeepingPingUrl: env.RUNNER_HOUSEKEEPING_PING_URL?.trim() || null,
 		keepAwake: env.RUNNER_KEEP_AWAKE === undefined ? true : flag(env.RUNNER_KEEP_AWAKE),
+		blockMetadata: env.RUNNER_BLOCK_METADATA === undefined ? true : flag(env.RUNNER_BLOCK_METADATA),
 		autoUpdate: flag(env.RUNNER_AUTO_UPDATE),
 		composeFile: composeFileVersion(env, inContainer()),
 		directListen: env.RUNNER_DIRECT_LISTEN ?? persisted?.direct?.listen ?? null,
@@ -186,6 +218,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 			dnsTokenFile: env.RUNNER_HOSTING_DNS_TOKEN_FILE ?? persisted?.hosting?.dnsTokenFile ?? null,
 			webUrl: env.RUNNER_HOSTING_WEB_URL ?? persisted?.hosting?.webUrl ?? null,
 			tunnelPort: Number(env.RUNNER_HOSTING_TUNNEL_PORT ?? persisted?.hosting?.tunnelPort ?? 7481),
+			appLimits: {
+				memory: /^\d+[kmg]?$/i.test(env.RUNNER_APP_MEMORY ?? "") ? env.RUNNER_APP_MEMORY! : "2g",
+				cpus: /^\d+(\.\d+)?$/.test(env.RUNNER_APP_CPUS ?? "") ? env.RUNNER_APP_CPUS! : "2",
+				pids: Number(env.RUNNER_APP_PIDS) > 0 ? Number(env.RUNNER_APP_PIDS) : 1024,
+			},
 		},
 	};
 	if (config.driver === "process" && !config.unsafeNoIsolation) {
@@ -229,10 +266,13 @@ export function hostingListen(local: Pick<HostingLocal, "listen" | "listenFrom">
 /** Where a direct-mode runner keeps the helper scripts boxes otherwise get from their image. */
 export const directToolsDir = (dataDir: string) => join(dataDir, "tools");
 
-/** Layout under `dataDir`. */
-export const paths = (config: Pick<RunnerConfig, "dataDir">) => ({
-	state: join(config.dataDir, "state"),
-	run: join(config.dataDir, "run"),
-	archive: join(config.dataDir, "archive"),
-	trash: join(config.dataDir, "trash"),
+/** The directory of this session's org: its own under `orgs/`, else the data directory. */
+export const orgRoot = (config: Pick<RunnerConfig, "dataDir" | "orgDir">) => config.orgDir ?? config.dataDir;
+
+/** Layout under the org's directory. */
+export const paths = (config: Pick<RunnerConfig, "dataDir" | "orgDir">) => ({
+	state: join(orgRoot(config), "state"),
+	run: join(orgRoot(config), "run"),
+	archive: join(orgRoot(config), "archive"),
+	trash: join(orgRoot(config), "trash"),
 });

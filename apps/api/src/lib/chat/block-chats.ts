@@ -75,7 +75,12 @@ export class BlockChats {
 		// The row a hook hands over may be from before the turn: its status is read again unless the hook says it.
 		const fresh = status ? row : ((await this.chats.byId(row.id)) ?? row);
 		const state = await this.state(row.closedAt ? row : fresh, status ?? fresh.status);
-		this.deps.broker.publish(`ws:${row.workspaceId}`, "block-chat.changed", { workspaceId: row.workspaceId, ...state, closed: !!row.closedAt });
+		const event = { workspaceId: row.workspaceId, ...state, closed: !!row.closedAt };
+		// The block's title, what its agent is doing and what it asks are the chat's own: only on its channel. The
+		// workspace hears that it changed and how it stands (`hub.ts` opens `chat:<id>` per `chatAccess`).
+		this.deps.broker.publish(`chat:${row.id}`, "block-chat.changed", event);
+		const { title: _title, caption: _caption, questions: _questions, ...notice } = event;
+		this.deps.broker.publish(`ws:${row.workspaceId}`, "block-chat.changed", { ...notice, title: null, caption: null, questions: [] });
 	}
 
 	/**

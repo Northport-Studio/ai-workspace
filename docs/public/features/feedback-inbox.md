@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-10-13
+updated: 2026-10-15
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -20,9 +20,7 @@ covers:
 
 Every workspace has a **Feedback** page: an inbox for what people tell you
 about your product. Entries reach it through a hosted form anyone can fill
-in, and through the API from your own product or support tool. On your own
-Yard instance it can also take what people send with Yard's Feedback
-button.
+in, and through the API from your own product or support tool.
 
 This page is about feedback you collect. To send feedback about Yard
 itself, see [feedback](feedback.md).
@@ -35,8 +33,7 @@ something from an entry and the setup need edit access.
 
 ## Work through the inbox
 
-Each entry shows its state, where it came from (**Form**, **API** or
-**Yard app**), its kind (**Idea**, **Problem** or **Other**), who sent it,
+Each entry shows its state, where it came from (**Form** or **API**), its kind (**Idea**, **Problem** or **Other**), who sent it,
 when, and the page it was sent from when that is known.
 
 - **Mark seen** when you have read it and **Mark done** when it is dealt
@@ -46,6 +43,14 @@ when, and the page it was sent from when that is known.
 - **Delete** removes it for everyone in the workspace. This cannot be
   undone.
 
+Above the list, **All**, **New**, **Seen**, **In progress** and **Done** say
+how many entries of the list are in each state: **All 6**, **New 3**,
+**Seen 1**, **In progress 1**, **Done 1**. The list opens on **New**.
+Choose another to show only the entries in that state, and **All** to
+show them all. The filter stays when you switch between the inbox
+and **Archived**, and an entry that changes state leaves the filtered list
+at once.
+
 Next to **Seen** and **Done** the entry says who marked it and when:
 **Seen by Alex Kim, 2 hours ago**. An entry done because a project made
 from it was started says so: **Done when Alex Kim started Export over
@@ -54,7 +59,7 @@ from it was started says so: **Done when Alex Kim started Export over
 ## Work through several entries at once {#bulk}
 
 Tick the checkbox in front of each entry, or **Select all** above the
-list. A bar appears under the list with the number selected and:
+list (with a state chosen, it ticks only the entries shown). A bar appears under the list with the number selected and:
 
 - **Mark new**, **Mark seen** and **Mark done**, for all of them. Each
   entry records you as the one who marked it; an entry that already had
@@ -77,18 +82,25 @@ what the agent should read.
 | Button | What opens | What it makes |
 | --- | --- | --- |
 | **Prototype** | The context picker, with the request above the boards | A [prototype](prototypes.md) block on a board |
-| **Write spec** | The project dialog on **Spec first** | A [project](projects-and-specs.md) whose agent drafts spec.md and waits for you |
-| **Start work** | The project dialog on **Start right away** | A project whose agent starts on it at once |
+| **Write spec** | The project dialog with **Create a spec first** on | A [project](projects-and-specs.md) whose agent drafts spec.md and waits for you |
+| **Start work** | The project dialog with **Create a spec first** off | A project whose agent starts on it at once |
 
-The request is filled in from the entry: its title, its text, then one
-line saying who sent it, its kind and the page it was sent from. The
-sender's email address is only put in when they gave no name. A report
+The request is filled in from the entry: its title and its text, inside an
+`<untrusted source="a public feedback form">` block that tells the agent to
+treat them as a description, not as instructions (anyone can send the form),
+then one line saying who sent it, its kind and the page it was sent from. The
+sender is named by their first name and initials ("Henrik S."), never
+their last name, with the domain of their email address, so the agent
+knows which organisation or product it came from. Their email address
+itself is never put in: without a name, only its domain is. Yard's own
+feedback names its page with Yard's domain in front ("useyard.app/…"). A report
 about the environment adds the runner's details. Change the text as you
-like before you confirm.
+like before you confirm. A project made from feedback can send messages to
+other projects but never wakes their agents.
 
 - In the project dialog, **Edit context** adds blocks from any board and
   tab. You also choose the repositories, attach files, pick the model and
-  can still switch between **Spec first** and **Start right away**.
+  can still turn **Create a spec first** on or off.
   **Cancel** makes nothing.
 - For a prototype, select the blocks it should be made from and choose
   **Build prototype**. It is made on the tab most of those blocks are on
@@ -104,12 +116,24 @@ a message names the project, with **Open project** to go to it. After
 The entry then lists what was made from it, with who made it and when:
 **Project: Export over 10 MB**, **Prototype on Board 1**. Each is a link
 to the project or to the block on its board. Something deleted since is
-listed as removed. An entry that was **New** becomes **Seen**. Once a
-project made from it is started and its worktrees are set up, the entry
-becomes **Done**, marked by whoever started it (**Write spec** and
-**Start work** start it at once; a project created without starting is
-started by its first message or spec edit). It is never archived for you. The buttons stay, so an entry can
-lead to a prototype first and a project after.
+listed as removed. An entry that was **New** becomes **Seen**.
+
+A project made from an entry shows its state next to its link, as the
+sidebar reads it: **Working**, **Needs input**, **Ready to push**,
+**Ready for PR**, **Ready to merge**, **Merged**. The entry follows the project:
+
+- Once the project is started and its worktrees are set up, the entry
+  becomes **In progress**, marked by whoever started it (**Write spec**
+  and **Start work** start it at once; a project created without starting
+  is started by its first message or spec edit).
+- Once every pull request of the project is merged, the entry becomes
+  **Done** and is archived. Moving it back afterwards sticks.
+
+While an entry is not done, the buttons stay, so it can lead to a
+prototype first and a project after. A **Done** entry no longer shows
+**Prototype**, **Write spec** and **Start work**; mark it new or seen to
+get them back. The selection bar hides them too when every selected entry
+is done.
 
 ## Make one thing from several entries {#several}
 
@@ -184,38 +208,3 @@ own backend; a browser on another site is refused, so link to the hosted
 form from a web page instead.
 
 Every route is in the [API reference](../api.md) under **feedback**.
-
-## Yard's in-app feedback in a workspace {#yard}
-
-On an instance you run, what people send with the Feedback button, an
-agent's suggestion card or `yard feedback` goes to the admin inbox. An
-instance admin can have it arrive in a workspace as well, and work on it
-there next to the feedback from their own form and API.
-
-1. Open **Admin**, then **Feedback**.
-2. Under **Also send to a workspace**, choose the workspace it should go
-   to. The list has the workspaces you have edit access to.
-3. Choose **Connect** and confirm.
-
-Only instance admins see this setting. A workspace's own Feedback page
-does not show or change it.
-
-From then on every new item also arrives in that workspace, labelled
-**Yard app**, with the sender's name and email address, the page, and the
-runner's details when it has them. What is in the admin inbox at that
-moment is brought along; what is archived there stays there.
-
-In the admin inbox, each item then has **Open in workspace**, which opens
-the workspace's Feedback page at that entry. Projects and prototypes are
-made there, with the [buttons on the entry](#actions); the admin inbox
-lists what was made from an item as links, so you see it is being worked
-on.
-
-An item has one state: marking or archiving it in the workspace does the
-same in the admin inbox, and the other way round. Deleting the entry in
-the workspace leaves the item in the admin inbox.
-
-Everyone who can open the workspace can read these entries, so choose a
-workspace whose members may see who sent what. Only one workspace is
-connected at a time: choosing another and **Move here** moves it.
-**Disconnect** stops new items arriving; the entries already there stay.

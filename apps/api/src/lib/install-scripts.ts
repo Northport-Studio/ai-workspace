@@ -38,7 +38,8 @@ export function installSh(apiUrl: string): string {
 # yard that comes first on PATH is named, with how to remove it.
 # The setup asks for what is missing, installs and starts the service, and follows it until the runner is online.
 # Run again with the same token, it updates the executable and restarts the runner. With another runner's token on a
-# machine that has a runner, it offers to add a second runner in its own data directory (or use --data-dir).
+# machine that has a runner, it offers to add that token's org to the existing runner (the default), or to set up
+# a second runner in its own data directory (advanced, or use --data-dir), or to replace the runner.
 # Afterwards: yard runner list · yard runner service status | logs -f | restart · yard runner config show
 set -eu
 
@@ -91,7 +92,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 # The version, for the first line only: a build without it installs the same.
 VERSION="$(curl -fsSL "$API/v1/runner/releases" 2>/dev/null | grep -o '"version":"[^"]*"' | head -n 1 | cut -d'"' -f4 || true)"
-echo "Downloading yard\${VERSION:+ $VERSION} for $OS-$ARCH…"
+# Braces around every variable that touches text: bash 3.2 (macOS's sh) in a non-UTF-8 locale reads a byte of "…" as
+# part of the name ("ARCH?: unbound variable").
+echo "Downloading yard\${VERSION:+ $VERSION} for \${OS}-\${ARCH}…"
 curl -fsSL "$URL" -o "$TMP/$FILE"
 EXPECTED="$(curl -fsSL "$URL.sha256" 2>/dev/null | cut -d' ' -f1 || true)"
 if [ -n "$EXPECTED" ]; then
@@ -143,7 +146,9 @@ case ":$PATH:" in
 			grep -qsF "$LINE" "$PROFILE" || printf '\\n# yard\\n%s\\n' "$LINE" >> "$PROFILE"
 			echo "Added to $(tilde "$PROFILE"). New shells find yard; in this one run: $LINE"
 		else
-			echo "$(tilde "$BIN") is not on your PATH. Add this line to \${PROFILE:+$(tilde "$PROFILE")}\${PROFILE:-your shell's config}, and run it here to use yard in this terminal:"
+			# No apostrophe inside a \${...} word: bash 3.2 (macOS's sh) reads it as an opening quote ("unexpected EOF").
+			if [ -n "$PROFILE" ]; then WHERE="$(tilde "$PROFILE")"; else WHERE="your shell config"; fi
+			echo "$(tilde "$BIN") is not on your PATH. Add this line to $WHERE, and run it here to use yard in this terminal:"
 			echo "  $LINE"
 		fi
 		;;

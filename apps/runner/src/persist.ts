@@ -24,6 +24,19 @@ const PersistedConfig = z.object({
 	 * the saved `token` is the one to use. Hashes only, never the tokens.
 	 */
 	replacedTokens: z.array(z.string()).optional(),
+	/** Further orgs served by this process (`yard runner add-org`); the top-level token is the first org. */
+	orgs: z
+		.array(
+			z.object({
+				id: z.string(),
+				token: z.string(),
+				replacedTokens: z.array(z.string()).optional(),
+				quota: z
+					.object({ boxes: z.number().int().optional(), apps: z.number().int().optional(), cpu: z.number().optional(), memoryMb: z.number().optional() })
+					.optional(),
+			}),
+		)
+		.optional(),
 	/** Direct runner domain: where this runner listens for browsers (`yard runner direct set`). */
 	direct: z.object({ listen: z.string(), cert: z.string().optional(), key: z.string().optional() }).optional(),
 	/**
@@ -86,4 +99,14 @@ export function saveRotatedToken(dataDir: string, previous: string | null, token
 	const saved = loadPersistedConfig(dataDir);
 	const replaced = [...(saved?.replacedTokens ?? []), ...(previous ? [tokenHash(previous)] : [])].slice(-20);
 	updatePersistedConfig(dataDir, { token, replacedTokens: [...new Set(replaced)] });
+}
+
+/**
+ * The token to use for `token` given again: a token this data directory replaced (the setup token it was installed
+ * with, or one rotated since) stands for the runner token saved in its place, so running the install command again
+ * updates the runner that is there instead of failing on a token that stopped working.
+ */
+export function currentToken(dataDir: string, token: string): string {
+	const saved = loadPersistedConfig(dataDir);
+	return saved?.token && saved.replacedTokens?.includes(tokenHash(token)) ? saved.token : token;
 }

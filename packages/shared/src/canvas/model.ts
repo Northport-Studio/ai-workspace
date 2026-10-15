@@ -20,7 +20,7 @@
  */
 import { z } from "zod";
 
-export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup", "mirror", "tree", "flow", "cron", "insight", "environment", "spec", "prototype", "stat"]);
+export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup", "mirror", "tree", "flow", "cron", "insight", "environment", "spec", "prototype", "stat", "report"]);
 export type BlockType = z.infer<typeof BlockType>;
 
 export const Highlight = z.object({
@@ -190,6 +190,12 @@ export const ContainerBlock = z.object({
 });
 export const ChatLogBlock = z.object({ ...base, type: z.literal("chatlog"), containerId: z.string(), title: z.string() });
 /**
+ * A project's report (`.yard/report.md`), shown large: put beside the project on the board it came from and on the
+ * project's own canvas when its first report arrives. It holds only the project: the report is read from the API, so
+ * a later report shows in the same block.
+ */
+export const ReportBlock = z.object({ ...base, type: z.literal("report"), containerId: z.string(), slug: z.string(), title: z.string() });
+/**
  * A placeholder that asks which repository to add; replaced by the repo block once chosen. Old documents may hold
  * one of kind `context` (it used to offer groups of other workspaces): that one is read as an empty group, see `upgradeBlock`.
  */
@@ -313,6 +319,17 @@ export const PrototypeScreen = z.object({
 });
 export type PrototypeScreen = z.infer<typeof PrototypeScreen>;
 
+/**
+ * A round's change log: what was deliberately changed and why, and what was deliberately left untouched (drawn
+ * simplified or left out of the mock-up only as a shortcut). Anything outside it stays as it is in the app.
+ */
+export const PrototypeChanges = z.object({
+	changed: z.array(z.object({ what: z.string().trim().min(1).max(400), why: z.string().trim().min(1).max(600), screens: z.array(BlockId).max(60).optional() })).max(60).default([]),
+	untouched: z.array(z.object({ what: z.string().trim().min(1).max(400), note: z.string().trim().max(400).optional() })).max(60).default([]),
+});
+export type PrototypeChanges = z.infer<typeof PrototypeChanges>;
+export const NO_CHANGES: PrototypeChanges = { changed: [], untouched: [] };
+
 /** A comment on one screen. Open until a round was made from it (`usedInRound`), history after that. */
 export const PrototypeComment = z.object({
 	id: BlockId,
@@ -351,7 +368,9 @@ export const PrototypeBlock = z.object({
 	round: z.number().int().min(0).default(0),
 	screens: z.array(PrototypeScreen).max(60).default([]),
 	/** Earlier rounds, by number, each with the screens it had. */
-	rounds: z.array(z.object({ round: z.number().int().min(1), screens: z.array(PrototypeScreen).max(60) })).max(50).default([]),
+	rounds: z.array(z.object({ round: z.number().int().min(1), screens: z.array(PrototypeScreen).max(60), changes: PrototypeChanges.default({ changed: [], untouched: [] }) })).max(50).default([]),
+	/** The change log of the current round. */
+	changes: PrototypeChanges.default({ changed: [], untouched: [] }),
 	comments: z.array(PrototypeComment).max(500).default([]),
 	/** What was asked for, and the page it starts from (an address or a path in a repository). */
 	request: z.object({ what: z.string().max(2000), from: z.string().max(500).optional(), /** Every screen is also rendered at phone size. */ phone: z.boolean().optional() }).optional().catch(undefined),
@@ -381,7 +400,7 @@ export const StatBlock = z.object({
 	viz: StatViz.optional().catch(undefined),
 });
 
-export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock, MirrorBlock, TreeBlock, FlowMonitorBlock, CronMonitorBlock, InsightMonitorBlock, EnvironmentBlock, SpecBlock, PrototypeBlock, StatBlock]);
+export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock, MirrorBlock, TreeBlock, FlowMonitorBlock, CronMonitorBlock, InsightMonitorBlock, EnvironmentBlock, SpecBlock, PrototypeBlock, StatBlock, ReportBlock]);
 export type Block = z.infer<typeof Block>;
 export type BlockOf<T extends BlockType> = Extract<Block, { type: T }>;
 
@@ -406,8 +425,9 @@ export const DEFAULT_WIDTH: Record<BlockType, number> = {
 	spec: 340,
 	prototype: 520,
 	stat: 300,
+	report: 560,
 };
-export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220, container: 270 };
+export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220, container: 270, report: 560 };
 /**
  * The height a new block is given, for kinds that otherwise size themselves: a repository starts with room for its
  * projects and the top of its files. Unlike `DEFAULT_HEIGHT`, a block stored without a height keeps sizing itself.
@@ -448,6 +468,7 @@ export const MIN_SIZE: Record<BlockType, { w: number; h: number }> = {
 	spec: { w: 240, h: 140 },
 	prototype: { w: 320, h: 200 },
 	stat: { w: 200, h: 110 },
+	report: { w: 320, h: 200 },
 };
 
 /**
@@ -538,6 +559,13 @@ export const DocMeta = z.object({
 	position: z.number().default(0),
 	/** The tab it was migrated from, so an old `?sheet=` link still opens it. */
 	sheet: z.string().max(40).optional().catch(undefined),
+	/** Put away: kept with its page, listed under "Archived" instead of with the board's docs. */
+	archived: z.boolean().optional().catch(undefined),
+	/**
+	 * The repository selector's choices, by repository id, where they differ from the default (a repository the doc
+	 * references is on, any other off): what work started from the doc reads.
+	 */
+	repos: z.record(z.string().max(64), z.boolean()).optional().catch(undefined),
 });
 export type DocMeta = z.infer<typeof DocMeta>;
 export const pageFragmentName = (docId: string) => `page:${docId}`;
@@ -591,6 +619,8 @@ export function blockTitle(block: Block): string {
 			return block.kind === "repo" ? "Add a repository" : "Group";
 		case "chatlog":
 			return `Chat log · ${block.title}`;
+		case "report":
+			return `Report · ${block.title}`;
 		case "mirror":
 			return "Shown from another sheet";
 		case "tree":

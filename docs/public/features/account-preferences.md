@@ -5,7 +5,7 @@ description: The two steps a new account is shown once, and where to change how 
 section: How-to
 group: Connect and configure
 order: 25
-updated: 2026-10-13
+updated: 2026-10-15
 covers:
   - apps/web/src/routes/(app)/onboarding/**
   - apps/web/src/lib/onboarding/**
@@ -13,6 +13,7 @@ covers:
   - apps/web/src/lib/state/appearance.svelte.ts
   - apps/web/src/lib/account/AppearanceTab.svelte
   - apps/web/src/lib/account/AppearanceFields.svelte
+  - apps/web/src/lib/themes/**
   - packages/shared/ui/app/SidebarContainerRow.svelte
   - apps/web/src/lib/account/ContextTab.svelte
   - apps/web/src/lib/account/DefaultContextFields.svelte
@@ -50,15 +51,17 @@ from the defaults.
 - **Theme**: **System** (the default) follows the light or dark setting of
   your device, **Light** is dark text on light surfaces, **Dark** is light
   text on dark grey surfaces.
+- **Just for fun**: eleven themes (Windows 98, AI Slop, Minimal, SaaS,
+  1990s, 2000s and 2010s web, Terminal, Mac OS X Aqua, Corporate
+  enterprise and Extreme minimal) that restyle the whole workspace. They
+  change only how Yard looks: the layout, the navigation and what
+  everything does stay as they are. SaaS has a light and a dark of its own,
+  which follow System, Light and Dark. Some add decoration around the doc
+  (the Windows 98 Recycle Bin asks before it deletes a doc), and AI Slop
+  changes the tone of the agent's chat replies, never the files it writes.
 - **Text size**: **Default** is 16px text, as your browser sets it;
   **Large** makes everything an eighth larger, with 18px text. Your
   browser's zoom and font size settings work as well.
-- **Projects in the sidebar**: **Detailed** (the default) shows each
-  project with its status, progress bar, lines changed and what the agent
-  is on. **Compact** shows a status dot and the title only, so more
-  projects fit; rest the pointer on one (or reach it with the keyboard) and
-  a card beside the sidebar shows the rest. The Projects page keeps the
-  detailed rows either way.
 
 ## What the agent reads when nothing is selected {#default-context}
 
@@ -69,12 +72,13 @@ send: someone else in the same chat has their own setting. A selection
 always wins over it, and pinned blocks are part of every request either
 way.
 
-On a workspace board:
+On a workspace board, and on the workspace's other pages (docs, files,
+monitors and so on):
 
 - **Only pinned blocks** (the default): the blocks marked Pinned, and
   nothing else until you select more.
-- **The whole workspace**: every block on its boards (the tabs you may
-  open) and every repository connected to it. The agent gets the list of
+- **The whole workspace**: every block on its canvases and docs that you
+  may open, and every repository connected to it. The agent gets the list of
   blocks with where each one's file is; the text of pinned notes is passed
   in full, and it opens the others as it needs them.
 
@@ -82,8 +86,9 @@ In a project:
 
 - **The whole project** (the default): the spec, the linked blocks and the
   project's files.
-- **Only pinned blocks**: the pinned blocks linked to the project and its
-  spec. Pinned blocks you left out on the project's page stay left out.
+- **Only pinned blocks**: the pinned blocks of the workspace and the
+  project's spec. Pinned blocks you left out on the project's page stay
+  left out.
 
 The line above the chat's composer says which one applies: for example
 "Context: the whole workspace, until you select blocks" on a board, or
@@ -93,5 +98,7 @@ The line above the chat's composer says which one applies: for example
 The setting is not used where the context is fixed by the page: a
 [stat's or a prototype's own chat](chat.md#pages-with-their-own-chat), an
 [investigation](investigations.md), a message sent together with a monitor
-or stats, and the turns that write a spec or carry it out (those always
-read everything linked to the project).
+or stats, and the turns that write a spec or carry it out. A project's chat
+also reads the whole project until the project is started, and while it
+waits for your answer to a question (those always read everything linked
+to the project).

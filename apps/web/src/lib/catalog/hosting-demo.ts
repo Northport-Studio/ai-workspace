@@ -68,6 +68,58 @@ export const DEMO_COOLIFY_HOSTING = {
 	},
 };
 
+const VERIFIED = { domain: "apps.northport.dev", status: "verified" as const, method: "txt" as const, verifiedAt: new Date(T0 - DAY).toISOString(), lastCheckedAt: new Date(T0 - 5 * MIN).toISOString(), lastError: null, graceUntil: null, records: records("apps.northport.dev", "9f2c41b07a3e4d58b1c6e0f2a7d3b915") };
+
+/** A runner that found `coolify-proxy` on 443 by itself and went behind it: loopback, TLS off, a verified domain. */
+export const DEMO_BEHIND_HOSTING = {
+	...DEMO_RUNNER_HOSTING,
+	domain: VERIFIED,
+	domains: [VERIFIED],
+	tls: "http01" as const,
+	publicSubdomains: false,
+	state: {
+		...state,
+		ports: ["127.0.0.1:8443"],
+		certificate: "none" as const,
+		tunnel: "off" as const,
+		listen: "127.0.0.1:8443",
+		listenFrom: "default" as const,
+		behindProxy: { owner: "coolify-proxy", ownerKind: "container" as const, upstream: "127.0.0.1:8443", bridgeUpstream: "172.17.0.1:8443", reason: "Port 443 is held by coolify-proxy, so this runner listens on 127.0.0.1:8443 and your proxy forwards to it." },
+	},
+};
+
+/** `GET …/hosting/proxy-config?flavor=traefik`: what the Behind another proxy block shows. */
+export const DEMO_PROXY_CONFIG = {
+	flavor: "traefik" as const,
+	path: "/data/coolify/proxy/dynamic/yard.yaml",
+	upstream: "127.0.0.1:8443",
+	domains: ["apps.northport.dev"],
+	bridgeUpstream: "172.17.0.1:8443",
+	needsDns01: true,
+	error: null,
+	text: `# Yard hosting behind this proxy. Save as /data/coolify/proxy/dynamic/yard.yaml (Traefik's file provider reloads it).
+http:
+  routers:
+    yard-apps-northport-dev:
+      rule: 'HostRegexp(\`^.+\\.apps\\.northport\\.dev$\`) || Host(\`apps.northport.dev\`)'
+      priority: 1
+      entryPoints:
+        - https
+      service: yard-apps-northport-dev
+      tls:
+        domains:
+          - main: apps.northport.dev
+            sans:
+              - "*.apps.northport.dev"
+  services:
+    yard-apps-northport-dev:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: "http://127.0.0.1:8443"
+`,
+};
+
 const EDGE_DOMAIN = { domain: "yrd.sh", status: "verified" as const, method: "admin" as const, verifiedAt: new Date(T0 - 30 * DAY).toISOString(), lastCheckedAt: new Date(T0 - 3 * 3600_000).toISOString(), lastError: null, graceUntil: null, records: records("yrd.sh", "c0ffee1234567890c0ffee1234567890") };
 
 /** The same for the public edge, an official runner. */
@@ -91,6 +143,7 @@ const runner = (over: Record<string, unknown>) => ({
 	version: "0.20.0",
 	lastSeenAt: new Date(T0 - MIN).toISOString(),
 	workspaceCount: 0,
+	setupPending: false,
 	createdAt: new Date(T0 - 60 * DAY).toISOString(),
 	device: { state: "pinned", hostname: "edge-01", os: "linux", pinnedAt: new Date(T0 - 60 * DAY).toISOString(), change: null },
 	direct: null,

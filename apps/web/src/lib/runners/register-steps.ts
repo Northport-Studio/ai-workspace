@@ -10,7 +10,7 @@ export type Platform = "unix" | "windows" | "compose" | "installed";
 
 export interface RegisterStep {
 	/** `data-runner-step`. */
-	id: "needs" | "docker" | "install" | "compose-file" | "compose-env" | "second-runner" | "command" | "wait";
+	id: "needs" | "docker" | "install" | "compose-file" | "compose-env" | "add-org" | "second-runner" | "command" | "wait";
 	title: string;
 	body?: string;
 	/** A list under the body, one point each. */
@@ -23,6 +23,8 @@ export interface RegisterStep {
 }
 
 export const DOCKER_DOCS = "https://docs.docker.com/get-docker/";
+/** "Several runners on one machine" in the runner docs: the advanced option. */
+export const SECOND_RUNNER_DOCS = "/docs/install/runner#several-runners";
 /** "Several runners on one server" in the runner docs. */
 export const SEVERAL_RUNNERS_DOCS = "/docs/install/runner#several-compose-runners";
 
@@ -36,11 +38,39 @@ export const NEEDS_STEP: RegisterStep = {
 	link: { href: SIZING_DOCS, label: "Sizes and example servers" },
 };
 
-export function registerSteps(platform: Platform, result: CreatedRunner): RegisterStep[] {
-	return [NEEDS_STEP, ...platformSteps(platform, result)];
+/** Shown where the org id is not known to the caller. */
+export const ORG_ID_PLACEHOLDER = "<org-id>";
+
+/** For a machine that already runs a runner: this org joins that runner, no new service and no restart. */
+function addOrgStep(result: CreatedRunner, orgId: string | undefined, compose = false): RegisterStep {
+	const args = `${orgId || ORG_ID_PLACEHOLDER} ${result.token}`;
+	return {
+		id: "add-org",
+		title: "This machine already runs a runner?",
+		body: "Add this organization to that runner instead. The runner then serves this organization too, with no new service and no restart; it connects within a few seconds. Skip the installer.",
+		code: {
+			text: compose ? `docker compose -f runner-compose.yml run --rm runner add-org ${args}` : `yard runner add-org ${args}`,
+			kind: "command",
+			copyLabel: "Copy command",
+			copied: "Command copied",
+		},
+		note: compose ? "Run it in the folder of the existing runner's compose file; it saves the org in the runner's data directory." : undefined,
+	};
 }
 
-function platformSteps(platform: Platform, result: CreatedRunner): RegisterStep[] {
+/** The advanced option: a runner of its own next to the existing one, never the default. */
+const SECOND_RUNNER_NOTE: RegisterStep = {
+	id: "second-runner",
+	title: "Advanced: a second runner on this machine",
+	body: "Only when this organization needs a runner of its own, with its own data directory and service. Run the installer above with --data-dir <path>.",
+	link: { href: SECOND_RUNNER_DOCS, label: "Several runners on one machine" },
+};
+
+export function registerSteps(platform: Platform, result: CreatedRunner, orgId?: string): RegisterStep[] {
+	return [NEEDS_STEP, ...platformSteps(platform, result, orgId)];
+}
+
+function platformSteps(platform: Platform, result: CreatedRunner, orgId?: string): RegisterStep[] {
 	const wait: RegisterStep = { id: "wait", title: "Waiting for the runner" };
 	if (platform === "unix")
 		return [
@@ -56,8 +86,9 @@ function platformSteps(platform: Platform, result: CreatedRunner): RegisterStep[
 				title: "Run the installer",
 				code: { text: result.installCommand, kind: "command", copyLabel: "Copy command", copied: "Command copied" },
 				body: "Paste it into a terminal on the machine. It asks how to run workspaces (Docker or directly on the machine), installs the service and waits until the runner is online. Every question says what Enter does.",
-				note: "A machine that already has a runner gets this one next to it, in its own data directory.",
 			},
+			addOrgStep(result, orgId),
+			SECOND_RUNNER_NOTE,
 			wait,
 		];
 	if (platform === "windows")
@@ -69,6 +100,7 @@ function platformSteps(platform: Platform, result: CreatedRunner): RegisterStep[
 				code: { text: result.installCommandWindows, kind: "command", copyLabel: "Copy command", copied: "Command copied" },
 				note: "Windows support is experimental.",
 			},
+			addOrgStep(result, orgId),
 			wait,
 		];
 	if (platform === "compose")
@@ -86,10 +118,11 @@ function platformSteps(platform: Platform, result: CreatedRunner): RegisterStep[
 				code: { text: result.compose.env, kind: "command", copyLabel: "Copy variables", copied: "Variables copied" },
 				note: "Leave RUNNER_DATA_DIR unset: the runner then uses /var/lib/yard, the folder the compose file mounts.",
 			},
+			addOrgStep(result, orgId, true),
 			{
 				id: "second-runner",
-				title: "More than one runner on this server",
-				body: "Only when this server already runs a runner. Each further one needs:",
+				title: "Advanced: a second runner on this server",
+				body: "Only when this organization needs a runner of its own. Each further one needs:",
 				items: [
 					"Its own token: register it in Yard like this one.",
 					"Its own deployment: another Coolify or Portainer resource, or with plain compose its own project name, docker compose -p yard-runner-2 -f runner-compose.yml up -d. Without -p, up in the same folder replaces the first runner's container.",
@@ -107,6 +140,8 @@ function platformSteps(platform: Platform, result: CreatedRunner): RegisterStep[
 			code: { text: result.command, kind: "command", copyLabel: "Copy command", copied: "Command copied" },
 			note: "On a machine that already has the yard CLI. It sets the runner up step by step and keeps it running as a service.",
 		},
+		addOrgStep(result, orgId),
+		SECOND_RUNNER_NOTE,
 		wait,
 	];
 }

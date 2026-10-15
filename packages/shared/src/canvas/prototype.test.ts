@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { PrototypeComment } from "./model.ts";
 import {
+	changeLogLines,
+	CHANGE_LOG_RULE,
+	NO_LOG_RULE,
 	commentState,
 	manifestView,
 	newestComment,
@@ -161,7 +164,14 @@ describe("texts made from a prototype", () => {
 		expect(text).toContain("Start from this page: app.northport.dev/assets");
 		expect(text).toContain("“Support thread #4471”");
 		expect(text).toContain("390x844");
-		expect(prototypeRequestMessage({ what: "A banner" })).toBe("Make a prototype: A banner");
+		expect(text).not.toContain("No context was given");
+	});
+
+	test("a request with no blocks, no page and no attachments says it has no context, so the agent asks first", () => {
+		expect(prototypeRequestMessage({ what: "A banner" })).toBe("Make a prototype: A banner\n\nNo context was given: no linked blocks, no page to start from and no attachments.");
+		expect(prototypeRequestMessage({ what: "A banner", attachments: 1 })).toBe("Make a prototype: A banner");
+		expect(prototypeRequestMessage({ what: "A banner", from: "app.northport.dev" })).not.toContain("No context");
+		expect(prototypeRequestMessage({ what: "A banner", blocks: ["Brief"] })).not.toContain("No context");
 	});
 
 	test("the run's preferences add one line, and nothing when none were chosen", () => {
@@ -170,8 +180,8 @@ describe("texts made from a prototype", () => {
 		expect(prototypePrefsText({})).toBe("");
 		expect(prototypePrefsText({ also: [] })).toBe("");
 		expect(prototypePrefsText(undefined)).toBe("");
-		expect(prototypeRequestMessage({ what: "A banner" }, {})).toBe("Make a prototype: A banner");
-		expect(prototypeRequestMessage({ what: "A banner" }, { kind: "landing", directions: 3 })).toBe("Make a prototype: A banner\n\nFor this run: Kind: Landing page. Directions: three.");
+		expect(prototypeRequestMessage({ what: "A banner", attachments: 1 }, {})).toBe("Make a prototype: A banner");
+		expect(prototypeRequestMessage({ what: "A banner", attachments: 1 }, { kind: "landing", directions: 3 })).toBe("Make a prototype: A banner\n\nFor this run: Kind: Landing page. Directions: three.");
 	});
 
 	test("the refine message lists every comment under its screen and page, and the screens to copy", () => {
@@ -216,5 +226,43 @@ describe("texts made from a prototype", () => {
 		expect(text).toContain("- Delete (prototypes/x/round-2/delete.html): Say how many assets");
 		expect(prototypeBrief({ title: "Bulk select", dir: "prototypes/x", round: 2, screens, comments: [] })).not.toContain("Changes still to make");
 		expect(prototypeBrief({ title: "", dir: "", round: 0, screens: [], comments: [] })).toBe("");
+	});
+});
+
+describe("the change log", () => {
+	const log = { changed: [{ what: "Bulk bar", why: "Act on many assets", screens: ["bulk-bar"] }], untouched: [{ what: "Chat list", note: "placeholder only" }] };
+	const withLog = (changes: unknown) => manifest((m) => ((m.rounds as { changes?: unknown }[])[0]!.changes = changes));
+
+	test("a round may carry one; a manifest without one still validates", () => {
+		expect(parseManifest(manifest()).ok).toBe(true);
+		const parsed = parseManifest(withLog(log));
+		if (!parsed.ok) throw new Error(parsed.error);
+		expect(manifestView(parsed.manifest, "prototypes/x").changes).toEqual(log);
+	});
+
+	test("a screen id that is not in the round is rejected, naming the field", () => {
+		const parsed = parseManifest(withLog({ changed: [{ what: "x", why: "y", screens: ["nope"] }], untouched: [] }));
+		expect(parsed.ok).toBe(false);
+		if (!parsed.ok) expect(parsed.error).toContain("rounds.0.changes.changed.0.screens.0");
+	});
+
+	test("the view has earlier rounds' logs, and an empty one where none was written", () => {
+		const parsed = parseManifest(manifest((m) => { (m.rounds as unknown[]).push({ round: 2, screens: [{ id: "bulk-bar", name: "Bulk bar", page: "round-2/bulk-bar.html", image: "round-2/shots/bulk-bar.png" }] }); (m.rounds as { changes?: unknown }[])[0]!.changes = log; }));
+		if (!parsed.ok) throw new Error(parsed.error);
+		const view = manifestView(parsed.manifest, "prototypes/x");
+		expect(view.changes).toEqual({ changed: [], untouched: [] });
+		expect(view.rounds[0]!.changes).toEqual(log);
+	});
+
+	test("brief, spec and refine message carry the log and the rule; without a log the rule is still there", () => {
+		const screens = [{ id: "bulk-bar", name: "Bulk bar", page: "p/bulk-bar.html", image: "p/shots/bulk-bar.png" }];
+		const input = { title: "T", dir: "prototypes/x", round: 2, screens, comments: [] };
+		for (const text of [prototypeBrief({ ...input, changes: log }), prototypeSpecMarkdown({ ...input, changes: log }), prototypeRefineMessage({ ...input, changes: log })]) {
+			expect(text).toContain("Bulk bar — why: Act on many assets");
+			expect(text).toContain("Chat list — placeholder only");
+			expect(text).toContain(CHANGE_LOG_RULE);
+		}
+		for (const text of [prototypeBrief(input), prototypeSpecMarkdown(input), prototypeRefineMessage(input)]) expect(text).toContain(NO_LOG_RULE);
+		expect(changeLogLines(undefined)).toEqual([NO_LOG_RULE]);
 	});
 });

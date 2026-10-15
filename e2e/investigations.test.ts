@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { byId, journey, keepShot, openCanvas, selectionOf, showProjects, TOP, WIDE } from "./helpers.ts";
+import { boardGroup, boardRequest, byId, journey, keepShot, openCanvas, selectionOf, startFrom, TOP, WIDE } from "./helpers.ts";
 
 /**
- * An investigation, from a question to what it leads to: selecting a block on a board shows the request field;
+ * An investigation, from a question to what it leads to: selecting a block on a board shows the work composer;
  * "Investigate" makes a tab on that board with its own chat at the right, the scripted agent posts the answer, what it
  * found and the open questions, and the bar over the tab then reads "Finished" with the blocks posted. A follow-up goes
  * to the same chat and adds to the same tab. From there "Write spec" in the bar, "Start work" on the agent's
@@ -23,7 +23,7 @@ type Ctr = { id: string; slug: string; flow: string; instructions: string; links
 const ws = () => e2e.seeded.workspace!.id;
 const sheets = async () => (await e2e.api<{ sheets: Sheet[] }>("alex", `/v1/workspaces/${ws()}/sheets`)).sheets;
 const containers = async () => (await e2e.api<{ containers: Ctr[] }>("alex", `/v1/workspaces/${ws()}/containers`)).containers;
-const field = () => alex.locator("[data-board-request] [data-request-field='bar']");
+const field = () => boardRequest(alex);
 const bar = () => alex.locator("[data-investigation-bar]");
 const barState = () => bar().getAttribute("data-investigation-bar").catch(() => null);
 const backToTab = async () => {
@@ -43,13 +43,13 @@ describe("investigations", () => {
 		journey("investigation-ask", () => [alex], async () => {
 			await byId(alex, e2e.seeded.blocks!.brief).locator("[data-note-head]").click();
 			await until("one block selected", () => selectionOf(alex), (ids) => ids.length === 1);
-			// The field takes the selection bar's place, with the selected block as a chip.
+			// The work composer takes the selection bar's place, with the selected block as a chip.
 			await field().waitFor(T);
-			expect(await field().locator("[data-request-chip]").count()).toBe(1);
-			await field().locator("[data-request-kind='investigate']").click();
-			expect((await field().locator("[data-request-submit] button").innerText()).trim()).toBe("Investigate");
-			await field().locator("[data-request-text]").fill(QUESTION);
-			await field().locator("[data-request-submit] button").click();
+			expect(await field().locator("[data-composer-chip]").count()).toBe(1);
+			await field().locator("[data-composer-mode='investigate']").click();
+			expect(await field().locator("[data-composer-submit]").innerText()).toMatch(/^Investigate/);
+			await field().locator("[data-composer-text]").fill(QUESTION);
+			await field().locator("[data-composer-submit]").click();
 
 			// Straight to the new tab: no dialog.
 			await alex.waitForURL(/[?&]sheet=/, T);
@@ -67,8 +67,8 @@ describe("investigations", () => {
 			expect(await alex.locator("[data-dialog]").count()).toBe(0);
 			// The tab has a search icon, and a row under its board in the sidebar.
 			expect(await alex.locator(`[data-sheet-tab='${tab}'] [data-sheet-investigation]`).count()).toBe(1);
-			await showProjects(alex, "boards");
-			await alex.locator(`[data-sidebar='left'] [data-nav-investigation='${tab}'][aria-current='page']`).waitFor(T);
+			const research = await boardGroup(alex, "research");
+			await research.locator(`[data-nav-doc='${tab}'][data-nav-kind='research'] [data-nav-investigation='${tab}'][aria-current='page']`).waitFor(T);
 
 			// The agent posts its notes; the bar then reads Finished with the number of blocks.
 			await until("the investigation finishes", barState, (state) => state === "finished", 90_000);
@@ -151,11 +151,7 @@ describe("investigations", () => {
 			const flag = join(e2e.stack.dataDir, "investigation-failed.flag");
 			const question = `Why do uploads time out?\n@@sleep 12000\n@@failonce ${flag} The agent could not reach the model.`;
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/home")}`);
-			const home = alex.locator("[data-view='home'] [data-request-field='cards']");
-			await home.waitFor(T);
-			await home.locator("[data-request-kind='investigate'] [role='radio']").click();
-			await home.locator("[data-request-text]").fill(question);
-			await home.locator("[data-request-submit] button").click();
+			await startFrom(alex.locator("[data-view='home'] [data-composer='work']").first(), "investigate", question);
 			await alex.waitForURL(/[?&]sheet=/, { timeout: 30_000 });
 			const failing = new URL(alex.url()).searchParams.get("sheet")!;
 			expect(failing).not.toBe(tab);

@@ -10,20 +10,39 @@ export type CreatedRunner = components["schemas"]["CreatedRunner"];
 export type RotatedRunnerToken = components["schemas"]["RotatedRunnerToken"];
 export type RunnerReleases = components["schemas"]["RunnerReleases"];
 export type RunnerUpdateStarted = components["schemas"]["RunnerUpdateStarted"];
+export type RunnerUpdateResult = components["schemas"]["RunnerUpdateResult"];
 export type RunnerBusy = components["schemas"]["RunnerBusy"];
 
 const BUSY_WHAT: Record<RunnerBusy["work"][number]["kind"], string> = { turn: "Agent turn", cli: "Terminal", background: "Background work", screenshot: "Screenshot", export: "File export" };
 
 /** What a runner update stops, as the confirmation lists it: the project (or the workspace), what runs, and for how long. */
-export function busyRows(busy: RunnerBusy, now = Date.now()): { title: string; what: string; since: string }[] {
+export function busyRows(busy: RunnerBusy, now = Date.now(), orgSlug?: string): { title: string; what: string; since: string; href?: string }[] {
 	return busy.work.map((item) => {
 		const minutes = Math.max(0, Math.round((now - Date.parse(item.since)) / 60_000));
 		return {
 			title: item.project ? item.project.title : item.workspace ? `${item.workspace.name}${item.kind === "turn" ? ", workspace chat" : ""}` : "A workspace",
 			what: BUSY_WHAT[item.kind],
 			since: minutes < 1 ? "just started" : minutes < 60 ? `for ${minutes} min` : `for ${Math.floor(minutes / 60)} h ${minutes % 60} min`,
+			href: busyHref(item, orgSlug),
 		};
 	});
+}
+
+/** The chat a busy item runs in: its project's page, or the workspace's for its own chat. Only when the chat is known. */
+function busyHref(item: RunnerBusy["work"][number], orgSlug: string | undefined): string | undefined {
+	if (!orgSlug || !item.chatId || !item.workspace) return undefined;
+	const base = `/${orgSlug}/w/${item.workspace.slug}`;
+	return item.project ? `${base}/c/${item.project.slug}` : base;
+}
+
+/** How an update is asked for: now (refused while busy), when idle (waits for the work to end), or stopping what runs. */
+export type UpdateMode = "now" | "idle" | "force";
+
+/** What a 409 `runner_busy` carries: the work, as `/busy` lists it. */
+export function busyOf(err: unknown): RunnerBusy | null {
+	if (!(err instanceof ApiRequestError) || err.code !== "runner_busy") return null;
+	const body = err.body as Partial<RunnerBusy> | undefined;
+	return { work: body?.work ?? [], hidden: body?.hidden ?? 0, listed: body?.listed ?? (body?.work?.length ?? 0) > 0, whenIdle: body?.whenIdle ?? false, version: body?.version ?? null };
 }
 
 /** What a runner runs at once when nothing else is set (`RUNNER_AGENT_CONCURRENCY` on the machine changes it). */
@@ -61,6 +80,7 @@ export function runnerUpdateNotice(runner: Runner, latest: string | null | undef
 	if (updatingTo && runner.version !== updatingTo) return `Updating to ${updatingTo}… it reconnects in a moment`;
 	const kind = updateKind(runner.version, latest);
 	if (!kind) return null;
+	if (runner.updatePending) return `Updates to ${latest} when idle`;
 	return `${kind === "major" ? "New major version" : "Update available"}: ${runner.version} to ${latest}${runner.online ? "" : ". Run yard update on it"}`;
 }
 
@@ -187,7 +207,7 @@ export class RunnersState {
 		}, 250);
 	}
 
-	/** Registers a runner. The token in the result is shown once. */
+	/** Registers a runner. Its setup token is in the result, and `setup` shows it again until a machine has connected. */
 	async register(name: string, personal = false): Promise<CreatedRunner | null> {
 		const org = this.orgId();
 		if (!org) return null;
@@ -202,7 +222,24 @@ export class RunnersState {
 		}
 	}
 
-	/** A new token for one of the organization's runners; the old one stops working. The result is shown once. */
+	/**
+	 * The setup steps of a runner no machine has connected yet, with its setup token. Null when it cannot be read; a
+	 * runner that has connected meanwhile is read again, so its settings show instead.
+	 */
+	async setup(id: string): Promise<CreatedRunner | null> {
+		const org = this.orgId();
+		if (!org) return null;
+		this.error = null;
+		try {
+			return this.#personal(id) ? await unwrap(api.GET("/v1/me/runners/{id}/setup", { params: { path: { id } } })) : await unwrap(api.GET("/v1/orgs/{org}/runners/{id}/setup", { params: { path: { org, id } } }));
+		} catch (err) {
+			this.error = errorText(err);
+			if (err instanceof ApiRequestError && err.status === 409) void this.load();
+			return null;
+		}
+	}
+
+	/** A new token for one of the organization's runners; the old one stops working. A runner that could not take it is set up again: the result carries a new setup token. */
 	async rotateToken(id: string): Promise<RotatedRunnerToken | null> {
 		const org = this.orgId();
 		if (!org) return null;
@@ -219,23 +256,27 @@ export class RunnersState {
 
 	/** A runner whose update waits for a yes: what it would stop. */
 	confirmUpdate = $state.raw<{ id: string; busy: RunnerBusy } | null>(null);
+	/** The runner whose update request is on its way. */
+	updateBusy = $state<string | null>(null);
+	/** Which choice of the update confirmation is in flight ("Update when idle" or "Stop and update"). */
+	updateMode = $state<"idle" | "force" | null>(null);
 
 	/** What runs on the runner now, as the caller may see it; null when it cannot be read. */
 	async busy(id: string): Promise<RunnerBusy | null> {
 		const org = this.orgId();
 		if (!org) return null;
 		try {
-			return await unwrap(api.GET("/v1/orgs/{org}/runners/{id}/busy", { params: { path: { org, id } } }));
+			return this.#personal(id) ? await unwrap(api.GET("/v1/me/runners/{id}/busy", { params: { path: { id } } })) : await unwrap(api.GET("/v1/orgs/{org}/runners/{id}/busy", { params: { path: { org, id } } }));
 		} catch {
 			return null;
 		}
 	}
 
 	/**
-	 * Update, from its button: with something running on the runner, the confirmation opens first, listing it
-	 * (`confirmUpdate`, answering "confirm"); otherwise it updates.
+	 * Update, from its button: with something running on the runner (or a runner too old to say), the confirmation opens
+	 * first (`confirmUpdate`, answering "confirm"); otherwise it updates.
 	 */
-	async requestUpdate(id: string): Promise<RunnerUpdateStarted | "confirm" | null> {
+	async requestUpdate(id: string): Promise<RunnerUpdateResult | "confirm" | null> {
 		const busy = await this.busy(id);
 		if (busy && (busy.work.length > 0 || busy.hidden > 0)) {
 			this.confirmUpdate = { id, busy };
@@ -246,25 +287,69 @@ export class RunnersState {
 
 	/**
 	 * Asks an online runner to install the newest build; it drops off for a moment and comes back on it. `force`: "Stop
-	 * and update", once the person saw what stops; the interrupted agent turns carry on by themselves afterwards. A runner
-	 * that turned busy meanwhile opens the confirmation instead (answering "confirm").
+	 * and update", once the person saw what stops; the interrupted agent turns carry on by themselves afterwards. `idle`:
+	 * "Update when idle", the runner installs once its work ends (it answers `{ pending: true }` at once). A runner that
+	 * is busy (or turned busy meanwhile) opens the confirmation instead (answering "confirm").
 	 */
-	async update(id: string, force = false): Promise<RunnerUpdateStarted | "confirm" | null> {
+	async update(id: string, mode: UpdateMode = "now"): Promise<RunnerUpdateResult | "confirm" | null> {
 		const org = this.orgId();
 		if (!org) return null;
 		this.error = null;
+		const body = { force: mode === "force", whenIdle: mode === "idle" };
 		try {
-			const started = await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/update", { params: { path: { org, id } }, body: { force } }));
-			this.updating = { ...this.updating, [id]: { to: started.to, since: Date.now() } };
+			const result = this.#personal(id)
+				? await unwrap(api.POST("/v1/me/runners/{id}/update", { params: { path: { id } }, body }))
+				: await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/update", { params: { path: { org, id } }, body }));
+			if ("pending" in result) this.runners = this.runners.map((r) => (r.id === id ? { ...r, updatePending: true } : r));
+			else this.updating = { ...this.updating, [id]: { to: result.to, since: Date.now() } };
 			this.confirmUpdate = null;
-			return started;
+			return result;
 		} catch (err) {
-			if (!force && err instanceof ApiRequestError && err.code === "runner_busy") {
-				this.confirmUpdate = { id, busy: (await this.busy(id)) ?? { work: [], hidden: 0 } };
+			const busy = mode === "now" ? busyOf(err) : null;
+			if (busy) {
+				// The 409 lists the work; an older runner's empty list is asked again, which says it cannot list it.
+				this.confirmUpdate = { id, busy: busy.work.length || busy.hidden ? busy : ((await this.busy(id)) ?? busy) };
 				return "confirm";
 			}
-			this.error = errorText(err);
+			this.error = err instanceof ApiRequestError && err.code === "runner_update_unsupported" ? "This runner predates updates from the app. Run yard update on its machine once." : errorText(err);
 			return null;
+		}
+	}
+
+	/** The runner whose restart request is on its way. */
+	restartBusy = $state<string | null>(null);
+
+	/**
+	 * Restarts an online runner on the build it has; it drops off for a moment and comes back. A busy runner refuses
+	 * (`runner_busy`) unless `force`, so the caller asks `busy` first and confirms with the person.
+	 */
+	async restart(id: string, force = false): Promise<boolean> {
+		const org = this.orgId();
+		if (!org) return false;
+		this.error = null;
+		const body = { force };
+		try {
+			if (this.#personal(id)) await unwrap(api.POST("/v1/me/runners/{id}/restart", { params: { path: { id } }, body }));
+			else await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/restart", { params: { path: { org, id } }, body }));
+			return true;
+		} catch (err) {
+			this.error = err instanceof ApiRequestError && err.code === "runner_restart_unsupported" ? "This runner cannot be restarted from the app yet. Update it once first." : errorText(err);
+			return false;
+		}
+	}
+
+	/** Drops an update that waits for the runner to be idle. */
+	async cancelUpdate(id: string): Promise<boolean> {
+		const org = this.orgId();
+		if (!org) return false;
+		this.error = null;
+		try {
+			const updated = this.#personal(id) ? await unwrap(api.POST("/v1/me/runners/{id}/cancel-update", { params: { path: { id } } })) : await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/cancel-update", { params: { path: { org, id } } }));
+			this.runners = this.runners.map((r) => (r.id === id ? updated : r));
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			return false;
 		}
 	}
 

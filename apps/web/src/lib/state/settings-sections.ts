@@ -35,10 +35,3 @@ export const ACCOUNT_SECTIONS = [
 ] as const;
 
 export type AccountSection = (typeof ACCOUNT_SECTIONS)[number]["id"];
-
-/** `/account#agents` and `/account#github` (links from before the sections had pages of their own) go to the section's page. */
-export function accountSectionFromHash(hash: string): (typeof ACCOUNT_SECTIONS)[number] | null {
-	const id = hash.replace(/^#/, "");
-	if (!id || id === "profile") return null;
-	return ACCOUNT_SECTIONS.find((section) => section.id === id) ?? null;
-}

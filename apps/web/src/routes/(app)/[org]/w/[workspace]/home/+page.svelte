@@ -1,47 +1,37 @@
 <script lang="ts">
 	/*
-	 * Home: say what you want (the request field, with the pinned blocks as its context), then what needs you and what
-	 * is in progress. While the getting-started guide is open, Home is the guide.
+	 * Home: what do you want to work on (the work composer, on the workspace's one draft: what is written here is what
+	 * the dock shows elsewhere), then what needs you and what is in progress. While the getting-started guide is open,
+	 * Home is the guide.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Spinner, WorkRow } from "@yard/shared/ui";
+	import { Icon, IconButton, Spinner, WorkRow } from "@yard/shared/ui";
 	import { containerProgress, statusCriteria, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import GettingStarted from "#lib/workspace/GettingStarted.svelte";
-	import { HOME_PLACEHOLDER, homeRequest, shareRequest } from "#lib/workspace/home.svelte.ts";
+	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { investigationsOf } from "#lib/workspace/investigations.ts";
+	import { boardHref } from "#lib/board/screen.svelte.ts";
+	import { preferences } from "#lib/state/preferences.svelte.ts";
+	import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
 	import { tabHref } from "#lib/workspace/places.ts";
+	import { FREQUENT_AT, listFor } from "#lib/workspace/recent.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
 	import { projectGroup, projectStatus } from "#lib/workspace/project-groups.ts";
-	import { RequestDraft } from "#lib/workspace/request.svelte.ts";
-	import RequestFieldHost from "#lib/workspace/RequestFieldHost.svelte";
+	import WorkComposer from "#lib/workspace/WorkComposer.svelte";
 
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 	const workspace = $derived(session.workspace!);
 	$effect(() => untrack(() => session.setView("home")));
 
-	// svelte-ignore state_referenced_locally
-	const draft = new RequestDraft({ session, base: () => base, showPinned: true });
-	// Something asked for the field with a kind set (the palette's "Write spec", a row of the guide, `/spec`).
-	$effect(() => {
-		const wanted = homeRequest.take();
-		if (!wanted) return;
-		untrack(() => {
-			draft.kind = wanted.kind;
-			if (wanted.text) draft.text = wanted.text;
-			if (wanted.refs?.length) draft.added = wanted.refs;
-			focusField = true;
-		});
-	});
-	let focusField = $state(false);
-	// While the guide is open (neither hidden nor complete), Home is the guide; a row of it brings the field up over it.
+	const draft = $derived(session.work);
+	const PLACEHOLDER = "Fix the overlap in the sign-in dialog. Plan the onboarding flow. Find out why sign-in is slow.";
+	// While the guide is open (neither hidden nor complete), Home is the guide; a row of it brings the composer up over it.
 	const guide = $derived(!!session.quickStart);
 	let asking = $state(false);
-	$effect(() => {
-		if (homeRequest.pending) asking = true;
-	});
 
 	const store = $derived(session.containerState);
 	const loading = $derived(!store?.loaded);
@@ -63,6 +53,35 @@
 		if (progress && progress.total > 0) return `${progress.done} of ${progress.total} steps done`;
 		return container.status === "creating" ? (container.flow === "spec" ? "Writing the spec" : "Setting up") : undefined;
 	}
+	/**
+	 * What this person opened lately in this workspace (their account's list, so never another person's), each one
+	 * still there: a doc or prototype a board lists, a project, an investigation. A file is kept as it was opened.
+	 */
+	const recent = $derived.by(() => {
+		const sheets = session.sheets;
+		if (!sheets?.loaded || !session.containerState?.loaded) return [];
+		const held = (board: string | undefined) => sheets.boardItems.find((items) => items.boardId === board);
+		const rows: { key: string; icon: "file-text" | "monitor" | "layers" | "search" | "folder"; kind: string; title: string; href: string; at: string; often: boolean }[] = [];
+		for (const item of listFor(preferences.value.recent ?? [], workspace.id)) {
+			const common = { key: `${item.kind}:${item.id}`, title: item.title, at: item.at, often: item.count >= FREQUENT_AT };
+			if (item.kind === "doc") {
+				const doc = held(item.board)?.docs.find((d) => d.id === item.id);
+				if (doc && !doc.archived) rows.push({ ...common, title: doc.title, icon: "file-text", kind: "Doc", href: boardHref(base, sheets.tabsOf(item.board!)[0]?.id ?? null, { doc: item.id }) });
+			} else if (item.kind === "prototype") {
+				const proto = held(item.board)?.prototypes.find((p) => p.id === item.id);
+				if (proto && !proto.archived) rows.push({ ...common, title: proto.title, icon: "monitor", kind: "Prototype", href: prototypeHref(base, item.board!, item.id) });
+			} else if (item.kind === "project") {
+				const container = session.containers.find((c) => c.id === item.id);
+				if (container) rows.push({ ...common, title: container.title, icon: "layers", kind: "Project", href: `${base}/c/${container.slug}` });
+			} else if (item.kind === "research") {
+				const found = investigationsOf(sheets).find((i) => i.sheetId === item.id);
+				if (found) rows.push({ ...common, title: found.title, icon: "search", kind: "Investigation", href: tabHref(base, found.sheetId) });
+			} else {
+				rows.push({ ...common, icon: "folder", kind: "File", href: `${base}/files?path=${encodeURIComponent(item.id)}` });
+			}
+		}
+		return rows.slice(0, 8);
+	});
 	const open = (container: ContainerDto) => session.openContainer(container.id, container.slug);
 </script>
 
@@ -77,22 +96,47 @@
 		<div class="mx-auto flex w-full max-w-[880px] flex-col gap-6 px-8 pb-16 pt-8 max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
 			{#if guide}
 				{#if asking}
-					<section class="flex flex-col gap-3" aria-label="What do you want to do?" data-home-ask>
-						<h2 class="m-0 text-h3 font-bold">What do you want to do?</h2>
-						<RequestFieldHost {session} {draft} layout="cards" placeholder={HOME_PLACEHOLDER} autofocus onclose={() => (asking = false)} />
+					<section class="flex flex-col gap-3" aria-label="What do you want to work on?" data-home-ask>
+						<div class="flex items-center gap-2">
+							<h2 class="m-0 min-w-0 flex-1 text-h3 font-bold">What do you want to work on?</h2>
+							<IconButton label="Close" size={32} onclick={() => (asking = false)}><Icon name="close" size={16} /></IconButton>
+						</div>
+						{#if draft}<WorkComposer {draft} inline placeholder={PLACEHOLDER} autofocus rows={3} onescape={() => (asking = false)} />{/if}
 					</section>
 				{/if}
 				<GettingStarted
 					{session}
 					onrequest={(kind) => {
-						draft.kind = kind;
+						if (draft) {
+							draft.mode = kind === "spec" ? "work" : kind;
+							draft.specFirst = kind === "spec";
+						}
 						asking = true;
 					}}
 					oninvite={() => (shareRequest.open = true)}
 				/>
 			{:else}
-				<h1 class="m-0 text-h1 font-bold">What do you want to do?</h1>
-				<RequestFieldHost {session} {draft} layout="cards" placeholder={HOME_PLACEHOLDER} autofocus={focusField} />
+				<h1 class="m-0 text-h1 font-bold">What do you want to work on?</h1>
+				{#if draft}<WorkComposer {draft} inline placeholder={PLACEHOLDER} rows={3} />{/if}
+			{/if}
+
+			{#if !guide && recent.length > 0}
+				<section class="flex flex-col" aria-label="Recently opened" data-home-section="recent">
+					{@render heading("Recently opened", 0)}
+					<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0">
+						{#each recent as row (row.key)}
+							<li data-home-recent={row.key}>
+								<a href={row.href} class="flex min-h-11 items-center gap-3 px-4 py-2 text-body text-fg no-underline hover:bg-surface-hover" onclick={(event) => { if (!(event.metaKey || event.ctrlKey || event.shiftKey || event.button)) { event.preventDefault(); void goto(row.href); } }}>
+									<Icon name={row.icon} size={16} class="flex-none text-fg-muted" />
+									<span class="min-w-0 flex-1 truncate">{row.title}</span>
+									{#if row.often}<span class="flex-none text-small text-fg-muted" title="Opened often in the last 30 days">often</span>{/if}
+									<span class="flex-none text-small text-fg-muted">{row.kind}</span>
+									<span class="w-20 flex-none text-right text-small text-fg-muted">{relativeTime(row.at)}</span>
+								</a>
+							</li>
+						{/each}
+					</ul>
+				</section>
 			{/if}
 
 			{#if guide}

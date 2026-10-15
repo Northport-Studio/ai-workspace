@@ -28,14 +28,14 @@ let ws = "";
 
 type Stat = { id: string; blockId: string | null; status: string; sql: string; proposal: { sql: string } | null; latest: { result: { rows: Record<string, unknown>[] } | null } | null };
 const stats = async () => (await e2e.api<{ stats: Stat[] }>("alex", `/v1/workspaces/${ws}/stats?sheet=first`)).stats;
-/** Nothing selected: the request field floats over the bottom of the board, where a block's own buttons may be. */
+/** Nothing selected: the work composer floats over the bottom of the board, where a block's own buttons may be. */
 async function deselect(page: Page) {
 	await page.locator("[data-canvas]").first().focus();
 	await page.keyboard.press("Escape");
 	await until("nothing is selected", () => selectionOf(page), (ids) => ids.length === 0);
 	// A stat with a query to approve is taller than when it was placed: the whole board in view, so its buttons are too.
 	await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
-	// The stat is the lowest block: a press on one of its buttons selects it, and the request field that then comes up
+	// The stat is the lowest block: a press on one of its buttons selects it, and the work composer that then comes up
 	// over the bottom of the board must not come up under the pointer. The board is moved up so the block is clear of it.
 	const area = await page.locator("[data-canvas-area]").boundingBox();
 	const before = await viewOf(page);
@@ -91,7 +91,7 @@ describe.skipIf(!PG)("stats on boards", () => {
 			await form.waitFor({ state: "detached", ...T });
 
 			// "Open its log": the block's own chat in the chat panel, titled with the block, saying what it is about.
-			// (The new block is selected, and the request field of a selection floats over the bottom of the board.)
+			// (The new block is selected, and the work composer of a selection floats over the bottom of the board.)
 			await deselect(alex);
 			await block.locator("[data-stat-log]").click();
 			const chat = alex.locator("[data-sidebar='right']");
@@ -151,7 +151,7 @@ describe.skipIf(!PG)("stats on boards", () => {
 			await block.getByRole("button", { name: "Edit the query" }).click();
 			await block.locator("[data-stat-block][data-stat-state='editing']").waitFor(T);
 			expect(await block.locator("textarea").inputValue()).toBe("select count(*)::int as value from insight_orders");
-			// A press inside a block selects it, and the request field then floats over the bottom of the board.
+			// A press inside a block selects it, and the work composer then floats over the bottom of the board.
 			await deselect(alex);
 			await block.getByRole("button", { name: "Cancel" }).click();
 			await block.locator("[data-stat-block][data-stat-state='proposed']").waitFor(T);
@@ -243,13 +243,13 @@ describe("getting started", () => {
 		journey("quick-start-done", () => [page], async () => {
 			const done = (await guide()).done;
 			expect(await page.locator("[data-getting-started]").getAttribute("data-quick-start")).toBe(`${done}/10`);
-			// Its button brings the request field up over the guide with "Investigate" chosen.
+			// Its button brings the work composer up over the guide with "Investigate" chosen.
 			await page.locator("[data-quick-start-row='investigate']").getByRole("button").click();
-			const field = page.locator("[data-home-ask] [data-request-field='cards']");
+			const field = page.locator("[data-home-ask] [data-composer='work']");
 			await field.waitFor(T);
-			expect(await field.getAttribute("data-request-kind-chosen")).toBe("investigate");
-			await field.locator("[data-request-text]").fill("Where are orders counted?");
-			await field.locator("[data-request-submit] button").click();
+			await until("Investigate is the mode", () => field.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now"), (mode) => mode === "investigate");
+			await field.locator("[data-composer-text]").fill("Where are orders counted?");
+			await field.locator("[data-composer-submit='investigate']").click();
 			await page.waitForURL(/[?&]sheet=/, { timeout: 30_000 });
 			await until("the API counts the investigation", async () => (await guide()).steps.investigate, Boolean, 20_000);
 			// The guide's old address leads to Home, where the row is done now.
@@ -263,11 +263,11 @@ describe("getting started", () => {
 	);
 
 	test(
-		"Hide the guide puts it away for the workspace and leaves Home with the request field; the workspace menu brings it back",
+		"Hide the guide puts it away for the workspace and leaves Home with the work composer; the workspace menu brings it back",
 		journey("quick-start-hide", () => [page], async () => {
 			await page.locator("[data-quick-start-hide] button").click();
 			await page.locator("[data-getting-started]").waitFor({ state: "detached", ...T });
-			await page.locator("[data-view='home'] [data-request-field='cards']").waitFor(T);
+			await page.locator("[data-view='home'] [data-composer='work']").waitFor(T);
 			expect((await guide()).hiddenAt).not.toBeNull();
 			await page.locator("[data-context-switcher]").click();
 			await page.locator("[data-nav-panel='context'] [data-nav-action='quick-start']").click();

@@ -470,7 +470,8 @@ workspaces can show the same number on the host. They stay separate, because
 each box mounts only its own workspace's home.
 
 Installed natively (the install script), the same works without compose:
-run the script with the second token and choose "Add a second runner", or
+run the script with the second token and choose "Add a second runner"
+(advanced; the first choice adds the token's org to the existing runner), or
 pass `--data-dir`. Each runner gets its own service (see above).
 
 ### Direct mode (no containers)
@@ -569,6 +570,15 @@ no is a minor. A minor change still keeps an older runner from breaking
 outright: it degrades with a clear message until the runner is updated.
 Pushing a `vX.Y.Z` tag for a minor or patch is optional; a major version
 always gets one.
+
+The API checks a runner's version before it asks for something newer. For
+example "Update when idle" (`runner.update` with `whenIdle`) needs 0.30.0:
+the API answers `409 runner_update_when_idle_unsupported` for an older
+runner without asking it, and `/busy` says `listed: false` when the runner
+could not list its work (`runner.busyWork`, 0.26.0), so the page never shows
+an empty list as if nothing ran. A waiting update lives in the runner's
+memory only: it reports `runner.updatePending` when that changes and again
+on every connection, and the API clears the flag when the runner drops.
 
 The compose file a container runner is deployed from (`GET
 /runner-compose.yml`, `deploy/runner-compose.yml`) has a version of its own,
@@ -672,9 +682,11 @@ up` does that for you: with a token that is not the one saved in the data
 directory (a saved token or a claimed `owner.json` there), it first checks
 the token without the device key (so another runner's token is never pinned
 to this directory's key) and, when it is another runner's, asks whether to
-add a second runner in the first free `runner-N` under the default
-directory or to replace the one there. Without a terminal it changes
-nothing and prints both commands; `--replace` chooses the second up front.
+add the token's org to the runner there (`add-org`, the default), to add a
+second runner in the first free `runner-N` under the default directory, or to
+replace the one there. Without a terminal, or when the token has no org, it
+changes nothing and prints the commands; `--replace` chooses replacing up
+front.
 When a runner really takes over a directory for good (the old one was
 deleted), stop it and run `yard runner adopt-data-dir --yes`; the next
 runner to connect claims it. The setup refuses a token whose runner is not
@@ -1245,7 +1257,7 @@ each a URL. It is turned on and configured in the runner's settings in Yard
 one shows no hosting until it is updated.
 
 **Needs Docker.** Apps run in containers, behind Traefik (`traefik:v3.4`,
-container `yard-proxy`), which the runner pulls and starts itself. Without
+container `yard-proxy-<id>`), which the runner pulls and starts itself. Without
 Docker, hosting reports "Docker is not available" with the reason (not on
 PATH, no permission on the socket, the daemon not running, a timeout) and
 runs nothing. With Docker and a proxy that did not start, it reports that
@@ -1255,17 +1267,52 @@ every 5 min) and probes Docker again when an app is started, so a daemon
 that comes up late or a port that frees needs no restart.
 
 **Runner in a container, and behind Coolify.** A runner started from
-`docker-compose.runner.yml` joins the `yard-proxy` network and each
+`docker-compose.runner.yml` joins the `yard-proxy-<id>` network and each
 project's network itself, because the host's bridge addresses are not its
 own. On a machine where another proxy holds 80 and 443 (Coolify's
 `coolify-proxy`), set **Listen address** in the runner's Hosting settings (or
 `RUNNER_HOSTING_LISTEN`) to a free address and use the edge or that proxy in
 front:
-[hosting.md](hosting.md#runner-behind-coolify).
+[hosting.md](hosting.md#runner-behind-coolify-or-another-proxy).
 
-**What turning it on does:** the runner starts `yard-proxy` on `listen`
+**Several runners on one server.** Paste the token, start the runner, nothing
+else. Each runner has its own proxy, `yard-proxy-<id>`, and network of the
+same name; starting one never touches another's.
+
+- **Runner id.** Made once into `<data>/runner-id` and read on every start,
+  so moving or renaming the data directory keeps the proxy and its routes.
+  `RUNNER_HOSTING_PROXY_NAME` overrides it. A `yard-proxy` of an earlier
+  version started from this data directory is adopted (renamed, moved to the
+  new network); one from another data directory is left alone.
+- **Port and address.** With no `listen` set and 443 taken by something other
+  than this runner's proxy, the runner picks the first free port, keeps it in
+  `<data>/hosting/listen.json` and binds the Docker bridge gateway
+  (`docker network inspect bridge`, typically `172.17.0.1`), which a front
+  proxy in a container can reach. Never 0.0.0.0 unless you set `listen`.
+- **Healing.** A removed or replaced proxy is set up again on the health
+  check and the project networks are re-joined, without restarting apps. A
+  container of the proxy's name that another runner owns is never removed.
+- **Doctor.** `yard runner hosting doctor` prints the proxy's name, network,
+  listen address (with its source), published port from `docker inspect` and
+  data directory, what to put in your front proxy (domain and upstream), and
+  tests the upstream with a request from a container: any HTTP answer counts,
+  a refusal, a timeout or a 5xx fails.
+
+**Behind Coolify/Traefik.** Coolify's Traefik runs in a container, so
+`127.0.0.1:8443` gives a 502. Use the bridge address `172.17.0.1:8443`:
+allow the port, set the same address as the upstream in the front proxy's
+dynamic config, and expect the `tls off` warning. In compose pass the
+setting through under `environment:`, or a value set only in Coolify never
+reaches the container:
+
+```yaml
+environment:
+  RUNNER_HOSTING_LISTEN: '${RUNNER_HOSTING_LISTEN:-127.0.0.1:8443}'
+```
+
+**What turning it on does:** the runner starts `yard-proxy-<id>` on `listen`
 (and `:80` for http-01), writes its routes, serves its own pages on the
-`yard-proxy` network's gateway only (on all addresses of its own container
+`yard-proxy-<id>` network's gateway only (on all addresses of its own container
 when it is one), and reports `hosting.state` (proxy, ports, certificate,
 Docker and why it does not answer, tunnel, last error). Its domain serves apps only
 after **Verify** found `_yard-verify.<domain> TXT "yard-verify=<token>"`.
@@ -1285,6 +1332,7 @@ runner):
 | Variable | `set` flag | Default | Meaning |
 | --- | --- | --- | --- |
 | `RUNNER_HOSTING_LISTEN` | `--listen <host:port>` | Yard's **Listen address**, else `0.0.0.0:443` | where the proxy listens; wins over the address set in Yard (`--listen yard` drops the saved one) |
+| `RUNNER_HOSTING_PROXY_NAME` | — | the id in `<data>/runner-id` | the runner's id in `yard-proxy-<id>` |
 | `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY` | `--cert <file> --key <file>` | — | the certificate for TLS `manual` |
 | `RUNNER_HOSTING_ACME_EMAIL` | `--acme-email <email>` | — | the Let's Encrypt account for `http01` / `dns01` |
 | `RUNNER_HOSTING_DNS_TOKEN_FILE` | `--dns-token-file <file>` | — | a 0600 file with a Cloudflare API token that may edit the zone's DNS, for `dns01`; mounted read-only into the proxy |
@@ -1381,3 +1429,39 @@ with the same compose file on the same server, logs `data_dir_taken`
 first one answers (`link_duplicate` in its log, close code 4011); it asks
 again every minute and takes over once the first is gone. Give each machine
 its own runner from Runners → Register runner.
+
+### Several orgs in one runner process
+
+`yard runner add-org <org-id> <token>` stores another org's token in the
+runner's persisted config; `yard runner remove-org <org-id>` removes it and
+keeps its data under `<dataDir>/orgs/<org-id>/`. With the service running
+both take effect within a few seconds, with no restart: the process opens (or
+closes) a session for that org, each with its own link, vault, directory,
+POSIX accounts, boxes and hosted apps. `default` is the first org's own name.
+
+- **One proxy, one address.** The first org's hosting owns the proxy container
+  and the listen address. Other orgs' hosting attach to it: their routes are
+  files named `o-<org>--<instance>` in the shared dynamic directory, each org
+  has its own forward-auth middleware and its own pages, and the verified
+  domains of every org are allowed on the one proxy.
+- **Labels.** Boxes and app containers carry `yard.org=<org-id>`; a session
+  only ever looks up instances it started itself.
+- **Quotas.** Per org: `boxes`, `apps` (counts), `cpu` (cores), `memoryMb`;
+  unset means unlimited. From `RUNNER_QUOTA_BOXES`, `_APPS`, `_CPU`,
+  `_MEMORY_MB` for the first org, or the org's entry in the persisted config.
+  The runner enforces the sum over the org's containers, not only each one: a
+  start, or a resize in the workspace settings, that would pass a limit is
+  refused with `quota_exceeded`. Used versus limit is in the runner's
+  capabilities (`quota`) and in the `runner.quota` event.
+- **Layout.** The first start of this version moves the single-org state
+  (`state/`, `home/`, `archive/`, `trash/`, `vault.key`) to
+  `<dataDir>/orgs/default/`, after copying it to `<dataDir>/backup-pre-orgs/`,
+  and removes this runner's own boxes once (their homes moved; they are made
+  again on next use). Hosting, the proxy, `config.json`, the lock and the
+  runner id stay at the top. **Rollback:** stop the runner, run
+  `yard runner org-layout rollback`, start the previous version.
+
+**Not a hard security boundary.** All orgs of one process share one Docker
+daemon, one proxy and one listen address. Isolation is by labels, name
+prefixes and per-session vaults. That is fine for orgs you run yourself; do not
+rely on it for mutually untrusted tenants.

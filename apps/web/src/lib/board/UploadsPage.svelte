@@ -9,7 +9,9 @@
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { BoardParts } from "./screen.svelte.ts";
 	import DocChats from "./DocChats.svelte";
+	import BlockFileDialog from "./BlockFileDialog.svelte";
 	import { UPLOAD_KINDS, type UploadsState } from "./uploads.svelte.ts";
+	import { askOnBoard } from "./work-place.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -35,9 +37,12 @@
 </script>
 
 <div class="relative flex min-h-0 min-w-0 flex-1" data-uploads-page>
-	<section class="flex min-h-0 min-w-0 flex-1 flex-col bg-bg" aria-label="Uploads">
+	<section class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" aria-label="Uploads">
+		{#if board.shown}
+			<BlockFileDialog {session} {board} />
+		{/if}
 		<div class="flex h-12 flex-none items-center gap-2 border-b border-line px-4" data-doc-bar>
-			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><span class="truncate">{board.host.boardName()}</span><span aria-hidden="true">/</span><span>Files</span><span aria-hidden="true">/</span><span class="font-medium text-fg">Uploads</span></nav>
+			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><Icon name="board" size={14} class="flex-none" /><span class="truncate">{board.host.boardName()}</span><span aria-hidden="true">/</span><span class="font-medium text-fg">Uploads</span></nav>
 			<span class="flex-1"></span>
 			{#if !board.readOnly}<Button variant="secondary" size="sm" onclick={() => picker?.click()}><Icon name="upload" size={14} />Upload</Button>{/if}
 			<IconButton label="More" onclick={(event) => (more = event.currentTarget as HTMLElement)}><Icon name="dots" size={16} /></IconButton>
@@ -65,13 +70,13 @@
 						{#if !board.readOnly}<button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover hover:text-danger-text" data-uploads-delete onclick={() => uploads.askDelete([...uploads.selected])}><Icon name="trash" size={14} />Delete</button>{/if}
 					{/if}
 				</div>
-				<UploadsTable days={uploads.days} selected={uploads.selected} ontoggle={(id) => uploads.toggle(id)} onmove={board.readOnly ? undefined : (id, anchor) => uploads.openMove([id], anchor)} ondelete={board.readOnly ? undefined : (id) => uploads.askDelete([id])} onopen={(id) => board.openFile(id)} compact={phone} empty={uploads.query || uploads.kind !== "all" || uploads.notMoved ? "Nothing here matches." : "Nothing uploaded yet. Drop files on the side, or attach them in the composer."} />
+				<UploadsTable days={uploads.days} selected={uploads.selected} ontoggle={(id) => uploads.toggle(id)} onmove={board.readOnly ? undefined : (id, anchor) => uploads.openMove([id], anchor)} ondelete={board.readOnly ? undefined : (id) => uploads.askDelete([id])} onopen={(id) => board.openFile(id)} compact={phone} empty={uploads.query || uploads.kind !== "all" || uploads.notMoved ? "Nothing here matches." : "Nothing uploaded yet. Drop files on the side, or attach them in a composer."} />
 			</div>
 		</div>
 	</section>
 	{#if !phone}
-		<div class={["flex min-h-0 flex-none", parts.chats.activeTab?.kind === "file" ? "w-[460px]" : "w-[420px]"]} style="max-width:40vw">
-			<DocChats {session} {board} chats={parts.chats} onask={(text) => ((parts.composer.text = text), void parts.composer.send())} oninsert={(id) => parts.page.insert(id)} />
+		<div class="flex min-h-0 w-[420px] flex-none" style="max-width:40vw">
+			<DocChats {session} {board} chats={parts.chats} onask={(text) => void askOnBoard(session, board, parts.chats, { text, blocks: [], docIds: [], attachments: [], choice: parts.chats.agent.choice })} />
 		</div>
 	{/if}
 </div>

@@ -5,18 +5,22 @@ import { ClientMessage, decodeBinaryFrame, type ServerMessage } from "@yard/shar
 import type { ServerWebSocket } from "bun";
 import { and, eq } from "drizzle-orm";
 import { resolveSessionToken, sessionTokenFromCookieHeader, type UserRow } from "../auth/session.ts";
-import { orgMember } from "../db/schema/index.ts";
+import { orgMember, session } from "../db/schema/index.ts";
+import { ACCESS_CHANNEL, type AccessChange } from "../lib/access-changed.ts";
 import type { AppDeps } from "../deps.ts";
-import { sheetAccess, workspaceAccess } from "../lib/workspace-scope.ts";
+import { chatAccess, sheetAccess, workspaceAccess } from "../lib/workspace-scope.ts";
 import { isAllowedOrigin } from "../middleware/origin-guard.ts";
 import type { Subscriber } from "./broker.ts";
 import type { DocPeer } from "./doc-rooms.ts";
 import { pathMatcher, type WsData, type WsRoute } from "./router.ts";
 
-const MAX_SUBSCRIPTIONS = 64;
+/** Per socket. Each open chat has a channel of its own (`chat:<id>`), beside the workspace, docs and the person. */
+const MAX_SUBSCRIPTIONS = 256;
 
 interface HubData {
 	user: UserRow;
+	/** The session the socket was opened with: ending it closes the socket. */
+	sessionId: string;
 	socketId: string;
 	channels: Set<string>;
 	docs: Set<string>;
@@ -82,6 +86,11 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 			return member ? { kind: "plain" } : null;
 		}
 		if (prefix === "ws") return (await workspaceAccess(deps.db, user.id, id)) ? { kind: "plain" } : null;
+		// One chat's events, its text included: for people who may open that chat (its restricted tab or board).
+		if (prefix === "chat") {
+			const row = await deps.chats.byId(id);
+			return row && (await chatAccess(deps.db, user.id, row)) ? { kind: "plain" } : null;
+		}
 		if (prefix === "doc") {
 			const ref = parseDocId(id);
 			if (!ref || (ref.container !== null && !isValidContainerSlug(ref.container))) return null;
@@ -103,6 +112,48 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 		data.presentIn.delete(workspaceId);
 	};
 
+	/** Open sockets of this process, for `access.changed`. */
+	const live = new Map<string, { ws: ServerWebSocket<WsData>; data: HubData }>();
+
+	/** Ends one subscription as a refused one would: the browser hears `sub.error forbidden`. */
+	const drop = (ws: ServerWebSocket<WsData>, data: HubData, channel: string) => {
+		if (!data.channels.delete(channel) || !data.peer) return;
+		if (channel.startsWith("doc:")) {
+			data.docs.delete(channel.slice(4));
+			rooms.leave(data.peer, channel.slice(4));
+		} else {
+			broker.unsubscribe(channel, data.peer);
+			if (channel.startsWith("ws:")) leavePresence(data, channel.slice(3));
+		}
+		reply(ws, { type: "sub.error", channel, code: "forbidden" });
+	};
+
+	/**
+	 * Someone's access changed (a member removed, a role or a tab's list changed, sessions ended): every subscription
+	 * of the sockets concerned is authorised again and the ones that now fail end; a socket whose session is gone
+	 * closes. Terminals are checked too (`ws/terminal.ts`). Arrives from every API process (`lib/access-changed.ts`).
+	 */
+	const onAccessChanged = async (change: AccessChange) => {
+		for (const { ws, data } of [...live.values()]) {
+			if (change.userId && data.user.id !== change.userId) continue;
+			if (change.sessions) {
+				const [still] = await deps.db.select({ id: session.id }).from(session).where(eq(session.id, data.sessionId));
+				if (!still) {
+					ws.close(4401, "session_ended");
+					continue;
+				}
+			}
+			for (const channel of [...data.channels]) if (!(await authorise(data.user, channel))) drop(ws, data, channel);
+		}
+		for (const fn of deps.terminalAccessChanged) await fn(change).catch(() => {});
+	};
+	broker.subscribe(ACCESS_CHANNEL, {
+		send: (text) => {
+			const { payload } = JSON.parse(text) as { payload: AccessChange };
+			void onAccessChanged(payload).catch((err) => console.error(JSON.stringify({ tag: "access_recheck_failed", error: String(err) })));
+		},
+	});
+
 	return {
 		name: "hub",
 		match: pathMatcher("/ws"),
@@ -112,7 +163,7 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 			if (!isAllowedOrigin(deps.env, req.headers.get("origin"))) return new Response("bad origin", { status: 403 });
 			const auth = await resolveSessionToken(deps.db, sessionTokenFromCookieHeader(req.headers.get("cookie")));
 			if (!auth) return new Response("unauthorized", { status: 401 });
-			return { user: auth.user, socketId: `s${++socketSeq}`, channels: new Set(), docs: new Set(), joining: new Map(), presentIn: new Set(), peer: null };
+			return { user: auth.user, sessionId: auth.sessionId, socketId: `s${++socketSeq}`, channels: new Set(), docs: new Set(), joining: new Map(), presentIn: new Set(), peer: null };
 		},
 
 		open(ws, data) {
@@ -126,6 +177,7 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 					if (data.channels.delete(channel)) reply(ws, { type: "sub.error", channel, code: "forbidden" });
 				},
 			};
+			live.set(data.socketId, { ws, data });
 			reply(ws, { type: "hello", userId: data.user.id });
 		},
 
@@ -235,6 +287,7 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 		},
 
 		close(_ws, data) {
+			live.delete(data.socketId);
 			const peer = data.peer;
 			if (!peer) return;
 			for (const docId of data.docs) rooms.leave(peer, docId);

@@ -87,6 +87,7 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 	const runnerSrc = join(import.meta.dir, "..", "..", "runner", "src");
 	const { Runner } = await import(join(runnerSrc, "runner.ts"));
 	const { loadConfig } = await import(join(runnerSrc, "config.ts"));
+	const { currentToken } = await import(join(runnerSrc, "persist.ts"));
 	// The real path: on macOS the temporary directory is behind a symlink (/var → /private/var), and paths the runner
 	// hands out (resolved through its jail) must start with the same directory tests look under.
 	const dataDir = realpathSync(mkdtempSync(join(tmpdir(), "yard-demo-")));
@@ -95,7 +96,8 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 			loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", RUNNER_BOX_IDLE_MINUTES: "0", RUNNER_ENABLE_FAKE_AGENT: "1", RUNNER_LOAD_GATE: "0" }),
 			{ docTimings: { materializeMs: 100 }, loginTimeScale: 0.05 },
 		);
-		const link = next.connect(api.url, seeded.runners.online.token);
+		// The seeded token is a setup token: after the first connection the runner saved its own token in its place.
+		const link = next.connect(api.url, currentToken(dataDir, seeded.runners.online.token));
 		await link.waitUntilConnected(10_000);
 		return { stop: () => next.stop(), link, load: next.load as { force(sample: unknown): void } };
 	};

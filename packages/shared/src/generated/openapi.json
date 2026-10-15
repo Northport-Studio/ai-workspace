@@ -386,6 +386,23 @@
 								"$ref": "#/components/schemas/DefaultProjectContext"
 							}
 						}
+					},
+					"pins": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "array",
+							"items": {
+								"$ref": "#/components/schemas/NavPin"
+							},
+							"maxItems": 200
+						}
+					},
+					"recent": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RecentItem"
+						},
+						"maxItems": 60
 					}
 				}
 			},
@@ -401,6 +418,144 @@
 				"enum": [
 					"project",
 					"pinned"
+				]
+			},
+			"NavPin": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"doc",
+							"prototype",
+							"project",
+							"research",
+							"block",
+							"file",
+							"repo"
+						]
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"label": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"boardId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 200
+					},
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 200
+					},
+					"blockType": {
+						"type": "string",
+						"maxLength": 40
+					},
+					"path": {
+						"type": "string",
+						"maxLength": 1024
+					},
+					"repoId": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"ref": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"branch",
+									"pr",
+									"commit"
+								]
+							},
+							"name": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 300
+							},
+							"number": {
+								"type": "integer",
+								"exclusiveMinimum": 0
+							}
+						},
+						"required": [
+							"type",
+							"name"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"id",
+					"label"
+				]
+			},
+			"RecentItem": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"doc",
+							"prototype",
+							"project",
+							"research",
+							"file"
+						]
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500
+					},
+					"workspace": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 64
+					},
+					"board": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"title": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"at": {
+						"type": "string",
+						"maxLength": 40
+					},
+					"count": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 100000
+					},
+					"since": {
+						"type": "string",
+						"maxLength": 40
+					}
+				},
+				"required": [
+					"kind",
+					"id",
+					"workspace",
+					"title",
+					"at",
+					"count",
+					"since"
 				]
 			},
 			"UpdatePreferencesBody": {
@@ -492,6 +647,23 @@
 								"$ref": "#/components/schemas/DefaultProjectContext"
 							}
 						}
+					},
+					"pins": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "array",
+							"items": {
+								"$ref": "#/components/schemas/NavPin"
+							},
+							"maxItems": 200
+						}
+					},
+					"recent": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RecentItem"
+						},
+						"maxItems": 60
 					}
 				}
 			},
@@ -2374,6 +2546,59 @@
 							"vault": {
 								"type": "boolean"
 							},
+							"quota": {
+								"type": "object",
+								"properties": {
+									"orgId": {
+										"type": "string"
+									},
+									"used": {
+										"type": "object",
+										"properties": {
+											"boxes": {
+												"type": "integer"
+											},
+											"apps": {
+												"type": "integer"
+											},
+											"cpu": {
+												"type": "number"
+											},
+											"memoryMb": {
+												"type": "number"
+											}
+										},
+										"required": [
+											"boxes",
+											"apps",
+											"cpu",
+											"memoryMb"
+										]
+									},
+									"limit": {
+										"type": "object",
+										"properties": {
+											"boxes": {
+												"type": "integer"
+											},
+											"apps": {
+												"type": "integer"
+											},
+											"cpu": {
+												"type": "number"
+											},
+											"memoryMb": {
+												"type": "number"
+											}
+										}
+									}
+								},
+								"required": [
+									"orgId",
+									"used",
+									"limit"
+								]
+							},
 							"composeFile": {
 								"type": [
 									"integer",
@@ -2413,6 +2638,9 @@
 					"createdAt": {
 						"type": "string"
 					},
+					"setupPending": {
+						"type": "boolean"
+					},
 					"device": {
 						"$ref": "#/components/schemas/RunnerDevice"
 					},
@@ -2451,6 +2679,9 @@
 					},
 					"load": {
 						"$ref": "#/components/schemas/RunnerLoadSettings"
+					},
+					"updatePending": {
+						"type": "boolean"
 					},
 					"hosting": {
 						"type": "object",
@@ -2494,6 +2725,39 @@
 							"edge",
 							"acceptsWorkspaces"
 						]
+					},
+					"token": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"rotatedAt": {
+								"type": "string"
+							},
+							"rotatedBy": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"name"
+								]
+							}
+						},
+						"required": [
+							"rotatedAt",
+							"rotatedBy"
+						]
 					}
 				},
 				"required": [
@@ -2506,6 +2770,7 @@
 					"lastSeenAt",
 					"workspaceCount",
 					"createdAt",
+					"setupPending",
 					"device",
 					"direct",
 					"owner",
@@ -2513,7 +2778,9 @@
 					"othersCanEdit",
 					"agentConcurrency",
 					"load",
-					"hosting"
+					"updatePending",
+					"hosting",
+					"token"
 				]
 			},
 			"RunnerDevice": {
@@ -2918,6 +3185,18 @@
 							},
 							"runningTurns": {
 								"type": "integer"
+							},
+							"diskUsedBytes": {
+								"type": [
+									"number",
+									"null"
+								]
+							},
+							"diskTotalBytes": {
+								"type": [
+									"number",
+									"null"
+								]
 							}
 						},
 						"required": [
@@ -2925,7 +3204,35 @@
 							"cpuPercent",
 							"memPercent",
 							"queueLength",
-							"runningTurns"
+							"runningTurns",
+							"diskUsedBytes",
+							"diskTotalBytes"
+						]
+					},
+					"hostedApps": {
+						"type": "integer"
+					},
+					"counts": {
+						"type": "object",
+						"properties": {
+							"running": {
+								"type": "integer"
+							},
+							"queued": {
+								"type": "integer"
+							},
+							"held": {
+								"type": "integer"
+							},
+							"failed": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"running",
+							"queued",
+							"held",
+							"failed"
 						]
 					},
 					"entries": {
@@ -2937,6 +3244,8 @@
 				},
 				"required": [
 					"host",
+					"hostedApps",
+					"counts",
 					"entries"
 				]
 			},
@@ -3092,6 +3401,16 @@
 					}
 				}
 			},
+			"RunnerUpdateResult": {
+				"anyOf": [
+					{
+						"$ref": "#/components/schemas/RunnerUpdateStarted"
+					},
+					{
+						"$ref": "#/components/schemas/RunnerUpdatePending"
+					}
+				]
+			},
 			"RunnerUpdateStarted": {
 				"type": "object",
 				"properties": {
@@ -3116,7 +3435,50 @@
 					"restart"
 				]
 			},
+			"RunnerUpdatePending": {
+				"type": "object",
+				"properties": {
+					"pending": {
+						"type": "boolean",
+						"enum": [
+							true
+						]
+					}
+				},
+				"required": [
+					"pending"
+				]
+			},
 			"UpdateRunnerNowBody": {
+				"type": "object",
+				"properties": {
+					"force": {
+						"type": "boolean",
+						"default": false
+					},
+					"whenIdle": {
+						"type": "boolean",
+						"default": false
+					}
+				}
+			},
+			"RunnerRestartResult": {
+				"type": "object",
+				"properties": {
+					"restart": {
+						"type": "string",
+						"enum": [
+							"service",
+							"container",
+							"self"
+						]
+					}
+				},
+				"required": [
+					"restart"
+				]
+			},
+			"RestartRunnerBody": {
 				"type": "object",
 				"properties": {
 					"force": {
@@ -3136,11 +3498,26 @@
 					},
 					"hidden": {
 						"type": "integer"
+					},
+					"listed": {
+						"type": "boolean"
+					},
+					"whenIdle": {
+						"type": "boolean"
+					},
+					"version": {
+						"type": [
+							"string",
+							"null"
+						]
 					}
 				},
 				"required": [
 					"work",
-					"hidden"
+					"hidden",
+					"listed",
+					"whenIdle",
+					"version"
 				]
 			},
 			"RunnerBusyItem": {
@@ -3534,8 +3911,137 @@
 							"machine",
 							"yard",
 							"default",
+							"auto",
 							null
 						]
+					},
+					"listenSuggestion": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 300
+					},
+					"behindProxy": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"owner": {
+								"type": "string",
+								"maxLength": 200
+							},
+							"ownerKind": {
+								"type": "string",
+								"enum": [
+									"container",
+									"process",
+									"unknown"
+								]
+							},
+							"upstream": {
+								"type": "string",
+								"maxLength": 300
+							},
+							"bridgeUpstream": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 300
+							},
+							"reason": {
+								"type": "string",
+								"maxLength": 400
+							}
+						},
+						"required": [
+							"owner",
+							"ownerKind",
+							"upstream",
+							"reason"
+						]
+					},
+					"proxyInfo": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string",
+								"maxLength": 60
+							},
+							"name": {
+								"type": "string",
+								"maxLength": 100
+							},
+							"network": {
+								"type": "string",
+								"maxLength": 100
+							},
+							"image": {
+								"type": "string",
+								"maxLength": 200
+							},
+							"dataDir": {
+								"type": "string",
+								"maxLength": 500
+							},
+							"adoptedLegacy": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"network",
+							"image",
+							"dataDir",
+							"adoptedLegacy"
+						]
+					},
+					"problems": {
+						"type": [
+							"array",
+							"null"
+						],
+						"items": {
+							"type": "object",
+							"properties": {
+								"kind": {
+									"type": "string",
+									"enum": [
+										"name_conflict",
+										"join_failed",
+										"published_on_loopback",
+										"proxy_missing"
+									]
+								},
+								"message": {
+									"type": "string",
+									"maxLength": 500
+								},
+								"fix": {
+									"type": "string",
+									"maxLength": 500
+								},
+								"network": {
+									"type": [
+										"string",
+										"null"
+									],
+									"maxLength": 100
+								}
+							},
+							"required": [
+								"kind",
+								"message",
+								"fix"
+							]
+						},
+						"maxItems": 20
 					}
 				},
 				"required": [
@@ -3550,6 +4056,331 @@
 					"tunnels",
 					"maxApps",
 					"lastError"
+				]
+			},
+			"RunnerProxyConfig": {
+				"type": "object",
+				"properties": {
+					"flavor": {
+						"type": "string",
+						"enum": [
+							"traefik",
+							"nginx",
+							"caddy"
+						]
+					},
+					"text": {
+						"type": "string"
+					},
+					"path": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"upstream": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"domains": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"bridgeUpstream": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"needsDns01": {
+						"type": "boolean"
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"flavor",
+					"text",
+					"path",
+					"upstream",
+					"domains",
+					"bridgeUpstream",
+					"needsDns01",
+					"error"
+				]
+			},
+			"RunnerRouteCheck": {
+				"type": "object",
+				"properties": {
+					"ok": {
+						"type": "boolean"
+					},
+					"cause": {
+						"type": "string"
+					},
+					"host": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"message": {
+						"type": "string"
+					},
+					"fix": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"ok",
+					"cause",
+					"host",
+					"message",
+					"fix"
+				]
+			},
+			"HostingDoctorReport": {
+				"type": "object",
+				"properties": {
+					"mode": {
+						"type": "string",
+						"enum": [
+							"host-direct",
+							"container",
+							"coolify",
+							"host-proxy",
+							"standalone"
+						]
+					},
+					"modeSummary": {
+						"type": "string",
+						"maxLength": 400
+					},
+					"checks": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"maxLength": 60
+								},
+								"status": {
+									"type": "string",
+									"enum": [
+										"ok",
+										"warn",
+										"fail",
+										"skipped"
+									]
+								},
+								"title": {
+									"type": "string",
+									"maxLength": 200
+								},
+								"reason": {
+									"type": "string",
+									"maxLength": 500
+								}
+							},
+							"required": [
+								"id",
+								"status",
+								"title",
+								"reason"
+							]
+						},
+						"maxItems": 40
+					},
+					"skipped": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"check": {
+									"type": "string",
+									"maxLength": 60
+								},
+								"why": {
+									"type": "string",
+									"maxLength": 300
+								}
+							},
+							"required": [
+								"check",
+								"why"
+							]
+						},
+						"maxItems": 40
+					},
+					"proposal": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string",
+								"maxLength": 80
+							},
+							"summary": {
+								"type": "string",
+								"maxLength": 500
+							},
+							"changes": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"kind": {
+											"type": "string",
+											"enum": [
+												"listen",
+												"route-file"
+											]
+										},
+										"target": {
+											"type": "string",
+											"maxLength": 500
+										},
+										"before": {
+											"type": [
+												"string",
+												"null"
+											],
+											"maxLength": 20000
+										},
+										"after": {
+											"type": "string",
+											"maxLength": 20000
+										}
+									},
+									"required": [
+										"kind",
+										"target",
+										"before",
+										"after"
+									]
+								},
+								"maxItems": 10
+							},
+							"unifiedDiff": {
+								"type": "string",
+								"maxLength": 60000
+							},
+							"manual": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 500
+								},
+								"maxItems": 20
+							},
+							"applicable": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"id",
+							"summary",
+							"changes",
+							"unifiedDiff",
+							"manual",
+							"applicable"
+						]
+					},
+					"route": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"ok": {
+								"type": "boolean"
+							},
+							"cause": {
+								"type": "string",
+								"maxLength": 40
+							},
+							"host": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 253
+							},
+							"message": {
+								"type": "string",
+								"maxLength": 600
+							},
+							"fix": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 600
+							}
+						},
+						"required": [
+							"ok",
+							"cause",
+							"host",
+							"message",
+							"fix"
+						]
+					}
+				},
+				"required": [
+					"mode",
+					"modeSummary",
+					"checks",
+					"skipped",
+					"proposal",
+					"route"
+				]
+			},
+			"HostingDoctorApplyResult": {
+				"type": "object",
+				"properties": {
+					"applied": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 300
+						},
+						"maxItems": 10
+					},
+					"report": {
+						"$ref": "#/components/schemas/HostingDoctorReport"
+					}
+				},
+				"required": [
+					"applied",
+					"report"
+				]
+			},
+			"RunnerHostingDoctorApplyBody": {
+				"type": "object",
+				"properties": {
+					"proposalId": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 80
+					}
+				},
+				"required": [
+					"proposalId"
 				]
 			},
 			"RunnerHostingBody": {
@@ -4956,6 +5787,9 @@
 					"autoOpenPr": {
 						"type": "boolean"
 					},
+					"prProjectContext": {
+						"type": "boolean"
+					},
 					"autoResume": {
 						"type": "boolean"
 					},
@@ -5060,6 +5894,7 @@
 					"autoApproveSpec",
 					"autoPush",
 					"autoOpenPr",
+					"prProjectContext",
 					"autoResume",
 					"verificationDepth",
 					"mergeQueueWaitForChecks",
@@ -5369,6 +6204,9 @@
 						"type": "boolean"
 					},
 					"autoOpenPr": {
+						"type": "boolean"
+					},
+					"prProjectContext": {
 						"type": "boolean"
 					},
 					"autoResume": {
@@ -6309,11 +7147,19 @@
 						"type": "string",
 						"enum": [
 							"tab",
-							"investigation"
+							"investigation",
+							"canvas"
 						]
 					},
 					"investigation": {
 						"$ref": "#/components/schemas/SheetInvestigation"
+					},
+					"access": {
+						"type": "string",
+						"enum": [
+							"workspace",
+							"restricted"
+						]
 					}
 				},
 				"required": [
@@ -6325,7 +7171,8 @@
 					"canManage",
 					"createdBy",
 					"kind",
-					"investigation"
+					"investigation",
+					"access"
 				]
 			},
 			"SheetInvestigation": {
@@ -6456,6 +7303,103 @@
 					null
 				]
 			},
+			"BoardItemsList": {
+				"type": "object",
+				"properties": {
+					"boards": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/BoardItems"
+						}
+					}
+				},
+				"required": [
+					"boards"
+				]
+			},
+			"BoardItems": {
+				"type": "object",
+				"properties": {
+					"boardId": {
+						"type": "string"
+					},
+					"docs": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"untitled": {
+									"type": "boolean"
+								},
+								"archived": {
+									"type": "boolean"
+								},
+								"excerpt": {
+									"type": "string"
+								},
+								"createdAt": {
+									"type": [
+										"string",
+										"null"
+									]
+								}
+							},
+							"required": [
+								"id",
+								"title",
+								"untitled",
+								"archived",
+								"excerpt",
+								"createdAt"
+							]
+						}
+					},
+					"prototypes": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"archived": {
+									"type": "boolean"
+								},
+								"round": {
+									"type": "number"
+								},
+								"image": {
+									"type": [
+										"string",
+										"null"
+									]
+								}
+							},
+							"required": [
+								"id",
+								"title",
+								"archived",
+								"round",
+								"image"
+							]
+						}
+					}
+				},
+				"required": [
+					"boardId",
+					"docs",
+					"prototypes"
+				]
+			},
 			"CreateSheetBody": {
 				"type": "object",
 				"properties": {
@@ -6466,6 +7410,13 @@
 					},
 					"boardId": {
 						"type": "string"
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"tab",
+							"canvas"
+						]
 					}
 				},
 				"required": [
@@ -6592,6 +7543,21 @@
 					"name",
 					"email",
 					"role"
+				]
+			},
+			"SetSheetAccessBody": {
+				"type": "object",
+				"properties": {
+					"access": {
+						"type": "string",
+						"enum": [
+							"workspace",
+							"restricted"
+						]
+					}
+				},
+				"required": [
+					"access"
 				]
 			},
 			"SetBoardMemberBody": {
@@ -7082,6 +8048,20 @@
 						],
 						"default": null
 					},
+					"sourceDocId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"default": null
+					},
+					"linkedItems": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ProjectLink"
+						},
+						"default": []
+					},
 					"closedAt": {
 						"type": [
 							"string",
@@ -7357,6 +8337,14 @@
 							"null"
 						],
 						"maxLength": 200
+					},
+					"turnId": {
+						"type": "string",
+						"maxLength": 100
+					},
+					"chatId": {
+						"type": "string",
+						"maxLength": 100
 					},
 					"source": {
 						"type": "string",
@@ -7771,6 +8759,38 @@
 					"exitCode",
 					"at",
 					"commits"
+				]
+			},
+			"ProjectLink": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"doc",
+							"prototype",
+							"file",
+							"project",
+							"research"
+						]
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500
+					},
+					"label": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"boardId": {
+						"type": "string",
+						"maxLength": 40
+					}
+				},
+				"required": [
+					"kind",
+					"id"
 				]
 			},
 			"ContainerRepo": {
@@ -9806,6 +10826,12 @@
 							]
 						}
 					},
+					"email": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"lastUsedAt": {
 						"type": [
 							"string",
@@ -9824,6 +10850,7 @@
 					"auth",
 					"isActive",
 					"workspaces",
+					"email",
 					"lastUsedAt",
 					"createdAt"
 				]
@@ -9861,6 +10888,19 @@
 				},
 				"required": [
 					"provider"
+				]
+			},
+			"RenameAgentAccountBody": {
+				"type": "object",
+				"properties": {
+					"label": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					}
+				},
+				"required": [
+					"label"
 				]
 			},
 			"AgentLoginState": {
@@ -10035,6 +11075,15 @@
 							"null"
 						]
 					},
+					"scope": {
+						"$ref": "#/components/schemas/ChatScopeKind"
+					},
+					"scopeId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"status": {
 						"type": "string",
 						"enum": [
@@ -10081,6 +11130,8 @@
 					"blockTitle",
 					"boardId",
 					"docId",
+					"scope",
+					"scopeId",
 					"status",
 					"messages",
 					"hasMore",
@@ -10124,6 +11175,17 @@
 					"chatId",
 					"owner",
 					"seq"
+				]
+			},
+			"ChatScopeKind": {
+				"type": "string",
+				"enum": [
+					"workspace",
+					"doc",
+					"prototype",
+					"project",
+					"investigation",
+					"canvas"
 				]
 			},
 			"ChatMessage": {
@@ -10417,6 +11479,15 @@
 											},
 											"maxItems": 20,
 											"default": []
+										},
+										"unresolved": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"maxLength": 200
+											},
+											"maxItems": 30,
+											"default": []
 										}
 									},
 									"required": [
@@ -10571,6 +11642,32 @@
 																	"team",
 																	"public"
 																]
+															},
+															"forward": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"properties": {
+																		"path": {
+																			"type": "string",
+																			"maxLength": 100,
+																			"pattern": "^\\/[A-Za-z0-9._~\\-/]*[A-Za-z0-9._~-]$"
+																		},
+																		"app": {
+																			"type": "string",
+																			"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+																		},
+																		"port": {
+																			"type": "string",
+																			"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+																		}
+																	},
+																	"required": [
+																		"path",
+																		"app"
+																	]
+																},
+																"maxItems": 8
 															}
 														},
 														"required": [
@@ -10904,6 +12001,9 @@
 							},
 							"interrupted": {
 								"type": "boolean"
+							},
+							"accountId": {
+								"type": "string"
 							}
 						},
 						"required": [
@@ -10970,6 +12070,9 @@
 					},
 					"fromProject": {
 						"$ref": "#/components/schemas/ChatProjectRef"
+					},
+					"fromChat": {
+						"$ref": "#/components/schemas/ChatFromChat"
 					},
 					"sentTo": {
 						"$ref": "#/components/schemas/ChatProjectRef"
@@ -11751,6 +12854,33 @@
 					"href"
 				]
 			},
+			"ChatFromChat": {
+				"type": "object",
+				"properties": {
+					"chatId": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"scope": {
+						"type": "string",
+						"enum": [
+							"workspace",
+							"doc",
+							"prototype",
+							"project",
+							"investigation",
+							"canvas"
+						]
+					}
+				},
+				"required": [
+					"chatId",
+					"title",
+					"scope"
+				]
+			},
 			"ChatTurnUsage": {
 				"type": [
 					"object",
@@ -12049,6 +13179,15 @@
 							"null"
 						]
 					},
+					"scope": {
+						"$ref": "#/components/schemas/ChatScopeKind"
+					},
+					"scopeId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"title": {
 						"type": [
 							"string",
@@ -12086,6 +13225,8 @@
 					"blockTitle",
 					"boardId",
 					"docId",
+					"scope",
+					"scopeId",
 					"title",
 					"status",
 					"messages",
@@ -12107,6 +13248,10 @@
 					"title": {
 						"type": "string",
 						"maxLength": 200
+					},
+					"canvasId": {
+						"type": "string",
+						"maxLength": 40
 					}
 				}
 			},
@@ -12317,6 +13462,27 @@
 					"allStats": {
 						"type": "boolean"
 					},
+					"reviewChanges": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"repo": {
+									"type": "string",
+									"maxLength": 100
+								},
+								"changeId": {
+									"type": "string",
+									"maxLength": 600
+								}
+							},
+							"required": [
+								"repo",
+								"changeId"
+							]
+						},
+						"maxItems": 10
+					},
 					"draftMonitors": {
 						"type": "object",
 						"properties": {
@@ -12352,6 +13518,9 @@
 							"kinds"
 						]
 					},
+					"location": {
+						"$ref": "#/components/schemas/ChatPlace"
+					},
 					"boardId": {
 						"type": "string",
 						"maxLength": 40
@@ -12367,8 +13536,18 @@
 						},
 						"maxItems": 20
 					},
+					"contextCanvases": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatContextCanvas"
+						},
+						"maxItems": 10
+					},
 					"prototypePrefs": {
 						"$ref": "#/components/schemas/PrototypePrefs"
+					},
+					"added": {
+						"$ref": "#/components/schemas/ChatAdded"
 					},
 					"provider": {
 						"type": "string",
@@ -12390,6 +13569,51 @@
 				},
 				"required": [
 					"text"
+				]
+			},
+			"ChatPlace": {
+				"type": "object",
+				"properties": {
+					"page": {
+						"type": "string",
+						"enum": [
+							"workspace",
+							"docs",
+							"doc",
+							"prototypes",
+							"prototype",
+							"projects",
+							"project",
+							"investigate",
+							"investigation",
+							"canvas",
+							"monitors",
+							"files",
+							"other"
+						]
+					},
+					"id": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
+					},
+					"tab": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"title": {
+						"type": "string",
+						"maxLength": 300
+					}
+				},
+				"required": [
+					"page"
 				]
 			},
 			"ChatContextDoc": {
@@ -12415,6 +13639,18 @@
 				"required": [
 					"docId",
 					"whole"
+				]
+			},
+			"ChatContextCanvas": {
+				"type": "object",
+				"properties": {
+					"sheetId": {
+						"type": "string",
+						"maxLength": 40
+					}
+				},
+				"required": [
+					"sheetId"
 				]
 			},
 			"PrototypePrefs": {
@@ -12475,6 +13711,29 @@
 							]
 						},
 						"maxItems": 4
+					}
+				}
+			},
+			"ChatAdded": {
+				"type": "object",
+				"properties": {
+					"blockIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 200
+						},
+						"maxItems": 50,
+						"default": []
+					},
+					"repos": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 200
+						},
+						"maxItems": 20,
+						"default": []
 					}
 				}
 			},
@@ -12656,6 +13915,17 @@
 						"type": "array",
 						"items": {
 							"$ref": "#/components/schemas/BlockRef"
+						},
+						"maxItems": 100
+					},
+					"docId": {
+						"type": "string",
+						"pattern": "^doc_[0-9a-z]{6,40}$"
+					},
+					"linkedItems": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ProjectLink"
 						},
 						"maxItems": 100
 					},
@@ -13882,6 +15152,32 @@
 												"team",
 												"public"
 											]
+										},
+										"forward": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"path": {
+														"type": "string",
+														"maxLength": 100,
+														"pattern": "^\\/[A-Za-z0-9._~\\-/]*[A-Za-z0-9._~-]$"
+													},
+													"app": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													},
+													"port": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													}
+												},
+												"required": [
+													"path",
+													"app"
+												]
+											},
+											"maxItems": 8
 										}
 									},
 									"required": [
@@ -14160,6 +15456,32 @@
 												"team",
 												"public"
 											]
+										},
+										"forward": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"path": {
+														"type": "string",
+														"maxLength": 100,
+														"pattern": "^\\/[A-Za-z0-9._~\\-/]*[A-Za-z0-9._~-]$"
+													},
+													"app": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													},
+													"port": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													}
+												},
+												"required": [
+													"path",
+													"app"
+												]
+											},
+											"maxItems": 8
 										}
 									},
 									"required": [
@@ -14586,6 +15908,32 @@
 												"team",
 												"public"
 											]
+										},
+										"forward": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"path": {
+														"type": "string",
+														"maxLength": 100,
+														"pattern": "^\\/[A-Za-z0-9._~\\-/]*[A-Za-z0-9._~-]$"
+													},
+													"app": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													},
+													"port": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													}
+												},
+												"required": [
+													"path",
+													"app"
+												]
+											},
+											"maxItems": 8
 										}
 									},
 									"required": [
@@ -14916,6 +16264,32 @@
 												"team",
 												"public"
 											]
+										},
+										"forward": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"path": {
+														"type": "string",
+														"maxLength": 100,
+														"pattern": "^\\/[A-Za-z0-9._~\\-/]*[A-Za-z0-9._~-]$"
+													},
+													"app": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													},
+													"port": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													}
+												},
+												"required": [
+													"path",
+													"app"
+												]
+											},
+											"maxItems": 8
 										}
 									},
 									"required": [
@@ -15058,6 +16432,24 @@
 					},
 					"instance": {
 						"$ref": "#/components/schemas/AppInstance"
+					},
+					"hostRename": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"from": {
+								"type": "string"
+							},
+							"to": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"from",
+							"to"
+						]
 					}
 				},
 				"required": [
@@ -15172,6 +16564,9 @@
 				"type": "object",
 				"properties": {
 					"keepData": {
+						"type": "boolean"
+					},
+					"renameHost": {
 						"type": "boolean"
 					}
 				}
@@ -15419,6 +16814,960 @@
 				},
 				"required": [
 					"url"
+				]
+			},
+			"ReviewState": {
+				"type": "object",
+				"properties": {
+					"repo": {
+						"type": "string"
+					},
+					"repos": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ReviewRepo"
+						}
+					},
+					"status": {
+						"$ref": "#/components/schemas/ReviewStatus"
+					},
+					"digest": {
+						"$ref": "#/components/schemas/ReviewDigest"
+					},
+					"explanations": {
+						"$ref": "#/components/schemas/ReviewExplanations"
+					},
+					"explaining": {
+						"type": "boolean"
+					},
+					"reads": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string"
+						}
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"computedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"repo",
+					"repos",
+					"status",
+					"digest",
+					"explanations",
+					"explaining",
+					"reads",
+					"error",
+					"computedAt"
+				]
+			},
+			"ReviewRepo": {
+				"type": "object",
+				"properties": {
+					"slug": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"base": {
+						"type": "string"
+					},
+					"prNumber": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"prUrl": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"slug",
+					"name",
+					"base",
+					"prNumber",
+					"prUrl"
+				]
+			},
+			"ReviewStatus": {
+				"type": "string",
+				"enum": [
+					"pending",
+					"ready",
+					"failed"
+				]
+			},
+			"ReviewDigest": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"baseSha": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"headSha": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"truncated": {
+						"type": "boolean"
+					},
+					"stats": {
+						"$ref": "#/components/schemas/ReviewStats"
+					},
+					"changes": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ReviewChange"
+						}
+					},
+					"setup": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ReviewSetupItem"
+						},
+						"maxItems": 300
+					}
+				},
+				"required": [
+					"baseSha",
+					"headSha",
+					"truncated",
+					"stats",
+					"changes",
+					"setup"
+				]
+			},
+			"ReviewStats": {
+				"type": "object",
+				"properties": {
+					"linesChanged": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"linesToRead": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"setupSteps": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"foldedLines": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"movedOrRepeated": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"files": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"parsers": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"maxItems": 50
+					},
+					"unparsed": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string",
+									"maxLength": 1000
+								},
+								"reason": {
+									"type": "string",
+									"enum": [
+										"noGrammar",
+										"parseError",
+										"tooLarge",
+										"binary"
+									]
+								}
+							},
+							"required": [
+								"path",
+								"reason"
+							]
+						},
+						"maxItems": 500
+					}
+				},
+				"required": [
+					"linesChanged",
+					"linesToRead",
+					"setupSteps",
+					"foldedLines",
+					"movedOrRepeated",
+					"files",
+					"parsers",
+					"unparsed"
+				]
+			},
+			"ReviewChange": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"maxLength": 600
+					},
+					"group": {
+						"$ref": "#/components/schemas/ReviewGroup"
+					},
+					"kind": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"paths": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 1000
+						},
+						"minItems": 1,
+						"maxItems": 500
+					},
+					"symbol": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"name": {
+								"type": "string",
+								"maxLength": 300
+							},
+							"kind": {
+								"type": "string",
+								"maxLength": 40
+							}
+						},
+						"required": [
+							"name",
+							"kind"
+						]
+					},
+					"additions": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"deletions": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"contentHash": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"reach": {
+						"$ref": "#/components/schemas/ReviewReach"
+					},
+					"readAs": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"proof": {
+						"$ref": "#/components/schemas/ReviewProof"
+					},
+					"meaning": {
+						"$ref": "#/components/schemas/ReviewMeaning"
+					},
+					"risk": {
+						"type": "object",
+						"properties": {
+							"score": {
+								"type": "number"
+							},
+							"reason": {
+								"type": "string",
+								"maxLength": 300
+							}
+						},
+						"required": [
+							"score",
+							"reason"
+						]
+					},
+					"summary": {
+						"type": "string",
+						"maxLength": 400
+					},
+					"hunks": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ReviewHunk"
+						},
+						"maxItems": 50
+					}
+				},
+				"required": [
+					"id",
+					"group",
+					"kind",
+					"paths",
+					"symbol",
+					"additions",
+					"deletions",
+					"contentHash",
+					"reach",
+					"readAs",
+					"proof",
+					"meaning",
+					"risk",
+					"summary",
+					"hunks"
+				]
+			},
+			"ReviewGroup": {
+				"type": "string",
+				"enum": [
+					"readFirst",
+					"moved",
+					"sameEdit",
+					"newCode",
+					"setup",
+					"tests",
+					"folded"
+				]
+			},
+			"ReviewReach": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"callers": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"testCallers": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"through": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 300
+					},
+					"measured": {
+						"type": "string",
+						"enum": [
+							"syntax",
+							"text"
+						]
+					},
+					"note": {
+						"type": "string",
+						"maxLength": 300
+					}
+				},
+				"required": [
+					"callers",
+					"testCallers",
+					"through",
+					"measured",
+					"note"
+				]
+			},
+			"ReviewProof": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"rule": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"holds": {
+						"type": "boolean"
+					},
+					"detail": {
+						"type": "string",
+						"maxLength": 600
+					}
+				},
+				"required": [
+					"rule",
+					"holds",
+					"detail"
+				]
+			},
+			"ReviewMeaning": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"snapshot"
+								]
+							},
+							"tables": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"maxLength": 200
+										},
+										"status": {
+											"type": "string",
+											"enum": [
+												"new",
+												"changed",
+												"removed"
+											]
+										},
+										"columns": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"name": {
+														"type": "string",
+														"maxLength": 200
+													},
+													"type": {
+														"type": "string",
+														"maxLength": 200
+													},
+													"status": {
+														"type": "string",
+														"enum": [
+															"new",
+															"changed",
+															"removed",
+															"same"
+														]
+													}
+												},
+												"required": [
+													"name",
+													"type",
+													"status"
+												]
+											},
+											"maxItems": 500
+										},
+										"indexes": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"maxLength": 300
+											},
+											"maxItems": 200
+										},
+										"foreignKeys": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"maxLength": 300
+											},
+											"maxItems": 200
+										},
+										"inSql": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"name",
+										"status",
+										"columns",
+										"indexes",
+										"foreignKeys",
+										"inSql"
+									]
+								},
+								"maxItems": 300
+							},
+							"previous": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 1000
+							},
+							"sql": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 1000
+								},
+								"maxItems": 50
+							}
+						},
+						"required": [
+							"type",
+							"tables",
+							"previous",
+							"sql"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"journal"
+								]
+							},
+							"entries": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"tag": {
+											"type": "string",
+											"maxLength": 300
+										},
+										"inPullRequest": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"tag",
+										"inPullRequest"
+									]
+								},
+								"maxItems": 50
+							}
+						},
+						"required": [
+							"type",
+							"entries"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"lockfile"
+								]
+							},
+							"format": {
+								"type": "string",
+								"maxLength": 40
+							},
+							"added": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"maxLength": 300
+										},
+										"from": {
+											"type": [
+												"string",
+												"null"
+											],
+											"maxLength": 100
+										},
+										"to": {
+											"type": [
+												"string",
+												"null"
+											],
+											"maxLength": 100
+										}
+									},
+									"required": [
+										"name",
+										"from",
+										"to"
+									]
+								},
+								"maxItems": 500
+							},
+							"removed": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"maxLength": 300
+										},
+										"from": {
+											"type": [
+												"string",
+												"null"
+											],
+											"maxLength": 100
+										},
+										"to": {
+											"type": [
+												"string",
+												"null"
+											],
+											"maxLength": 100
+										}
+									},
+									"required": [
+										"name",
+										"from",
+										"to"
+									]
+								},
+								"maxItems": 500
+							},
+							"moved": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"maxLength": 300
+										},
+										"from": {
+											"type": [
+												"string",
+												"null"
+											],
+											"maxLength": 100
+										},
+										"to": {
+											"type": [
+												"string",
+												"null"
+											],
+											"maxLength": 100
+										}
+									},
+									"required": [
+										"name",
+										"from",
+										"to"
+									]
+								},
+								"maxItems": 500
+							},
+							"manifests": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 1000
+								},
+								"maxItems": 50
+							}
+						},
+						"required": [
+							"type",
+							"format",
+							"added",
+							"removed",
+							"moved",
+							"manifests"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"generated"
+								]
+							},
+							"detected": {
+								"type": "string",
+								"maxLength": 300
+							},
+							"source": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 1000
+							}
+						},
+						"required": [
+							"type",
+							"detected",
+							"source"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"renames"
+								]
+							},
+							"rows": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"before": {
+											"type": "string",
+											"maxLength": 300
+										},
+										"after": {
+											"type": "string",
+											"maxLength": 300
+										},
+										"pairedBy": {
+											"type": "string",
+											"maxLength": 120
+										},
+										"guess": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"before",
+										"after",
+										"pairedBy",
+										"guess"
+									]
+								},
+								"maxItems": 300
+							},
+							"breaking": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 400
+							}
+						},
+						"required": [
+							"type",
+							"rows",
+							"breaking"
+						]
+					},
+					{
+						"type": "null"
+					}
+				]
+			},
+			"ReviewHunk": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string",
+						"maxLength": 1000
+					},
+					"header": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"lines": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ReviewHunkLine"
+						},
+						"maxItems": 400
+					},
+					"omitted": {
+						"type": "integer",
+						"minimum": 0
+					}
+				},
+				"required": [
+					"path",
+					"header",
+					"lines",
+					"omitted"
+				]
+			},
+			"ReviewHunkLine": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"context",
+							"add",
+							"del",
+							"rename",
+							"collapsed"
+						]
+					},
+					"text": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"oldLine": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"newLine": {
+						"type": [
+							"integer",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"text",
+					"oldLine",
+					"newLine"
+				]
+			},
+			"ReviewSetupItem": {
+				"type": "object",
+				"properties": {
+					"type": {
+						"$ref": "#/components/schemas/ReviewSetupType"
+					},
+					"title": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"detail": {
+						"type": "string",
+						"maxLength": 1000
+					},
+					"paths": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 1000
+						},
+						"maxItems": 200
+					},
+					"snippet": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 4000
+					}
+				},
+				"required": [
+					"type",
+					"title",
+					"detail",
+					"paths",
+					"snippet"
+				]
+			},
+			"ReviewSetupType": {
+				"type": "string",
+				"enum": [
+					"migration",
+					"envNew",
+					"envRemoved",
+					"cron",
+					"routes",
+					"compose",
+					"versions",
+					"inputs",
+					"removed",
+					"guide"
+				]
+			},
+			"ReviewExplanations": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"whatChanged": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"text": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 600
+								},
+								"changeIds": {
+									"type": "array",
+									"items": {
+										"type": "string",
+										"maxLength": 600
+									},
+									"maxItems": 20
+								}
+							},
+							"required": [
+								"text",
+								"changeIds"
+							]
+						},
+						"maxItems": 12
+					},
+					"perChange": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 400
+						}
+					}
+				},
+				"required": [
+					"whatChanged",
+					"perChange"
+				],
+				"additionalProperties": false
+			},
+			"ReviewReadBody": {
+				"type": "object",
+				"properties": {
+					"contentHash": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 80
+					}
+				},
+				"required": [
+					"contentHash"
+				]
+			},
+			"ReviewChecklist": {
+				"type": "object",
+				"properties": {
+					"markdown": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"markdown"
 				]
 			},
 			"PreviewPorts": {
@@ -21141,6 +23490,12 @@
 							"null"
 						]
 					},
+					"settledAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -21152,6 +23507,7 @@
 					"body",
 					"href",
 					"readAt",
+					"settledAt",
 					"createdAt"
 				]
 			},
@@ -21379,6 +23735,7 @@
 						"enum": [
 							"new",
 							"seen",
+							"in_progress",
 							"done"
 						]
 					},
@@ -21688,6 +24045,7 @@
 				"enum": [
 					"new",
 					"seen",
+					"in_progress",
 					"done"
 				]
 			},
@@ -22622,6 +24980,59 @@
 							"vault": {
 								"type": "boolean"
 							},
+							"quota": {
+								"type": "object",
+								"properties": {
+									"orgId": {
+										"type": "string"
+									},
+									"used": {
+										"type": "object",
+										"properties": {
+											"boxes": {
+												"type": "integer"
+											},
+											"apps": {
+												"type": "integer"
+											},
+											"cpu": {
+												"type": "number"
+											},
+											"memoryMb": {
+												"type": "number"
+											}
+										},
+										"required": [
+											"boxes",
+											"apps",
+											"cpu",
+											"memoryMb"
+										]
+									},
+									"limit": {
+										"type": "object",
+										"properties": {
+											"boxes": {
+												"type": "integer"
+											},
+											"apps": {
+												"type": "integer"
+											},
+											"cpu": {
+												"type": "number"
+											},
+											"memoryMb": {
+												"type": "number"
+											}
+										}
+									}
+								},
+								"required": [
+									"orgId",
+									"used",
+									"limit"
+								]
+							},
 							"composeFile": {
 								"type": [
 									"integer",
@@ -22661,6 +25072,9 @@
 					"createdAt": {
 						"type": "string"
 					},
+					"setupPending": {
+						"type": "boolean"
+					},
 					"device": {
 						"$ref": "#/components/schemas/RunnerDevice"
 					},
@@ -22699,6 +25113,9 @@
 					},
 					"load": {
 						"$ref": "#/components/schemas/RunnerLoadSettings"
+					},
+					"updatePending": {
+						"type": "boolean"
 					},
 					"hosting": {
 						"type": "object",
@@ -22743,6 +25160,39 @@
 							"acceptsWorkspaces"
 						]
 					},
+					"token": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"rotatedAt": {
+								"type": "string"
+							},
+							"rotatedBy": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"name"
+								]
+							}
+						},
+						"required": [
+							"rotatedAt",
+							"rotatedBy"
+						]
+					},
 					"org": {
 						"type": [
 							"object",
@@ -22772,6 +25222,7 @@
 					"lastSeenAt",
 					"workspaceCount",
 					"createdAt",
+					"setupPending",
 					"device",
 					"direct",
 					"owner",
@@ -22779,7 +25230,9 @@
 					"othersCanEdit",
 					"agentConcurrency",
 					"load",
+					"updatePending",
 					"hosting",
+					"token",
 					"org"
 				]
 			},
@@ -29621,6 +32074,194 @@
 				}
 			}
 		},
+		"/v1/orgs/{org}/runners/{id}/setup": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "The setup steps of an organization's runner no machine has connected yet, with its setup token (org admins). 409 `runner_set_up` once one has",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CreatedRunner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}/setup": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "The setup steps of an official runner no machine has connected yet, with its setup token (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CreatedRunner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/admin/runners/{id}/rotate-token": {
 			"post": {
 				"tags": [
@@ -31034,6 +33675,96 @@
 				}
 			}
 		},
+		"/v1/me/runners/{id}/setup": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "The setup steps of a personal runner no machine has connected yet, with its setup token. 409 `runner_set_up` once one has",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CreatedRunner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/me/runners/{id}/device/approve": {
 			"post": {
 				"tags": [
@@ -31687,7 +34418,7 @@
 				"tags": [
 					"runners"
 				],
-				"summary": "What runs and waits on an organization's runner, and what failed (org admins)",
+				"summary": "What runs and waits on an organization's runner, and what failed (org members; only admins see other people's turns)",
 				"parameters": [
 					{
 						"schema": {
@@ -32453,7 +35184,7 @@
 				"tags": [
 					"runners"
 				],
-				"summary": "Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back.",
+				"summary": "Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back. With `whenIdle` it answers `{ pending: true }` and the runner installs once nothing runs (runner 0.30.0+; an older one: 409 `runner_update_when_idle_unsupported`).",
 				"parameters": [
 					{
 						"schema": {
@@ -32488,7 +35219,215 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/RunnerUpdateStarted"
+									"$ref": "#/components/schemas/RunnerUpdateResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/runners/{id}/restart": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Restart an online organization runner on the build it has (org admins). While something runs on it, 409 `runner_busy` lists it; with `force` it restarts anyway and the agent turns it cut off carry on once it is back.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": false,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RestartRunnerBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerRestartResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/restart": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Restart an online personal runner on the build it has. `force` and the 409 `runner_busy` answer as for an organization runner.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": false,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RestartRunnerBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerRestartResult"
 								}
 							}
 						}
@@ -32654,12 +35593,110 @@
 				}
 			}
 		},
-		"/v1/admin/runners/{id}/update": {
+		"/v1/orgs/{org}/runners/{id}/cancel-update": {
 			"post": {
 				"tags": [
 					"runners"
 				],
-				"summary": "Have any online runner install the newest build and restart (instance admins). `force` as for an organization runner.",
+				"summary": "Drop an update that waits for an organization runner to be idle (org admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Runner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/update": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Have an online personal runner install the newest build and restart. `force` and `whenIdle`, and the 409 `runner_busy` answer, as for an organization runner.",
 				"parameters": [
 					{
 						"schema": {
@@ -32686,7 +35723,377 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/RunnerUpdateStarted"
+									"$ref": "#/components/schemas/RunnerUpdateResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/busy": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "What runs on a personal runner now and an update would stop. Work in workspaces the caller cannot see is only counted.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerBusy"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/cancel-update": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Drop an update that waits for a personal runner to be idle",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Runner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}/update": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Have any online runner install the newest build and restart (instance admins). `force` and `whenIdle` as for an organization runner.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": false,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateRunnerNowBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerUpdateResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}/cancel-update": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Drop an update that waits for any runner to be idle (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Runner"
 								}
 							}
 						}
@@ -32891,6 +36298,1229 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/RunnerHosting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/runners/{id}/hosting/proxy-config": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "The config to paste into the reverse proxy in front of this runner (Traefik/Coolify, nginx or Caddy), for its verified domains and listen address (org admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"traefik",
+								"nginx",
+								"caddy"
+							],
+							"default": "traefik"
+						},
+						"required": false,
+						"name": "flavor",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"loopback",
+								"bridge"
+							],
+							"default": "loopback"
+						},
+						"required": false,
+						"name": "upstream",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerProxyConfig"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/hosting/proxy-config": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "The config to paste into the reverse proxy in front of this runner (Traefik/Coolify, nginx or Caddy), for its verified domains and listen address (its owner)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"traefik",
+								"nginx",
+								"caddy"
+							],
+							"default": "traefik"
+						},
+						"required": false,
+						"name": "flavor",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"loopback",
+								"bridge"
+							],
+							"default": "loopback"
+						},
+						"required": false,
+						"name": "upstream",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerProxyConfig"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}/hosting/proxy-config": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "The config to paste into the reverse proxy in front of this runner (Traefik/Coolify, nginx or Caddy), for its verified domains and listen address (instance admins, official runners)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"traefik",
+								"nginx",
+								"caddy"
+							],
+							"default": "traefik"
+						},
+						"required": false,
+						"name": "flavor",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"loopback",
+								"bridge"
+							],
+							"default": "loopback"
+						},
+						"required": false,
+						"name": "upstream",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerProxyConfig"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/runners/{id}/hosting/test-route": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Test that a sample host under the runner's verified domain reaches it through the proxy in front, and say what is missing: DNS, a router or the certificate (org admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerRouteCheck"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/hosting/test-route": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Test that a sample host under the runner's verified domain reaches it through the proxy in front, and say what is missing: DNS, a router or the certificate (its owner)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerRouteCheck"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}/hosting/test-route": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Test that a sample host under the runner's verified domain reaches it through the proxy in front, and say what is missing: DNS, a router or the certificate (instance admins, official runners)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerRouteCheck"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/runners/{id}/hosting/doctor": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Run the runner's hosting doctor (read only): the deployment mode found, a checklist, and a proposed fix as a diff. Changes nothing (org admins). 409 when the runner is offline or too old",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HostingDoctorReport"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/hosting/doctor": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Run the runner's hosting doctor (read only): the deployment mode found, a checklist, and a proposed fix as a diff. Changes nothing (its owner). 409 when the runner is offline or too old",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HostingDoctorReport"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}/hosting/doctor": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Run the runner's hosting doctor (read only): the deployment mode found, a checklist, and a proposed fix as a diff. Changes nothing (instance admins, official runners). 409 when the runner is offline or too old",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HostingDoctorReport"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/runners/{id}/hosting/doctor/apply": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Apply the doctor's proposal with this id, and only what it listed; the doctor then runs again with the route test. A proposal that changed since the report is refused (org admins; audited)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RunnerHostingDoctorApplyBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HostingDoctorApplyResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/hosting/doctor/apply": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Apply the doctor's proposal with this id, and only what it listed; the doctor then runs again with the route test. A proposal that changed since the report is refused (its owner; audited)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RunnerHostingDoctorApplyBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HostingDoctorApplyResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}/hosting/doctor/apply": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Apply the doctor's proposal with this id, and only what it listed; the doctor then runs again with the route test. A proposal that changed since the report is refused (instance admins, official runners; audited)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RunnerHostingDoctorApplyBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HostingDoctorApplyResult"
 								}
 							}
 						}
@@ -41183,6 +45813,96 @@
 				}
 			}
 		},
+		"/v1/workspaces/{ws}/board-items": {
+			"get": {
+				"tags": [
+					"sheets"
+				],
+				"summary": "The docs and prototypes of every board the caller may open",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BoardItemsList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/sheets/{id}": {
 			"patch": {
 				"tags": [
@@ -41659,12 +46379,12 @@
 				}
 			}
 		},
-		"/v1/boards/{id}/members": {
+		"/v1/sheets/{id}/members": {
 			"get": {
 				"tags": [
 					"sheets"
 				],
-				"summary": "Who is on a board's list",
+				"summary": "Who may open a sheet (a canvas, or a tab with its docs), and who is on its list",
 				"parameters": [
 					{
 						"schema": {
@@ -41749,12 +46469,112 @@
 				}
 			}
 		},
-		"/v1/boards/{id}/members/{user}": {
+		"/v1/sheets/{id}/access": {
 			"put": {
 				"tags": [
 					"sheets"
 				],
-				"summary": "Put someone on a board's list, or change their role there",
+				"summary": "Open a sheet to the workspace, or restrict it to its list",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SetSheetAccessBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BoardMembers"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/sheets/{id}/members/{user}": {
+			"put": {
+				"tags": [
+					"sheets"
+				],
+				"summary": "Put someone on a sheet's list, or change their role there",
 				"parameters": [
 					{
 						"schema": {
@@ -41860,7 +46680,7 @@
 				"tags": [
 					"sheets"
 				],
-				"summary": "Take someone off a board's list",
+				"summary": "Take someone off a sheet's list",
 				"parameters": [
 					{
 						"schema": {
@@ -46026,7 +50846,7 @@
 					{
 						"schema": {
 							"type": "string",
-							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64})$"
+							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|(range|between):[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
 						},
 						"required": true,
 						"name": "target",
@@ -46166,7 +50986,7 @@
 					{
 						"schema": {
 							"type": "string",
-							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64})$"
+							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|(range|between):[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
 						},
 						"required": true,
 						"name": "target",
@@ -48047,6 +52867,104 @@
 						}
 					}
 				}
+			},
+			"patch": {
+				"tags": [
+					"agent accounts"
+				],
+				"summary": "Rename an agent account",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RenameAgentAccountBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AgentAccount"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
 			}
 		},
 		"/v1/agent-accounts/{id}/active": {
@@ -48733,6 +53651,15 @@
 						"required": false,
 						"name": "container",
 						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"required": false,
+						"name": "canvas",
+						"in": "query"
 					}
 				],
 				"responses": {
@@ -48830,6 +53757,15 @@
 						},
 						"required": false,
 						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"required": false,
+						"name": "canvas",
 						"in": "query"
 					},
 					{
@@ -48965,6 +53901,15 @@
 						},
 						"required": false,
 						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"required": false,
+						"name": "canvas",
 						"in": "query"
 					},
 					{
@@ -59385,6 +64330,218 @@
 				}
 			}
 		},
+		"/v1/containers/{id}/apps/{repo}/{name}/terminal": {
+			"post": {
+				"tags": [
+					"apps"
+				],
+				"summary": "Open a shell in the app's container (it must be running); the terminal then attaches over the usual terminal socket",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "repo",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "name",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Terminal"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/apps/{repo}/{name}/terminal": {
+			"post": {
+				"tags": [
+					"apps"
+				],
+				"summary": "Open a shell in the app's container (it must be running); the terminal then attaches over the usual terminal socket",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "repo",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "name",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Terminal"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/containers/{id}/apps/{repo}/{name}/logs": {
 			"get": {
 				"tags": [
@@ -59907,6 +65064,430 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/HostedTicket"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/review": {
+			"get": {
+				"tags": [
+					"review"
+				],
+				"summary": "The review digest of a project's repository at its current head, with this user's read ticks that still hold. A head with no digest starts one on the runner and answers `pending`: poll until `ready`",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 100
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ReviewState"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/review/read/{changeId}": {
+			"put": {
+				"tags": [
+					"review"
+				],
+				"summary": "Tick a change as read by this user. The tick holds while the change keeps this content hash: a later commit that changes it clears it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 600
+						},
+						"required": true,
+						"name": "changeId",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 100
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ReviewReadBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"review"
+				],
+				"summary": "Take this user's tick off a change",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 600
+						},
+						"required": true,
+						"name": "changeId",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 100
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/review/checklist": {
+			"get": {
+				"tags": [
+					"review"
+				],
+				"summary": "The digest's Before you deploy items as a Markdown checklist (409 `digest_not_ready` before the first digest)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 100
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ReviewChecklist"
 								}
 							}
 						}
@@ -76921,6 +82502,7 @@
 										"enum": [
 											"new",
 											"seen",
+											"in_progress",
 											"done"
 										]
 									},
@@ -76948,6 +82530,7 @@
 											"enum": [
 												"new",
 												"seen",
+												"in_progress",
 												"done"
 											]
 										},

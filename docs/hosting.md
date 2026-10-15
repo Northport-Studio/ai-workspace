@@ -28,6 +28,10 @@ The design draws on the "apps runtime" of Eye of Horus, the product Yard grew
 out of ([eye-of-horus.md](eye-of-horus.md)). Nothing depends on that
 codebase.
 
+What whoever runs a Yard instance needs beyond hosting (billing setup, the
+admin feedback inbox, instance admins, the API's `admin` scope, runners on
+a self-hosted Yard) is under [Running a Yard instance](#running-a-yard-instance).
+
 ## Hosting as a runner feature
 
 | Part | Where it lives |
@@ -50,9 +54,9 @@ ownership) and `apps/api/src/lib/apps/` (config, lifecycle,
 URLs).
 
 **What turning it on does.** With Docker on the machine, the runner pulls
-`traefik:v3.4`, starts the `yard-proxy` container on `listen` (default
+`traefik:v3.4`, starts the `yard-proxy-<id>` container on `listen` (default
 `0.0.0.0:443`, plus `:80` for http-01), writes its configuration and serves
-its own pages on the `yard-proxy` network's gateway address only. Turning it
+its own pages on the `yard-proxy-<id>` network's gateway address only. Turning it
 off stops the app containers and removes the proxy; volumes stay until the
 apps are reset.
 
@@ -69,7 +73,7 @@ said as what it is (`needApps` in `index.ts`, `hostingProblem` in
   step failed. `lastError` says which: a port another container publishes
   ("port 443 is taken by coolify-proxy: set RUNNER_HOSTING_LISTEN to …",
   found with `docker ps` before the proxy is started), no gateway on the
-  `yard-proxy` network, an image that did not pull, a runner container that
+  `yard-proxy-<id>` network, an image that did not pull, a runner container that
   cannot find its own id. The API refuses a start with "Hosting on the
   runner X could not start: <lastError>" before it reaches the runner.
 
@@ -85,20 +89,20 @@ configure is still running waits for it (up to 30 s). The hello's probe
 
 The runner may itself be a container next to the host's Docker
 ([docker-compose.runner.yml](../docker-compose.runner.yml), `/.dockerenv`
-present). The gateway address of `yard-proxy` is then the host's, not the
+present). The gateway address of `yard-proxy-<id>` is then the host's, not the
 runner's, and the host's bridges are not reachable from it, so hosting does
 three things differently:
 
-- it connects its own container to `yard-proxy` (`docker network connect
-  yard-proxy <own id>`; the id comes from `/proc/self/mountinfo`, else
+- it connects its own container to `yard-proxy-<id>` (`docker network connect
+  yard-proxy-<id> <own id>`; the id comes from `/proc/self/mountinfo`, else
   `HOSTNAME`), binds its own pages on `0.0.0.0` and tells Traefik to reach
   them at `http://<own container name>:<port>`. The edge server, on an edge
   runner, is reached the same way;
 - when an app starts it connects its container to the app's
   `yard-net-<project>` too, so the health check reaches the app at its
   address there, and leaves that network before it is removed;
-- it reaches the proxy by name (`yard-proxy:8001` for the tunnel entrypoint,
-  `yard-proxy:8000` to read the origin certificate) instead of the host's
+- it reaches the proxy by name (`yard-proxy-<id>:8001` for the tunnel entrypoint,
+  `yard-proxy-<id>:8000` to read the origin certificate) instead of the host's
   `127.0.0.1`.
 
 When it cannot find its own container, `lastError` says "the runner runs in
@@ -106,39 +110,72 @@ a container but cannot find its own id: …". The proxy's files are mounted
 from the data directory, so that directory must be at the same path inside
 and outside the container, as for boxes ([runner.md](runner.md)).
 
-### Runner behind Coolify
+### Runner behind Coolify (or another proxy)
 
-Coolify's own Traefik (`coolify-proxy`) holds ports 80 and 443 of the
-machine, so `yard-proxy` cannot have them: hosting reports "port 443 is
-taken by coolify-proxy" and `yard runner hosting doctor` says the same. Give
-the proxy a free address: **Listen address** in the runner's Hosting settings
-(`HostingSettings.listen`, from runner 0.29.0; the section offers "Use
-127.0.0.1:8443" when `lastError` names a taken port), or
-`RUNNER_HOSTING_LISTEN` in the runner's environment (commented in
-`docker-compose.runner.yml`), which wins. Then choose how visitors get there
-(the product page is
-[docs/public/install/coolify.md](public/install/coolify.md)):
+Coolify's own Traefik (`coolify-proxy`), nginx or Caddy may hold ports 80 and
+443 of the machine, so `yard-proxy-<id>` cannot have them. The runner handles it:
 
-- **The public edge (the simple way).** Set `RUNNER_HOSTING_LISTEN` to
-  `127.0.0.1:8443` and turn on **Free subdomain** in the runner's Hosting
-  settings, in tunnel mode. Apps get names on the edge and come in through
-  the runner's outbound tunnel: no inbound port, no DNS and no certificate
-  on this machine.
-- **A domain of your own, with Coolify's Traefik in front.** Set
-  `RUNNER_HOSTING_LISTEN` to an address `coolify-proxy` can reach (for
-  example `0.0.0.0:8443`, closed to the internet by the firewall), TLS mode
-  **off** in the runner's Hosting settings, and add a dynamic configuration
-  to Coolify's proxy that sends `<domain>` and `*.<domain>` on its https
-  entrypoint to `http://host.docker.internal:8443` with the Host header
-  passed on. Coolify's Traefik then holds the wildcard certificate (a DNS
-  challenge). The domain is verified in Yard by its TXT record as usual.
+- **Detection.** When `listenFrom` is `default` and the port the proxy wants
+  (443, and 80 with `http01`) is held by someone else, `apply()` goes behind
+  it (`detectBehind` in `apps/runner/src/hosting/index.ts`). `portOwner`
+  names the holder: `docker ps` first (`portHolder`), then `ss -ltnp`
+  (`hostProcessOn`). The runner listens on `127.0.0.1:8443` (the next free
+  port when taken), TLS becomes `off`, no :80 is bound, and
+  `HostingState.behindProxy` (`owner`, `ownerKind`, `upstream`,
+  `bridgeUpstream`, `reason`) tells Yard. An address chosen by the machine
+  (`env`, `machine`) or by Yard (`yard`) is kept and the old "port is taken"
+  error stands. Detection never picks `0.0.0.0`.
+- **Host check.** In this mode the catch-all routers take only the verified
+  domains (`yard-catchall` in `hostingConfig`), so any other Host is
+  refused by the proxy before routing.
+- **Config for the other proxy.** `packages/shared/src/protocol/behind-proxy.ts`
+  generates a Traefik file (low-priority `HostRegexp` router, wildcard
+  `tls.domains`, service URL = listen address), an nginx block and a
+  Caddyfile, after validating the domain (`HOST` rule) and the upstream
+  (`host:port`, loopback or private only, never `0.0.0.0`). The API serves it
+  from the saved settings and the reported state:
+  `GET …/runners/{id}/hosting/proxy-config?flavor=traefik|nginx|caddy&upstream=loopback|bridge`.
+  A containerised front proxy cannot reach the host's `127.0.0.1`: the
+  settings offer the Docker bridge gateway (`bridgeUpstream`) too.
+- **Checks.** `POST …/hosting/test-route` (the "Test route" button) requests
+  `https://doctor-xxxxxx.<domain>/.well-known/yard-runner` from the API and
+  `diagnoseRoute` (`route-check.ts`) names the cause: DNS, unreachable,
+  certificate, no router, upstream, wrong target. `yard runner hosting
+  doctor` adds the upstream test from inside the front proxy's container
+  (`docker exec <proxy> wget|curl …`) and the same sample host.
+
+- **Doctor.** `apps/runner/src/hosting/doctor.ts` is pure over an injected
+  environment and read-only: it states the mode (`host-direct`, `container`,
+  `coolify`, `host-proxy`, `standalone`), runs the checks (holder, proxy
+  networks and gateways from one `docker inspect`, reachability, exec probe,
+  dynamic directory, firewall when readable) and builds a proposal.
+  `hosting.doctor.apply` applies only the proposal whose id it is given and
+  refuses a stale one. The same report serves `yard hosting doctor`, the API
+  (`POST …/hosting/doctor`, `…/doctor/apply`) and the web Hosting doctor.
+
+The product page is
+[docs/public/install/behind-proxy.md](public/install/behind-proxy.md); the
+setup pages are [coolify](public/install/coolify.md),
+[nginx](public/install/behind-nginx.md), [Caddy](public/install/behind-caddy.md),
+[Traefik](public/install/behind-traefik.md) and
+[by hand](public/install/behind-manual.md).
+The choices remain:
+
+- **The public edge (the simple way).** Free subdomain in tunnel mode: apps
+  get names on the edge and come in through the runner's outbound tunnel; no
+  inbound port, no DNS and no certificate. Not suggested when a custom domain
+  is set.
+- **A domain of your own, with the other proxy in front.** The automatic mode
+  above, and the generated config. The wildcard certificate (DNS-01) stays on
+  the front proxy.
 - **A free port, without another proxy.** `0.0.0.0:8443` with TLS `manual`
   or `dns01` serves https on that port, but app URLs are written without a
   port, so this only works with a port forward from 443 in front.
 
 Not tried on a real Coolify host from this repository's build environment
-(it has no Docker); the fake Docker in `hosting.test.ts` covers the taken
-port, the container networking and the retries.
+(it has no Docker); the fake Docker in `hosting.test.ts`, the generated-config
+snapshots and `hosting-behind.test.ts` cover detection, the config, the
+doctor's causes and the retries.
 
 **Which runner runs a workspace's apps** (`hostingRunnerFor` in
 `apps/api/src/lib/apps/lifecycle.ts`):
@@ -165,11 +202,11 @@ the reason hosters used to be separate. What keeps the two apart on one
 machine:
 
 - App containers join only their project's network (`yard-net-<project>`)
-  and `yard-proxy`, never a box network, and never get the host's Docker
+  and `yard-proxy-<id>`, never a box network, and never get the host's Docker
   socket. The proxy has no Docker socket either: routes are files.
 - Apps never see workspace files. They get a packed copy of the worktree.
 - The runner's own HTTP server for forward-auth and its pages listens only
-  on the `yard-proxy` gateway address, not on the public port.
+  on the `yard-proxy-<id>` gateway address, not on the public port.
 
 For an organization that wants the old separation, **Use for workspaces**
 off (`acceptsWorkspaces = false`) makes a **hosting-only** runner: it is
@@ -268,7 +305,7 @@ the machine.
 
 | Mode | How | Needs on the machine |
 | --- | --- | --- |
-| `off` | something in front (a proxy or tunnel) serves https; `listen` is plain http | nothing |
+| `off` | something in front (a proxy or tunnel) serves https; `listen` is plain http. The settings show it as **Behind another proxy** when a port holder was detected or the listen address is private | nothing |
 | `manual` | your certificate and key files, which you renew | `yard runner hosting set --cert … --key …` |
 | `http01` | Let's Encrypt, one certificate per router, asked for when the router appears; `:80` serves the challenge and redirects to https | port 80 free; `--acme-email` recommended |
 | `dns01` | one wildcard certificate for `<domain>` and `*.<domain>` by DNS-01, Cloudflare only | `--dns-token-file <file>` (0600, a token that may edit the zone), mounted read-only into the proxy as `CF_DNS_API_TOKEN_FILE` |
@@ -282,7 +319,7 @@ nobody can make the proxy request certificates for random names.
 
 ## The proxy
 
-`yard-proxy` is Traefik v3 in a container (decision 20). The runner writes
+`yard-proxy-<id>` is Traefik v3 in a container (decision 20). The runner writes
 its configuration for the file provider:
 
 - **Entrypoints:** `web` on `listen` (read, write and idle timeouts off, so
@@ -389,6 +426,18 @@ start with free subdomains on:
 The app gets both URLs when the runner also has a verified domain; the Apps
 tab marks each as own domain or yrd.sh.
 
+## Names and lookalike labels
+
+`hostLabel` (`apps/api/src/lib/apps/resolve.ts`) never lets a name spell a
+domain: dots and a TLD-like tail (`useyard.app`, `useyard-app`) are dropped
+and a six-character stable id (`shortId`, `packages/shared/src/slug.ts`) keeps
+two names apart, so browsers do not flag `api-useyard-app.<domain>`. Names
+without such a tail keep their labels. An app that runs under a label the
+rules would now change keeps it (`hostsOf` compares with `hostLabelLegacy`
+and the instance's stored `urls`); `ResolvedApp.hostRename` lists the new one
+and `renameHost` on start/restart switches, so an address never changes
+silently.
+
 ## Rate limits and abuse controls
 
 Limits are token buckets on the edge, the same in tunnel and proxy mode.
@@ -469,7 +518,7 @@ Any workspace member may edit the workspace layer. Its commands run only in
 app containers on the hosting runner, never in a box or on the API.
 
 **Env** resolves per instance, the later winning: what the API injects
-(`PORT`, `HOST`, `PUBLIC_URL`, `PUBLIC_URL_<PORT>`, `YARD_APP_<NAME>_URL` /
+(`PORT`, `HOST`, `PUBLIC_URL`, `PUBLIC_URL_<PORT>`, `YARD_HOSTING_DOMAIN`, `YARD_APP_<NAME>_URL` /
 `_HOST` for sibling apps, and each bound database's URL), the app's `env`
 defaults, workspace env, project env (`app_env`; a row may be for every
 repository, one repository, or one app). No value is personal, so whoever
@@ -483,13 +532,44 @@ secret `app:NAME`; `{{app.<name>.url}}` to a sibling app's URL
 (`{{app.<name>.host}}` to its name on the project's network). Links reach
 apps of the same repository.
 
+**Dev servers and host allowlists.** Vite, SvelteKit, Next.js, Webpack and
+Angular dev servers accept only `localhost` unless told otherwise, so an app
+whose `start` runs one answers "Blocked request. This host is not allowed" at
+its hosted address. `YARD_HOSTING_DOMAIN` is injected into every app that has
+a host: the domain its address sits under (`apps.example.com`, or the edge's
+`yrd.sh`), without a leading dot. It is the runner's domain when one is in
+use, else the edge's. An env row or `spec.env` entry of the same name wins.
+The repository's own config reads it; a leading dot allows the domain and every
+subdomain:
+
+```js
+// vite.config.js (SvelteKit: the same, in its vite.config)
+import { defineConfig } from "vite";
+
+const domain = process.env.YARD_HOSTING_DOMAIN;
+
+export default defineConfig({
+  server: {
+    // a leading dot allows the domain and every subdomain of it
+    allowedHosts: domain ? [`.${domain}`] : [],
+  },
+});
+```
+
+- Next.js: `allowedDevOrigins: process.env.YARD_HOSTING_DOMAIN ? [`*.${process.env.YARD_HOSTING_DOMAIN}`] : []` in `next.config.js`.
+- Webpack: `devServer: { allowedHosts: [".yourdomain"] }`, built from the variable the same way.
+- Angular: `ng serve --allowed-hosts ".$YARD_HOSTING_DOMAIN"` (`start` runs through `sh -c` with the app's env, so the variable expands) or `allowedHosts` under `serve` options in `angular.json`.
+
+`vite preview` has its own `preview.allowedHosts`. The app-setup generator
+mentions the allowlist in the card's `why` and never edits the repository.
+
 **Env seen from the app.** `renderEnv` (`apps/api/src/lib/apps/resolve.ts`)
 also returns, for every variable, where its value comes from and whether
 something is missing, so nothing else re-derives it:
 
 | Source | What it is |
 | --- | --- |
-| `injected` | `PORT`, `HOST`, `PUBLIC_URL*`, `YARD_APP_*` |
+| `injected` | `PORT`, `HOST`, `PUBLIC_URL*`, `YARD_HOSTING_DOMAIN`, `YARD_APP_*` |
 | `database` | a bound database's URL (secret; made at the database's first start) |
 | `link` | the app's own default that points at a sibling app |
 | `spec` | another default of the app's config |
@@ -524,12 +604,53 @@ stays for values of all apps and of a repository; it is grouped by what a
 value applies to, each app's group opens that app's own Environment, and a
 secret without a value reads **Needs a value**.
 
+## Browser to sibling app
+
+A web front end runs in two places: its server (build, SSR) and the person's
+browser. Only the first is on the project network. Sibling apps reach each other
+there by alias (`<app>-<repo>`), a name a browser cannot resolve.
+
+| Caller | Placeholder | Resolves to |
+| --- | --- | --- |
+| Browser code (`PUBLIC_*`, `VITE_*`, `NEXT_PUBLIC_*`) | `{{app.api.url}}` | the hosted URL, `https://…` |
+| Server-side code (SSR, workers, jobs) | `{{app.api.host}}` plus the port | the internal alias, only inside the project network |
+
+Never use `localhost` or a container name for another app. The framework bakes
+a browser variable in at build time or reads it from a runtime config; set the
+variable name it expects. A relative path such as `/api/...` only works when the
+web app proxies it.
+
+```json
+{ "web": { "env": { "PUBLIC_API_URL": "{{app.api.url}}/api/v1" } },
+  "api": { "env": { "CORS_ORIGIN": "{{app.web.url}}" } } }
+```
+
+The API must allow the web app's hosted origin (CORS); the `CORS_ORIGIN` line
+passes it through the API's `env`. Yard marks a `PUBLIC_*`-style variable that
+links to a `host` in the app's environment list.
+
+### 502 checklist
+
+1. `yard app env <repo>/web`: does the browser variable hold the hosted URL, not a `host` or `http://api:3000`?
+2. Open the browser's network tab and read the URL of the failing call: is it the API's hosted URL, or a relative path on the web app?
+3. `yard app logs <repo>/api`: is the API up and healthy? A route goes live only after the health check passes.
+4. A CORS error instead of a 502: the API's allowed origin must be `{{app.web.url}}`.
+
 ## Previews
 
 One environment per project worktree, started from the project's **Apps**
 tab or by the agent, stopped when the project closes, deleted (with its
 volumes) when the project is deleted. The workspace's Apps page lists the
 ones that are not stopped.
+
+### Port previews of a box
+
+A server the agent starts in a project's box opens through a domain of its
+own, set as `PREVIEW_URL` on the API (for example
+`https://preview.example.com`), with `*.preview.example.com` pointing at the
+API and a wildcard certificate. A local Yard uses `preview.localhost` by
+itself. Without it the Ports view lists the ports and says previews are not
+set up. See [Open a server running in a project](public/features/ports.md).
 
 ## Apps of the workspace
 
@@ -652,6 +773,42 @@ after saving"); a generated one can be switched to **I'll paste my own**,
 which saves it without a value. A malformed secret entry is dropped from the
 proposal, not the app with it (`parseChatActions`).
 
+## Web calls api
+
+A `team` app's cookie (`__yard_app`) is host-only, so code in a browser on
+`web-….` that calls `api-….` carries no cookie for the api host and is sent
+to sign-in; the browser reports it as a CORS error. Server-to-server calls
+over the project network (`http://{{app.api.host}}:<port>`) are not affected.
+Three patterns work:
+
+1. **Same-origin path (default for generated setups).** Set `forward` on the
+   web app's port: `{ "name": "web", "port": 5173, "forward": [{ "path": "/api",
+   "app": "api" }] }`. The runner's proxy then sends `<web host>/api/…` to the
+   `api` app over the project network (the path prefix is stripped, `port`
+   picks one of the api's ports, else its first public one), behind the web
+   host's own sign-in. The browser calls `/api` (`PUBLIC_API_URL=/api`); nothing
+   is written in the web app, whatever its framework, language or static
+   build, and the api stays `team`. A WebSocket upgrade goes through the same
+   route. The path is matched before the web app sees the request, so the web
+   app cannot use that path itself. A Vite or SvelteKit dev server still needs
+   `server.allowedHosts` for the hosted domain.
+2. **App-level proxy.** The web app's server forwards the path itself
+   (`API_PROXY_TARGET=http://{{app.api.host}}:3000`: Vite `server.proxy`, a
+   SvelteKit hook, Next `rewrites`). Use it when the api needs a different path
+   than the one the browser sends, or the web app must add to the request.
+3. **Server-side calls.** Load data in `+page.server.ts`, route handlers or
+   server actions, which reach the api by `{{app.api.host}}`.
+4. **Public api with its own auth.** Set the api port's `visibility` to
+   `public` and use `{{app.api.url}}` in the browser variable. Anyone can
+   reach it: it needs its own authentication and CORS for the web origin.
+
+The setup generator (`APPS_ACTION` in `apps/api/src/lib/chat/prompt.ts`)
+proposes pattern 1 for a web app with a `dependsOn` api. On every start,
+`browserLinkNotes` (`apps/api/src/lib/apps/resolve.ts`) writes a note at the
+top of the app's log when a `PUBLIC_*`, `VITE_*` or `NEXT_PUBLIC_*` variable
+holds `{{app.<name>.url}}` of a sibling: for a `team` app that the browser will
+be sent to sign-in, for a `public` one that it needs its own auth and CORS.
+
 ## Data model and names
 
 | Kind | Name | Notes |
@@ -677,7 +834,7 @@ proposal, not the app with it (`parseChatActions`).
 | Events (runner → API) | `app.status`, `app.log`, `hosting.state`, `edge.usage` | `hostingEvents` |
 | Link | `/ws/runner`, protocol 3 | `RunnerCapabilities.hosting = { docker, maxApps }`; an older runner has no hosting |
 | Tunnel | `wss://edge.<edge domain>/__yard/tunnel`, subprotocol `yard-tunnel.<ticket>` | frames in `protocol/tunnel.ts` |
-| Docker names | `yard-proxy` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>` | `hostedNames` |
+| Docker names | `yard-proxy-<id>` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>` | `hostedNames` |
 | Files on the runner | `<data>/hosting/` (proxy config, sources, logs, `hosting.json`: the last settings minus the edge key, and state, for the CLI) | |
 | UI | runner settings → **Hosting** (with "More domains"); admin runner settings → **Public edge**; **Admin → Public hosting**; the project's **Apps** tab ("Runs on"); the workspace's **Apps** page (its own apps, "Hosted on", Domain, Project previews, Environment); `/open-app` | the Hosters pages are gone; their old URLs redirect to Runners. The Apps tab of workspace settings moved to the Apps page |
 | Id prefixes | `hdm`, `phn`, `app`, `aen`, `hin`, `hdc` | |
@@ -723,6 +880,115 @@ the first start after `yard update`:
   hoster shows as a separate hosting-only runner to remove once its apps
   have moved.
 
+## Running a Yard instance
+
+What whoever runs a Yard instance needs and the people using it do not. The
+product docs (`docs/public`) are written for people using Yard; setting up
+and administering an instance is here and in [deploy.md](deploy.md).
+
+### Billing setup
+
+Billing is on unless the API runs with `BILLING=0`: people without a
+license are read-only outside what they own, even before Stripe is set up.
+With `BILLING=0` nothing is limited, and viewers are still read-only, which
+is a role, not billing. To take payments, also set `STRIPE_SECRET_KEY` and
+`STRIPE_WEBHOOK_SECRET`, with Stripe Tax on, and point a Stripe webhook at
+`<api>/v1/webhooks/stripe` for `checkout.session.completed`,
+`customer.subscription.created`, `customer.subscription.updated`,
+`customer.subscription.deleted`, `subscription_schedule.released` and
+`invoice.payment_failed`.
+
+Instance admins manage the plans in **Admin → Plans**
+(`apps/web/src/routes/(app)/admin/plans`, `apps/api/src/v1/admin-plans.ts`):
+change prices, currency and the minimum number of seats, mark a plan as
+covering the whole organization (Enterprise), order, hide or archive it.
+
+Yard never creates Stripe products or prices. For each paid plan version,
+create a monthly and a yearly recurring per-unit price in Stripe's
+dashboard, in the version's currency and at its amounts per seat, and
+paste their ids into Admin → Plans. With a Stripe key set, Yard checks each
+id (it exists, is active, in the right currency, bills every month or year
+as pasted, at the right amount) and refuses one that does not match,
+saying what differs. A paid version without price ids saves and shows as
+"not buyable yet". Stripe prices cannot change, so a new price always means
+new Stripe prices in a new version. What users see of plans and licenses is in
+`docs/public/features/billing.md`.
+
+### In-app feedback and the admin inbox
+
+What people send with the Feedback button, an agent's suggestion card or
+`yard feedback` goes to the instance's admin inbox, **Admin → Feedback**
+(`apps/web/src/routes/(app)/admin/feedback`). Instance admins see
+everything sent, with who sent it and from which page, and mark each item
+as seen or done. Reports about the environment are labelled
+**environment** and show the runner's details; those an agent sent itself
+are labelled **sent by an agent**.
+
+An instance admin can have it arrive in a workspace as well, and work on it
+there next to the feedback from that workspace's own form and API:
+
+1. Open **Admin**, then **Feedback**.
+2. Under **Also send to a workspace**, choose the workspace it should go
+   to. The list has the workspaces you have edit access to.
+3. Choose **Connect** and confirm.
+
+Only instance admins see this setting. A workspace's own Feedback page
+does not show or change it.
+
+From then on every new item also arrives in that workspace, labelled
+**Yard app**, with the sender's name and email address, the page, and the
+runner's details when it has them. What is in the admin inbox at that
+moment is brought along; what is archived there stays there.
+
+In the admin inbox, each item then has **Open in workspace**, which opens
+the workspace's Feedback page at that entry. Projects and prototypes are
+made there, with the buttons on the entry; the admin inbox lists what was
+made from an item as links, so you see it is being worked on.
+
+An item has one state: marking or archiving it in the workspace does the
+same in the admin inbox, and the other way round. Deleting the entry in
+the workspace leaves the item in the admin inbox.
+
+Everyone who can open the workspace can read these entries, so choose a
+workspace whose members may see who sent what. Only one workspace is
+connected at a time: choosing another and **Move here** moves it.
+**Disconnect** stops new items arriving; the entries already there stay.
+
+### Instance admins in the app
+
+- **Shared runners.** On a runner shared by every organization, chat turns
+  start in order. The queue's **Start now** and **Change limit** links show
+  only to instance admins (on an organization's runner they show to the
+  people who manage it).
+- **Runner load settings.** Instance admins can change a runner's **Load**
+  settings and retry its failed queue, as organization admins and the owner
+  of a personal runner can.
+- **Names on yrd.sh.** Instance admins can suspend a name or an organization
+  used for abuse; it then answers "not found". See
+  [Rate limits and abuse controls](#rate-limits-and-abuse-controls).
+
+### API address and the `admin` scope
+
+A self-hosted Yard's API lives under `/v1` on its own `PUBLIC_API_URL`
+instead of `https://api.useyard.app`.
+
+API keys have one scope beyond `read`, `write` and `runners`: `admin`, for
+instance administration (`/v1/admin`). It is only on an instance admin's
+personal key.
+
+### Runners on a self-hosted Yard
+
+A runner connects to `https://api.useyard.app` unless told otherwise. For a
+self-hosted Yard:
+
+- `yard runner up --token <token> --api <url>`: with `--token`, the API to
+  connect to.
+- `yard runner config set api <url>`: point an existing runner at another
+  API. The token is checked against it first.
+
+The install script's own `--api <url>` option, and downloading the script
+from the instance's API, do the same at install time.
+
 ## Operations tasks (not code)
 
 For the hosted Yard's edge on `yrd.sh`:
@@ -743,6 +1009,7 @@ For the hosted Yard's edge on `yrd.sh`:
 
 Open work is in the [roadmap](roadmap.md); out of scope for this design:
 
+- A port setting that routes `<web host>/api/*` to a sibling api, authenticated by the web host's cookie ([Web calls api](#web-calls-api)).
 - More than one edge, edges by region, or choosing among edges.
 - Custom domains on the edge (a customer's own domain CNAME'd to `yrd.sh`).
 - DNS providers other than Cloudflare for `dns01`.
@@ -756,3 +1023,5 @@ Open work is in the [roadmap](roadmap.md); out of scope for this design:
 - Moving the runner's direct address behind the same Traefik. A direct
   address and hosting cannot share `:443`; `yard runner doctor` and
   `yard runner hosting doctor` report the clash.
+
+Which address the runner listens on behind an existing proxy, and how to read a 502: [Behind an existing proxy](public/install/behind-proxy.md#existing).

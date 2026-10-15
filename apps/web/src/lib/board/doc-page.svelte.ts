@@ -5,8 +5,8 @@
 import { goto } from "$app/navigation";
 import { SvelteMap } from "svelte/reactivity";
 import { type Block, type BlockOf, blockTitle, isKept, type PlaceAt, pageFragment } from "@yard/shared/canvas";
-import { baseName, type Reference } from "@yard/shared/doc";
-import type { DocEmbedData } from "@yard/shared/ui";
+import { baseName, parseCodeTarget, type DocQuestion, type Reference } from "@yard/shared/doc";
+import { containerStatusInfo, type DocEmbedData } from "@yard/shared/ui";
 import { containerProgress } from "#lib/container/progress.ts";
 import type { EditorPage, PageNodeInfo } from "#lib/editor/page-views.svelte.ts";
 import { plainReference, type EditorReferences, type ReferenceOption, type ReferenceScope } from "#lib/editor/references.svelte.ts";
@@ -17,7 +17,7 @@ import { blockIcon, formatBytes, type BoardState } from "./board.svelte.ts";
 import { INTRO } from "./picked.svelte.ts";
 import * as Y from "yjs";
 
-const KIND_LABEL: Partial<Record<Block["type"], string>> = { note: "Note", image: "Image", file: "File", link: "Link", code: "Code", repo: "Repository", container: "Project", prototype: "Prototype", spec: "Spec", tree: "Tree", stat: "Stat" };
+const KIND_LABEL: Partial<Record<Block["type"], string>> = { note: "Note", image: "Image", file: "File", link: "Link", code: "Code", repo: "Repository", container: "Project", prototype: "Prototype", spec: "Spec", tree: "Tree", stat: "Stat", report: "Report" };
 
 /** Which blocks a kind of "/" item picks from. */
 const SCOPE_TYPES: Record<string, Block["type"][]> = {
@@ -28,6 +28,9 @@ const SCOPE_TYPES: Record<string, Block["type"][]> = {
 	project: ["container"],
 	any: ["note", "image", "file", "link", "code", "repo", "prototype", "spec", "tree", "stat", "container"],
 };
+
+/** Filed under `Research/`: shown as research, whatever kind of block it is. */
+const isResearch = (block: Block): boolean => block.folder === "Research" || !!block.folder?.startsWith("Research/");
 
 const extOf = (name: string): string => (name.includes(".") ? (name.split(".").pop() ?? "").toUpperCase().slice(0, 6) : "");
 
@@ -57,6 +60,9 @@ export class DocPageState {
 		const fresh = block.by === "Agent" && !!block.createdAt && Date.now() - Date.parse(block.createdAt) < 24 * 3600_000;
 		const base = { id: block.id, icon: blockIcon(block), label: KIND_LABEL[block.type] ?? "Block", title: this.board.titleOf(block), by: this.byOf(block), age: relativeTime(block.createdAt) || undefined, fresh };
 		const from = block.folder ? `in ${block.folder}` : undefined;
+		if (isResearch(block) && block.type !== "container" && block.type !== "prototype" && block.type !== "report") {
+			return { ...base, kind: block.type === "note" || block.type === "file" || block.type === "link" || block.type === "spec" ? block.type : "other", icon: "search", tag: "Research", meta: ["Research", base.age].filter(Boolean).join(" · ") };
+		}
 		switch (block.type) {
 			case "note": {
 				const preview = this.canvas.notePreview(block.id);
@@ -73,14 +79,20 @@ export class DocPageState {
 			case "code":
 				return { ...base, kind: "code", meta: this.#codeMeta(block), lines: this.#lines(block) };
 			case "repo":
-				return { ...base, kind: "repo", meta: `branch ${block.branch}` };
+				return { ...base, kind: "repo", tag: "Repo", meta: `Repository · read-only clone at ${block.branch}` };
 			case "container": {
 				const project = this.session.containers.find((c) => c.id === block.containerId);
 				const progress = project ? containerProgress(project) : null;
-				return { ...base, kind: "project", title: project?.title ?? block.title, status: progress ? `${project?.agentState === "running" ? "Working" : "Done"} ${progress.done}/${progress.total}` : project ? project.status : undefined, from: "In Projects" };
+				const state = project ? containerStatusInfo(project.status, { agentState: project.agentState }).label.toLowerCase() : null;
+				return { ...base, kind: "project", tag: "Project", title: project?.title ?? block.title, meta: ["Project", state, progress ? `${progress.done} of ${progress.total} steps` : null].filter(Boolean).join(" · ") };
 			}
 			case "prototype":
 				return this.#prototype(block, base);
+			case "report": {
+				const view = this.session.reports.view(block.containerId, block.title);
+				const text = view.state === "error" ? "The report cannot be read right now." : view.state === "none" ? "This project has no report yet." : view.html ? undefined : "Reading the report.";
+				return { ...base, kind: "report", title: view.title, meta: block.title, age: view.at ? relativeTime(view.at) : base.age, html: view.html ?? undefined, text };
+			}
 			case "spec":
 				return { ...base, kind: "spec", text: this.canvas.notePreview(block.id).lines.slice(1).join(" ").slice(0, 280) || undefined };
 			default:
@@ -93,10 +105,13 @@ export class DocPageState {
 		const left = block.screens.filter((screen) => !isKept(screen)).length;
 		const open = (screen: string) => block.comments.filter((c) => c.screen === screen && !c.usedInRound && !c.replyTo);
 		const comments = kept.reduce((sum, screen) => sum + open(screen.id).length, 0);
+		const first = kept[0];
 		return {
 			...base,
 			kind: "prototype",
-			meta: block.round ? `round ${block.round}, follows the latest` : "being made",
+			tag: "Prototype",
+			thumb: first ? this.session.fileUrl(first.image) : "",
+			meta: ["Prototype", block.round ? `round ${block.round}` : "being made", `${kept.length} screen${kept.length === 1 ? "" : "s"}`].join(" · "),
 			screens: kept.map((screen) => ({ id: screen.id, name: screen.name, src: this.session.fileUrl(screen.image), comments: open(screen.id).length })),
 			note: `Used whole: ${kept.length} kept screen${kept.length === 1 ? "" : "s"} and their ${comments} comment${comments === 1 ? "" : "s"}.${left ? ` ${left} screen${left === 1 ? "" : "s"} not kept ${left === 1 ? "is" : "are"} left out.` : ""}`,
 		};
@@ -136,10 +151,18 @@ export class DocPageState {
 			if (project) void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/c/${project.slug}`);
 			return;
 		}
+		if (block.type === "report") {
+			void goto(this.session.reports.view(block.containerId, block.title).href);
+			return;
+		}
 		// A prototype is a page of its own: its screens, comments and rounds.
 		if (block.type === "prototype") {
-			const sheet = this.session.sheetId;
-			void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/b/${encodeURIComponent(this.board.host.boardId())}/prototypes/${encodeURIComponent(blockId)}${sheet ? `?sheet=${encodeURIComponent(sheet)}` : ""}`);
+			const query = new URLSearchParams();
+			const boardId = this.board.host.boardId();
+			if (boardId !== "first") query.set("board", boardId);
+			if (this.session.sheetId) query.set("sheet", this.session.sheetId);
+			const search = query.toString();
+			void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/prototypes/${encodeURIComponent(blockId)}${search ? `?${search}` : ""}`);
 			return;
 		}
 		if (block.type === "link" && block.view !== "web") {
@@ -188,7 +211,45 @@ export class DocPageState {
 		place: (ids, index) => void this.board.place(ids, index),
 		placeInCards: (ids, cardsIndex, at) => this.placeInCards(ids, cardsIndex, at),
 		filesIntoCards: (files, cardsIndex, at) => this.filesIntoCards(files, cardsIndex, at),
+		card: (ref) => this.card(ref),
+		refuse: (item) => (item.type === "doc" && item.id === this.board.docId ? "A doc cannot reference itself." : null),
+		repoSlug: (repoId) => this.canvas.blocks.find((block): block is BlockOf<"repo"> => block.type === "repo" && (block.id === repoId || block.slug === repoId) && !block.archived)?.slug,
+		notice: (message) => this.canvas.host.toast?.(message),
+		chatName: (chatId) => this.session.chatTabs.chats.find((chat) => chat.id === chatId)?.title || "this doc's chat",
+		answered: (question, answer) => void this.answered(question, answer),
 	};
+
+	/** A reference that is not a placed block, as a typed card: a repository file ("Linked file"), a repository, another doc. */
+	card(ref: Reference): DocEmbedData {
+		const repoOf = (slug: string) => this.canvas.blocks.find((block): block is BlockOf<"repo"> => block.type === "repo" && block.slug === slug && !block.archived);
+		switch (ref.kind) {
+			case "code": {
+				const code = parseCodeTarget(ref.target)!;
+				const lines = code.from ? `lines ${code.from}${code.to && code.to !== code.from ? `–${code.to}` : ""}` : "";
+				const label = ref.title && ref.title !== baseName(code.path) ? ref.title : "";
+				return { id: ref.target, kind: "code", icon: "file", label: "Linked file", tag: "Linked file", title: code.path, meta: [code.repo, repoOf(code.repo)?.branch, [label, lines].filter(Boolean).join(", ")].filter(Boolean).join(" · ") };
+			}
+			case "repo": {
+				const repo = repoOf(ref.target);
+				return { id: ref.target, kind: "repo", icon: "repo", label: "Repository", tag: "Repo", title: repo?.title || ref.title || ref.target, meta: repo ? `Repository · read-only clone at ${repo.branch}` : "Repository" };
+			}
+			case "doc": {
+				const doc = this.board.docs.find((meta) => meta.id === ref.target);
+				if (!doc) return { id: ref.target, kind: "missing", icon: "file-text", label: "Doc", tag: "Doc", title: ref.title || "Doc", meta: "Not on this board any more" };
+				return { id: ref.target, kind: "doc", icon: "file-text", label: "Doc", tag: "Doc", title: doc.title || "Untitled", meta: doc.archived ? "Archived doc on this board" : "Doc on this board" };
+			}
+			default:
+				return { id: ref.target, kind: "other", icon: "file", label: "Reference", title: ref.title || ref.target };
+		}
+	}
+
+	/** A question the agent asked in this doc was answered here: the agent hears it in the chat that asked. */
+	async answered(question: DocQuestion, answer: string): Promise<void> {
+		const chat = this.session.chats.controller(question.chat, null);
+		const docId = this.board.docId;
+		const ok = await chat.send(`You answered in the doc: “${answer}”`, { boardId: this.board.host.boardId(), ...(docId ? { docId } : {}) });
+		if (!ok) this.session.toast(chat.problem?.message ?? "The answer is in the doc, but it could not be sent to the chat.", "error");
+	}
 
 	/** Files dropped on a Cards block or pasted into a selected one: into Uploads like any other, and placed among its cards (as soon as their blocks exist, before the bytes arrive). */
 	filesIntoCards(files: File[], cardsIndex: number, at: number): void {
@@ -229,12 +290,17 @@ export class DocPageState {
 	/** What "/" can pick: the library's blocks of a kind, newest first. */
 	readonly references: EditorReferences = {
 		show: (ref) => {
+			if (ref.kind === "doc") {
+				const doc = this.board.docs.find((meta) => meta.id === ref.target);
+				return doc ? { kind: "doc", title: doc.title || "Untitled", label: "Doc" } : { kind: "doc", title: ref.title || "Doc", label: "Doc", meta: "not on this board any more", missing: true };
+			}
 			if (ref.kind !== "block") return plainReference(ref, this.files);
 			const block = this.canvas.byId.get(ref.target);
 			return block ? { kind: "block", title: this.board.titleOf(block), label: KIND_LABEL[block.type] ?? "Block" } : { kind: "block", title: ref.title || "Block", label: "Block", missing: true };
 		},
 		open: (ref) => {
 			if (ref.kind === "block") this.open(ref.target);
+			else if (ref.kind === "doc") this.board.open(ref.target);
 			else if (ref.kind === "link") window.open(ref.target, "_blank", "noopener,noreferrer");
 			else if (ref.kind === "image" || ref.kind === "file") window.open(this.session.fileUrl(ref.target), "_blank", "noopener,noreferrer");
 		},
@@ -249,10 +315,13 @@ export class DocPageState {
 			return this.canvas.blocks.flatMap((block) => (block.type === "repo" ? [{ id: block.id, title: block.title, meta: block.branch, kind: "repo" as const, ref: { kind: "repo" as const, target: block.slug, title: block.title } }] : []));
 		}
 		const types = SCOPE_TYPES[kind ?? "any"] ?? SCOPE_TYPES.any!;
-		return this.canvas.blocks
+		// The board's other docs, by name, after its blocks.
+		const docs = (kind ?? "any") === "any" ? this.board.docs.filter((meta) => meta.id !== this.board.docId && !meta.archived).map((meta) => ({ id: meta.id, title: meta.title || "Untitled", meta: "Doc", kind: "doc" as const, ref: { kind: "doc", target: meta.id, title: meta.title || "Untitled" } satisfies Reference })) : [];
+		const blocks = this.canvas.blocks
 			.filter((block) => types.includes(block.type) && !block.archived)
 			.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
 			.map((block) => ({ id: block.id, title: this.board.titleOf(block), meta: block.filed === false ? "In Uploads" : (block.folder ?? KIND_LABEL[block.type]), kind: "block" as const, ref: { kind: "block", target: block.id, title: this.board.titleOf(block) } satisfies Reference }));
+		return [...blocks, ...docs];
 	}
 
 	/** Pictures and files in text (a reference to a path) load from the workspace. */

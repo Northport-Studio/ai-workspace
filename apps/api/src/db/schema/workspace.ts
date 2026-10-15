@@ -33,6 +33,8 @@ export const workspace = pgTable(
 		autoApproveSpec: boolean("auto_approve_spec").notNull().default(false),
 		autoPush: boolean("auto_push").notNull().default(false),
 		autoOpenPr: boolean("auto_open_pr").notNull().default(false),
+		/** Pull requests Yard opens say where they come from: the project's link, the agent's summary from the chat and the spec. Off: only the change itself. */
+		prProjectContext: boolean("pr_project_context").notNull().default(false),
 		/** A chat whose turn was cut off by its runner going offline carries on by itself when the runner is back. */
 		autoResume: boolean("auto_resume").notNull().default(true),
 		/** How far its agents go to verify their work (`VerificationDepth`), told to them in their prompt. */
@@ -120,7 +122,8 @@ export const canvasBoard = pgTable(
 /**
  * A sheet of a workspace canvas other than the first (the first is the workspace canvas itself and has no row). Its
  * blocks are a document of their own, `sheet:<workspaceId>:<id>`, kept on the runner under `~/sheets/<id>/`.
- * Who may open it is its board's to say (`canvas_board.access`).
+ * Who may open it is its own to say (`access`, with `canvas_sheet_member`): a doc lives in its sheet's document, so
+ * restricting the sheet restricts the docs and canvas on it.
  */
 export const canvasSheet = pgTable(
 	"canvas_sheet",
@@ -132,15 +135,18 @@ export const canvasSheet = pgTable(
 		/** The board this sheet is a tab of. Null only until `ensureBoards` gives a sheet from before boards one of its own. */
 		boardId: text("board_id").references(() => canvasBoard.id, { onDelete: "set null" }),
 		name: text("name").notNull(),
+		/** `restricted`: only workspace owners and the people in `canvas_sheet_member` may open it. */
+		access: text("access", { enum: ["workspace", "restricted"] }).notNull().default("workspace"),
 		/** Order of the tabs, after the first sheet. */
 		position: integer("position").notNull().default(0),
 		/**
 		 * `investigation`: a tab an agent posts what it found onto, answering `question` in the chat `chatId` (a chat bound
 		 * to this tab: `chat.sheet_id` with no `block_id`). `state` follows that chat's turns: `running` while one works,
 		 * `finished` when it ended with blocks on the tab, `failed` (with `error`) when it did not. `blocksPosted`: the
-		 * blocks on the tab when its last turn ended. All null for an ordinary tab.
+		 * blocks on the tab when its last turn ended. All null for an ordinary tab. `canvas`: a free-form canvas given whole as
+		 * context; it has none of the fields above.
 		 */
-		kind: text("kind", { enum: ["tab", "investigation"] }).notNull().default("tab"),
+		kind: text("kind", { enum: ["tab", "investigation", "canvas"] }).notNull().default("tab"),
 		question: text("question"),
 		chatId: text("chat_id"),
 		state: text("state", { enum: ["running", "finished", "failed"] }),
@@ -167,4 +173,20 @@ export const canvasBoardMember = pgTable(
 		createdAt: createdAt(),
 	},
 	(t) => [primaryKey({ columns: [t.boardId, t.userId] })],
+);
+
+/** Who may open a restricted sheet (a canvas, or the tab holding docs), and whether they may change it. */
+export const canvasSheetMember = pgTable(
+	"canvas_sheet_member",
+	{
+		sheetId: text("sheet_id")
+			.notNull()
+			.references(() => canvasSheet.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		role: text("role", { enum: ["editor", "viewer"] }).notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [primaryKey({ columns: [t.sheetId, t.userId] })],
 );

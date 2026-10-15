@@ -5,15 +5,12 @@ description: Join any organization and read for free, edit what you own, and edi
 section: How-to
 group: Work together
 order: 21
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - packages/shared/src/plans.ts
   - packages/shared/src/contract/plans.ts
   - apps/api/src/lib/plans.ts
-  - apps/api/src/lib/plan-admin.ts
   - apps/api/src/v1/plans.ts
-  - apps/api/src/v1/admin-plans.ts
-  - apps/web/src/routes/(app)/admin/plans/**
   - apps/web/src/lib/docs/demos/PlansDemo.svelte
   - packages/shared/src/sizing.ts
   - apps/api/src/lib/billing.ts
@@ -51,10 +48,6 @@ Every feature comes with every plan. Workspaces, projects, agents,
 monitors and the runners you bring are never counted or limited. Yard does
 not offer hosted runners yet; when they are, they will be billed
 separately.
-
-Instance admins manage the plans in **Admin → Plans**: change prices,
-currency and the minimum number of seats, mark a plan as covering the whole
-organization (Enterprise), order, hide or archive it.
 
 ## Who can edit
 
@@ -109,8 +102,7 @@ the licenses the organization pays for, and Enterprise. Owners also:
   period; **Keep Enterprise** undoes that until then.
 - **Manage payment and invoices**: Stripe's customer portal.
 
-When Enterprise's price or minimum changes in Admin → Plans, an
-organization on it keeps the terms it bought; Settings → Billing then
+When Enterprise's price or minimum changes, an organization on it keeps the terms it bought; Settings → Billing then
 offers **Switch to current terms**.
 
 While payments are not set up on an instance (no Stripe key), the plans
@@ -125,25 +117,3 @@ there holds a license paid by the organization until then. At renewal the
 subscription ends, and the owner pays for licenses or starts Enterprise.
 
 While a payment fails and Stripe retries, everyone keeps full access.
-
-## Self-hosted Yard
-
-Billing is on unless the API runs with `BILLING=0`: people without a
-license are read-only outside what they own, even before Stripe is set up.
-With `BILLING=0` nothing is limited, and viewers are still read-only, which
-is a role, not billing. To take payments, also set `STRIPE_SECRET_KEY` and
-`STRIPE_WEBHOOK_SECRET`, with Stripe Tax on, and point a Stripe webhook at
-`<api>/v1/webhooks/stripe` for `checkout.session.completed`,
-`customer.subscription.created`, `customer.subscription.updated`,
-`customer.subscription.deleted`, `subscription_schedule.released` and
-`invoice.payment_failed`.
-
-Yard never creates Stripe products or prices. For each paid plan version,
-create a monthly and a yearly recurring per-unit price in Stripe's
-dashboard, in the version's currency and at its amounts per seat, and
-paste their ids into Admin → Plans. With a Stripe key set, Yard checks each
-id (it exists, is active, in the right currency, bills every month or year
-as pasted, at the right amount) and refuses one that does not match,
-saying what differs. A paid version without price ids saves and shows as
-"not buyable yet". Stripe prices cannot change, so a new price always means
-new Stripe prices in a new version.

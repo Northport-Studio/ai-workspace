@@ -18,6 +18,8 @@ export class SettingsForm {
 	autoApproveSpec = $state(false);
 	autoPush = $state(false);
 	autoOpenPr = $state(false);
+	/** Pull requests say where they come from: the project's link, the agent's summary from the chat, the spec. Off by default. */
+	prProjectContext = $state(false);
 	/** A turn the runner going offline cut off carries on by itself when the runner is back. */
 	autoResume = $state(true);
 	/** The merge queue waits for every CI check of a pull request to pass before it merges it. */
@@ -58,6 +60,7 @@ export class SettingsForm {
 		this.autoApproveSpec = workspace.autoApproveSpec;
 		this.autoPush = workspace.autoPush;
 		this.autoOpenPr = workspace.autoOpenPr;
+		this.prProjectContext = workspace.prProjectContext;
 		this.autoResume = workspace.autoResume;
 		this.mergeQueueWaitForChecks = workspace.mergeQueueWaitForChecks;
 		this.verificationDepth = workspace.verificationDepth;
@@ -226,6 +229,7 @@ export class SettingsForm {
 		if (this.autoApproveSpec !== workspace.autoApproveSpec) patch.autoApproveSpec = this.autoApproveSpec;
 		if (this.autoPush !== workspace.autoPush) patch.autoPush = this.autoPush;
 		if (this.autoOpenPr !== workspace.autoOpenPr) patch.autoOpenPr = this.autoOpenPr;
+		if (this.prProjectContext !== workspace.prProjectContext) patch.prProjectContext = this.prProjectContext;
 		if (this.autoResume !== workspace.autoResume) patch.autoResume = this.autoResume;
 		if (this.mergeQueueWaitForChecks !== workspace.mergeQueueWaitForChecks) patch.mergeQueueWaitForChecks = this.mergeQueueWaitForChecks;
 		if (this.verificationDepth !== workspace.verificationDepth) patch.verificationDepth = this.verificationDepth;

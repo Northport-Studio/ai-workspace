@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { CANVAS_READY, journey, openCanvas, toast, TOP } from "./helpers.ts";
+import { CANVAS_READY, journey, keepShot, openCanvas, toast, TOP } from "./helpers.ts";
 
 /**
  * The code views: the repository explorer on the board, the file workbench
@@ -259,11 +259,25 @@ describe("the file workbench", () => {
 			expect(head).toContain("main");
 			expect(head).toContain("Read-only");
 			expect(await file.getByRole("link", { name: "Open on GitHub" }).getAttribute("href")).toBe("https://github.com/northport/atlas/blob/main/README.md");
-			// Nothing of a repository is edited, renamed or deleted here: no editor, no Save, no menu on its rows.
+			// Nothing of a repository is edited, renamed or deleted here: no editor, no Save, and its rows' menu only reads.
 			expect(await page.locator("[data-file-workbench] [data-code-editor]").count()).toBe(0);
 			expect(await page.locator("[data-file-workbench] button:text-is('Save')").count()).toBe(0);
-			expect(await repos.locator("button[aria-label^='More for']").count()).toBe(0);
 			expect(await repoRow("atlas/README.md").getAttribute("aria-selected")).toBe("true");
+			const menuLabels = () => page.locator("[role='menu'] [role='menuitem']").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()));
+			await repoRow("atlas/README.md").click({ button: "right" });
+			await page.waitForSelector("[role='menu'] [role='menuitem']", T);
+			expect(await menuLabels()).toEqual(["Add to canvas", "Open on GitHub", "Copy path"]);
+			await page.keyboard.press("Escape");
+			await page.waitForSelector("[role='menu']", { state: "detached", ...T });
+			// The repository's own row can also leave the workspace, asked first.
+			await repoRow("atlas").click({ button: "right" });
+			await page.waitForSelector("[role='menu'] [role='menuitem']", T);
+			expect(await menuLabels()).toEqual(["Open on GitHub", "Copy path", "Remove from workspace…"]);
+			await page.locator("[data-menu-remove-repo] [role='menuitem']").click();
+			await page.waitForSelector("[role='dialog'] >> text=Remove atlas from the workspace?", T);
+			await page.click("[role='dialog'] >> text=Cancel");
+			await page.waitForSelector("[role='dialog']", { state: "detached", ...T });
+			expect(await repoRow("atlas").count()).toBe(1);
 
 			// "Add to canvas" makes a read-only block of the file, linked to the repository; asking again adds no second one.
 			// (A file no journey above has put on the canvas: README.md is there since the explorer's "Extract this file".)
@@ -394,6 +408,34 @@ describe("git", () => {
 			expect(state.repos[0]!.pushed).toBe(false);
 		}),
 		90_000,
+	);
+
+	test(
+		"Shift-clicking a second commit shows the commits between as one change",
+		journey("code-git-range", pages, async () => {
+			const ws = e2e.seeded.workspace!.id;
+			const query = `scope=worktree&container=${e2e.seeded.container!.slug}&repo=atlas`;
+			for (const n of ["one", "two", "three"]) {
+				await e2e.api("alex", `/v1/workspaces/${ws}/fs/file?${query}&path=docs/range-${n}.md`, { method: "PUT", json: { content: `Range ${n}\n` } });
+				await e2e.api("alex", `/v1/workspaces/${ws}/git/commit?${query}`, { method: "POST", json: { message: `Range ${n}` } });
+			}
+			await page.goto(`${wsUrl}/c/${e2e.seeded.container!.slug}?tab=git`, { waitUntil: "domcontentloaded" });
+			const option = (name: string) => worktree().locator(`[role='option']:has-text('${name}')`);
+			await option("Range three").waitFor(T);
+			await option("Range one").click();
+			await page.waitForSelector("[data-worktree='atlas'][data-git-selected]:not([data-git-selected='all'])", T);
+			await option("Range three").click({ modifiers: ["Shift"] });
+			await page.waitForSelector("[data-worktree='atlas'][data-git-selected^='range:']", T);
+			// The three commits are selected, one span; the heading names it and the files are all three.
+			expect(await worktree().locator("[role='option'][aria-selected='true']").count()).toBe(3);
+			await until("the heading names the span", () => worktree().locator("[data-git-diff] > span").first().innerText(), (t) => /^3 commits · [0-9a-f]{7}\.\.[0-9a-f]{7}$/.test(t));
+			await until("the combined change", async () => plain(await page.locator("[data-git-diff]").innerText().catch(() => "")), (t) => ["range-one.md", "range-two.md", "range-three.md"].every((f) => t.includes(f)));
+			await keepShot(page, "git-commit-range");
+			// A plain click goes back to one commit.
+			await option("Range two").click();
+			await until("one commit", () => worktree().locator("[role='option'][aria-selected='true']").count(), (n) => n === 1);
+		}),
+		60_000,
 	);
 
 	test(

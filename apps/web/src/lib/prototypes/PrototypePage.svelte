@@ -1,19 +1,18 @@
 <script lang="ts">
 	/*
 	 * A prototype's page: its head (rounds, where it is used, Insert into a doc, Start work, Write spec) over the grid of
-	 * its screens, or one screen large with its pins (`?screen=`); the composer floats over the bottom with Refine; the
+	 * its screens, or one screen large with its pins (`?screen=`); "Start work" floats over the bottom and opens the work composer, with Refine; the
 	 * board's chats are on the right with the prototype's own chat shown. On a phone the grid is one column, the
 	 * comments a sheet and the chats full screen.
 	 */
-	import SpecDraftHost from "#lib/board/SpecDraftHost.svelte";
 	import { goto } from "$app/navigation";
-	import { AvatarStack, DocComposer, Drawer, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
+	import { AvatarStack, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
+	import { askOnBoard } from "#lib/board/work-place.ts";
 	import type { BoardParts } from "#lib/board/screen.svelte.ts";
 	import DocChats from "#lib/board/DocChats.svelte";
+	import BlockFileDialog from "#lib/board/BlockFileDialog.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
-	import { NavLevel } from "#lib/workspace/nav-level.svelte.ts";
 	import type { PrototypePageState } from "./prototype-page.svelte.ts";
 
 	interface Props {
@@ -26,22 +25,17 @@
 
 	const board = $derived(parts.board);
 	const chats = $derived(parts.chats);
-	const composer = $derived(parts.composer);
 	const phone = $derived(viewport.phone);
 	const block = $derived(proto.block);
 	const screen = $derived(proto.screen);
+	/** "Delete": the layout's confirm dialog asks, then the prototype goes and the page with it. */
+	const ondelete = $derived(proto.canEdit && block ? () => (board.deletingPrototype = { id: block.id, title: proto.title }) : undefined);
 	const saved = $derived(board.canvas.sync === "synced" ? "Saved" : board.canvas.sync === "connecting" ? "Opening…" : "Offline");
 
-	let picker = $state<HTMLInputElement>();
-	let drawer = $state(false);
 	let chatsOpen = $state(false);
 	let composerHeight = $state(0);
-	const drawerLevel = new NavLevel();
 	$effect(() => {
-		if (phone && board.shown) {
-			drawer = false;
-			chatsOpen = true;
-		}
+		if (phone && board.shown) chatsOpen = false;
 	});
 
 	let gridWidth = $state(0);
@@ -61,10 +55,14 @@
 	});
 
 	function ask(text: string) {
-		composer.mode = "ask";
-		composer.text = text;
-		void composer.send();
+		void askOnBoard(session, board, chats, { text, blocks: [{ sheetId: session.sheetId, blockId: proto.blockId }], docIds: [], attachments: [], choice: chats.agent.choice });
 		chatsOpen = phone;
+	}
+	/** "Start work" in the header opens the work composer with this prototype as a chip: Refine is its mode while a round is open. */
+	const work = $derived(session.work);
+	function compose() {
+		if (!work) return;
+		work.open([{ kind: "prototype", id: proto.blockId, label: proto.title || "Prototype", sheetId: session.sheetId, boardId: board.host.boardId() }]);
 	}
 
 	function back() {
@@ -84,6 +82,9 @@
 
 <div class="relative flex min-h-0 min-w-0 flex-1" data-prototype-page={proto.blockId} data-round-shown={proto.shown || undefined} data-making={proto.making ?? undefined}>
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
+		{#if board.shown}
+			<BlockFileDialog {session} {board} />
+		{/if}
 		{#if phone}
 			<header class="frame-stone flex h-14 flex-none items-center gap-1 bg-bg px-1 text-fg" data-board-phone-head data-tap-region>
 				<IconButton label={screen ? "All screens" : `Back to ${board.current?.title || "the board"}`} size={44} onclick={back}><Icon name="arrow-left" size={18} /></IconButton>
@@ -96,7 +97,7 @@
 					<IconButton label="Next screen" size={44} disabled={index >= proto.thumbs.length} onclick={() => step(1)}><Icon name="chevron-right" size={18} /></IconButton>
 				{:else}
 					<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label="The prototype's chat" data-phone-chats onclick={() => (chatsOpen = true)}><Icon name="chat" size={18} /></button>
-					<IconButton label="Docs and files" size={44} onclick={() => (drawer = true)}><Icon name="dots" size={18} /></IconButton>
+					<IconButton label="Files" size={44} onclick={() => void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`)}><Icon name="folder" size={18} /></IconButton>
 				{/if}
 			</header>
 		{:else}
@@ -145,13 +146,16 @@
 							oncomments={() => proto.toggleComments(screen.id)}
 							onkept={(kept) => proto.setKept(screen.id, kept)}
 							popover={phone ? undefined : popover}
+							draft={proto.screenDraft}
+							ondraft={(text) => (proto.screenDraft = text)}
+							oncomment={() => proto.commentOnScreen(screen.id)}
 						/>
 						{#snippet popover(style: string)}{@render comments(screen.id, style)}{/snippet}
 					{:else}
 						{#if phone}
-							<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader title={proto.title} subtitle={proto.subtitle} short={proto.short} round={proto.shown} rounds={proto.rounds} making={proto.making} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} phone onround={(n) => proto.showRound(n)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} /></div>
+							<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader title={proto.title} subtitle={proto.subtitle} short={proto.short} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} phone onround={(n) => proto.showRound(n)} oninsert={() => proto.insert()} oncompose={work ? compose : undefined} composeLabel={proto.roundChip ? "Refine or start work" : "Start work"} {ondelete} /></div>
 						{:else}
-							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} onstart={() => proto.startWork()} onspec={() => proto.writeSpec()} />
+							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} oncompose={work ? compose : undefined} composeLabel={proto.roundChip ? "Refine or start work" : "Start work"} onspec={() => proto.writeSpec()} {ondelete} />
 						{/if}
 						{#if block.round < 1}
 							<p class="m-0 flex items-center gap-2 text-small text-fg-muted" data-prototype-first><Spinner size={14} />The first round is being made. Its screens show here as they come in.</p>
@@ -172,26 +176,43 @@
 									{#snippet cardPopover()}{@render comments(card.id, cardPlace(i))}{/snippet}
 								{/each}
 							</div>
+							{@const log = proto.changes}
+							{#if log.changed.length || log.untouched.length}
+								<section class="mt-4 flex flex-col gap-3 rounded-lg border border-line p-3 text-small" data-change-log>
+									<h2 class="m-0 text-body font-medium">Change log, round {proto.pictureRound}</h2>
+									{#if log.changed.length}
+										<div>
+											<h3 class="m-0 mb-1 text-small font-medium">Deliberately changed</h3>
+											<ul class="m-0 flex list-disc flex-col gap-1 pl-5">
+												{#each log.changed as item}<li><span>{item.what}</span> <span class="text-fg-muted">— {item.why}</span></li>{/each}
+											</ul>
+										</div>
+									{/if}
+									{#if log.untouched.length}
+										<div>
+											<h3 class="m-0 mb-1 text-small font-medium">Left untouched <span class="font-normal text-fg-muted">(stays as in the app)</span></h3>
+											<ul class="m-0 flex list-disc flex-col gap-1 pl-5">
+												{#each log.untouched as item}<li><span>{item.what}</span>{#if item.note} <span class="text-fg-muted">— {item.note}</span>{/if}</li>{/each}
+											</ul>
+										</div>
+									{/if}
+								</section>
+							{/if}
 						{/if}
 					{/if}
 				</div>
 			{/if}
 		</div>
 
-		{#if block}
-			<div class={["pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center", phone ? "px-2 pb-2" : "px-6 pb-5"]} data-doc-composer-dock>
-				<div class="pointer-events-auto w-full max-w-[720px]" bind:clientHeight={composerHeight}>{@render composerView()}</div>
-			</div>
-		{/if}
 	</div>
 
 	{#if !phone}
-		<div class={["flex min-h-0 flex-none", chats.activeTab?.kind === "file" ? "w-[460px]" : "w-[420px]"]} style="max-width:40vw">
-			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => parts.page.insert(id)} />
+		<div class="flex min-h-0 w-[420px] flex-none" style="max-width:40vw">
+			<DocChats {session} {board} {chats} onask={ask} />
 		</div>
 	{:else if chatsOpen}
 		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
-			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => parts.page.insert(id)} onclose={() => (chatsOpen = false)} />
+			<DocChats {session} {board} {chats} onask={ask} onclose={() => (chatsOpen = false)} />
 		</div>
 	{/if}
 </div>
@@ -200,18 +221,6 @@
 	{@const id = proto.commentsOf ?? screen?.id}
 	{#if id}{@render comments(id, "", true)}{/if}
 {/if}
-
-{#if phone && drawer}
-	<Drawer label="Docs and files" data={{ "data-board-drawer": "" }} onclose={() => (drawer = false)}>
-		<WorkspaceNavHost {session} open variant="drawer" base={`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`} place="board" level={drawerLevel} ontoggle={(open) => (drawer = open)} onpeople={() => {}} />
-	</Drawer>
-{/if}
-
-<input bind:this={picker} type="file" multiple hidden onchange={(event) => {
-	const input = event.currentTarget as HTMLInputElement;
-	composer.addFiles([...(input.files ?? [])]);
-	input.value = "";
-}} />
 
 {#snippet comments(screenId: string, style: string, sheet = false)}
 	{@const pin = proto.openPinView}
@@ -234,50 +243,4 @@
 	/>
 {/snippet}
 
-{#snippet composerView()}
-	<DocComposer
-		text={composer.text}
-		ontext={(value) => (composer.text = value)}
-		placeholder={composer.placeholder}
-		chip={composer.chip}
-		roundChip={proto.roundChip}
-		context={composer.context}
-		contextOpen={composer.contextOpen}
-		oncontextopen={(open) => ((composer.contextOpen = open), open && ((composer.attachOpen = false), composer.openSearch(false)))}
-		onremovecontext={(id) => composer.removeContext(id)}
-		notRead={composer.notRead}
-		attachments={composer.attachmentViews}
-		onremoveattachment={(id) => composer.removeAttachment(id)}
-		onretry={(id) => composer.retry(id)}
-		transcribed={composer.transcribed}
-		attachOpen={composer.attachOpen}
-		onattachopen={(open) => ((composer.attachOpen = open), open && (composer.contextOpen = false))}
-		onattach={(kind) => void composer.attachFrom(kind, () => picker?.click())}
-		search={{ open: composer.search.open, query: composer.search.query, items: composer.searchItems, active: composer.search.active }}
-		onsearch={(open) => composer.openSearch(open)}
-		onsearchquery={(query) => (composer.search = { ...composer.search, query, active: 0 })}
-		onsearchpick={(id) => composer.pick(id)}
-		onsearchmove={(by) => composer.moveSearch(by)}
-		modes={composer.modes}
-		mode={composer.mode}
-		onmode={(mode) => (composer.mode = mode)}
-		specify={{ open: composer.specifyOpen, prefs: composer.prefs, summary: composer.specifySummary }}
-		onspecify={(open) => (composer.specifyOpen = open)}
-		onprefs={(prefs) => composer.setPrefs(prefs)}
-		canSend={composer.canSend}
-		sending={composer.sending}
-		onsend={() => void composer.send()}
-		onstop={() => void composer.stop()}
-		offline={!composer.online}
-		queued={composer.queued && composer.online}
-		expanded={composer.expanded}
-		onexpand={() => (composer.expanded = !composer.expanded)}
-		dictating={composer.dictation.listening}
-		ondictate={() => composer.dictate()}
-		onfiles={(files) => composer.addFiles(files)}
-		{phone}
-		disabled={board.readOnly}
-	/>
-{/snippet}
 
-<SpecDraftHost {session} board={parts.board} {composer} files={parts.page.files} />

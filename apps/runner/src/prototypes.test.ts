@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, type BlockOf, connectBlocks, deleteBlocks, docIds, getBlock, noteFragmentName, pendingComments, prototypeRefineMessage, prototypeRequestMessage, prototypeSpecMarkdown, readBlocks, readEdges, sendForRefine, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import type { Container } from "@yard/shared/contract";
+import { formatAnswers } from "@yard/shared/chat";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
@@ -240,7 +241,7 @@ describe("prototypes", () => {
 
 		// The agent copies round 2 into round 3 and adds it to prototype.json, but never runs the command.
 		const dir = join(home(), DIR);
-		const manifest = JSON.parse(readFileSync(join(dir, "prototype.json"), "utf8")) as { rounds: { round: number; screens: { page?: string; image: string }[] }[] };
+		const manifest = JSON.parse(readFileSync(join(dir, "prototype.json"), "utf8")) as { rounds: { round: number; screens: { page?: string; image: string }[]; changes?: unknown }[] };
 		const two = manifest.rounds.find((r) => r.round === 2)!;
 		const moved = (path: string) => path.replace("round-2/", "round-3/");
 		for (const screen of two.screens) {
@@ -249,7 +250,7 @@ describe("prototypes", () => {
 				writeFileSync(join(dir, moved(path)), readFileSync(join(dir, path)));
 			}
 		}
-		manifest.rounds.push({ round: 3, screens: two.screens.map((screen) => ({ ...screen, ...(screen.page ? { page: moved(screen.page) } : {}), image: moved(screen.image) })) });
+		manifest.rounds.push({ round: 3, screens: two.screens.map((screen) => ({ ...screen, ...(screen.page ? { page: moved(screen.page) } : {}), image: moved(screen.image) })), changes: { changed: [{ what: "Sticky bar", why: "A comment asked for it", screens: ["bulk-bar"] }], untouched: [{ what: "Chat list on the right" }] } });
 		writeFileSync(join(dir, "prototype.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 		const chat = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: protoId, sheetId: null } });
 		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: "@@say Round 3 is written.", contextBlockIds: [protoId] } });
@@ -259,9 +260,31 @@ describe("prototypes", () => {
 		const block = await proto(protoId);
 		expect(block.screens.map((s) => s.page)).toEqual(["", `${DIR}/round-3/selecting.html`, `${DIR}/round-3/bulk-bar.html`]);
 		expect(block.rounds.map((r) => r.round)).toEqual([1, 2]);
+		// The round's change log is on the block; the earlier rounds keep theirs (none was written for them).
+		expect(block.changes).toEqual({ changed: [{ what: "Sticky bar", why: "A comment asked for it", screens: ["bulk-bar"] }], untouched: [{ what: "Chat list on the right" }] });
+		expect(block.rounds.map((r) => r.changes)).toEqual([{ changed: [], untouched: [] }, { changed: [], untouched: [] }]);
 		// The comment sent for it is its history now: Refine no longer offers it.
 		expect(block.comments.find((c) => c.id === "cmt_c")).toMatchObject({ usedInRound: 3 });
 		expect(pendingComments(block.comments).map((c) => c.id)).not.toContain("cmt_c");
+	}, 120_000);
+	test("a prototype with nothing to go on asks first, with the References choice; answering makes round 1", async () => {
+		const id = await rooms().edit(board(), runner.runnerId, (doc) => addBlock(doc, { type: "prototype", x: 0, y: 900, title: "Client portal", request: { what: "Client portal" } }).id);
+		const chat = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: id, sheetId: null, title: "Client portal" } });
+		const text = prototypeRequestMessage({ what: "Client portal" });
+		expect(text).toContain("No context was given");
+		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text, contextBlockIds: [] } });
+		type State = { blockId: string; working: boolean; status: string; questions: { id: string; question: string; type: string; options?: string[] }[] };
+		const stateOf = async () => (await alex.json<{ chats: State[] }>(`/v1/workspaces/${wsId}/block-chats?sheet=first`)).chats.find((c) => c.blockId === id);
+		// The turn ends with questions and no round: the block shows "Needs your answers".
+		await until(async () => (await stateOf())?.status === "awaiting_input", 60_000, "the questions");
+		const asked = (await stateOf())!.questions;
+		expect(asked.find((q) => q.question === "References")?.options).toEqual(["Research similar products and designs", "Find reference images for me to approve", "No references, just start"]);
+		expect((await proto(id)).round).toBe(0);
+		// Answering starts round 1.
+		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: formatAnswers(asked as never, { for: "Clients see their files", platform: "Web", refs: "No references, just start" }), contextBlockIds: [id] } });
+		await until(async () => (await proto(id)).round === 1, 60_000, "round 1 after the answers");
+		expect((await proto(id)).dir).toBe("prototypes/client-portal");
+		await until(async () => !(await stateOf())?.working, 30_000, "the turn to end");
 	}, 120_000);
 });
 

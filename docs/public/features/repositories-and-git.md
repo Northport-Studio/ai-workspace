@@ -5,15 +5,16 @@ description: Connect GitHub repositories to your organization, add them to board
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-13
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
   - apps/web/src/lib/canvas/repo-branch.svelte.ts
   - apps/web/src/lib/canvas/repo-branch-tags.ts
   - apps/web/src/lib/canvas/repo-block-menu.ts
-  - apps/web/src/lib/workspace/request.svelte.ts
-  - packages/shared/ui/app/RequestField.svelte
+  - apps/web/src/lib/workspace/work-draft.svelte.ts
+  - apps/web/src/lib/workspace/WorkComposer.svelte
+  - packages/shared/ui/app/composer/ComposerChips.svelte
   - apps/web/src/lib/canvas/repo-refs.svelte.ts
   - apps/api/src/lib/github/pulls.ts
   - apps/web/src/lib/canvas/blocks/Repo.svelte
@@ -60,7 +61,9 @@ Two connections are needed, and Yard asks for each when it is missing:
 
 1. **The Yard GitHub App, once per organization.** An organization admin
    installs it under **Settings**, **Repositories**, on the GitHub account that
-   owns the repositories. It decides which repositories Yard may see.
+   owns the repositories. It decides which repositories Yard may see. The
+   admin's own GitHub account must be able to see the installation: one that
+   belongs to someone else's account is refused ("not yours").
 2. **Your own GitHub account, once per person.** Under **Account settings**, **GitHub**,
    choose **Connect GitHub**, or **Use a token instead** to paste a
    personal access token that can read and write contents and pull requests
@@ -203,14 +206,15 @@ branch from another one, or an existing branch as it is (see
 **Create empty project** makes the project with its branches and starts no
 agent; when exactly one other branch is picked, the project is named after it.
 
-The request bar on a board offers the same choice without the dialog. With
-**Work now** or **Write a spec** chosen, each repository chip shows where the
-project starts, `new from main` by default. Click it to pick **A new branch
+The [work composer](canvas.md#work-composer) offers the same choice without
+the dialog. With **Work** chosen, each repository chip (one you added, or a
+repository block among the chips) shows where the project starts, `new from
+main` by default. Click it for **Where the project starts**: **A new branch
 from main** or **An existing branch, as it is**, from a searchable list with
-each branch's last commit. The line under the bar names the start and the
-merge branch, for example "An agent works on `feat/onboarding-flow` as it is,
-then opens a pull request into `main`." An existing branch still to be
-picked holds the request until it is.
+each branch's last commit, and "Either way, the pull request goes into
+`main`, the default branch." An existing branch still to be picked holds the
+project until it is: the line under the composer says "Pick the branch for
+…, or go back to a new branch."
 
 ## Read-only repositories
 
@@ -346,9 +350,14 @@ recorded as lines in the project's chat. A conflict is said once per base
 commit, in the project's main chat: syncing again or pushing a commit that
 does not fix it says nothing new (see [Chat](chat.md#pushes-and-pull-requests-in-the-chat)).
 
-In an agent's turn and in a project's terminal, `git fetch origin` and `gh`
-(for example `gh pr view`) work with your GitHub connection. The token is
-only in that process's environment, never in a file.
+In an agent's turn, `git fetch origin` works with the Yard GitHub App's access,
+which can only read the repositories in the workspace: agents never get your
+own GitHub connection, so they cannot push, and they have no `gh` access to
+manage pull requests. Pushes happen from Yard, as you, to the repository's
+own address on GitHub; a push from a checkout whose git settings point
+elsewhere (`insteadOf`, a push URL, a proxy) is refused. In a terminal you
+opened, your connection works, `gh` (for example `gh pr view`) too. The token
+is only in that process's environment, never in a file.
 
 A project's Git tab also lets you change which repositories it has. A
 read-only checkout has **Make writable**, which puts it on the project's
@@ -359,8 +368,11 @@ have yet. Agents do the same from the project's terminal with
 A worktree made with plain `git worktree add` is one Yard does not know about.
 
 Beside the card, choose **Uncommitted changes**, **All changes** or a single
-commit to read its diff file by file. An uncommitted change to one file can
-be discarded. Viewers, and everyone while the runner is offline, can read
+commit to read its diff file by file. Shift-click a second commit to select
+the commits between them: the files and diffs then show their combined
+change, from before the oldest to the newest, under a heading such as
+"3 commits · abc1234..def5678". A plain click selects one commit again. An
+uncommitted change to one file can be discarded. Viewers, and everyone while the runner is offline, can read
 diffs but not change anything.
 
 The first few files open by themselves. Lockfiles, minified files and very

@@ -1,9 +1,10 @@
+import { QuotaError, type QuotaLedger } from "../quota.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type BoxLimits, effectiveLimits, isValidContainerSlug, wholeCores } from "@yard/shared";
 import type { LoadPolicy, LoadState, StoppedBy, WorkspaceAccount } from "@yard/shared/protocol";
 import { RpcError } from "../rpc.ts";
-import type { RunnerConfig } from "../config.ts";
+import { orgRoot, type RunnerConfig } from "../config.ts";
 import { log } from "../log.ts";
 import { stateFile, type StateFile } from "../state.ts";
 import { USER_HOME_DIR } from "../fs/layout.ts";
@@ -71,6 +72,15 @@ export const containerBoxId = (workspaceId: string, slug: string) => `ctr-${work
  * `spec()` is pure, so callers can build a spec to exec into without
  * touching Docker; `ensure()` makes sure it is running.
  */
+/** `2048m` / `2g` as MB; 0 when unset. */
+function parseMemoryMb(memory: string | undefined): number {
+	const m = /^(\d+(?:\.\d+)?)([kmg]?)b?$/i.exec(memory ?? "");
+	if (!m) return 0;
+	const n = Number(m[1]);
+	const unit = m[2]!.toLowerCase();
+	return unit === "g" ? n * 1024 : unit === "k" ? n / 1024 : n;
+}
+
 export class BoxManager {
 	private readonly lastUsed = new Map<string, number>();
 	private readonly busy = new Map<string, number>();
@@ -83,6 +93,8 @@ export class BoxManager {
 	private readonly specs = new Map<string, BoxSpec>();
 	private sweeper: ReturnType<typeof setInterval> | null = null;
 	onStatus?: (spec: BoxSpec, running: boolean, info?: BoxStatusInfo) => void;
+	/** Called (on a later tick) when the last hold is released and nothing holds a box any more: a waiting update installs then. */
+	onIdle?: () => void;
 	/**
 	 * Which workspaces asked for the GPU. Kept on disk so a box restarted after an idle stop comes back the same.
 	 * `stopped`: who stopped each box that is down, so a box a person stopped is never started again by the runner.
@@ -99,14 +111,16 @@ export class BoxManager {
 	lxcfsDir: string | undefined;
 	/** Set once the machine's capabilities are known: Docker has the Sysbox runtime, so workspaces may have a Docker sidecar. */
 	dockerAvailable = false;
+	/** The org's quota ledger, when it has limits: a start that would pass one is refused before Docker is asked. */
+	quota?: QuotaLedger;
 	/** The workspaces' Docker sidecars (Docker driver only). */
 	sidecars: DockerSidecars | undefined;
 
 	constructor(
-		private readonly config: Pick<RunnerConfig, "dataDir" | "boxIdleMinutes"> & Partial<Pick<RunnerConfig, "shareHostDisplay">>,
+		private readonly config: Pick<RunnerConfig, "dataDir" | "orgDir" | "boxIdleMinutes"> & Partial<Pick<RunnerConfig, "shareHostDisplay">>,
 		readonly driver: BoxDriver,
 	) {
-		this.prefs = stateFile(join(config.dataDir, "state"), "boxes", { gpu: {} });
+		this.prefs = stateFile(join(orgRoot(config), "state"), "boxes", { gpu: {} });
 		this.lxcfsDir = driver.name === "docker" && lxcfsAvailable() ? LXCFS_DIR : undefined;
 	}
 
@@ -152,6 +166,15 @@ export class BoxManager {
 		const same = (a: BoxLimits | undefined, b: BoxLimits | undefined) => (a?.cpus ?? null) === (b?.cpus ?? null) && (a?.memoryMb ?? null) === (b?.memoryMb ?? null) && (a?.shmMb ?? null) === (b?.shmMb ?? null);
 		const projects = shape.projects ? [...new Set([...Object.keys(wasProjects), ...Object.keys(shape.projects)])].filter((slug) => !same(wasProjects[slug], shape.projects![slug])) : [];
 		if (!limitsChanged && !hostChanged && !projects.length) return { all: false, projects: [] };
+		// A resize that would take the org past its CPU or memory total is refused before it is saved.
+		if (limitsChanged && next && this.quota) {
+			try {
+				this.quota.checkResize(workspaceId, next.cpus, next.memoryMb);
+			} catch (err) {
+				if (err instanceof QuotaError) throw new RpcError("quota_exceeded", err.message);
+				throw err;
+			}
+		}
 		this.prefs.update((v) => {
 			if (limitsChanged) {
 				v.limits ??= {};
@@ -243,7 +266,7 @@ export class BoxManager {
 			gid: account.gid,
 			home: account.home,
 			workdir: container ? join(account.home, container) : account.home,
-			runDir: join(this.config.dataDir, "run", id),
+			runDir: join(orgRoot(this.config), "run", id),
 			gpu: this.gpuAvailable && (options.gpu ?? !!this.prefs.get().gpu[account.workspaceId]),
 			hostDisplay: this.config.shareHostDisplay && process.env.DISPLAY ? process.env.DISPLAY : undefined,
 			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}), ...cacheEnv(this.driver.name === "docker" ? boxHome(account) : join(account.home, USER_HOME_DIR)), ...limitsEnv(limits) },
@@ -264,6 +287,14 @@ export class BoxManager {
 		if (!starting) {
 			starting = (async () => {
 				const wasRunning = await this.driver.running(spec.id);
+				if (this.quota) {
+					try {
+						this.quota.admit(`box:${spec.id}`, { kind: "box", cpu: Number(spec.limits.cpus) || 0, memoryMb: parseMemoryMb(spec.limits.memory), tag: spec.workspaceId });
+					} catch (err) {
+						if (err instanceof QuotaError) throw new RpcError("quota_exceeded", err.message);
+						throw err;
+					}
+				}
 				// The sidecar (and the network the box joins) first; it holds the workspace's own ceilings, not a project's.
 				if (spec.docker && this.sidecars) await this.sidecars.ensure({ workspaceId: spec.workspaceId, gid: spec.gid, limits: limitsFor(this.effectiveLimitsOf(spec.workspaceId, null)) });
 				await this.driver.ensure(spec);
@@ -314,6 +345,8 @@ export class BoxManager {
 			this.holds.delete(id);
 			this.busy.set(boxId, Math.max(0, (this.busy.get(boxId) ?? 1) - 1));
 			this.touch(boxId);
+			// Not from inside the release: whoever released it may still be cleaning up.
+			if (this.onIdle && !this.anyBusy()) setTimeout(() => this.onIdle?.(), 0);
 		};
 	}
 
@@ -345,6 +378,7 @@ export class BoxManager {
 	async stop(boxId: string, options: { by?: StoppedBy; paused?: boolean } = {}): Promise<void> {
 		this.seenRunning.delete(boxId);
 		await this.driver.stop(boxId);
+		this.quota?.release(`box:${boxId}`);
 		const by = options.by ?? "system";
 		const paused = by === "system" && !!options.paused;
 		this.recordStop(boxId, { by, paused });
@@ -406,6 +440,7 @@ export class BoxManager {
 	async remove(boxId: string): Promise<void> {
 		this.seenRunning.delete(boxId);
 		await this.driver.remove(boxId);
+		this.quota?.release(`box:${boxId}`);
 		const spec = this.specs.get(boxId);
 		if (spec) this.onStatus?.(spec, false);
 		this.specs.delete(boxId);

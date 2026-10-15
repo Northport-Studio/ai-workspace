@@ -62,12 +62,12 @@ export const feedbackEntry = pgTable(
 		authorName: text("author_name"),
 		authorEmail: text("author_email"),
 		page: text("page"),
-		status: text("status", { enum: ["new", "seen", "done"] }).notNull().default("new"),
+		status: text("status", { enum: ["new", "seen", "in_progress", "done"] }).notNull().default("new"),
 		/** Who set the status and when; null for an entry nobody marked yet. The name is kept as it was then. */
 		statusById: text("status_by_id").references(() => user.id, { onDelete: "set null" }),
 		statusByName: text("status_by_name"),
 		statusAt: ts("status_at"),
-		/** Set when the status came from a project made from the entry being started (done), not from a person's click. */
+		/** Set when the status came from a project made from the entry (started: in progress; merged: done), not from a person's click. */
 		statusProjectId: text("status_project_id"),
 		archivedAt: ts("archived_at"),
 		/** The in-app feedback this entry mirrors (`source: yard`); status and archiving are kept the same on both. */

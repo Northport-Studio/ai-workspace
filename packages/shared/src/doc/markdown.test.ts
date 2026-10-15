@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
 import { soleMention, toggleReferenceCard } from "./blocks.ts";
 import { applyMarkdownToFragment, applyNodeToFragment, emptyNoteNode, fragmentToMarkdown, isEmptyNote, fragmentToNode, markdownToNode, nodeToMarkdown, readReference, referencesAsText, titleFromMarkdown, writeReference } from "./markdown.ts";
+import { askedInEdit, questionAttrs, questionOf, readQuestion, writeQuestion } from "./question.ts";
 import { docSchema, isReferenceTarget, isWorkspacePath, referenceOf } from "./schema.ts";
 
 const SPEC = `# Bulk select in the asset grid
@@ -351,7 +352,7 @@ describe("references", () => {
 	const refs = (markdown: string) => {
 		const out: { type: string; kind: string; target: string; title: string }[] = [];
 		markdownToNode(markdown).descendants((node) => {
-			if (node.type.name === "reference" || node.type.name === "mention") out.push({ type: node.type.name, ...(node.attrs as { kind: string; target: string; title: string }) });
+			if (node.type.name === "reference" || node.type.name === "mention") out.push({ type: node.type.name, kind: node.attrs.kind, target: node.attrs.target, title: node.attrs.title });
 		});
 		return out;
 	};
@@ -486,6 +487,19 @@ describe("references", () => {
 		expect(nodeToMarkdown(forged)).not.toContain("etc/passwd");
 	});
 
+	test("another doc is referenced by its id, as a card or inside text, and survives a round trip", () => {
+		const page = "[[doc:doc_k2m9xq]](Design 2: Avoid and craft)\n\nAs [[doc:doc_k2m9xq]](the design doc) says.\n";
+		expect(refs(page)).toEqual([
+			{ type: "reference", kind: "doc", target: "doc_k2m9xq", title: "Design 2: Avoid and craft" },
+			{ type: "mention", kind: "doc", target: "doc_k2m9xq", title: "the design doc" },
+		]);
+		expect(nodeToMarkdown(markdownToNode(page))).toBe(page);
+		for (const target of ["doc_x", "blk_abcdefg", "doc_ABCDEFG", "doc_abc/../x", "../doc_abcdefg"]) {
+			expect(isReferenceTarget("doc", target)).toBe(false);
+			expect(refs(`[[doc:${target}]](x)\n`)).toEqual([]);
+		}
+	});
+
 	test("ordinary links, images and code are left alone", () => {
 		expect(refs("[the thread](https://example.com/t/1) and [[1]](https://example.com/2)\n")).toEqual([]);
 		expect(nodeToMarkdown(markdownToNode("[the thread](https://example.com/t/1)\n"))).toBe("[the thread](https://example.com/t/1)\n");
@@ -536,6 +550,115 @@ describe("references", () => {
 		applyMarkdownToFragment(a.getXmlFragment("spec"), REFS);
 		expect(fragmentToMarkdown(b.getXmlFragment("spec"))).toBe(REFS);
 		expect(fragmentToNode(b.getXmlFragment("spec")).eq(markdownToNode(REFS))).toBe(true);
+	});
+});
+
+describe("questions in a doc", () => {
+	const ASKED = "```question\nid: q-research\nchat: chat_7f1c\nof: 2 of 2\nWhere should research live?\n- Under the board, next to projects | screens.md does this today\n- Under the doc that started it\n- Both: under the doc, and listed on the board\n```";
+	const PAGE = `# Rethinking the board\n\n## Open questions\n\nFiles move into the doc.\n\n${ASKED}\n\nAfter it.\n`;
+	const types = (markdown: string) => markdownToNode(markdown).toJSON().content.map((node: { type: string }) => node.type);
+
+	test("a question fence is a question block and survives a round trip unchanged", () => {
+		expect(types(PAGE)).toEqual(["heading", "heading", "paragraph", "question", "paragraph"]);
+		const node = markdownToNode(PAGE).child(3);
+		expect(questionOf(node.attrs)).toEqual({
+			id: "q-research",
+			chat: "chat_7f1c",
+			of: "2 of 2",
+			question: "Where should research live?",
+			options: [
+				{ label: "Under the board, next to projects", hint: "screens.md does this today" },
+				{ label: "Under the doc that started it", hint: "" },
+				{ label: "Both: under the doc, and listed on the board", hint: "" },
+			],
+		});
+		expect(node.textContent).toBe("");
+		expect(nodeToMarkdown(markdownToNode(PAGE))).toBe(PAGE);
+		// `of` may be left out.
+		const one = "```question\nid: q1\nchat: c1\nPick one?\n- A\n- B\n```\n";
+		expect(nodeToMarkdown(markdownToNode(one))).toBe(one);
+	});
+
+	test("a picked question is the paragraph of the pick, marked with the question, and is written back as the fence with its answer", () => {
+		const picked = `${ASKED.slice(0, -4)}\nanswer: Under the doc that started it\nat: 2026-10-14T09:30:00.000Z\n\`\`\``;
+		const page = `## Open questions\n\n${picked}\n`;
+		const doc = markdownToNode(page);
+		expect(types(page)).toEqual(["heading", "paragraph"]);
+		const paragraph = doc.child(1);
+		expect(paragraph.textContent).toBe("Under the doc that started it");
+		const mark = paragraph.firstChild!.marks.find((m) => m.type.name === "answered")!;
+		expect(mark.attrs.at).toBe("2026-10-14T09:30:00.000Z");
+		expect(questionOf(mark.attrs)?.question).toBe("Where should research live?");
+		expect(nodeToMarkdown(doc)).toBe(page);
+		// Written in the editor: the pick in place of the question, then the question back in place of the pick.
+		const question = questionOf(markdownToNode(PAGE).child(3).attrs)!;
+		const answered = docSchema.text("Something else entirely", [docSchema.marks.answered!.create({ ...questionAttrs(question), at: "" })]);
+		const edited = docSchema.node("doc", null, [docSchema.node("paragraph", null, [answered])]);
+		expect(nodeToMarkdown(edited)).toBe(`${writeQuestion({ ...question, answer: "Something else entirely" })}\n`);
+		expect(markdownToNode(nodeToMarkdown(edited)).eq(edited)).toBe(true);
+		// Typed after, beside or in bold, it is a paragraph like any other: the text stays, the question goes.
+		const mixed = docSchema.node("doc", null, [docSchema.node("paragraph", null, [answered, docSchema.text(" and more")])]);
+		expect(nodeToMarkdown(mixed)).toBe("Something else entirely and more\n");
+	});
+
+	test("a question fence that does not read as one stays a code block, as it was written", () => {
+		const bad = [
+			"id: q1\nchat: c1\nNo options?",
+			"id: q1\nchat: c1\n- An option before the question\nQuestion?",
+			"chat: c1\nNo id?\n- A",
+			"id: q1\nNo chat?\n- A",
+			"id: q 1\nchat: c1\nBad id?\n- A",
+			"id: q1\nchat: ../c1\nBad chat?\n- A",
+			"id: q1\nid: q2\nchat: c1\nTwo ids?\n- A",
+			"id: q1\nchat: c1\nof: two of two\nBad count?\n- A",
+			"id: q1\nchat: c1\nTwo\nquestions?\n- A",
+			"id: q1\nchat: c1\nSame option twice?\n- A\n- A",
+			"id: q1\nchat: c1\nEmpty option?\n- | only a hint",
+			"id: q1\nchat: c1\nWhen, but no answer?\n- A\nat: 2026-10-14T09:30:00.000Z",
+			"id: q1\nchat: c1\nBad time?\n- A\nanswer: A\nat: yesterday",
+			"id: q1\nchat: c1\nEmpty answer?\n- A\nanswer:",
+		];
+		for (const body of bad) {
+			const markdown = `\`\`\`question\n${body}\n\`\`\`\n`;
+			expect(readQuestion(body)).toBeNull();
+			expect(types(markdown)).toEqual(["codeBlock"]);
+			expect(nodeToMarkdown(markdownToNode(markdown))).toBe(markdown);
+		}
+		// Only at the top level of the doc.
+		expect(types(`> ${ASKED.split("\n").join("\n> ")}\n`)).toEqual(["blockquote"]);
+		// A node someone tampered with is written as its words, never as a fence that reads differently.
+		const forged = docSchema.node("doc", null, [docSchema.node("question", { id: "q1", chat: "c1", question: "Line one\nid: q2", options: "A" })]);
+		expect(questionOf(forged.firstChild!.attrs)).toBeNull();
+		expect(types(nodeToMarkdown(forged))).toEqual(["paragraph"]);
+	});
+
+	test("backticks inside a question get a longer fence", () => {
+		const question = { id: "q1", chat: "c1", of: "", question: "Keep the ```cards``` fence?", options: [{ label: "Yes", hint: "" }, { label: "No", hint: "" }] };
+		const written = writeQuestion(question);
+		expect(written.startsWith("````question\n")).toBe(true);
+		expect(questionOf(markdownToNode(`${written}\n`).firstChild!.attrs)).toEqual(question);
+	});
+
+	test("a question and a pick sync to another replica and materialise to the same markdown there", () => {
+		const picked = `## Decided\n\n${ASKED.slice(0, -4)}\nanswer: Under the board, next to projects\n\`\`\`\n\n${PAGE}`;
+		const a = new Y.Doc();
+		const b = new Y.Doc();
+		a.on("update", (u) => Y.applyUpdate(b, u));
+		applyMarkdownToFragment(a.getXmlFragment("page:doc_abcdefg"), picked);
+		expect(fragmentToMarkdown(b.getXmlFragment("page:doc_abcdefg"))).toBe(picked);
+		expect(fragmentToNode(b.getXmlFragment("page:doc_abcdefg")).eq(markdownToNode(picked))).toBe(true);
+	});
+
+	test("an edit that adds question fences is told apart, with the section they went into", () => {
+		const edit = JSON.stringify({ file_path: "docs/rethinking.md", old_string: "## Open questions\n", new_string: `## Open questions\n\n${ASKED}\n\n${ASKED.replace("q-research", "q-files")}\n` });
+		expect(askedInEdit(edit)).toEqual({ count: 2, section: "Open questions" });
+		expect(askedInEdit(JSON.stringify({ file_path: "docs/a.md", content: `# A\n\n${ASKED}\n` }))).toEqual({ count: 1, section: "A" });
+		// Cut short, it is still read; a patch counts what it adds.
+		expect(askedInEdit(edit.slice(0, 200))).toEqual({ count: 1, section: "Open questions" });
+		expect(askedInEdit(`*** Update File: docs/a.md\n@@\n ## Open questions\n+${ASKED.split("\n").join("\n+")}\n`)).toEqual({ count: 1, section: "" });
+		// Moving a question, or editing around one, asks nothing.
+		expect(askedInEdit(JSON.stringify({ old_string: ASKED, new_string: `Text.\n\n${ASKED}` }))).toBeNull();
+		expect(askedInEdit(JSON.stringify({ old_string: "a", new_string: "b" }))).toBeNull();
 	});
 });
 

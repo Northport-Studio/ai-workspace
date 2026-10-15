@@ -6,11 +6,14 @@ const CACHE = "yard:preferences";
 const SEND_AFTER_MS = 600;
 
 type Section = keyof Preferences;
-const SECTIONS: Section[] = ["layout", "files", "canvas", "context"];
+const SECTIONS: Section[] = ["layout", "files", "canvas", "context", "pins"];
+/** Lists replace what was there: the change carries the whole list. */
+const LISTS: Section[] = ["recent"];
 
 function merge(base: Preferences, change: Preferences): Preferences {
 	const next: Preferences = { ...base };
 	for (const key of SECTIONS) if (change[key]) next[key] = { ...base[key], ...change[key] } as never;
+	for (const key of LISTS) if (change[key]) next[key] = change[key] as never;
 	return next;
 }
 
@@ -95,7 +98,7 @@ export class AccountPreferences {
 		if (this.#timer) clearTimeout(this.#timer);
 		this.#timer = null;
 		const change = this.#pending;
-		if (!SECTIONS.some((key) => change[key])) return true;
+		if (![...SECTIONS, ...LISTS].some((key) => change[key])) return true;
 		this.#pending = {};
 		try {
 			await unwrap(api.PATCH("/v1/auth/me/preferences", { body: change, keepalive }));

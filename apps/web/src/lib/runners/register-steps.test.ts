@@ -15,17 +15,18 @@ const runner = (over: Partial<Runner>): Runner => ({ id: "rnr_a", online: false,
 
 describe("the register dialog's steps", () => {
 	test("each platform lists what it takes, in order, each command with its own copy button", () => {
-		expect(registerSteps("unix", created).map((s) => s.id)).toEqual(["needs", "docker", "install", "wait"]);
+		expect(registerSteps("unix", created).map((s) => s.id)).toEqual(["needs", "docker", "install", "add-org", "second-runner", "wait"]);
 		expect(registerSteps("unix", created)[2]!.code).toMatchObject({ text: created.installCommand, copyLabel: "Copy command" });
-		expect(registerSteps("windows", created).map((s) => s.id)).toEqual(["needs", "docker", "install", "wait"]);
+		expect(registerSteps("windows", created).map((s) => s.id)).toEqual(["needs", "docker", "install", "add-org", "wait"]);
 		expect(registerSteps("compose", created).map((s) => [s.id, s.code?.copyLabel ?? null])).toEqual([
 			["needs", null],
 			["compose-file", "Copy compose file"],
 			["compose-env", "Copy variables"],
+			["add-org", "Copy command"],
 			["second-runner", null],
 			["wait", null],
 		]);
-		expect(registerSteps("installed", created).map((s) => s.id)).toEqual(["needs", "command", "wait"]);
+		expect(registerSteps("installed", created).map((s) => s.id)).toEqual(["needs", "command", "add-org", "second-runner", "wait"]);
 	});
 
 	test("every platform starts with what the machine needs: the minimum and recommended size from sizing.ts", () => {
@@ -39,12 +40,31 @@ describe("the register dialog's steps", () => {
 		const steps = registerSteps("compose", created);
 		expect(steps.find((s) => s.id === "compose-env")!.note).toContain("Leave RUNNER_DATA_DIR unset");
 		const more = steps.find((s) => s.id === "second-runner")!;
-		expect(more.title).toBe("More than one runner on this server");
+		expect(more.title).toBe("Advanced: a second runner on this server");
 		const text = more.items!.join("\n");
 		expect(text).toContain("Its own token");
 		expect(text).toContain("docker compose -p yard-runner-2");
 		expect(text).toContain("/var/lib/yard/runner-2");
 		expect(more.link!.href).toBe("/docs/install/runner#several-compose-runners");
+	});
+
+	test("add-org: a copyable command with the real org id and the setup token, a placeholder without an org id", () => {
+		for (const platform of ["unix", "windows", "installed"] as const) {
+			const step = registerSteps(platform, created, "org_42").find((s) => s.id === "add-org")!;
+			expect(step.code).toMatchObject({ text: "yard runner add-org org_42 yrn_t", kind: "command", copyLabel: "Copy command" });
+		}
+		expect(registerSteps("unix", created).find((s) => s.id === "add-org")!.code!.text).toBe("yard runner add-org <org-id> yrn_t");
+		expect(registerSteps("compose", created, "org_42").find((s) => s.id === "add-org")!.code!.text).toBe("docker compose -f runner-compose.yml run --rm runner add-org org_42 yrn_t");
+	});
+
+	test("a second runner on the same machine is an advanced option, and the old 'next to it' note is gone", () => {
+		const steps = registerSteps("unix", created, "org_42");
+		const text = JSON.stringify(steps);
+		expect(text).not.toContain("gets this one next to it");
+		const advanced = steps.find((s) => s.id === "second-runner")!;
+		expect(advanced.title).toStartWith("Advanced:");
+		expect(advanced.link!.href).toBe("/docs/install/runner#several-runners");
+		expect(steps.map((s) => s.id).indexOf("add-org")).toBeLessThan(steps.map((s) => s.id).indexOf("second-runner"));
 	});
 
 	test("waiting moves from nothing, to the installer's token check, to online", () => {

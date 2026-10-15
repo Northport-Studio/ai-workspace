@@ -76,7 +76,6 @@ async function launchBrowser(apiUrl: string): Promise<Browser> {
 			if (!places)
 				await context.addInitScript(() => {
 					try {
-						localStorage.setItem("yard:first-place", "board");
 						localStorage.removeItem("yard:last-place");
 					} catch {
 						// A document without storage (the blank page a tab starts on): nothing to set.

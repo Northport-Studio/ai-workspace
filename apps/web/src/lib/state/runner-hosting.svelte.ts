@@ -12,22 +12,48 @@ import { errorText } from "./nav.ts";
 
 export type RunnerHosting = components["schemas"]["RunnerHosting"];
 export type RunnerHostingBody = components["schemas"]["RunnerHostingBody"];
+export type RunnerProxyConfig = components["schemas"]["RunnerProxyConfig"];
+export type RunnerRouteCheck = components["schemas"]["RunnerRouteCheck"];
+export type HostingDoctorReport = components["schemas"]["HostingDoctorReport"];
+export type HostingDoctorApplyResult = components["schemas"]["HostingDoctorApplyResult"];
 export type HostingTls = RunnerHosting["tls"];
+/** What the TLS select offers: "behind" is a view of `off` (the API still gets `off`), shown when another proxy does TLS. */
+export type TlsChoice = HostingTls | "behind";
+export type ProxyFlavor = RunnerProxyConfig["flavor"];
+export type HostingBusy = "save" | "verify" | "edge" | "vouch" | "domain" | "route" | "doctor" | "apply" | null;
+
+/** The page of the docs that explains running behind another proxy; sections are its anchors. */
+export const BEHIND_DOCS = "/docs/install/behind-proxy";
+export const behindDocs = (section: "detect" | "snippet" | "wildcard" | "doctor" | "names" | "security" | "several" = "detect") => `${BEHIND_DOCS}#${section}`;
 
 /** Whose runner it is, which decides the routes: an org admin's, its owner's, or an instance admin's. */
 export type HostingScope = { kind: "org"; org: string; id: string } | { kind: "me"; id: string } | { kind: "admin"; id: string };
 
-export const TLS_OPTIONS: { value: HostingTls; label: string; hint: string }[] = [
+export const TLS_OPTIONS: { value: TlsChoice; label: string; hint: string }[] = [
 	{ value: "http01", label: "Automatic (HTTP-01)", hint: "Let's Encrypt per name; needs port 80 open" },
 	{ value: "dns01", label: "Automatic wildcard (DNS-01)", hint: "One *.domain certificate; needs a Cloudflare token on the machine" },
 	{ value: "manual", label: "My certificate", hint: "Files set on the machine: yard runner hosting set --cert --key" },
-	{ value: "off", label: "Off", hint: "Plain http here; an https proxy or tunnel in front" },
+	{ value: "behind", label: "Behind another proxy", hint: "Coolify, Traefik, nginx or Caddy already holds 80/443: it does TLS and passes your domain on to this runner" },
+	{ value: "off", label: "Off (plain http)", hint: "Plain http here; an https proxy or tunnel in front" },
 ];
+
+/** Whether the runner is, or is set up to be, behind another proxy: detected, or TLS off on a private address. */
+export function isBehindProxy(hosting: RunnerHosting): boolean {
+	if (hosting.state?.behindProxy) return true;
+	const l = (hosting.listen ?? "").split(":")[0] ?? "";
+	return hosting.tls === "off" && hosting.enabled && (l === "127.0.0.1" || l === "localhost" || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(l));
+}
+
+/** What the TLS select shows for saved settings. */
+export const tlsChoice = (hosting: RunnerHosting): TlsChoice => (isBehindProxy(hosting) ? "behind" : hosting.tls === "off" && !hosting.enabled ? "http01" : hosting.tls);
 
 /** `host:port`, as the API checks it (`HostingListen`). */
 const LISTEN = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]+):(\d{1,5})$/;
-/** A free address behind another proxy that holds 80 and 443 (Coolify's, Caddy, nginx): the tunnel reaches it from the machine itself. */
-export const BEHIND_PROXY_LISTEN = "127.0.0.1:8443";
+/**
+ * What an address looks like, for placeholders and messages only: it is never filled in. Each runner on a server
+ * needs its own port, so the runner picks the first free one from 8443 and keeps it; the form shows that one.
+ */
+export const LISTEN_EXAMPLE = "127.0.0.1:8443";
 
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
 
@@ -35,7 +61,7 @@ const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a
 export class HostingForm {
 	enabled = $state(false);
 	domain = $state("");
-	tls = $state<HostingTls>("http01");
+	tls = $state<TlsChoice>("http01");
 	maxApps = $state("");
 	listen = $state("");
 	publicSubdomains = $state(false);
@@ -52,7 +78,7 @@ export class HostingForm {
 		this.#saved = hosting;
 		this.enabled = hosting.enabled;
 		this.domain = hosting.domain?.domain ?? "";
-		this.tls = hosting.tls === "off" && !hosting.enabled ? "http01" : hosting.tls;
+		this.tls = tlsChoice(hosting);
 		this.maxApps = hosting.maxApps === null ? "" : String(hosting.maxApps);
 		this.listen = hosting.listen ?? "";
 		this.publicSubdomains = hosting.publicSubdomains;
@@ -68,7 +94,7 @@ export class HostingForm {
 		const n = this.maxApps.trim();
 		if (n && (!/^\d+$/.test(n) || Number(n) < 1 || Number(n) > 1000)) out.maxApps = "A number from 1 to 1000";
 		const l = this.listen.trim().match(LISTEN);
-		if (this.listen.trim() && (!l || Number(l[3]) < 1 || Number(l[3]) > 65535)) out.listen = `host:port, such as ${BEHIND_PROXY_LISTEN}`;
+		if (this.listen.trim() && (!l || Number(l[3]) < 1 || Number(l[3]) > 65535)) out.listen = `host:port, such as ${LISTEN_EXAMPLE}`;
 		if (this.publicSubdomains && this.publicMode === "proxy" && !this.publicOrigin.trim()) out.publicOrigin = "Where the edge reaches this runner, e.g. 203.0.113.7:443";
 		return out;
 	}
@@ -79,7 +105,7 @@ export class HostingForm {
 		return (
 			this.enabled !== s.enabled ||
 			this.domain.trim().toLowerCase() !== (s.domain?.domain ?? "") ||
-			this.tls !== s.tls ||
+			this.tls !== tlsChoice(s) ||
 			this.maxApps.trim() !== (s.maxApps === null ? "" : String(s.maxApps)) ||
 			this.listen.trim() !== (s.listen ?? "") ||
 			this.publicSubdomains !== s.publicSubdomains ||
@@ -90,9 +116,12 @@ export class HostingForm {
 	}
 
 	/** Another proxy holds the port: move the proxy to a free local address and reach it through the edge's tunnel (when there is an edge). */
-	moveOffTakenPort(edge: boolean): void {
-		this.listen = BEHIND_PROXY_LISTEN;
-		if (edge && !this.domain.trim()) {
+	moveOffTakenPort(edge: boolean, address: string | null = null): void {
+		// No address given: the field stays empty and the runner picks (and keeps) the first free port itself.
+		this.listen = address ?? "";
+		this.tls = "behind";
+		// A domain of its own, typed or saved, keeps its route: the other proxy passes it on. The free subdomain is for runners without one.
+		if (edge && !this.domain.trim() && !this.#saved?.domain) {
 			this.publicSubdomains = true;
 			this.publicMode = "tunnel";
 		}
@@ -105,7 +134,7 @@ export class HostingForm {
 		return {
 			enabled: this.enabled,
 			domain: this.domain.trim().toLowerCase() || null,
-			tls: this.tls,
+			tls: this.tls === "behind" ? "off" : this.tls,
 			maxApps: max ? Number(max) : null,
 			listen: this.listen.trim() || null,
 			publicSubdomains: this.publicSubdomains,
@@ -145,15 +174,53 @@ export function listenHint(hosting: RunnerHosting): string {
 	if (s?.listenFrom === "env") return `The machine sets ${s.listen} (RUNNER_HOSTING_LISTEN), which wins over this field.`;
 	if (s?.listenFrom === "machine") return `The machine sets ${s.listen} (yard runner hosting set --listen), which wins over this field; --listen yard drops it.`;
 	if (s && !s.listenFrom && hosting.listen) return "This runner is too old to take it from here: update it (yard update), or set RUNNER_HOSTING_LISTEN on the machine.";
-	return `Empty: 0.0.0.0:443. Behind another proxy on the machine (Coolify, Caddy, nginx), use a free one such as ${BEHIND_PROXY_LISTEN}.`;
+	if (s?.behindProxy) return `Found ${s.behindProxy.owner} on the port, so this runner listens on ${s.listen} for it. Empty here keeps that.`;
+	if (s?.listen && hosting.tls === "off") return `This runner listens on ${s.listen}. Each runner on one server needs its own port, so it picked the first free one and keeps it.`;
+	return "Empty: 0.0.0.0:443, or a free local port (from 8443) on its own when another proxy holds the port. Each runner on one server needs its own port.";
+}
+
+/** The address to move to when the saved one is taken: the runner's suggestion (loopback or private, never 0.0.0.0). */
+export function listenSuggestion(hosting: RunnerHosting): string | null {
+	const v = hosting.state?.listenSuggestion ?? null;
+	if (!v) return null;
+	const host = v.slice(0, v.lastIndexOf(":"));
+	return host === "0.0.0.0" || host === "[::]" ? null : v;
+}
+
+/** The upstream the pasted proxy file was last copied for, per runner, kept in this browser only. */
+const copiedKey = (runner: string) => `yard.hosting.copied-upstream.${runner}`;
+export function rememberCopiedUpstream(runner: string, upstream: string): void {
+	try {
+		localStorage.setItem(copiedKey(runner), upstream);
+	} catch {
+		// Private window: no stale banner.
+	}
+}
+/** True when the proxy file was copied for another address than the one the runner listens on now. */
+export function proxyConfigStale(runner: string, upstream: string | null): boolean {
+	if (!upstream) return false;
+	try {
+		const was = localStorage.getItem(copiedKey(runner));
+		return !!was && was !== upstream;
+	} catch {
+		return false;
+	}
 }
 
 export class RunnerHostingState {
+	/** The config to paste into the other proxy, and what "Test route" last found. */
+	proxyConfig = $state.raw<RunnerProxyConfig | null>(null);
+	route = $state.raw<RunnerRouteCheck | null>(null);
+	flavor = $state<ProxyFlavor>("traefik");
+	upstream = $state<"loopback" | "bridge">("loopback");
+	/** The last hosting-doctor report (read only), and what Apply wrote the last time. */
+	doctor = $state.raw<HostingDoctorReport | null>(null);
+	applied = $state.raw<string[]>([]);
 	hosting = $state.raw<RunnerHosting | null>(null);
 	form = $state<HostingForm | null>(null);
 	error = $state<string | null>(null);
 	/** What is in flight. */
-	busy = $state<"save" | "verify" | "edge" | "vouch" | "domain" | null>(null);
+	busy = $state<HostingBusy>(null);
 
 	constructor(private readonly scope: () => HostingScope | null) {}
 
@@ -186,10 +253,94 @@ export class RunnerHostingState {
 		const s = this.scope();
 		if (!s) return;
 		try {
-			this.#take(await this.#get(s), false);
+			const next = await this.#get(s);
+			this.#take(next, false);
 			this.error = null;
+			if (isBehindProxy(next)) await this.loadProxyConfig();
 		} catch (err) {
 			this.error = errorText(err);
+		}
+	}
+
+	/** The config for the other proxy, from the saved settings and the runner's state (no round trip to the runner). */
+	async loadProxyConfig(): Promise<void> {
+		const s = this.scope();
+		if (!s) return;
+		const query = { flavor: this.flavor, upstream: this.upstream };
+		try {
+			if (s.kind === "org") this.proxyConfig = await unwrap(api.GET("/v1/orgs/{org}/runners/{id}/hosting/proxy-config", { params: { path: { org: s.org, id: s.id }, query } }));
+			else if (s.kind === "me") this.proxyConfig = await unwrap(api.GET("/v1/me/runners/{id}/hosting/proxy-config", { params: { path: { id: s.id }, query } }));
+			else this.proxyConfig = await unwrap(api.GET("/v1/admin/runners/{id}/hosting/proxy-config", { params: { path: { id: s.id }, query } }));
+		} catch (err) {
+			this.error = errorText(err);
+		}
+	}
+
+	pickFlavor(flavor: ProxyFlavor): void {
+		this.flavor = flavor;
+		void this.loadProxyConfig();
+	}
+
+	pickUpstream(upstream: "loopback" | "bridge"): void {
+		this.upstream = upstream;
+		void this.loadProxyConfig();
+	}
+
+	/** "Test route": a sample host under the verified domain, through the other proxy; says what is missing. */
+	async testRoute(): Promise<void> {
+		const s = this.scope();
+		if (!s || this.busy) return;
+		this.busy = "route";
+		this.error = null;
+		try {
+			if (s.kind === "org") this.route = await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/hosting/test-route", { params: { path: { org: s.org, id: s.id } } }));
+			else if (s.kind === "me") this.route = await unwrap(api.POST("/v1/me/runners/{id}/hosting/test-route", { params: { path: { id: s.id } } }));
+			else this.route = await unwrap(api.POST("/v1/admin/runners/{id}/hosting/test-route", { params: { path: { id: s.id } } }));
+		} catch (err) {
+			this.error = errorText(err);
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	/** "Hosting doctor": the mode found, a checklist and a proposed fix; changes nothing. */
+	async runDoctor(): Promise<void> {
+		const s = this.scope();
+		if (!s || this.busy) return;
+		this.busy = "doctor";
+		this.error = null;
+		try {
+			if (s.kind === "org") this.doctor = await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/hosting/doctor", { params: { path: { org: s.org, id: s.id } } }));
+			else if (s.kind === "me") this.doctor = await unwrap(api.POST("/v1/me/runners/{id}/hosting/doctor", { params: { path: { id: s.id } } }));
+			else this.doctor = await unwrap(api.POST("/v1/admin/runners/{id}/hosting/doctor", { params: { path: { id: s.id } } }));
+			this.applied = [];
+		} catch (err) {
+			this.error = errorText(err);
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	/** Apply: only what the shown proposal listed; the report then refreshes with the new route test. */
+	async applyDoctor(): Promise<void> {
+		const s = this.scope();
+		const proposal = this.doctor?.proposal;
+		if (!s || !proposal?.applicable || this.busy) return;
+		this.busy = "apply";
+		this.error = null;
+		const body = { proposalId: proposal.id };
+		try {
+			let r: HostingDoctorApplyResult;
+			if (s.kind === "org") r = await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/hosting/doctor/apply", { params: { path: { org: s.org, id: s.id } }, body }));
+			else if (s.kind === "me") r = await unwrap(api.POST("/v1/me/runners/{id}/hosting/doctor/apply", { params: { path: { id: s.id } }, body }));
+			else r = await unwrap(api.POST("/v1/admin/runners/{id}/hosting/doctor/apply", { params: { path: { id: s.id } }, body }));
+			this.doctor = r.report;
+			this.applied = r.applied;
+			if (r.report.route) this.route = r.report.route;
+		} catch (err) {
+			this.error = errorText(err);
+		} finally {
+			this.busy = null;
 		}
 	}
 

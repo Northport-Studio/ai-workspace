@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { untrack } from "svelte";
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { ancestorsOf, boardOutline, docIds } from "@yard/shared/canvas";
-	import { BoardList, BoardViewSwitch, EmptyState, type BoardView } from "@yard/shared/ui";
+	import { BoardList, BoardViewSwitch, EmptyState, Icon, IconButton, type BoardView } from "@yard/shared/ui";
 	import { boardViews } from "#lib/canvas/board-view.svelte.ts";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import { listGroups } from "#lib/canvas/list-rows.ts";
@@ -14,8 +15,8 @@
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
 	import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 	import { hotkeys } from "#lib/hotkeys.svelte.ts";
-	import { RequestDraft, selectionRefs } from "#lib/workspace/request.svelte.ts";
-	import RequestFieldHost from "#lib/workspace/RequestFieldHost.svelte";
+	import { selectionRefs, workRef } from "#lib/workspace/context-ref.ts";
+	import WorkComposer from "#lib/workspace/WorkComposer.svelte";
 	import StatDialogs from "#lib/canvas/StatDialogs.svelte";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import TabDraftsLine from "#lib/monitors/TabDraftsLine.svelte";
@@ -23,8 +24,10 @@
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
+	import { homeHref } from "#lib/workspace/places.ts";
 	import BoardShell from "#lib/board/BoardShell.svelte";
 	import { openBoardScreen, type BoardParts } from "#lib/board/screen.svelte.ts";
+	import { holdCanvas } from "#lib/board/canvas-hold.ts";
 	import { BOARD_CANVAS_KEY } from "#lib/board/board.svelte.ts";
 
 	const session = useSession();
@@ -82,7 +85,8 @@
 		void viewer;
 		void session.sheetId;
 		if (!settled) return;
-		const state = untrack(() => new CanvasState(session.canvasHost));
+		const held = untrack(() => holdCanvas(session.canvasHost, viewer, () => new CanvasState(session.canvasHost)));
+		const state = held.state;
 		canvas = state;
 		const release = untrack(() => {
 			session.setView("canvas");
@@ -90,7 +94,7 @@
 		});
 		return () => {
 			release();
-			state.destroy();
+			held.release();
 			canvas = null;
 		};
 	});
@@ -111,7 +115,7 @@
 			return asked === "1";
 		}
 	});
-	const canvasTab = $derived(session.sheet?.kind === "investigation" || canvasFallback);
+	const canvasTab = $derived(session.sheet?.kind === "investigation" || session.sheet?.kind === "canvas" || canvasFallback);
 	let boardScreen = $state.raw<BoardParts | null>(null);
 	$effect(() => {
 		const state = canvas;
@@ -137,13 +141,20 @@
 			boardScreen = null;
 		};
 	});
-	// The doc in the address; an old tab's link opens the doc that tab became.
+	// The doc in the address, or none (the board's overview); an old tab's link opens the doc that tab became.
 	$effect(() => {
 		const screen = boardScreen;
 		const wantedDoc = page.url.searchParams.get("doc");
 		const docs = screen?.board.docs;
-		if (!screen || !docs?.length) return;
+		if (!screen || !docs) return;
 		untrack(() => {
+			// A board has no page of its own any more: without a doc in the address, Home is the place.
+			if (!wantedDoc && !legacySheet) {
+				screen.board.docId = null;
+				void goto(homeHref(base), { replaceState: true });
+				return;
+			}
+			if (!docs.length) return;
 			if (legacySheet) {
 				const migrated = screen.board.docOfSheet(legacySheet);
 				legacySheet = null;
@@ -296,9 +307,22 @@
 		});
 	});
 
-	// The request field of this board: the selection is its context, with what "Edit context" adds. "R" opens it with nothing selected.
-	// svelte-ignore state_referenced_locally
-	const draft = new RequestDraft({ session, base: () => base, showPinned: false, selection: () => selectionRefs(session), deselect: (id) => canvas?.select([...canvas.selection].filter((other) => other !== id)) });
+	// The work composer over the canvas: the selection is in its context, and a prototype is made on this tab. "R" opens it with nothing selected.
+	$effect(() => {
+		const work = session.work;
+		const state = canvas;
+		if (!work || !state || (boardScreen && !canvasTab)) return;
+		return untrack(() =>
+			work.usePlace({
+				get boardId() {
+					return session.sheets?.boardOf(session.sheetId)?.id ?? session.sheets?.firstBoard?.id ?? "first";
+				},
+				selection: () => selectionRefs(session).map((ref) => workRef(ref)),
+				deselect: (id) => state.select([...state.selection].filter((other) => other !== id)),
+				prototype: async (send) => !!(await state.prototypes.request(send.text, send.blocks.map((block) => block.blockId), { choice: send.choice, attachments: send.attachments })),
+			}),
+		);
+	});
 	let requesting = $state(false);
 	$effect(() =>
 		hotkeys.register([{ keys: "R", label: "New request", group: "Board", when: () => !!canvas && !canvas.readOnly, run: () => void (requesting = true) }]),
@@ -353,7 +377,7 @@
 {/if}
 
 {#if boardScreen && !canvasTab}
-	<BoardShell {session} board={boardScreen.board} page={boardScreen.page} chats={boardScreen.chats} composer={boardScreen.composer} />
+	<BoardShell {session} board={boardScreen.board} page={boardScreen.page} chats={boardScreen.chats} />
 {:else}
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={barWidth} data-view="canvas" data-investigation={investigation?.state} data-board-view={view} data-sheet={session.sheetId ?? "first"}>
 	{#if viewport.phone}
@@ -367,7 +391,14 @@
 				{@const state = canvas}
 				<WorkspaceCanvas {canvas} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!viewport.phone} end={viewport.phone ? undefined : viewSwitch} request={session.workspace?.role === "viewer" ? undefined : requestField} requestOpen={requesting} onrequestopen={() => (requesting = true)} />
 				{#snippet requestField()}
-					<RequestFieldHost {session} {draft} layout="bar" placeholder={state.contextualSelection.length ? "Say what should happen with the selection." : "Say what you want. Select blocks to give it context."} autofocus={requesting && state.contextualSelection.length === 0} onclose={state.contextualSelection.length === 0 || viewport.phone ? () => (requesting = false) : undefined} onsent={(kind) => ((requesting = false), kind !== "chat" && state.select([]))} />
+					{#if session.work}
+						{@const closable = state.contextualSelection.length === 0 || viewport.phone}
+						<WorkComposer draft={session.work} inline rows={1} placeholder={state.contextualSelection.length ? "Say what should happen with the selection." : "Say what you want. Select blocks to give it context."} autofocus={requesting && state.contextualSelection.length === 0} onescape={closable ? () => (requesting = false) : undefined} head={closable ? requestHead : undefined} onsent={(mode) => ((requesting = false), mode !== "ask" && state.select([]))} />
+					{/if}
+				{/snippet}
+				{#snippet requestHead()}
+					<!-- Opened with "R" or a phone's "Ask for something": Close puts it away again (as Escape does, which a phone has not). -->
+					<div class="flex justify-end px-1 pt-1"><IconButton label="Close" size={32} onclick={() => (requesting = false)}><Icon name="close" size={16} /></IconButton></div>
 				{/snippet}
 				{#snippet drafts()}
 					{#if investigation}
@@ -389,8 +420,8 @@
 					{#if viewport.phone}
 						<BoardViewSwitch {view} compact onchange={setView} />
 					{:else}
+						<!-- The tabs are on the strip along the bottom: the row keeps the tools, the view switch and zoom. -->
 						<h1 class="sr-only" data-board-heading>{board?.name ?? "Board"}{several && tab ? `, ${tabName(tab)}` : ""}</h1>
-						<BoardTabs {session} onBoard {base} />
 					{/if}
 				{/snippet}
 				<StatDialogs canvas={state} />
@@ -410,5 +441,13 @@
 			{/if}
 		{/key}
 	</div>
+	{#if !viewport.phone}
+		<!-- The board's tabs on a strip of their own along the bottom (40px), as sheets; they scroll sideways when they do not fit. A docked chat column is beside the page; a floating panel's width is kept free at the right. -->
+		<div class="relative flex h-10 flex-none items-stretch border-t border-line bg-bg" data-board-dock>
+			<div class="flex min-w-0 flex-1 items-stretch overflow-x-auto" data-dock-boards><BoardTabs {session} onBoard {base} dock /></div>
+			<!-- An open chat panel stands here (`--chat-cover`): the tabs stop short of it. -->
+			<div class="flex-none" style="width:var(--chat-cover, 0px)" aria-hidden="true" data-dock-cover></div>
+		</div>
+	{/if}
 </div>
 {/if}

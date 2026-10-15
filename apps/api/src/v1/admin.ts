@@ -3,6 +3,7 @@ import { notFound, RequestError } from "@yard/shared";
 import { AdminClaimState, AdminOrg, AdminOverview, AdminRunner, AdminSystem, AdminUser, AiUsageGroup, AiUsageRow, AuditEventDto, EmailEventDto, Feedback, Ok, UpdateAdminSignupBody, UpdateAdminUserBody } from "@yard/shared/contract";
 import { and, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
+import { accessChanged } from "../lib/access-changed.ts";
 import { agentUsage, apiKey, auditEvent, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, session, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { AdminClaims, audit, claimMethod, hasAdmin } from "../lib/admin.ts";
@@ -33,7 +34,7 @@ const endSessions = createRoute({ method: "delete", path: "/admin/users/{id}/ses
 const runners = createRoute({ method: "get", path: "/admin/runners", tags, summary: "Every runner, official and organizations' (instance admins)", responses: { 200: jsonRes(z.object({ runners: z.array(AdminRunner) })), ...errorResponses } });
 const usage = createRoute({ method: "get", path: "/admin/usage/ai", tags, summary: "Agent turns, tokens and cost (instance admins)", request: { query: z.object({ groupBy: AiUsageGroup.default("org"), days: z.coerce.number().int().min(1).max(365).default(30) }) }, responses: { 200: jsonRes(z.object({ rows: z.array(AiUsageRow) })), ...errorResponses } });
 const UpdateFeedbackBody = z
-	.object({ status: z.enum(["new", "seen", "done"]).optional(), archived: z.boolean().optional() })
+	.object({ status: z.enum(["new", "seen", "in_progress", "done"]).optional(), archived: z.boolean().optional() })
 	.refine((body) => body.status !== undefined || body.archived !== undefined, { message: "Give a status, archived, or both." });
 const updateFeedback = createRoute({ method: "patch", path: "/admin/feedback/{id}", tags, summary: "Mark feedback seen or done, or archive it (instance admins)", request: { params: IdParam, body: jsonBody(UpdateFeedbackBody) }, responses: { 200: jsonRes(Feedback.pick({ id: true, status: true, archivedAt: true })), ...errorResponses } });
 const emails = createRoute({ method: "get", path: "/admin/email", tags, summary: "Recent emails and failures (instance admins)", responses: { 200: jsonRes(z.object({ transport: z.string(), delivers: z.boolean(), emails: z.array(EmailEventDto) })), ...errorResponses } });
@@ -157,6 +158,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 		if (body.disabled === true) {
 			await db.delete(session).where(eq(session.userId, id));
 			await db.update(apiKey).set({ revokedAt: new Date() }).where(and(eq(apiKey.userId, id), isNull(apiKey.revokedAt)));
+			accessChanged(deps.broker, { userId: id, sessions: true });
 		}
 		await audit(deps, c, { actorId: auth.user.id, action: "user.updated", targetKind: "user", targetId: id, payload: body });
 		// Let in to early access: their next request already passes, and they hear it by email (required mail, no opt-out).
@@ -173,6 +175,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 		// Everywhere means the CLI and scripts too: the person's API keys are revoked with their sessions.
 		await db.delete(session).where(eq(session.userId, id));
 		await db.update(apiKey).set({ revokedAt: new Date() }).where(and(eq(apiKey.userId, id), isNull(apiKey.revokedAt)));
+		accessChanged(deps.broker, { userId: id, sessions: true });
 		await audit(deps, c, { actorId: auth.user.id, action: "user.signed_out", targetKind: "user", targetId: id });
 		return c.json({ ok: true as const }, 200);
 	});

@@ -4,7 +4,7 @@
  * replaces an app of a higher one as a whole, so what runs is easy to read;
  * a `disabled` row hides an inherited app.
  */
-import { RequestError } from "@yard/shared";
+import { hostSafeSegment, RequestError, withoutDomainTail } from "@yard/shared";
 import type { AppConfigLayer } from "@yard/shared/contract";
 import { AppSpec, DB_ENGINES, type DbCredentials, isSealedToken } from "@yard/shared/protocol";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
@@ -121,9 +121,22 @@ export const networkAlias = (repo: string, app: string) => `${app}-${repo}`.toLo
  * itself (give its slug as `project` and no `repo`): one per public port, kept to a DNS label.
  */
 export function hostLabel(app: string, port: string | null, project: string, repo: string | null): string {
-	const label = [app, port, project, repo]
-		.filter(Boolean)
-		.join("-")
+	const pieces = [app, port, project, repo].filter((p): p is string => !!p);
+	// A name shaped like a domain never becomes `useyard-app`, dotted or already dashed: browsers flag it as a lookalike.
+	const safe = pieces.map((part, i) => {
+		const cleaned = part.includes(".") ? (hostSafeSegment(part) ?? "") : part;
+		return i === pieces.length - 1 ? withoutDomainTail(cleaned.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "")) : cleaned;
+	});
+	return cut(safe.filter(Boolean).join("-"));
+}
+
+/** What `hostLabel` made before names were kept from looking like domains: the address an app already running has. */
+export function hostLabelLegacy(app: string, port: string | null, project: string, repo: string | null): string {
+	return cut([app, port, project, repo].filter(Boolean).join("-"));
+}
+
+function cut(joined: string): string {
+	const label = joined
 		.toLowerCase()
 		.replace(/[^a-z0-9-]/g, "-")
 		.replace(/-+/g, "-");
@@ -166,12 +179,15 @@ export function plannedHosts(
 		https: boolean;
 		edge?: { domain: string; https: boolean; label: (port: string) => string | null } | null;
 		defaultVisibility?: "team" | "public";
+		/** The labels as they were before names were kept from looking like domains (an app that already runs under one). */
+		legacy?: boolean;
 	},
 ): PlannedHost[] {
 	const ports = publicPorts(spec);
 	const out: PlannedHost[] = [];
 	const visibilityOf = (p: (typeof ports)[number]) => p.visibility ?? (spec.visibility === "public" ? "public" : (names.defaultVisibility ?? "team"));
-	const labelOf = (port: string | null) => (names.project === null ? hostLabel(names.app, port, [names.repo, names.workspace ?? "workspace"].filter(Boolean).join("-"), null) : hostLabel(names.app, port, names.project, names.repo));
+	const label = names.legacy ? hostLabelLegacy : hostLabel;
+	const labelOf = (port: string | null) => (names.project === null ? label(names.app, port, [names.repo, names.workspace ?? "workspace"].filter(Boolean).join("-"), null) : label(names.app, port, names.project, names.repo));
 	if (names.domain) {
 		for (const p of ports) {
 			const host = `${labelOf(ports.length > 1 ? p.name : null)}.${names.domain}`;
@@ -207,6 +223,8 @@ export interface SiblingInfo {
 	name: string;
 	alias: string;
 	url: string | null;
+	/** Visibility of its first port; absent when unknown. */
+	visibility?: "team" | "public";
 	kind: AppSpec["kind"];
 	engine: AppSpec["engine"];
 	port: number | null;
@@ -252,6 +270,8 @@ export interface EnvVar {
 	detail: string | null;
 }
 
+/** Names a front end bundles into browser code. */
+const BROWSER_VAR = /^(PUBLIC_|VITE_|NEXT_PUBLIC_|NUXT_PUBLIC_|REACT_APP_|EXPO_PUBLIC_)/;
 const PLACEHOLDER = /\{\{\s*(secret:([A-Za-z0-9_.-]+)|app\.([a-z0-9-]+)\.(url|host))\s*\}\}/g;
 const rowScope = (r: AppEnvRow) => (r.repoId ? (r.appName ? "app" : "repo") : "all");
 
@@ -262,8 +282,28 @@ export function missingLine(vars: EnvVar[]): string | null {
 }
 
 /**
+ * Notes on variables a browser reads (`PUBLIC_*`, `VITE_*`, `NEXT_PUBLIC_*`) that hold the URL of a sibling app:
+ * a `team` app's host-only cookie is not sent to another host, so the browser is sent to sign-in (it looks like a
+ * CORS error); a `public` one is open to anyone and needs its own auth and CORS. Written at the top of the log.
+ */
+export function browserLinkNotes(vars: EnvVar[], siblings: SiblingInfo[]): string[] {
+	const notes: string[] = [];
+	for (const v of vars) {
+		if (!BROWSER_VAR.test(v.name) || v.source.kind !== "link" || !v.raw || !/\{\{\s*app\.[a-z0-9-]+\.url\s*\}\}/.test(v.raw)) continue;
+		const target = siblings.find((s) => s.name === (v.source as { app: string }).app);
+		if (!target || target.kind === "database" || !target.visibility) continue;
+		notes.push(
+			target.visibility === "team"
+				? `note: ${v.name} points the browser at the team app ${target.name}; the browser has no cookie for that host and is sent to sign-in. Use a same-origin path instead: set "forward": [{ "path": "/api", "app": "${target.name}" }] on this app's port and point ${v.name} at /api (or proxy it in this app's own server to http://{{app.${target.name}.host}}:${target.port ?? "<port>"}), or make ${target.name}'s port public with its own auth and CORS. See docs/hosting.md, "Web calls api".`
+				: `note: ${v.name} points the browser at the public app ${target.name}: anyone can reach it, so it needs its own auth and CORS.`,
+		);
+	}
+	return notes;
+}
+
+/**
  * The env one instance runs with, in this order (later wins): what hosting
- * injects (`PORT`, `HOST`, `PUBLIC_URL`, sibling and database
+ * injects (`PORT`, `HOST`, `PUBLIC_URL`, `YARD_HOSTING_DOMAIN`, sibling and database
  * URLs), the app's own defaults, the workspace's values, the project's. It
  * depends on nobody's identity: whoever starts the app gets the same env.
  * Then `{{app.<name>.url}}` and `{{secret:NAME}}` are filled in. Returns
@@ -278,6 +318,8 @@ export function renderEnv(input: {
 	repoId: string;
 	app: string;
 	hosts: PlannedHost[];
+	/** The domain the hosts sit under (the runner's, else the edge's), or null when none is in use. */
+	hostingDomain?: string | null;
 	siblings: SiblingInfo[];
 	layers: EnvLayers;
 	/** `{{secret:NAME}}` that no env row answers: an org secret, or null. */
@@ -300,6 +342,7 @@ export function renderEnv(input: {
 		put("HOST", "0.0.0.0", { kind: "injected" });
 	}
 	if (input.hosts[0]) put("PUBLIC_URL", input.hosts[0].url, { kind: "injected" });
+	if (input.hosts[0] && input.hostingDomain) put("YARD_HOSTING_DOMAIN", input.hostingDomain.replace(/^\.+/, ""), { kind: "injected" });
 	for (const h of input.hosts) if (env[`PUBLIC_URL_${envKey(h.port)}`] === undefined) put(`PUBLIC_URL_${envKey(h.port)}`, h.url, { kind: "injected" });
 	for (const s of input.siblings) {
 		if (s.name === input.app) continue;
@@ -367,6 +410,8 @@ export function renderEnv(input: {
 				return "";
 			}
 			if (field === "url" && !sibling.url) flag("broken-link", `${all}: the app ${app} has no URL (no domain yet, or no public port)`);
+			// A variable that browser code reads (the bundler exposes PUBLIC_*, VITE_*, NEXT_PUBLIC_*) cannot reach an internal alias.
+			if (field === "host" && BROWSER_VAR.test(name) && status === "ok") detail = `${all} is the internal host, which a browser cannot reach; use {{app.${app}.url}} for ${name}`;
 			return (field === "url" ? sibling.url : sibling.alias) ?? "";
 		});
 		if (usesSecret) secret.add(name);

@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex or Cursor with your own account, pick a 
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-10-12
+updated: 2026-10-15
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -68,10 +68,23 @@ picks the one that runs your work. Its status reads "Not signed in",
 "Sign-in expired" or, for a key, "Key rejected" when it needs your
 attention. **Remove** forgets it.
 
+Each signed-in account shows the provider account it is signed in as (its
+email), read after sign-in. **Rename** gives an account another name (up to
+60 characters). Signing an account in again as a different provider account
+is refused and the old sign-in is kept: "Signed in as x@…, but this account
+is y@…. Add it as a new account instead."
+
+When a turn is refused because an account needs signing in again, the chat
+says so with **Sign in again**, which opens the sign-in right in the chat's
+page. Once it is signed in again, there or from settings in another tab,
+the notice reads "Signed in again" with **Try again** (see
+[chat](chat.md#replies)).
+
 ## Models and effort
 
-Pick the agent and model from the model button in the chat's composer or
-in the Write spec dialog:
+Pick the agent and model from the model button in any composer: the
+chat's, the [work composer](canvas.md#work-composer)'s, or the Write spec
+dialog's:
 
 | Agent | Models | Effort |
 | --- | --- | --- |
@@ -111,7 +124,7 @@ There are two kinds of agent:
   do that from Yard after reviewing the work, or Yard does it when the
   agent finishes, if the workspace's
   [automation](projects-and-specs.md) is on. It can read from GitHub
-  (`git fetch`, `gh pr view`) to bring in the base branch, which is how
+  (`git fetch`) to bring in the base branch; it has no `gh` access, pull requests are managed in Yard, which is how
   **Resolve with the agent** fixes a pull request that conflicts. See
   [repositories and git](repositories-and-git.md).
 
@@ -321,3 +334,9 @@ start again, if the error itself did not say.
 An agent can end its reply with questions, shown as a form in the chat, or
 with an offer to connect something that is missing. See
 [chat](chat.md#questions-and-action-cards).
+
+On a board, the agent asks what is open about a doc in the doc itself
+instead, in the section the question is about; questions about anything else still come
+as the form in the chat. See [questions from the agent](notes.md#questions).
+This needs runner 0.31.0 or later; with an older runner the agent asks in
+the chat.

@@ -1,11 +1,12 @@
 <script lang="ts">
 	/*
-	 * A doc of a board: its breadcrumb and who is here, its title (or, untitled, the names it suggests), and its page,
-	 * which grows downwards. The composer floats over the bottom of the column; the page leaves room under its last line
+	 * A doc of a board: its header (the board's name over the doc's, saved, its repositories, "Add reference", "Chat N"
+	 * while the chat column is hidden, who is here), the work started from it, its title (or, untitled, the names it
+	 * suggests), and its page, which grows downwards. "Start work" floats over the bottom of the column; the page leaves room under its last line
 	 * for it, so nothing written is ever behind it.
 	 */
 	import type { Snippet } from "svelte";
-	import { AvatarStack, Icon, IconButton, Menu, MenuItem, MenuDivider, Spinner } from "@yard/shared/ui";
+	import { AvatarStack, dragKinds, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, RepoSelect, Spinner, type LinkedWork, type RepoChoice } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { pageFragment } from "@yard/shared/canvas";
@@ -19,15 +20,27 @@
 		people: { id: string; name: string }[];
 		/** "Saved", "Saving…", "Offline". */
 		saved: string;
-		/** The composer, floating over the bottom of the column. */
-		composer?: Snippet;
+		/** "Start work", floating over the bottom of the column. */
+		start?: Snippet;
+		/** "Start work" in the header: the work composer opens with this doc as a chip. */
+		onstartwork?: () => void;
 		/** What is ticked on the board: "N picked · Clear" in the bar. */
 		picked?: { count: number; onclear: () => void };
-		/** A phone: no breadcrumb row (the header says where), narrower margins. */
+		/** A phone: a shorter bar (the breadcrumb, the chats, ⋯), narrower margins. */
 		phone?: boolean;
+		/** A phone: the chats button, with how many the doc has. */
+		chats?: { count: number; onopen: () => void };
+		/** The doc's repositories: the selector in the header. */
+		repos?: { list: RepoChoice[]; ontoggle: (id: string, on: boolean) => void; onconnect?: () => void };
+		/** "Chat N" in the header, while the chat column is hidden: shows it again. */
+		chatHidden?: { count: number; onshow: () => void } | null;
+		/** The projects started from this doc, under the header. */
+		linked?: LinkedWork[];
+		/** "Access…" in the doc's menu: who may open the doc. Left out when the person may not manage it. */
+		onaccess?: () => void;
 	}
 
-	let { board, docState, people, saved, composer, picked, phone = false }: Props = $props();
+	let { board, docState, people, saved, start, onstartwork, picked, phone = false, chats, repos, chatHidden = null, linked = [], onaccess }: Props = $props();
 
 	const meta = $derived(board.current);
 	const canvas = $derived(board.canvas);
@@ -61,6 +74,20 @@
 		return `you and ${names.filter((n) => n !== docState.session.user.name.split(" ")[0]).slice(0, 2).join(" and ")}`;
 	});
 
+	let pageEditor = $state<RichEditor>();
+	let editorBox = $state<HTMLElement>();
+
+	/** A click in the empty space under the text (but inside the column) starts a line there to write in. */
+	function writeBelow(event: MouseEvent) {
+		if (board.readOnly || event.button !== 0 || !editorBox) return;
+		const below = event.target instanceof HTMLElement && (event.target.hasAttribute("data-doc-body") || !!event.target.closest("[data-doc-below]"));
+		if (!below) return;
+		if (event.clientY <= editorBox.getBoundingClientRect().bottom) return;
+		// Text selected by dragging down past the end stays selected.
+		if (window.getSelection()?.isCollapsed === false) return;
+		pageEditor?.writeBelow();
+	}
+
 	function commitTitle() {
 		const value = draftTitle?.trim();
 		draftTitle = null;
@@ -69,21 +96,38 @@
 </script>
 
 <section class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" aria-label={meta?.title || "Untitled"} data-doc-page={meta?.id}>
-	{#if !phone}
-		<div class="flex h-12 flex-none items-center gap-2 border-b border-line bg-bg px-4" data-doc-bar>
-			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
-				<span class="truncate">{board.host.boardName()}</span><span aria-hidden="true">/</span><span>Docs</span><span aria-hidden="true">/</span><span class={["truncate font-medium text-fg", untitled && "italic"]} data-doc-crumb>{meta?.title || "Untitled"}</span>
-			</nav>
-			<span class="flex-1"></span>
-			{#if picked?.count}
-				<span class="text-small font-medium text-accent-text" data-picked-count>{picked.count} picked</span>
-				<button type="button" class="mr-2 border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-picked-clear onclick={picked.onclear}>Clear</button>
-			{/if}
-			<span class="text-small text-fg-muted" role="status" data-doc-saved>{saved}</span>
-			{#if people.length}<AvatarStack {people} />{/if}
-			<IconButton label="More" onclick={(event) => (menu = event.currentTarget as HTMLElement)}><Icon name="dots" size={16} /></IconButton>
-		</div>
-	{/if}
+	<div class={["flex flex-none items-center border-b border-line bg-bg", phone ? "h-12 gap-1 pl-3 pr-1" : "h-[60px] gap-2 px-4"]} data-doc-bar>
+		<nav aria-label="Breadcrumb" class="flex min-w-0 flex-1 flex-col justify-center">
+			<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><Icon name="board" size={12} class="flex-none" /><span class="truncate">{board.host.boardName()}</span></span>
+			<span class="flex min-w-0 items-center gap-2">
+				<span class={["min-w-0 truncate text-body font-semibold text-fg", untitled && "italic"]} data-doc-crumb>{meta?.title || "Untitled"}</span>
+				{#if !phone}<span class="inline-flex h-6 flex-none items-center gap-1 rounded-full border border-line px-2 text-small text-fg-muted" role="status" data-doc-saved>{#if saved === "Saved"}<Icon name="check" size={12} />{/if}{saved}</span>{/if}
+			</span>
+		</nav>
+		{#if picked?.count && !phone}
+			<span class="text-small font-medium text-accent-text" data-picked-count>{picked.count} picked</span>
+			<button type="button" class="mr-2 border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-picked-clear onclick={picked.onclear}>Clear</button>
+		{/if}
+		{#if onstartwork && !board.readOnly && meta}
+			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border-none bg-accent px-3 text-small font-medium text-accent-contrast hover:bg-accent-hover" data-doc-start-work data-start-work onclick={onstartwork}><Icon name="play" size={14} />{phone ? "" : "Start work"}</button>
+		{/if}
+		{#if repos && !phone}<RepoSelect repos={repos.list} ontoggle={repos.ontoggle} onconnect={repos.onconnect} disabled={board.readOnly} />{/if}
+		{#if !phone && !board.readOnly && meta}
+			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" data-doc-add-reference onclick={() => pageEditor?.slashAtEnd()}><Icon name="link" size={14} />Add reference</button>
+		{/if}
+		{#if chatHidden && !phone}
+			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" title="Show the chat (⌘.)" data-doc-show-chat onclick={chatHidden.onshow}><Icon name="chat" size={14} />Chat<span class="text-fg-muted">{chatHidden.count}</span></button>
+		{/if}
+		{#if !phone && people.length}<AvatarStack {people} />{/if}
+		{#if chats}
+			<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label={`Chats on this doc: ${chats.count}`} data-phone-chats onclick={chats.onopen}>
+				<Icon name="chat" size={18} />
+				{#if chats.count}<span class="absolute right-0.5 top-0.5 grid min-w-5 place-items-center rounded-full bg-accent px-1 text-small font-semibold leading-5 text-accent-contrast">{chats.count}</span>{/if}
+			</button>
+		{/if}
+		<IconButton label="More" size={phone ? 44 : 32} onclick={(event) => (menu = event.currentTarget as HTMLElement)}><Icon name="dots" size={16} /></IconButton>
+	</div>
+	<LinkedWorkBand items={linked} />
 
 	<div class="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-doc-scroll>
 		{#if !meta}
@@ -91,7 +135,8 @@
 				<span class="flex items-center gap-2"><Spinner size={14} />{board.migrating ? "Moving this board's tabs into docs…" : "Opening the doc…"}</span>
 			</div>
 		{:else}
-			<div class={["mx-auto flex max-w-[760px] flex-col gap-1 pt-8", phone ? "px-4" : "px-6"]} style="padding-bottom:{composerHeight + 40}px" data-doc-body>
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the keyboard reaches the end of the text from inside it) -->
+			<div class={["mx-auto flex min-h-full max-w-[760px] flex-col gap-1 pt-8", phone ? "px-4" : "px-6"]} style="padding-bottom:{composerHeight + 40}px" data-doc-body onclick={writeBelow}>
 				<div class={phone ? "pl-0" : "pl-[50px]"}>
 					<input
 						bind:this={titleInput}
@@ -114,7 +159,7 @@
 					{#if untitled && !board.readOnly}
 						<div class="flex flex-wrap items-center gap-1.5 pt-1 text-small text-fg-muted" data-doc-naming>
 							<button type="button" class="inline-flex items-center gap-1 border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg" onclick={() => titleInput?.focus()}><Icon name="pencil" size={12} />Name it</button>
-							{#each meta.suggestions ?? [] as name, i (name)}
+							{#each meta.suggestions ?? [] as name, i (i)}
 								<button type="button" class={["inline-flex h-6 items-center rounded-control border px-2 text-small", i === 0 ? "border-accent-text bg-accent-subtle font-medium text-accent-text" : "border-line bg-surface text-fg hover:bg-surface-hover"]} data-doc-suggestion={i} onclick={() => board.rename(meta.id, name)}>{name}</button>
 							{/each}
 							<IconButton label="Other names" size={24} onclick={() => void board.suggest(meta.id)}><Icon name="refresh" size={12} /></IconButton>
@@ -124,6 +169,12 @@
 					<p class="m-0 pb-3 pt-1 text-small text-fg-muted" data-doc-meta>
 						A doc in {board.host.boardName()} · {authors}{meta.createdAt ? ` · started ${relativeTime(meta.createdAt)}` : ""}{placed.length ? ` · ${placed.length} file${placed.length === 1 ? "" : "s"} placed from the board` : ""}
 					</p>
+					{#if meta.archived}
+						<p class="m-0 mb-2 flex items-center gap-2 rounded-control bg-surface px-3 py-2 text-small text-fg-muted" data-doc-archived>
+							<Icon name="archive" size={14} class="flex-none" /><span class="flex-1">This doc is archived: it is listed under "Archived", not with the board's docs.</span>
+							{#if !board.readOnly}<button type="button" class="border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" onclick={() => board.archive(meta.id, false)}>Restore</button>{/if}
+						</p>
+					{/if}
 					{#if whole}
 						<p class="m-0 mb-2 flex items-center gap-2 rounded-control bg-accent-subtle px-3 py-2 text-small text-accent-text" data-doc-whole>
 							<Icon name="check" size={14} class="flex-none" />The whole doc is picked: {sections} section{sections === 1 ? "" : "s"} and the {placed.length} file{placed.length === 1 ? "" : "s"} placed in it. Untick it to pick single sections instead.
@@ -131,8 +182,9 @@
 					{/if}
 				</div>
 				{#key meta.id}
-					<div class={phone ? "" : "pl-[50px]"}>
+					<div class={phone ? "" : "pl-[50px]"} bind:this={editorBox}>
 						<RichEditor
+							bind:this={pageEditor}
 							fragment={pageFragment(canvas.doc, meta.id)}
 							provider={canvas.provider}
 							user={canvas.user}
@@ -145,13 +197,25 @@
 						/>
 					</div>
 				{/key}
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div
+					class={["min-h-24 flex-1", !board.readOnly && "cursor-text"]}
+					data-doc-below
+					ondragover={(event) => {
+						if (board.readOnly || !dragKinds(event.dataTransfer?.types).items) return;
+						event.preventDefault();
+						if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+					}}
+					ondrop={(event) => void pageEditor?.dropAtEnd(event)}
+				></div>
 			</div>
 		{/if}
 	</div>
 
-	{#if composer && meta}
+	{#if start && meta}
 		<div class={["pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center", phone ? "px-2 pb-2" : "px-6 pb-5"]} data-doc-composer-dock>
-			<div class="pointer-events-auto w-full max-w-[720px]" bind:clientHeight={composerHeight}>{@render composer()}</div>
+			<!-- Only the button takes the pointer: the strip around it is the doc's, to click and drag in. -->
+			<div class="w-full max-w-[720px]" bind:clientHeight={composerHeight}>{@render start()}</div>
 		</div>
 	{/if}
 </section>
@@ -160,9 +224,13 @@
 	<Menu anchor={menu} placement="bottom-end" width={200} label="Doc" onclose={() => (menu = null)}>
 		<MenuItem onselect={() => ((menu = null), titleInput?.focus())}>Rename</MenuItem>
 		<MenuItem onselect={() => ((menu = null), board.picked.toggleDoc(meta.id))}>{board.picked.isDoc(meta.id) ? "Untick the whole doc" : "Tick the whole doc"}</MenuItem>
-		{#if !board.readOnly && board.docs.length > 1}
+		{#if onaccess}<MenuItem onselect={() => ((menu = null), onaccess())}>Access…</MenuItem>{/if}
+		{#if !board.readOnly}
+			<MenuItem onselect={() => ((menu = null), pageEditor?.collapseEmbeds(true))}>Collapse prototypes</MenuItem>
+			<MenuItem onselect={() => ((menu = null), pageEditor?.collapseEmbeds(false))}>Expand prototypes</MenuItem>
+			<MenuItem onselect={() => ((menu = null), board.archive(meta.id, !meta.archived))}>{meta.archived ? "Restore" : "Archive"}</MenuItem>
 			<MenuDivider />
-			<MenuItem tone="danger" onselect={() => ((menu = null), board.remove(meta.id))}>Delete doc</MenuItem>
+			<MenuItem tone="danger" onselect={() => ((menu = null), (board.deleting = meta))}>Delete…</MenuItem>
 		{/if}
 	</Menu>
 {/if}

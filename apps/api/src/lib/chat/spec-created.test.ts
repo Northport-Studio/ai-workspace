@@ -13,9 +13,9 @@ let otherWs: string;
 let chatId: string;
 let otherChat: string;
 let messageId: string;
-const published: { name: string; payload: unknown }[] = [];
+const published: { channel: string; name: string; payload: unknown }[] = [];
 
-const spec = (title: string) => ({ kind: "spec" as const, title, instructions: title, blocks: [], repos: [], files: [] });
+const spec = (title: string) => ({ kind: "spec" as const, title, instructions: title, blocks: [], repos: [], files: [], unresolved: [] });
 
 beforeAll(async () => {
 	t = await createTestApp();
@@ -41,7 +41,7 @@ beforeAll(async () => {
 	)[0]!.id;
 	const publish = t.deps.broker.publish.bind(t.deps.broker);
 	t.deps.broker.publish = (channel, name, payload, except) => {
-		published.push({ name, payload });
+		published.push({ channel, name, payload });
 		publish(channel, name, payload, except);
 	};
 }, 60_000);
@@ -59,7 +59,8 @@ describe("specCreated", () => {
 			{ index: 0, containerId: "ctr_b" },
 			{ index: 1, containerId: "ctr_c" },
 		]);
-		const last = published.filter((p) => p.name === "chat.message").pop()?.payload as { id: string; specsCreated: unknown[] };
+		// The message itself is on the chat's own channel; the workspace hears only that it changed.
+		const last = published.filter((p) => p.name === "chat.message" && p.channel === `chat:${chatId}`).pop()?.payload as { id: string; specsCreated: unknown[] };
 		expect(last.id).toBe(messageId);
 		expect(last.specsCreated).toHaveLength(3);
 	});

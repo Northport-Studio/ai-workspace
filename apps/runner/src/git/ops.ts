@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
+import { safeMkdir, safeWrite } from "../fs/safe.ts";
 import { join } from "node:path";
 import type { GitAuthor, GitCommit, GitFileChange, GitOperation, GitStatus } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
@@ -67,9 +68,9 @@ export class GitOps {
 		}
 		// Hooks never run for history repos, whatever ends up in the tree.
 		await this.git.run(spec, dir, ["config", "core.hooksPath", "/dev/null"]);
-		const infoDir = join(dir, ".git", "info");
-		mkdirSync(infoDir, { recursive: true });
-		writeFileSync(join(infoDir, "exclude"), `${exclude}\n`);
+		// `.git` is the workspace user's: a planted `info` symlink must not turn this into a write as root elsewhere.
+		safeMkdir(dir, ".git/info");
+		safeWrite(dir, ".git/info/exclude", `${exclude}\n`);
 		const head = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", "HEAD"], { allowFail: true });
 		if (head.code !== 0) {
 			await this.git.run(spec, dir, ["commit", "-q", "--allow-empty", "-m", "Workspace created"], { author: YARD_AUTHOR });
@@ -269,17 +270,42 @@ export class GitOps {
 	 *  - `uncommitted`  working tree (including untracked files) against HEAD
 	 *  - `<sha>`        that one commit
 	 *  - `base:<ref>`   everything on this branch since it left `<ref>`, plus uncommitted changes
+	 *  - `range:<A>..<B>` the commits from `A` to `B` together: from before `A` (the empty tree when `A` is the
+	 *    first commit) to `B`
+	 *  - `between:<A>..<B>` exactly `git diff A B`: the review digest's merge base and head, nothing uncommitted
 	 */
 	private diffArgs(target: string): { args: string[]; untracked: boolean } {
 		if (target === "uncommitted") return { args: ["HEAD"], untracked: true };
 		if (target.startsWith("base:")) return { args: [`${assertBranchOrSha(target.slice(5))}...`], untracked: true };
+		if (target.startsWith("between:")) {
+			const [from, to] = target.slice(8).split("..");
+			return { args: [assertSha(from ?? ""), assertSha(to ?? "")], untracked: false };
+		}
+		if (target.startsWith("range:")) {
+			const [from, to] = target.slice(6).split("..");
+			return { args: [`${assertSha(from ?? "")}^`, assertSha(to ?? "")], untracked: false };
+		}
 		const sha = assertSha(target);
 		return { args: [`${sha}^!`], untracked: false };
 	}
 
+	/** What `git diff` compares for a target: the working tree's base, or a range whose first commit may be the root. */
+	private async diffBase(spec: BoxSpec, dir: string, args: string[]): Promise<string[]> {
+		if (args[0] === "HEAD" || args[0]!.endsWith("...")) return this.workingTreeBase(spec, dir, args[0]!);
+		if (args.length === 2 && args[0]!.endsWith("^")) {
+			const parent = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `${args[0]}^{commit}`], { allowFail: true });
+			if (parent.code !== 0) {
+				// The range starts at the first commit: everything it added counts, against the empty tree.
+				const empty = await this.git.run(spec, dir, ["hash-object", "-t", "tree", "/dev/null"]);
+				return [empty.stdout.trim(), args[1]!];
+			}
+		}
+		return args;
+	}
+
 	async diffFiles(spec: BoxSpec, dir: string, target: string): Promise<GitFileChange[]> {
 		const { args, untracked } = this.diffArgs(target);
-		const base = args[0] === "HEAD" || args[0]!.endsWith("...") ? await this.workingTreeBase(spec, dir, args[0]!) : args;
+		const base = await this.diffBase(spec, dir, args);
 		const [numstat, names, others] = await Promise.all([
 			this.git.run(spec, dir, ["diff", "--numstat", "-z", "--no-renames", ...base], { allowFail: true }),
 			this.git.run(spec, dir, ["diff", "--name-status", "-z", "--no-renames", ...base], { allowFail: true }),
@@ -315,7 +341,7 @@ export class GitOps {
 
 	async diff(spec: BoxSpec, dir: string, target: string, path: string | undefined, maxLines: number): Promise<{ diff: string; truncated: boolean }> {
 		const { args, untracked } = this.diffArgs(target);
-		const base = args[0] === "HEAD" || args[0]!.endsWith("...") ? await this.workingTreeBase(spec, dir, args[0]!) : args;
+		const base = await this.diffBase(spec, dir, args);
 		const gitArgs = ["diff", "--no-color", "--no-renames", ...base];
 		if (path) gitArgs.push("--", path);
 		const [tracked, others] = await Promise.all([
@@ -566,11 +592,20 @@ export class GitOps {
 		});
 	}
 
-	async push(spec: BoxSpec, dir: string, auth: NonNullable<GitOptions["auth"]>, branch?: string): Promise<string> {
+	/**
+	 * Pushes a branch to `url`, the repository's URL as the API knows it, never to `origin`: the box can rewrite
+	 * `origin` (or its `pushurl`) in the repository's config. What `-u origin` used to do is done by hand: the branch
+	 * tracks `origin/<branch>`, and that ref is moved to what was pushed.
+	 */
+	async push(spec: BoxSpec, dir: string, auth: NonNullable<GitOptions["auth"]>, url: string, branch?: string): Promise<string> {
 		const current = branch ?? (await this.status(spec, dir)).branch;
 		if (!current) throw new RpcError("detached_head", "This checkout is not on a branch.");
 		assertBranch(current);
-		await this.git.run(spec, dir, ["push", "-q", "-u", "origin", `refs/heads/${current}:refs/heads/${current}`], { auth, timeoutMs: 10 * 60_000 });
+		const sha = (await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/heads/${current}`])).stdout.trim();
+		await this.git.run(spec, dir, ["push", "-q", "--", url, `${sha}:refs/heads/${current}`], { auth, timeoutMs: 10 * 60_000 });
+		await this.git.run(spec, dir, ["update-ref", `refs/remotes/origin/${current}`, sha]);
+		await this.git.run(spec, dir, ["config", `branch.${current}.remote`, "origin"]);
+		await this.git.run(spec, dir, ["config", `branch.${current}.merge`, `refs/heads/${current}`]);
 		return current;
 	}
 

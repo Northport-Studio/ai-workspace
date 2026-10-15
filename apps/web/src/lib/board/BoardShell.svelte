@@ -1,51 +1,52 @@
 <script lang="ts">
 	/*
-	 * A board on screen: the open doc with the composer floating over it, and the chats (and files opened beside
-	 * them) on the right. The side nav is the workspace sidebar's board level (`WorkspaceNavHost`). On a phone the side
-	 * nav is a drawer behind ☰, the composer a bottom sheet and the chats full screen.
+	 * A board on screen: the open doc (or, with none open, all docs and projects) with "Start work" floating over it, a
+	 * file opened over it in the file dialog, and the chats on the right (hidden with ⌘.). Its docs are in the workspace sidebar's tree,
+	 * under the board, and its files in the workspace's Files panel. On a phone the work composer is a bottom sheet and
+	 * the chats full screen.
 	 */
-	import { DocComposer, Drawer, Icon, IconButton } from "@yard/shared/ui";
+	import { projectsLinkedTo } from "#lib/container/project-page.ts";
+	import { untrack } from "svelte";
+	import type { LinkedWork } from "@yard/shared/ui";
+	import { sourcesOf } from "#lib/code/sources.svelte.ts";
+	import { containerProgress } from "#lib/container/progress.ts";
+	import { hotkeys, KEYS, formatKeys } from "#lib/hotkeys.svelte.ts";
+	import { openSettings } from "#lib/settings/tabs.ts";
+	import { projectGroup, projectStatus } from "#lib/workspace/project-groups.ts";
 	import BoardSpecPanel from "#lib/canvas/BoardSpecPanel.svelte";
-	import SpecDraftHost from "./SpecDraftHost.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { DOC_PANEL, docPanelWidth } from "#lib/state/layout.svelte.ts";
+	import { SheetAccessState } from "#lib/state/sheets.svelte.ts";
+	import SheetAccessDialog from "#lib/workspace/SheetAccessDialog.svelte";
 	import type { BoardState } from "./board.svelte.ts";
-	import type { DocComposerState } from "./composer.svelte.ts";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
+	import { docRepos } from "./doc-repos.ts";
+	import { askOnBoard } from "./work-place.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";
 	import DocChats from "./DocChats.svelte";
+	import BlockFileDialog from "./BlockFileDialog.svelte";
 	import DocPage from "./DocPage.svelte";
-	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
-	import { NavLevel } from "#lib/workspace/nav-level.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
 		board: BoardState;
 		page: DocPageState;
 		chats: DocChatsState;
-		composer: DocComposerState;
 	}
 
-	let { session, board, page, chats, composer }: Props = $props();
+	let { session, board, page, chats }: Props = $props();
 
-	let picker = $state<HTMLInputElement>();
-	let drawer = $state(false);
 	let chatsOpen = $state(false);
-	/** The drawer's own level: the board's docs and files, or "← workspace" for the places. */
-	const drawerLevel = new NavLevel();
-	// A file opened from the drawer is shown with the chats, full screen.
+	// A file opened from a chat opens in the file dialog: on a phone the chats give way to it.
 	$effect(() => {
-		if (phone && board.shown) {
-			drawer = false;
-			chatsOpen = true;
-		}
+		if (phone && board.shown) chatsOpen = false;
 	});
-	// Another doc (one opened, or a new one) is shown behind the drawer: the drawer gives way to it.
+	// Another doc (one opened, or a new one) closes the file shown over the doc.
 	let lastDoc: string | null | undefined;
 	$effect(() => {
 		const id = board.docId;
-		if (lastDoc !== undefined && id !== lastDoc) drawer = false;
+		if (lastDoc !== undefined && id !== lastDoc) untrack(() => board.closeFile());
 		lastDoc = id;
 	});
 	const phone = $derived(viewport.phone);
@@ -61,7 +62,7 @@
 	// The right panel's left edge is dragged to resize it; the layout keeps the width asked for and fits it to the board.
 	const layout = $derived(session.layout);
 	let shellWidth = $state(0);
-	const panelWidth = $derived(docPanelWidth(shellWidth, layout.docPanelWidth, chats.activeTab?.kind === "file"));
+	const panelWidth = $derived(docPanelWidth(shellWidth, layout.docPanelWidth));
 	const panelMax = $derived(docPanelWidth(shellWidth, DOC_PANEL.max));
 	let resizing = $state(false);
 	let origin = { x: 0, width: 0 };
@@ -86,43 +87,96 @@
 	}
 
 	function ask(text: string) {
-		composer.mode = "ask";
-		composer.text = text;
-		void composer.send();
+		void askOnBoard(session, board, chats, { text, blocks: [], docIds: board.docId ? [board.docId] : [], attachments: [], choice: chats.agent.choice });
 		chatsOpen = phone;
+	}
+	// ── The doc's header: its repositories, the work started from it, the chat column hidden or shown ──
+	const sources = $derived(sourcesOf(session.workspace!.id));
+	$effect(() => sources.use());
+	const repos = $derived.by(() => {
+		const docId = board.docId;
+		if (!docId) return [];
+		const mounted = sources.repos.map((entry) => ({ id: entry.repo.id, fullName: entry.repo.fullName }));
+		return docRepos(board, docId, mounted).map((repo) => ({ id: repo.repoId, name: repo.fullName, branch: sources.repos.find((entry) => entry.repo.id === repo.repoId)?.branch ?? undefined, on: repo.on, reason: repo.reason }));
+	});
+	/** Projects started from the doc, the active ones first. */
+	const linked = $derived.by((): LinkedWork[] => {
+		const docId = board.docId;
+		if (!docId) return [];
+		const rank = (group: string) => (group === "running" ? 0 : group === "needs_you" ? 1 : 2);
+		return projectsLinkedTo(session.containers, "doc", docId)
+			.sort((a, b) => rank(projectGroup(a)) - rank(projectGroup(b)) || b.updatedAt.localeCompare(a.updatedAt))
+			.map((container) => {
+				const status = projectStatus(container);
+				const progress = containerProgress(container);
+				return {
+					id: container.id,
+					title: container.title,
+					state: status.label,
+					tone: status.tone,
+					progress: progress && progress.total > 0 ? progress.done / progress.total : null,
+					step: progress && progress.total > 0 ? `step ${Math.min(progress.total, progress.done + 1)} of ${progress.total}` : undefined,
+					onopen: () => session.openContainer(container.id, container.slug),
+				};
+			});
+	});
+	const chatHidden = $derived(!phone && layout.docChatHidden);
+	$effect(() => hotkeys.register([{ keys: KEYS.docChat, label: "Hide or show the doc's chat", group: "Board", whileTyping: true, when: () => !phone, run: () => layout.toggleDocChat() }]));
+
+	/** "Start work" in the doc's header: the composer opens with this doc (and its repositories) as chips. */
+	const work = $derived(session.work);
+	const startWork = $derived(!!work && !board.readOnly);
+	/** The tab that holds this board's docs: its first one. The workspace canvas itself (no row) is open to the workspace. */
+	const holder = $derived.by(() => {
+		const sheets = session.sheets;
+		const first = sheets?.tabsOf(board.host.boardId())[0];
+		return first?.id && first.canManage ? first.id : null;
+	});
+	let access = $state.raw<SheetAccessState | null>(null);
+	function openAccess() {
+		const sheets = session.sheets;
+		if (!sheets || !holder) return;
+		access = new SheetAccessState(sheets, holder);
+		void access.load();
+	}
+	function startDocWork() {
+		work?.addDoc();
+		work?.open();
 	}
 </script>
 
 <div class="relative flex min-h-0 min-w-0 flex-1" data-board-shell={board.docId ?? ""} bind:clientWidth={shellWidth}>
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
-		{#if phone}
-			<header class="frame-stone flex h-14 flex-none items-center gap-1 bg-bg px-1 text-fg" data-board-phone-head data-tap-region>
-				<IconButton label="Docs and files" size={44} onclick={() => (drawer = true)}><Icon name="menu" size={18} /></IconButton>
-				<div class="flex min-w-0 flex-1 flex-col px-1">
-					<span class="truncate text-small text-fg-muted" data-phone-board>{board.host.boardName()}{board.current && board.current.naming !== "named" ? " · naming…" : board.picked.count ? ` · ${board.picked.count} picked` : ""}</span>
-					<span class="truncate text-body font-semibold">{board.current?.title || "Untitled"}</span>
-				</div>
-				<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label={`Chats on this doc: ${chatCount}`} data-phone-chats onclick={() => (chatsOpen = true)}>
-					<Icon name="chat" size={18} />
-					{#if chatCount}<span class="absolute right-0.5 top-0.5 grid min-w-5 place-items-center rounded-full bg-accent px-1 text-small font-semibold leading-5 text-accent-contrast">{chatCount}</span>{/if}
-				</button>
-				<IconButton label="Docs and files" size={44} onclick={() => (drawer = true)}><Icon name="dots" size={18} /></IconButton>
-			</header>
-		{/if}
 		{#if openSpec}
 			<!-- "Edit spec": the spec as a page over the doc, with the spec editor. -->
 			<div class="absolute inset-0 z-20 flex flex-col bg-bg" data-spec-page>
 				<BoardSpecPanel canvas={board.canvas} block={openSpec} variant="full" />
 			</div>
 		{/if}
-		<DocPage {board} docState={page} people={session.everyone} {saved} {phone} picked={{ count: board.picked.count, onclear: () => board.picked.clear() }}>
-			{#snippet composer()}{@render composerView()}{/snippet}
-		</DocPage>
+		{#if board.shown}
+			<BlockFileDialog {session} {board} oninsert={board.current ? (id) => page.insert(id) : undefined} />
+		{/if}
+		{#if board.docId}
+			<DocPage
+				{board}
+				docState={page}
+				people={session.everyone}
+				{saved}
+				{phone}
+				chats={phone ? { count: chatCount, onopen: () => (chatsOpen = true) } : undefined}
+				picked={{ count: board.picked.count, onclear: () => board.picked.clear() }}
+				repos={{ list: repos, ontoggle: (id, on) => board.setRepo(board.docId!, id, on), onconnect: () => void openSettings("repositories") }}
+				chatHidden={chatHidden ? { count: chatCount, onshow: () => layout.setDocChat(true) } : null}
+				{linked}
+				onstartwork={startWork ? startDocWork : undefined}
+				onaccess={holder ? openAccess : undefined}
+			/>
+		{/if}
 	</div>
 
-	{#if !phone}
+	{#if !phone && !chatHidden}
 		<div class="relative flex min-h-0 flex-none" style:width="{panelWidth}px" data-doc-panel>
-			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => page.insert(id)} />
+			<DocChats {session} {board} {chats} onask={ask} oncollapse={() => layout.setDocChat(false)} collapseShortcut={formatKeys(KEYS.docChat)} />
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 			<div
 				role="separator"
@@ -146,66 +200,11 @@
 		</div>
 	{:else if chatsOpen}
 		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
-			<DocChats {session} {board} {chats} onask={ask} oninsert={(id) => page.insert(id)} onclose={() => (chatsOpen = false)} />
+			<DocChats {session} {board} {chats} onask={ask} onclose={() => (chatsOpen = false)} />
 		</div>
 	{/if}
 </div>
 
-{#if phone && drawer}
-	<Drawer label="Docs and files" data={{ "data-board-drawer": "" }} onclose={() => (drawer = false)}>
-		<WorkspaceNavHost {session} open variant="drawer" base={`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`} place="board" level={drawerLevel} ontoggle={(open) => (drawer = open)} onpeople={() => {}} />
-	</Drawer>
+{#if access}
+	<SheetAccessDialog {access} kind="doc" onclose={() => (access = null)} />
 {/if}
-
-<input bind:this={picker} type="file" multiple hidden data-composer-files onchange={(event) => {
-	const input = event.currentTarget as HTMLInputElement;
-	composer.addFiles([...(input.files ?? [])]);
-	input.value = "";
-}} />
-
-{#snippet composerView()}
-	<DocComposer
-		text={composer.text}
-		ontext={(value) => (composer.text = value)}
-		placeholder={composer.placeholder}
-		chip={composer.chip}
-		context={composer.context}
-		contextOpen={composer.contextOpen}
-		oncontextopen={(open) => ((composer.contextOpen = open), open && ((composer.attachOpen = false), composer.openSearch(false)))}
-		onremovecontext={(id) => composer.removeContext(id)}
-		notRead={composer.notRead}
-		attachments={composer.attachmentViews}
-		onremoveattachment={(id) => composer.removeAttachment(id)}
-		onretry={(id) => composer.retry(id)}
-		transcribed={composer.transcribed}
-		attachOpen={composer.attachOpen}
-		onattachopen={(open) => ((composer.attachOpen = open), open && (composer.contextOpen = false))}
-		onattach={(kind) => void composer.attachFrom(kind, () => picker?.click())}
-		search={{ open: composer.search.open, query: composer.search.query, items: composer.searchItems, active: composer.search.active }}
-		onsearch={(open) => composer.openSearch(open)}
-		onsearchquery={(query) => (composer.search = { ...composer.search, query, active: 0 })}
-		onsearchpick={(id) => composer.pick(id)}
-		onsearchmove={(by) => composer.moveSearch(by)}
-		modes={composer.modes}
-		mode={composer.mode}
-		onmode={(mode) => (composer.mode = mode)}
-		specify={{ open: composer.specifyOpen, prefs: composer.prefs, summary: composer.specifySummary }}
-		onspecify={(open) => (composer.specifyOpen = open)}
-		onprefs={(prefs) => composer.setPrefs(prefs)}
-		canSend={composer.canSend}
-		sending={composer.sending}
-		onsend={() => void composer.send()}
-		onstop={() => void composer.stop()}
-		offline={!composer.online}
-		queued={composer.queued && composer.online}
-		expanded={composer.expanded}
-		onexpand={() => (composer.expanded = !composer.expanded)}
-		dictating={composer.dictation.listening}
-		ondictate={() => composer.dictate()}
-		onfiles={(files) => composer.addFiles(files)}
-		{phone}
-		disabled={board.readOnly}
-	/>
-{/snippet}
-
-<SpecDraftHost {session} {board} {composer} files={page.files} />

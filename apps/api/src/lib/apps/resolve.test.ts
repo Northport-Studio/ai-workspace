@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AppSpec } from "@yard/shared/protocol";
-import { type AppEnvRow, hostLabel, missingLine, plannedHosts, renderEnv, type SiblingInfo } from "./resolve.ts";
+import { type AppEnvRow, browserLinkNotes, hostLabel, hostLabelLegacy, missingLine, plannedHosts, renderEnv, type SiblingInfo } from "./resolve.ts";
 
 const web = AppSpec.parse({ kind: "service", start: "bun run dev", ports: [{ name: "web", port: 5173 }] });
 const two = AppSpec.parse({ kind: "service", start: "bun run dev", ports: [{ name: "site", port: 3000 }, { name: "admin", port: 3001, visibility: "public" }] });
@@ -42,6 +42,34 @@ describe("plannedHosts", () => {
 		expect(plannedHosts(web, { ...names, defaultVisibility: "team" })[0]!.visibility).toBe("team");
 	});
 
+	test("a domain-shaped name never leaves a TLD-like tail", () => {
+		const label = hostLabel("api", null, "useyard.app", null);
+		expect(label).not.toMatch(/-app$/);
+		expect(label).not.toContain("useyard-app");
+		expect(label).toStartWith("api-useyard-");
+		expect(hostLabel("api", null, "useyard.app", null)).toBe(label);
+		expect(hostLabel("api", null, "useyard.io", null)).not.toBe(label);
+		expect(hostLabel("api", null, "useyard", null)).toBe("api-useyard");
+		expect(hostLabel("web", null, "a-very-long-name-that-goes-on-and-on-and-on.useyard.app", "x").length).toBeLessThanOrEqual(63);
+	});
+
+	test("a slug that came from a domain (useyard-app) loses its TLD-like tail; plain names keep their labels", () => {
+		const label = hostLabel("api", null, "useyard-app", null);
+		expect(label).not.toMatch(/-app$/);
+		expect(label).toMatch(/^api-useyard-[0-9a-z]{6}$/);
+		expect(hostLabelLegacy("api", null, "useyard-app", null)).toBe("api-useyard-app");
+		for (const same of ["docked-chat", "my-web", "atlas"]) expect(hostLabel("web", null, same, null)).toBe(`web-${same}`);
+		expect(hostLabel("web", null, "docked-chat", "atlas")).toBe("web-docked-chat-atlas");
+		// A label of a single word stays.
+		expect(hostLabel("app", null, "docs", null)).toBe("app-docs");
+	});
+
+	test("the legacy option plans the address an app that already runs has", () => {
+		const names = { ...base, project: "docked-app", repo: "useyard-app" };
+		expect(plannedHosts(web, { ...names, legacy: true })[0]!.host).toBe("web-docked-app-useyard-app.apps.example.com");
+		expect(plannedHosts(web, names)[0]!.host).toMatch(/^web-docked-app-useyard-[0-9a-z]{6}\.apps\.example\.com$/);
+	});
+
 	test("a label longer than a DNS label is cut and made unique", () => {
 		const label = hostLabel("web", null, "a-very-long-workspace-name-that-goes-on-and-on-and-on-past-the-limit", null);
 		expect(label.length).toBeLessThanOrEqual(63);
@@ -69,6 +97,16 @@ describe("renderEnv", () => {
 	const hosts = (app: string) => [{ port: app, portNumber: 1, host: `${app}-internalize.apps.example.com`, url: `https://${app}-internalize.apps.example.com`, visibility: "team" as const, kind: "domain" as const }];
 	const byName = <T extends { name: string }>(vars: T[]) => Object.fromEntries(vars.map((v) => [v.name, v]));
 
+	test("a browser-style variable that links to a sibling's host is warned about, and one that links to its url is not", () => {
+		const spec = { ...webApp, env: { PUBLIC_API_URL: "http://{{app.api.host}}:3000", VITE_API_URL: "{{app.api.url}}", API_INTERNAL: "http://{{app.api.host}}:3000" } };
+		const out = renderEnv({ spec, repoId: "rep_1", app: "web", hosts: hosts("web"), siblings, layers: { workspace: [], project: [], secretValues: new Map() }, orgSecret: () => null });
+		const vars = byName(out.vars);
+		expect(vars.PUBLIC_API_URL?.status).toBe("ok");
+		expect(vars.PUBLIC_API_URL?.detail).toContain("a browser cannot reach");
+		expect(vars.VITE_API_URL?.detail).toBeNull();
+		expect(vars.API_INTERNAL?.detail).toBeNull();
+	});
+
 	test("a web app's link to its API is the API's hosted URL plus the path; a link to an app that is not there is broken", () => {
 		const out = renderEnv({ spec: webApp, repoId: "rep_1", app: "web", hosts: hosts("web"), siblings, layers: { workspace: [], project: [], secretValues: new Map() }, orgSecret: () => null });
 		expect(out.env.PUBLIC_API_URL).toBe("https://api-internalize.apps.example.com/api/v1");
@@ -78,6 +116,23 @@ describe("renderEnv", () => {
 		expect(vars.PORT).toMatchObject({ value: "5173", source: { kind: "injected" }, status: "ok" });
 		expect(vars.YARD_APP_API_URL).toMatchObject({ source: { kind: "injected" } });
 		expect(missingLine(out.vars)).toBe("missing: DOCS_URL ({{app.docs.url}}: no app named docs)");
+	});
+
+	test("YARD_HOSTING_DOMAIN is injected for an app with hosts, absent without hosts, a domain or for a database, and an override wins", () => {
+		const run = (over: Partial<Parameters<typeof renderEnv>[0]>) => renderEnv({ spec: webApp, repoId: "rep_1", app: "web", hosts: hosts("web"), hostingDomain: "apps.example.com", siblings, layers: { workspace: [], project: [], secretValues: new Map() }, orgSecret: () => null, ...over });
+		const injected = run({});
+		expect(injected.env.YARD_HOSTING_DOMAIN).toBe("apps.example.com");
+		expect(byName(injected.vars).YARD_HOSTING_DOMAIN).toMatchObject({ source: { kind: "injected" }, status: "ok" });
+		expect(run({ hostingDomain: ".yrd.sh" }).env.YARD_HOSTING_DOMAIN).toBe("yrd.sh");
+		expect(run({ hostingDomain: null }).env.YARD_HOSTING_DOMAIN).toBeUndefined();
+		expect(run({ hosts: [] }).env.YARD_HOSTING_DOMAIN).toBeUndefined();
+		const db = AppSpec.parse({ kind: "database", engine: "postgres", version: "16" });
+		expect(run({ spec: db, hosts: [] }).env.YARD_HOSTING_DOMAIN).toBeUndefined();
+		const specOverride = run({ spec: AppSpec.parse({ ...webApp, env: { ...webApp.env, YARD_HOSTING_DOMAIN: "spec.example.com" } }) });
+		expect(specOverride.env.YARD_HOSTING_DOMAIN).toBe("spec.example.com");
+		const rowOverride = run({ layers: { workspace: [row({ id: "aen_d", name: "YARD_HOSTING_DOMAIN", value: "row.example.com" })], project: [], secretValues: new Map() } });
+		expect(rowOverride.env.YARD_HOSTING_DOMAIN).toBe("row.example.com");
+		expect(byName(rowOverride.vars).YARD_HOSTING_DOMAIN!.source).toMatchObject({ kind: "row" });
 	});
 
 	test("every variable says where it comes from: databases, the app's defaults, layer rows by scope, and secrets nobody typed", () => {
@@ -117,5 +172,18 @@ describe("renderEnv", () => {
 		expect(vars.INTERNAL_WEB).toMatchObject({ value: "http://web-internalize:5173", status: "ok" });
 		expect(vars.DATABASE_URL).toMatchObject({ value: "", secret: true, source: { kind: "database", app: "db" }, status: "ok" });
 		expect(vars.WEBHOOK_SECRET).toMatchObject({ value: "whsec_abc", secret: true, status: "ok" });
+	});
+});
+
+describe("browserLinkNotes", () => {
+	const sib = (visibility: "team" | "public"): SiblingInfo[] => [{ name: "api", alias: "api-x", url: "https://api-x.apps.example.com", visibility, kind: "service", engine: null, port: 3000, db: null }];
+	const vars = (name: string, raw: string | null = "{{app.api.url}}/v1") => [{ name, value: "https://api-x.apps.example.com/v1", raw, secret: false, source: { kind: "link" as const, app: "api" }, status: "ok" as const, detail: null }];
+	test("a team api behind a browser variable is flagged, a server variable is not", () => {
+		expect(browserLinkNotes(vars("PUBLIC_API_URL"), sib("team"))[0]).toContain("sent to sign-in");
+		expect(browserLinkNotes(vars("VITE_API"), sib("team"))).toHaveLength(1);
+		expect(browserLinkNotes(vars("API_URL"), sib("team"))).toEqual([]);
+	});
+	test("a public api needs its own auth and CORS", () => {
+		expect(browserLinkNotes(vars("NEXT_PUBLIC_API"), sib("public"))[0]).toContain("own auth and CORS");
 	});
 });

@@ -4,12 +4,13 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-10-10
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/SpecActionBar.svelte
   - apps/web/src/lib/container/done-bar.ts
   - apps/web/src/lib/docs/demos/spec-flow.svelte.ts
+  - apps/web/src/lib/workspace/work-draft.svelte.ts
 ---
 
 A project is a piece of work handed to an agent. It starts from a spec,
@@ -20,25 +21,31 @@ You need a workspace on a runner, an agent account connected under
 **Account settings**, **Agents**, and for code changes a repository on the board (see
 [repositories and git](../features/repositories-and-git.md)).
 
-## 1. Select what describes the work
+## 1. Gather what describes the work
 
-On the board, select the blocks the agent should start from: the note
-that describes the change, the mockup, the link to the research, the
-repository. Pinned blocks always go along; with nothing selected, they are
-the only context.
+Work starts in the [work composer](../features/canvas.md#work-composer).
+Press `⌘/Ctrl+J` on any page to open it, or use the one on Home. On a
+board's canvas, select blocks and it comes up with them as its chips. Give
+it what the agent should start from: the note or doc that describes the
+change, the mockup, the link to the research, the repository. **+** and `@`
+add more; on a doc, **Add this doc** adds the doc and its repositories.
+Pinned blocks of the board always go along: the composer says **and N
+pinned** after the chips.
 
-## 2. Write spec
+## 2. Start with a spec
 
-Choose **Write spec** in the selection bar. In the dialog:
+Choose **Work** and turn on **Create a spec first**. Then:
 
 - write what the project should do, in a sentence or two (for example
   "Add bulk select to the asset grid using the sketch. Keep Undo.");
-- for each repository, choose **new worktree** (the agent may change it)
-  or **read-only**;
-- pick the agent and model.
+- check the board it goes to (**New project in** a board);
+- pick the agent and model with the model button.
 
-Press **Create project** (or `Enter` in the instructions). The project opens with its
-agent drafting `spec.md`: a goal and acceptance criteria. Read it and edit
+If the instructions name a note that is not on the board, the dialog warns
+that the project will not get it. Each repository in the context gets a worktree the agent may change,
+unless the workspace keeps it read-only. Press **Start with a spec** (or
+`⌘/Ctrl+Enter`). The project opens with its agent drafting `spec.md`: a
+goal and acceptance criteria. Read it and edit
 it like any note, together with your team, until it says what you mean.
 
 ## 3. Work
@@ -48,6 +55,10 @@ plan in its own container, in a worktree of each repository on a
 `ctr/<project>` branch. You see each step as it runs, and the criteria tick
 off as soon as each one is verified (Yard keeps each tick with the commit it
 was verified on). **Stop** halts it at any time.
+
+If the agent stops with steps of its plan unfinished, the bar says how
+many are not done and **Continue working** is its main button; merging
+stays beside it.
 
 If the agent is missing something it asks: the project shows **Needs
 input** and the questions appear in its chat as a short form.
@@ -78,7 +89,8 @@ and a button that cannot be pressed yet says why:
    the bar offers **Resolve conflicts** instead: the agent merges the base
    in and commits, you push, and then it can be merged.
 4. **Close project** archives the project with its chat and files. It
-   stays under **Closed** in the sidebar and can be reopened. The blocks it
+   stays under **Done** on the Projects page (**Go to projects** in the
+command palette) and can be reopened. The blocks it
    linked keep a **Done in "<project>"** badge; its menu can archive them.
 
 A project without a repository, or without commits, ends differently: the

@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { AppActionBody, AppLogs, DbQueryBody, DbRows, DbTable, HostedTicket, HostedTicketBody, ProjectApps, WorkspaceApps, WorkspaceAppsRunning } from "@yard/shared/contract";
+import { newId } from "@yard/shared";
+import { AppActionBody, AppLogs, DbQueryBody, DbRows, DbTable, HostedTicket, HostedTicketBody, ProjectApps, Terminal, WorkspaceApps, WorkspaceAppsRunning } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { requireProject } from "../lib/apps/scope.ts";
@@ -49,6 +50,9 @@ const wsLogs = createRoute({
 	request: { params: WsAppParam, query: z.object({ since: z.coerce.number().int().min(0).optional(), tail: z.coerce.number().int().min(1).max(2000).optional() }) },
 	responses: { 200: jsonRes(AppLogs), ...errorResponses },
 });
+const terminalSummary = "Open a shell in the app's container (it must be running); the terminal then attaches over the usual terminal socket";
+const terminal = createRoute({ method: "post", path: "/containers/{id}/apps/{repo}/{name}/terminal", tags, summary: terminalSummary, request: { params: AppParam }, responses: { 200: jsonRes(Terminal), ...errorResponses } });
+const wsTerminal = createRoute({ method: "post", path: "/workspaces/{ws}/apps/{repo}/{name}/terminal", tags, summary: terminalSummary, request: { params: WsAppParam }, responses: { 200: jsonRes(Terminal), ...errorResponses } });
 const tables = createRoute({ method: "get", path: "/containers/{id}/apps/{repo}/{name}/db/tables", tags, summary: "Tables of a database app", request: { params: AppParam }, responses: { 200: jsonRes(z.object({ tables: z.array(DbTable) })), ...errorResponses } });
 const rows = createRoute({
 	method: "get",
@@ -86,7 +90,7 @@ export function registerAppRoutes(v1: App, deps: AppDeps): void {
 			const target = { repo, name };
 			if (action === "stop") return c.json(await apps.stop(row, target), 200);
 			if (action === "reset") return c.json((await apps.reset(row, target, { keepData: !!body.keepData }))!, 200);
-			return c.json(await apps.start(row, target, scope.auth.user, { restart: action === "restart" }), 200);
+			return c.json(await apps.start(row, target, scope.auth.user, { restart: action === "restart", renameHost: !!body.renameHost }), 200);
 		});
 	}
 
@@ -128,7 +132,7 @@ export function registerAppRoutes(v1: App, deps: AppDeps): void {
 			const target = { repo, name };
 			if (action === "stop") await apps.stop(owner, target);
 			else if (action === "reset") await apps.reset(owner, target, { keepData: !!body.keepData });
-			else await apps.start(owner, target, scope.auth.user, { restart: action === "restart" });
+			else await apps.start(owner, target, scope.auth.user, { restart: action === "restart", renameHost: !!body.renameHost });
 			return c.json(await apps.workspaceView(scope.workspace), 200);
 		});
 	}
@@ -151,6 +155,28 @@ export function registerAppRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, ws);
 		const q = c.req.valid("query");
 		return c.json(await apps.logs({ workspace: scope.workspace }, { repo, name }, q.since ?? 0, q.tail ?? 500), 200);
+	});
+
+	/** One shell per app and person-session: opening it again attaches to the one that is open. */
+	async function openAppTerminal(scope: { auth: { user: { id: string } } }, owner: Parameters<typeof apps.terminalTarget>[0], target: { repo: string; name: string }, container: string | null) {
+		const found = await apps.terminalTarget(owner, target);
+		const open = deps.terminals.forWorkspace(found.workspaceId).find((t) => t.appInstanceId === found.instanceId && t.userId === scope.auth.user.id);
+		if (open) return { id: open.id, container: open.container, title: open.title };
+		const record = { id: newId("trm"), workspaceId: found.workspaceId, container, appInstanceId: found.instanceId, runnerId: found.runnerId, title: target.name, userId: scope.auth.user.id, shared: false };
+		deps.terminals.add(record);
+		return { id: record.id, container, title: record.title };
+	}
+
+	v1.openapi(terminal, async (c) => {
+		const { id, repo, name } = c.req.valid("param");
+		const { row, scope } = await requireProject(c, id, "edit");
+		return c.json(await openAppTerminal(scope, row, { repo, name }, null), 200);
+	});
+
+	v1.openapi(wsTerminal, async (c) => {
+		const { ws, repo, name } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "edit");
+		return c.json(await openAppTerminal(scope, { workspace: scope.workspace }, { repo, name }, null), 200);
 	});
 
 	v1.openapi(logs, async (c) => {

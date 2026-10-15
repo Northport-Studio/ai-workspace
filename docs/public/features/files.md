@@ -1,21 +1,25 @@
 ---
 title: Files
 slug: features/files
-description: Upload files, preview them on the board, browse and edit a workspace's files, read the files of its repositories, and download them.
+description: Upload files, preview them on the board, browse the workspace's files on the Files page, open and edit one in the file dialog, read the files of its repositories, and download them.
 section: How-to
 group: Plan on the board
 order: 3
-updated: 2026-10-12
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
+  - apps/web/src/lib/chat/file-peek.svelte.ts
   - apps/web/src/lib/code/FileWorkbench.svelte
+  - apps/web/src/lib/code/FileEditor.svelte
   - apps/web/src/lib/code/CodeEditor.svelte
   - apps/web/src/lib/code/workbench.svelte.ts
   - apps/web/src/lib/code/highlight.ts
   - apps/web/src/lib/canvas/blocks/File.svelte
   - apps/web/src/lib/canvas/blocks/FileExpanded.svelte
   - apps/web/src/routes/**/files/+page.svelte
+  - packages/shared/ui/app/FileDialog.svelte
+  - packages/shared/ui/app/FilePeek.svelte
   - packages/shared/ui/canvas/FilePreview.svelte
   - packages/shared/ui/canvas/FilePreviewBlock.svelte
   - packages/shared/ui/files/**
@@ -23,11 +27,12 @@ covers:
 
 A workspace is a real directory on its runner. Everything you upload lands
 there, and so does anything an agent writes. Yard shows those files on the
-board and in the Files view.
+board, and on the Files page.
 
 ## Uploading
 
-Choose **Add**, then **Upload files…** in the board toolbar (or press `U`),
+Choose **Add**, then **Note, upload or link** and **Upload files** in the
+board toolbar (or press `U`),
 drop files on the board, or paste an image. Images become image blocks; anything else becomes a file block. A
 file can be at most 200 MB. The block appears at once and fills in when the
 upload finishes. Uploaded files go to the workspace's `uploads/` folder.
@@ -53,32 +58,59 @@ To keep a block small, choose **Hide preview** from its **…** menu. It then
 shows only the file's name, path, size and type. **Show preview** brings it
 back.
 
-## The Files view
+## The Files page {#files-page}
 
-In a workspace, **Files** in the sidebar opens the Files page; on a
-project's page it is the **Files** tab. Press `2` on a workspace (`4` on a
-project) to get there. **Open in Files** on a file or image block, and a
-file name in a chat reply, open it too.
+**Files**, under **Home** at the top of the sidebar, opens the workspace's
+files on a page of their own: the tree on the left, the open file on the
+right. It follows changes on the runner as they happen. A file name in a chat
+reply, **Open in Files** on a file or image block, and a link with a file path
+open the page at that file. On a project's page Files is the project's
+**Files** tab (`4`).
 
-The tree is on the left and the open file on the right. It follows changes
-on the runner as they happen.
+- The tree has **Workspace files** (one folder per board with its docs,
+  `prototypes/` and `research/`, and `uploads`) and, under them,
+  **Repositories**.
+- **Upload** puts files into the workspace's `uploads/` folder without
+  making a block, and **Find a file** lists the files whose name matches what
+  you type, the workspace's own first and then each repository's. Pick one to
+  open it.
+- Each file row has **Add to canvas** (the **+**, or `⌘`/`Ctrl+Enter` on the
+  row), which puts the file on the workspace board, or into the project's
+  context when it belongs to a project; a dot marks files already there, and
+  the toast's **Show on board** goes to the block.
+- The row's **…** menu (or a right-click on the row) also copies or moves
+  the file between a project and the workspace, and has **Copy path** and
+  **Delete…**. Delete asks first; a folder goes with everything in it, and
+  the file's tabs close. What Yard keeps for itself (a project's folder,
+  `repos/`, `.yard/`) has no Delete.
+- Drag a file row onto the [Start work composer](canvas.md#start-work) to
+  add it as context.
 
-- Each row has **Add to board** (or `⌘`/`Ctrl+Enter` on the row), which
-  puts the file on the workspace board, or into the project's context when it
-belongs to a project; a
-  dot marks files already there, and the toast's **Show on board** goes to
-  the block.
-- The row's menu also copies or moves the file between a project and the
-  workspace.
+## The file dialog {#the-file-dialog}
 
-On a workspace's Files page, **Upload** puts files into the workspace's
-`uploads/` folder without making a block, and **Find a file** lists the
-files whose name matches what you type, the workspace's own first and then
-each repository's. Pick one to open it.
+A file of a board opened from a doc block, Uploads, a chat or a prototype's
+page opens in a dialog over the page, which stays as it was beneath. On a
+phone it takes the whole screen.
+
+- The head has the file's name, where it is and its kind, **Preview** and
+  **Edit**, **Unsaved** while there are changes, **Save** (`⌘/Ctrl+S`),
+  **Open beside** (the file on the Files page), **More** (**Load from
+  disk**) and **Close**. A repository's files have no Edit, and neither has a
+  file for a viewer, while the runner is offline, or a file that is not text.
+- The body is the file, in the same editor as the Files page.
+- At the side: **Where** ("Launch board · doc “Rethinking the board”",
+  "atlas repository · read-only"), **Edited**, **Referenced in** and **Open
+  now** (the doc, the chat and the Start work composer that are open).
+- The foot, **Use it:**, offers only what is open: **Attach to chat** (the
+  chat shown, by name), **Attach to composer** (the Start work composer) and
+  **Add to this doc** (places the file in the doc on screen; a repository's
+  file is copied into `uploads/` first). Then **Copy path** and **Download**.
+
+Closing with unsaved changes asks first. See also [the board](canvas.md#files).
 
 ## Repository files
 
-The workspace's Files page lists two things in its tree: **Workspace
+The Files page lists two things in its tree: **Workspace
 files**, and under them **Repositories**, one row for each repository that
 is on one of the workspace's boards, with the branch the workspace reads it
 at. Unfold a repository to see its folders and files; they are listed the
@@ -98,13 +130,20 @@ Changes to a repository are made in a project, on its branch.
   picture is copied into `uploads/` and becomes an image block instead.
   Adding the same file twice shows the block that is already there.
 
+Every row of a repository has a **…** menu too (or right-click): **Open on
+GitHub**, **Copy path**, and **Add to canvas** for a file. The repository's
+own row also has **Remove from workspace…**: after asking, it deletes the
+workspace's copy of the repository (nothing on GitHub changes; its blocks
+stay on the boards). It is refused while a project works in the repository.
+
 A repository shows here once it has been added to a board, and stops showing
-when its last block is removed.
+when its last block is removed or it is removed from the workspace.
 
 ## Editing and saving
 
-Text files open in a code editor with syntax highlighting. Edit, then press
-**Save** or `⌘/Ctrl+S`. The path bar says whether the file is saved or has
+Text files open in a code editor with syntax highlighting: on the Files page,
+and in the file dialog under **Edit**. Edit, then press **Save** or
+`⌘/Ctrl+S`. The path bar says whether the file is saved or has
 unsaved changes. Leaving with unsaved changes asks first.
 
 A Markdown file (`.md`, `.markdown`) opens rendered. **Preview** and
@@ -112,6 +151,12 @@ A Markdown file (`.md`, `.markdown`) opens rendered. **Preview** and
 remembers which you chose for each file until you close the tab. A link to
 a line of the file opens it in **Source** on that line, and a file with
 unsaved edits stays in **Source**, where you made them.
+
+Pictures and links in a Markdown preview that use a relative path, such as
+`uploads/x.png`, are read from the file's folder first, then from the task
+directory (the workspace, or the project). For a file under `.yard/` (a
+project's report) they are read from the task directory. A relative link
+opens that file in Files.
 
 If someone else, or an agent, changed the same file meanwhile, Yard merges
 the two. When the changes clash, the file keeps its current version and the
@@ -130,9 +175,13 @@ Some files cannot be edited here:
 ## Hidden files
 
 Files and folders whose names start with a dot are left out of the trees.
-Choose **Show hidden files** in the **…** menu of the Files view to show
+Choose **Show hidden files** in the **…** menu of the Files page to show
 them. The setting is remembered in this browser. A link to
 a hidden file still opens it.
+
+A project's tree always lists `.yard/report.md`, the agent's
+[report](projects-and-specs.md); the rest of `.yard/` is Yard's own and is
+never listed.
 
 ## Downloading
 

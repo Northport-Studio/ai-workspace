@@ -191,6 +191,33 @@
 		});
 	}
 
+	/** In a doc, the empty line the caret is in says what can go there (the placeholder of the empty doc), until something is typed. */
+	const caretPlaceholderKey = new PluginKey("caretPlaceholder");
+	function caretPlaceholder(text: () => string | null | undefined) {
+		return Extension.create({
+			name: "caretPlaceholder",
+			addProseMirrorPlugins() {
+				const editor = this.editor;
+				return [
+					new Plugin({
+						key: caretPlaceholderKey,
+						props: {
+							decorations(state) {
+								const words = text();
+								const { selection, doc } = state;
+								// The empty doc has its own placeholder.
+								if (!words || !editor.isEditable || !editor.isFocused || !selection.empty || (doc.textContent === "" && doc.childCount === 1)) return null;
+								const at = selection.$from;
+								if (at.depth !== 1 || at.parent.type.name !== "paragraph" || at.parent.content.size > 0) return null;
+								return DecorationSet.create(doc, [Decoration.node(at.before(1), at.after(1), { class: "node-placeholder", "data-placeholder": words })]);
+							},
+						},
+					}),
+				];
+			},
+		});
+	}
+
 	const carriesFiles = (event: DragEvent): boolean => [...(event.dataTransfer?.types ?? [])].includes("Files");
 </script>
 
@@ -250,7 +277,7 @@
 	import { blockIdChips } from "./block-ids.ts";
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
 	import { cardsAround, cardsPosOf, pageNodes, pageViews, placedKeys, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
-	import { BLOCK_DRAG_TYPE } from "@yard/shared/ui";
+	import { baseType, docReferenceOfItem, dragKinds, readDrop } from "@yard/shared/ui";
 
 	interface Props {
 		/** The collaborative text this editor shows and edits. */
@@ -347,7 +374,7 @@
 		},
 	});
 
-	// ── "/" at the start of an empty line: pick what the block becomes ──────
+	// ── "/" at the start of an empty line: pick what the block becomes; after a word: a mention ──────
 
 	interface SlashOption {
 		id: TextKind | "divider" | "attach" | "ref-block" | "ref-repo" | `blocks:${BlockItem}`;
@@ -370,11 +397,14 @@
 		{ id: "table", label: "Table", glyph: "⊞", description: "Rows and columns" },
 	];
 
-	/** The open slash menu: the paragraph it is for, what was typed after the "/", and where the caret is on screen. */
-	let slash = $state.raw<{ pos: number; query: string; left: number; top: number } | null>(null);
+	/**
+	 * The open slash menu: the "/…" typed (`from`..`to`), what follows the "/", and where the caret is on screen. `pos` is
+	 * the paragraph's when the "/…" is all it holds: only then can the line become a block.
+	 */
+	let slash = $state.raw<{ pos: number | null; from: number; to: number; query: string; left: number; top: number } | null>(null);
 	let slashIndex = $state(0);
 	let slashPanel = $state<HTMLDivElement>();
-	/** A paragraph whose menu was closed with Escape stays closed until its text changes. */
+	/** A "/…" whose menu was closed with Escape stays closed until it changes. */
 	let slashClosed: string | null = null;
 
 	const slashOptions = $derived.by((): SlashOption[] => {
@@ -392,7 +422,9 @@
 				: []),
 		];
 		// A doc's own picker covers images and files: "Image or file" would only upload around the library.
-		const shown = page ? all.filter((option) => option.id !== "attach" && option.id !== "ref-block") : all;
+		const inDoc = page ? all.filter((option) => option.id !== "attach" && option.id !== "ref-block") : all;
+		// After other text on the line only a mention fits: the rest would turn the whole line into something else.
+		const shown = slash?.pos === null ? inDoc.filter((option) => option.id === "ref-repo") : inDoc;
 		return query ? shown.filter((option) => option.label.toLowerCase().includes(query)) : shown;
 	});
 
@@ -402,22 +434,29 @@
 		slashPanel?.querySelectorAll("[role='option']")[index]?.scrollIntoView({ block: "nearest" });
 	});
 
-	/** A paragraph of the document itself that holds nothing but "/" and a few letters, with the caret at its end. */
+	/**
+	 * "/" and a few letters up to the caret, at the start of a line or after a space, in text that is not code. The menu
+	 * offers blocks only when they are all a paragraph of the document itself holds; elsewhere it offers mentions.
+	 */
 	function slashAt(instance: Editor): typeof slash {
 		if (!showBlocks || !instance.isEditable || !instance.isFocused) return null;
 		const selection = instance.state.selection;
 		const at = selection.$from;
 		const paragraph = at.parent;
-		const typed = paragraph.textContent;
-		if (!selection.empty || at.depth !== 1 || paragraph.type.name !== "paragraph" || paragraph.childCount !== 1 || !/^\/[\w -]{0,20}$/.test(typed) || at.parentOffset !== paragraph.content.size) {
+		const typed = selection.empty && paragraph.isTextblock && !paragraph.type.spec.code && !at.marks().some((mark) => mark.type.name === "code") ? /(?:^|\s)\/([\w -]{0,20})$/.exec(paragraph.textBetween(0, at.parentOffset, undefined, "\ufffc")) : null;
+		if (!typed) {
 			slashClosed = null;
 			return null;
 		}
-		if (slashClosed === typed) return null;
+		const query = typed[1] ?? "";
+		const from = at.pos - query.length - 1;
+		const key = `${from}/${query}`;
+		if (slashClosed === key) return null;
 		slashClosed = null;
+		const alone = at.depth === 1 && paragraph.type.name === "paragraph" && paragraph.childCount === 1 && paragraph.textContent === `/${query}` && at.parentOffset === paragraph.content.size;
 		const caret = instance.view.coordsAtPos(at.pos);
-		if (slash?.query !== typed.slice(1)) slashIndex = 0;
-		return { pos: at.before(1), query: typed.slice(1), left: caret.left, top: caret.bottom };
+		if (slash?.query !== query) slashIndex = 0;
+		return { pos: alone ? at.before(1) : null, from, to: at.pos, query, left: caret.left, top: caret.bottom };
 	}
 
 	function chooseSlash(option: SlashOption | undefined): void {
@@ -426,6 +465,15 @@
 		if (!instance || !open || !option) return;
 		slash = null;
 		const doc = instance.state.doc;
+		if (open.pos === null) {
+			// After other text: only the "/…" goes, and the mention is put where it was.
+			if (option.id !== "ref-repo") return;
+			const tr = new Transform(doc);
+			tr.delete(open.from, open.to);
+			if (!apply({ tr, pos: open.from }, false)) return;
+			openPicker("repo", { kind: "range", from: open.from, to: open.from, inline: true }, { left: open.left, top: open.top });
+			return;
+		}
 		const paragraph = doc.nodeAt(open.pos);
 		if (!paragraph || paragraph.type.name !== "paragraph") return;
 		// The "/…" goes, then the now empty paragraph becomes what was chosen: one step.
@@ -492,7 +540,7 @@
 							else if (event.key === "Escape") {
 								// Only the menu closes: whatever the editor sits in (the canvas) does not also take the key.
 								event.stopPropagation();
-								slashClosed = `/${slash.query}`;
+								slashClosed = `${slash.from}/${slash.query}`;
 								slash = null;
 							} else return false;
 							return true;
@@ -655,7 +703,7 @@
 			event.stopPropagation();
 			event.preventDefault();
 			if (slash) {
-				slashClosed = `/${slash.query}`;
+				slashClosed = `${slash.from}/${slash.query}`;
 				slash = null;
 			} else if (at) {
 				atClosed = at.from;
@@ -827,6 +875,7 @@
 						),
 						AtKeys,
 						notePlaceholders(() => placeholders),
+						caretPlaceholder(() => (page ? placeholder : null)),
 						...(untrack(() => criteria) ? [CriteriaNotes] : []),
 						...(live
 							? [
@@ -927,6 +976,19 @@
 	});
 
 	/** Puts the caret in the text: at a point on screen (client px) when given, else at the end. */
+	/** Folds (or unfolds) every embedded prototype of the page: one change, so it is one undo. */
+	export function collapseEmbeds(collapse: boolean): void {
+		const instance = editor;
+		if (!instance || !canWrite) return;
+		const tr = instance.state.tr;
+		instance.state.doc.forEach((node, offset) => {
+			if (node.type.name === "reference" && node.attrs.kind === "block" && !!node.attrs.collapsed !== collapse && instance.view.nodeDOM(offset) instanceof HTMLElement && (instance.view.nodeDOM(offset) as HTMLElement).querySelector('[data-doc-embed="prototype"]')) {
+				tr.setNodeMarkup(offset, undefined, { ...node.attrs, collapsed: collapse });
+			}
+		});
+		if (tr.steps.length) instance.view.dispatch(tr);
+	}
+
 	export function focus(at?: { x: number; y: number } | null): void {
 		const instance = editor;
 		if (!instance) return;
@@ -952,6 +1014,30 @@
 			.insertContentAt(blank && last ? { from: end - last.nodeSize, to: end } : end, APPEND[kind])
 			.focus("end")
 			.run();
+	}
+
+	/**
+	 * A click in the empty space under the text: the caret goes into the last line when it is an empty one, or into a
+	 * new empty line added at the end, where the person can write or type "/".
+	 */
+	export function writeBelow(): void {
+		const instance = editor;
+		if (!instance) return;
+		if (editable && !instance.isEditable) instance.setEditable(true, false);
+		if (!instance.isEditable) return;
+		const last = instance.state.doc.lastChild;
+		if (last?.isTextblock && last.content.size === 0) {
+			instance.commands.focus("end");
+			return;
+		}
+		instance.chain().insertContentAt(instance.state.doc.content.size, { type: "paragraph" }).focus("end").scrollIntoView().run();
+	}
+
+	/** "Add reference" in a doc's header: a new line at the end with "/" typed in it, so the menu of what to add opens there. */
+	export function slashAtEnd(): void {
+		writeBelow();
+		const instance = editor;
+		if (instance?.isEditable) instance.chain().insertContent("/").scrollIntoView().run();
 	}
 
 	// ── Blocks: the handle, its menu, drag and drop ─────────────────────────
@@ -1156,7 +1242,10 @@
 		return index;
 	}
 
-	const carriesBlocks = (event: DragEvent): boolean => [...(event.dataTransfer?.types ?? [])].includes(BLOCK_DRAG_TYPE);
+	/** Block ids a drop carries (a block, or a prototype, which is placed as one). */
+	const blockIdsOf = (data: DataTransfer | null): string[] =>
+		readDrop(data).flatMap((item) => (["block", "prototype"].includes(baseType(item.type)) && !item.file ? [item.id] : []));
+	const carriesBlocks = (event: DragEvent): boolean => dragKinds(event.dataTransfer?.types).items;
 	/** Where a card dragged over a Cards block goes: before which card, and the line drawn there (px in the wrapper). */
 	let cardLine = $state.raw<{ left: number; top: number; height: number } | null>(null);
 	/** A Cards block held over with no card to draw the line by (it has none yet): drawn as taking it. */
@@ -1496,11 +1585,63 @@
 		clearCards();
 	}
 
+	/** The other objects a drop carries (a project, a doc, a canvas, a file, a branch): written in as reference cards, each refused with a reason when it cannot be. */
+	function referencesOf(data: DataTransfer | null): { nodes: PmNode[]; refused: string[] } {
+		const instance = editor;
+		const nodes: PmNode[] = [];
+		const refused: string[] = [];
+		if (!instance) return { nodes, refused };
+		for (const item of readDrop(data)) {
+			if (["block", "prototype"].includes(baseType(item.type)) && !item.file) continue;
+			if (item.file) continue;
+			const why = page?.refuse?.(item) ?? null;
+			if (why) {
+				refused.push(why);
+				continue;
+			}
+			const ref = docReferenceOfItem(item, (repoId) => page?.repoSlug?.(repoId));
+			const node = ref ? referenceNode(instance.schema, ref) : null;
+			if (node) nodes.push(node);
+			else refused.push(`${item.label || "This"} cannot be referenced in a doc.`);
+		}
+		return { nodes, refused };
+	}
+
+	/** Puts a drop's reference cards at `gap` and tells why the others were not. Whether anything was taken. */
+	function takeReferences(data: DataTransfer | null, gap: number): boolean {
+		const instance = editor;
+		const { nodes, refused } = referencesOf(data);
+		for (const why of refused) page?.notice?.(why);
+		if (!instance || !nodes.length) return false;
+		return apply(insertBlocks(instance.state.doc, gap, nodes));
+	}
+
+	/** A drop that landed below the page (the empty space under the content): appended at the end. */
+	export function dropAtEnd(event: DragEvent): boolean {
+		if (!page || !canWrite || !editor || !carriesBlocks(event)) return false;
+		event.preventDefault();
+		event.stopPropagation();
+		const end = editor.state.doc.content.size;
+		const ids = blockIdsOf(event.dataTransfer);
+		if (ids.length) page.place?.(ids, editor.state.doc.childCount);
+		return takeReferences(event.dataTransfer, end) || ids.length > 0;
+	}
+
 	function filesDropped(event: DragEvent): void {
-		if (page && canWrite && editor && carriesBlocks(event)) {
+		const ids = page && canWrite && editor && carriesBlocks(event) ? blockIdsOf(event.dataTransfer) : [];
+		if (page && canWrite && editor && carriesBlocks(event) && !ids.length) {
+			const gap = zone.aim(dropPoint(event));
+			line = null;
+			if (referencesOf(event.dataTransfer).nodes.length || readDrop(event.dataTransfer).length) {
+				event.preventDefault();
+				event.stopPropagation();
+				takeReferences(event.dataTransfer, gap ?? editor.state.doc.content.size);
+				return;
+			}
+		}
+		if (page && editor && ids.length) {
 			event.preventDefault();
 			event.stopPropagation();
-			const ids = (event.dataTransfer?.getData(BLOCK_DRAG_TYPE) ?? "").split(/\s+/).filter(Boolean);
 			const into = cardsTarget(dropPoint(event), event.target as Element | null);
 			clearCards();
 			if (into && page.placeInCards) page.placeInCards(ids, into.index, into.at);
@@ -1508,6 +1649,8 @@
 				const gap = zone.aim(dropPoint(event));
 				line = null;
 				page.place?.(ids, indexAt(gap ?? editor.state.doc.content.size));
+				// What else came with the blocks is written in beside them.
+				takeReferences(event.dataTransfer, gap ?? editor.state.doc.content.size);
 			}
 			return;
 		}
@@ -1538,7 +1681,9 @@
 		/** In place of an (emptied) line; `inline`: as a mention in a line of text, else as a card. */
 		| { kind: "replace"; pos: number; node: PmNode; inline: boolean }
 		/** As a block below this one. */
-		| { kind: "below"; above: PmNode; inline: boolean };
+		| { kind: "below"; above: PmNode; inline: boolean }
+		/** In a line of text, in place of what is between `from` and `to` (as the "@" list does). */
+		| { kind: "range"; from: number; to: number; inline: true };
 
 	let refPicker = $state.raw<{ scope: ReferenceScope; into: PickerPlace; left: number; top: number } | null>(null);
 	let refQuery = $state("");
@@ -1597,6 +1742,16 @@
 		const doc = instance.state.doc;
 		const node = referenceNode(schema, ref, into.inline);
 		if (!node) return;
+		if (into.kind === "range") {
+			// When the text moved meanwhile (someone else wrote above it), the mention goes where the caret is.
+			const { from, to } = into.to <= doc.content.size && doc.resolve(into.from).parent.isTextblock ? into : instance.state.selection;
+			// A space after the mention, unless the text after it starts with one.
+			const spaced = !/^\s/.test(doc.textBetween(to, Math.min(to + 1, doc.resolve(to).end()), undefined, "\ufffc"));
+			const tr = instance.state.tr.replaceWith(from, to, spaced ? [node, schema.text(" ")] : [node]);
+			instance.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + node.nodeSize + (spaced ? 1 : 0))).scrollIntoView());
+			instance.view.focus();
+			return;
+		}
 		// A mention stands in a line of text, with room to go on writing after it.
 		const block = into.inline ? schema.nodes.paragraph!.create(null, [node, schema.text(" ")]) : node;
 		let gap: number;
@@ -1853,7 +2008,7 @@
 	<div
 		use:portal
 		role="listbox"
-		aria-label="Turn this line into"
+		aria-label={slash.pos === null ? "Mention" : "Turn this line into"}
 		tabindex="-1"
 		data-nodrag="1"
 		data-slash-menu
@@ -2163,6 +2318,14 @@
 	:global(.ProseMirror-focused.paper-doc .doc-card.ProseMirror-selectednode > *) {
 		outline: 2px solid var(--color-focus);
 		outline-offset: 2px;
+	}
+	/* A pick written in place of the agent's question: a bar at its left, and where it came from under it. */
+	:global(.paper-doc > p.doc-answered) {
+		border-left: 3px solid var(--color-accent-text);
+		padding-left: 14px;
+	}
+	:global(.paper-doc .doc-answered-note) {
+		display: block;
 	}
 	:global(.paper-doc .note-mention) {
 		user-select: none;

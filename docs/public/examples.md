@@ -1,25 +1,29 @@
 ---
 title: Example uses and prompts
 slug: examples
-description: Ways teams use Yard, each with a prompt you can copy into Write spec or the chat.
+description: Ways teams use Yard, each with a prompt you can copy into the work composer or the chat.
 section: How-to
 group: Examples and tips
 order: 1
-updated: 2026-10-09
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/container/CreateSpecDialog.svelte
   - apps/web/src/lib/chat/**
+  - packages/shared/ui/app/Composer.svelte
 ---
 
 Each example says what to put on the board, what to select, and a prompt
-to start from. Use the prompt in **Write spec** to start a project, or in
-the workspace chat to ask about the board without changing any code.
+to start from. Use the prompt in the [work
+composer](features/canvas.md#work-composer) (`⌘J`, or Home) to start a
+project, with **Create a spec first** on when you want a plan to edit
+first, or in the workspace chat to ask about the board without changing any
+code. What you select goes into the work composer as its context.
 
 ## Fix a bug from a report
 
 Put the bug report on the board (paste the issue link, the screenshot and
 the error from the logs into a note), add the repository, select all of it
-and choose **Write spec**:
+and start the work with **Create a spec first** on:
 
 ```text
 Fix the crash in the screenshot. The stack trace is in the note. Find the
@@ -40,12 +44,12 @@ undone for 8 seconds. Use the existing BulkActionBar component.
 
 ## Build UI with the design system
 
-Keep a pinned design system group (see [tips](tips.md)) and select the
+Keep a pinned design system frame (see [tips](tips.md)) and select the
 screen you want built:
 
 ```text
 Build the settings page in the mockup with the components in the design
-system group. No new colours or spacing values: use the tokens. Match the
+system frame. No new colours or spacing values: use the tokens. Match the
 mockup at desktop and phone widths.
 ```
 

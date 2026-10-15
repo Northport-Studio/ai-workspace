@@ -36,9 +36,12 @@ import { DocRooms } from "./ws/doc-rooms.ts";
 import { Presence } from "./ws/hub.ts";
 import type { WsRoute } from "./ws/router.ts";
 import { type TerminalRecord, Terminals } from "./lib/terminals.ts";
+import type { AccessChange } from "./lib/access-changed.ts";
 import { BoxCli } from "./lib/box-cli.ts";
 import { BoxSessions } from "./lib/box-session.ts";
 import { TestBaselines } from "./lib/test-baselines.ts";
+import { ReviewDigests } from "./lib/review.ts";
+import { ReviewExplainer } from "./lib/review-explain.ts";
 import { TestRuns } from "./lib/test-runs.ts";
 import { Monitors } from "./lib/monitors/index.ts";
 import { Status } from "./lib/status/index.ts";
@@ -102,6 +105,8 @@ export interface AppDeps {
 	previews: Previews;
 	/** What fails on each repository's base branch, and projects' runs compared with it. */
 	testBaselines: TestBaselines;
+	/** Review digests of projects' repositories, cached per head, and read ticks. */
+	review: ReviewDigests;
 	/** Test runs in progress (and the last ones that ended), per project, as runners report them. */
 	testRuns: TestRuns;
 	/** Flows, environments, cron monitors, insights and their alerts (docs/monitors.md). */
@@ -120,6 +125,8 @@ export interface AppDeps {
 	boxSessions: BoxSessions;
 	/** Called when a terminal is closed through the API. */
 	terminalClosed: ((record: TerminalRecord) => void)[];
+	/** Someone's access to a workspace (or to everything, without one) changed: their terminals are checked again. */
+	terminalAccessChanged: ((change: AccessChange) => Promise<void>)[];
 	/** How many live workspaces a runner hosts. */
 	runnerWorkspaceCount: (runnerId: string) => Promise<number>;
 	/** Called after someone joins through an invite (workspace roles hook in here). */
@@ -140,6 +147,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	if (env.CUSTOMER_SECRETS_SEALED) secrets.refuse = (scope, name) => !isYardOwnSecret(scope, name);
 	const cluster = new Cluster(env, db, masterKey);
 	const links = new LinkRegistry();
+	links.gitHost = new URL(env.GITHUB_WEB_URL).host;
 	const sealed = new SealedStore(db);
 	const deps: AppDeps = {
 		env,
@@ -178,6 +186,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		apps: null as never,
 		previews: null as never,
 		testBaselines: null as never,
+		review: null as never,
 		testRuns: null as never,
 		monitors: null as never,
 		status: null as never,
@@ -187,6 +196,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		terminals: new Terminals(),
 		boxSessions: new BoxSessions(masterKey),
 		terminalClosed: [],
+		terminalAccessChanged: [],
 		runnerWorkspaceCount: async () => 0,
 		inviteAccepted: [],
 		wsRoutes: [],
@@ -245,6 +255,8 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.apps = new Apps(deps, masterKey);
 	deps.previews = new Previews(deps, masterKey);
 	deps.apps.install();
+	deps.review = new ReviewDigests(deps);
+	new ReviewExplainer(deps).install();
 	deps.testBaselines = new TestBaselines(deps);
 	deps.testBaselines.install();
 	deps.monitors = new Monitors(deps);

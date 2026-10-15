@@ -6368,6 +6368,191 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{org}/runners/{id}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The setup steps of an organization's runner no machine has connected yet, with its setup token (org admins). 409 `runner_set_up` once one has */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreatedRunner"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/runners/{id}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The setup steps of an official runner no machine has connected yet, with its setup token (instance admins) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreatedRunner"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/runners/{id}/rotate-token": {
         parameters: {
             query?: never;
@@ -7716,6 +7901,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/runners/{id}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The setup steps of a personal runner no machine has connected yet, with its setup token. 409 `runner_set_up` once one has */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreatedRunner"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/runners/{id}/device/approve": {
         parameters: {
             query?: never;
@@ -8359,7 +8636,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What runs and waits on an organization's runner, and what failed (org admins) */
+        /** What runs and waits on an organization's runner, and what failed (org members; only admins see other people's turns) */
         get: {
             parameters: {
                 query?: never;
@@ -9111,7 +9388,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back. */
+        /** Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back. With `whenIdle` it answers `{ pending: true }` and the runner installs once nothing runs (runner 0.30.0+; an older one: 409 `runner_update_when_idle_unsupported`). */
         post: {
             parameters: {
                 query?: never;
@@ -9134,7 +9411,200 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["RunnerUpdateStarted"];
+                        "application/json": components["schemas"]["RunnerUpdateResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org}/runners/{id}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restart an online organization runner on the build it has (org admins). While something runs on it, 409 `runner_busy` lists it; with `force` it restarts anyway and the agent turns it cut off carry on once it is back. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RestartRunnerBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunnerRestartResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/runners/{id}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restart an online personal runner on the build it has. `force` and the 409 `runner_busy` answer as for an organization runner. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RestartRunnerBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunnerRestartResult"];
                     };
                 };
                 /** @description Invalid request */
@@ -9292,7 +9762,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/admin/runners/{id}/update": {
+    "/v1/orgs/{org}/runners/{id}/cancel-update": {
         parameters: {
             query?: never;
             header?: never;
@@ -9301,7 +9771,100 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Have any online runner install the newest build and restart (instance admins). `force` as for an organization runner. */
+        /** Drop an update that waits for an organization runner to be idle (org admins) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Runner"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/runners/{id}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Have an online personal runner install the newest build and restart. `force` and `whenIdle`, and the 409 `runner_busy` answer, as for an organization runner. */
         post: {
             parameters: {
                 query?: never;
@@ -9323,7 +9886,379 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["RunnerUpdateStarted"];
+                        "application/json": components["schemas"]["RunnerUpdateResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/runners/{id}/busy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What runs on a personal runner now and an update would stop. Work in workspaces the caller cannot see is only counted. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunnerBusy"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/runners/{id}/cancel-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Drop an update that waits for a personal runner to be idle */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Runner"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/runners/{id}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Have any online runner install the newest build and restart (instance admins). `force` and `whenIdle` as for an organization runner. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateRunnerNowBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunnerUpdateResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/runners/{id}/cancel-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Drop an update that waits for any runner to be idle (instance admins) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Runner"];
                     };
                 };
                 /** @description Invalid request */
@@ -9556,6 +10491,1135 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org}/runners/{id}/hosting/proxy-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The config to paste into the reverse proxy in front of this runner (Traefik/Coolify, nginx or Caddy), for its verified domains and listen address (org admins) */
+        get: {
+            parameters: {
+                query?: {
+                    flavor?: "traefik" | "nginx" | "caddy";
+                    upstream?: "loopback" | "bridge";
+                };
+                header?: never;
+                path: {
+                    org: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunnerProxyConfig"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/runners/{id}/hosting/proxy-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The config to paste into the reverse proxy in front of this runner (Traefik/Coolify, nginx or Caddy), for its verified domains and listen address (its owner) */
+        get: {
+            parameters: {
+                query?: {
+                    flavor?: "traefik" | "nginx" | "caddy";
+                    upstream?: "loopback" | "bridge";
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunnerProxyConfig"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/runners/{id}/hosting/proxy-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The config to paste into the reverse proxy in front of this runner (Traefik/Coolify, nginx or Caddy), for its verified domains and listen address (instance admins, official runners) */
+        get: {
+            parameters: {
+                query?: {
+                    flavor?: "traefik" | "nginx" | "caddy";
+                    upstream?: "loopback" | "bridge";
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunnerProxyConfig"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org}/runners/{id}/hosting/test-route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test that a sample host under the runner's verified domain reaches it through the proxy in front, and say what is missing: DNS, a router or the certificate (org admins) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunnerRouteCheck"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/runners/{id}/hosting/test-route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test that a sample host under the runner's verified domain reaches it through the proxy in front, and say what is missing: DNS, a router or the certificate (its owner) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunnerRouteCheck"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/runners/{id}/hosting/test-route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test that a sample host under the runner's verified domain reaches it through the proxy in front, and say what is missing: DNS, a router or the certificate (instance admins, official runners) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunnerRouteCheck"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org}/runners/{id}/hosting/doctor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the runner's hosting doctor (read only): the deployment mode found, a checklist, and a proposed fix as a diff. Changes nothing (org admins). 409 when the runner is offline or too old */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostingDoctorReport"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/runners/{id}/hosting/doctor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the runner's hosting doctor (read only): the deployment mode found, a checklist, and a proposed fix as a diff. Changes nothing (its owner). 409 when the runner is offline or too old */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostingDoctorReport"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/runners/{id}/hosting/doctor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the runner's hosting doctor (read only): the deployment mode found, a checklist, and a proposed fix as a diff. Changes nothing (instance admins, official runners). 409 when the runner is offline or too old */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostingDoctorReport"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org}/runners/{id}/hosting/doctor/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply the doctor's proposal with this id, and only what it listed; the doctor then runs again with the route test. A proposal that changed since the report is refused (org admins; audited) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RunnerHostingDoctorApplyBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostingDoctorApplyResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/runners/{id}/hosting/doctor/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply the doctor's proposal with this id, and only what it listed; the doctor then runs again with the route test. A proposal that changed since the report is refused (its owner; audited) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RunnerHostingDoctorApplyBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostingDoctorApplyResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/runners/{id}/hosting/doctor/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply the doctor's proposal with this id, and only what it listed; the doctor then runs again with the route test. A proposal that changed since the report is refused (instance admins, official runners; audited) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RunnerHostingDoctorApplyBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostingDoctorApplyResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -17352,6 +19416,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{ws}/board-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The docs and prototypes of every board the caller may open */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BoardItemsList"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sheets/{id}": {
         parameters: {
             query?: never;
@@ -17792,14 +19948,14 @@ export interface paths {
         };
         trace?: never;
     };
-    "/v1/boards/{id}/members": {
+    "/v1/sheets/{id}/members": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Who is on a board's list */
+        /** Who may open a sheet (a canvas, or a tab with its docs), and who is on its list */
         get: {
             parameters: {
                 query?: never;
@@ -17884,7 +20040,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/boards/{id}/members/{user}": {
+    "/v1/sheets/{id}/access": {
         parameters: {
             query?: never;
             header?: never;
@@ -17892,7 +20048,103 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Put someone on a board's list, or change their role there */
+        /** Open a sheet to the workspace, or restrict it to its list */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetSheetAccessBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BoardMembers"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sheets/{id}/members/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put someone on a sheet's list, or change their role there */
         put: {
             parameters: {
                 query?: never;
@@ -17975,7 +20227,7 @@ export interface paths {
             };
         };
         post?: never;
-        /** Take someone off a board's list */
+        /** Take someone off a sheet's list */
         delete: {
             parameters: {
                 query?: never;
@@ -23331,7 +25583,87 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename an agent account */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RenameAgentAccountBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentAccount"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/v1/agent-accounts/{id}/active": {
@@ -23968,6 +26300,7 @@ export interface paths {
             parameters: {
                 query?: {
                     container?: string;
+                    canvas?: string;
                 };
                 header?: never;
                 path: {
@@ -24062,6 +26395,7 @@ export interface paths {
             parameters: {
                 query?: {
                     container?: string;
+                    canvas?: string;
                     board?: string;
                     doc?: "none" | string;
                 };
@@ -24146,6 +26480,7 @@ export interface paths {
             parameters: {
                 query?: {
                     container?: string;
+                    canvas?: string;
                     board?: string;
                     doc?: string;
                 };
@@ -33508,6 +35843,194 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/containers/{id}/apps/{repo}/{name}/terminal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open a shell in the app's container (it must be running); the terminal then attaches over the usual terminal socket */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    repo: string;
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Terminal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/apps/{repo}/{name}/terminal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open a shell in the app's container (it must be running); the terminal then attaches over the usual terminal socket */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    repo: string;
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Terminal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/containers/{id}/apps/{repo}/{name}/logs": {
         parameters: {
             query?: never;
@@ -33985,6 +36508,372 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/containers/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The review digest of a project's repository at its current head, with this user's read ticks that still hold. A head with no digest starts one on the runner and answers `pending`: poll until `ready` */
+        get: {
+            parameters: {
+                query?: {
+                    repo?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReviewState"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/containers/{id}/review/read/{changeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Tick a change as read by this user. The tick holds while the change keeps this content hash: a later commit that changes it clears it */
+        put: {
+            parameters: {
+                query?: {
+                    repo?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                    changeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReviewReadBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Take this user's tick off a change */
+        delete: {
+            parameters: {
+                query?: {
+                    repo?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                    changeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/containers/{id}/review/checklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The digest's Before you deploy items as a Markdown checklist (409 `digest_not_ready` before the first digest) */
+        get: {
+            parameters: {
+                query?: {
+                    repo?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReviewChecklist"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -50004,7 +52893,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        status?: "new" | "seen" | "done";
+                        status?: "new" | "seen" | "in_progress" | "done";
                         archived?: boolean;
                     };
                 };
@@ -50019,7 +52908,7 @@ export interface paths {
                         "application/json": {
                             id: string;
                             /** @enum {string} */
-                            status: "new" | "seen" | "done";
+                            status: "new" | "seen" | "in_progress" | "done";
                             archivedAt: string | null;
                         };
                     };
@@ -50643,11 +53532,43 @@ export interface components {
                 workspace?: components["schemas"]["DefaultWorkspaceContext"];
                 project?: components["schemas"]["DefaultProjectContext"];
             };
+            pins?: {
+                [key: string]: components["schemas"]["NavPin"][];
+            };
+            recent?: components["schemas"]["RecentItem"][];
         };
         /** @enum {string} */
         DefaultWorkspaceContext: "workspace" | "pinned";
         /** @enum {string} */
         DefaultProjectContext: "project" | "pinned";
+        NavPin: {
+            /** @enum {string} */
+            kind: "doc" | "prototype" | "project" | "research" | "block" | "file" | "repo";
+            id: string;
+            label: string;
+            boardId?: string | null;
+            sheetId?: string | null;
+            blockType?: string;
+            path?: string;
+            repoId?: string;
+            ref?: {
+                /** @enum {string} */
+                type: "branch" | "pr" | "commit";
+                name: string;
+                number?: number;
+            };
+        };
+        RecentItem: {
+            /** @enum {string} */
+            kind: "doc" | "prototype" | "project" | "research" | "file";
+            id: string;
+            workspace: string;
+            board?: string;
+            title: string;
+            at: string;
+            count: number;
+            since: string;
+        };
         UpdatePreferencesBody: {
             layout?: {
                 leftOpen?: boolean;
@@ -50675,6 +53596,10 @@ export interface components {
                 workspace?: components["schemas"]["DefaultWorkspaceContext"];
                 project?: components["schemas"]["DefaultProjectContext"];
             };
+            pins?: {
+                [key: string]: components["schemas"]["NavPin"][];
+            };
+            recent?: components["schemas"]["RecentItem"][];
         };
         EmailPreferences: {
             security: boolean;
@@ -51097,12 +54022,28 @@ export interface components {
                     maxApps: number;
                 };
                 vault?: boolean;
+                quota?: {
+                    orgId: string;
+                    used: {
+                        boxes: number;
+                        apps: number;
+                        cpu: number;
+                        memoryMb: number;
+                    };
+                    limit: {
+                        boxes?: number;
+                        apps?: number;
+                        cpu?: number;
+                        memoryMb?: number;
+                    };
+                };
                 composeFile?: number | null;
             } | null;
             version: string | null;
             lastSeenAt: string | null;
             workspaceCount: number;
             createdAt: string;
+            setupPending: boolean;
             device: components["schemas"]["RunnerDevice"];
             direct: components["schemas"]["RunnerDirect"];
             owner: {
@@ -51113,6 +54054,7 @@ export interface components {
             othersCanEdit: boolean;
             agentConcurrency: number | null;
             load: components["schemas"]["RunnerLoadSettings"];
+            updatePending: boolean;
             hosting: {
                 enabled: boolean;
                 domain: string | null;
@@ -51122,6 +54064,13 @@ export interface components {
                 edge: boolean;
                 acceptsWorkspaces: boolean;
             };
+            token: {
+                rotatedAt: string;
+                rotatedBy: {
+                    id: string;
+                    name: string;
+                } | null;
+            } | null;
         };
         RunnerDevice: {
             /** @enum {string} */
@@ -51213,7 +54162,16 @@ export interface components {
                 memPercent: number | null;
                 queueLength: number;
                 runningTurns: number;
+                diskUsedBytes: number | null;
+                diskTotalBytes: number | null;
             } | null;
+            hostedApps: number;
+            counts: {
+                running: number;
+                queued: number;
+                held: number;
+                failed: number;
+            };
             entries: components["schemas"]["RunnerQueueEntry"][];
         };
         RunnerQueueEntry: {
@@ -51248,19 +54206,37 @@ export interface components {
         RetryFailedBody: {
             workspaceId?: string;
         };
+        RunnerUpdateResult: components["schemas"]["RunnerUpdateStarted"] | components["schemas"]["RunnerUpdatePending"];
         RunnerUpdateStarted: {
             from: string;
             to: string;
             /** @enum {string} */
             restart: "service" | "container" | "self";
         };
+        RunnerUpdatePending: {
+            /** @enum {boolean} */
+            pending: true;
+        };
         UpdateRunnerNowBody: {
+            /** @default false */
+            force: boolean;
+            /** @default false */
+            whenIdle: boolean;
+        };
+        RunnerRestartResult: {
+            /** @enum {string} */
+            restart: "service" | "container" | "self";
+        };
+        RestartRunnerBody: {
             /** @default false */
             force: boolean;
         };
         RunnerBusy: {
             work: components["schemas"]["RunnerBusyItem"][];
             hidden: number;
+            listed: boolean;
+            whenIdle: boolean;
+            version: string | null;
         };
         RunnerBusyItem: {
             /** @enum {string} */
@@ -51336,8 +54312,94 @@ export interface components {
             lastError: string | null;
             listen?: string | null;
             /** @enum {string|null} */
-            listenFrom?: "env" | "machine" | "yard" | "default" | null;
+            listenFrom?: "env" | "machine" | "yard" | "default" | "auto" | null;
+            listenSuggestion?: string | null;
+            behindProxy?: {
+                owner: string;
+                /** @enum {string} */
+                ownerKind: "container" | "process" | "unknown";
+                upstream: string;
+                bridgeUpstream?: string | null;
+                reason: string;
+            } | null;
+            proxyInfo?: {
+                id: string;
+                name: string;
+                network: string;
+                image: string;
+                dataDir: string;
+                adoptedLegacy: boolean;
+            } | null;
+            problems?: {
+                /** @enum {string} */
+                kind: "name_conflict" | "join_failed" | "published_on_loopback" | "proxy_missing";
+                message: string;
+                fix: string;
+                network?: string | null;
+            }[] | null;
         } | null;
+        RunnerProxyConfig: {
+            /** @enum {string} */
+            flavor: "traefik" | "nginx" | "caddy";
+            text: string;
+            path: string | null;
+            upstream: string | null;
+            domains: string[];
+            bridgeUpstream: string | null;
+            needsDns01: boolean;
+            error: string | null;
+        };
+        RunnerRouteCheck: {
+            ok: boolean;
+            cause: string;
+            host: string | null;
+            message: string;
+            fix: string | null;
+        };
+        HostingDoctorReport: {
+            /** @enum {string} */
+            mode: "host-direct" | "container" | "coolify" | "host-proxy" | "standalone";
+            modeSummary: string;
+            checks: {
+                id: string;
+                /** @enum {string} */
+                status: "ok" | "warn" | "fail" | "skipped";
+                title: string;
+                reason: string;
+            }[];
+            skipped: {
+                check: string;
+                why: string;
+            }[];
+            proposal: {
+                id: string;
+                summary: string;
+                changes: {
+                    /** @enum {string} */
+                    kind: "listen" | "route-file";
+                    target: string;
+                    before: string | null;
+                    after: string;
+                }[];
+                unifiedDiff: string;
+                manual: string[];
+                applicable: boolean;
+            } | null;
+            route: {
+                ok: boolean;
+                cause: string;
+                host: string | null;
+                message: string;
+                fix: string | null;
+            } | null;
+        };
+        HostingDoctorApplyResult: {
+            applied: string[];
+            report: components["schemas"]["HostingDoctorReport"];
+        };
+        RunnerHostingDoctorApplyBody: {
+            proposalId: string;
+        };
         RunnerHostingBody: {
             enabled: boolean;
             domain?: string | null;
@@ -51668,6 +54730,7 @@ export interface components {
             autoApproveSpec: boolean;
             autoPush: boolean;
             autoOpenPr: boolean;
+            prProjectContext: boolean;
             autoResume: boolean;
             verificationDepth: components["schemas"]["VerificationDepth"];
             mergeQueueWaitForChecks: boolean;
@@ -51753,6 +54816,7 @@ export interface components {
             autoApproveSpec?: boolean;
             autoPush?: boolean;
             autoOpenPr?: boolean;
+            prProjectContext?: boolean;
             autoResume?: boolean;
             verificationDepth?: components["schemas"]["VerificationDepth"];
             mergeQueueWaitForChecks?: boolean;
@@ -51970,8 +55034,10 @@ export interface components {
                 name: string;
             } | null;
             /** @enum {string} */
-            kind: "tab" | "investigation";
+            kind: "tab" | "investigation" | "canvas";
             investigation: components["schemas"]["SheetInvestigation"];
+            /** @enum {string} */
+            access: "workspace" | "restricted";
         };
         SheetInvestigation: {
             question: string;
@@ -51995,9 +55061,32 @@ export interface components {
         };
         /** @enum {string|null} */
         BoardIcon: "board" | "grid" | "layers" | "list" | "table" | "note" | "pencil" | "image" | "code" | "terminal" | "branch" | "activity" | "monitor" | "server" | "globe" | "chat" | "megaphone" | "mail" | "users" | "folder" | "pin" | "bell" | "key" | "home" | null;
+        BoardItemsList: {
+            boards: components["schemas"]["BoardItems"][];
+        };
+        BoardItems: {
+            boardId: string;
+            docs: {
+                id: string;
+                title: string;
+                untitled: boolean;
+                archived: boolean;
+                excerpt: string;
+                createdAt: string | null;
+            }[];
+            prototypes: {
+                id: string;
+                title: string;
+                archived: boolean;
+                round: number;
+                image: string | null;
+            }[];
+        };
         CreateSheetBody: {
             name: string;
             boardId?: string;
+            /** @enum {string} */
+            kind?: "tab" | "canvas";
         };
         UpdateSheetBody: {
             name?: string;
@@ -52029,6 +55118,10 @@ export interface components {
             email: string;
             /** @enum {string} */
             role: "editor" | "viewer";
+        };
+        SetSheetAccessBody: {
+            /** @enum {string} */
+            access: "workspace" | "restricted";
         };
         SetBoardMemberBody: {
             /** @enum {string} */
@@ -52139,6 +55232,10 @@ export interface components {
             specBlockId: string | null;
             /** @default null */
             sourceSheetId: string | null;
+            /** @default null */
+            sourceDocId: string | null;
+            /** @default [] */
+            linkedItems: components["schemas"]["ProjectLink"][];
             closedAt: string | null;
             unstarted: boolean;
             agent: {
@@ -52194,6 +55291,8 @@ export interface components {
             /** @enum {string} */
             origin: "agent" | "compare" | "baseline";
             processId: string | null;
+            turnId?: string;
+            chatId?: string;
             /** @enum {string} */
             source: "output" | "file" | "activity";
             /** @enum {string|null} */
@@ -52276,6 +55375,13 @@ export interface components {
             at: string;
             commits: components["schemas"]["CommitShas"];
         } | null;
+        ProjectLink: {
+            /** @enum {string} */
+            kind: "doc" | "prototype" | "file" | "project" | "research";
+            id: string;
+            label?: string;
+            boardId?: string;
+        };
         ContainerRepo: {
             repoId: string;
             slug: string;
@@ -52738,6 +55844,7 @@ export interface components {
                 name: string;
                 orgName: string;
             }[];
+            email: string | null;
             lastUsedAt: string | null;
             createdAt: string;
         };
@@ -52747,6 +55854,9 @@ export interface components {
             label?: string;
             apiKey?: string;
             sealedApiKey?: components["schemas"]["SealedSecretCopy"][];
+        };
+        RenameAgentAccountBody: {
+            label: string;
         };
         AgentLoginState: {
             accountId: string;
@@ -52785,6 +55895,8 @@ export interface components {
             blockTitle: string | null;
             boardId: string | null;
             docId: string | null;
+            scope: components["schemas"]["ChatScopeKind"];
+            scopeId: string | null;
             /** @enum {string} */
             status: "idle" | "running" | "awaiting_input" | "error" | "background";
             messages: components["schemas"]["ChatMessage"][];
@@ -52801,6 +55913,8 @@ export interface components {
             } | null;
             seq: number;
         } | null;
+        /** @enum {string} */
+        ChatScopeKind: "workspace" | "doc" | "prototype" | "project" | "investigation" | "canvas";
         ChatMessage: {
             id: string;
             chatId: string;
@@ -52866,6 +55980,8 @@ export interface components {
                 repos: string[];
                 /** @default [] */
                 files: string[];
+                /** @default [] */
+                unresolved: string[];
             } | {
                 /** @enum {string} */
                 kind: "app";
@@ -52909,6 +56025,11 @@ export interface components {
                         public: boolean;
                         /** @enum {string} */
                         visibility?: "team" | "public";
+                        forward?: {
+                            path: string;
+                            app: string;
+                            port?: string;
+                        }[];
                     }[];
                     /** @default {} */
                     env: {
@@ -52989,6 +56110,7 @@ export interface components {
                 message: string;
                 auth: boolean;
                 interrupted?: boolean;
+                accountId?: string;
             } | null;
             cancelled: boolean;
             agent: {
@@ -53006,6 +56128,7 @@ export interface components {
             resources?: components["schemas"]["ChatResourcesNotice"];
             followUp?: components["schemas"]["ChatFollowUp"];
             fromProject?: components["schemas"]["ChatProjectRef"];
+            fromChat?: components["schemas"]["ChatFromChat"];
             sentTo?: components["schemas"]["ChatProjectRef"];
             turnUsage: components["schemas"]["ChatTurnUsage"];
             filed?: components["schemas"]["ChatFiledAction"];
@@ -53195,6 +56318,12 @@ export interface components {
             title: string;
             href: string;
         };
+        ChatFromChat: {
+            chatId: string;
+            title: string;
+            /** @enum {string} */
+            scope: "workspace" | "doc" | "prototype" | "project" | "investigation" | "canvas";
+        };
         ChatTurnUsage: {
             inputTokens: number;
             outputTokens: number;
@@ -53259,6 +56388,8 @@ export interface components {
             blockTitle: string | null;
             boardId: string | null;
             docId: string | null;
+            scope: components["schemas"]["ChatScopeKind"];
+            scopeId: string | null;
             title: string | null;
             /** @enum {string} */
             status: "idle" | "running" | "awaiting_input" | "error" | "background";
@@ -53270,6 +56401,7 @@ export interface components {
             boardId?: string;
             docId?: string;
             title?: string;
+            canvasId?: string;
         };
         OpenBlockChatBody: {
             blockId: string;
@@ -53313,24 +56445,42 @@ export interface components {
             monitorIds?: string[];
             statIds?: string[];
             allStats?: boolean;
+            reviewChanges?: {
+                repo: string;
+                changeId: string;
+            }[];
             draftMonitors?: {
                 repos: string[];
                 kinds: ("flow" | "cron" | "environment")[];
                 note?: string;
             };
+            location?: components["schemas"]["ChatPlace"];
             boardId?: string;
             docId?: string;
             contextDocs?: components["schemas"]["ChatContextDoc"][];
+            contextCanvases?: components["schemas"]["ChatContextCanvas"][];
             prototypePrefs?: components["schemas"]["PrototypePrefs"];
+            added?: components["schemas"]["ChatAdded"];
             /** @enum {string} */
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;
             effort?: string;
         };
+        ChatPlace: {
+            /** @enum {string} */
+            page: "workspace" | "docs" | "doc" | "prototypes" | "prototype" | "projects" | "project" | "investigate" | "investigation" | "canvas" | "monitors" | "files" | "other";
+            id?: string;
+            sheetId?: string | null;
+            tab?: string;
+            title?: string;
+        };
         ChatContextDoc: {
             docId: string;
             whole: boolean;
             sections?: string[];
+        };
+        ChatContextCanvas: {
+            sheetId: string;
         };
         PrototypePrefs: {
             /** @enum {string} */
@@ -53339,6 +56489,12 @@ export interface components {
             /** @enum {string} */
             look?: "wireframe" | "product" | "polished";
             also?: ("empty" | "errors" | "loading" | "dialogs")[];
+        };
+        ChatAdded: {
+            /** @default [] */
+            blockIds: string[];
+            /** @default [] */
+            repos: string[];
         };
         EditQueuedBody: {
             text: string;
@@ -53384,6 +56540,8 @@ export interface components {
             blockIds: string[];
             sheetId?: string | null;
             blocks?: components["schemas"]["BlockRef"][];
+            docId?: string;
+            linkedItems?: components["schemas"]["ProjectLink"][];
             excludedPins?: string[];
             /** @default [] */
             repos: {
@@ -53675,6 +56833,11 @@ export interface components {
                     public: boolean;
                     /** @enum {string} */
                     visibility?: "team" | "public";
+                    forward?: {
+                        path: string;
+                        app: string;
+                        port?: string;
+                    }[];
                 }[];
                 /** @default {} */
                 env: {
@@ -53753,6 +56916,11 @@ export interface components {
                     public: boolean;
                     /** @enum {string} */
                     visibility?: "team" | "public";
+                    forward?: {
+                        path: string;
+                        app: string;
+                        port?: string;
+                    }[];
                 }[];
                 /** @default {} */
                 env: {
@@ -53865,6 +57033,11 @@ export interface components {
                     public: boolean;
                     /** @enum {string} */
                     visibility?: "team" | "public";
+                    forward?: {
+                        path: string;
+                        app: string;
+                        port?: string;
+                    }[];
                 }[];
                 /** @default {} */
                 env: {
@@ -53953,6 +57126,11 @@ export interface components {
                     public: boolean;
                     /** @enum {string} */
                     visibility?: "team" | "public";
+                    forward?: {
+                        path: string;
+                        app: string;
+                        port?: string;
+                    }[];
                 }[];
                 /** @default {} */
                 env: {
@@ -53991,6 +57169,10 @@ export interface components {
             noWorktree: boolean;
             envIssues: number;
             instance: components["schemas"]["AppInstance"];
+            hostRename?: {
+                from: string;
+                to: string;
+            } | null;
         };
         AppInstance: {
             id: string;
@@ -54013,6 +57195,7 @@ export interface components {
         };
         AppActionBody: {
             keepData?: boolean;
+            renameHost?: boolean;
         };
         WorkspaceApps: {
             apps: components["schemas"]["ResolvedApp"][];
@@ -54066,6 +57249,187 @@ export interface components {
         HostedTicketBody: {
             /** Format: uri */
             url: string;
+        };
+        ReviewState: {
+            repo: string;
+            repos: components["schemas"]["ReviewRepo"][];
+            status: components["schemas"]["ReviewStatus"];
+            digest: components["schemas"]["ReviewDigest"];
+            explanations: components["schemas"]["ReviewExplanations"];
+            explaining: boolean;
+            reads: {
+                [key: string]: string;
+            };
+            error: string | null;
+            computedAt: string | null;
+        };
+        ReviewRepo: {
+            slug: string;
+            name: string;
+            base: string;
+            prNumber: number | null;
+            prUrl: string | null;
+        };
+        /** @enum {string} */
+        ReviewStatus: "pending" | "ready" | "failed";
+        ReviewDigest: {
+            baseSha: string;
+            headSha: string;
+            truncated: boolean;
+            stats: components["schemas"]["ReviewStats"];
+            changes: components["schemas"]["ReviewChange"][];
+            setup: components["schemas"]["ReviewSetupItem"][];
+        } | null;
+        ReviewStats: {
+            linesChanged: number;
+            linesToRead: number;
+            setupSteps: number;
+            foldedLines: number;
+            movedOrRepeated: number;
+            files: number;
+            parsers: string[];
+            unparsed: {
+                path: string;
+                /** @enum {string} */
+                reason: "noGrammar" | "parseError" | "tooLarge" | "binary";
+            }[];
+        };
+        ReviewChange: {
+            id: string;
+            group: components["schemas"]["ReviewGroup"];
+            kind: string;
+            paths: string[];
+            symbol: {
+                name: string;
+                kind: string;
+            } | null;
+            additions: number;
+            deletions: number;
+            contentHash: string;
+            reach: components["schemas"]["ReviewReach"];
+            readAs: string;
+            proof: components["schemas"]["ReviewProof"];
+            meaning: components["schemas"]["ReviewMeaning"];
+            risk: {
+                score: number;
+                reason: string;
+            };
+            summary: string;
+            hunks: components["schemas"]["ReviewHunk"][];
+        };
+        /** @enum {string} */
+        ReviewGroup: "readFirst" | "moved" | "sameEdit" | "newCode" | "setup" | "tests" | "folded";
+        ReviewReach: {
+            callers: number;
+            testCallers: number;
+            through: string | null;
+            /** @enum {string} */
+            measured: "syntax" | "text";
+            note: string;
+        } | null;
+        ReviewProof: {
+            rule: string;
+            holds: boolean;
+            detail: string;
+        } | null;
+        ReviewMeaning: {
+            /** @enum {string} */
+            type: "snapshot";
+            tables: {
+                name: string;
+                /** @enum {string} */
+                status: "new" | "changed" | "removed";
+                columns: {
+                    name: string;
+                    type: string;
+                    /** @enum {string} */
+                    status: "new" | "changed" | "removed" | "same";
+                }[];
+                indexes: string[];
+                foreignKeys: string[];
+                inSql: boolean;
+            }[];
+            previous: string | null;
+            sql: string[];
+        } | {
+            /** @enum {string} */
+            type: "journal";
+            entries: {
+                tag: string;
+                inPullRequest: boolean;
+            }[];
+        } | {
+            /** @enum {string} */
+            type: "lockfile";
+            format: string;
+            added: {
+                name: string;
+                from: string | null;
+                to: string | null;
+            }[];
+            removed: {
+                name: string;
+                from: string | null;
+                to: string | null;
+            }[];
+            moved: {
+                name: string;
+                from: string | null;
+                to: string | null;
+            }[];
+            manifests: string[];
+        } | {
+            /** @enum {string} */
+            type: "generated";
+            detected: string;
+            source: string | null;
+        } | {
+            /** @enum {string} */
+            type: "renames";
+            rows: {
+                before: string;
+                after: string;
+                pairedBy: string;
+                guess: boolean;
+            }[];
+            breaking: string | null;
+        } | null;
+        ReviewHunk: {
+            path: string;
+            header: string;
+            lines: components["schemas"]["ReviewHunkLine"][];
+            omitted: number;
+        };
+        ReviewHunkLine: {
+            /** @enum {string} */
+            kind: "context" | "add" | "del" | "rename" | "collapsed";
+            text: string;
+            oldLine: number | null;
+            newLine: number | null;
+        };
+        ReviewSetupItem: {
+            type: components["schemas"]["ReviewSetupType"];
+            title: string;
+            detail: string;
+            paths: string[];
+            snippet: string | null;
+        };
+        /** @enum {string} */
+        ReviewSetupType: "migration" | "envNew" | "envRemoved" | "cron" | "routes" | "compose" | "versions" | "inputs" | "removed" | "guide";
+        ReviewExplanations: {
+            whatChanged: {
+                text: string;
+                changeIds: string[];
+            }[];
+            perChange: {
+                [key: string]: string;
+            };
+        } | null;
+        ReviewReadBody: {
+            contentHash: string;
+        };
+        ReviewChecklist: {
+            markdown: string;
         };
         PreviewPorts: {
             enabled: boolean;
@@ -55340,6 +58704,7 @@ export interface components {
             body: string;
             href: string;
             readAt: string | null;
+            settledAt: string | null;
             createdAt: string;
         };
         FeedbackBody: {
@@ -55397,7 +58762,7 @@ export interface components {
             chatId: string | null;
             messageId: string | null;
             /** @enum {string} */
-            status: "new" | "seen" | "done";
+            status: "new" | "seen" | "in_progress" | "done";
             archivedAt: string | null;
             context: components["schemas"]["FeedbackContext"] & (Record<string, never> | null);
             entry: {
@@ -55455,7 +58820,7 @@ export interface components {
         /** @enum {string} */
         FeedbackKind: "feature" | "bug" | "other";
         /** @enum {string} */
-        FeedbackStatus: "new" | "seen" | "done";
+        FeedbackStatus: "new" | "seen" | "in_progress" | "done";
         CreateFeedbackEntryBody: {
             kind?: components["schemas"]["FeedbackKind"];
             /** @default  */
@@ -55701,12 +59066,28 @@ export interface components {
                     maxApps: number;
                 };
                 vault?: boolean;
+                quota?: {
+                    orgId: string;
+                    used: {
+                        boxes: number;
+                        apps: number;
+                        cpu: number;
+                        memoryMb: number;
+                    };
+                    limit: {
+                        boxes?: number;
+                        apps?: number;
+                        cpu?: number;
+                        memoryMb?: number;
+                    };
+                };
                 composeFile?: number | null;
             } | null;
             version: string | null;
             lastSeenAt: string | null;
             workspaceCount: number;
             createdAt: string;
+            setupPending: boolean;
             device: components["schemas"]["RunnerDevice"];
             direct: components["schemas"]["RunnerDirect"];
             owner: {
@@ -55717,6 +59098,7 @@ export interface components {
             othersCanEdit: boolean;
             agentConcurrency: number | null;
             load: components["schemas"]["RunnerLoadSettings"];
+            updatePending: boolean;
             hosting: {
                 enabled: boolean;
                 domain: string | null;
@@ -55726,6 +59108,13 @@ export interface components {
                 edge: boolean;
                 acceptsWorkspaces: boolean;
             };
+            token: {
+                rotatedAt: string;
+                rotatedBy: {
+                    id: string;
+                    name: string;
+                } | null;
+            } | null;
             org: {
                 id: string;
                 name: string;

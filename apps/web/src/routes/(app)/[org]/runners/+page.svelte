@@ -1,17 +1,19 @@
 <script lang="ts">
 	import { belowMinimum, RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
-	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerBusyList, RunnerDeviceChange, RunnerRow, RunnerVaultApproval, Segmented, TextField } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerDeviceChange, RunnerRow, RunnerVaultApproval, Segmented, TextField } from "@yard/shared/ui";
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { busyRows, type CreatedRunner, type Runner, runnerComposeNotice, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
+	import { type CreatedRunner, type Runner, runnerComposeNotice, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { VaultState } from "#lib/state/vault.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
-	import { type Platform, type RegisterStep, registerSteps, STUCK_COMMANDS, stillNotOnline, waitPhase, waitText } from "#lib/runners/register-steps.ts";
+	import { cancelRunnerUpdate, restartRunner, updateRunner } from "#lib/runners/update.ts";
+	import RunnerUpdateConfirm from "#lib/runners/RunnerUpdateConfirm.svelte";
+	import type { Platform } from "#lib/runners/register-steps.ts";
+	import RunnerSetupSteps from "#lib/runners/RunnerSetupSteps.svelte";
 
 	const org = getOrgState();
 	const runners = new RunnersState(() => org.org?.id);
@@ -65,21 +67,10 @@
 	const slug = $derived(runnerName(name));
 	const nameHint = $derived(name.trim() ? (slug ? `It will be registered as ${slug}` : "Use letters or numbers") : "Lowercase letters, numbers and dashes. Spaces become dashes.");
 
-	/** The runner whose update request is on its way. */
-	let updateBusy = $state<string | null>(null);
-
-	const PLATFORMS = [
-		{ value: "unix", label: "Terminal" },
-		{ value: "windows", label: "PowerShell" },
-		{ value: "installed", label: "CLI" },
-		{ value: "compose", label: "Docker Compose" },
-	];
 	/** Guess the person's own machine; they can switch. */
 	let platform = $state<Platform>(typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "windows" : "unix");
 
 	const createdRunner = $derived(created ? runners.runners.find((r) => r.id === created!.runner.id) : undefined);
-	const createdPhase = $derived(waitPhase(createdRunner));
-	const createdStuck = $derived(stillNotOnline(createdRunner, now));
 	const latest = $derived(runners.releases?.latest ?? null);
 
 	function openRegister() {
@@ -102,16 +93,6 @@
 		if (!created) nameError = runners.error;
 	}
 
-	async function copyStep(code: NonNullable<RegisterStep["code"]>) {
-		if (await copyText(code.text)) toasts.show(code.copied);
-		else toasts.show("Copy failed. Select it and copy it by hand.", "error");
-	}
-
-	async function copyLine(text: string) {
-		if (await copyText(text)) toasts.show("Command copied");
-		else toasts.show("Copy failed. Select the command and copy it by hand.", "error");
-	}
-
 	/** A runner deployed from an older compose file than the one served: redeployed by hand, so the row says so and links the file. */
 	function composeNotice(runner: Runner): { text: string; href?: string } | undefined {
 		const text = manages(runner) ? runnerComposeNotice(runner, runners.releases?.composeVersion) : null;
@@ -121,16 +102,6 @@
 	/** Where a runner's apps get addresses, for the badge on its row. */
 	const hostingBadge = (runner: Runner): string | undefined =>
 		runner.hosting.enabled ? (runner.hosting.domainStatus === "verified" && runner.hosting.domain ? runner.hosting.domain : runner.hosting.publicSubdomains ? "yrd.sh" : "") : undefined;
-
-	async function update(runner: Runner, force = false) {
-		updateBusy = runner.id;
-		const started = force ? await runners.update(runner.id, true) : await runners.requestUpdate(runner.id);
-		updateBusy = null;
-		// Something runs on it: the confirmation lists what stops.
-		if (started === "confirm") return;
-		if (started) toasts.show(force ? `${runner.name} is updating to ${started.to}. The stopped agent turns carry on once it is back.` : `${runner.name} is updating to ${started.to}. It goes offline for a moment.`);
-		else toasts.show(runners.error ?? "Could not update the runner", "error");
-	}
 
 	$effect(() => {
 		if (!runners.stuck) return;
@@ -239,9 +210,13 @@
 				>
 					{#snippet trailing()}
 						{#if manages(runner)}
-							<!-- The app updates organization runners; a personal runner is updated on its machine with yard update. -->
-							{#if runner.kind === "org" && runner.online && !runners.updating[runner.id] && runnerUpdateNotice(runner, latest?.version)}
-								<Button variant="primary" size="sm" loading={updateBusy === runner.id} onclick={() => update(runner)}>Update</Button>
+							{#if runner.updatePending}
+								<Button variant="ghost" size="sm" onclick={() => cancelRunnerUpdate(runners, runner)}>Cancel update</Button>
+							{:else if runner.online && !runners.updating[runner.id] && runnerUpdateNotice(runner, latest?.version)}
+								<Button variant="primary" size="sm" loading={runners.updateBusy === runner.id && !runners.updateMode} onclick={() => updateRunner(runners, runner)}>Update</Button>
+							{/if}
+							{#if runner.online && !runners.updating[runner.id]}
+								<Button variant="ghost" size="sm" loading={runners.restartBusy === runner.id} onclick={() => restartRunner(runners, runner)}>Restart</Button>
 							{/if}
 							<Button variant="ghost" size="sm" href={runnerSettingsUrl(page.url.href, runner.id)}>Settings</Button>
 						{/if}
@@ -267,60 +242,6 @@
 		</div>
 {/snippet}
 
-{#snippet registerBlock(result: CreatedRunner)}
-	<div class="flex min-w-0 flex-col gap-[12px]" data-runner-command>
-		<div class="max-w-full overflow-x-auto"><Segmented items={PLATFORMS} value={platform} onchange={(v) => (platform = v as Platform)} label="How to run it" /></div>
-		<ol class="m-0 flex list-none flex-col gap-[14px] p-0">
-			{#each registerSteps(platform, result) as step, i (step.id)}
-				<li class="flex min-w-0 gap-[10px]" data-runner-step={step.id}>
-					<span class="flex h-[20px] w-[20px] flex-none items-center justify-center rounded-full border border-line text-small font-medium text-fg-muted">{i + 1}</span>
-					<div class="flex min-w-0 flex-1 flex-col gap-[7px]">
-						<span class="text-body font-medium text-fg">{step.title}</span>
-						{#if step.id === "wait"}
-							<div class="flex items-start gap-[9px] rounded-panel bg-bg px-[12px] py-[10px] text-small" data-runner-wait={createdPhase}>
-								<span class="mt-[2px] flex-none {createdPhase === 'problem' ? 'text-danger-text' : createdPhase === 'online' ? 'text-ok-text' : createdPhase === 'checked' ? 'text-warn-text' : 'text-fg-muted'}"><Icon name={createdPhase === "problem" ? "x-circle" : createdPhase === "online" ? "check-circle" : createdPhase === "checked" ? "alert" : "clock"} size={16} /></span>
-								<span class="{createdPhase === 'problem' ? 'text-danger-text' : createdPhase === 'online' ? 'text-fg' : 'text-fg-muted'}">{waitText(createdPhase, createdRunner)}</span>
-							</div>
-							{#if createdStuck}
-								<div class="flex flex-col gap-[7px] text-small text-fg-muted" data-runner-stuck>
-									<span>Still not online? On the machine run <code class="font-mono text-fg-muted">yard runner up</code> to carry on, or <code class="font-mono text-fg-muted">yard runner service logs</code> to see why.</span>
-									<div class="flex flex-wrap gap-[8px]">
-										{#each STUCK_COMMANDS as line (line)}
-											<Button variant="secondary" size="sm" onclick={() => copyLine(line)}>Copy {line}</Button>
-										{/each}
-									</div>
-								</div>
-							{/if}
-						{:else}
-							{#if step.body}<span class="text-small text-fg-muted">{step.body}</span>{/if}
-							{#if step.items}
-								<ul class="m-0 flex list-disc flex-col gap-[4px] pl-[18px] text-small text-fg-muted">
-									{#each step.items as item (item)}<li>{item}</li>{/each}
-								</ul>
-							{/if}
-							{#if step.code}
-								{#if step.code.kind === "file"}
-									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-									<code tabindex="0" aria-label="Docker Compose file" class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg-muted" data-runner-compose>{step.code.text}</code>
-								{:else}
-									<code class="select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{step.code.text}</code>
-								{/if}
-							{/if}
-							{#if step.code || step.link}
-								<div class="flex min-w-0 flex-wrap items-center gap-[10px]">
-									{#if step.code}<Button variant="secondary" size="sm" class="flex-none" onclick={() => copyStep(step.code!)}>{step.code.copyLabel}</Button>{/if}
-									{#if step.link}<a class="min-w-0 truncate font-mono text-small text-accent-text underline-offset-2 hover:underline" href={step.link.href} target="_blank" rel="noreferrer">{step.link.label}</a>{/if}
-								</div>
-							{/if}
-							{#if step.note}<span class="text-small text-fg-muted">{step.note}</span>{/if}
-						{/if}
-					</div>
-				</li>
-			{/each}
-		</ol>
-	</div>
-{/snippet}
-
 {#if registerOpen}
 	<Modal label="Register runner" width={600} onclose={() => (registerOpen = false)}>
 		{#if !created}
@@ -341,9 +262,9 @@
 				<Button variant="primary" size="sm" loading={registering} onclick={register}>Create runner</Button>
 			</DialogFooter>
 		{:else}
-			<DialogHeader title="Start {created.runner.name}" description="Follow these steps on the machine. The token is in the commands below and is shown only now." />
+			<DialogHeader title="Start {created.runner.name}" description="Follow these steps on the machine. The setup token in the commands connects it once; until then, the runner's settings show these steps again." />
 			<DialogBody>
-				{@render registerBlock(created)}
+				<RunnerSetupSteps result={created} runner={createdRunner} {now} bind:platform />
 			</DialogBody>
 			<DialogFooter>
 				<Button variant="primary" size="sm" onclick={() => (registerOpen = false)}>Done</Button>
@@ -352,20 +273,7 @@
 	</Modal>
 {/if}
 
-{#if runners.confirmUpdate}
-	{@const pending = runners.confirmUpdate}
-	{@const target = runners.runners.find((r) => r.id === pending.id)}
-	<ConfirmDialog
-		title={`Update "${target?.name ?? "the runner"}" now?`}
-		body={pending.busy.work.some((item) => item.kind === "turn") ? "This stops what runs on it. These turns resume after the update; terminals and background work do not." : "This stops what runs on it. Terminals and background work do not start again by themselves."}
-		confirmLabel="Stop and update"
-		busy={updateBusy === pending.id}
-		onconfirm={() => target && void update(target, true)}
-		oncancel={() => (runners.confirmUpdate = null)}
-	>
-		<RunnerBusyList rows={busyRows(pending.busy)} hidden={pending.busy.hidden} />
-	</ConfirmDialog>
-{/if}
+<RunnerUpdateConfirm {runners} />
 
 {#if removing}
 	<ConfirmDialog

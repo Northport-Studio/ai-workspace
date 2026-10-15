@@ -5,7 +5,7 @@ import { errorText } from "./nav.ts";
 
 export { doneBar, prStage, type DoneAction, type DoneBar } from "#lib/container/done-bar.ts";
 export { workingCaption } from "#lib/container/working-steps.ts";
-export { activityLine, agentAtWork, agentLine, backgroundCaption, containerProgress, openCriteria, projectTestRuns, statusCriteria, testCaption, testsFailing, type ContainerProgress, type TestRunDto } from "#lib/container/progress.ts";
+export { activityLine, agentAtWork, agentLine, backgroundCaption, containerProgress, openCriteria, projectTestRuns, statusCriteria, statusShip, testCaption, testsFailing, type ContainerProgress, type TestRunDto } from "#lib/container/progress.ts";
 import { agentAtWork, agentLine, statusCriteria, testsFailing } from "#lib/container/progress.ts";
 import { placeIn, type MergeQueueDto } from "#lib/container/merge-queue.ts";
 
@@ -23,9 +23,6 @@ export interface ChatLogDto {
 	messages: number;
 	last: { role: string; text: string }[];
 }
-
-/** Header stages: Explore → Draft → Working → Done. */
-export const STAGE_OF: Record<ContainerDto["status"], number> = { creating: 0, draft: 1, ready: 2, done: 3 };
 
 /** How long events are gathered before one container is read again. */
 const REFETCH_MS = 350;

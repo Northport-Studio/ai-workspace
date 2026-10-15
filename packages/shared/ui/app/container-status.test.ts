@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { containerStatusInfo, criteriaLabel, criteriaSentence, type ContainerAgentState, type ContainerStatus } from "./container-status.ts";
+import { containerStatusInfo, criteriaLabel, criteriaSentence, shipState, type ContainerAgentState, type ContainerShipRepo, type ContainerStatus } from "./container-status.ts";
 
 const AGENT: ContainerAgentState[] = ["idle", "running", "awaiting_input", "error"];
 const of = (status: ContainerStatus, agentState: ContainerAgentState, direct = false) => {
@@ -80,6 +80,16 @@ describe("containerStatusInfo", () => {
 		expect(containerStatusInfo("ready", { agentState: "running", criteria: { done: 1, total: 10 } }).kind).toBe("working");
 	});
 
+	test("a done project whose worktree pull requests are all merged reads “Merged”; one still open or closed keeps “Done”", () => {
+		const merged = { state: "merged" as const };
+		expect(containerStatusInfo("done", { agentState: "idle", prs: [merged, merged] })).toEqual({ kind: "merged", label: "Merged", tone: "ok", stageIndex: 3 });
+		expect(containerStatusInfo("done", { agentState: "idle", prs: [merged, { state: "open" }] }).kind).toBe("done");
+		expect(containerStatusInfo("done", { agentState: "idle", prs: [{ state: "closed" }] }).kind).toBe("done");
+		expect(containerStatusInfo("done", { agentState: "idle", prs: [] }).kind).toBe("done");
+		expect(containerStatusInfo("done", { agentState: "running", prs: [merged] }).kind).toBe("working");
+		expect(containerStatusInfo("ready", { agentState: "idle", prs: [merged] }).kind).toBe("stopped");
+	});
+
 	test("criteriaLabel and criteriaSentence word the open criteria the same everywhere", () => {
 		expect(criteriaLabel({ done: 10, total: 11 })).toBe("10 of 11 met, 1 open");
 		expect(criteriaLabel({ done: 0, total: 0 })).toBe("0 of 0 met, 0 open");
@@ -88,5 +98,28 @@ describe("containerStatusInfo", () => {
 		expect(criteriaSentence({ done: 5, total: 10 }, many)).toBe("5 of 10 criteria still open: “C0”; “C1”; “C2”, and 2 more");
 		expect(criteriaSentence({ done: 0, total: 1 }, [])).toBe("1 of 1 criterion still open");
 		expect(criteriaSentence({ done: 3, total: 3 }, [])).toBe("");
+	});
+});
+
+describe("shipState", () => {
+	const repo = (over: Partial<ContainerShipRepo>): ContainerShipRepo => ({ mode: "worktree", commits: 2, dirty: 0, unpushed: 0, pushed: true, pr: null, ...over });
+	const pr = (state: "open" | "closed" | "merged", mergeable: "mergeable" | "conflicting" | "unknown" = "mergeable") => ({ state, mergeable });
+
+	test("a done project reads where its branches stand instead of plain “Done”", () => {
+		expect(shipState([repo({ dirty: 1 })])).toBe("needs_push");
+		expect(shipState([repo({ pushed: false })])).toBe("needs_push");
+		expect(shipState([repo({})])).toBe("needs_pr");
+		expect(shipState([repo({ pr: pr("open", "conflicting") })])).toBe("conflicts");
+		expect(shipState([repo({ pr: pr("open", "unknown") })])).toBe("checking");
+		expect(shipState([repo({ pr: pr("open") })])).toBe("mergeable");
+		expect(shipState([repo({ pr: pr("merged") }), repo({ pr: pr("open") })])).toBe("mergeable");
+		expect(shipState([repo({ pr: pr("merged") }), repo({ mode: "readonly", commits: 0 })])).toBe("merged");
+		expect(containerStatusInfo("done", { agentState: "idle", ship: "needs_pr" }).label).toBe("Ready for PR");
+		expect(containerStatusInfo("done", { agentState: "idle", ship: "merged" }).label).toBe("Merged");
+	});
+
+	test("a project that changed nothing has no ship state and reads “Done”", () => {
+		expect(shipState([repo({ commits: 0 }), repo({ mode: "readonly" })])).toBeNull();
+		expect(containerStatusInfo("done", { agentState: "idle", ship: shipState([]) }).label).toBe("Done");
 	});
 });

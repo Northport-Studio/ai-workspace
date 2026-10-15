@@ -36,6 +36,10 @@ const EnvSchema = z.object({
 	PREVIEW_URL: optional,
 	/** Set when the API sits behind a reverse proxy that sets X-Forwarded-For. */
 	TRUST_PROXY: bool(false),
+	/** How many trusted proxies append to X-Forwarded-For: the client address is that many entries from the right. */
+	TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(10).default(1),
+	/** One log line per request (method, path, status, ms). Off in tests regardless. */
+	LOG_REQUESTS: bool(true),
 	/**
 	 * `1`: on a local instance (PUBLIC_WEB_URL is localhost), the first signed-in person to press "Become admin" at
 	 * /admin is the admin, without the console code. `force`: anywhere. For development and trusted networks only.

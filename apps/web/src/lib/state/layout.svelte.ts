@@ -111,6 +111,10 @@ interface BrowserFrame {
 	chat?: ChatMode;
 	/** The chat panel's size when it was resized by hand. */
 	chatSize?: ChatSize;
+	/** The docked chat column collapsed to its rail of chats. */
+	chatCollapsed?: boolean;
+	/** A doc's chat column is hidden (⌘.). */
+	docChatHidden?: boolean;
 }
 
 function readFrame(): BrowserFrame {
@@ -171,12 +175,16 @@ export class WorkspaceLayout {
 	chat = $state<ChatMode>("open");
 	/** The size the chat panel was dragged to, as asked for: what is drawn is fitted to the window (`chatWidth`). Empty: the defaults. */
 	chatSize = $state<ChatSize>({});
+	/** The docked chat column (a wide window) collapsed to its rail of chats, as the left sidebar collapses. */
+	chatCollapsed = $state(false);
+	/** A doc's chat column is hidden (⌘. or its button); "Chat N" in the doc's header brings it back. Kept for every doc. */
+	docChatHidden = $state(false);
 	/** On a narrow window the projects are a drawer from the top bar instead of a panel or its rail; never saved. */
 	drawer = $state(false);
 
 	#saveFrame(): void {
 		try {
-			localStorage.setItem(BROWSER_KEY, JSON.stringify({ sidebarOpen: this.sidebarOpen, ...(this.sidebarWidth === null ? {} : { sidebarWidth: this.sidebarWidth }), ...(this.docPanelWidth === null ? {} : { docPanelWidth: this.docPanelWidth }), chat: this.chat, ...(Object.keys(this.chatSize).length ? { chatSize: this.chatSize } : {}) } satisfies BrowserFrame));
+			localStorage.setItem(BROWSER_KEY, JSON.stringify({ sidebarOpen: this.sidebarOpen, ...(this.sidebarWidth === null ? {} : { sidebarWidth: this.sidebarWidth }), ...(this.docPanelWidth === null ? {} : { docPanelWidth: this.docPanelWidth }), chat: this.chat, ...(Object.keys(this.chatSize).length ? { chatSize: this.chatSize } : {}), ...(this.chatCollapsed ? { chatCollapsed: true } : {}), ...(this.docChatHidden ? { docChatHidden: true } : {}) } satisfies BrowserFrame));
 		} catch {
 			// Storage is blocked: the choice holds for this page only.
 		}
@@ -230,6 +238,25 @@ export class WorkspaceLayout {
 		this.setChat(this.chat === "minimised" ? "open" : "minimised");
 	}
 
+	/** The docked chat column collapsed to its rail, or open again. */
+	setChatCollapsed(collapsed: boolean): void {
+		this.chatCollapsed = collapsed;
+		this.#saveFrame();
+	}
+
+	setDocChat(open: boolean): void {
+		this.docChatHidden = !open;
+		this.#saveFrame();
+	}
+
+	toggleDocChat(): void {
+		this.setDocChat(this.docChatHidden);
+	}
+
+	toggleChatCollapsed(): void {
+		this.setChatCollapsed(!this.chatCollapsed);
+	}
+
 	/** Expanded (wider, from under the toolbar row) and back to open. */
 	toggleChatExpanded(): void {
 		this.setChat(this.chat === "expanded" ? "open" : "expanded");
@@ -267,6 +294,8 @@ export class WorkspaceLayout {
 		if (typeof frame.docPanelWidth === "number" && Number.isFinite(frame.docPanelWidth)) this.docPanelWidth = clamp(frame.docPanelWidth, DOC_PANEL.min, DOC_PANEL.max);
 		if (frame.chat === "open" || frame.chat === "expanded" || frame.chat === "minimised") this.chat = frame.chat;
 		this.chatSize = readChatSize(frame.chatSize);
+		this.chatCollapsed = frame.chatCollapsed === true;
+		this.docChatHidden = frame.docChatHidden === true;
 		const width = viewport.width;
 		const stored = read();
 		if (stored) {

@@ -115,7 +115,7 @@ for (const target of targets) {
 	for (const viewport of VIEWPORTS) {
 	for (const theme of THEMES) {
 		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && target.only !== viewport.id) || (themeFilter && theme !== themeFilter)) continue;
-		const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, colorScheme: theme });
+		const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, colorScheme: theme, hasTouch: !!target.touch });
 		if (seeded && target.as) {
 			const [name, value] = seeded.cookies[target.as].split("=");
 			await context.addCookies([{ name: name!, value: value!, domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" }]);
@@ -126,7 +126,6 @@ for (const target of targets) {
 		// A tab opens as a list under 900px. The shots of the board are of the canvas, at both sizes; the list has targets of its own.
 		if (!target.id.startsWith("workspace-list")) await context.addInitScript(() => localStorage.setItem("yard:board-view-default", "canvas"));
 		// The bare workspace address opens Home for a browser that has not been here; the board's shots open it for the board.
-		if (!target.home) await context.addInitScript(() => localStorage.setItem("yard:first-place", "board"));
 		// Boards open on their docs; the board's old canvas (`?canvas=1`) is what the canvas shots are of.
 		if (!target.docs) await context.addInitScript(() => localStorage.setItem("yard:board-canvas", "1"));
 		const page = await context.newPage();
@@ -141,7 +140,7 @@ for (const target of targets) {
 			consoleErrors.push(failedPath ? `${msg.text()}: ${failedPath}` : msg.text());
 		});
 		page.on("pageerror", (err) => consoleErrors.push(String(err)));
-		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":workspace", seeded?.workspace?.slug ?? "").replace(":container", seeded?.container?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "");
+		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":workspace", seeded?.workspace?.slug ?? "").replace(":container", seeded?.container?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "").replace(":runner", seeded?.runners.online.id ?? "");
 		// Stand-in API answers (see `mocks` in targets.ts), with the CORS headers a credentialed cross-origin call needs.
 		for (const mock of target.mocks ?? []) {
 			const pattern = new RegExp(mock.path);

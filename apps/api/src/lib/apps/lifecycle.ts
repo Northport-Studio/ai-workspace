@@ -24,7 +24,7 @@ import type { AppDeps } from "../../deps.ts";
 import { keys } from "../storage.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
 import { envSecretName, storedOrgSecretNames, storedSecretRows } from "./env.ts";
-import { type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
+import { type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, browserLinkNotes, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
 
 type ContainerRow = typeof container.$inferSelect;
 type WorkspaceRow = typeof workspace.$inferSelect;
@@ -306,23 +306,61 @@ export class Apps {
 		return ctx.repos.find((r) => r.repo.id === repoId)?.repo.slug ?? "";
 	}
 
-	/** An app's hosts: under the runner's verified domain only (a pending one never gives URLs), and its edge names. */
+	/**
+	 * An app's hosts: under the runner's verified domain only (a pending one never gives URLs), and its edge names.
+	 *
+	 * An app that already runs under an address the naming rules no longer make (`api-useyard-app`, which browsers flag
+	 * as a lookalike) keeps it until someone renames it: the old address would stop working, so it is never changed
+	 * silently (`hostRenameOf`, and the Rename action).
+	 */
 	private hostsOf(ctx: ProjectContext, app: { repoId: string; name: string; spec: AppSpec }) {
 		const domain = ctx.domain;
 		// `<app>-<workspace>` for the workspace's own; the repository goes in only when two of them have an app of that name.
+		const names = this.plainNames(ctx, app);
+		const fresh = plannedHosts(app.spec, names);
+		const instance = ctx.instances.find((i) => i.repoId === app.repoId && i.appName === app.name);
+		if (!instance || !domain) return fresh;
+		const legacy = plannedHosts(app.spec, { ...names, legacy: true });
+		const running = new Set(instance.urls.map((u) => u.host));
+		return fresh.map((h, i) => {
+			const old = legacy[i];
+			return old && old.host !== h.host && old.kind === "domain" && running.has(old.host) ? old : h;
+		});
+	}
+
+	/** The address an app keeps and the one a rename would give it, when they differ (a domain-shaped label); else null. */
+	private hostRenameOf(ctx: ProjectContext, app: { repoId: string; name: string; spec: AppSpec }): { from: string; to: string } | null {
+		const kept = this.hostsOf(ctx, app);
+		const instance = ctx.instances.find((i) => i.repoId === app.repoId && i.appName === app.name);
+		if (!instance || !ctx.domain) return null;
+		const names = this.plainNames(ctx, app);
+		const fresh = plannedHosts(app.spec, names);
+		const i = kept.findIndex((h, n) => fresh[n] && fresh[n]!.host !== h.host);
+		return i < 0 ? null : { from: kept[i]!.host, to: fresh[i]!.host };
+	}
+
+	private plainNames(ctx: ProjectContext, app: { repoId: string; name: string }) {
 		const twin = !ctx.row && ctx.merged.some((m) => m.name === app.name && m.repoId !== app.repoId);
-		return plannedHosts(app.spec, {
+		return {
 			app: app.name,
 			project: ctx.row?.slug ?? null,
 			repo: ctx.row || twin ? this.slugOf(ctx, app.repoId) : null,
 			workspace: ctx.ws.slug,
-			// "Who can open them" on the Apps page is for previews; an app of the workspace says it in its own config.
-			defaultVisibility: ctx.row ? ctx.ws.appsPreviewVisibility : "team",
-			domain,
-			// TLS off means an https proxy in front: the URL is https all the same, unless it is a development name.
-			https: !!domain && !/(^|\.)localhost$/.test(domain),
-			edge: ctx.edge ? { ...ctx.edge, label: (port) => ctx.labels.get(labelKey(app.repoId, app.name, port)) ?? null } : null,
-		});
+			defaultVisibility: ctx.row ? ctx.ws.appsPreviewVisibility : ("team" as const),
+			domain: ctx.domain,
+			https: !!ctx.domain && !/(^|\.)localhost$/.test(ctx.domain),
+			edge: ctx.edge ? { ...ctx.edge, label: (port: string) => ctx.labels.get(labelKey(app.repoId, app.name, port)) ?? null } : null,
+		};
+	}
+
+	/** Gives an app the address the naming rules make, in place of the one it kept: its stored hosts are replaced. */
+	private async renameHosts(ctx: ProjectContext, app: MergedApp): Promise<void> {
+		const rename = this.hostRenameOf(ctx, app);
+		if (!rename) return;
+		const instance = ctx.instances.find((i) => i.repoId === app.repoId && i.appName === app.name)!;
+		const urls = instance.urls.map((u) => (u.host === rename.from ? { ...u, host: rename.to, url: u.url.replace(rename.from, rename.to) } : u));
+		await this.deps.db.update(hostedInstance).set({ urls }).where(eq(hostedInstance.id, instance.id));
+		instance.urls = urls;
 	}
 
 	/**
@@ -457,6 +495,7 @@ export class Apps {
 				noWorktree: ctx.row ? !link || !!link.stats?.removed : false,
 				envIssues: envIssues.get(`${a.repoId}\u0000${a.name}`) ?? 0,
 				instance: instance ? this.instanceDto(instance) : null,
+				hostRename: this.hostRenameOf(ctx, a),
 			};
 		});
 		const h = ctx.host;
@@ -573,6 +612,20 @@ export class Apps {
 		return { url: get!, sha: packed.sha };
 	}
 
+	/** `ports[].forward` as sibling addresses on the project network; one naming an app that is not there is left out. */
+	private forwardsOf(ctx: ProjectContext, app: { repoId: string; name: string; spec: AppSpec }): HostedAppRequest["forwards"] {
+		const out: HostedAppRequest["forwards"] = [];
+		for (const p of app.spec.ports) {
+			for (const f of p.forward ?? []) {
+				const target = ctx.merged.find((a) => a.repoId === app.repoId && a.name === f.app);
+				const port = target?.spec.ports.find((x) => (f.port ? x.name === f.port : x.public || x.protocol === "http")) ?? target?.spec.ports[0];
+				if (!target || !port) continue;
+				out.push({ port: p.name, path: f.path.replace(/\/+$/, ""), url: `http://${networkAlias(this.slugOf(ctx, app.repoId), target.name)}:${port.port}` });
+			}
+		}
+		return out;
+	}
+
 	private siblings(ctx: ProjectContext, repoId: string, creds: Map<string, AppDbCredentials | null>, sealedOut: Record<string, SealedForRunner>): SiblingInfo[] {
 		return ctx.merged
 			.filter((a) => a.repoId === repoId)
@@ -580,6 +633,7 @@ export class Apps {
 				name: a.name,
 				alias: networkAlias(this.slugOf(ctx, repoId), a.name),
 				url: this.hostsOf(ctx, a)[0]?.url ?? null,
+				visibility: this.hostsOf(ctx, a)[0]?.visibility,
 				kind: a.spec.kind,
 				engine: a.spec.engine,
 				port: a.spec.ports[0]?.port ?? null,
@@ -642,7 +696,7 @@ export class Apps {
 		const orgSecrets = new Set([...(await storedOrgSecretNames(db, ctx.ws.orgId, named.map((n) => `app:${n}`)))].map((n) => n.slice(4)));
 		const layers = { workspace: workspaceRows, project: projectRows, secretValues: new Map([...stored].map((id) => [id, "set"])) };
 		for (const app of ctx.merged) {
-			const { vars } = renderEnv({ spec: app.spec, repoId: app.repoId, app: app.name, hosts: this.hostsOf(ctx, app), siblings: this.siblings(ctx, app.repoId, new Map(), {}), layers, orgSecret: (name) => (orgSecrets.has(name) ? "set" : null) });
+			const { vars } = renderEnv({ spec: app.spec, repoId: app.repoId, app: app.name, hosts: this.hostsOf(ctx, app), hostingDomain: ctx.domain ?? ctx.edge?.domain ?? null, siblings: this.siblings(ctx, app.repoId, new Map(), {}), layers, orgSecret: (name) => (orgSecrets.has(name) ? "set" : null) });
 			out.set(`${app.repoId}\u0000${app.name}`, vars.filter((v) => v.status !== "ok").length);
 		}
 		return out;
@@ -686,6 +740,7 @@ export class Apps {
 			repoId: app.repoId,
 			app: app.name,
 			hosts: this.hostsOf(ctx, app),
+			hostingDomain: ctx.domain ?? ctx.edge?.domain ?? null,
 			siblings: this.siblings(ctx, app.repoId, creds, sealed),
 			layers: { workspace: workspaceRows, project: projectRows, secretValues },
 			orgSecret: (name) => orgSecrets.get(name) ?? null,
@@ -697,7 +752,7 @@ export class Apps {
 	 * Starts one app (and what it depends on that is not running yet) or every app of a project (or of the workspace
 	 * itself), in dependency order. `restart` sends the source again: the runner rebuilds only when its sha changed.
 	 */
-	async start(owner: AppsOwner, target: AppTarget | null, actor: { id: string } | null, options: { restart?: boolean } = {}): Promise<ProjectApps> {
+	async start(owner: AppsOwner, target: AppTarget | null, actor: { id: string } | null, options: { restart?: boolean; renameHost?: boolean } = {}): Promise<ProjectApps> {
 		if (!ownWorkspace(owner) && (owner as ContainerRow).closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it first.");
 		const { db, links, hosting } = this.deps;
 		const ctx = await this.context(owner);
@@ -721,6 +776,8 @@ export class Apps {
 			for (const a of wanted) add(a);
 			wanted = [...needed.values()];
 		}
+		// A person asked for the new address of this app (Rename): from here on it is the one it gets.
+		if (options.renameHost && target) for (const a of wanted.filter((m) => m.name === target.name)) await this.renameHosts(ctx, a);
 		const notHere = wanted.filter((a) => (missing.get(key(a)) ?? []).length > 0);
 		if (target && notHere.some((a) => a.name === target.name)) throw new RequestError(409, "not_on_branch", `${target.repo}/${target.name} is not on this branch: ${missing.get(key(notHere.find((a) => a.name === target.name)!))!.join(", ")} missing. ${ctx.row ? "Merge the branch that adds it first." : "Merge the branch that adds it into the base branch first."}`);
 		const creds = await this.credentialMap(ctx, h);
@@ -770,11 +827,12 @@ export class Apps {
 					app: { ...app.spec, containerId: ctx.key, repo: repoSlug, name: app.name },
 					network: hostedNames.network(ctx.key),
 					hosts: hosts.map((x) => ({ port: x.port, host: x.host, visibility: x.visibility, edge: x.kind === "edge" })),
+					forwards: this.forwardsOf(ctx, app),
 					env: rendered.env,
 					sealed: rendered.sealed,
 					secretNames: rendered.secretNames,
 					// Said in the app's log, not refused: an app may well run without an optional key.
-					notices: [missingLine(rendered.vars)].filter((line): line is string => !!line),
+					notices: [missingLine(rendered.vars), ...browserLinkNotes(rendered.vars, this.siblings(ctx, app.repoId, new Map(), {}))].filter((line): line is string => !!line),
 					source,
 					volumes: this.volumesOf(ctx, app),
 					...dbParams(own),
@@ -871,6 +929,13 @@ export class Apps {
 	async logs(row: AppsOwner, target: AppTarget, since = 0, tail = 500) {
 		const { inst } = await this.instanceOf(row, target);
 		return this.deps.links.call(inst.runnerId, "app.logs", { instanceId: inst.id, since, tail });
+	}
+
+	/** Where a shell in this app's container runs: its runner and instance. The app must be running. */
+	async terminalTarget(row: AppsOwner, target: AppTarget): Promise<{ runnerId: string; instanceId: string; workspaceId: string }> {
+		const { ctx, inst } = await this.instanceOf(row, target);
+		if (inst.state !== "running") throw new RequestError(409, "app_not_running", `${target.repo}/${target.name} is not running: start it first.`);
+		return { runnerId: inst.runnerId, instanceId: inst.id, workspaceId: ctx.ws.id };
 	}
 
 	private async dbTarget(row: ContainerRow, target: AppTarget) {

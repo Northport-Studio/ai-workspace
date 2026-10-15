@@ -188,4 +188,14 @@ describe("install.sh", () => {
 		const run = await install(["--token", "yrn_test"], { SHADOW: "/usr/local/bin/yard" });
 		expect(run.stdout.split("Another yard (0.12.1) at /usr/local/bin/yard comes first on PATH. Remove it: rm /usr/local/bin/yard")).toHaveLength(2);
 	});
+
+	test("no variable runs into a non-ASCII character: macOS's bash 3.2 would read its bytes as part of the name", () => {
+		// `$ARCH…` failed there with "ARCH?: unbound variable" (set -u).
+		expect(installSh("https://api.example.com").match(/\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7F]/g)).toBeNull();
+	});
+
+	test("no apostrophe inside a ${...} expansion: bash 3.2 reads it as an opening quote", () => {
+		// `${PROFILE:-your shell's config}` failed there with "unexpected EOF while looking for matching `''".
+		expect(installSh("https://api.example.com").match(/\$\{[^}\n]*'[^}\n]*\}/g)).toBeNull();
+	});
 });

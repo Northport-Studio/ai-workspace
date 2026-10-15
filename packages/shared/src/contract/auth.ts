@@ -96,12 +96,53 @@ export type DefaultWorkspaceContext = z.infer<typeof DefaultWorkspaceContext>;
 export const DefaultProjectContext = z.enum(["project", "pinned"]).meta({ id: "DefaultProjectContext" });
 export type DefaultProjectContext = z.infer<typeof DefaultProjectContext>;
 
+/** A thing pinned to the sidebar's Pinned section: what a `WorkRef` of the web app stands for. */
+export const NavPin = z
+	.object({
+		kind: z.enum(["doc", "prototype", "project", "research", "block", "file", "repo"]),
+		id: z.string().min(1).max(200),
+		label: z.string().max(300),
+		boardId: z.string().max(200).nullable().optional(),
+		sheetId: z.string().max(200).nullable().optional(),
+		blockType: z.string().max(40).optional(),
+		/** A workspace file's path. */
+		path: z.string().max(1024).optional(),
+		/** A repository's id. */
+		repoId: z.string().max(200).optional(),
+		/** A repository's branch or pull request: a moving reference (the sha is not kept). */
+		ref: z
+			.object({ type: z.enum(["branch", "pr", "commit"]), name: z.string().min(1).max(300), number: z.number().int().positive().optional() })
+			.optional(),
+	})
+	.meta({ id: "NavPin" });
+export type NavPin = z.infer<typeof NavPin>;
+
 /**
  * Settings that follow the account to every browser: how the workspace
  * frame is laid out, how files are shown, how the canvas behaves and what
  * the agent reads when nothing is selected. Every field is optional; what
  * is not set keeps its default.
  */
+/** One thing this person opened in a workspace: a doc, prototype, project, investigation or file. */
+export const RecentItem = z
+	.object({
+		kind: z.enum(["doc", "prototype", "project", "research", "file"]),
+		/** The doc's, block's, project's or tab's id; a file's path. */
+		id: z.string().min(1).max(500),
+		workspace: z.string().min(1).max(64),
+		/** The board a doc or prototype is on. */
+		board: z.string().max(64).optional(),
+		title: z.string().max(200),
+		/** When it was last opened. */
+		at: z.string().max(40),
+		/** How often it was opened since `since`. */
+		count: z.number().int().min(1).max(100000),
+		/** Where the count starts: it begins again after 30 days. */
+		since: z.string().max(40),
+	})
+	.meta({ id: "RecentItem" });
+export type RecentItem = z.infer<typeof RecentItem>;
+
 export const Preferences = z
 	.object({
 		layout: z
@@ -145,6 +186,13 @@ export const Preferences = z
 				project: DefaultProjectContext,
 			})
 			.partial(),
+		/**
+		 * The sidebar's Pinned section, per workspace (its id is the key), in the order shown. This is the person's own
+		 * list; it is not the canvas blocks' `pinned` flag, which decides what the agent reads.
+		 */
+		pins: z.record(z.string().max(100), z.array(NavPin).max(200)),
+		/** What this person opened last, newest first, across workspaces. Replaced whole by a change. */
+		recent: z.array(RecentItem).max(60),
 	})
 	.partial()
 	.meta({ id: "Preferences" });

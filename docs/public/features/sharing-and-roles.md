@@ -5,10 +5,11 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - packages/shared/src/roles.ts
-  - apps/web/src/lib/workspace/BoardAccessDialog.svelte
+  - apps/web/src/lib/workspace/SheetAccessDialog.svelte
+  - apps/api/src/lib/workspace-scope.ts
   - apps/api/src/v1/sheets.ts
   - apps/web/src/lib/workspace/ShareDialog.svelte
   - apps/web/src/lib/state/share.svelte.ts
@@ -87,34 +88,44 @@ people get their role in this order:
 1. a role given to them on the workspace;
 2. otherwise, what **Anyone in** the organization gets on it.
 
-## Boards
+## Canvases and docs {#boards}
 
-Each [board](canvas.md#board-tabs) of the workspace is open to everyone in
-the workspace, or, from **Access** in its menu in the sidebar, to **Only
-these people**. It is set on the board and holds for every tab of it; a tab
-has no access of its own. The first board, which holds the workspace's own
-canvas, is always open to everyone in the workspace.
+Each canvas tab and each doc of the workspace is open to everyone in the
+workspace, or, from **Access…** in its menu (the tab's menu, or the **⋯**
+menu of the doc), to **Only these people**. It is set per canvas or doc,
+not on a board: in **Who can open "<name>"**, choose **Everyone in this
+workspace** or **Only these people**, then give each person on the list
+**Editor**, **Viewer** or **No access**, and choose **Done**. The
+workspace's own first canvas is always open to everyone in the workspace.
 
 - Workspace owners (and so organization owners and admins) can always open
-  every board.
-- Everyone else needs to be on the board's list, as an **Editor** or a
-  **Viewer**. Their role on the board is never more than their role in the
-  workspace: a workspace viewer listed as an editor still only views it.
-- People not on the list do not see the board or any of its tabs, a link to
-  one of them opens the first board instead, and blocks of it shown
-  on other boards read **No access** to them. Their chats are not given its
-  content either.
-- Workspace owners and whoever made the board change its access and list,
-  and its [icon](canvas.md#board-tabs) in the sidebar.
+  everything.
+- Everyone else needs to be on the list, as an **Editor** or a **Viewer**.
+  Their role there is never more than their role in the workspace: a
+  workspace viewer listed as an editor still only views it.
+- What is on a restricted canvas or doc, and the chat context taken from
+  it, reaches only the people who can open it. Blocks of a restricted
+  canvas shown on a tab someone else can open read **No access** to them.
+- Workspace owners and whoever made it change its access and list. Others
+  do not see **Access…**.
 
-A restricted board is hidden in Yard, not on disk: the workspace's agent and
-anyone with a [terminal](terminals.md) in the workspace can still read its
-files.
+A restricted canvas or doc covers everything on it in Yard: its chats (the
+chats of its blocks and its investigation) and its files are not found by
+people who may not open it, and live updates of those chats never reach
+them. It is hidden in Yard, not on disk: the workspace's agent and anyone
+with a [terminal](terminals.md) in the workspace can still read its files.
+
+When someone loses access (removed from the organization, given a smaller
+role, taken off a list, or signed out), what they had open stops updating at
+once: they are dropped from the canvases, chats and channels they may no
+longer see, and a terminal they opened ends if they can no longer edit the
+workspace.
 
 ## The Share dialog
 
-Choose **Share** in the top bar of the workspace. The dialog lists everyone with
-access and their role.
+Choose **Invite** in the top bar of the workspace (on a phone, **Invite**
+in the **Menu** panel). The dialog, **Share "<workspace>"**, lists
+everyone with access and their role.
 
 - **Invite**: enter an email address, pick **Editor** or **Viewer**, and
   choose **Invite**. Someone already in the organization gets access at
@@ -130,6 +141,10 @@ access and their role.
 - **Copy link** copies the workspace's address. Only people with access can
   open it.
 
+On someone's personal runner, a banner says whether others can edit or only
+view, and that only the runner's owner manages it.
+
 Only workspace owners can change any of this; everyone else sees the list.
 The **Access** tab in **Workspace settings** shows who can open the
-workspace and leads to the same dialog.
+workspace and leads to the same dialog (**Open Share…**, or **Show in
+Share…** if you are not an owner).

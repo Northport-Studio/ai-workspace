@@ -83,8 +83,13 @@ export class WorktreeGit {
 	loaded = $state(false);
 	error = $state<string | null>(null);
 
-	/** What the diff shows: `uncommitted`, `all` (since the base) or a commit sha. */
+	/**
+	 * What the diff shows: `uncommitted`, `all` (since the base), a commit sha, or `range:<oldest>..<newest>`, the
+	 * commits from one to the other together.
+	 */
 	selected = $state("all");
+	/** The commit a Shift-click spans from: the one clicked last without Shift. */
+	#anchor: string | null = null;
 	files = $state.raw<GitFileChange[]>([]);
 	filesLoading = $state(false);
 	readonly open = new SvelteSet<string>();
@@ -230,6 +235,22 @@ export class WorktreeGit {
 		return this.selected === "all" ? `base:${this.base}` : this.selected;
 	}
 
+	/** The commits a span selects, newest first; empty unless a span is selected. */
+	get span(): GitCommit[] {
+		if (!this.selected.startsWith("range:")) return [];
+		const ends = this.selected.slice(6).split("..").map((sha) => this.commits.findIndex((commit) => commit.sha === sha));
+		if (ends.some((at) => at < 0)) return [];
+		return this.commits.slice(Math.min(...ends), Math.max(...ends) + 1);
+	}
+
+	/** Whether what is selected is still there: the uncommitted changes, or each commit it names. */
+	#exists(value: string): boolean {
+		if (value === "all") return true;
+		if (value === "uncommitted") return this.dirty > 0;
+		if (value.startsWith("range:")) return value.slice(6).split("..").every((sha) => this.commits.some((commit) => commit.sha === sha));
+		return this.commits.some((commit) => commit.sha === value);
+	}
+
 	/**
 	 * Status, commits, totals and the pull request, and beside them the files
 	 * of whatever is selected: nothing waits on anything it does not need. The
@@ -275,13 +296,25 @@ export class WorktreeGit {
 		// A selection that no longer exists falls back; on the first look the status has the last word.
 		const wanted = this.dirty > 0 ? "uncommitted" : "all";
 		if (first && !this.#chosen && state.status === "fulfilled" && this.selected !== wanted) this.#show(wanted);
-		else if ((this.selected === "uncommitted" && this.dirty === 0) || (this.selected !== "all" && this.selected !== "uncommitted" && !this.commits.some((commit) => commit.sha === this.selected))) this.#show("all");
+		else if (!this.#exists(this.selected)) this.#show("all");
 		await files;
 	}
 
-	select(value: string): void {
+	/**
+	 * Shows what was clicked. `extend` (Shift-click on a commit) selects the span from the commit selected before
+	 * (the first one clicked of a span) to this one: always one contiguous run, from before its oldest to its newest.
+	 */
+	select(value: string, extend = false): void {
 		this.#chosen = true;
-		this.#show(value);
+		const at = (sha: string) => this.commits.findIndex((commit) => commit.sha === sha);
+		if (!extend || at(value) < 0 || !this.#anchor || at(this.#anchor) < 0) {
+			this.#anchor = at(value) >= 0 ? value : null;
+			return this.#show(value);
+		}
+		if (value === this.#anchor) return this.#show(value);
+		// The list is newest first: the one further down is the oldest.
+		const [newest, oldest] = at(value) < at(this.#anchor) ? [value, this.#anchor] : [this.#anchor, value];
+		this.#show(`range:${oldest}..${newest}`);
 	}
 
 	#show(value: string): void {

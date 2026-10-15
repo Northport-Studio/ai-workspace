@@ -17,13 +17,16 @@ import type { HostingLocal } from "../config.ts";
 import { type ApiChannel, RpcError, RpcRegistry } from "../rpc.ts";
 import { appAlias } from "./apps.ts";
 import { DbBrowser, checkReadQuery, parseCsv, parseMysqlXml, redisRows } from "./db.ts";
-import { type Docker, dockerAvailable, parsePublishedPorts, portHolder } from "./docker.ts";
+import { type Docker, dockerAvailable, parsePublishedPorts, parseSs, portHolder, portOwner } from "./docker.ts";
 import { FakeDocker } from "../testing/fake-docker.ts";
+import { appIsolationArgs } from "./apps.ts";
 import { Hosting, type HostingOptions } from "./index.ts";
+import { ForwardAuth } from "./auth.ts";
 import { AppLogs, RING_LINES } from "./logs.ts";
 import { migrateOldHostingConfig } from "./migrate.ts";
 import { missingPaths, readTar, storeSource } from "./preflight.ts";
 import { allowedHost, appRouteConfig, appRoutes, hostingConfig } from "./proxy.ts";
+import { SharedProxy } from "./shared-proxy.ts";
 import { loadPersistedConfig, savePersistedConfig } from "../persist.ts";
 
 const until = async (fn: () => boolean, ms = 5000, what = "a condition") => {
@@ -74,7 +77,7 @@ const settings = (over: Partial<HostingSettings> = {}): HostingSettings => ({ en
 
 function hostingWith(docker: Docker, api: FakeApi, dir = mkdtempSync(join(tmpdir(), "yard-hosting-")), over: Partial<HostingOptions> = {}) {
 	const registry = new RpcRegistry();
-	const hosting = new Hosting({ dataDir: dir, local: local(), api: () => api, runnerId: () => "rnr_test", device: () => null, keys: () => [], docker, internalPort: 0, probe: { http: async () => true, tcp: async () => true }, pollMs: 10, ...over });
+	const hosting = new Hosting({ dataDir: dir, local: local(), api: () => api, runnerId: () => "rnr_test", device: () => null, keys: () => [], docker, internalPort: 0, probe: { http: async () => true, tcp: async () => true }, pollMs: 10, hostProcess: async () => null, ...over });
 	hosting.register(registry);
 	return { hosting, registry, call: rpc(registry), dir };
 }
@@ -164,7 +167,7 @@ describe("hosting with Docker", () => {
 	test("it offers apps; the proxy is started on the listen address, with no Docker socket", async () => {
 		expect(await hosting.capabilities()).toEqual({ docker: true, maxApps: 20 });
 		expect(api.events.some((e) => e.name === "hosting.state" && e.payload.proxy === "up")).toBe(true);
-		const run = docker.calls.find((c) => c[0] === "run" && c.includes("yard-proxy"))!;
+		const run = docker.calls.find((c) => c[0] === "run" && c.some((a) => a.startsWith("yard-proxy-")))!;
 		expect(run).toContain("127.0.0.1:0:8000");
 		expect(run.join(" ")).not.toContain("docker.sock");
 		const own = JSON.parse(readFileSync(join(dir, "proxy", "dynamic", "hosting.yml"), "utf8"));
@@ -193,6 +196,11 @@ describe("hosting with Docker", () => {
 
 		// The app container: on its project's network only, with its alias, a restart policy, env values never in argv.
 		const run = docker.calls.find((c) => c[0] === "run" && c.includes("yard-app-hin-web1"))!;
+		// A service gets no capability back (its port is above 1024), and the same limits.
+		expect(run.filter((_, j) => run[j - 1] === "--cap-drop")).toEqual(["ALL"]);
+		expect(run).not.toContain("--cap-add");
+		expect(run.join(" ")).toContain("--pids-limit 1024");
+		expect(run.join(" ")).toContain("--memory 2g");
 		expect(run).toEqual(expect.arrayContaining(["--network", "yard-net-ctr-1", "--network-alias", "web-atlas", "--restart", "on-failure:5", "-e", "API_TOKEN"]));
 		expect(run.filter((a) => a === "--network")).toHaveLength(1);
 		expect(run.join(" ")).not.toContain("sk_live_supersecret");
@@ -258,7 +266,7 @@ describe("hosting with Docker", () => {
 
 		const good = await auth(host, `${HOSTED_AUTH_PATH}?ticket=good-ticket&next=${encodeURIComponent("https://evil.test/")}`);
 		expect(good.status).toBe(302);
-		expect(good.headers.get("location")).toBe("/");
+		expect(good.headers.get("location")).toBe(`https://${host}/`);
 		const cookie = good.headers.get("set-cookie")!;
 		expect(cookie).toMatch(new RegExp(`^${HOSTED_COOKIE}=[^;]+; Path=/; Max-Age=\\d+; HttpOnly; SameSite=Lax$`));
 		const value = cookie.split(";")[0]!;
@@ -307,6 +315,13 @@ describe("hosting with Docker", () => {
 		expect(run).toEqual(expect.arrayContaining(["-v", "yard-vol-ctr_1-atlas-db:/var/lib/postgresql/data", "-e", "POSTGRES_PASSWORD", "--network-alias", "db-atlas", "postgres:16"]));
 		expect(run).not.toContain("-p");
 		expect(docker.envs[i]!.POSTGRES_PASSWORD).toBe("pw-123456");
+		// No capability but what the engine's entrypoint needs, and limits on memory, CPU and processes.
+		const flag = (name: string) => run.filter((_, j) => run[j - 1] === name);
+		expect(flag("--cap-drop")).toEqual(["ALL"]);
+		expect(flag("--cap-add").sort()).toEqual(["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]);
+		expect(flag("--pids-limit")).toEqual(["1024"]);
+		expect(flag("--memory")).toEqual(["2g"]);
+		expect(flag("--cpus")).toEqual(["2"]);
 	});
 
 	test("turning hosting off stops the app containers and removes the proxy; volumes stay", async () => {
@@ -315,12 +330,12 @@ describe("hosting with Docker", () => {
 		expect(state.result).toMatchObject({ enabled: false, proxy: "off" });
 		const after = docker.calls.slice(before);
 		expect(after.some((c) => c[0] === "stop" && c.includes("yard-app-hin-db1"))).toBe(true);
-		expect(after.some((c) => c[0] === "rm" && c.includes("yard-proxy"))).toBe(true);
+		expect(after.some((c) => c[0] === "rm" && c.some((a) => a.startsWith("yard-proxy-")))).toBe(true);
 		expect(after.some((c) => c[0] === "volume")).toBe(false);
 		expect((await call("app.start", request({ instanceId: "hin_web3" }))).error?.code).toBe("hosting_off");
 		// On again: the proxy comes back.
 		await call("hosting.configure", settings());
-		expect(docker.calls.slice(before).filter((c) => c[0] === "run" && c.includes("yard-proxy"))).toHaveLength(1);
+		expect(docker.calls.slice(before).filter((c) => c[0] === "run" && c.some((a) => a.startsWith("yard-proxy-")))).toHaveLength(1);
 	});
 });
 
@@ -445,7 +460,7 @@ describe("a start that finds no apps", () => {
 			expect((await call("app.start", request())).error?.code).toBe("no_docker");
 			// The daemon comes up. Nothing configures the runner again.
 			down = false;
-			const configures = docker.count((c) => c[0] === "run" && c.includes("yard-proxy"));
+			const configures = docker.count((c) => c[0] === "run" && c.some((a) => a.startsWith("yard-proxy-")));
 			expect(configures).toBe(0);
 			const res = await call("app.start", request());
 			expect(res.ok).toBe(true);
@@ -476,7 +491,7 @@ describe("a start that finds no apps", () => {
 		const api = fakeApi();
 		const docker = new FakeDocker();
 		let taken = true;
-		docker.handler = (args) => (args[0] === "run" && args.includes("yard-proxy") && taken ? { code: 125, stdout: "", stderr: "docker: Error response from daemon: driver failed programming external connectivity: Bind for 0.0.0.0:443 failed: port is already allocated." } : null);
+		docker.handler = (args) => (args[0] === "run" && args.some((a) => a.startsWith("yard-proxy-")) && taken ? { code: 125, stdout: "", stderr: "docker: Error response from daemon: driver failed programming external connectivity: Bind for 0.0.0.0:443 failed: port is already allocated." } : null);
 		const { hosting, call } = hostingWith(docker, api, undefined, { retryMs: 40 });
 		try {
 			const state = await call("hosting.configure", settings());
@@ -511,7 +526,7 @@ describe("a start that finds no apps", () => {
 			expect(state.result.proxy).toBe("down");
 			expect(state.result.lastError).toContain("port 443 is taken by coolify-proxy");
 			expect(state.result.lastError).toContain("RUNNER_HOSTING_LISTEN");
-			expect(docker.count((c) => c[0] === "run" && c.includes("yard-proxy"))).toBe(0);
+			expect(docker.count((c) => c[0] === "run" && c.some((a) => a.startsWith("yard-proxy-")))).toBe(0);
 			const refused = await call("app.start", request());
 			expect(refused.error?.code).toBe("proxy_down");
 			expect(refused.error?.message).toContain("coolify-proxy");
@@ -520,29 +535,198 @@ describe("a start that finds no apps", () => {
 		}
 	});
 
-	test("the listen address set in Yard moves the proxy off a taken port; the machine's own wins over it", async () => {
-		const api = fakeApi();
-		const docker = new FakeDocker();
+	test("ss output names the process that listens on a port", async () => {
+		const ss = ['LISTEN 0 511 0.0.0.0:443 0.0.0.0:* users:(("nginx",pid=812,fd=6),("nginx",pid=813,fd=6))', 'LISTEN 0 4096 127.0.0.1:5432 0.0.0.0:*', 'LISTEN 0 4096 [::]:80 [::]:* users:(("caddy",pid=9,fd=7))'].join("\n");
+		expect(parseSs(ss, 443)).toBe("nginx");
+		expect(parseSs(ss, 80)).toBe("caddy");
+		expect(parseSs(ss, 5432, "0.0.0.0")).toBe("unknown process");
+		expect(parseSs(ss, 5432, "10.0.0.5")).toBeNull();
+		expect(parseSs(ss, 8443)).toBeNull();
+		expect(await portOwner(new FakeDocker(), "0.0.0.0", 443, "yard-proxy", async () => "docker-proxy")).toEqual({ kind: "unknown", name: "docker-proxy" });
+	});
+
+	test("a taken port with no listen address chosen: the runner goes behind that proxy on the Docker bridge gateway, TLS off, no :80", async () => {
 		const ps = "coolify-proxy\t0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp";
-		docker.handler = (args) => (args[0] === "ps" ? { code: 0, stdout: ps, stderr: "" } : null);
-		const { hosting, call } = hostingWith(docker, api, undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
+		const docker = new FakeDocker();
+		docker.handler = (args) => (args[0] === "ps" ? { code: 0, stdout: ps, stderr: "" } : args[0] === "network" && args[1] === "inspect" && args[2] === "bridge" ? { code: 0, stdout: JSON.stringify([{ IPAM: { Config: [{ Gateway: "172.17.0.1" }] } }]), stderr: "" } : null);
+		const { hosting, call } = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
 		try {
-			const taken = await call("hosting.configure", settings());
-			expect(taken.result).toMatchObject({ proxy: "down", listen: "0.0.0.0:443", listenFrom: "default" });
-			expect(taken.result.lastError).toContain("Hosting settings in Yard");
-			const moved = await call("hosting.configure", settings({ listen: "127.0.0.1:8443" }));
-			expect(moved.result).toMatchObject({ proxy: "up", lastError: null, listen: "127.0.0.1:8443", listenFrom: "yard", ports: ["127.0.0.1:8443"] });
-			expect(docker.calls.find((c) => c[0] === "run" && c.includes("yard-proxy"))).toContain("127.0.0.1:8443:8000");
+			const state = await call("hosting.configure", settings({ tls: "http01" }));
+			expect(state.result).toMatchObject({ proxy: "up", lastError: null, listen: "172.17.0.1:8443", listenFrom: "auto", ports: ["172.17.0.1:8443"], certificate: "none" });
+			expect(state.result.behindProxy).toMatchObject({ owner: "coolify-proxy", ownerKind: "container", upstream: "172.17.0.1:8443" });
+			const run = docker.calls.find((c) => c[0] === "run" && c.some((a) => a.startsWith("yard-proxy-")))!;
+			expect(run).toContain("172.17.0.1:8443:8000");
+			expect(run.join(" ")).not.toContain("0.0.0.0");
+			expect(run.join(" ")).not.toContain(":80:");
 		} finally {
 			hosting.stop();
 		}
-		const own = hostingWith(new FakeDocker(), fakeApi(), undefined, { local: local({ listen: "127.0.0.1:9443", listenFrom: "env" }) });
+	});
+
+	test("a yard-proxy published on another address than the configured listen is recreated, with the hash unchanged", async () => {
+		const docker = new FakeDocker();
+		let hash = "";
+		docker.handler = (args) => {
+			if (args[0] === "container" && args[1] === "inspect" && args.at(-1)?.startsWith("yard-proxy")) {
+				return { code: 0, stdout: JSON.stringify([{ State: { Status: "running", Running: true }, Config: { Labels: { "yard.proxy.config": hash } }, NetworkSettings: { Ports: { "8000/tcp": [{ HostIp: "127.0.0.1", HostPort: "9999" }] } } }]), stderr: "" };
+			}
+			return null;
+		};
+		const { hosting, call } = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "127.0.0.1:8443", listenFrom: "default" }) });
 		try {
-			const state = await own.call("hosting.configure", settings({ listen: "127.0.0.1:8443" }));
-			expect(state.result).toMatchObject({ proxy: "up", listen: "127.0.0.1:9443", listenFrom: "env" });
+			await call("hosting.configure", settings({ tls: "off" }));
+			const isProxyRun = (c: string[]) => c[0] === "run" && c.some((a) => a.startsWith("yard-proxy"));
+			const labels = docker.calls.find(isProxyRun)!;
+			hash = labels.find((a) => a.startsWith("yard.proxy.config="))!.split("=")[1]!;
+			expect(labels).toContain("yard.proxy.listen=127.0.0.1:8443");
+			docker.calls.length = 0;
+			await call("hosting.configure", settings({ tls: "off" }));
+			expect(docker.calls.some(isProxyRun)).toBe(true);
 		} finally {
-			own.hosting.stop();
+			hosting.stop();
 		}
+	});
+
+	test("a container on :443 with a bridge gateway: the runner listens on the gateway", async () => {
+		const ps = "coolify-proxy\t0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp";
+		const docker = new FakeDocker();
+		docker.handler = (args) => {
+			if (args[0] === "ps") return { code: 0, stdout: ps, stderr: "" };
+			if (args[0] === "network" && args[1] === "inspect") return { code: 0, stdout: JSON.stringify([{ IPAM: { Config: [{ Gateway: "127.0.0.2" }] } }]), stderr: "" };
+			return null;
+		};
+		const { hosting, call } = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
+		try {
+			const state = await call("hosting.configure", settings({ tls: "http01" }));
+			expect(state.result.behindProxy).toMatchObject({ ownerKind: "container", upstream: "127.0.0.2:8443", bridgeUpstream: "127.0.0.2:8443" });
+			expect(state.result.listen).toBe("127.0.0.2:8443");
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("a host process (nginx) on :443 is named and the runner goes behind it, taking the next port when 8443 is taken", async () => {
+		const docker = new FakeDocker();
+		const hostProcess = async (_host: string, port: number) => (port === 443 ? "nginx" : port === 8443 ? "something" : null);
+		const { hosting, call } = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }), hostProcess });
+		try {
+			const state = await call("hosting.configure", settings());
+			expect(state.result.behindProxy).toMatchObject({ owner: "nginx", ownerKind: "process", upstream: "127.0.0.1:8444" });
+			expect(state.result.listen).toBe("127.0.0.1:8444");
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("the port chosen behind another proxy is written down and kept across a restart, even though the runner's own proxy now holds it", async () => {
+		const ps = "coolify-proxy\t0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp";
+		const docker = new FakeDocker();
+		docker.handler = (args) => (args[0] === "ps" ? { code: 0, stdout: ps, stderr: "" } : args[0] === "network" && args[1] === "inspect" && args[2] === "bridge" ? { code: 0, stdout: JSON.stringify([{ IPAM: { Config: [{ Gateway: "172.17.0.1" }] } }]), stderr: "" } : null);
+		// Another runner on the server already has 8443.
+		const hostProcess = async (_h: string, port: number) => (port === 8443 ? "docker-proxy" : null);
+		const first = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }), hostProcess });
+		try {
+			const state = await first.call("hosting.configure", settings());
+			expect(state.result.listen).toBe("172.17.0.1:8444");
+			expect(JSON.parse(readFileSync(join(first.dir, "listen.json"), "utf8")).listen).toBe("172.17.0.1:8444");
+		} finally {
+			first.hosting.stop();
+		}
+		// A restart: 8444 is now published by our own yard-proxy (and 8445 is free, 8443 still taken). The port stays.
+		const own = `${ps}\nyard-proxy-${readFileSync(join(first.dir, "runner-id"), "utf8").trim()}\t172.17.0.1:8444->8000/tcp`;
+		docker.handler = (args) => (args[0] === "ps" ? { code: 0, stdout: own, stderr: "" } : args[0] === "network" && args[1] === "inspect" && args[2] === "bridge" ? { code: 0, stdout: JSON.stringify([{ IPAM: { Config: [{ Gateway: "172.17.0.1" }] } }]), stderr: "" } : null);
+		const again = hostingWith(docker, fakeApi(), first.dir, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }), hostProcess: async (_h, port) => (port === 8443 || port === 8444 ? "docker-proxy" : null) });
+		try {
+			const state = await again.call("hosting.configure", settings());
+			expect(state.result).toMatchObject({ proxy: "up", lastError: null, listen: "172.17.0.1:8444" });
+		} finally {
+			again.hosting.stop();
+		}
+	});
+
+	test("a persisted port that something else holds is an error naming the holder with the next free port, not a new port", async () => {
+		const ps = "coolify-proxy\t0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp\nother-runner-proxy\t127.0.0.1:8444->8000/tcp";
+		const docker = new FakeDocker();
+		docker.handler = (args) => (args[0] === "ps" ? { code: 0, stdout: ps, stderr: "" } : null);
+		const dir = mkdtempSync(join(tmpdir(), "yard-hosting-"));
+		writeFileSync(join(dir, "behind-listen.json"), JSON.stringify({ listen: "127.0.0.1:8444" }));
+		const { hosting, call } = hostingWith(docker, fakeApi(), dir, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
+		try {
+			const state = await call("hosting.configure", settings());
+			expect(state.result.proxy).toBe("down");
+			expect(state.result.lastError).toContain("port 8444 is taken by other-runner-proxy");
+			expect(state.result.lastError).toContain("127.0.0.1:8445");
+			expect(state.result.listenSuggestion).toBe("127.0.0.1:8445");
+			expect(docker.count((c) => c[0] === "run" && c.some((a) => a.startsWith("yard-proxy-")))).toBe(0);
+			expect(JSON.parse(readFileSync(join(dir, "behind-listen.json"), "utf8")).listen).toBe("127.0.0.1:8444");
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("an explicit address that is taken: the holder is named and the suggestion is the next free loopback port, never 0.0.0.0", async () => {
+		const docker = new FakeDocker();
+		const hostProcess = async (_h: string, port: number) => (port === 443 ? "nginx" : port === 9443 ? "node" : null);
+		const { hosting, call } = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "machine" }), hostProcess });
+		try {
+			const state = await call("hosting.configure", settings());
+			expect(state.result.lastError).toContain("port 443 is taken by nginx");
+			expect(state.result.listenSuggestion).toBe("127.0.0.1:8443");
+		} finally {
+			hosting.stop();
+		}
+		const moved = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }), hostProcess });
+		try {
+			const state = await moved.call("hosting.configure", settings({ listen: "127.0.0.1:9443" }));
+			expect(state.result.lastError).toContain("port 9443 is taken by node");
+			expect(state.result.listenSuggestion).toBe("127.0.0.1:9444");
+			expect(state.result.listenSuggestion).not.toContain("0.0.0.0");
+		} finally {
+			moved.hosting.stop();
+		}
+	});
+
+	test("free ports: the old path, unchanged (0.0.0.0:443, HTTP-01, no behind-proxy state)", async () => {
+		const docker = new FakeDocker();
+		const { hosting, call } = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
+		try {
+			const state = await call("hosting.configure", settings({ tls: "http01" }));
+			expect(state.result).toMatchObject({ proxy: "up", listen: "0.0.0.0:443", certificate: "acme", ports: ["0.0.0.0:443", "0.0.0.0:80"] });
+			expect(state.result.behindProxy ?? null).toBeNull();
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("an explicitly chosen listen address is kept, and detection never picks 0.0.0.0", async () => {
+		const ps = "coolify-proxy\t0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp";
+		const docker = new FakeDocker();
+		docker.handler = (args) => (args[0] === "ps" ? { code: 0, stdout: ps, stderr: "" } : null);
+		const moved = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
+		try {
+			const state = await moved.call("hosting.configure", settings({ listen: "127.0.0.1:9443" }));
+			expect(state.result).toMatchObject({ proxy: "up", listen: "127.0.0.1:9443", listenFrom: "yard" });
+			expect(state.result.behindProxy ?? null).toBeNull();
+		} finally {
+			moved.hosting.stop();
+		}
+		const machine = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "machine" }) });
+		try {
+			const state = await machine.call("hosting.configure", settings());
+			expect(state.result).toMatchObject({ proxy: "down", listen: "0.0.0.0:443" });
+			expect(state.result.lastError).toContain("port 443 is taken by coolify-proxy");
+			expect(state.result.behindProxy ?? null).toBeNull();
+		} finally {
+			machine.hosting.stop();
+		}
+	});
+
+	test("behind another proxy the catch-all takes only the verified domains", () => {
+		const base = { domain: "apps.example.com", listen: "127.0.0.1:8443", tls: "off" as const, edge: null, edgeServer: null, tunnelPort: 7481, daemonUrl: "http://172.30.0.1:7480", authPath: "/a", edgeAuthPath: "/e" };
+		const behind = hostingConfig({ ...base, behind: true }) as { http: { routers: Record<string, { rule: string }> } };
+		expect(behind.http.routers["yard-catchall"]!.rule).toBe("HostRegexp(`^(?:[a-z0-9-]+\\.)*(?:apps\\.example\\.com)$`)");
+		const open = hostingConfig(base) as { http: { routers: Record<string, { rule: string }> } };
+		expect(open.http.routers["yard-catchall"]!.rule).toBe("HostRegexp(`^.+$`)");
 	});
 
 	test("a start during a running configure waits for it", async () => {
@@ -550,7 +734,7 @@ describe("a start that finds no apps", () => {
 		const docker = new FakeDocker();
 		const run = docker.run.bind(docker);
 		docker.run = async (args, options = {}) => {
-			if (args[0] === "run" && args.includes("yard-proxy")) await Bun.sleep(300);
+			if (args[0] === "run" && args.some((a) => a.startsWith("yard-proxy-"))) await Bun.sleep(300);
 			return run(args, options);
 		};
 		const { hosting, call } = hostingWith(docker, api);
@@ -586,9 +770,10 @@ describe("a runner that is itself a container", () => {
 		try {
 			expect((await call("hosting.configure", settings({ public: { edgeDomain: "yrd.test", mode: "tunnel", edgeKey: null } }))).result).toMatchObject({ proxy: "up", lastError: null });
 			expect(hosting.internalHost).toBe("0.0.0.0");
-			expect(docker.calls.some((c) => c.join(" ") === `network connect yard-proxy ${id}`)).toBe(true);
+			const rid = readFileSync(join(dir, "runner-id"), "utf8").trim();
+			expect(docker.calls.some((c) => c.join(" ") === `network connect yard-proxy-${rid} ${id}`)).toBe(true);
 			// The gateway address is the host's, not this container's: nobody asks for it.
-			expect(docker.calls.some((c) => c.join(" ") === "network inspect yard-proxy")).toBe(false);
+			expect(docker.calls.some((c) => c.join(" ") === `network inspect yard-proxy-${rid}`)).toBe(false);
 			const own = JSON.parse(readFileSync(join(dir, "proxy", "dynamic", "hosting.yml"), "utf8"));
 			expect(own.http.services["yard-hosting"].loadBalancer.servers[0].url).toBe(`http://yard-runner-1:${hosting.internalPort}`);
 			expect(own.http.middlewares["yard-team-auth"].forwardAuth.address).toStartWith(`http://yard-runner-1:${hosting.internalPort}/`);
@@ -596,7 +781,7 @@ describe("a runner that is itself a container", () => {
 			expect((await call("app.start", request())).ok).toBe(true);
 			await until(() => api.events.some((e) => e.name === "app.status" && e.payload.state === "running"), 5000, "running");
 			const connects = docker.calls.filter((c) => c[0] === "network" && c[1] === "connect").map((c) => c.slice(2).join(" "));
-			expect(connects).toEqual([`yard-proxy ${id}`, "yard-net-ctr-1 yard-proxy", `yard-net-ctr-1 ${id}`]);
+			expect(connects).toEqual([`yard-proxy-${rid} ${id}`, `yard-net-ctr-1 yard-proxy-${rid}`, `yard-net-ctr-1 ${id}`]);
 			// Before a project's network is removed, the runner leaves it too.
 			expect((await call("app.network.remove", { network: "yard-net-ctr-1" })).ok).toBe(true);
 			expect(docker.calls.some((c) => c.join(" ") === `network disconnect -f yard-net-ctr-1 ${id}`)).toBe(true);
@@ -670,6 +855,31 @@ describe("routes", () => {
 		// A host that could break out of the rule is dropped.
 		expect(appRoutes(request({ hosts: [{ port: "web", host: "a`) || Host(`b", visibility: "public", edge: false }] }), "c")).toEqual([]);
 		expect(appAlias("web", "Atlas_UI")).toBe("web-atlas-ui");
+	});
+
+	test("a forward routes <host>/api to the sibling, strips the path, and keeps the host's sign-in", () => {
+		const routes = appRoutes({ ...request(), forwards: [{ port: "web", path: "/api", url: "http://api-atlas:4000" }] }, "yard-app-hin-web1");
+		const fwd = routes.find((r) => r.pathPrefix);
+		expect(fwd).toMatchObject({ host: "web-p1-atlas.preview.test", team: true, url: "http://api-atlas:4000", pathPrefix: "/api" });
+		const config = appRouteConfig(routes, { tls: "off", domain: "preview.test", edge: null }) as { http: { routers: Record<string, { rule: string; middlewares?: string[]; priority?: number }>; middlewares: Record<string, { stripPrefix: { prefixes: string[] } }> } };
+		const router = config.http.routers[fwd!.router]!;
+		expect(router.rule).toBe("Host(`web-p1-atlas.preview.test`) && (Path(`/api`) || PathPrefix(`/api/`))");
+		expect(router.middlewares).toEqual(["yard-team-auth@file", `${fwd!.router}-strip`, "yard-strip-headers@file"]);
+		expect(router.priority).toBe(1000);
+		expect(config.http.middlewares[`${fwd!.router}-strip`]!.stripPrefix.prefixes).toEqual(["/api"]);
+	});
+
+	test("two apps on port 5173 are each their own container, routed by Host", () => {
+		const one = appRoutes(request({ hosts: [{ port: "web", host: "one-p1.preview.test", visibility: "public", edge: false }] }), "yard-app-one");
+		const two = appRoutes(request({ hosts: [{ port: "web", host: "two-p1.preview.test", visibility: "public", edge: false }] }), "yard-app-two");
+		for (const [i, r] of [...one, ...two].entries()) {
+			r.router = `app-${i}`;
+			r.url = `http://${i === 0 ? "yard-app-one" : "yard-app-two"}:5173`;
+		}
+		const config = appRouteConfig([...one, ...two], { tls: "off", domain: "preview.test", edge: null }) as { http: { routers: Record<string, { rule: string; service: string }>; services: Record<string, { loadBalancer: { servers: { url: string }[] } }> } };
+		const routers = Object.values(config.http.routers);
+		expect(routers.map((r) => r.rule)).toEqual(["Host(`one-p1.preview.test`)", "Host(`two-p1.preview.test`)"]);
+		expect(routers.map((r) => config.http.services[r.service]!.loadBalancer.servers[0]!.url)).toEqual(["http://yard-app-one:5173", "http://yard-app-two:5173"]);
 	});
 });
 
@@ -775,5 +985,249 @@ describe("source", () => {
 	test("paths through a symlink count as missing; `..` never appears", () => {
 		const entries = readTar(tarball({ "apps/web/index.ts": "" }, { "linked": "/etc" }));
 		expect(missingPaths(entries, ["apps/web", "apps/web/index.ts", "linked/passwd", "linked", "nope", "../etc"])).toEqual(["linked/passwd", "linked", "nope", "../etc"]);
+	});
+});
+
+// ---------------------------------------------------------------- several runners on one daemon
+
+describe("a proxy of its own per runner", () => {
+	const proxyRuns = (d: FakeDocker) => d.calls.filter((c) => c[0] === "run" && c.some((a) => a.startsWith("yard-proxy-")));
+	const nameOf = (c: string[]) => c[c.indexOf("--name") + 1]!;
+	const idOf = (dir: string) => readFileSync(join(dir, "runner-id"), "utf8").trim();
+	const dynamicOf = (dir: string) => join(dir, "proxy", "dynamic");
+
+	test("two runners with different data dirs on one daemon each keep their proxy; the second never removes the first's", async () => {
+		const docker = new FakeDocker();
+		const a = hostingWith(docker, fakeApi());
+		const b = hostingWith(docker, fakeApi());
+		try {
+			expect((await a.call("hosting.configure", settings())).result.proxy).toBe("up");
+			expect((await b.call("hosting.configure", settings())).result.proxy).toBe("up");
+			const [ida, idb] = [idOf(a.dir), idOf(b.dir)];
+			expect(ida).not.toBe(idb);
+			expect(docker.running.has(`yard-proxy-${ida}`)).toBe(true);
+			expect(docker.running.has(`yard-proxy-${idb}`)).toBe(true);
+			expect(docker.calls.some((c) => c[0] === "rm" && c.includes(`yard-proxy-${ida}`) && docker.calls.indexOf(c) > docker.calls.findIndex((x) => x.includes(`yard-proxy-${idb}`) && x[0] === "run"))).toBe(false);
+			const run = proxyRuns(docker).find((c) => nameOf(c) === `yard-proxy-${ida}`)!;
+			expect(run).toContain(`yard.runner=${ida}`);
+			expect(run).toContain(`yard-proxy-${ida}`);
+		} finally {
+			a.hosting.stop();
+			b.hosting.stop();
+		}
+	});
+
+	test("the id lives in dataDir/runner-id and is the same after a restart; RUNNER_HOSTING_PROXY_NAME overrides it", async () => {
+		const docker = new FakeDocker();
+		const first = hostingWith(docker, fakeApi());
+		await first.call("hosting.configure", settings());
+		first.hosting.stop();
+		const id = idOf(first.dir);
+		expect(id).toMatch(/^[0-9a-f]{8}$/);
+		const again = hostingWith(docker, fakeApi(), first.dir);
+		try {
+			await again.call("hosting.configure", settings());
+			expect(idOf(first.dir)).toBe(id);
+			expect(again.hosting.state.proxyInfo?.name).toBe(`yard-proxy-${id}`);
+		} finally {
+			again.hosting.stop();
+		}
+		const { readRunnerId } = await import("./identity.ts");
+		expect(readRunnerId(first.dir, { RUNNER_HOSTING_PROXY_NAME: "yard-proxy-Edge1" })).toBe("edge1");
+	});
+
+	test("a stopped or wrongly published container of the proxy's name is replaced, not a blocker", async () => {
+		const docker = new FakeDocker();
+		const dir = mkdtempSync(join(tmpdir(), "yard-hosting-"));
+		const { readRunnerId } = await import("./identity.ts");
+		const id = readRunnerId(dir);
+		docker.plant(`yard-proxy-${id}`, { running: false, labels: { "yard.hosting": "1", "yard.runner": id }, ports: ["0.0.0.0:443:8000"], mounts: [{ source: dynamicOf(dir), destination: "/etc/traefik/dynamic" }] });
+		const h = hostingWith(docker, fakeApi(), dir);
+		try {
+			const state = await h.call("hosting.configure", settings());
+			expect(state.result).toMatchObject({ proxy: "up", lastError: null });
+			expect(proxyRuns(docker).length).toBe(1);
+		} finally {
+			h.hosting.stop();
+		}
+	});
+
+	test("a container of that name that another runner owns is never removed: this one takes another name", async () => {
+		const docker = new FakeDocker();
+		const dir = mkdtempSync(join(tmpdir(), "yard-hosting-"));
+		const { readRunnerId } = await import("./identity.ts");
+		const id = readRunnerId(dir);
+		docker.plant(`yard-proxy-${id}`, { labels: { "yard.hosting": "1", "yard.runner": "someoneelse" }, mounts: [{ source: "/elsewhere/proxy/dynamic", destination: "/etc/traefik/dynamic" }] });
+		const h = hostingWith(docker, fakeApi(), dir);
+		try {
+			const state = await h.call("hosting.configure", settings());
+			expect(state.result.proxy).toBe("up");
+			expect(docker.running.has(`yard-proxy-${id}`)).toBe(true);
+			expect(docker.calls.some((c) => c[0] === "rm" && c.includes(`yard-proxy-${id}`))).toBe(false);
+			expect(state.result.proxyInfo.name).toBe(`yard-proxy-${id}-2`);
+			expect(state.result.problems.map((p: { kind: string }) => p.kind)).toContain("name_conflict");
+		} finally {
+			h.hosting.stop();
+		}
+	});
+
+	test("a legacy yard-proxy from this data dir is adopted; one from another data dir is left alone; a stale one does not block", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "yard-hosting-"));
+		const mine = new FakeDocker();
+		mine.plant("yard-proxy", { labels: { "yard.hosting": "1", "yard.proxy.config": "old" }, mounts: [{ source: dynamicOf(dir), destination: "/etc/traefik/dynamic" }] });
+		const a = hostingWith(mine, fakeApi(), dir);
+		try {
+			const state = await a.call("hosting.configure", settings());
+			expect(state.result).toMatchObject({ proxy: "up", proxyInfo: { adoptedLegacy: true } });
+			expect(mine.running.has("yard-proxy")).toBe(false);
+			expect(mine.running.has(`yard-proxy-${idOf(dir)}`)).toBe(true);
+		} finally {
+			a.hosting.stop();
+		}
+		const other = new FakeDocker();
+		other.plant("yard-proxy", { labels: { "yard.hosting": "1" }, mounts: [{ source: "/srv/other/proxy/dynamic", destination: "/etc/traefik/dynamic" }] });
+		const b = hostingWith(other, fakeApi());
+		try {
+			expect((await b.call("hosting.configure", settings())).result).toMatchObject({ proxy: "up", proxyInfo: { adoptedLegacy: false } });
+			expect(other.running.has("yard-proxy")).toBe(true);
+		} finally {
+			b.hosting.stop();
+		}
+		const stale = new FakeDocker();
+		stale.plant("yard-proxy", { running: false });
+		const c = hostingWith(stale, fakeApi());
+		try {
+			expect((await c.call("hosting.configure", settings())).result.proxy).toBe("up");
+		} finally {
+			c.hosting.stop();
+		}
+	});
+
+	test("an identical failing docker run is not repeated back to back", async () => {
+		const docker = new FakeDocker();
+		let fail = true;
+		docker.handler = (args) => (args[0] === "run" && args.some((a) => a.startsWith("yard-proxy-")) && fail ? { code: 125, stdout: "", stderr: "docker: boom" } : null);
+		const h = hostingWith(docker, fakeApi(), undefined, { retryMs: 60_000 });
+		try {
+			await h.call("hosting.configure", settings());
+			const n = proxyRuns(docker).length;
+			const again = await h.call("hosting.configure", settings());
+			expect(proxyRuns(docker).length).toBe(n);
+			expect(again.result.lastError).toContain("not repeated");
+			fail = false;
+		} finally {
+			h.hosting.stop();
+		}
+	});
+
+	test("a proxy removed with docker rm -f is set up again on the health check and the app networks are re-joined", async () => {
+		const docker = new FakeDocker();
+		const h = hostingWith(docker, fakeApi(), undefined, { retryMs: 40, healthMs: 40 });
+		try {
+			await h.call("hosting.configure", settings());
+			expect((await h.call("app.start", request())).ok).toBe(true);
+			await until(() => h.hosting.state.proxy === "up" && docker.running.has("yard-app-hin_web1") || docker.running.size > 1, 5000, "the app");
+			const name = `yard-proxy-${idOf(h.dir)}`;
+			const runs = proxyRuns(docker).length;
+			docker.running.delete(name);
+			docker.specs.delete(name);
+			docker.connected.delete(name);
+			await until(() => proxyRuns(docker).length > runs, 5000, "the proxy to be created again");
+			await until(() => docker.calls.filter((c) => c[0] === "network" && c[1] === "connect" && c.includes("yard-net-ctr-1") && c.includes(name)).length >= 2, 5000, "the network to be joined again");
+		} finally {
+			h.hosting.stop();
+		}
+	});
+
+	test("a proxy published on another address than the resolved one is recreated", async () => {
+		const docker = new FakeDocker();
+		const h = hostingWith(docker, fakeApi(), undefined, { retryMs: 40, healthMs: 40 });
+		try {
+			await h.call("hosting.configure", settings());
+			const name = `yard-proxy-${idOf(h.dir)}`;
+			const runs = proxyRuns(docker).length;
+			const spec = docker.specs.get(name)!;
+			docker.specs.set(name, { ...spec, ports: spec.ports.map((p) => p.replace("127.0.0.1:0", "127.0.0.1:9999")) });
+			await until(() => proxyRuns(docker).length > runs, 5000, "the recreate");
+			expect(docker.specs.get(name)!.ports.some((p) => p.includes("127.0.0.1:0:8000"))).toBe(true);
+		} finally {
+			h.hosting.stop();
+		}
+	});
+});
+
+describe("two orgs on one proxy", () => {
+	test("one container and listen address; routes, auth and domains stay per org", async () => {
+		const docker = new FakeDocker();
+		const a = hostingWith(docker, fakeApi());
+		expect((await a.call("hosting.configure", settings())).result).toMatchObject({ proxy: "up" });
+		const proxy = a.hosting.sharedProxy()!;
+		expect(proxy).not.toBeNull();
+		const b = hostingWith(docker, fakeApi(), undefined, { org: "beta", proxy: () => new SharedProxy(() => a.hosting.sharedProxy(), "beta") });
+		expect((await b.call("hosting.configure", settings({ domain: "beta.test" }))).result).toMatchObject({ enabled: true });
+		// One proxy container, created once.
+		expect(docker.calls.filter((c) => c[0] === "run" && c.some((x) => x.startsWith("yard-proxy-")))).toHaveLength(1);
+
+		await a.call("app.start", request({ instanceId: "hin_a" }));
+		await b.call("app.start", request({ instanceId: "hin_b", hosts: [{ port: "web", host: "web-p1-atlas.beta.test", visibility: "team", edge: false }] }));
+		await until(() => existsSync(join(a.dir, "proxy", "dynamic", "app-o-beta--hin-b.yml")), 5000, "org B's route file");
+
+		const dyn = join(a.dir, "proxy", "dynamic");
+		const own = JSON.parse(readFileSync(join(dyn, "app-hin-a.yml"), "utf8"));
+		const other = JSON.parse(readFileSync(join(dyn, "app-o-beta--hin-b.yml"), "utf8"));
+		// Org A's team routes use its middleware, org B's its own: a ticket of one never passes for the other.
+		expect(JSON.stringify(own)).toContain("yard-team-auth@file");
+		expect(JSON.stringify(own)).not.toContain("yard-team-auth-beta");
+		expect(JSON.stringify(other)).toContain("yard-team-auth-beta@file");
+		const member = JSON.parse(readFileSync(join(dyn, "hosting-beta.yml"), "utf8"));
+		expect(member.http.middlewares["yard-team-auth-beta"].forwardAuth.address).not.toBe(JSON.parse(readFileSync(join(dyn, "hosting.yml"), "utf8")).http.middlewares["yard-team-auth"].forwardAuth.address);
+		// Instances of org B are not org A's.
+		expect(proxy.published()).toEqual(["hin-a"]);
+		expect(proxy.publishedFor("beta")).toEqual(["hin-b"]);
+		expect(a.hosting.sharedProxy()!.publishedFor("alpha")).toEqual([]);
+
+		// Leaving takes org B's routes and middlewares away; org A's stay.
+		await proxy.detach("beta");
+		expect(existsSync(join(dyn, "app-o-beta--hin-b.yml"))).toBe(false);
+		expect(existsSync(join(dyn, "hosting-beta.yml"))).toBe(false);
+		expect(existsSync(join(dyn, "app-hin-a.yml"))).toBe(true);
+		a.hosting.stop();
+		b.hosting.stop();
+	});
+});
+
+describe("forward-auth ticket redirect", () => {
+	const make = (scheme: "http" | "https" | ((h: string) => "http" | "https")) =>
+		new ForwardAuth({ check: async () => ({ ok: true, userId: "u", expiresAt: null }), webUrl: "https://yard.test", secure: false, scheme });
+	const hit = (auth: ForwardAuth, host: string, next: string) =>
+		auth.handle(new Request("http://runner:7480/", { headers: { "x-forwarded-host": host, "x-forwarded-uri": `${HOSTED_AUTH_PATH}?ticket=t&next=${encodeURIComponent(next)}`, "x-forwarded-for": "203.0.113.9" } }));
+
+	test("the accepted ticket redirects to an absolute https URL and sets the cookie", async () => {
+		const r = await hit(make("https"), "app.example.com", "/dash?x=1");
+		expect(r.status).toBe(302);
+		expect(r.headers.get("location")).toBe("https://app.example.com/dash?x=1");
+		expect(r.headers.get("set-cookie")).toContain(`${HOSTED_COOKIE}=`);
+	});
+
+	test("the http scheme is kept, and per-host schemes apply", async () => {
+		const auth = make((h) => (h === "plain.test" ? "http" : "https"));
+		expect((await hit(auth, "plain.test", "/")).headers.get("location")).toBe("http://plain.test/");
+		expect((await hit(auth, "secure.test", "/a")).headers.get("location")).toBe("https://secure.test/a");
+	});
+
+	test("two apps on the same port, each its own host, land on their own https URL", async () => {
+		const auth = make("https");
+		const a = await hit(auth, "web-a.example.com", "/");
+		const b = await hit(auth, "web-b.example.com", "/");
+		expect(a.headers.get("location")).toBe("https://web-a.example.com/");
+		expect(b.headers.get("location")).toBe("https://web-b.example.com/");
+	});
+});
+
+describe("app container isolation", () => {
+	test("a service binding a low port gets NET_BIND_SERVICE only; limits come from the runner's settings", () => {
+		const args = appIsolationArgs({ kind: "service", ports: [{ port: 80 } as never] }, { memory: "512m", cpus: "0.5", pids: 256 });
+		expect(args).toEqual(["--cap-drop", "ALL", "--cap-add", "NET_BIND_SERVICE", "--pids-limit", "256", "--memory", "512m", "--memory-swap", "512m", "--cpus", "0.5"]);
+		expect(appIsolationArgs({ kind: "static", ports: [{ port: 8080 } as never] })).not.toContain("--cap-add");
 	});
 });

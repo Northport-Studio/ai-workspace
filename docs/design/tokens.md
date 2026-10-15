@@ -197,6 +197,12 @@ kept per browser in `localStorage` (`yard:theme`, `yard:text-size`) by
 script in `app.html` applies them before the first paint, so a reload never
 flashes the other theme.
 
+The "Just for fun" themes (`apps/web/src/lib/themes/`) are `<html data-skin="<id>">` on top of an ordinary light or
+dark (`data-theme`), so Light and Dark and every `data-theme` rule are untouched. A theme is one entry in
+`registry.ts` plus one stylesheet in `skins/`, loaded the first time it is shown; it re-points the semantic tokens
+(on the root and on `.frame-stone`) and adds selectors for what tokens cannot do. Deleting both removes the theme.
+`lib/themes/` is exempt from `check:tokens`: raw colours and odd radii are the point of a skin.
+
 ## Focus and motion
 
 - `:focus-visible` draws a 2px `--focus` outline 2px away from every

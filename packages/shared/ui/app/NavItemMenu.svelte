@@ -1,0 +1,284 @@
+<script lang="ts" module>
+	import type { IconName } from "../icons.ts";
+
+	/** What a row of a board's groups in the sidebar stands for. */
+	export type NavItemKind = "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo";
+
+	/** Somewhere "Reference in…" can put the item: a doc, by its group ("Open now", "On Development"). */
+	export interface NavItemTarget {
+		id: string;
+		title: string;
+		kind: NavItemKind;
+		icon: IconName;
+		/** The heading it is listed under: "Open now", "On <board>". */
+		group: string;
+	}
+
+	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Investigation", canvas: "Canvas", block: "Block", file: "File", repo: "Repository" };
+</script>
+
+<script lang="ts">
+	/*
+	 * The ⋯ menu of a doc, prototype, project or research row in the sidebar. Its head says what the item is; three
+	 * tiles start something from it (work, a chat on it, a tab beside); "Use it as context" adds it to the open composer,
+	 * mentions it in the open chat or puts a reference to it in another doc ("Reference in…", a searchable list beside
+	 * the menu); then the item's own commands. Each one is shown only when its callback is given, so the host leaves
+	 * out what the person may not do or what is not open. The menu closes after any choice.
+	 */
+	import { portal } from "../anchor.ts";
+	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
+	import { floating } from "../controls/floating.ts";
+
+	interface Props {
+		/** The ⋯ button it hangs from. */
+		anchor: HTMLElement | null;
+		kind: NavItemKind;
+		title: string;
+		icon: IconName;
+		/** The board it is on, by name. */
+		board?: string;
+		/** When it last changed: "2h ago". */
+		edited?: string;
+		/** How many things it references (a doc), or how many docs place it. */
+		references?: number;
+		/** Escape, a press outside, or a choice. */
+		onclose: () => void;
+		onstartwork?: () => void;
+		onnewchat?: () => void;
+		onopenbeside?: () => void;
+		/** "Add to the open composer": given only while a composer is open to take it. */
+		onaddtocomposer?: () => void;
+		/** "Mention in this chat": given only while a chat composer is open. */
+		onmention?: () => void;
+		/** Where "Reference in…" can put it; with none, the entry is left out. */
+		targets?: NavItemTarget[];
+		onreference?: (target: NavItemTarget) => void;
+		/** Where "Add to…" can attach it: docs and projects, the same action as dropping it on their row. */
+		attachTargets?: NavItemTarget[];
+		onattach?: (target: NavItemTarget) => void;
+		/** Pinned to the sidebar now: the entry says "Unpin". Absent `onpin`: no entry. */
+		pinned?: boolean;
+		onpin?: () => void;
+		oncopylink?: () => void;
+		onrename?: () => void;
+		/** Docs only. */
+		onduplicate?: () => void;
+		/** A doc picked whole for the composer, or not. */
+		ticked?: boolean;
+		ontick?: () => void;
+		/** "Archive" (a doc, research), "Restore" (an archived doc), "Close project" (a project). */
+		archiveLabel?: string;
+		onarchive?: () => void;
+		ondelete?: () => void;
+	}
+
+	let { anchor, kind, title, icon, board, edited, references, onclose, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, attachTargets = [], onattach, pinned = false, onpin, oncopylink, onrename, onduplicate, ticked = false, ontick, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
+
+	let panel = $state<HTMLDivElement>();
+	let sub = $state<HTMLDivElement>();
+	/** The "Reference in…" row, while its list is open beside the menu. */
+	let referring = $state<HTMLElement | null>(null);
+	/** What the list beside the menu does with a pick: put a reference in a doc, or attach to a doc or project. */
+	let listing = $state<"reference" | "attach">("reference");
+	const listed = $derived(listing === "attach" ? attachTargets : targets);
+	let query = $state("");
+
+	const meta = $derived([NAV_ITEM_KIND[kind], board, edited && `edited ${edited}`, references !== undefined && `${references} ${references === 1 ? "reference" : "references"}`].filter(Boolean).join(" · "));
+	const shown = $derived.by(() => {
+		const q = query.trim().toLowerCase();
+		const found = q ? listed.filter((target) => target.title.toLowerCase().includes(q)) : listed;
+		const groups: { heading: string; items: NavItemTarget[] }[] = [];
+		for (const target of found) {
+			const group = groups.find((g) => g.heading === target.group);
+			if (group) group.items.push(target);
+			else groups.push({ heading: target.group, items: [target] });
+		}
+		return groups;
+	});
+	const hasContext = $derived(!!(onaddtocomposer || onmention || (onreference && targets.length) || (onattach && attachTargets.length)));
+	const hasOwn = $derived(!!(onpin || oncopylink || onrename || onduplicate || ontick));
+
+	$effect(() => {
+		if (!panel) return;
+		queueMicrotask(() => panel?.querySelector<HTMLElement>("[role='menuitem']")?.focus());
+	});
+
+	/** Runs a choice once the menu is gone, focus back on its button. */
+	function choose(run: (() => void) | undefined) {
+		anchor?.focus();
+		onclose();
+		run?.();
+	}
+
+	function dismiss() {
+		anchor?.focus();
+		onclose();
+	}
+
+	/** The list beside the menu is part of it: a press there is not outside. */
+	function outside(event: PointerEvent) {
+		if (sub?.contains(event.target as Node)) return;
+		onclose();
+	}
+
+	function toggleRefer(row: HTMLElement, as: "reference" | "attach" = "reference") {
+		referring = referring === row ? null : row;
+		listing = as;
+		query = "";
+	}
+
+	/** Up and Down walk the items of the panel the focus is in; Left closes the list beside. */
+	function keydown(event: KeyboardEvent) {
+		const box = event.currentTarget as HTMLElement;
+		if (event.key === "ArrowLeft" && box === sub) {
+			event.preventDefault();
+			const row = referring;
+			referring = null;
+			return row?.focus();
+		}
+		if (event.key === "ArrowRight" && box === panel && (document.activeElement as HTMLElement | null)?.hasAttribute("data-nav-item-refer")) {
+			event.preventDefault();
+			const row = document.activeElement as HTMLElement;
+			return toggleRefer(row, row.hasAttribute("data-nav-item-attach") ? "attach" : "reference");
+		}
+		if (event.key === "Tab" && box === panel) return onclose();
+		const items = [...box.querySelectorAll<HTMLElement>("[role='menuitem']:not([disabled])")];
+		const at = items.indexOf(document.activeElement as HTMLElement);
+		const next = event.key === "ArrowDown" ? (at + 1) % items.length : event.key === "ArrowUp" ? (at <= 0 ? items.length - 1 : at - 1) : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : -2;
+		if (next === -2 || !items.length) return;
+		event.preventDefault();
+		items[next]?.focus();
+	}
+
+	const ROW = "flex min-h-9 w-full items-center gap-2.5 rounded-control border-none bg-transparent px-2.5 py-1.5 text-left text-body text-fg transition-colors duration-150 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2 max-sm:min-h-11";
+	const TILE = "flex min-h-16 flex-col items-center justify-center gap-1 rounded-control border border-line bg-surface px-1 py-2 text-small text-fg transition-colors duration-150 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2";
+</script>
+
+{#snippet row(label: string, glyph: IconName, run: (() => void) | undefined, hint?: string, command?: string, tone: "default" | "danger" = "default")}
+	<button type="button" role="menuitem" class={cx(ROW, tone === "danger" && "text-danger-text")} data-doc-command={command} onclick={() => choose(run)}>
+		<Icon name={glyph} size={16} class={cx("flex-none", tone === "danger" ? "text-danger-text" : "text-fg-muted")} />
+		<span class="min-w-0 flex-1 truncate">{label}</span>
+		{#if hint}<span class="flex-none text-small text-fg-muted">{hint}</span>{/if}
+	</button>
+{/snippet}
+
+<div
+	bind:this={panel}
+	use:portal
+	use:floating={{ anchor, placement: "bottom-start", onoutside: outside, onescape: () => (referring ? ((referring.focus(), (referring = null))) : dismiss()) }}
+	role="menu"
+	aria-label={`${NAV_ITEM_KIND[kind]} ${title}`}
+	tabindex="-1"
+	class="z-[60] flex w-[300px] max-w-[calc(100vw-16px)] flex-col rounded-panel border border-line bg-surface p-1 text-fg shadow-overlay outline-none"
+	data-nav-item-menu={kind}
+	onkeydown={keydown}
+>
+	<div class="flex items-start gap-3 px-2.5 pb-2 pt-2">
+		<span class="grid size-9 flex-none place-items-center rounded-control border border-line text-fg-muted" aria-hidden="true"><Icon name={icon} size={16} /></span>
+		<div class="min-w-0 flex-1">
+			<p class="m-0 truncate text-small font-semibold text-fg" title={title}>{title}</p>
+			<p class="m-0 text-small text-fg-muted" data-nav-item-meta>{meta}</p>
+		</div>
+	</div>
+	{#if onstartwork || onnewchat || onopenbeside}
+		<div class="grid grid-cols-3 gap-1 px-1 pb-1">
+			{#if onstartwork}<button type="button" role="menuitem" class={TILE} data-nav-item-command="start-work" onclick={() => choose(onstartwork)}><Icon name="play" size={16} class="text-fg-muted" /><span>Start work</span></button>{/if}
+			{#if onnewchat}<button type="button" role="menuitem" class={TILE} data-nav-item-command="new-chat" onclick={() => choose(onnewchat)}><Icon name="chat" size={16} class="text-fg-muted" /><span>New chat</span></button>{/if}
+			{#if onopenbeside}<button type="button" role="menuitem" class={TILE} data-nav-item-command="open-beside" onclick={() => choose(onopenbeside)}><Icon name="panel-right" size={16} class="text-fg-muted" /><span>Open beside</span></button>{/if}
+		</div>
+	{/if}
+	{#if hasContext}
+		<p class="m-0 px-2.5 pb-1 pt-2 text-small font-semibold text-fg-muted">Use it as context</p>
+		{#if onaddtocomposer}{@render row("Add to the open composer", "plus", onaddtocomposer, "drag", "add-to-composer")}{/if}
+		{#if onmention}{@render row("Mention in this chat", "user", onmention, "@", "mention")}{/if}
+		{#if onattach && attachTargets.length}
+			<button
+				type="button"
+				role="menuitem"
+				class={cx(ROW, referring && listing === "attach" && "bg-surface-active hover:bg-surface-active")}
+				aria-haspopup="menu"
+				aria-expanded={!!referring && listing === "attach"}
+				data-nav-item-refer
+				data-nav-item-attach
+				onclick={(event) => toggleRefer(event.currentTarget, "attach")}
+			>
+				<Icon name="layers" size={16} class="flex-none text-fg-muted" />
+				<span class="min-w-0 flex-1 truncate">Add to…</span>
+				<Icon name="chevron-right" size={14} class="flex-none text-fg-muted" />
+			</button>
+		{/if}
+		{#if onreference && targets.length}
+			<button
+				type="button"
+				role="menuitem"
+				class={cx(ROW, referring && listing === "reference" && "bg-surface-active hover:bg-surface-active")}
+				aria-haspopup="menu"
+				aria-expanded={!!referring && listing === "reference"}
+				data-nav-item-refer
+				onclick={(event) => toggleRefer(event.currentTarget, "reference")}
+			>
+				<Icon name="link" size={16} class="flex-none text-fg-muted" />
+				<span class="min-w-0 flex-1 truncate">Reference in…</span>
+				<Icon name="chevron-right" size={14} class="flex-none text-fg-muted" />
+			</button>
+		{/if}
+	{/if}
+	{#if hasOwn}
+		<div role="separator" class="my-1 h-px flex-none bg-line"></div>
+		{#if onpin}{@render row(pinned ? "Unpin" : "Pin to the sidebar", "pin", onpin, undefined, "pin")}{/if}
+		{#if oncopylink}{@render row("Copy link", "copy", oncopylink, undefined, "copy-link")}{/if}
+		{#if onrename}{@render row("Rename", "pencil", onrename, undefined, "rename")}{/if}
+		{#if onduplicate}{@render row("Duplicate", "file", onduplicate, undefined, "duplicate")}{/if}
+		{#if ontick}{@render row(ticked ? "Untick the whole doc" : "Tick the whole doc", "check", ontick, undefined, "tick")}{/if}
+	{/if}
+	{#if onarchive || ondelete}
+		<div role="separator" class="my-1 h-px flex-none bg-line"></div>
+		{#if onarchive}{@render row(archiveLabel, "archive", onarchive, undefined, "archive")}{/if}
+		{#if ondelete}{@render row("Delete…", "trash", ondelete, undefined, "delete", "danger")}{/if}
+	{/if}
+</div>
+
+{#if referring}
+	<div
+		bind:this={sub}
+		use:portal
+		use:floating={{ anchor: referring, placement: "right-start", onoutside: (event) => !panel?.contains(event.target as Node) && onclose() }}
+		role="menu"
+		aria-label={listing === "attach" ? `Add ${title} to` : `Reference ${title} in`}
+		tabindex="-1"
+		class="z-[61] flex max-h-[min(420px,calc(100dvh-16px))] w-[270px] max-w-[calc(100vw-16px)] flex-col rounded-panel border border-line bg-surface p-1 text-fg shadow-overlay outline-none"
+		data-nav-item-targets
+		onkeydown={keydown}
+	>
+		<label class="m-1 flex h-9 flex-none items-center gap-2 rounded-control border border-line-strong bg-surface px-2.5">
+			<Icon name="search" size={14} class="flex-none text-fg-muted" />
+			<!-- svelte-ignore a11y_autofocus -->
+			<input
+				type="search"
+				class="min-w-0 flex-1 border-none bg-transparent text-small text-fg outline-none! placeholder:text-fg-muted"
+				placeholder={listing === "attach" ? "Find a doc or project" : "Find a doc"}
+				aria-label={listing === "attach" ? "Find a doc or project" : "Find a doc"}
+				autofocus
+				value={query}
+				oninput={(event) => (query = event.currentTarget.value)}
+				onkeydown={(event) => event.key === "ArrowDown" && (event.preventDefault(), sub?.querySelector<HTMLElement>("[role='menuitem']")?.focus())}
+				data-nav-item-find
+			/>
+		</label>
+		<div class="min-h-0 flex-1 overflow-y-auto">
+			{#each shown as group (group.heading)}
+				<p class="m-0 px-2.5 pb-1 pt-2 text-small font-semibold text-fg-muted">{group.heading}</p>
+				{#each group.items as target (target.id)}
+					<button type="button" role="menuitem" class={ROW} data-nav-item-target={target.id} onclick={() => choose(() => (listing === "attach" ? onattach : onreference)?.(target))}>
+						<Icon name={target.icon} size={16} class="flex-none text-fg-muted" />
+						<span class="min-w-0 flex-1 truncate">{target.title}</span>
+						{#if target.kind !== "doc"}<span class="flex-none text-small text-fg-muted">{target.kind}</span>{/if}
+					</button>
+				{/each}
+			{:else}
+				<p class="m-0 px-2.5 py-3 text-small text-fg-muted">Nothing matches.</p>
+			{/each}
+		</div>
+	</div>
+{/if}

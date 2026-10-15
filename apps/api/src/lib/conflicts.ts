@@ -4,7 +4,7 @@ import type { ConflictRecord, GitAuthor } from "@yard/shared/protocol";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { fileConflict, org, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { notify } from "./notify.ts";
+import { notify, settle, subjects } from "./notify.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 
 export type ConflictRow = typeof fileConflict.$inferSelect;
@@ -91,6 +91,7 @@ export class Conflicts {
 				body: `${conflict.theirs.name} and ${conflict.ours.name} both changed ${conflict.title ? `the note "${conflict.title}"` : conflict.path}${where}. Both versions are kept until you pick what stays.`,
 				href,
 				email: "conflicts",
+				subject: subjects.conflict(conflict.id),
 			});
 		}
 	}
@@ -106,6 +107,7 @@ export class Conflicts {
 		if (!row) return null;
 		const dto = toFileConflict(row);
 		broker.publish(`ws:${workspaceId}`, "conflict.resolved", dto);
+		await settle(this.deps, subjects.conflict(id));
 		return dto;
 	}
 

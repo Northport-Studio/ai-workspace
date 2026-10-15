@@ -27,6 +27,8 @@ let atlasId: string;
 let noteId: string;
 const sockets: HubSocket[] = [];
 const events: HubEvent[] = [];
+/** Alex's hub connection: the workspace's channel and his own, and a chat's when a test follows one. */
+let socket: HubSocket;
 const alexEvents: HubEvent[] = [];
 
 const rooms = () => stack.api.deps.rooms;
@@ -72,7 +74,7 @@ beforeAll(async () => {
 		return note.id;
 	});
 
-	const socket = new HubSocket({ url: `${stack.url.replace("http", "ws")}/ws`, headers: { cookie: alex.cookie, origin: ORIGIN }, backoffMinMs: 50, pingEveryMs: 60_000 });
+	socket = new HubSocket({ url: `${stack.url.replace("http", "ws")}/ws`, headers: { cookie: alex.cookie, origin: ORIGIN }, backoffMinMs: 50, pingEveryMs: 60_000 });
 	socket.start();
 	sockets.push(socket);
 	let ready = 0;
@@ -129,6 +131,26 @@ describe("agent accounts", () => {
 		expect(copies[0]!.digest).toMatch(/^[0-9a-f]{64}$/);
 		expect(JSON.stringify(copies)).not.toContain("fake-oauth-token");
 	}, 90_000);
+
+	test("an account knows who it is signed in as; signed in again as someone else it is refused and keeps its sign-in; it can be renamed", async () => {
+		const account = (await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts.find((a) => a.id === accountId)!;
+		expect(account.email).toBe("fake@example.com");
+		const before = (await stack.api.deps.sealed.copies("user", alex.id, `agent:${accountId}`))[0]!.digest;
+
+		await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login`, { json: {} });
+		await until(async () => (await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login`)).phase === "awaiting_code", 10_000, "the sign-in URL");
+		await alex.json(`/v1/agent-accounts/${accountId}/login/code`, { json: { code: "letmein as sam" } });
+		await until(async () => (await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login`)).phase === "error", 10_000, "refused");
+		expect((await alex.json<AgentLoginState>(`/v1/agent-accounts/${accountId}/login`)).error).toBe("Signed in as sam@example.com, but this account is fake@example.com. Add it as a new account instead.");
+		const after = (await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts.find((a) => a.id === accountId)!;
+		expect(after).toMatchObject({ status: "active", email: "fake@example.com" });
+		expect((await stack.api.deps.sealed.copies("user", alex.id, `agent:${accountId}`))[0]!.digest).toBe(before);
+
+		// Its own name, for settings and the usage popover; not an empty one, and not someone else's account.
+		expect((await alex.json<AgentAccount>(`/v1/agent-accounts/${accountId}`, { method: "PATCH", json: { label: "Work" } })).label).toBe("Work");
+		expect((await alex.request(`/v1/agent-accounts/${accountId}`, { method: "PATCH", json: { label: "  " } })).status).toBe(400);
+		await alex.json(`/v1/agent-accounts/${accountId}`, { method: "PATCH", json: { label: account.label } });
+	}, 60_000);
 
 	test("an API key is an account too: ready at once, sealed, and handed to the turn instead of a sign-in", async () => {
 		const key = "sk-ant-api03-not-a-real-key-0123456789";
@@ -191,6 +213,11 @@ describe("the workspace chat", () => {
 		expect(chat).toMatchObject({ status: "idle", messages: [], queue: [], live: null, containerId: null });
 		chatId = chat.id;
 		events.length = 0;
+		// The chat's own events (its text included) are on its channel; the workspace's carries notices only.
+		const own: HubEvent[] = [];
+		let joined = false;
+		socket.subscribe(`chat:${chatId}`, (e) => own.push(e), { onReady: () => (joined = true) });
+		await until(() => joined, 5000, "the chat's channel");
 
 		// Sign-ins are sealed for the org vault (decision 22): the envelope changes when refreshed tokens come back.
 		const sealedSignIn = async () => (await stack.api.deps.db.query.sealedSecret.findMany()).find((s) => s.name.startsWith("agent:") && s.digest)!.envelope;
@@ -207,12 +234,14 @@ describe("the workspace chat", () => {
 		expect(reply.activity).toContainEqual(expect.objectContaining({ kind: "edit", label: "Wrote summary.md", done: true, ok: true }));
 		expect(reply.error).toBeNull();
 
-		// What a browser saw: the same text, piece by piece.
-		const names = events.map((e) => e.name);
+		// What a browser saw: the same text, piece by piece, on the chat's channel; the workspace's heard the status only.
+		const names = own.map((e) => e.name);
 		expect(names).toEqual(expect.arrayContaining(["chat.queue", "chat.message", "chat.status", "chat.delta"]));
-		const streamed = events.filter((e) => e.name === "chat.delta" && (e.payload as { kind: string }).kind === "text").map((e) => (e.payload as { text: string }).text).join("");
+		const streamed = own.filter((e) => e.name === "chat.delta" && (e.payload as { kind: string }).kind === "text").map((e) => (e.payload as { text: string }).text).join("");
 		expect(streamed).toBe(reply.text);
+		expect(own.filter((e) => e.name === "chat.status").map((e) => (e.payload as { status: string }).status)).toEqual(["running", "idle"]);
 		expect(events.filter((e) => e.name === "chat.status").map((e) => (e.payload as { status: string }).status)).toEqual(["running", "idle"]);
+		expect(events.some((e) => e.name === "chat.delta" || e.name === "chat.queue")).toBe(false);
 
 		// The note the agent wrote is on the canvas, and the tokens the CLI refreshed were stored for next time.
 		await until(async () => (await workspaceDoc<boolean>((doc) => readBlocks(doc).some((b) => b.type === "note" && b.file === "canvas/summary.md"))), 8000, "the new note");
@@ -619,8 +648,11 @@ describe("containers", () => {
 		const opened = await alex.json<Container>(`/v1/containers/${first.id}/prs`, { json: {} });
 		expect(opened.repos[0]!.pr).toMatchObject({ state: "open" });
 		expect(gh.pulls[0]).toMatchObject({ title: "Bulk select", head: "ctr/bulk-select", base: "main", author: "alexkim-personal-token" });
-		expect(gh.pulls[0]!.body).toContain("## Acceptance criteria");
+		// By default the description is the change alone: nothing about Yard, the chat or the spec.
 		expect(gh.pulls[0]!.body).toContain("## Commits");
+		expect(gh.pulls[0]!.body).not.toContain("Yard");
+		expect(gh.pulls[0]!.body).not.toContain("## Summary");
+		expect(gh.pulls[0]!.body).not.toContain("## Acceptance criteria");
 
 		const merged = await alex.json<Container>(`/v1/containers/${first.id}/merge`, { json: {} });
 		expect(merged.repos[0]!.pr).toMatchObject({ state: "merged" });
@@ -859,7 +891,9 @@ describe("containers", () => {
 		expect(await alex.json<Record<string, boolean>>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoOpenPr: true } })).toMatchObject({ autoPush: true, autoOpenPr: true });
 		expect(await alex.json<Record<string, boolean>>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: false } })).toMatchObject({ autoPush: false, autoOpenPr: false });
 		expect((await hannah.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: true } })).status).toBe(403);
-		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: true } });
+		// Saying where a pull request comes from is opt-in.
+		expect(await alex.json<Record<string, boolean>>(`/v1/workspaces/${wsId}`)).toMatchObject({ prProjectContext: false });
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: true, prProjectContext: true } });
 
 		const before = gh.pulls.length;
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { title: "Tag filter", instructions: "Filter assets by tag", repos: [{ repoId: atlasId, mode: "worktree" }, { repoId: compassId, mode: "worktree" }] } });
@@ -873,7 +907,7 @@ describe("containers", () => {
 		const pulls = gh.pulls.slice(before);
 		expect(pulls.map((p) => [p.repo, p.title, p.head, p.author])).toEqual([["northport/atlas", "Tag filter", `ctr/${made.slug}`, "alexkim-personal-token"], ["northport/compass", "Tag filter", `ctr/${made.slug}`, "alexkim-personal-token"]]);
 		const [atlas, compass] = pulls as [(typeof pulls)[number], (typeof pulls)[number]];
-		// Where it comes from, what the agent reported, the commits and the spec.
+		// Opted in: where it comes from, what the agent reported, the commits and the spec.
 		expect(atlas.body).toContain(`From the project [Tag filter](http`);
 		expect(atlas.body).toContain("Pushed and opened automatically when the agent finished, as Alex K.");
 		expect(atlas.body).toMatch(/## Summary\n\n[^#]*All steps are finished and committed in the worktrees\./);
@@ -1303,7 +1337,7 @@ describe("work goes on with nobody watching", () => {
 		const socket = new HubSocket({ url: `${stack.url.replace("http", "ws")}/ws`, headers: { cookie: alex.cookie, origin: ORIGIN }, backoffMinMs: 50, pingEveryMs: 60_000 });
 		socket.start();
 		let ready = false;
-		socket.subscribe(`ws:${wsId}`, (e) => seen.push(e), { onReady: () => (ready = true) });
+		socket.subscribe(`chat:${chat.id}`, (e) => seen.push(e), { onReady: () => (ready = true) });
 		await until(() => ready, 5000, "subscribed");
 		await say(alex, chat.id, "@@say begin\n@@sleep 1500\n@@say end");
 		await until(() => seen.some((e) => e.name === "chat.delta"), 10_000, "the reply to start");
@@ -1844,7 +1878,9 @@ describe("background work", () => {
 		const chat = await chatOf(alex, waiting.chatId);
 		expect(chat.status).toBe("background");
 		expect(chat.background).toHaveLength(1);
-		expect(events.some((e) => e.name === "chat.background")).toBe(true);
+		// Background work is the chat's own: told on its channel, never on the workspace's.
+		expect(events.some((e) => e.name === "chat.background")).toBe(false);
+		expect(chat.background[0]).toMatchObject({ state: "running" });
 		expect(events.some((e) => e.name === "container.status" && (e.payload as { agentState: string }).agentState === "background")).toBe(true);
 
 		// The sleep exits: nobody writes, yet the agent picks the work up in the same chat, and that turn decides "done".

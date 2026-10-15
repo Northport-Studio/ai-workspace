@@ -33,6 +33,8 @@ export { default as NoteBlock, type NotePreviewLine } from "./canvas/NoteBlock.s
 export { default as OrganizeDialog, type OrganizeDistanceChoice, type OrganizePreviewRect } from "./canvas/OrganizeDialog.svelte";
 export { default as PresenceCursor } from "./canvas/PresenceCursor.svelte";
 export { default as DocEmbed, type DocEmbedData, type DocEmbedScreen } from "./canvas/DocEmbed.svelte";
+export { default as DocQuestion, type DocQuestionData } from "./canvas/DocQuestion.svelte";
+export { default as DocAnswered } from "./canvas/DocAnswered.svelte";
 export { default as ReferenceCard, type ReferenceCardKind } from "./canvas/ReferenceCard.svelte";
 export { default as ReferencePicker, type ReferencePickerItem } from "./canvas/ReferencePicker.svelte";
 export { default as RepoBlock, type RepoBlockProject, type RepoBlockRow } from "./canvas/RepoBlock.svelte";
@@ -62,7 +64,7 @@ export { default as PrototypeBlock, type PrototypeTile } from "./canvas/Prototyp
 export { default as PrototypeForm } from "./canvas/PrototypeForm.svelte";
 export { default as PrototypeReview, type ReviewComment, type ReviewHistory, type ReviewScreen } from "./canvas/PrototypeReview.svelte";
 export { default as StatForm, STAT_SHOW_AS, type StatShowAs } from "./canvas/StatForm.svelte";
-export { default as PrototypeHeader, type PrototypeUsedIn } from "./canvas/PrototypeHeader.svelte";
+export { default as PrototypeHeader, type PrototypeStage, type PrototypeUsedIn } from "./canvas/PrototypeHeader.svelte";
 export { default as PrototypeScreenCard, type PrototypeCard } from "./canvas/PrototypeScreenCard.svelte";
 export { default as PrototypeScreenView, type ScreenPin, type ScreenThumb } from "./canvas/PrototypeScreenView.svelte";
 export { default as ScreenComments, type ScreenCommentItem, type ScreenCommentReply } from "./canvas/ScreenComments.svelte";

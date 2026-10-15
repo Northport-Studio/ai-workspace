@@ -195,12 +195,12 @@ export class AppsView {
 	}
 
 	// ── Actions ───────────────────────────────────────────────────────
-	async act(ref: AppRef, action: AppAction, keepData?: boolean): Promise<boolean> {
+	async act(ref: AppRef, action: AppAction, keepData?: boolean, renameHost?: boolean): Promise<boolean> {
 		const key = appKey(ref);
 		if (this.busy.get(key)) return false;
 		this.busy.set(key, action);
 		try {
-			this.#take(await appsApi.action(this.options.containerId, ref.repo, ref.name, action, keepData));
+			this.#take(await appsApi.action(this.options.containerId, ref.repo, ref.name, action, keepData, renameHost));
 			if (action === "reset" && this.drawer?.kind === "logs" && appKey(this.drawer) === key) this.#resetLog();
 			return true;
 		} catch (err) {
@@ -214,6 +214,8 @@ export class AppsView {
 	startApp = (ref: AppRef) => this.act(ref, "start");
 	stopApp = (ref: AppRef) => this.act(ref, "stop");
 	restartApp = (ref: AppRef) => this.act(ref, "restart");
+	/** Restarts under the address the naming rules make (the one it kept spells a domain): the old address stops working. */
+	renameApp = (ref: AppRef) => this.act(ref, "restart", undefined, true);
 
 	async all(action: "start" | "stop" | "reset", keepData?: boolean): Promise<boolean> {
 		if (this.allBusy) return false;

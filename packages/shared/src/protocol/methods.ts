@@ -12,7 +12,9 @@ import { TEST_FORMATS } from "../tests/types.ts";
 import { BackgroundProcess } from "../contract/agent-events.ts";
 import { TestRun } from "../contract/test-runs.ts";
 import { BoxPort } from "../contract/previews.ts";
+import { ReviewDigest } from "../contract/review.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
+import { hostingDoctorMethods } from "./hosting-doctor.ts";
 import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts";
 
 /** Where a path is rooted inside a workspace home. */
@@ -51,7 +53,8 @@ export const GitAuthor = z.object({ name: z.string(), email: z.string() });
 export type GitAuthor = z.infer<typeof GitAuthor>;
 
 /** Per-call git credentials. Never persisted on the runner. */
-export const GitAuth = z.object({ token: z.string(), username: z.string().optional() });
+/** A GitHub token for one git command. `host` is the only host `askpass.sh` hands it to (the API's GitHub host). */
+export const GitAuth = z.object({ token: z.string(), username: z.string().optional(), host: z.string().max(255).optional() });
 
 export const GitCommit = z.object({
 	sha: z.string(),
@@ -209,6 +212,7 @@ export type TestsRunResult = z.infer<typeof TestsRunResult>;
 export const runnerMethods = {
 	/** Hosting (protocol 3): the app methods, its settings and the edge's labels. */
 	...hostingMethods,
+	...hostingDoctorMethods,
 	/** The org vault (decision 22): only runners that report `capabilities.vault` know these. */
 	...vaultMethods,
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
@@ -219,8 +223,18 @@ export const runnerMethods = {
 	/** The load gate's settings (`load.ts`). Applies at once; answers the policy in force. Not saved on the machine: the API sends it again with every turn. */
 	"runner.setLoadPolicy": defineMethod(LoadPolicy, LoadPolicy),
 	/** Install the newest build the API serves and restart into it. Answers once the new executable is in place; the runner leaves the link a moment later. */
-	/** `force`: update even while turns, terminals or background work run (they stop; the API carries the turns on afterwards). Without it a busy runner refuses (`runner_busy`). */
-	"runner.update": defineMethod(z.object({ force: z.boolean().optional() }), z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) })),
+	/**
+	 * `force`: update even while turns, terminals or background work run (they stop; the API carries the turns on afterwards). Without it a busy runner refuses (`runner_busy`).
+	 * `whenIdle` (0.30.0+): a busy runner records a pending update and answers `{ pending: true }`; it installs once nothing holds a box. Asked again without it, the pending update is dropped and this one runs as usual.
+	 */
+	"runner.update": defineMethod(
+		z.object({ force: z.boolean().optional(), whenIdle: z.boolean().optional() }),
+		z.union([z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) }), z.object({ pending: z.literal(true) })]),
+	),
+	/** Restart the runner on the build it has, without installing anything. `force`: restart even while work runs (it stops; the API carries the turns on afterwards). Without it a busy runner refuses (`runner_busy`). */
+	"runner.restart": defineMethod(z.object({ force: z.boolean().optional() }), z.object({ restart: z.enum(["service", "container", "self"]) })),
+	/** Drops an update waiting for the runner to be idle (0.30.0+). `cancelled`: there was one. */
+	"runner.cancelUpdate": defineMethod(Empty, z.object({ cancelled: z.boolean() })),
 	/** What holds the runner's boxes now, oldest first: what an update would stop. */
 	"runner.busyWork": defineMethod(
 		Empty,
@@ -328,10 +342,13 @@ export const runnerMethods = {
 		z.object({ root: RootRef, target: z.string(), path: z.string().optional(), maxLines: z.number().int().default(3000) }),
 		z.object({ diff: z.string(), truncated: z.boolean() }),
 	),
+	/** The review digest of a checkout's HEAD against its merge base with `base` (`origin/main`), computed in the box. */
+	"review.digest": defineMethod(z.object({ root: RootRef, base: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/) }), ReviewDigest),
 	"git.commit": defineMethod(z.object({ root: RootRef, message: z.string(), author: GitAuthor }), z.object({ sha: z.string().nullable() })),
 	"git.revert": defineMethod(z.object({ root: RootRef, sha: z.string(), author: GitAuthor }), z.object({ sha: z.string() })),
 	"git.discard": defineMethod(z.object({ root: RootRef, paths: z.array(z.string()) }), OkResult),
-	"git.push": defineMethod(z.object({ root: RootRef, auth: GitAuth, branch: z.string().optional() }), z.object({ branch: z.string() })),
+	/** `url` is the repository's URL as the API stores it: the push goes there, never to whatever `origin` says now. */
+	"git.push": defineMethod(z.object({ root: RootRef, auth: GitAuth, url: z.string().max(500), branch: z.string().optional() }), z.object({ branch: z.string() })),
 	/** Refreshes `origin/*` of a checkout; nothing in the tree moves. */
 	"git.fetch": defineMethod(z.object({ root: RootRef, auth: GitAuth.optional() }), OkResult),
 	/** Fetches, then fast-forwards the branch to its upstream. A diverged branch is left alone (`upstream_diverged`). */
@@ -690,7 +707,7 @@ export type RunnerMethod = keyof typeof runnerMethods;
  * GitHub access for a process in a box (an agent turn, a terminal's shell): the token of the person it acts for, or
  * the installation's for reading. It lives in that process's environment and nowhere else.
  */
-export const BoxGithub = z.object({ token: z.string().min(8).max(4096) });
+export const BoxGithub = z.object({ token: z.string().min(8).max(4096), host: z.string().max(255).optional() });
 
 /** Streams the API opens on a runner. Params are validated; chunks are free-form per stream. */
 export const AgentTurnParams = z.object({
@@ -783,6 +800,10 @@ export const runnerStreams = {
 		boxSession: z.string().max(2048).optional(),
 		/** A GitHub token for `git` and `gh` in this shell, as of when it starts. */
 		github: BoxGithub.optional(),
+		/** Someone other than the opener watching: attach to a running shell only, never start one, and send no input. */
+		watch: z.boolean().optional(),
+		/** A shell inside this hosted app's container (`docker exec`) instead of in a box. */
+		appInstanceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
 	}),
 	/**
 	 * Moving a workspace between runners without a bucket. `export` packs the
@@ -818,7 +839,8 @@ export const apiMethods = {
 	 * A browser opened a direct connection to this runner with a ticket: may it? Once per ticket. The API checks the
 	 * ticket is for this runner, unused and unexpired, and that its person still has the access it needs.
 	 */
-	"direct.authorize": defineMethod(z.object({ ticketId: z.string() }), z.object({ ok: z.literal(true) })),
+	/** `path`: for a file ticket of the workspace root, the file asked for (a restricted tab's files need that tab). */
+	"direct.authorize": defineMethod(z.object({ ticketId: z.string(), path: z.string().max(1000).optional() }), z.object({ ok: z.literal(true) })),
 	/** A runner asks for signed bucket URLs for files of a workspace it hosts. The API builds the keys. */
 	"storage.sign": defineMethod(
 		z.object({ workspaceId: z.string(), items: z.array(SignItem).max(500) }),
@@ -864,6 +886,14 @@ export const runnerEvents = {
 	"box.oom": z.object({ workspaceId: z.string(), container: z.string().nullable(), at: z.string(), command: z.string().max(400).nullable(), limitBytes: z.number().nullable(), peakBytes: z.number().nullable(), turnId: z.string().nullable() }),
 	/** A step of a `monitor.run` call finished (live progress; the call's result is what counts). */
 	"monitor.step": z.object({ workspaceId: z.string(), runId: z.string(), step: StepResult }),
+	/** An update waits for the runner to be idle, or no longer does (0.30.0+). Sent when it changes and, while one waits, on every connection. */
+	"runner.updatePending": z.object({ pending: z.boolean() }),
+	/** The org's quota usage on this runner changed (a box or app started, stopped or was resized), or its limits did. */
+	"runner.quota": z.object({
+		orgId: z.string(),
+		used: z.object({ boxes: z.number().int(), apps: z.number().int(), cpu: z.number(), memoryMb: z.number() }),
+		limit: z.object({ boxes: z.number().int().optional(), apps: z.number().int().optional(), cpu: z.number().optional(), memoryMb: z.number().optional() }),
+	}),
 	/** The load gate changed state (`load.ts`). */
 	"runner.load": z.object({ state: LoadState, cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), running: z.number().int(), queued: z.number().int() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),

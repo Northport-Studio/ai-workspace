@@ -3,20 +3,27 @@
 	 * Files of the workspace: its own folder (boards, uploads, what the workspace agent writes), which is edited here,
 	 * and under it the repositories that are on its boards, which are read here. A repository file is changed in a
 	 * project, on its branch; an old link to a project's files goes there.
+	 *
+	 * A page of its own, like a project's Files tab: the tree on the left, the viewer and editor on the right. A link
+	 * to a file (`?path=`, `?dir=`, `?root=`) and the file dialog's "Open beside" open it on that file.
 	 */
 	import { untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, ConfirmDialog, FileFinder, FilePreview, FileTree, FileTreeSection, Icon, RepoFileHead } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, FileFinder, FilePreview, FileTree, FileTreeSection, Icon, RepoFileHead, setItemDrag, type FileTreeNode } from "@yard/shared/ui";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
+	import RepoMenu from "#lib/files/RepoMenu.svelte";
 	import "#lib/code/highlight.css";
 	import { fileTarget, type CodeRoot } from "#lib/code/roots.ts";
 	import { useFiles } from "#lib/files/context.ts";
-	import { repoKey } from "#lib/files/repo-nodes.ts";
+	import { repoKey, repoName, splitRepoKey } from "#lib/files/repo-nodes.ts";
 	import { RepoFilesState } from "#lib/files/repo-files.svelte.ts";
+	import { useSession } from "#lib/state/workspace.svelte.ts";
+	import { recordVisit } from "#lib/workspace/recent.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
 
 	const shell = useShell();
+	const session = useSession();
 	const workspaceId = $derived(shell.workspace.id);
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 
@@ -90,6 +97,38 @@
 		asked = { path };
 	}
 
+	/** A repository file dragged out of the tree: the file of that repository at the branch the workspace reads it at. */
+	function dragRepoFile(node: FileTreeNode, event: DragEvent): void {
+		const { slug, path } = splitRepoKey(node.path);
+		const mount = repoFiles.repos.find((entry) => entry.repo.slug === slug);
+		if (!mount || !path) return;
+		setItemDrag(event.dataTransfer, {
+			type: "file",
+			id: `${mount.repo.id}:${path}`,
+			label: node.name,
+			source: { repoId: mount.repo.id, path },
+			data: { slug, ref: { type: "branch", name: mount.branch || mount.repo.defaultBranch } },
+		});
+	}
+
+	/** The repository row whose "⋯" menu is open. */
+	let repoMenu = $state.raw<{ node: FileTreeNode; anchor: HTMLElement } | null>(null);
+	const repoMenuUrl = $derived(repoMenu ? repoFiles.githubUrl(repoMenu.node.path, repoMenu.node.dir) : null);
+
+	async function removeRepo() {
+		const result = await repoFiles.confirmRemove();
+		if (result) shell.toast(result.text, result.ok ? "default" : "error");
+	}
+
+	/** A file opened here is a visit: Home's "Recently opened" lists it. */
+	function visit(path: string) {
+		recordVisit({ kind: "file", id: path, workspace: workspaceId, title: path.split("/").pop() || path });
+	}
+	$effect(() => {
+		const wanted = wantedFile?.path;
+		if (wanted) untrack(() => visit(wanted));
+	});
+
 	let dirty = $state(false);
 	/** Something that would drop unsaved edits, waiting for the person to confirm. */
 	let pending = $state.raw<{ href: string } | null>(null);
@@ -112,7 +151,7 @@
 	}
 </script>
 
-<!-- The repositories, under the workspace's own files in the same column. Nothing in them is changed here: no menu, no upload. -->
+<!-- The repositories, under the workspace's own files in the same column. Nothing in them is changed here: their menu reads, copies and adds to a canvas; a repository can leave the workspace. -->
 {#snippet repositories(close: () => void)}
 	<FileTreeSection title="Repositories" count={repoFiles.loaded && !repoFiles.error ? repoFiles.repos.length : undefined}>
 		{#if !repoFiles.loaded}
@@ -135,6 +174,8 @@
 					}}
 					ontoggle={(key) => repoFiles.toggle(key)}
 					onadd={shell.canEdit ? (key) => void repoFiles.addToCanvas(key) : undefined}
+					onmenu={(node, anchor) => (repoMenu = { node, anchor })}
+					ondragrow={(node, event) => dragRepoFile(node, event)}
 				/>
 			</div>
 		{/if}
@@ -160,34 +201,67 @@
 	{/if}
 {/snippet}
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="files">
-	<div class="flex flex-none items-center gap-3 border-b border-line bg-bg px-6 py-4 max-sm:flex-wrap max-sm:gap-2 max-sm:px-4 max-sm:py-3">
-		<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-			<h1 class="m-0 text-h2 font-bold" data-view-bar>Files</h1>
-			<p class="m-0 text-small text-fg-muted max-sm:hidden">The workspace's own files, and the repositories connected to it.</p>
+	<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="files">
+		<div class="flex flex-none items-center gap-3 border-b border-line bg-bg px-6 py-4 max-sm:flex-wrap max-sm:gap-2 max-sm:px-4 max-sm:py-3">
+			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+				<h1 class="m-0 text-h2 font-bold" data-view-bar>Files</h1>
+				<p class="m-0 text-small text-fg-muted max-sm:hidden">The workspace's own files, and the repositories connected to it.</p>
+			</div>
+			<FileFinder class="w-[260px] flex-none max-sm:order-last max-sm:w-full" query={repoFiles.query} groups={repoFiles.hits} loading={repoFiles.finding} onquery={(value) => repoFiles.find(value)} onfocus={() => repoFiles.prepare()} onpick={found} />
+			{#if files && shell.canEdit}
+				<Button variant="secondary" class="flex-none" loading={files.uploading} onclick={() => picker?.click()}>{#if !files.uploading}<Icon name="upload" size={16} class="flex-none text-fg-muted" />{/if}Upload</Button>
+				<input bind:this={picker} type="file" multiple hidden aria-hidden="true" tabindex="-1" onchange={(event) => void upload(event.currentTarget.files)} data-files-upload />
+			{/if}
 		</div>
-		<FileFinder class="w-[260px] flex-none max-sm:order-last max-sm:w-full" query={repoFiles.query} groups={repoFiles.hits} loading={repoFiles.finding} onquery={(value) => repoFiles.find(value)} onfocus={() => repoFiles.prepare()} onpick={found} />
-		{#if files && shell.canEdit}
-			<Button variant="secondary" class="flex-none" loading={files.uploading} onclick={() => picker?.click()}>{#if !files.uploading}<Icon name="upload" size={16} class="flex-none text-fg-muted" />{/if}Upload</Button>
-			<input bind:this={picker} type="file" multiple hidden aria-hidden="true" tabindex="-1" onchange={(event) => void upload(event.currentTarget.files)} data-files-upload />
-		{/if}
+		<FileWorkbench
+			{workspaceId}
+			{root}
+			{target}
+			readOnly={!shell.canEdit}
+			{readOnlyReason}
+			heading="Workspace files"
+			roomy
+			aside={repositories}
+			pane={repoFiles.current ? repoFile : null}
+			onpick={(path) => {
+				repoFiles.clear();
+				visit(path);
+			}}
+			toast={(text, tone) => shell.toast(text, tone)}
+			ondirtychange={(value) => (dirty = value)}
+			onconflict={(id) => shell.openConflict(id)}
+		/>
 	</div>
-	<FileWorkbench
-		{workspaceId}
-		{root}
-		{target}
-		readOnly={!shell.canEdit}
-		{readOnlyReason}
-		heading="Workspace files"
-		roomy
-		aside={repositories}
-		pane={repoFiles.current ? repoFile : null}
-		onpick={() => repoFiles.clear()}
-		toast={(text, tone) => shell.toast(text, tone)}
-		ondirtychange={(value) => (dirty = value)}
-		onconflict={(id) => shell.openConflict(id)}
+
+{#if repoMenu && repoMenuUrl}
+	{@const node = repoMenu.node}
+	{@const slug = splitRepoKey(node.path).slug}
+	{@const path = splitRepoKey(node.path).path}
+	<RepoMenu
+		name={node.name}
+		repo={!path}
+		dir={node.dir}
+		githubUrl={repoMenuUrl}
+		anchor={repoMenu.anchor}
+		oncopy={() => void files?.copyPath({ scope: "repo", repo: slug }, path)}
+		onadd={shell.canEdit && path ? () => void repoFiles.addToCanvas(node.path) : undefined}
+		onremove={shell.canEdit && !path ? () => repoFiles.askRemove(slug) : undefined}
+		onclose={() => (repoMenu = null)}
 	/>
-</div>
+{/if}
+
+{#if repoFiles.removing}
+	{@const name = repoName(repoFiles.removing.repo.repo.fullName)}
+	<ConfirmDialog
+		title={`Remove ${name} from the workspace?`}
+		body={`Its copy in the workspace (~/repos/${repoFiles.removing.repo.repo.slug}) is deleted. The repository on GitHub is not touched, and its blocks stay on the boards. A project that works in it has to be closed first. Add it to a board again to read it here.`}
+		confirmLabel="Remove"
+		tone="danger"
+		busy={repoFiles.removing.busy}
+		onconfirm={() => void removeRepo()}
+		oncancel={() => (repoFiles.removing = null)}
+	/>
+{/if}
 
 {#if pending}
 	<ConfirmDialog title="Discard unsaved changes?" body="The open file has changes that are not saved. Leaving drops them." confirmLabel="Discard changes" tone="danger" onconfirm={leave} oncancel={() => (pending = null)} />

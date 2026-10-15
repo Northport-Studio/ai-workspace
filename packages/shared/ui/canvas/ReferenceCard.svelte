@@ -1,8 +1,8 @@
 <script lang="ts" module>
 	/** What a reference points at, for its icon. */
-	export type ReferenceCardKind = "image" | "file" | "link" | "note" | "context" | "code" | "repo" | "block";
+	export type ReferenceCardKind = "image" | "file" | "link" | "note" | "context" | "code" | "repo" | "block" | "doc" | "project" | "prototype" | "canvas" | "research" | "branch" | "pr";
 
-	const ICON = { image: "image", file: "file", link: "link", note: "note", context: "folder", code: "code", repo: "repo", block: "note" } as const;
+	const ICON = { image: "image", file: "file", link: "link", note: "note", context: "folder", code: "code", repo: "repo", block: "note", doc: "file-text", project: "folder", prototype: "square-dashed", canvas: "grid", research: "search", branch: "branch", pr: "pull-request" } as const;
 </script>
 
 <script lang="ts">

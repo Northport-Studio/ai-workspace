@@ -33,6 +33,17 @@ describe("what a prototype's agent is told", () => {
 		expect(text).toContain('"phone": "round-1/shots/bulk-bar-phone.png"');
 	});
 
+	test("with nothing to go on it asks first: what the page is for, the platform and the References choice; reference images are approved before building", () => {
+		for (const text of [prototypeInstructions({ blockId: "blk_proto", sheetId: null, dir: "", round: 0, phone: false }), buildPrompt({ ...base, mode: "chat", message: "Mock up a bar" })]) {
+			expect(text).toContain('When the request says "No context was given"');
+			expect(text).toContain("do not build anything yet. End your reply with a `chat-questions` block");
+			expect(text).toContain("**References** (`choice`, always asked)");
+			expect(text).toContain('"Research similar products and designs", "Find reference images for me to approve", or "No references, just start"');
+			expect(text).toContain("save a few candidates to `uploads/refs/` and ask again with a `multi` question");
+			expect(text).toContain("A request with context, or one clear enough to build from, starts at step 1 at once.");
+		}
+	});
+
 	test("a refine makes the next round: commented screens reworked, the others copied, ids kept", () => {
 		const text = prototypeInstructions({ blockId: "blk_proto", sheetId: null, dir: "prototypes/x", round: 1, phone: false });
 		expect(text).toContain("make the next round in `<dir>/round-<n+1>/`");
@@ -128,5 +139,16 @@ describe("a prototype as chat context", () => {
 		expect(buildContext(doc, [pending.id], (slug) => `repos/${slug}`).lines[0]).toContain("not made yet (asked for: A share dialog for folders)");
 		const { doc: project } = board();
 		expect(buildContext(project, [], () => null, true).lines.join("\n")).toContain("page prototypes/bulk-select/round-2/undo.html");
+	});
+});
+
+describe("the change log in a prototype's instructions", () => {
+	test("the steps ask for changed (with why) and untouched entries; refine extends the log", () => {
+		const text = prototypeInstructions({ blockId: "blk_proto", sheetId: null, dir: "prototypes/x", round: 2, phone: false });
+		expect(text).toContain("what you deliberately changed and why");
+		expect(text).toContain("`untouched`");
+		expect(text).toContain("never a change unless it appears under `changed`");
+		expect(text).toContain('"changes"');
+		expect(text).toContain("Start the new round's `changes` from the previous round's log");
 	});
 });

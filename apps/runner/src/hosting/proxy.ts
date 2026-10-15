@@ -31,11 +31,16 @@ import type { HostedAppRequest, HostingTls } from "@yard/shared/protocol";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { connectNetwork, type Docker, ensureNetwork, imageExists, inspectContainer, removeContainer } from "./docker.ts";
+import { resolve } from "node:path";
+import { connectNetwork, type ContainerInfo, type Docker, ensureNetwork, imageExists, inspectContainer, removeContainer } from "./docker.ts";
+import { LEGACY_PROXY, type ProxyNames, proxyNames } from "./identity.ts";
 
+export { memberPrefix };
 export const PROXY_IMAGE = "traefik:v3.4";
-export const PROXY_CONTAINER = "yard-proxy";
-export const PROXY_NETWORK = "yard-proxy";
+/** Where the proxy's dynamic directory is mounted inside its container: how a container is recognised as this runner's. */
+const DYNAMIC_MOUNT = "/etc/traefik/dynamic";
+/** How many other names (`yard-proxy-<id>-2`, …) are tried when the plain one belongs to another runner. */
+const NAME_TRIES = 10;
 /** Ports Traefik listens on inside its container: `listen`, :80 (http-01), the tunnel's. */
 const WEB_PORT = 8000;
 const HTTP_PORT = 8080;
@@ -46,6 +51,9 @@ const STRIP_MW = "yard-strip-headers";
 const RESOLVER = "yard-acme";
 
 const HOST = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/;
+/** Files of an org sharing the proxy are named `o-<org>--<instance>`: the namespace of its routes. */
+const memberPrefix = (org: string) => `o-${org.toLowerCase().replace(/[^a-z0-9-]/g, "-")}--`;
+const MEMBER_STEM = /^o-.+--/;
 const routerId = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]/g, "-");
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -55,6 +63,8 @@ export interface ProxySettings {
 	/** Every verified domain of this runner (the default among them): an app's host may be under any of them. */
 	domains?: string[];
 	listen: string;
+	/** Behind another proxy: hosts outside the verified domains are refused here, before any routing. */
+	behind?: boolean;
 	tls: HostingTls;
 	cert?: string | null;
 	key?: string | null;
@@ -75,6 +85,19 @@ export interface ProxySettings {
 	edgeAuthPath: string;
 }
 
+/** What the doctor and the state say about the proxy this runner runs (`HostingState.proxyInfo`). */
+export interface ProxyDescription {
+	id: string;
+	name: string;
+	network: string;
+	image: string;
+	dataDir: string;
+	/** A `yard-proxy` of an earlier version was taken over at the last start. */
+	adoptedLegacy: boolean;
+	/** The name `yard-proxy-<id>` belongs to another runner, so this one uses another. */
+	nameConflict: string | null;
+}
+
 export interface Route {
 	router: string;
 	host: string;
@@ -84,10 +107,14 @@ export interface Route {
 	edge: boolean;
 	/** `http://<container>:<port>` on the project network. */
 	url: string;
+	/** The org of a session sharing this proxy: its team routes use that org's own auth middleware. */
+	org?: string;
+	/** A same-origin path on the host: only requests under it go to `url`, with the prefix stripped. */
+	pathPrefix?: string;
 }
 
 /** One route per host the API asked for: each host its own rule and its own port. */
-export function appRoutes(request: Pick<HostedAppRequest, "instanceId" | "hosts" | "app">, container: string): Route[] {
+export function appRoutes(request: Pick<HostedAppRequest, "instanceId" | "hosts" | "app"> & { forwards?: HostedAppRequest["forwards"] }, container: string): Route[] {
 	const routes: Route[] = [];
 	for (const h of request.hosts) {
 		const port = request.app.ports.find((p) => p.name === h.port);
@@ -95,6 +122,9 @@ export function appRoutes(request: Pick<HostedAppRequest, "instanceId" | "hosts"
 		if (!port || !port.public || port.protocol === "tcp" || !HOST.test(host)) continue;
 		const edge = h.edge ?? false;
 		routes.push({ router: `yard-${routerId(request.instanceId)}-${routerId(h.port)}${edge ? "-edge" : ""}`, host, port: port.port, team: h.visibility === "team", edge, url: `http://${container}:${port.port}` });
+		(request.forwards ?? []).filter((f) => f.port === h.port).forEach((f, i) => {
+			routes.push({ router: `yard-${routerId(request.instanceId)}-${routerId(h.port)}${edge ? "-edge" : ""}-fwd${i}`, host, port: port.port, team: h.visibility === "team", edge, url: f.url, pathPrefix: f.path });
+		});
 	}
 	return routes;
 }
@@ -123,14 +153,62 @@ function domainTls(s: Pick<ProxySettings, "tls">, domain: string | null): object
 	return { certResolver: RESOLVER };
 }
 
+/** A middleware or router name of an org sharing this proxy; the primary's own keep their plain names. */
+const memberName = (name: string, org?: string) => (org ? `${name}-${routerId(org)}` : name);
+
+/** What an org that shares this proxy brings: where its own pages are and the domains it verified. */
+export interface ProxyMember {
+	domains: string[];
+	daemonUrl: string;
+	authPath: string;
+	edgeAuthPath: string;
+}
+
+/** The dynamic file with one member org's middlewares, its own pages and its service. */
+export function memberConfig(org: string, m: ProxyMember, s: Pick<ProxySettings, "tls">): object {
+	const service = memberName("yard-hosting", org);
+	const routers: Record<string, object> = {};
+	m.domains.forEach((d, i) => {
+		const tls = domainTls(s, d);
+		routers[`${service}-${i}`] = { rule: `Host(\`yard.${d}\`) || Host(\`hello.${d}\`) || Host(\`${d}\`)`, entryPoints: ["web"], service, priority: 1000, ...(tls ? { tls } : {}) };
+	});
+	return {
+		http: {
+			routers,
+			services: { [service]: { loadBalancer: { servers: [{ url: m.daemonUrl }], passHostHeader: true } } },
+			middlewares: {
+				[memberName(AUTH_MW, org)]: { forwardAuth: { address: `${m.daemonUrl}${m.authPath}`, trustForwardHeader: false, forwardBody: false, authRequestHeaders: ["Cookie", "X-Yard-Ticket"] } },
+				[memberName(EDGE_MW, org)]: { forwardAuth: { address: `${m.daemonUrl}${m.edgeAuthPath}`, trustForwardHeader: false, forwardBody: false, authRequestHeaders: ["X-Yard-Edge"] } },
+			},
+		},
+	};
+}
+
 /** The dynamic file for one instance's routes, under the current settings. */
 export function appRouteConfig(routes: Route[], s: Pick<ProxySettings, "tls" | "domain" | "domains" | "edge">): object {
 	const routers: Record<string, object> = {};
 	const services: Record<string, object> = {};
+	const middlewares: Record<string, object> = {};
 	for (const r of routes) {
 		if (!allowedHost(r, s)) continue;
-		const team = r.team ? [`${AUTH_MW}@file`] : [];
+		const team = r.team ? [`${memberName(AUTH_MW, r.org)}@file`] : [];
 		services[r.router] = { loadBalancer: { servers: [{ url: r.url }], passHostHeader: true } };
+		if (r.pathPrefix) {
+			// Longer rule, so it wins over the host's own router; the sign-in of the host still applies.
+			const strip = `${r.router}-strip`;
+			middlewares[strip] = { stripPrefix: { prefixes: [r.pathPrefix] } };
+			const rule = `Host(\`${r.host}\`) && (Path(\`${r.pathPrefix}\`) || PathPrefix(\`${r.pathPrefix}/\`))`;
+			const mw = [...team, strip, `${STRIP_MW}@file`];
+			if (!r.edge) {
+				const tls = domainTls(s, domainOf(r.host, s));
+				routers[r.router] = { rule, entryPoints: ["web"], service: r.router, priority: 1000, middlewares: mw, ...(tls ? { tls } : {}) };
+			} else if (s.edge?.mode === "tunnel") {
+				routers[r.router] = { rule, entryPoints: ["tunnel"], service: r.router, priority: 1000, middlewares: mw };
+			} else {
+				routers[r.router] = { rule, entryPoints: ["web"], service: r.router, priority: 1000, middlewares: [`${EDGE_MW}@file`, ...mw], tls: {} };
+			}
+			continue;
+		}
 		if (!r.edge) {
 			const tls = domainTls(s, domainOf(r.host, s));
 			routers[r.router] = { rule: `Host(\`${r.host}\`)`, entryPoints: ["web"], service: r.router, middlewares: [...team, `${STRIP_MW}@file`], ...(tls ? { tls } : {}) };
@@ -139,10 +217,10 @@ export function appRouteConfig(routes: Route[], s: Pick<ProxySettings, "tls" | "
 			routers[r.router] = { rule: `Host(\`${r.host}\`)`, entryPoints: ["tunnel"], service: r.router, middlewares: [...team, `${STRIP_MW}@file`] };
 		} else {
 			// Proxy mode: the edge's https to this origin, with the proxy's own certificate, which the edge pins; nothing without its signature.
-			routers[r.router] = { rule: `Host(\`${r.host}\`)`, entryPoints: ["web"], service: r.router, middlewares: [`${EDGE_MW}@file`, ...team, `${STRIP_MW}@file`], tls: {} };
+			routers[r.router] = { rule: `Host(\`${r.host}\`)`, entryPoints: ["web"], service: r.router, middlewares: [`${memberName(EDGE_MW, r.org)}@file`, ...team, `${STRIP_MW}@file`], tls: {} };
 		}
 	}
-	return { http: { routers, services } };
+	return { http: { routers, services, ...(Object.keys(middlewares).length ? { middlewares } : {}) } };
 }
 
 /** The domains whose wildcard the entrypoint asks for with dns-01: each verified one, or the edge's on the edge. */
@@ -183,12 +261,15 @@ export function staticConfig(s: ProxySettings): object {
 /** The runner's own routes: its pages, the origin proof, the catch-all, the middlewares, the edge server. */
 export function hostingConfig(s: ProxySettings): object {
 	const daemon = "yard-hosting";
+	// Behind another proxy the catch-all takes the verified domains only: any other Host never reaches the runner's pages.
+	const domains = ownDomains(s);
+	const catchAll = s.behind && domains.length > 0 ? `HostRegexp(\`^(?:[a-z0-9-]+\\.)*(?:${domains.map(escapeRegex).join("|")})$\`)` : "HostRegexp(`^.+$`)";
 	const routers: Record<string, object> = {
 		// A proxy-mode origin proves it is this runner (the API checks it like a direct address), over https and plain.
 		"yard-proof": { rule: "PathPrefix(`/.well-known/yard-runner`)", entryPoints: ["web"], service: daemon, priority: 2000, tls: {} },
 		"yard-proof-plain": { rule: "PathPrefix(`/.well-known/yard-runner`)", entryPoints: ["web"], service: daemon, priority: 2000 },
-		"yard-catchall": { rule: "HostRegexp(`^.+$`)", entryPoints: ["web"], service: daemon, priority: 1 },
-		"yard-catchall-tls": { rule: "HostRegexp(`^.+$`)", entryPoints: ["web"], service: daemon, priority: 1, tls: {} },
+		"yard-catchall": { rule: catchAll, entryPoints: ["web"], service: daemon, priority: 1 },
+		"yard-catchall-tls": { rule: catchAll, entryPoints: ["web"], service: daemon, priority: 1, tls: {} },
 	};
 	// The runner's own names under each verified domain; the default keeps the router name it always had.
 	ownDomains(s).forEach((d, i) => {
@@ -229,6 +310,20 @@ const writeJson = (file: string, value: object) => {
 
 /** What hosting needs from a proxy: Traefik in production, an in-process stand-in in tests. */
 export interface HostingProxy {
+	/** The container and network names; set by `prepare` (stand-ins without Docker have none). */
+	readonly names?: ProxyNames;
+	/**
+	 * Settles the proxy's names and takes over a `yard-proxy` of an earlier version that this runner's data directory
+	 * started. Before anything asks who holds the proxy's ports.
+	 */
+	prepare?(): Promise<void>;
+	/** The container as Docker reports it (null: there is none). */
+	inspect?(): Promise<ContainerInfo | null>;
+	/** Whether the running container is what the last `start` made: `ok`, or why not (missing, replaced, drifted). */
+	check?(): Promise<"ok" | "missing" | "replaced" | "drifted">;
+	/** The networks the running proxy is on; null when it is not running. */
+	networks?(): Promise<string[] | null>;
+	describe?(): ProxyDescription | null;
 	/** The network the runner's own pages are reached on; created before they bind its gateway address. */
 	ensureNetwork(): Promise<void>;
 	/** Writes the configuration and (re)creates the proxy when it is missing, stopped or configured differently. */
@@ -248,21 +343,149 @@ export interface HostingProxy {
 	originAddress(): string | null;
 }
 
+const anyAddress = (h: string) => h === "" || h === "0.0.0.0" || h === "::" || h === "[::]";
+const sameHost = (a: string, b: string) => (anyAddress(a) && anyAddress(b)) || a.replace(/^\[|\]$/g, "") === b.replace(/^\[|\]$/g, "");
+
+export interface ProxyOptions {
+	/** The per-runner id (`identity.ts`). */
+	id: string;
+	/** An identical `docker run` that failed is not repeated within this long. */
+	backoffMs?: number;
+}
+
 export class Proxy implements HostingProxy {
 	readonly dynamicDir: string;
 	private readonly routesDir: string;
 	private settings: ProxySettings | null = null;
+	private current: ProxyNames;
+	private adopted = false;
+	private prepared = false;
+	private conflict: string | null = null;
+	/** What the last successful `start` ran with. */
+	private started: { hash: string } | null = null;
+	/** The last `docker run` that failed: not repeated unchanged before `backoffMs` has passed. */
+	private failed: { sig: string; error: string; at: number } | null = null;
 
 	constructor(
 		private readonly docker: Docker,
 		private readonly dir: string,
+		private readonly o: ProxyOptions,
 	) {
 		this.dynamicDir = join(dir, "dynamic");
 		this.routesDir = join(dir, "routes");
+		this.current = proxyNames(o.id);
 	}
 
-	async start(s: ProxySettings): Promise<void> {
+	get names(): ProxyNames {
+		return this.current;
+	}
+
+	describe(): ProxyDescription {
+		return { id: this.o.id, name: this.current.container, network: this.current.network, image: PROXY_IMAGE, dataDir: this.dir, adoptedLegacy: this.adopted, nameConflict: this.conflict };
+	}
+
+	/** A container that is not this runner's own: another runner's label, or another data directory behind the same id. */
+	private foreign(info: ContainerInfo): boolean {
+		const owner = info.labels["yard.runner"];
+		if (owner !== undefined && owner !== this.o.id) return true;
+		const dynamic = info.mounts.find((m) => m.destination === DYNAMIC_MOUNT);
+		return owner !== undefined && !!dynamic && resolve(dynamic.source) !== resolve(this.dynamicDir);
+	}
+
+	/**
+	 * Settles the names. `yard-proxy-<id>` is this runner's unless a container of that name belongs to another runner
+	 * (never removed): then the next free `yard-proxy-<id>-<n>`. And a `yard-proxy` of an earlier version that this
+	 * runner's data directory started (its dynamic mount is ours, it has no runner label) is taken over: removed here,
+	 * so its port is free, and created again under the new name, labels and network by `start`. One that belongs to
+	 * another data directory is left alone.
+	 */
+	async prepare(): Promise<void> {
+		this.prepared = true;
+		this.conflict = null;
+		for (let n = 0; n < NAME_TRIES; n++) {
+			const names = proxyNames(this.o.id, n);
+			const info = await inspectContainer(this.docker, names.container);
+			if (info && this.foreign(info)) {
+				this.conflict = `a container named ${names.container} belongs to another runner (label yard.runner=${info.labels["yard.runner"]})`;
+				continue;
+			}
+			this.current = names;
+			break;
+		}
+		if (this.conflict && this.current.container === proxyNames(this.o.id, NAME_TRIES - 1).container) throw new Error(`${this.conflict}: no free proxy name left`);
+		const legacy = await inspectContainer(this.docker, LEGACY_PROXY);
+		if (legacy && legacy.labels["yard.hosting"] === "1" && legacy.labels["yard.runner"] === undefined) {
+			const dynamic = legacy.mounts.find((m) => m.destination === DYNAMIC_MOUNT);
+			if (dynamic && resolve(dynamic.source) === resolve(this.dynamicDir)) {
+				await removeContainer(this.docker, LEGACY_PROXY);
+				this.adopted = true;
+			}
+		}
+	}
+
+	async check(): Promise<"ok" | "missing" | "replaced" | "drifted"> {
+		const info = await this.inspect();
+		if (!info?.running) return "missing";
+		if (info.labels["yard.runner"] !== this.o.id || (this.started && info.labels["yard.proxy.config"] !== this.started.hash)) return "replaced";
+		if (this.settings && !this.publishesWanted(info, this.settings)) return "drifted";
+		return "ok";
+	}
+
+	async inspect(): Promise<ContainerInfo | null> {
+		return inspectContainer(this.docker, this.current.container);
+	}
+
+	async networks(): Promise<string[] | null> {
+		const info = await this.inspect();
+		return info?.running ? Object.keys(info.ips) : null;
+	}
+
+	/** The host addresses the settings want published, as `{ host, port, containerPort }`. */
+	private wantedPorts(s: ProxySettings): { host: string; port: number; containerPort: number }[] {
+		const host = s.listen.slice(0, s.listen.lastIndexOf(":")) || "0.0.0.0";
+		return [
+			{ host, port: Number(s.listen.slice(s.listen.lastIndexOf(":") + 1)), containerPort: WEB_PORT },
+			...(s.tls === "http01" ? [{ host, port: 80, containerPort: HTTP_PORT }] : []),
+			...(s.edge?.mode === "tunnel" ? [{ host: "127.0.0.1", port: s.tunnelPort, containerPort: TUNNEL_PORT }] : []),
+		];
+	}
+
+	/** Whether the container publishes what the settings want. Unknown (Docker told no ports) counts as a match: the config hash decides then. */
+	private publishesWanted(info: ContainerInfo, s: ProxySettings): boolean {
+		if (info.published.length === 0) return true;
+		return this.wantedPorts(s).every((w) => info.published.some((p) => p.containerPort === w.containerPort && p.port === w.port && sameHost(p.host, w.host)));
+	}
+
+	/** Orgs of other sessions in this process that share this proxy, by org id. */
+	private readonly members = new Map<string, ProxyMember>();
+	/** The settings `start` was given, before the members' domains are added. */
+	private base: ProxySettings | null = null;
+
+	/** The base settings with every member's verified domains added, so their hosts are allowed and certified. */
+	private effective(base: ProxySettings): ProxySettings {
+		const extra = [...this.members.values()].flatMap((m) => m.domains);
+		return extra.length ? { ...base, domains: [...new Set([...(base.domains ?? []), ...extra])] } : base;
+	}
+
+	/** Another org's session shares this proxy: its domains are allowed, its pages and auth are routed to it. */
+	async attach(org: string, member: ProxyMember): Promise<void> {
+		this.members.set(org, member);
+		if (this.base) await this.start(this.base);
+	}
+
+	async detach(org: string): Promise<void> {
+		if (!this.members.delete(org)) return;
+		rmSync(join(this.dynamicDir, `hosting-${routerId(org)}.yml`), { force: true });
+		for (const f of existsSync(this.dynamicDir) ? readdirSync(this.dynamicDir) : []) if (f.startsWith(`app-${memberPrefix(org)}`)) rmSync(join(this.dynamicDir, f), { force: true });
+		if (this.base) await this.start(this.base);
+	}
+
+	async start(given: ProxySettings): Promise<void> {
+		this.base = given;
+		const s = this.effective(given);
 		this.settings = s;
+		if (!this.prepared) await this.prepare();
+		const { container } = this.current;
 		mkdirSync(this.dynamicDir, { recursive: true, mode: 0o755 });
 		mkdirSync(this.routesDir, { recursive: true, mode: 0o700 });
 		const acmeDir = join(this.dir, "acme");
@@ -273,64 +496,90 @@ export class Proxy implements HostingProxy {
 		// From before hosting was part of the runner: the old name of the runner's own routes.
 		rmSync(join(this.dynamicDir, "hoster.yml"), { force: true });
 		writeJson(join(this.dynamicDir, "hosting.yml"), hostingConfig(s));
+		for (const [org, m] of this.members) writeJson(join(this.dynamicDir, `hosting-${routerId(org)}.yml`), memberConfig(org, m, s));
 		// The settings decide which hosts may have routes: every instance's file is written again.
-		for (const id of this.published()) this.write(id);
+		for (const instance of this.published()) this.write(instance);
 		// Traefik reads its static file once: a change needs the container recreated.
-		const hash = createHash("sha256").update(JSON.stringify([statics, s.listen, s.cert, s.key, s.dnsTokenFile, s.tunnelPort, this.dir, PROXY_IMAGE])).digest("hex").slice(0, 16);
-		const current = await inspectContainer(this.docker, PROXY_CONTAINER);
-		if (current?.running && current.labels["yard.proxy.config"] === hash) return;
-		await removeContainer(this.docker, PROXY_CONTAINER);
+		const hashFor = (n: ProxyNames) => createHash("sha256").update(JSON.stringify([statics, s.listen, s.cert, s.key, s.dnsTokenFile, s.tunnelPort, this.dir, PROXY_IMAGE, n.container, n.network, n.id])).digest("hex").slice(0, 16);
+		const hash = hashFor(this.current);
+		const existing = await inspectContainer(this.docker, container);
+		// Running as configured, and publishing what the settings want: nothing to do. A drifted address, a stopped,
+		// created-only or differently configured container is replaced.
+		if (existing?.running && existing.labels["yard.proxy.config"] === hash && this.publishesWanted(existing, s)) {
+			this.failed = null;
+			this.started = { hash };
+			return;
+		}
 		if (!(await imageExists(this.docker, PROXY_IMAGE))) {
 			const pulled = await this.docker.run(["pull", PROXY_IMAGE], { timeoutMs: 600_000 });
 			if (pulled.code !== 0) throw new Error(`docker pull ${PROXY_IMAGE}: ${pulled.stderr.trim()}`);
 		}
 		const certs = s.tls === "manual" && s.cert && s.key ? ["-v", `${s.cert}:/etc/traefik/certs/cert.pem:ro`, "-v", `${s.key}:/etc/traefik/certs/key.pem:ro`] : [];
-		const listenHost = s.listen.slice(0, s.listen.lastIndexOf(":")) || "0.0.0.0";
-		const ports = [
-			"-p", `${s.listen}:${WEB_PORT}`,
-			...(s.tls === "http01" ? ["-p", `${listenHost}:80:${HTTP_PORT}`] : []),
-			...(s.edge?.mode === "tunnel" ? ["-p", `127.0.0.1:${s.tunnelPort}:${TUNNEL_PORT}`] : []),
-		];
+		const ports = this.wantedPorts(s).flatMap((w) => ["-p", `${w.host}:${w.port}:${w.containerPort}`]);
 		// The DNS provider's token stays a file: Traefik reads it through `CF_DNS_API_TOKEN_FILE`, never from the environment.
 		const dns = s.tls === "dns01" && s.dnsTokenFile ? ["-v", `${s.dnsTokenFile}:/run/secrets/cf_token:ro`, "-e", "CF_DNS_API_TOKEN_FILE=/run/secrets/cf_token"] : [];
 		const acmeFile = join(acmeDir, "acme.json");
 		if (!existsSync(acmeFile)) writeFileSync(acmeFile, "", { mode: 0o600 });
 		chmodSync(acmeFile, 0o600);
-		const r = await this.docker.run([
-			"run", "-d", "--name", PROXY_CONTAINER, "--restart", "unless-stopped",
-			"--network", PROXY_NETWORK,
+		const argv = (n: ProxyNames) => [
+			"run", "-d", "--name", n.container, "--restart", "unless-stopped",
+			"--network", n.network,
 			...ports,
 			"--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-			"--label", "yard.hosting=1", "--label", `yard.proxy.config=${hash}`,
+			"--label", "yard.hosting=1", "--label", `yard.runner=${n.id}`, "--label", `yard.proxy.config=${hashFor(n)}`, "--label", `yard.proxy.listen=${s.listen}`,
 			"-v", `${staticFile}:/etc/traefik/traefik.yml:ro`,
-			"-v", `${this.dynamicDir}:/etc/traefik/dynamic:ro`,
+			"-v", `${this.dynamicDir}:${DYNAMIC_MOUNT}:ro`,
 			"-v", `${acmeDir}:/acme`,
 			...certs,
 			...dns,
 			PROXY_IMAGE,
-		], { timeoutMs: 120_000 });
-		if (r.code !== 0) throw new Error(`starting the proxy: ${r.stderr.trim()}`);
+		];
+		let args = argv(this.current);
+		const sig = args.join("\0");
+		const backoff = this.o.backoffMs ?? 15_000;
+		// The same command failed a moment ago and nothing about it changed: say why, do not run it again.
+		if (this.failed?.sig === sig && Date.now() - this.failed.at < backoff) throw new Error(`${this.failed.error} (the same docker run failed ${Math.round((Date.now() - this.failed.at) / 1000)} s ago; it is not repeated before the next retry)`);
+		// Whatever is left under the name (stopped, created only, wrong ports) goes first; another runner's never does.
+		if (existing && !this.foreign(existing)) await removeContainer(this.docker, container);
+		let r = await this.docker.run(args, { timeoutMs: 120_000 });
+		if (r.code !== 0 && /already in use|container name .* is already|Conflict/i.test(r.stderr)) {
+			// The name is held by something the inspect above did not show as ours: look again and change something.
+			const holder = await inspectContainer(this.docker, container);
+			if (holder && this.foreign(holder)) {
+				await this.prepare();
+				args = argv(this.current);
+			} else await removeContainer(this.docker, container);
+			await ensureNetwork(this.docker, this.current.network, { "yard.runner": this.current.id });
+			r = await this.docker.run(args, { timeoutMs: 120_000 });
+		}
+		if (r.code !== 0) {
+			const error = `starting the proxy ${this.current.container}: ${r.stderr.trim()}`;
+			this.failed = { sig: args.join("\0"), error, at: Date.now() };
+			throw new Error(error);
+		}
+		this.failed = null;
+		this.started = { hash: hashFor(this.current) };
 	}
 
 	async stop(): Promise<void> {
-		await removeContainer(this.docker, PROXY_CONTAINER);
+		await removeContainer(this.docker, this.current.container);
 	}
 
 	async running(): Promise<boolean> {
-		return (await inspectContainer(this.docker, PROXY_CONTAINER))?.running ?? false;
+		return (await inspectContainer(this.docker, this.current.container))?.running ?? false;
 	}
 
 	async ensureNetwork(): Promise<void> {
-		await ensureNetwork(this.docker, PROXY_NETWORK);
+		await ensureNetwork(this.docker, this.current.network, { "yard.runner": this.o.id });
 	}
 
 	/** Lets the proxy reach the apps of a project network. */
 	async join(network: string): Promise<void> {
-		await connectNetwork(this.docker, network, PROXY_CONTAINER);
+		await connectNetwork(this.docker, network, this.current.container);
 	}
 
 	async leave(network: string): Promise<void> {
-		await this.docker.run(["network", "disconnect", "-f", network, PROXY_CONTAINER]);
+		await this.docker.run(["network", "disconnect", "-f", network, this.current.container]);
 	}
 
 	private file(instanceId: string): string {
@@ -367,17 +616,25 @@ export class Proxy implements HostingProxy {
 		const ids = new Set<string>();
 		if (existsSync(this.routesDir)) for (const f of readdirSync(this.routesDir)) if (f.endsWith(".json")) ids.add(f.slice(0, -5));
 		if (existsSync(this.dynamicDir)) for (const f of readdirSync(this.dynamicDir)) if (f.startsWith("app-") && f.endsWith(".yml")) ids.add(f.slice(4, -4));
+		return [...ids].filter((id) => !MEMBER_STEM.test(id));
+	}
+
+	/** The instance ids a member org has routes for (as the org knows them). */
+	publishedFor(org: string): string[] {
+		const prefix = memberPrefix(org);
+		const ids = new Set<string>();
+		if (existsSync(this.routesDir)) for (const f of readdirSync(this.routesDir)) if (f.endsWith(".json") && f.startsWith(prefix)) ids.add(f.slice(prefix.length, -5));
 		return [...ids];
 	}
 
 	tunnelEntrypoint(): string | null {
 		if (this.settings?.edge?.mode !== "tunnel") return null;
-		return this.settings.onNetwork ? `${PROXY_CONTAINER}:${TUNNEL_PORT}` : `127.0.0.1:${this.settings.tunnelPort}`;
+		return this.settings.onNetwork ? `${this.current.container}:${TUNNEL_PORT}` : `127.0.0.1:${this.settings.tunnelPort}`;
 	}
 
 	originAddress(): string | null {
 		if (!this.settings) return null;
-		if (this.settings.onNetwork) return `${PROXY_CONTAINER}:${WEB_PORT}`;
+		if (this.settings.onNetwork) return `${this.current.container}:${WEB_PORT}`;
 		const l = this.settings.listen;
 		const host = l.slice(0, l.lastIndexOf(":"));
 		return `${!host || host === "0.0.0.0" || host === "::" || host === "[::]" ? "127.0.0.1" : host}:${l.slice(l.lastIndexOf(":") + 1)}`;

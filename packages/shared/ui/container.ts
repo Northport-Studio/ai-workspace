@@ -20,7 +20,6 @@ export { default as CommitBox } from "./container/CommitBox.svelte";
 export { default as CodeView } from "./container/CodeView.svelte";
 export { default as ImageViewer } from "./container/ImageViewer.svelte";
 export { default as ZoomButtons } from "./container/ZoomButtons.svelte";
-export { default as InstructionsField, applyFormat, type FormatKind, type FormatResult, type InstructionsAttachment } from "./container/InstructionsField.svelte";
 export { default as SelectionChips, type SelectionChip } from "./container/SelectionChips.svelte";
 export { default as WorktreeChecklist, type WorktreeMode, type WorktreeRepo } from "./container/WorktreeChecklist.svelte";
 export { default as ShareAccessRow } from "./container/ShareAccessRow.svelte";

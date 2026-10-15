@@ -1,11 +1,13 @@
 /**
- * What is ticked on a board: the composer reads exactly this. Ticking is separate from opening (a row's name opens
+ * What is ticked on a board: the work composer reads it as chips of its own while the board is on screen. Ticking is separate from opening (a row's name opens
  * it; its box ticks it), so a file can be looked at without it reaching the agent.
  *
  * - A doc row's box picks the **whole doc**: its text and every block placed in it.
  * - A box in a doc's margin picks a **section** of it: a heading's box the part under that heading, a line of text
  *   the section it is in (`""` is the part before the first heading). An embed's box picks that block.
  * - A file row's box picks that block of the library.
+ * - The page on screen (a doc, a prototype) is never ticked by itself, and the work composer does not read it unless
+ *   it is added ("Add this doc"). What is ticked here goes with what is added.
  */
 
 /** The part of a doc before its first heading. */

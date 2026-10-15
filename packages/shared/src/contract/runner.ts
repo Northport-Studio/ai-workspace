@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { HostingListen, HostingState, HostingTls } from "../protocol/hosting.ts";
+import { HostingDoctorApplyResult, HostingDoctorReport } from "../protocol/hosting-doctor.ts";
 import { RunnerCapabilities } from "../protocol/link.ts";
 import { RUNNER_NAME_PATTERN } from "../slug.ts";
 import { SealedSecret } from "./vault.ts";
@@ -59,6 +60,11 @@ export const Runner = z
 		lastSeenAt: z.string().nullable(),
 		workspaceCount: z.number().int(),
 		createdAt: z.string(),
+		/**
+		 * Not set up yet: no machine has connected with its setup token. Its settings show the setup steps (and the
+		 * token) again until one does. Always false for runners the caller does not manage.
+		 */
+		setupPending: z.boolean(),
 		/** Device pinning; null for runners the caller does not manage (official runners in an org's list). */
 		device: RunnerDevice.nullable(),
 		/** Direct runner domain: where browsers can reach this runner without the relay; null when it has none (or the caller does not manage it). */
@@ -73,6 +79,8 @@ export const Runner = z
 		agentConcurrency: z.number().int().nullable(),
 		/** When new turns wait for the machine's load to come down. */
 		load: RunnerLoadSettings,
+		/** An update waits for the runner to be idle ("Update when idle", runner 0.30.0+): it installs once nothing runs. */
+		updatePending: z.boolean(),
 		/** Hosting at a glance (the badge on the runner's row); the settings themselves are `…/hosting`. */
 		hosting: z.object({
 			enabled: z.boolean(),
@@ -84,6 +92,8 @@ export const Runner = z
 			/** False: a hosting-only runner that takes no workspaces. */
 			acceptsWorkspaces: z.boolean(),
 		}),
+		/** When its token was last rotated (or first handed to a machine), and by whom; null for runners the caller does not manage, or never rotated. */
+		token: z.object({ rotatedAt: z.string(), rotatedBy: z.object({ id: z.string(), name: z.string() }).nullable() }).nullable(),
 	})
 	.meta({ id: "Runner" });
 export type Runner = z.infer<typeof Runner>;
@@ -132,7 +142,23 @@ export type RunnerQueueEntry = z.infer<typeof RunnerQueueEntry>;
 export const RunnerQueue = z
 	.object({
 		/** The machine as the runner last said: null while it is offline or too old to say. */
-		host: z.object({ state: z.enum(["ok", "pressured", "critical"]), cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), queueLength: z.number().int(), runningTurns: z.number().int() }).nullable(),
+		host: z
+			.object({
+				state: z.enum(["ok", "pressured", "critical"]),
+				cpuPercent: z.number().nullable(),
+				memPercent: z.number().nullable(),
+				queueLength: z.number().int(),
+				runningTurns: z.number().int(),
+				/** The disk the workspaces' homes are on; null when the runner is too old to say. */
+				diskUsedBytes: z.number().nullable(),
+				diskTotalBytes: z.number().nullable(),
+			})
+			.nullable(),
+		/** Apps hosted on the runner now (starting, running or asleep), also while it is offline. */
+		hostedApps: z.number().int(),
+		/** Every turn on the runner by state, also those whose entries the caller may not see. */
+		counts: z.object({ running: z.number().int(), queued: z.number().int(), held: z.number().int(), failed: z.number().int() }),
+		/** What the caller may see: everything for whoever manages the runner, only their own turns for other members. */
 		entries: z.array(RunnerQueueEntry),
 	})
 	.meta({ id: "RunnerQueue" });
@@ -145,7 +171,11 @@ export const RetryFailedResult = z.object({ chats: z.number().int(), projects: z
 export const CreatedRunner = z
 	.object({
 		runner: Runner,
-		/** Shown once; only its hash is stored. */
+		/**
+		 * The setup token (`yrs_…`): it connects the machine once, which then gets its own runner token over the link and
+		 * the setup token stops working. Until then the runner's settings can show it again. After a rotation the runner
+		 * took over its link, the new runner token itself (shown only then).
+		 */
 		token: z.string(),
 		/** Ready-to-paste enrolment command for a machine that already has the runner. */
 		command: z.string(),
@@ -180,13 +210,28 @@ export const RunnerBusyItem = z
 	})
 	.meta({ id: "RunnerBusyItem" });
 export type RunnerBusyItem = z.infer<typeof RunnerBusyItem>;
-/** What a runner is busy with: what the caller may see, and how many other things (in workspaces they cannot see). */
-export const RunnerBusy = z.object({ work: z.array(RunnerBusyItem), hidden: z.number().int() }).meta({ id: "RunnerBusy" });
+/**
+ * What a runner is busy with: what the caller may see, and how many other things (in workspaces they cannot see).
+ * `listed`: the runner could say (an older one cannot, so an empty `work` says nothing). `whenIdle`: it can wait for
+ * its work to end before it updates (0.30.0+). `version`: the build it runs.
+ */
+export const RunnerBusy = z
+	.object({ work: z.array(RunnerBusyItem), hidden: z.number().int(), listed: z.boolean(), whenIdle: z.boolean(), version: z.string().nullable() })
+	.meta({ id: "RunnerBusy" });
 export type RunnerBusy = z.infer<typeof RunnerBusy>;
-/** `force`: update even while something runs. It stops; agent turns carry on by themselves once the runner is back. */
-export const UpdateRunnerNowBody = z.object({ force: z.boolean().default(false) }).meta({ id: "UpdateRunnerNowBody" });
+/**
+ * `force`: update even while something runs. It stops; agent turns carry on by themselves once the runner is back.
+ * `whenIdle`: while something runs, the runner waits and installs the update once nothing does (runner 0.30.0+).
+ */
+export const UpdateRunnerNowBody = z.object({ force: z.boolean().default(false), whenIdle: z.boolean().default(false) }).meta({ id: "UpdateRunnerNowBody" });
 
 export const RunnerUpdateStarted = z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) }).meta({ id: "RunnerUpdateStarted" });
+/** The runner is busy and installs the update once its last work ends ("Update when idle"). */
+export const RunnerUpdatePending = z.object({ pending: z.literal(true) }).meta({ id: "RunnerUpdatePending" });
+/** What asking for an update answers: it started, or (with `whenIdle`, while busy) it waits for the runner to be idle. */
+export const RestartRunnerBody = z.object({ force: z.boolean().default(false) }).meta({ id: "RestartRunnerBody" });
+export const RunnerRestartResult = z.object({ restart: z.enum(["service", "container", "self"]) }).meta({ id: "RunnerRestartResult" });
+export const RunnerUpdateResult = z.union([RunnerUpdateStarted, RunnerUpdatePending]).meta({ id: "RunnerUpdateResult" });
 
 export const RunnerReleaseFile = z
 	.object({
@@ -307,6 +352,39 @@ export const RunnerHosting = z
 	.meta({ id: "RunnerHosting" });
 export type RunnerHosting = z.infer<typeof RunnerHosting>;
 
+/** The config to paste into the proxy in front of a runner, generated from its saved settings and reported state. */
+export const RunnerProxyConfig = z
+	.object({
+		flavor: z.enum(["traefik", "nginx", "caddy"]),
+		/** The text to paste; empty while `error` says what is missing. */
+		text: z.string(),
+		/** Where the file goes (Coolify's dynamic directory for Traefik). */
+		path: z.string().nullable(),
+		/** The address the other proxy sends traffic to, and the verified domains the config covers. */
+		upstream: z.string().nullable(),
+		domains: z.array(z.string()),
+		/** The runner's Docker bridge address, offered when the other proxy is itself a container. */
+		bridgeUpstream: z.string().nullable(),
+		/** Wildcard certificates need DNS-01 on the other proxy; true while the TLS mode is HTTP-01. */
+		needsDns01: z.boolean(),
+		error: z.string().nullable(),
+	})
+	.meta({ id: "RunnerProxyConfig" });
+export type RunnerProxyConfig = z.infer<typeof RunnerProxyConfig>;
+
+/** What "Test route" found: whether a sample host under the verified domain reaches the runner through the proxy in front of it. */
+export const RunnerRouteCheck = z
+	.object({
+		ok: z.boolean(),
+		/** `dns`, `unreachable`, `certificate`, `no-router`, `upstream`, `wrong-target`, `private` (not testable from here), `no-domain`, or `ok`. */
+		cause: z.string(),
+		host: z.string().nullable(),
+		message: z.string(),
+		fix: z.string().nullable(),
+	})
+	.meta({ id: "RunnerRouteCheck" });
+export type RunnerRouteCheck = z.infer<typeof RunnerRouteCheck>;
+
 export const RunnerHostingBody = z
 	.object({
 		enabled: z.boolean(),
@@ -329,3 +407,11 @@ export type RunnerHostingBody = z.infer<typeof RunnerHostingBody>;
 export const RunnerHostingDomainBody = z.object({ domain: z.string().trim().toLowerCase().min(1).max(253) }).meta({ id: "RunnerHostingDomainBody" });
 
 export const RunnerEdgeBody = z.object({ edge: z.boolean() }).meta({ id: "RunnerEdgeBody" });
+
+/** The hosting doctor (docs/public/install/behind-proxy.md): the runner's own read-only report, and the result of applying its proposal. */
+export const RunnerHostingDoctor = HostingDoctorReport;
+export type RunnerHostingDoctor = HostingDoctorReport;
+export const RunnerHostingDoctorApplyBody = z.object({ proposalId: z.string().min(1).max(80) }).meta({ id: "RunnerHostingDoctorApplyBody" });
+export type RunnerHostingDoctorApplyBody = z.infer<typeof RunnerHostingDoctorApplyBody>;
+export const RunnerHostingDoctorApply = HostingDoctorApplyResult;
+export type RunnerHostingDoctorApply = HostingDoctorApplyResult;

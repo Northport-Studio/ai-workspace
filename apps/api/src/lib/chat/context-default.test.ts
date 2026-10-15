@@ -40,7 +40,7 @@ describe("the context of a request with nothing selected", () => {
 		expect(buildContext(doc, [], () => null, true, { all: true })).toEqual(buildContext(doc, [], () => null, true));
 	});
 
-	test("the whole workspace: every block of the board is listed, and only the pinned notes are given in full", () => {
+	test("the whole workspace: every block of the canvases is listed, and only the pinned notes are given in full", () => {
 		const { doc, pinned, loose, group, inside } = board();
 		const built = buildContext(doc, [], (slug) => `repos/${slug}`, false, { all: true });
 		expect([pinned, loose, group, inside].map(told(built))).toEqual([true, true, true, true]);
@@ -48,7 +48,7 @@ describe("the context of a request with nothing selected", () => {
 		// Nothing was selected: the message gets no chips.
 		expect(built.refs).toEqual([]);
 		const text = buildPrompt({ ...prompt, context: built, unselected: "all" });
-		expect(text).toContain("<context>\nNothing was selected, so every block on the workspace's boards is listed: Hannah's account is set to read the whole workspace.");
+		expect(text).toContain("<context>\nNothing was selected, so every block of the workspace's canvases is listed: Hannah's account is set to read the whole workspace.");
 	});
 
 	test("the whole workspace reads the other tabs too, each block once and named with its tab", () => {

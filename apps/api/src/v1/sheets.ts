@@ -1,10 +1,12 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, compareVersions, ErrorBody, notFound, RequestError } from "@yard/shared";
-import { docIds } from "@yard/shared/canvas";
-import { Board, BoardIcon, BoardMembers, CreateBoardBody, CreatedBoard, CreateSheetBody, DocNameSuggestions, DocNameSuggestionsBody, MigrateDocsResult, Ok, SetBoardMemberBody, Sheet, SheetList, UpdateBoardBody, UpdateSheetBody } from "@yard/shared/contract";
+import { docIds, isKept, pageFragment, readBlocks, readDocs } from "@yard/shared/canvas";
+import { fragmentToMarkdown } from "@yard/shared/doc";
+import { Board, BoardIcon, BoardItemsList, BoardMembers, CreateBoardBody, CreatedBoard, CreateSheetBody, DocNameSuggestions, DocNameSuggestionsBody, MigrateDocsResult, Ok, SetBoardMemberBody, SetSheetAccessBody, Sheet, SheetList, UpdateBoardBody, UpdateSheetBody } from "@yard/shared/contract";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { canvasBoard, canvasBoardMember, canvasSheet, orgMember, user } from "../db/schema/index.ts";
+import { accessChanged } from "../lib/access-changed.ts";
+import { canvasBoard, canvasSheet, canvasSheetMember, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { type BoardRow, docNamesPrompt, ensureBoards, FIRST_SHEET_NAME, FIRST_TAB_TITLE, parseDocNames, requireDocsRunner, sheetRoom as roomFor } from "../lib/sheets.ts";
@@ -19,14 +21,16 @@ const IdParam = z.object({ id: z.string() });
 export { MIN_SHEETS_VERSION } from "../lib/sheets.ts";
 
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/sheets", tags, summary: "The sheets of the workspace canvas the caller may open, the first one first", request: { params: WsParam }, responses: { 200: jsonRes(SheetList), ...errorResponses } });
+const boardItems = createRoute({ method: "get", path: "/workspaces/{ws}/board-items", tags, summary: "The docs and prototypes of every board the caller may open", request: { params: WsParam }, responses: { 200: jsonRes(BoardItemsList), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/workspaces/{ws}/sheets", tags, summary: "Add a sheet to the workspace canvas", request: { params: WsParam, body: jsonBody(CreateSheetBody) }, responses: { 200: jsonRes(Sheet), ...errorResponses } });
 const update = createRoute({ method: "patch", path: "/sheets/{id}", tags, summary: "Rename a sheet or move it", request: { params: IdParam, body: jsonBody(UpdateSheetBody) }, responses: { 200: jsonRes(Sheet), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/sheets/{id}", tags, summary: "Delete a sheet (its files are archived in the workspace's history)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const createBoard = createRoute({ method: "post", path: "/workspaces/{ws}/boards", tags, summary: "Add a board, with its first tab", request: { params: WsParam, body: jsonBody(CreateBoardBody) }, responses: { 200: jsonRes(CreatedBoard), ...errorResponses } });
 const updateBoard = createRoute({ method: "patch", path: "/boards/{id}", tags, summary: "Rename a board, change its icon, move it, or change who may open it", request: { params: IdParam, body: jsonBody(UpdateBoardBody) }, responses: { 200: jsonRes(Board), ...errorResponses } });
 const removeBoard = createRoute({ method: "delete", path: "/boards/{id}", tags, summary: "Delete a board with its tabs (their files are archived in the workspace's history)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
-const members = createRoute({ method: "get", path: "/boards/{id}/members", tags, summary: "Who is on a board's list", request: { params: IdParam }, responses: { 200: jsonRes(BoardMembers), ...errorResponses } });
-const setMember = createRoute({ method: "put", path: "/boards/{id}/members/{user}", tags, summary: "Put someone on a board's list, or change their role there", request: { params: IdParam.extend({ user: z.string() }), body: jsonBody(SetBoardMemberBody) }, responses: { 200: jsonRes(BoardMembers), ...errorResponses } });
+const members = createRoute({ method: "get", path: "/sheets/{id}/members", tags, summary: "Who may open a sheet (a canvas, or a tab with its docs), and who is on its list", request: { params: IdParam }, responses: { 200: jsonRes(BoardMembers), ...errorResponses } });
+const setAccess = createRoute({ method: "put", path: "/sheets/{id}/access", tags, summary: "Open a sheet to the workspace, or restrict it to its list", request: { params: IdParam, body: jsonBody(SetSheetAccessBody) }, responses: { 200: jsonRes(BoardMembers), ...errorResponses } });
+const setMember = createRoute({ method: "put", path: "/sheets/{id}/members/{user}", tags, summary: "Put someone on a sheet's list, or change their role there", request: { params: IdParam.extend({ user: z.string() }), body: jsonBody(SetBoardMemberBody) }, responses: { 200: jsonRes(BoardMembers), ...errorResponses } });
 const migrateDocs = createRoute({
 	method: "post",
 	path: "/workspaces/{ws}/boards/{board}/migrate-docs",
@@ -43,7 +47,7 @@ const nameSuggestions = createRoute({
 	request: { params: WsParam, body: jsonBody(DocNameSuggestionsBody) },
 	responses: { 200: jsonRes(DocNameSuggestions), 502: jsonRes(ErrorBody, "The agent gave no answer"), 503: jsonRes(ErrorBody, "The agent did not answer in time"), ...errorResponses },
 });
-const removeMember = createRoute({ method: "delete", path: "/boards/{id}/members/{user}", tags, summary: "Take someone off a board's list", request: { params: IdParam.extend({ user: z.string() }) }, responses: { 200: jsonRes(BoardMembers), ...errorResponses } });
+const removeMember = createRoute({ method: "delete", path: "/sheets/{id}/members/{user}", tags, summary: "Take someone off a sheet's list", request: { params: IdParam.extend({ user: z.string() }) }, responses: { 200: jsonRes(BoardMembers), ...errorResponses } });
 
 /**
  * Sheets: more canvases in one workspace, shown as the tabs of its boards. The first sheet is the workspace canvas
@@ -71,6 +75,7 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		createdBy: row.createdBy ? (people.get(row.createdBy) ?? null) : null,
 		kind: row.kind,
 		investigation: sheetInvestigation(row),
+		access: row.access,
 	});
 
 	type Standing = { role: z.infer<typeof Sheet>["role"]; canManage: boolean };
@@ -95,24 +100,20 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 	const changed = (workspaceId: string) => broker.publish(`ws:${workspaceId}`, "sheets.changed", { workspaceId });
 
 	/** Who is on the list now. */
-	const describeMembers = async (boardId: string): Promise<z.infer<typeof BoardMembers>> => {
-		const [board] = await db.select({ access: canvasBoard.access }).from(canvasBoard).where(eq(canvasBoard.id, boardId));
-		const rows = await db.select({ userId: canvasBoardMember.userId, role: canvasBoardMember.role, name: user.name, email: user.email }).from(canvasBoardMember).innerJoin(user, eq(user.id, canvasBoardMember.userId)).where(eq(canvasBoardMember.boardId, boardId)).orderBy(user.name);
-		return { access: board?.access ?? "workspace", members: rows };
+	const describeMembers = async (sheetId: string): Promise<z.infer<typeof BoardMembers>> => {
+		const [sheet] = await db.select({ access: canvasSheet.access }).from(canvasSheet).where(eq(canvasSheet.id, sheetId));
+		const rows = await db.select({ userId: canvasSheetMember.userId, role: canvasSheetMember.role, name: user.name, email: user.email }).from(canvasSheetMember).innerJoin(user, eq(user.id, canvasSheetMember.userId)).where(eq(canvasSheetMember.sheetId, sheetId)).orderBy(user.name);
+		return { access: sheet?.access ?? "workspace", members: rows };
 	};
 
-	/**
-	 * Everyone with a tab of the board open is checked again: someone who lost the board is dropped from its documents,
-	 * someone whose role there changed is joined again by their tab with the new one.
-	 */
-	const recheck = async (board: BoardRow) => {
-		const tabs = await db.select({ id: canvasSheet.id }).from(canvasSheet).where(eq(canvasSheet.boardId, board.id));
-		for (const tab of tabs) {
-			await rooms.recheck(docIds.sheet(board.workspaceId, tab.id), async (userId) => {
-				const access = await sheetAccess(db, userId, tab.id);
-				return access ? { canEdit: canEditWorkspace(access.sheetRole) } : null;
-			});
-		}
+	/** Everyone with the sheet open is checked again: someone who lost it is dropped from its document, someone whose role changed is joined again with the new one. */
+	const recheck = async (sheet: SheetRow) => {
+		await rooms.recheck(docIds.sheet(sheet.workspaceId, sheet.id), async (userId) => {
+			const access = await sheetAccess(db, userId, sheet.id);
+			return access ? { canEdit: canEditWorkspace(access.sheetRole) } : null;
+		});
+		// The tab's chats (`chat:<id>`) are checked again too, on every socket in the workspace.
+		accessChanged(deps.broker, { workspaceId: sheet.workspaceId });
 	};
 
 	v1.openapi(list, async (c) => {
@@ -123,10 +124,47 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		const rows = await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role });
 		const people = await names(rows.map((r) => r.sheet.createdBy));
 		const firstBoard = boards.find((board) => board.first)!;
-		const first: z.infer<typeof Sheet> = { id: null, name: FIRST_SHEET_NAME, boardId: firstBoard.id, docId: docIds.workspace(scope.workspace.id), role: scope.role, canManage: false, createdBy: null, kind: "tab", investigation: null };
-		// A restricted board this person is not on is not told to them, nor are its tabs.
-		const mine = await visibleBoards(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role });
+		const first: z.infer<typeof Sheet> = { id: null, name: FIRST_SHEET_NAME, boardId: firstBoard.id, docId: docIds.workspace(scope.workspace.id), role: scope.role, canManage: false, createdBy: null, kind: "tab", investigation: null, access: "workspace" };
+		// A board is only there for someone who may open one of its tabs (the first holds the workspace canvas, for everyone).
+		const open = new Set(rows.map((r) => r.sheet.boardId));
+		const mine = (await visibleBoards(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role })).filter((b) => b.board.first || open.has(b.board.id));
 		return c.json({ sheets: [first, ...rows.map((r) => toDto(r.sheet, r, people))], boards: mine.map((b) => boardDto(b.board, b)) }, 200);
+	});
+
+	v1.openapi(boardItems, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		const boards = await ensureBoards(db, scope.workspace.id);
+		const mine = await visibleBoards(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role });
+		const rows = await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role });
+		const runnerId = scope.workspace.runnerId;
+		const out: z.infer<typeof BoardItemsList>["boards"] = [];
+		// A board's docs and prototypes are in its first tab's document; a runner that is offline gives none.
+		if (runnerId && deps.links.isOnline(runnerId)) {
+			for (const { board } of mine) {
+				const known = boards.find((b) => b.id === board.id);
+				const firstTab = known?.first ? null : rows.find(({ sheet }) => sheet.boardId === board.id && sheet.kind === "tab")?.sheet;
+				if (!known?.first && !firstTab) continue;
+				const docId = known?.first ? docIds.workspace(scope.workspace.id) : docIds.sheet(scope.workspace.id, firstTab!.id);
+				const items = await deps.rooms
+					.read(docId, runnerId, (doc) => ({
+						docs: readDocs(doc).map((meta) => {
+							const text = fragmentToMarkdown(pageFragment(doc, meta.id)).replace(/[#>*_`\[\]()!-]/g, " ").replace(/\s+/g, " ").trim();
+							return { id: meta.id, title: meta.title || "Untitled", untitled: !meta.title || meta.naming !== "named", archived: !!meta.archived, excerpt: text.slice(0, 220), createdAt: meta.createdAt ?? null };
+						}),
+						// Newest first: the sidebar shows the same order for the open board, whichever source it reads.
+						prototypes: readBlocks(doc)
+							.toSorted((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || a.id.localeCompare(b.id))
+							.flatMap((block) => {
+								if (block.type !== "prototype") return [];
+								const shown = block.screens.find((screen) => isKept(screen) && !screen.capture) ?? block.screens[0];
+								return [{ id: block.id, title: block.title || "Prototype", archived: !!block.archived, round: block.round, image: shown?.image ?? null }];
+							}),
+					}))
+					.catch(() => null);
+				if (items) out.push({ boardId: board.id, ...items });
+			}
+		}
+		return c.json({ boards: out }, 200);
 	});
 
 	v1.openapi(create, async (c) => {
@@ -139,7 +177,7 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		if (!board || !standing) throw notFound("board_not_found");
 		if (!canEditWorkspace(standing.boardRole)) throw new RequestError(403, "forbidden", "You have view-only access to this board.");
 		const position = await sheetRoom(scope);
-		const [row] = await db.insert(canvasSheet).values({ workspaceId: scope.workspace.id, boardId: board.id, name: body.name, position, createdBy: scope.auth.user.id }).returning();
+		const [row] = await db.insert(canvasSheet).values({ workspaceId: scope.workspace.id, boardId: board.id, name: body.name, position, createdBy: scope.auth.user.id, kind: body.kind ?? "tab" }).returning();
 		changed(scope.workspace.id);
 		const made = (await sheetAccess(db, scope.auth.user.id, row!.id))!;
 		return c.json(toDto(row!, { role: made.sheetRole, canManage: made.canManage }, await names([row!.createdBy])), 200);
@@ -205,9 +243,9 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(updateBoard, async (c) => {
 		const body = c.req.valid("json");
 		// The sidebar offers "Change icon" and "Access" to whoever may manage the board; the route holds the same line.
-		const scope = await requireBoard(c, c.req.valid("param").id, body.icon !== undefined || body.access !== undefined ? "manage" : "edit");
+		if (body.access !== undefined) throw new RequestError(409, "access_per_item", "Who may open something is set on each canvas or doc now, not on the board.");
+		const scope = await requireBoard(c, c.req.valid("param").id, body.icon !== undefined ? "manage" : "edit");
 		const board = scope.board;
-		if (body.access === "restricted" && board.first) throw new RequestError(409, "first_board", "The first board holds the workspace canvas, which everyone in the workspace can open.");
 		let next = board;
 		await db.transaction(async (tx) => {
 			if (body.position !== undefined) {
@@ -216,16 +254,11 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 				for (const [i, id] of others.entries()) await tx.update(canvasBoard).set({ position: i }).where(eq(canvasBoard.id, id));
 			}
 			// The default icon is kept as null, so a board that never chose one follows the default if it changes.
-			const set = { ...(body.name !== undefined ? { name: body.name } : {}), ...(body.icon !== undefined ? { icon: body.icon === "board" ? null : body.icon } : {}), ...(body.access !== undefined ? { access: body.access } : {}) };
+			const set = { ...(body.name !== undefined ? { name: body.name } : {}), ...(body.icon !== undefined ? { icon: body.icon === "board" ? null : body.icon } : {}) };
 			const [updated] = Object.keys(set).length ? await tx.update(canvasBoard).set(set).where(eq(canvasBoard.id, board.id)).returning() : await tx.select().from(canvasBoard).where(eq(canvasBoard.id, board.id));
 			next = updated!;
-			// Whoever restricts a board stays on it.
-			if (body.access === "restricted" && board.access !== "restricted" && scope.role !== "owner") {
-				await tx.insert(canvasBoardMember).values({ boardId: board.id, userId: scope.auth.user.id, role: "editor" }).onConflictDoNothing();
-			}
 		});
 		changed(board.workspaceId);
-		if (body.access !== undefined && body.access !== board.access) await recheck(next);
 		return c.json(boardDto(next, standingOf((await boardAccess(db, scope.auth.user.id, board.id))!)), 200);
 	});
 
@@ -244,25 +277,40 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(members, async (c) => {
-		const scope = await requireBoard(c, c.req.valid("param").id, "view");
-		return c.json(await describeMembers(scope.board.id), 200);
+		const scope = await requireSheet(c, c.req.valid("param").id, "view");
+		return c.json(await describeMembers(scope.sheet.id), 200);
 	});
 
-	/** The person must be able to open the workspace: a board's list is only ever a narrowing of it. */
-	const workspacePerson = async (scope: Awaited<ReturnType<typeof requireBoard>>, userId: string) => {
+	/** The person must be able to open the workspace: a sheet's list is only ever a narrowing of it. */
+	const workspacePerson = async (scope: Awaited<ReturnType<typeof requireSheet>>, userId: string) => {
 		const [member] = await db.select({ role: orgMember.role }).from(orgMember).where(and(eq(orgMember.orgId, scope.org.id), eq(orgMember.userId, userId)));
 		if (!member || !(await workspaceAccess(db, userId, scope.workspace.id))) throw notFound("member_not_found");
 	};
 
+	v1.openapi(setAccess, async (c) => {
+		const scope = await requireSheet(c, c.req.valid("param").id, "manage");
+		const { access } = c.req.valid("json");
+		await db.transaction(async (tx) => {
+			await tx.update(canvasSheet).set({ access }).where(eq(canvasSheet.id, scope.sheet.id));
+			// Whoever restricts it stays on it.
+			if (access === "restricted" && scope.sheet.access !== "restricted" && scope.role !== "owner") {
+				await tx.insert(canvasSheetMember).values({ sheetId: scope.sheet.id, userId: scope.auth.user.id, role: "editor" }).onConflictDoNothing();
+			}
+		});
+		changed(scope.sheet.workspaceId);
+		await recheck({ ...scope.sheet, access });
+		return c.json(await describeMembers(scope.sheet.id), 200);
+	});
+
 	v1.openapi(setMember, async (c) => {
 		const { id, user: userId } = c.req.valid("param");
-		const scope = await requireBoard(c, id, "manage");
+		const scope = await requireSheet(c, id, "manage");
 		await workspacePerson(scope, userId);
 		const { role } = c.req.valid("json");
-		await db.insert(canvasBoardMember).values({ boardId: scope.board.id, userId, role }).onConflictDoUpdate({ target: [canvasBoardMember.boardId, canvasBoardMember.userId], set: { role } });
-		changed(scope.board.workspaceId);
-		await recheck(scope.board);
-		return c.json(await describeMembers(scope.board.id), 200);
+		await db.insert(canvasSheetMember).values({ sheetId: scope.sheet.id, userId, role }).onConflictDoUpdate({ target: [canvasSheetMember.sheetId, canvasSheetMember.userId], set: { role } });
+		changed(scope.sheet.workspaceId);
+		await recheck(scope.sheet);
+		return c.json(await describeMembers(scope.sheet.id), 200);
 	});
 
 	v1.openapi(migrateDocs, async (c) => {
@@ -301,10 +349,10 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(removeMember, async (c) => {
 		const { id, user: userId } = c.req.valid("param");
-		const scope = await requireBoard(c, id, "manage");
-		await db.delete(canvasBoardMember).where(and(eq(canvasBoardMember.boardId, scope.board.id), eq(canvasBoardMember.userId, userId)));
-		changed(scope.board.workspaceId);
-		await recheck(scope.board);
-		return c.json(await describeMembers(scope.board.id), 200);
+		const scope = await requireSheet(c, id, "manage");
+		await db.delete(canvasSheetMember).where(and(eq(canvasSheetMember.sheetId, scope.sheet.id), eq(canvasSheetMember.userId, userId)));
+		changed(scope.sheet.workspaceId);
+		await recheck(scope.sheet);
+		return c.json(await describeMembers(scope.sheet.id), 200);
 	});
 }

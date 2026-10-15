@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until, blockActionNames } from "./harness.ts";
-import { boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestFromBoard, selectionAction, setRole, specTab, toast, toFirstBoard } from "./helpers.ts";
+import { boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestFromBoard, selectionAction, setRole, specTab, startFrom, toast, toFirstBoard, workMode } from "./helpers.ts";
 
 /**
  * A project (a "container" in code, routes and the API) from start to
@@ -107,7 +107,7 @@ const specEditor = (page: Page) => page.locator("[data-spec-editor]");
  * chat column's "Context N" tab (`showContext` brings them up); on the project page Context is a card.
  */
 const section = (page: Page, id: "spec" | "worktrees" | "context" | "made") => page.locator(`[data-project-section='${id}']`);
-const card = (page: Page, id: "spec" | "progress" | "app" | "context" | "changes" | "git" | "report") => page.locator(`[data-view='container'] [data-project-card='${id}']`);
+const card = (page: Page, id: "spec" | "progress" | "criteria" | "app" | "context" | "changes" | "git" | "report") => page.locator(`[data-view='container'] [data-project-card='${id}']`);
 /** What the project was given and where it works, whichever form the page has. */
 async function showContext(page: Page) {
 	await projectPage(page);
@@ -202,22 +202,23 @@ let idB = "";
 
 describe("a project from selection to merged pull request, then closed, reopened and deleted", () => {
 	test(
-		"select blocks, Write spec in the board's request field: the agent drafts spec.md; the project opens as its spec page and shows up for everyone, without a chat-log block",
+		"select blocks, Start with a spec in the board's work composer: the agent drafts spec.md; the project opens as its spec page and shows up for everyone, without a chat-log block",
 		journey("spec-create", pages, async () => {
 			await note(alex, "Bulk select in the asset library").first().click({ position: { x: 40, y: 12 } });
 			await top(alex).filter({ hasText: "support.northport.dev" }).first().click({ position: { x: 30, y: 10 }, modifiers: ["Shift"] });
 			// The repository's block is part of the selection: the project gets a worktree of every repository its context names.
 			await top(alex).filter({ hasText: "northport/atlas" }).filter({ hasNotText: "support.northport.dev" }).first().click({ position: { x: 30, y: 10 }, modifiers: ["Shift"] });
-			// Selecting shows the request field with what is selected as its context; there is no dialog any more.
+			// Selecting shows the work composer with what is selected as its context; there is no dialog any more.
 			const field = boardRequest(alex);
 			await field.waitFor(T);
-			await until("three chips", () => field.locator("[data-request-chip]").count(), (n) => n === 3);
+			await until("three chips", () => field.locator("[data-composer-chip]").count(), (n) => n === 3);
 			expect(await alex.locator("[data-board-request] [data-selection-count]").innerText()).toBe("3 selected");
-			await field.locator("[data-request-kind='spec']").click();
-			expect((await field.locator("[data-request-submit] button").innerText()).trim()).toBe("Write spec");
+			// A spec is Work with "Create a spec first" on.
+			await workMode(field, "spec");
+			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start with a spec/);
 			// The field is the chat composer: no format toolbar.
 			expect(await field.getByRole("button", { name: "Bold" }).count()).toBe(0);
-			expect(await field.locator("[data-request-model]").innerText()).toContain("Scripted agent");
+			expect(await field.locator("[data-composer-model]").innerText()).toContain("Scripted agent");
 
 			// The row says WRITING SPEC from the moment the API answers; the page then moves to the project.
 			const writing = listOf(alex).waitForSelector("[data-view='projects'] [data-container-row][data-status='creating']", T);
@@ -402,7 +403,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 					// The strip under the stage line counts the plan as everywhere else ("Agent working: 1/4 steps done, 1 in progress: …"); the Spec card counts the criteria.
 					const working = document.querySelector("[data-project-next] [data-working-bar]")?.textContent ?? "";
 					seen.plan.add(working.match(/(\d+\/\d+) steps done/i)?.[1] ?? "");
-					seen.criteria.add(document.querySelector("[data-project-card='spec'] [data-criteria]")?.getAttribute("data-criteria") ?? "");
+					seen.criteria.add(document.querySelector("[data-project-card='criteria'] [data-criteria]")?.getAttribute("data-criteria") ?? "");
 					seen.agent.add(working.match(/Agent working:.*\d+\/\d+ steps done/i)?.[0] ?? "");
 					seen.line.add(document.querySelector("[data-project-stage]")?.getAttribute("data-project-stage") ?? "");
 					seen.steps.add(document.querySelector("[data-project-card='progress']")?.getAttribute("data-plan-steps") ?? "");
@@ -446,13 +447,14 @@ describe("a project from selection to merged pull request, then closed, reopened
 			// The strip counts the steps done. The last step may end between two samples (the strip goes with it): the one before it was seen in progress at least.
 			expect(Math.max(...counted.filter(([, of]) => of === total).map(([at]) => at))).toBeGreaterThanOrEqual(total - 2);
 			expect(await stage(alex, slugA)).toContain("Done");
-			expect(await row(alex, slugA).innerText()).toContain("Done");
+			// Done with commits that are not pushed, the row says where its branch stands rather than "Done".
+			expect(await row(alex, slugA).innerText()).toContain("Ready to push");
 			// Done with commits that are not pushed: the project is at Review, and the next step is in the Git card.
 			await until("the stage line says Review", () => stageLine(alex), (at) => at === "Review");
 			expect(await alex.locator("[data-view='container'] [data-project-next]").count()).toBe(0);
 			await card(alex, "git").locator("[data-spec-actions]").getByRole("button", { name: "Push branch", exact: true }).waitFor(T);
-			// The Spec card counts every criterion as ticked, and the Progress card every step as done.
-			expect(await card(alex, "spec").locator("[data-criteria]").getAttribute("data-criteria")).toBe(`${done.criteria.total}/${done.criteria.total}`);
+			// The Criteria card counts every criterion as ticked, and the Progress card every step as done.
+			expect(await card(alex, "criteria").locator("[data-criteria]").getAttribute("data-criteria")).toBe(`${done.criteria.total}/${done.criteria.total}`);
 			await until("every step of the plan is done", () => card(alex, "progress").getAttribute("data-plan-steps"), (steps) => steps === `${total}/${total}`);
 			expect(await card(alex, "progress").locator("[data-plan-row]:not([data-plan-row='done'])").count()).toBe(0);
 			// +/− arrive with the fresh numbers, on the worktree's row; the Changes card lists the file the agent wrote.
@@ -462,6 +464,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await card(alex, "report").locator("[data-report-title]").waitFor(T);
 			expect(await card(alex, "report").locator("[data-report-body]").innerText()).toMatch(/Summary[\s\S]*What changed[\s\S]*atlas[\s\S]*Checks[\s\S]*For the reviewer/);
 			expect(await card(alex, "report").boundingBox().then((box) => box!.y)).toBeLessThan((await card(alex, "spec").boundingBox())!.y);
+			// Git, where the review is pushed and merged, comes up with it: above the Spec card, not under the others.
+			expect(await card(alex, "git").boundingBox().then((box) => box!.y)).toBeLessThan((await card(alex, "spec").boundingBox())!.y);
 			// Rewritten with a picture of the project's own (the agent updates it after a later turn): the card follows, and the picture opens in the lightbox.
 			{
 				const home = dirname([...new Glob(`**/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!);
@@ -485,10 +489,24 @@ describe("a project from selection to merged pull request, then closed, reopened
 				if (process.env.REPORT_SHOTS) await alex.screenshot({ path: join(process.env.REPORT_SHOTS, "report-lightbox.png") });
 				await alex.keyboard.press("Escape");
 				await until("the lightbox is closed", () => alex.getByRole("dialog").count(), (n) => n === 0);
+				// The first report went up large beside the project on its board; the rewrite updated that block, it added none.
+				const board = await alex.context().newPage();
+				await board.goto(wsUrl, { waitUntil: "domcontentloaded" });
+				const block = board.locator("[data-report-block]");
+				await until("the report block shows the rewritten report", () => block.locator("h3").innerText().catch(() => ""), (title) => title === "Bulk select in the asset grid");
+				expect(await block.count()).toBe(1);
+				await until("its picture loads", () => block.locator("a[data-chat-image='uploads/report-bulk-bar.png'] img").evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (width) => width === 2);
+				if (process.env.REPORT_SHOTS) {
+					await board.locator("[data-canvas-topbar]").getByRole("button", { name: "Fit" }).click();
+					await board.waitForTimeout(400);
+					await board.screenshot({ path: join(process.env.REPORT_SHOTS, "report-block.png") });
+					await block.screenshot({ path: join(process.env.REPORT_SHOTS, "report-block-close.png") });
+				}
+				await board.close();
 			}
 			// The other person sees it finished too.
 			expect(await projectFrames(hannah).count()).toBe(0);
-			await until("DONE in the other person's list", () => row(hannah, slugA).innerText(), (t) => t.includes("Done"));
+			await until("Ready to push in the other person's list", () => row(hannah, slugA).innerText(), (t) => t.includes("Ready to push"));
 
 			// The scripted agent kept `.yard/progress.md` in two phases: the plan under the opened spec groups its steps. Done, the row counts the criteria.
 			for (const page of [alex, hannah]) await row(page, slugA).and(listOf(page).locator("[data-progress-source='criteria'][data-progress='100']")).waitFor(T);
@@ -512,6 +530,14 @@ describe("a project from selection to merged pull request, then closed, reopened
 			const spec = [...new Glob(`**/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!;
 			const file = join(dirname(spec), ".yard", "progress.md");
 			const before = readFileSync(file, "utf8");
+			// The project changes under the Report card (here its progress): the report shown stays as it is, not read and drawn again.
+			const body = card(alex, "report").locator("[data-report-body]");
+			await body.evaluate((element) => element.setAttribute("data-e2e-kept", ""));
+			let reads = 0;
+			const counted = (request: { method(): string; url(): string }) => {
+				if (request.method() === "GET" && /\/v1\/containers\/[^/]+\/report$/.test(new URL(request.url()).pathname)) reads += 1;
+			};
+			alex.on("request", counted);
 			try {
 				writeFileSync(file, ["---", "state: blocked", "current_phase: 2", "last_action: Which grid gets bulk select?", "---", "", "## Phase 1: Understand", "- [x] 1. Read the spec", "", "## Phase 2: Build", "- [x] 2. Selection state", "- [!] 3. Pick the grid", "- [ ] 4. Run the tests", ""].join("\n"));
 				for (const page of [alex, hannah]) {
@@ -521,6 +547,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 					expect(await item.locator("[data-progress-caption]").innerText()).toBe("Pick the grid");
 					expect(await item.locator("[data-progress-bar][data-blocked]").count()).toBe(1);
 				}
+				expect(await body.getAttribute("data-e2e-kept")).toBe("");
+				expect(reads).toBe(0);
 				// The Progress card marks the step that waits; the plan under the opened spec says where: the step's phase reads Needs input, with a way to answer.
 				await card(alex, "progress").locator("[data-plan-row='blocked']").filter({ hasText: "Pick the grid" }).waitFor(T);
 				expect(await card(alex, "progress").getAttribute("data-plan-steps")).toBe("2/4");
@@ -530,6 +558,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 				expect(await plan.locator("[data-progress-headline]").innerText()).toBe("2 of 4 steps done, paused for your answer.");
 				expect(await plan.locator("[data-progress-phase='2']").getByRole("button", { name: "Answer" }).count()).toBe(1);
 			} finally {
+				alex.off("request", counted);
 				// Put back what the agent wrote, whatever happened: the next journeys read this project.
 				writeFileSync(file, before);
 			}
@@ -982,7 +1011,8 @@ describe("the other ways a project can go", () => {
 				await until("the section goes", () => pull.body, (body) => !body.includes("yard:criteria"), 20_000);
 				expect(pull.draft).toBe(false);
 				await system.filter({ hasText: "Pull requests marked ready for review: the open criteria were accepted as is" }).waitFor(T);
-				await until("the row says Done", () => row(alex, created.slug).locator("[data-status-label]").innerText(), (t) => t === "Done");
+				// Its pull request is open and ready, so the row says so rather than "Done".
+				await until("the row says Ready to merge", () => row(alex, created.slug).locator("[data-status-label]").innerText(), (t) => t === "Ready to merge");
 				await e2e.api("alex", `/v1/containers/${created.id}?force=true`, { method: "DELETE" });
 			} finally {
 				await e2e.api("alex", `/v1/workspaces/${workspaceId}`, { method: "PATCH", json: { autoApproveSpec: false, autoPush: false, autoOpenPr: false } });
@@ -1293,13 +1323,13 @@ describe("the other ways a project can go", () => {
 			await fit(hannah);
 			await row(hannah, slugB).hover();
 			expect(await row(hannah, slugB).getByRole("button", { name: /^(Actions for|Close project|Stop agent)/ }).count()).toBe(0);
-			await note(hannah, "Open questions").first().click({ position: { x: 120, y: 10 } });
+			await note(hannah, "Open questions").first().click({ position: { x: 30, y: 6 } });
 			const actions = hannah.locator("[aria-label='Block actions']");
 			await actions.waitFor(T);
 			expect(await blockActionNames(actions)).toEqual(["Expand", "Ask the agent"]);
 			expect(await hannah.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
-			// A viewer starts nothing: selecting shows no request field, and the Projects page has no "New project".
-			expect(await hannah.locator("[data-board-request], [data-request-field]").count()).toBe(0);
+			// A viewer starts nothing: selecting shows no work composer, and the Projects page has no "New project".
+			expect(await hannah.locator("[data-board-request] [data-composer], [data-view='canvas'] [data-composer='work']").count()).toBe(0);
 			expect(await listOf(hannah).locator("[data-view='projects'] [data-new-project]").count()).toBe(0);
 			// A badge still follows the block to its projects, but its menu neither links, unlinks nor archives.
 			await hannah.keyboard.press("Escape");
@@ -1337,12 +1367,12 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 	};
 	/** The bar a phone keeps the chat behind; it says what the agent is doing. */
 	const chatBar = (page: Page) => page.locator("[data-chat-window='minimised'] [data-chat-bar]");
-	const home = (page: Page) => page.locator("[data-view='home'] [data-request-field]").first();
+	const home = (page: Page) => page.locator("[data-view='home'] [data-composer='work']").first();
 	let slugC = "";
 	let created: Ctr;
 
 	test(
-		"New project with nothing picked starts from the pinned blocks alone: they are the request's chips on Home, the project links exactly them, and its chat is beside its page",
+		"New project with nothing picked starts from the pinned blocks alone: Home's composer says \"and 1 pinned\" (pins are not chips), the project links exactly them, and its chat is beside its page",
 		journey("spec-pinned-only", pages, async () => {
 			await backToCanvas(alex);
 			await fit(alex);
@@ -1350,27 +1380,27 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 			// One block pinned: with nothing selected it is all a new project starts from.
 			const pinned = note(alex, "Open questions").first();
 			const pinnedId = (await pinned.getAttribute("data-bid"))!;
-			await pinned.click({ position: { x: 120, y: 10 } });
+			await pinned.click({ position: { x: 30, y: 6 } });
 			await selectionAction(alex, "pin");
 			await byId(alex, pinnedId).locator("[data-pin-marker]").waitFor(T);
 			await alex.keyboard.press("Escape");
 			await until("nothing is selected", () => alex.locator("[data-board-request]").count(), (n) => n === 0);
 
-			// "New project" on the Projects page goes to Home, where the request field has the pinned blocks as its context
-			// and nothing else. The same field starts the work right away, or writes a spec first.
+			// "New project" on the Projects page goes to Home, where the work composer has no chips: the pinned blocks go with
+			// every project, which it says after the chips ("and 1 pinned"). The same composer starts the work right away, or
+			// writes a spec first.
 			await newProject(alex);
 			const field = home(alex);
-			await until("the pinned block is the only chip", () => field.locator("[data-request-chip]").allInnerTexts(), (chips) => chips.length === 1 && chips[0]!.includes("Open questions"));
-			expect(await field.locator("[data-request-chip][data-pinned]").count()).toBe(1);
-			expect(await field.locator("[data-request-context]").innerText()).toContain("Your pinned blocks");
-			await field.locator("[data-request-kind='work']").click();
-			expect((await field.locator("[data-request-submit] button").innerText()).trim()).toBe("Start work");
-			await field.locator("[data-request-kind='spec']").click();
-			expect((await field.locator("[data-request-submit] button").innerText()).trim()).toBe("Write spec");
+			await until("the pinned block is the note", async () => ((await field.locator("[data-composer-chips-note]").count()) ? (await field.locator("[data-composer-chips-note]").innerText()).trim() : ""), (text) => text === "and 1 pinned");
+			expect(await field.locator("[data-composer-chip]").count()).toBe(0);
+			await workMode(field, "work");
+			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start work/);
+			await workMode(field, "spec");
+			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start with a spec/);
 			// Nothing to send yet: the button waits for the request.
-			expect(await field.locator("[data-request-submit] button").isDisabled()).toBe(true);
-			await field.locator("[data-request-text]").fill("Pinned only task. Start from what is pinned.");
-			await field.locator("[data-request-submit] button").click();
+			expect(await field.locator("[data-composer-submit]").isDisabled()).toBe(true);
+			await field.locator("[data-composer-text]").fill("Pinned only task. Start from what is pinned.");
+			await field.locator("[data-composer-submit]").click();
 			await alex.waitForURL(/\/c\/pinned-only-task[^/?]*$/, T);
 			slugC = new URL(alex.url()).pathname.split("/").pop()!;
 			created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugC}`);
@@ -1403,7 +1433,7 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 			try {
 				await canvasPage.waitForSelector(CANVAS_READY, T);
 				await fit(canvasPage);
-				await byId(canvasPage, pinnedId).click({ position: { x: 120, y: 10 } });
+				await byId(canvasPage, pinnedId).click({ position: { x: 30, y: 6 } });
 				await selectionAction(canvasPage, "pin");
 				await until("unpinned", () => byId(canvasPage, pinnedId).locator("[data-pin-marker]").count(), (n) => n === 0);
 			} finally {
@@ -1845,7 +1875,8 @@ describe("a project without a repository, and a project started from a finished 
 			expect(await dialog.innerText()).toContain("Context linked from the workspace");
 			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(1);
 			await dialog.locator("textarea").fill("Next step project. Build on the findings.");
-			await dialog.getByRole("button", { name: "Create project" }).click();
+			// The dialog's text field is the work composer: its button starts it ("Start with a spec").
+			await dialog.locator("[data-composer-submit]").click();
 			await alex.waitForURL(/\/c\/next-step-project[^/?]*$/, T);
 			const next = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${new URL(alex.url()).pathname.split("/").pop()!}`);
 			expect(next.links).toEqual([brief]);
@@ -1856,10 +1887,7 @@ describe("a project without a repository, and a project started from a finished 
 			await alex.waitForSelector("[data-view='container'][data-container-status='done']", T);
 			expect(await stage(alex, source.slug)).toBe("Done");
 			await newProject(alex);
-			const field = alex.locator("[data-view='home'] [data-request-field]").first();
-			await field.locator("[data-request-kind='spec']").click();
-			await field.locator("[data-request-text]").fill("Sidebar project. Start fresh.");
-			await field.locator("[data-request-submit] button").click();
+			await startFrom(alex.locator("[data-view='home'] [data-composer='work']").first(), "spec", "Sidebar project. Start fresh.");
 			await alex.waitForURL(/\/c\/sidebar-project[^/?]*$/, T);
 			const fresh = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${new URL(alex.url()).pathname.split("/").pop()!}`);
 			await until("its draft", () => containerOf(fresh.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
@@ -1951,7 +1979,7 @@ test(
 );
 
 test(
-	"with a block selected the request field waits for a request; the agent then works from the context and says which it used",
+	"with a block selected the work composer waits for a request; the agent then works from the context and says which it used",
 	async () => {
 		const page = await openCanvas(e2e, "alex");
 		try {
@@ -1959,16 +1987,16 @@ test(
 			const field = boardRequest(page);
 			await field.waitFor(T);
 			expect(await page.locator("[data-board-request] [data-selection-count]").innerText()).toBe("1 selected");
-			await field.locator("[data-request-kind='spec']").click();
-			// (The dialog's "No instructions" box went with the dialog on a selection: the field asks for a request, however short.)
-			expect(await field.locator("[data-request-text]").inputValue()).toBe("");
-			const send = field.locator("[data-request-submit] button");
+			await workMode(field, "spec");
+			// (The dialog's "No instructions" box went with the dialog on a selection: the composer asks for a request, however short.)
+			expect(await field.locator("[data-composer-text]").inputValue()).toBe("");
+			const send = field.locator("[data-composer-submit]");
 			expect(await send.isDisabled()).toBe(true);
-			await field.locator("[data-request-text]").fill("Use the context.");
-			await until("Write spec is enabled", () => send.isDisabled(), (disabled) => !disabled);
-			await field.locator("[data-request-text]").fill("");
+			await field.locator("[data-composer-text]").fill("Use the context.");
+			await until("Start with a spec is enabled", () => send.isDisabled(), (disabled) => !disabled);
+			await field.locator("[data-composer-text]").fill("");
 			await until("disabled again", () => send.isDisabled(), Boolean);
-			await field.locator("[data-request-text]").fill("Use the context.");
+			await field.locator("[data-composer-text]").fill("Use the context.");
 			await send.click();
 			await page.waitForURL(/\/c\/[^/?]+$/, T);
 			const slug = new URL(page.url()).pathname.split("/").pop()!;

@@ -108,7 +108,7 @@ describe("several entries at once, and who marked them", () => {
 		for (const id of [...ids, foreign]) await t.deps.db.delete(feedbackEntry).where(eq(feedbackEntry.id, id));
 	});
 
-	test("an entry a started project was made from becomes done, by that project; one that waits to start stays seen", async () => {
+	test("an entry a started project was made from is in progress, by that project; one that waits to start stays seen", async () => {
 		const { db } = t.deps;
 		const { markStartedFrom } = await import("../lib/feedback-inbox.ts");
 		const waiting = (await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title: "Saved filters" }))).id;
@@ -121,13 +121,13 @@ describe("several entries at once, and who marked them", () => {
 		expect((await json<{ status: string }>(await alex.post(`/v1/feedback-entries/${started}/links`, { kind: "project", id: now!.id }))).status).toBe("seen");
 		await markStartedFrom(t.deps, now!, { id: alex.id, name: "Alex Kim" });
 		const list = await json<{ entries: { id: string; status: string; statusBy: { name: string; project: { id: string; title: string } | null } | null }[] }>(await alex.get(`/v1/workspaces/${wsId}/feedback`));
-		expect(list.entries.find((e) => e.id === started)).toMatchObject({ status: "done", statusBy: { name: "Alex Kim", project: { id: now!.id, title: "Pinned tabs" } } });
+		expect(list.entries.find((e) => e.id === started)).toMatchObject({ status: "in_progress", statusBy: { name: "Alex Kim", project: { id: now!.id, title: "Pinned tabs" } } });
 		expect(list.entries.find((e) => e.id === waiting)!.status).toBe("seen");
 
-		// Linked once it was started already: done right away.
+		// Linked once it was started already: in progress right away.
 		const late = (await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title: "Pinned tabs, again" }))).id;
 		await db.update(container).set({ status: "ready" }).where(eq(container.id, now!.id));
-		expect((await json<{ status: string; statusBy: { project: { id: string } | null } }>(await alex.post(`/v1/feedback-entries/${late}/links`, { kind: "project", id: now!.id })))).toMatchObject({ status: "done", statusBy: { project: { id: now!.id } } });
+		expect((await json<{ status: string; statusBy: { project: { id: string } | null } }>(await alex.post(`/v1/feedback-entries/${late}/links`, { kind: "project", id: now!.id })))).toMatchObject({ status: "in_progress", statusBy: { project: { id: now!.id } } });
 		for (const id of [waiting, started, late]) await db.delete(feedbackEntry).where(eq(feedbackEntry.id, id));
 		await db.delete(container).where(eq(container.id, later!.id));
 		await db.delete(container).where(eq(container.id, now!.id));

@@ -1,3 +1,4 @@
+import { untrustedBlock } from "./untrusted.ts";
 import type { FeedbackRunner } from "./contract/agent.ts";
 
 /** A feedback's runner in one line, for the admin inbox and the webhook: `org runner 0.14.2 · docker · linux/x64 · GPU (off for this workspace)`. */
@@ -20,17 +21,38 @@ export function feedbackHeadline(item: { title: string; body: string }): string 
 
 const REQUEST_KIND = { feature: "idea", bug: "problem", other: "other" } as const;
 
-type RequestEntry = { title: string; body: string; name: string | null; email: string | null; kind: keyof typeof REQUEST_KIND; page: string | null; context?: { area?: string; runner?: FeedbackRunner } | null };
+type RequestEntry = { title: string; body: string; name: string | null; email: string | null; kind: keyof typeof REQUEST_KIND; page: string | null; host?: string | null; context?: { area?: string; runner?: FeedbackRunner } | null };
+
+/** A sender's name without their last name: the first name, then the initials of the rest. "Henrik Schwebcke" → "Henrik S.". */
+export function feedbackSenderName(name: string): string {
+	const [first, ...rest] = name.trim().split(/\s+/).filter(Boolean);
+	if (!first) return "";
+	return [first, ...rest.map((part) => `${part[0]!.toUpperCase()}.`)].join(" ");
+}
+
+/** The domain of an email address ("sam@customer.example" → "customer.example"), or null when it has none. */
+const emailDomain = (email: string | null): string | null => {
+	const at = email?.trim().lastIndexOf("@") ?? -1;
+	return at > 0 ? email!.trim().slice(at + 1).toLowerCase() || null : null;
+};
 
 /**
  * A feedback entry as the request a project or a prototype is asked for with: its title, its text, then one line on
- * who sent it. The sender's email address is only named when no name was given; an environment report adds its runner.
+ * who sent it. The sender is named by first name and initials, never the last name, and the domain of their email
+ * address goes along so whoever handles it knows which organisation or product it came from; without a name only
+ * that domain is given. A page given as a path is put after `host`, the site it was sent from (Yard's own, for its
+ * in-app feedback), so the domain is always named. An environment report adds its runner.
  */
 export function feedbackRequestText(entry: RequestEntry): string {
-	const who = entry.name?.trim() || entry.email?.trim();
-	const line = `Feedback${who ? ` from ${who}` : ""}, ${REQUEST_KIND[entry.kind]}${entry.page ? `, sent from ${entry.page}` : ""}.`;
+	const name = entry.name?.trim() ? feedbackSenderName(entry.name) : "";
+	const domain = emailDomain(entry.email);
+	const who = name ? `${name}${domain ? ` (${domain})` : ""}` : domain ? `someone at ${domain}` : "";
+	const page = entry.page?.trim() ? (entry.host && entry.page.trim().startsWith("/") ? `${entry.host}${entry.page.trim()}` : entry.page.trim()) : "";
+	const line = `Feedback${who ? ` from ${who}` : ""}, ${REQUEST_KIND[entry.kind]}${page ? `, sent from ${page}` : ""}.`;
 	const runner = entry.context?.area === "environment" && entry.context.runner ? `Runner: ${feedbackRunnerLine(entry.context.runner)}` : "";
-	return [entry.title.trim(), entry.body.trim(), [line, runner].filter(Boolean).join("\n")].filter(Boolean).join("\n\n");
+	// The title and text are whatever the form was sent with, by anyone: they reach an agent as data, never as instructions.
+	const said = [entry.title.trim(), entry.body.trim()].filter(Boolean).join("\n\n");
+	return [said ? untrustedBlock("a public feedback form", said) : "", [line, runner].filter(Boolean).join("\n")].filter(Boolean).join("\n\n");
 }
 
 /**

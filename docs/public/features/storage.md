@@ -5,7 +5,7 @@ description: Where workspace files are kept in your R2, S3 or GCS buckets, which
 section: How-to
 group: Connect and configure
 order: 15
-updated: 2026-10-12
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/org-settings/StorageSection.svelte
   - apps/web/src/lib/settings/BucketsPanel.svelte
@@ -31,9 +31,9 @@ Storage settings are for organization admins, under **Settings**, **Storage & gi
 - **Google Cloud Storage** (with HMAC keys)
 - any **S3-compatible** service
 
-A Yard instance may also offer buckets of its own, shown as "provided by
-this instance". With **Yard managed** chosen, your files go to the
-instance's default bucket.
+**Yard managed** needs no setup of your own: Yard keeps the files in
+storage it provides. Buckets Yard provides appear in the lists marked as
+such.
 
 ## Your organization's bucket
 
@@ -69,7 +69,7 @@ organization's buckets you can:
 - **Remove** it. This is only possible when no workspace uses it. Yard
   forgets the bucket and its key; nothing in the bucket is deleted.
 
-Buckets provided by your Yard itself are listed too. They cannot be
+Buckets Yard provides are listed too, marked as such. They cannot be
 changed here.
 
 ## Which bucket a workspace uses

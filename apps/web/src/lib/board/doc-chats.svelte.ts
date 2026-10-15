@@ -1,10 +1,12 @@
 /**
- * The right column of a board: tabs for the chats on its docs, the work started from them (a project, a prototype)
- * and the files opened beside them. A chat belongs to the doc it was started on: opening a doc brings up its chats,
+ * The right column of a board: tabs for the chats on its docs, the work started from them (a project, a prototype).
+ * A chat belongs to the doc it was started on: opening a doc brings up its chats,
  * a tab of another doc's chat says which doc, and the history lists every chat of the board by doc.
  */
 import { untrack } from "svelte";
+import { type AgentChoiceState, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 import type { ChatSummaryDto } from "#lib/chat/chat.svelte.ts";
+import { Dictation } from "#lib/chat/dictation.svelte.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { containerProgress } from "#lib/container/progress.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -19,9 +21,7 @@ export type SideTab =
 	/** A project started from the composer (Work): its own chat, with its progress. */
 	| { kind: "project"; id: string }
 	/** A prototype's own chat (Prototype, Refine). */
-	| { kind: "block"; id: string; chatId: string | null }
-	/** A file opened from the side nav or a doc, beside the chats. */
-	| { kind: "file"; id: string };
+	| { kind: "block"; id: string; chatId: string | null };
 
 export const tabKey = (tab: SideTab): string => `${tab.kind}:${tab.id}`;
 
@@ -68,21 +68,31 @@ export class DocChatsState {
 	/** Chats whose turn was started from here and has not answered yet: their tab shows a spinner at once. */
 	starting = $state.raw<ReadonlySet<string>>(new Set());
 	busy = $state(false);
+	/** Chats whose tab this person closed on this board: they stay in the history but no longer open by themselves. */
+	dismissed = $state.raw<ReadonlySet<string>>(new Set());
+	/** Which agent, model and effort messages from this board go to: the same pick as the workspace chat's. */
+	readonly agent: AgentChoiceState;
+	readonly dictation: Dictation;
+	/** What is written in a new chat before it exists: it moves into the chat when the chat is made. */
+	draft = $state("");
 	#stop: () => void;
+	/** The storage key the tabs were read from: they are saved under it. */
+	#restored: string | null = null;
 
 	constructor(
 		readonly session: WorkspaceSession,
 		readonly board: BoardState,
 	) {
-		const saved = storage.get(this.#key);
-		if (saved) {
-			try {
-				this.tabs = (JSON.parse(saved) as SideTab[]).filter((tab) => tab.kind !== "file");
-			} catch {
-				// A broken entry: start with no tabs.
-			}
-		}
+		const workspace = session.workspace!;
+		this.agent = workspaceAgent(this.session);
+		void this.agent.load();
+		this.dictation = new Dictation(() => this.session.workspace?.orgId ?? null);
 		this.#stop = $effect.root(() => {
+			// The board's id may only be known once the boards have loaded: what was saved is read under the real one.
+			$effect(() => {
+				const key = this.#key;
+				untrack(() => this.#restore(key));
+			});
 			$effect(() => {
 				const tabs = this.session.chatTabs;
 				untrack(() => {
@@ -91,25 +101,17 @@ export class DocChatsState {
 			});
 			$effect(() => {
 				const tabs = this.tabs;
-				untrack(() => storage.set(this.#key, JSON.stringify(tabs.filter((tab) => tab.kind !== "file"))));
+				untrack(() => this.#restored && storage.set(this.#restored, JSON.stringify(tabs)));
+			});
+			$effect(() => {
+				const dismissed = this.dismissed;
+				untrack(() => this.#restored && storage.set(`${this.#restored}:closed`, JSON.stringify([...dismissed])));
 			});
 			// Opening a doc brings up its chats: its newest chat is shown, or a new one when it has none.
 			$effect(() => {
 				const docId = this.board.docId;
 				void this.session.chatTabs.loaded;
 				untrack(() => this.#onDoc(docId));
-			});
-			// A file opened from the side nav or a doc becomes a tab and is shown.
-			$effect(() => {
-				const opened = this.board.opened;
-				const shown = this.board.shown;
-				untrack(() => {
-					const files = opened.map((id) => ({ kind: "file" as const, id }));
-					const others = this.tabs.filter((tab) => tab.kind !== "file");
-					const next = [...others, ...files];
-					if (next.length !== this.tabs.length || next.some((tab, i) => tabKey(tab) !== tabKey(this.tabs[i]!))) this.tabs = next;
-					if (shown) this.active = `file:${shown}`;
-				});
 			});
 			// The tab shown is read: what arrives while it is shown counts as seen.
 			$effect(() => {
@@ -127,7 +129,39 @@ export class DocChatsState {
 		return `yard:board-tabs:${this.session.user.id}:${this.board.host.boardId()}`;
 	}
 
+	/** Reads the tabs and the chats put away saved for this board. */
+	#restore(key: string): void {
+		if (this.#restored === key) return;
+		this.#restored = key;
+		const saved = storage.get(key);
+		let tabs: SideTab[] = [];
+		if (saved) {
+			try {
+				// Files used to open here as tabs: an old saved list may still have them.
+				tabs = (JSON.parse(saved) as { kind: string }[]).filter((tab): tab is SideTab => tab.kind !== "file");
+			} catch {
+				// A broken entry: start with no tabs.
+			}
+		}
+		// Tabs opened before the key was known (a prototype's own chat, work started here) are not lost to what was saved.
+		const open = this.tabs.filter((tab) => !tabs.some((t) => tabKey(t) === tabKey(tab)));
+		this.tabs = [...tabs, ...open];
+		let dismissed = new Set<string>();
+		const closed = storage.get(`${key}:closed`);
+		if (closed) {
+			try {
+				dismissed = new Set((JSON.parse(closed) as unknown[]).filter((id): id is string => typeof id === "string"));
+			} catch {
+				// A broken entry: nothing is put away.
+			}
+		}
+		this.dismissed = dismissed;
+		// A chat shown before the board was known may not be one of its tabs: show the doc's chats again.
+		if (!this.activeTab) this.#onDoc(this.board.docId);
+	}
+
 	dispose(): void {
+		this.dictation.stop();
 		this.#stop();
 	}
 
@@ -205,16 +239,29 @@ export class DocChatsState {
 		const tab = this.activeTab;
 		// Already showing one of this doc's chats, a file or work started here: it stays.
 		if (tab && (tab.kind !== "chat" || mine.some((chat) => chat.id === tab.id))) return;
-		const newest = mine[0];
+		const newest = this.#newestOn(docId);
 		if (newest) this.show({ kind: "chat", id: newest.id });
 		else this.active = NEW_CHAT;
 	}
 
+	/** The doc's newest chat whose tab this person has not closed. */
+	#newestOn(docId: string | null): ChatSummaryDto | undefined {
+		return this.chatsOn(docId).find((chat) => !this.dismissed.has(chat.id));
+	}
+
+	#dismiss(chatId: string, on: boolean): void {
+		if (this.dismissed.has(chatId) === on) return;
+		const next = new Set(this.dismissed);
+		if (on) next.add(chatId);
+		else next.delete(chatId);
+		this.dismissed = next;
+	}
+
+	/** Shows a tab. A chat shown again (from the history, or by sending in it) is no longer put away. */
 	show(tab: SideTab): void {
+		if (tab.kind === "chat") this.#dismiss(tab.id, false);
 		if (!this.tabs.some((t) => tabKey(t) === tabKey(tab))) this.tabs = [...this.tabs, tab];
 		this.active = tabKey(tab);
-		if (tab.kind === "file") this.board.shown = tab.id;
-		else this.board.shown = null;
 		this.historyOpen = false;
 	}
 
@@ -222,25 +269,24 @@ export class DocChatsState {
 		const at = this.tabs.findIndex((tab) => tabKey(tab) === key);
 		if (at < 0) return;
 		const tab = this.tabs[at]!;
-		if (tab.kind === "file") this.board.closeFile(tab.id);
+		// Closing a chat's tab only puts it away: it stays in the history and open on the server.
+		if (tab.kind === "chat") this.#dismiss(tab.id, true);
 		this.tabs = this.tabs.filter((t) => tabKey(t) !== key);
 		if (this.active === key) {
 			const beside = this.tabs[at] ?? this.tabs[at - 1];
 			this.active = beside ? tabKey(beside) : NEW_CHAT;
-			this.board.shown = beside?.kind === "file" ? beside.id : null;
 		}
 	}
 
 	/** "+": a new chat on the open doc. It is made when its first message is sent. */
 	newChat(): void {
 		this.active = NEW_CHAT;
-		this.board.shown = null;
 		this.historyOpen = false;
 	}
 
-	/** "<doc>'s chats" in the banner: the open doc's newest chat, or a new one. */
+	/** "<doc>'s chats" in the banner: the open doc's newest chat not put away, or a new one. */
 	showDocChats(): void {
-		const newest = this.chatsOn(this.board.docId)[0];
+		const newest = this.#newestOn(this.board.docId);
 		if (newest) this.show({ kind: "chat", id: newest.id });
 		else this.newChat();
 	}
@@ -276,17 +322,19 @@ export class DocChatsState {
 	}
 
 	markStarting(chatId: string, on: boolean): void {
+		// Writing in a chat brings its tab back for good.
+		if (on) this.#dismiss(chatId, false);
 		const next = new Set(this.starting);
 		if (on) next.add(chatId);
 		else next.delete(chatId);
 		this.starting = next;
 	}
 
-	/** What a project tab says: its title and progress. */
-	projectOf(containerId: string): { title: string; working: boolean; progress: string | null; slug: string } | null {
+	/** What a project tab says: its title and progress; `made` once its directory is there (not while it is being created). */
+	projectOf(containerId: string): { title: string; working: boolean; progress: string | null; slug: string; made: boolean } | null {
 		const project = this.session.containers.find((c) => c.id === containerId);
 		if (!project) return null;
 		const progress = containerProgress(project);
-		return { title: project.title, working: project.agentState === "running", progress: progress ? `${progress.done}/${progress.total}` : null, slug: project.slug };
+		return { title: project.title, working: project.agentState === "running", progress: progress ? `${progress.done}/${progress.total}` : null, slug: project.slug, made: project.status !== "creating" };
 	}
 }

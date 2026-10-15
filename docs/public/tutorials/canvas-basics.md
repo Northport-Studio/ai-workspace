@@ -4,7 +4,7 @@ slug: tutorials/canvas-basics
 description: A five-minute tour of the board: add blocks, select them, group them and move around, with a demo to try on this page.
 section: Tutorials
 order: 1
-updated: 2026-10-13
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
@@ -12,10 +12,10 @@ covers:
   - apps/web/src/lib/canvas/snap.ts
   - apps/web/src/lib/docs/demos/canvas-select.svelte.ts
 ---
-> Boards open on a doc now: start with [Boards: docs and files](/docs/features/canvas). This tutorial is about the canvas a project keeps (and a board's old canvas, at `?canvas=1`).
+> Boards are docs now: start with [Boards: docs and files](../features/canvas.md). This tutorial is about the canvas a project keeps (and a board's old canvas, at `?canvas=1`).
 
-Every workspace opens on its board. This tutorial covers what you do on it
-most: put things on it, pick some of them, and gather them into a group.
+This tutorial covers what you do on a canvas most: put things on it, pick
+some of them, and gather them into a group.
 
 ## 1. Put something on the board
 
@@ -25,11 +25,12 @@ The quickest ways to add a block:
   with a preview, and plain text becomes a note.
 - **Drop.** Drag files from your computer onto the board: images, PDFs,
   spreadsheets, anything. They upload into the workspace.
-- **The toolbar.** The row above the board starts with the **Board** and
-  **Files** tabs. Its **Add** menu (`Shift+A`) adds a note (`N`), files
-  (`U`), a link, a repository, a frame or a tree; the row also tidies the
-  board (`Shift+O`), undoes and redoes, and opens the board settings. Hover
-  a button to see its key; `?` lists them all.
+- **The toolbar.** In the row above the board, the **Add** menu
+  (`Shift+A`) adds a note, upload or link (a note is `N`, files `U`), a
+  repository, a prototype, a spec, a stat or a monitor, and under them a
+  frame or a tree; the row also tidies the board (`Shift+O`), undoes and
+  redoes, and opens the board settings. Hover a button to see its key; `?`
+  lists them all.
 - **Right-click.** Right-click an empty spot for the same entries as
   **Add**. The block lands where you clicked. Right-click a block for
   everything it offers.
@@ -53,14 +54,15 @@ saved.
 - **Drag** across empty board to box-select everything inside.
 - `Esc` clears the selection; `⌘/Ctrl+A` selects everything.
 
-The bar at the bottom centre says what is selected. It is also
-where you start a project from the selection with **Write spec**; see
-[your first project](first-project.md).
+With blocks selected, the [work composer](../features/canvas.md#work-composer)
+comes up at the bottom centre, with the selection as its chips: say what
+should happen and start the work from there; see [your first
+project](first-project.md). `R` opens it with nothing selected.
 
 ## 3. Frame
 
-Select two or more blocks and press **Frame** in the selection bar, or
-`⌘/Ctrl+G`. A named frame is drawn around them, where they are. A frame
+Select two or more blocks and choose **Frame** under **More** over the
+work composer, or press `⌘/Ctrl+G`. A named frame is drawn around them, where they are. A frame
 moves with everything in it, takes blocks dragged into it and lets go of
 blocks dragged out, and goes to an agent as one piece of context.
 `⌘/Ctrl+Shift+G` ungroups it again. More in [frames and
@@ -74,8 +76,8 @@ contexts](../features/groups-and-contexts.md).
 - On a phone or a tablet, drag with one finger to pan and pinch to zoom.
   A tap selects a block and a drag on the selected block moves it. Hold a
   finger still on empty board, then drag, to select several; hold it on a
-  block for its menu. On a phone the toolbar keeps Select, Hand and
-  **Note**; the other tools are under **…**.
+  block for its menu. On a phone the toolbar keeps **Add** and **…**;
+  the other tools are under **…**.
 - `Enter` opens the selected block: a note to write in, a group, a picture.
 - Each board and project opens where you last left it on this
   browser. If nothing would be in view there any more, it opens fitted
@@ -90,7 +92,7 @@ like a spreadsheet's sheets. Each board has its own blocks, and the chat
 takes its context from the board that is open. **+** adds one; a tab's menu
 renames, moves or deletes it and sets who may open it. A board's **…** menu
 in the sidebar has **Change icon**, to tell boards apart when the sidebar is
-collapsed. **Show on board…** in a block's menu puts the same block on
+collapsed. **Show on sheet…** in a block's menu puts the same block on
 another board at a place of its own, where it can also be turned off. More in
 [sharing and roles](../features/sharing-and-roles.md).
 

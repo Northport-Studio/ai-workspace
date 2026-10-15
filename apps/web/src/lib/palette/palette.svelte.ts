@@ -5,8 +5,7 @@
  */
 import { openAccount } from "#lib/account/tabs.ts";
 import { goto } from "$app/navigation";
-import { homeRequest } from "#lib/workspace/home.svelte.ts";
-import { selectionRefs } from "#lib/workspace/request.svelte.ts";
+import { selectionRefs, workRef } from "#lib/workspace/context-ref.ts";
 import type { Block } from "@yard/shared/canvas";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/state/settings-sections.ts";
@@ -92,10 +91,10 @@ export class CommandPalette {
 
 		// ── Projects ───────────────────────────────────────────────────
 		session.containers.forEach((container, i) => {
-			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: container.slug, keywords: "project", suggested: i < RECENT_PROJECTS, run: () => session.openContainer(container.id, container.slug) });
+			commands.push({ id: `project:${container.id}`, section: "Work", title: container.title, hint: container.slug, keywords: "project", suggested: i < RECENT_PROJECTS, run: () => session.openContainer(container.id, container.slug) });
 		});
 		for (const container of session.containerState?.closed ?? []) {
-			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: "closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
+			commands.push({ id: `project:${container.id}`, section: "Work", title: container.title, hint: "closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
 		}
 
 		// ── Boards ─────────────────────────────────────────────────────
@@ -141,6 +140,7 @@ export class CommandPalette {
 		const layout = session.layout;
 		action("sidebar", layout.sidebarOpen ? "Collapse sidebar" : "Show sidebar", () => layout.toggleSidebar(), { keywords: "places boards projects panel left", suggested: false });
 		action("chat", layout.chat !== "minimised" ? "Minimise chat" : "Open chat", () => layout.toggleChat(), { keywords: "agent panel right", suggested: false });
+		action("projects", "Go to projects", () => void goto(`${base}/projects`), { keywords: "projects containers work all", suggested: false });
 		action("pinned", "Go to Pinned", () => void goto(`${base}/pinned`), { keywords: "pins context always", suggested: false });
 		action("canvas", "Go to the board", () => void goto(session.workspaceHref?.startsWith(base) ? session.workspaceHref : base), { keywords: "home canvas", suggested: false });
 		action("files", "Go to files", () => void goto(`${base}/files`), { keywords: "workspace files folder uploads", suggested: false });
@@ -172,10 +172,9 @@ export class CommandPalette {
 		return commands;
 	}
 
-	/** "Write spec": Home's request field with the kind set; what is selected on a board goes along as context. */
+	/** "Write spec": the work composer, with a spec first; what is selected on a board goes along as context. */
 	#createSpec(session: WorkspaceSession): void {
-		homeRequest.ask("spec", undefined, selectionRefs(session));
-		void goto(`/${this.context.orgSlug()}/w/${session.workspace?.slug ?? session.slug}/home`);
+		session.work?.start({ mode: "work", specFirst: true, refs: selectionRefs(session).map((ref) => workRef(ref)) });
 	}
 }
 

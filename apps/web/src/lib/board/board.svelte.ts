@@ -1,6 +1,6 @@
 /**
  * A board on screen: its docs, the doc that is open, its library grouped by kind for the side nav, what is ticked
- * for the composer and the files opened beside the chats. Built on the board's canvas state (`CanvasState`), which
+ * for the composer and the file opened in the main pane. Built on the board's canvas state (`CanvasState`), which
  * holds the board's one document (its first tab's), keeps it in sync and uploads files; the board adds the docs and
  * the filing the canvas had no use for (`@yard/shared/canvas` docs.ts).
  */
@@ -9,6 +9,8 @@ import { goto } from "$app/navigation";
 import * as Y from "yjs";
 import {
 	addDoc,
+	archiveDoc,
+	setDocRepo,
 	autoNameDoc,
 	type Block,
 	blockTitle,
@@ -21,6 +23,7 @@ import {
 	type FileGroup,
 	type FileGroupId,
 	pageBlockIds,
+	pageReferenceIds,
 	pageFragment,
 	type PlaceAt,
 	placeInDoc,
@@ -32,7 +35,7 @@ import {
 	suggestDocNames,
 } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import type { BoardNavDoc, BoardNavFile, BoardNavGroup, IconName } from "@yard/shared/ui";
+import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -50,22 +53,6 @@ export interface BoardHost {
 	/** The address of this board with these search params. */
 	href: (params: Record<string, string | null>) => string;
 }
-
-const ICON: Record<FileGroupId, IconName> = {
-	uploads: "download",
-	images: "image",
-	files: "file",
-	notes: "note",
-	links: "link",
-	code: "code",
-	research: "folder",
-	prototypes: "grid",
-	repos: "repo",
-	projects: "layers",
-	specs: "file-text",
-	monitors: "activity",
-	stats: "table",
-};
 
 /** This browser shows boards as their old canvas (`?canvas=1`): see the board page. */
 export const BOARD_CANVAS_KEY = "yard:board-canvas";
@@ -137,18 +124,17 @@ export function pageText(doc: Y.Doc, docId: string, max = 2000): string {
 export class BoardState {
 	readonly picked = new Picked();
 	docs = $state.raw<DocMeta[]>([]);
-	/** The doc on screen. */
+	/** The doc on screen; null for the board's overview (its docs and the workspace's projects). */
 	docId = $state<string | null>(null);
+	/** The doc whose deletion waits to be confirmed. */
+	deleting = $state.raw<DocMeta | null>(null);
+	/** The prototype a "Delete prototype?" is asked for, from wherever it was asked. */
+	deletingPrototype = $state.raw<{ id: string; title: string } | null>(null);
 	/** Bumped whenever a page changes: what reads pages (counts, placed in) reads it. */
 	revision = $state(0);
-	/** Files opened beside the chats, as tabs, by block id. */
-	opened = $state.raw<string[]>([]);
-	/** The tab shown in the right column: a chat (`null`) or an opened file. */
+	/** The file shown in the main pane over the page (a doc, Uploads, a prototype), by block id; `null` for the page itself. */
 	shown = $state<string | null>(null);
 	query = $state("");
-	folded = $state.raw<ReadonlySet<string>>(new Set());
-	/** Doc rows of the side nav unfolded to their chats. */
-	expandedDocs = $state.raw<ReadonlySet<string>>(new Set());
 	/** When this person last looked at Uploads, for "N new". */
 	uploadsSeenAt = $state<string | undefined>(undefined);
 	/** The board had no docs and is being moved from tabs to docs. */
@@ -162,10 +148,6 @@ export class BoardState {
 		readonly canvas: CanvasState,
 		readonly host: BoardHost,
 	) {
-		const key = `yard:board-folds:${host.userId}:${host.boardId()}`;
-		const saved = storage.get(key);
-		this.folded = new Set(saved ? (JSON.parse(saved) as string[]) : ["files", "notes", "links", "code", "research", "projects", "specs", "monitors", "stats"]);
-		this.#savedFolds = !!saved;
 		this.uploadsSeenAt = storage.get(this.#seenKey) ?? undefined;
 		this.#stop = $effect.root(() => {
 			// The docs and pages of the document on screen, read again whenever they change.
@@ -178,19 +160,12 @@ export class BoardState {
 				if (this.canvas.sync !== "synced" || this.canvas.showingSnapshot) return;
 				untrack(() => void this.#ensureDocs());
 			});
-			// The doc in the address, or the one this person had open last, or the first.
+			// The doc on screen went (deleted here or by someone else): back to the overview.
 			$effect(() => {
 				const docs = this.docs;
 				untrack(() => {
-					if (this.docId && docs.some((d) => d.id === this.docId)) return;
-					const last = storage.get(this.#lastKey);
-					const next = docs.find((d) => d.id === last) ?? docs[0];
-					if (next) this.docId = next.id;
+					if (this.docId && this.canvas.sync === "synced" && !docs.some((d) => d.id === this.docId)) this.docId = null;
 				});
-			});
-			$effect(() => {
-				const id = this.docId;
-				if (id) untrack(() => storage.set(this.#lastKey, id));
 			});
 			// What no longer exists is not ticked any more.
 			$effect(() => {
@@ -214,10 +189,6 @@ export class BoardState {
 				return () => clearTimeout(timer);
 			});
 		});
-	}
-
-	get #lastKey(): string {
-		return `yard:board-doc:${this.host.userId}:${this.host.boardId()}`;
 	}
 
 	get #seenKey(): string {
@@ -249,6 +220,15 @@ export class BoardState {
 		this.#stop();
 	}
 
+	/** The docs listed with the board, without the archived ones. */
+	get active(): DocMeta[] {
+		return this.docs.filter((d) => !d.archived);
+	}
+
+	get archived(): DocMeta[] {
+		return this.docs.filter((d) => d.archived);
+	}
+
 	get current(): DocMeta | null {
 		return this.docs.find((d) => d.id === this.docId) ?? null;
 	}
@@ -267,7 +247,7 @@ export class BoardState {
 		return this.canvas.editBoard((doc, origin) => doc.transact(() => settingsMap(doc).set("filingRules", text && text !== DEFAULT_FILING_RULES ? text.slice(0, 4000) : undefined), origin), "edit filing rules");
 	}
 
-	/** A board from before docs: its tabs become docs on the runner, once. A runner too old for that gets one empty doc. */
+	/** A board from before docs: its tabs become docs on the runner, once (an empty tab makes none). */
 	async #ensureDocs(): Promise<void> {
 		const doc = this.canvas.doc;
 		if (readSettings(doc).docsVersion || readDocs(doc).length || this.migrating || this.canvas.readOnly) return;
@@ -280,12 +260,9 @@ export class BoardState {
 			);
 			void made;
 		} catch (err) {
-			// No migration to be had (an older runner, or no route yet): the board starts with an empty doc.
+			// No migration to be had (an older runner, or no route yet): the board starts with no doc.
 			if (!readDocs(this.canvas.doc).length && !this.canvas.readOnly) {
-				this.canvas.editBoard((d, origin, author) => {
-					addDoc(d, { title: "Untitled", ...author }, origin);
-					settingsMap(d).set("docsVersion", 1);
-				}, "add doc");
+				this.canvas.editBoard((d, origin) => void d.transact(() => settingsMap(d).set("docsVersion", 1), origin), "start docs");
 				if (!(err instanceof Error && /404|not_found/.test(err.message))) console.warn("board docs:", errorText(err));
 			}
 		} finally {
@@ -296,7 +273,13 @@ export class BoardState {
 	open(docId: string): void {
 		if (!this.docs.some((d) => d.id === docId)) return;
 		this.docId = docId;
-		void goto(this.host.href({ doc: docId }), { replaceState: true });
+		void goto(this.host.href({ doc: docId }));
+	}
+
+	/** The board's overview: its docs and the workspace's projects, no doc open. */
+	overview(): void {
+		this.docId = null;
+		void goto(this.host.href({ doc: null }));
 	}
 
 	/** The doc migrated from a tab, for an old `?sheet=` link. */
@@ -315,10 +298,33 @@ export class BoardState {
 		this.canvas.editBoard((doc, origin) => void renameDoc(doc, docId, title, origin), "rename doc");
 	}
 
+	/** Deletes a doc, the last one too; the overview takes the place of the doc that was open. */
 	remove(docId: string): void {
-		const next = this.docs.find((d) => d.id !== docId);
-		this.canvas.editBoard((doc, origin) => void deleteDoc(doc, docId, origin), "delete doc");
-		if (this.docId === docId && next) this.open(next.id);
+		this.deleting = null;
+		const meta = this.docs.find((d) => d.id === docId);
+		if (!this.canvas.editBoard((doc, origin) => void deleteDoc(doc, docId, origin), "delete doc")) return;
+		if (this.docId === docId) this.overview();
+		this.host.toast(`Deleted "${meta?.title || "Untitled"}"`);
+	}
+
+	/** Deletes a prototype's block from the board, for everyone. */
+	removePrototype(blockId: string): void {
+		const title = this.deletingPrototype?.title ?? "Prototype";
+		this.deletingPrototype = null;
+		if (this.canvas.deleteBlocks([blockId])) this.host.toast(`Deleted "${title}"`);
+	}
+
+	/** Puts a doc away under "Archived", or brings it back to the board's docs. */
+	/** The repository selector of a doc: a repository on or off for the work started from it. */
+	setRepo(docId: string, repoId: string, on: boolean): void {
+		this.canvas.editBoard((doc, origin) => void setDocRepo(doc, docId, repoId, on, origin), on ? "repo on" : "repo off");
+	}
+
+	archive(docId: string, archived = true): void {
+		const meta = this.docs.find((d) => d.id === docId);
+		if (!this.canvas.editBoard((doc, origin) => void archiveDoc(doc, docId, archived, origin), archived ? "archive doc" : "restore doc")) return;
+		if (archived && this.docId === docId) this.overview();
+		this.host.toast(archived ? `Archived "${meta?.title || "Untitled"}"` : `Restored "${meta?.title || "Untitled"}"`);
 	}
 
 	reorder(ids: string[]): void {
@@ -374,26 +380,16 @@ export class BoardState {
 		storage.set(this.#seenKey, now);
 	}
 
-	toggleDocChats(docId: string): void {
-		const next = new Set(this.expandedDocs);
-		if (!next.delete(docId)) next.add(docId);
-		this.expandedDocs = next;
-	}
-
-	fold(groupId: string): void {
-		const next = new Set(this.folded);
-		// From the first fold on, what is folded is this person's: empty groups included.
-		if (!this.#savedFolds) for (const g of this.groups) if (g.count === 0 && g.id !== groupId) next.add(g.id);
-		this.#savedFolds = true;
-		if (!next.delete(groupId)) next.add(groupId);
-		this.folded = next;
-		storage.set(`yard:board-folds:${this.host.userId}:${this.host.boardId()}`, JSON.stringify([...next]));
-	}
-
 	/** Blocks placed in a doc, in order. */
 	placed(docId: string): string[] {
 		void this.revision;
 		return pageBlockIds(pageFragment(this.canvas.doc, docId));
+	}
+
+	/** Blocks a doc refers to, in order: what it places, then what its text mentions (a repository by its block). */
+	referenced(docId: string): string[] {
+		void this.revision;
+		return pageReferenceIds(this.canvas.doc, docId);
 	}
 
 	/** The docs that place a block. */
@@ -415,79 +411,16 @@ export class BoardState {
 		return undefined;
 	}
 
-	navDocs(chats: (docId: string) => BoardNavDoc["chats"], expanded: ReadonlySet<string>): BoardNavDoc[] {
-		return this.docs.map((d) => ({
-			id: d.id,
-			title: d.title || "Untitled",
-			untitled: !d.title || d.naming !== "named",
-			naming: d.naming !== "named",
-			open: d.id === this.docId,
-			ticked: this.picked.isDoc(d.id),
-			chats: chats(d.id),
-			expanded: expanded.has(d.id),
-		}));
-	}
+	// ── Opening a file in the main pane ───────────────────────────────────
 
-	#savedFolds = false;
-
-	navGroups(): BoardNavGroup[] {
-		return this.groups
-			.filter((g) => g.id !== "uploads")
-			.map((g) => ({
-				id: g.id,
-				label: g.label,
-				icon: ICON[g.id],
-				count: g.count,
-				// Until this person folds something themselves, an empty group stays folded.
-				folded: this.folded.has(g.id) || (!this.#savedFolds && g.count === 0),
-				files: g.id === "research" ? this.#tree(g.blocks) : g.blocks.map((b) => this.#navFile(b, 0)),
-			}));
-	}
-
-	#navFile(b: Block, depth: number): BoardNavFile {
-		const fresh = b.by === "Agent" && !!b.createdAt && Date.now() - Date.parse(b.createdAt) < 24 * 3600_000;
-		return {
-			id: b.id,
-			title: this.titleOf(b),
-			icon: blockIcon(b),
-			thumb: b.type === "image" && b.file ? this.host.fileUrl(b.file) : undefined,
-			meta: this.metaOf(b),
-			open: this.opened.includes(b.id) && this.shown === b.id,
-			ticked: this.picked.isBlock(b.id),
-			depth,
-			fresh,
-		};
-	}
-
-	/** Research as its folders: each topic, the folders in it, then its files. */
-	#tree(blocks: readonly Block[]): BoardNavFile[] {
-		const out: BoardNavFile[] = [];
-		const walk = (path: string, depth: number) => {
-			const inside = blocks.filter((b) => b.folder === path);
-			const below = blocks.filter((b) => b.folder?.startsWith(`${path}/`));
-			const children = [...new Set(below.map((b) => b.folder!.slice(path.length + 1).split("/")[0]!))].sort();
-			for (const name of children) {
-				const sub = `${path}/${name}`;
-				const all = blocks.filter((b) => b.folder === sub || b.folder?.startsWith(`${sub}/`));
-				out.push({ id: `folder:${sub}`, title: name, icon: "folder", depth, folder: { count: all.length }, fresh: all.some((b) => b.by === "Agent" && !!b.createdAt && Date.now() - Date.parse(b.createdAt) < 24 * 3600_000) });
-				walk(sub, depth + 1);
-			}
-			for (const b of inside) out.push(this.#navFile(b, depth));
-		};
-		walk("Research", 0);
-		return out;
-	}
-
-	// ── Opening files beside the chats ────────────────────────────────────
-
+	/** Shows a file in the main pane, over the page; the chats beside it do not change. */
 	openFile(blockId: string): void {
-		if (!this.opened.includes(blockId)) this.opened = [...this.opened, blockId];
 		this.shown = blockId;
 	}
 
-	closeFile(blockId: string): void {
-		this.opened = this.opened.filter((id) => id !== blockId);
-		if (this.shown === blockId) this.shown = null;
+	/** Back to the page under the file. */
+	closeFile(): void {
+		this.shown = null;
 	}
 
 	// ── Placing and filing ────────────────────────────────────────────────

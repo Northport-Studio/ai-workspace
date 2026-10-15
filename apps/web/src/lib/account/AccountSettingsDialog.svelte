@@ -30,6 +30,7 @@
 		const timer = setTimeout(() => document.getElementById(`account-tab-${tab}`)?.focus({ preventScroll: true }), 0);
 		return () => clearTimeout(timer);
 	});
+	import FeedbackButton from "#lib/feedback/FeedbackButton.svelte";
 </script>
 
 <svelte:head><title>{title} · Account · Yard</title></svelte:head>
@@ -76,6 +77,6 @@
 				</svelte:boundary>
 			</div>
 		</div>
-		<div class="absolute right-[14px] top-[14px]"><IconButton label="Close account settings" variant="bare" onclick={onclose}><Icon name="close" size={14} /></IconButton></div>
+		<div class="absolute right-[14px] top-[14px] flex items-center gap-1"><FeedbackButton where={{}} /><IconButton label="Close account settings" variant="bare" onclick={onclose}><Icon name="close" size={14} /></IconButton></div>
 	</div>
 </Modal>

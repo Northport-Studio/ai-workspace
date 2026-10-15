@@ -74,7 +74,7 @@ describe("the spec page", () => {
 
 			// The header: where the page is, that the spec waits for a review, and that what is typed is saved.
 			const head = view().locator("[data-project-header]");
-			expect(await head.locator("[data-project-crumb]").innerText()).toBe("Projects");
+			expect(await head.locator("[data-project-crumb]").innerText()).toBe("Work");
 			expect(await head.locator("[data-project-crumb]").getAttribute("href")).toMatch(/\/projects$/);
 			expect(await head.locator("[data-project-title]").innerText()).toBe("Keyboard shortcuts for the asset grid");
 			expect(await head.locator("[data-status-pill]").innerText()).toBe("Spec to review");
@@ -170,7 +170,7 @@ describe("the project page", () => {
 	let project: Ctr;
 
 	test(
-		"Start work in the board's request field opens the project page: the stage line, the cards Spec, Progress, Context, Changes and Git, and the agent chat with Stop and Steer while it works",
+		"Start work in the board's work composer opens the project page: the stage line, the cards Spec, Progress, Context, Changes and Git, and the agent chat with Stop and Steer while it works",
 		journey("project-page", () => [alex], async () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]", T);
@@ -181,7 +181,7 @@ describe("the project page", () => {
 			await until("two blocks selected", () => selectionOf(alex), (ids) => ids.length === 2);
 			await boardRequest(alex).waitFor(T);
 			await boardRequest(alex).waitFor({ timeout: 15_000 });
-			expect(await boardRequest(alex).locator("[data-request-chip]").count()).toBe(2);
+			expect(await boardRequest(alex).locator("[data-composer-chip]").count()).toBe(2);
 			// The scripted agent's turn: a plan with its first step done, a file changed in the worktree, then long enough at work to look at the page.
 			await requestFromBoard(alex, "work", ["Tidy the asset grid export.", "@@todo Read the request | Change the export | Check the columns", "@@step 1", "@@run cd atlas && echo changed > export-notes.md", "@@sleep 45000"].join("\n"));
 			// Straight to the project's page: no dialog, and no spec to review first.
@@ -342,6 +342,39 @@ describe("the project page", () => {
 			await until("its row is gone", () => card("context").locator("[data-context-attachment]").count(), (n) => n === 0);
 		}),
 		240_000,
+	);
+
+	test(
+		"the chat's attach menu links a block from a board to the project, shows it as a chip, and the next turn names it as newly added",
+		journey("project-chat-add-context", () => [alex], async () => {
+			await until("the turn ends", () => containerOf(project.id), (c) => c.agentState !== "running" && c.agentState !== "background", 90_000);
+			// The paperclip is a menu in a project's chat: this device, a workspace file, a board's blocks, a repository.
+			await chat().locator("[data-composer-attach]").click();
+			const menu = alex.locator("[role='menu'][aria-label='Attach']");
+			await menu.waitFor(T);
+			expect(await menu.locator("[data-attach-from]").evaluateAll((els) => els.map((el) => el.getAttribute("data-attach-from")))).toEqual(["device", "workspace", "board", "repository"]);
+			await keepShot(alex, "project-chat-attach-menu");
+			await menu.locator("[data-attach-from='board']").click();
+			const picker = alex.locator("[data-dialog='context-picker']");
+			await picker.waitFor(T);
+			const questions = picker.locator("[data-pick-block][aria-label^='Open questions']").first();
+			await questions.waitFor(T);
+			const blockId = (await questions.getAttribute("data-pick-block"))!;
+			await questions.click();
+			await picker.locator("[data-picker-confirm] button").click();
+			await toast(alex, "Added 1 block to the project").waitFor(T);
+			await until("it is linked to the project", () => containerOf(project.id), (c) => c.links.includes(blockId));
+			// A chip in the composer until the next message.
+			const chip = chat().locator(`[data-context-chip='${blockId}']`);
+			await chip.waitFor(T);
+			expect(await chip.innerText()).toContain("Open questions");
+			const before = (await agentSaid(project.chatId)).length;
+			await say("Look at what I added.\n@@context");
+			const said = await until("the agent was told what is new", () => agentSaid(project.chatId), (texts) => texts.slice(before).some((text) => text.includes("Newly added to this project since the last message")), 60_000);
+			expect(said.slice(before).join("\n")).toContain(`block “Open questions” (\`${blockId}\`)`);
+			await until("the chip is gone once sent", () => chip.count(), (n) => n === 0);
+		}),
+		180_000,
 	);
 });
 

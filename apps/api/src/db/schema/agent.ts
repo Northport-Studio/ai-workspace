@@ -1,4 +1,4 @@
-import type { ChatAction, ChatContextDoc, ChatFiledAction, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
+import type { ChatAction, ChatContextCanvas, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
@@ -32,6 +32,9 @@ export const agentAccount = pgTable(
 		/** The models the CLI offers this account (Codex), as it last said at sign-in or after a turn; null until it said. */
 		models: jsonb("models").$type<{ id: string; name: string; efforts?: string[] }[]>(),
 		modelsAt: ts("models_at"),
+		/** Who it is signed in as at the provider (the CLI's files say, at sign-in); null until then, and for a key. */
+		identityEmail: text("identity_email"),
+		identityId: text("identity_id"),
 		lastUsedAt: ts("last_used_at"),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
@@ -126,6 +129,10 @@ export const container = pgTable(
 		unstarted: boolean("unstarted").notNull().default(false),
 		/** The board tab it was made from (null: the first tab, the workspace canvas): where its merged monitors' blocks go unless another is picked. */
 		sourceSheetId: text("source_sheet_id"),
+		/** The board doc it was started from, on the board of `sourceSheetId`: the doc lists it as linked work. Null otherwise. */
+		sourceDocId: text("source_doc_id"),
+		/** What it was linked to when started: docs, prototypes, files, other projects, research (`ProjectLink`). */
+		linkedItems: jsonb("linked_items").$type<{ kind: "doc" | "prototype" | "file" | "project" | "research"; id: string; label?: string; boardId?: string }[]>().notNull().default([]),
 		/** When an AI name (title and branch) was asked for, whatever came of it: it is asked once. */
 		namedAt: ts("named_at"),
 		/** Closed: its directory is in the workspace's archive and it can be reopened. */
@@ -334,6 +341,11 @@ export const chat = pgTable(
 		 */
 		boardId: text("board_id"),
 		docId: text("doc_id"),
+		/**
+		 * What the chat is about, set when it is made for one canvas (`canvas`, with `sheetId` the canvas). Null: read from
+		 * the columns above (`chatScopeOf`): a project's, a block's, an investigation's, a doc's, else the workspace's.
+		 */
+		scope: text("scope", { enum: ["canvas"] }),
 		status: text("status", { enum: ["idle", "running", "awaiting_input", "error", "background"] }).notNull().default("idle"),
 		/** The turn running in this chat, while one runs: after an API restart it is carried on from here. */
 		turnId: text("turn_id"),
@@ -376,6 +388,8 @@ export interface ChatMessageMeta {
 	/** A user message that gave stats as context (Insights): a retry gives them again. */
 	statIds?: string[];
 	allStats?: boolean;
+	/** A user message that asked about changes of the review digest: a retry asks again. */
+	reviewChanges?: { repo: string; changeId: string }[];
 	attachments?: string[];
 	activity?: ChatActivity[];
 	/** The subagents an agent message's turn handed work to. */
@@ -431,8 +445,12 @@ export interface ChatMessageMeta {
 	fromProject?: ChatProjectRef;
 	/** A system line saying an agent of this chat sent a message to another project: which one. */
 	sentTo?: ChatProjectRef;
+	/** A user message another chat's agent sent (`yard chat message`): that chat. */
+	fromChat?: ChatFromChat;
 	/** A user message that gave docs as context, or chose a prototype run's preferences: a retry gives them again. */
 	contextDocs?: ChatContextDoc[];
+	/** Canvases given whole as context: a retry gives them again. */
+	contextCanvases?: ChatContextCanvas[];
 	prototypePrefs?: PrototypePrefs;
 	/** Agent messages of a turn on a board: what it filed into the board's folders. */
 	filed?: ChatFiledAction;
@@ -489,6 +507,10 @@ export const chatQueue = pgTable(
 		fromContainerId: text("from_container_id").references(() => container.id, { onDelete: "set null" }),
 		/** The page the message was written on, when the agent is told about it: `quick-start`. */
 		place: text("place", { enum: ["quick-start"] }),
+		/** Sent by another chat's agent (`yard chat message`): that chat. A turn it starts never wakes another chat. */
+		fromChat: jsonb("from_chat").$type<ChatFromChat>(),
+		/** Where the person was when they sent it (page, item, canvas tab): the prompt says so for this message only. */
+		location: jsonb("location").$type<ChatPlace>(),
 		/** Sent from the "Draft monitors" dialog: what it chose. The turn's prompt carries the instructions for it; `text` is the one sentence the chat shows. */
 		draftMonitors: jsonb("draft_monitors").$type<DraftMonitorsChoice>(),
 		/** Monitors named as context without a board block ("Ask the agent to check"): their own ids. */
@@ -496,10 +518,15 @@ export const chatQueue = pgTable(
 		/** Stats given as context (Insights): their card ids, or every stat the sender may open (`allStats`). */
 		statIds: jsonb("stat_ids").$type<string[]>().notNull().default([]),
 		allStats: boolean("all_stats").notNull().default(false),
+		/** Changes of the project's review digest asked about ("Ask about this"): repository and change id. */
+		reviewChanges: jsonb("review_changes").$type<{ repo: string; changeId: string }[]>().notNull().default([]),
 		/** Docs of the board given as context: each one whole, or only the parts under some of its headings. */
 		contextDocs: jsonb("context_docs").$type<ChatContextDoc[]>(),
+		contextCanvases: jsonb("context_canvases").$type<ChatContextCanvas[]>(),
 		/** The composer's prototype mode for this run, told to the agent as one line. */
 		prototypePrefs: jsonb("prototype_prefs").$type<PrototypePrefs>(),
+		/** A project chat: the blocks and repositories linked from the chat since its last message, named to the agent as newly added. */
+		added: jsonb("added").$type<{ blockIds: string[]; repos: string[] }>(),
 		createdAt: createdAt(),
 	},
 	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt), index("chat_queue_held_idx").on(t.heldBy)],
@@ -548,9 +575,13 @@ export const notification = pgTable(
 		body: text("body").notNull(),
 		href: text("href").notNull(),
 		readAt: ts("read_at"),
+		/** What it is about (`container-input:<id>`, `conflict:<id>`, …; see `subjects` in lib/notify.ts); null for informational ones. */
+		subject: text("subject"),
+		/** When the thing it asked for was done, by anyone: read and shown as handled from then on. */
+		settledAt: ts("settled_at"),
 		createdAt: createdAt(),
 	},
-	(t) => [index("notification_user_idx").on(t.userId, t.createdAt)],
+	(t) => [index("notification_user_idx").on(t.userId, t.createdAt), index("notification_subject_idx").on(t.subject).where(sql`${t.settledAt} is null`)],
 );
 
 /** What people asked the Yard team for, mostly from an agent's "suggest this" card. */
@@ -566,7 +597,7 @@ export const feedback = pgTable(
 		chatId: text("chat_id"),
 		messageId: text("message_id"),
 		/** Where an instance admin got with it. */
-		status: text("status", { enum: ["new", "seen", "done"] }).notNull().default("new"),
+		status: text("status", { enum: ["new", "seen", "in_progress", "done"] }).notNull().default("new"),
 		/** Put away by an instance admin: out of the inbox, listed under Archived. */
 		archivedAt: ts("archived_at"),
 		/** Where it was sent from: the page, org, workspace and project, app version, viewport; `area` and the workspace's `runner` are filled by the API. */

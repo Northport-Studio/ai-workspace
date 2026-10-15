@@ -29,6 +29,8 @@
 		message?: string;
 		/** The thread the step is about (the agent a message went to): "Open its thread" calls `onopen` with it. */
 		thread?: string;
+		/** An edit that asked questions in a doc (```question fences): how many. It reads "Asked in the doc · <section> · N". */
+		asked?: number;
 	}
 </script>
 
@@ -52,6 +54,8 @@
 	let { steps, running, open, summary, ontoggle, onopen }: Props = $props();
 
 	const ICONS: Record<ActivityKind, IconName> = { read: "file", edit: "note", run: "terminal", search: "search", other: "dots" };
+	/** A step's icon: its kind's, or a question mark for an edit that asked in a doc. */
+	const iconOf = (step: ActivityStep): IconName => (step.asked ? "help" : ICONS[step.kind]);
 	const PRE = "m-0 max-h-[240px] min-w-0 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control border border-line bg-surface px-2 py-1.5 font-mono text-small text-fg-muted";
 
 	const headline = $derived(summary ?? (running ? (steps[steps.length - 1]?.label ?? "Working…") : "Worked on this"));
@@ -87,7 +91,7 @@
 				<li class="min-w-0 text-small text-fg-muted">
 					{#if step.opens && onopen}
 						<button type="button" class="group/row flex min-h-6 w-full min-w-0 cursor-pointer items-center gap-2 rounded-control border-none bg-transparent p-0 text-left text-small transition-colors duration-150 hover:bg-surface-hover" title="Open its thread" data-step-opens={step.id} onclick={() => onopen(step.id)}>
-							<Icon name={ICONS[step.kind]} size={14} class={iconClass} />
+							<Icon name={iconOf(step)} size={14} class={iconClass} />
 							<span class="min-w-0 flex-1 truncate text-fg-muted underline decoration-line-strong underline-offset-2 group-hover/row:text-fg">{step.label}</span>
 							<Icon name="chevron-right" size={14} class="flex-none text-fg-muted" />
 						</button>
@@ -97,7 +101,7 @@
 						<details class="group/step min-w-0">
 							<summary class="group/row flex min-h-6 min-w-0 cursor-pointer list-none items-start gap-2 rounded-control transition-colors duration-150 hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
 								<span class="relative flex h-5 w-3.5 flex-none items-center justify-center">
-									<Icon name={ICONS[step.kind]} size={14} class={cx(iconClass, "group-hover/row:opacity-0 group-open/step:opacity-0")} />
+									<Icon name={iconOf(step)} size={14} class={cx(iconClass, "group-hover/row:opacity-0 group-open/step:opacity-0")} />
 									<Icon
 										name="chevron-right"
 										size={14}
@@ -105,7 +109,7 @@
 									/>
 								</span>
 								<span class="min-w-0 flex-1 truncate group-open/step:whitespace-pre-wrap group-open/step:[overflow-wrap:anywhere]" title={step.detail}>
-									<span class="text-fg-muted">{step.label}</span>
+									<span class={step.asked ? "text-fg" : "text-fg-muted"} data-step-asked={step.asked}>{step.label}</span>
 									{#if step.detail}<span class="ml-2 font-mono text-fg-muted">{step.detail}</span>{/if}
 									{#if step.folder}{@render folder(step.folder)}{/if}
 								</span>
@@ -157,7 +161,7 @@
 						</details>
 					{:else}
 						<div class="flex min-h-6 min-w-0 items-center gap-2">
-							<Icon name={ICONS[step.kind]} size={14} class={iconClass} />
+							<Icon name={iconOf(step)} size={14} class={iconClass} />
 							{#if step.href}
 								<a href={step.href} data-file-link class="min-w-0 shrink truncate text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors duration-100 hover:underline hover:decoration-current">{step.label}</a>
 							{:else}

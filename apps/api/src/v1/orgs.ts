@@ -3,6 +3,7 @@ import { isOrgAdmin, RequestError, slugify, takesSeat } from "@yard/shared";
 import { CreateOrgBody, Member, Ok, Org, UpdateMemberBody, UpdateOrgBody } from "@yard/shared/contract";
 import { and, count, eq, inArray, ne } from "drizzle-orm";
 import type { App } from "../app.ts";
+import { accessChanged } from "../lib/access-changed.ts";
 import type { Db } from "../db/client.ts";
 import { org, orgMember, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -126,6 +127,7 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 		await db.update(orgMember).set({ role }).where(and(eq(orgMember.orgId, scope.org.id), eq(orgMember.userId, userId)));
 		// Enterprise bills the members who can edit.
 		if (takesSeat(role) !== takesSeat(target.role)) deps.billing.seatsChanged(scope.org.id);
+		accessChanged(deps.broker, { userId, orgId: scope.org.id });
 		const [row] = await db
 			.select({ userId: user.id, name: user.name, email: user.email, role: orgMember.role, createdAt: orgMember.createdAt })
 			.from(orgMember)
@@ -148,6 +150,7 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 		if (!leaving && target.role === "admin" && scope.role !== "owner") throw new RequestError(403, "forbidden", "Only an owner can remove an admin.");
 		await db.delete(orgMember).where(and(eq(orgMember.orgId, scope.org.id), eq(orgMember.userId, userId)));
 		deps.billing.seatsChanged(scope.org.id);
+		accessChanged(deps.broker, { userId, orgId: scope.org.id });
 		// What the person hosts on their personal runners stays out of reach of everyone else (they are capped to viewing), so
 		// it is archived: that uploads a final copy, and an admin can put it back on another runner.
 		const theirs = (await db.select({ id: runner.id }).from(runner).where(and(eq(runner.scope, "personal"), eq(runner.ownerId, userId)))).map((r) => r.id);

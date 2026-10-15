@@ -3,18 +3,75 @@ export type ContainerAgentState = "idle" | "running" | "awaiting_input" | "error
 
 export interface ContainerStatusInfo {
 	/** Which case this is, for what a caller styles or words differently per case. */
-	kind: "needs_input" | "setup_failed" | "error" | "stopped" | "creating" | "draft" | "working" | "background" | "done" | "done_open";
+	kind: "needs_input" | "setup_failed" | "error" | "stopped" | "creating" | "draft" | "working" | "background" | "done" | "done_open" | "merged";
 	label: string;
 	tone: "ok" | "warn" | "danger" | "info" | "neutral";
 	/** Position in Explore → Draft → Working → Done (0–3). */
 	stageIndex: number;
+	/** A done project: where its branches stand on the way to merged, when it changed anything. */
+	ship?: ContainerShip | null;
 }
+
+/**
+ * Where a done project's work stands on the way into its base branch, from its worktrees: uncommitted or unpushed
+ * work (`needs_push`), a pushed branch without a pull request (`needs_pr`), an open one that conflicts, that GitHub is
+ * still checking, or that can be merged, and every branch merged (`merged`).
+ */
+export type ContainerShip = "needs_push" | "needs_pr" | "conflicts" | "checking" | "mergeable" | "merged";
+
+/** What `shipState` reads of a project's repository (the `ContainerRepo` of the contract). */
+export interface ContainerShipRepo {
+	mode: "worktree" | "readonly";
+	commits: number;
+	dirty: number;
+	unpushed: number;
+	pushed: boolean;
+	pr: { state: "open" | "closed" | "merged"; mergeable: "mergeable" | "conflicting" | "unknown" } | null;
+}
+
+/** The ship state of a project's worktrees; null when none of them has work (nothing to push or merge). */
+export function shipState(repos: readonly ContainerShipRepo[]): ContainerShip | null {
+	const work = repos.filter((r) => r.mode === "worktree" && (r.commits > 0 || r.dirty > 0 || r.pr));
+	if (work.length === 0) return null;
+	const left = work.filter((r) => r.pr?.state !== "merged");
+	if (left.length === 0) return "merged";
+	if (left.some((r) => r.dirty > 0 || r.unpushed > 0 || !r.pushed)) return "needs_push";
+	if (left.some((r) => r.pr?.state !== "open")) return "needs_pr";
+	if (left.some((r) => r.pr?.mergeable === "conflicting")) return "conflicts";
+	if (left.some((r) => r.pr?.mergeable === "unknown")) return "checking";
+	return "mergeable";
+}
+
+/** A ship state as the status reads it. */
+export const SHIP_STATUS: Record<ContainerShip, { label: string; tone: ContainerStatusInfo["tone"] }> = {
+	needs_push: { label: "Ready to push", tone: "warn" },
+	needs_pr: { label: "Ready for PR", tone: "warn" },
+	conflicts: { label: "PR conflicts", tone: "danger" },
+	checking: { label: "PR open", tone: "info" },
+	mergeable: { label: "Ready to merge", tone: "ok" },
+	merged: { label: "Merged", tone: "ok" },
+};
 
 /** A project's spec criteria: ticked of total, and whether someone accepted it with some still open ("Accept as is"). */
 export interface ContainerStatusCriteria {
 	done: number;
 	total: number;
 	accepted?: boolean;
+}
+
+/** A worktree's pull request, as far as the status needs it. */
+export interface ContainerStatusPr {
+	state: "open" | "closed" | "merged";
+}
+
+/** Whether every pull request of a project's worktrees is merged, and it has at least one. */
+export function allPrsMerged(prs: readonly ContainerStatusPr[] | null | undefined): boolean {
+	return !!prs?.length && prs.every((pr) => pr.state === "merged");
+}
+
+/** The pull requests of a project's worktrees, from its repositories as the API gives them. */
+export function worktreePrs(repos: readonly { mode?: string; pr?: ContainerStatusPr | null }[] | null | undefined): ContainerStatusPr[] {
+	return (repos ?? []).flatMap((repo) => (repo.mode === "worktree" && repo.pr ? [repo.pr] : []));
 }
 
 /** How many criteria a done project still has open that nobody accepted: 0 when it is fully ticked, has none, or was accepted. */
@@ -58,19 +115,24 @@ const STAGE: Record<ContainerStatus, number> = { creating: 0, draft: 1, ready: 2
  * A done project whose agent is at work again reads "Working" (it stays at the Done stage, which it falls back to).
  * A done project with spec criteria still unticked never reads plain "Done": it reads "K criteria open" (yellow) until
  * they are ticked or someone accepts it as it is. Without criteria (no spec), or once they are all ticked or accepted,
- * it reads "Done". A project whose agent left work running in the box (a test run, a dev server) reads "Working in
+ * it reads where its branches stand (`ship`, from `shipState`): "Ready to push", "Ready for PR", "PR conflicts", "PR open",
+ * "Ready to merge" or "Merged"; "Done" when it changed nothing or the caller has no repositories to give. A project whose agent left work running in the box (a test run, a dev server) reads "Working in
  * background" at the Draft, Working and Done stages until the agent picks it up.
  * A draft reads "Draft" only while no agent is at it: a turn that runs there (a chat message after a Stop, a question
  * about the spec) reads "Working", as it does at the Done stage, and the stage stays Draft.
+ * `prs`: a done project whose worktree pull requests are all merged (at least one) reads "Merged"; one merged and
+ * another open or closed stays "Done". Derived from the pull requests, never stored.
  */
-export function containerStatusInfo(status: ContainerStatus, options: { direct?: boolean; agentState: ContainerAgentState; criteria?: ContainerStatusCriteria | null }): ContainerStatusInfo {
-	const { direct = false, agentState, criteria } = options;
+export function containerStatusInfo(status: ContainerStatus, options: { direct?: boolean; agentState: ContainerAgentState; criteria?: ContainerStatusCriteria | null; ship?: ContainerShip | null; prs?: readonly ContainerStatusPr[] | null }): ContainerStatusInfo {
+	const { direct = false, agentState, criteria, ship = null, prs } = options;
 	const stageIndex = STAGE[status];
 	if (agentState === "background" && status !== "creating") return { kind: "background", label: "Working in background", tone: "info", stageIndex };
 	if (status === "done") {
 		if (agentState === "running") return { kind: "working", label: "Working", tone: "info", stageIndex };
+		if (allPrsMerged(prs)) return { kind: "merged", label: "Merged", tone: "ok", stageIndex };
 		const open = openCriteriaCount(criteria);
-		return open > 0 ? { kind: "done_open", label: `${open} ${open === 1 ? "criterion" : "criteria"} open`, tone: "warn", stageIndex } : { kind: "done", label: "Done", tone: "ok", stageIndex };
+		if (open > 0) return { kind: "done_open", label: `${open} ${open === 1 ? "criterion" : "criteria"} open`, tone: "warn", stageIndex, ...(ship && { ship }) };
+		return ship ? { kind: "done", ...SHIP_STATUS[ship], stageIndex, ship } : { kind: "done", label: "Done", tone: "ok", stageIndex };
 	}
 	if (agentState === "awaiting_input") return { kind: "needs_input", label: "Needs input", tone: "warn", stageIndex };
 	if (status === "creating") {

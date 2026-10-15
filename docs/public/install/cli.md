@@ -4,7 +4,7 @@ slug: install/cli
 description: Install the yard command-line tool on macOS, Linux or Windows, sign it in to Yard and keep it up to date.
 section: Install
 order: 1
-updated: 2026-10-08
+updated: 2026-10-15
 covers:
   - apps/api/src/lib/install-scripts.ts
   - apps/api/src/app.ts
@@ -71,7 +71,7 @@ curl -fsSL https://api.useyard.app/install.sh | sh -s -- --dir ~/bin
 | --- | --- |
 | `--dir <path>` | Where to put `yard`. |
 | `--api <url>` | Download from another API than the one the script came from. |
-| `--token <token>` | Also set this machine up as a runner: the guided setup, with its own options such as `--data-dir` and `--install-docker` (see [Connect a runner](runner.md)). |
+| `--token <token>` | Also set this machine up as a runner: the guided setup, with its own options such as `--data-dir` and `--install-docker` (see [Connect a runner](runner.md)). On a machine that already has a runner, another organization's token is offered as an addition to that runner. |
 
 Without `--token` the script only installs the tool.
 

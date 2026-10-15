@@ -244,19 +244,22 @@ describe("agent turns", () => {
 		}
 	});
 
-	test("GitHub access is in the turn's environment only: git and gh get the token, no file and no chat line does", async () => {
+	test("GitHub access is in the turn's environment only: git gets the token and gh does not, no file and no chat line has it", async () => {
 		const token = "ghu_turnOnlyToken0123456789abcdef";
 		const script = [
 			// What `gh` and git's askpass see, and the raw token printed on purpose.
-			'@@run test "$GH_TOKEN" = "$GITHUB_TOKEN" && test "$("$GIT_ASKPASS" Password)" = "$GH_TOKEN" && echo "SET-${#GH_TOKEN} user=$("$GIT_ASKPASS" Username)"',
-			"@@run echo leaked=$GH_TOKEN",
+			// askpass answers git's prompts for the host the token is for (`YARD_GIT_HOST`), and nothing for another.
+			`@@run test -z "$GH_TOKEN" && test -z "$GITHUB_TOKEN" && test -n "$GH_CONFIG_DIR" && test "$YARD_GIT_HOST" = github.com && echo "SET-\${#YARD_GIT_TOKEN} user=$("$GIT_ASKPASS" "Username for 'https://github.com': ")"`,
+			`@@run test "$("$GIT_ASKPASS" "Password for 'https://x-access-token@github.com': ")" = "$YARD_GIT_TOKEN" && test -z "$("$GIT_ASKPASS" "Password for 'https://evil.example': ")" && echo ask-ok`,
+			"@@run echo leaked=$YARD_GIT_TOKEN",
 			"@@say ok",
 		].join("\n");
-		const s = turn({ prompt: script, github: { token } });
+		const s = turn({ prompt: script, github: { token, host: "github.com" } });
 		await until(() => s.ended !== null, 10_000);
 		expect(s.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
 		const said = JSON.stringify(s.chunks);
 		expect(said).toContain(`SET-${token.length} user=x-access-token`);
+		expect(said).toContain("ask-ok");
 		// Printed by a command, it still does not reach the chat.
 		expect(said).toContain("leaked=[redacted]");
 		expect(said).not.toContain(token);

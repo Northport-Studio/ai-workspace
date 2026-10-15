@@ -3,7 +3,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import StarterKit from "@tiptap/starter-kit";
-import { BlockId, BlockPath } from "../canvas/model.ts";
+import { BlockId, BlockPath, DocId } from "../canvas/model.ts";
 
 /**
  * Attachments: a note is an ordered list of blocks, and besides text some of
@@ -42,7 +42,7 @@ import { BlockId, BlockPath } from "../canvas/model.ts";
  * is. There is ONE markdown form for all of them:
  *
  *   reference := "[[" kind ":" target "]](" label ")"
- *   kind      := "image" | "file" | "link" | "block" | "repo" | "code"
+ *   kind      := "image" | "file" | "link" | "block" | "repo" | "code" | "doc"
  *   target    := one or more characters, none of them "]" or white space
  *   label     := text on the same line. "\\", "\(" and "\)" stand for a
  *                backslash and the two brackets; brackets that are not
@@ -66,6 +66,8 @@ import { BlockId, BlockPath } from "../canvas/model.ts";
  *       a project that has one, else the workspace's read-only clone. The
  *       path is percent-encoded like an attachment's; `#L10` or `#L10-40`
  *       after it is the lines.
+ *   [[doc:doc_k2m9xq]](Design 2: Avoid and craft)
+ *       Another doc of the board, by its id.
  *
  * The label is what a person reads (and what an agent reading the plain
  * text reads); the target is what is opened. Two nodes hold the form:
@@ -78,7 +80,7 @@ import { BlockId, BlockPath } from "../canvas/model.ts";
  * strict as for attachments. The target is checked by its kind: a path by
  * the rules of `BlockPath` (after percent-decoding), a web address by
  * `isWebUrl`, a block id by `BlockId`, a repository by `isRepoSlug`, a
- * repository file by `parseCodeTarget`. Anything
+ * repository file by `parseCodeTarget`, a doc by `DocId`. Anything
  * that fails, an unknown kind, or a label that does not close stays literal
  * text. A paragraph that is nothing but one mention reads back as a card;
  * the parser never produces that paragraph, so text → document → text is
@@ -97,6 +99,15 @@ import { BlockId, BlockPath } from "../canvas/model.ts";
  *
  *               A fence named `cards` with any other line in it stays a
  *               code block.
+ *
+ * The agent asks in a doc (`question.ts`):
+ *
+ *   question    A question of the agent's, with its options, written as a
+ *               ```question fence. A fence that does not read as one stays
+ *               a code block, as for `cards`.
+ *   answered    A mark on the paragraph a pick was written as. It keeps the
+ *               question, so "Change" can put it back; its Markdown form is
+ *               the question fence with an `answer:` line.
  */
 export const ATTACHMENT_TYPES = ["noteImage", "noteFile", "noteLink"] as const;
 export type AttachmentType = (typeof ATTACHMENT_TYPES)[number];
@@ -118,7 +129,11 @@ export function isWebUrl(value: unknown): value is string {
 	}
 }
 
-export const REFERENCE_KINDS = ["image", "file", "link", "block", "repo", "code"] as const;
+/**
+ * `project`, `prototype`, `canvas` and `research` point at a workspace object by its id; `branch` is `<repo>::<branch>`
+ * and `pr` is `<repo>::<number>`: a moving reference, resolved against the repository when it is read.
+ */
+export const REFERENCE_KINDS = ["image", "file", "link", "block", "repo", "code", "doc", "project", "prototype", "canvas", "research", "branch", "pr"] as const;
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 /** The two nodes a reference can be: a card of its own, or a chip in the text. */
 export const REFERENCE_TYPES = ["reference", "mention"] as const;
@@ -126,7 +141,7 @@ export const REFERENCE_TYPES = ["reference", "mention"] as const;
 /** What a reference says: the kind of thing, where it is, and what it is called. */
 export interface Reference {
 	kind: ReferenceKind;
-	/** A path, a web address, a block id, a repository's directory name or `<repo>/<path>[#L<from>[-<to>]]`, by `kind`. */
+	/** A path, a web address, a block id, a repository's directory name, `<repo>/<path>[#L<from>[-<to>]]` or a doc id, by `kind`. */
 	target: string;
 	title: string;
 }
@@ -136,10 +151,12 @@ const REPO_SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 /** The name of a repository's directory (`repos/<slug>`, `<container>/<slug>`): the pattern the runner accepts. */
 export const isRepoSlug = (value: unknown): value is string => typeof value === "string" && REPO_SLUG.test(value) && !value.includes("..");
 
-/** What a `code` reference points at: a repository by its directory name, a path inside it, and maybe some lines. */
+/** What a `code` reference points at: a repository by its directory name, a path inside it, maybe a ref and some lines. */
 export interface CodeTarget {
 	repo: string;
 	path: string;
+	/** A branch, tag or commit the file is read at: `<repo>/<path>::<ref>`. Without it the file is read at the checkout's own branch. */
+	ref?: string;
 	from?: number;
 	to?: number;
 }
@@ -150,21 +167,40 @@ const LINES = /#L(\d+)(?:-(\d+))?$/;
 export function parseCodeTarget(target: unknown): CodeTarget | null {
 	if (typeof target !== "string") return null;
 	const lines = LINES.exec(target);
-	const rest = lines ? target.slice(0, lines.index) : target;
+	const body = lines ? target.slice(0, lines.index) : target;
+	const at = body.lastIndexOf("::");
+	const ref = at < 0 ? undefined : body.slice(at + 2);
+	if (ref !== undefined && !isGitRef(ref)) return null;
+	const rest = at < 0 ? body : body.slice(0, at);
 	const slash = rest.indexOf("/");
 	if (slash < 1) return null;
 	const repo = rest.slice(0, slash);
 	const path = rest.slice(slash + 1);
 	if (!isRepoSlug(repo) || !isWorkspacePath(path)) return null;
-	if (!lines) return { repo, path };
+	const base: CodeTarget = ref === undefined ? { repo, path } : { repo, path, ref };
+	if (!lines) return base;
 	const from = Number(lines[1]);
 	const to = lines[2] === undefined ? undefined : Number(lines[2]);
 	if (!Number.isSafeInteger(from) || from < 1 || (to !== undefined && (!Number.isSafeInteger(to) || to < from))) return null;
-	return to === undefined ? { repo, path, from } : { repo, path, from, to };
+	return to === undefined ? { ...base, from } : { ...base, from, to };
 }
 
-/** The target of a `code` reference to this file (and lines). */
-export const codeTarget = ({ repo, path, from, to }: CodeTarget): string => `${repo}/${path}${from ? `#L${from}${to && to !== from ? `-${to}` : ""}` : ""}`;
+/** A branch, tag or commit name by git's own rules, narrowed to what can be written in a reference. */
+export function isGitRef(value: unknown): value is string {
+	return typeof value === "string" && /^[A-Za-z0-9._\-/+@#]{1,200}$/.test(value) && !value.includes("..") && !value.startsWith("/") && !value.endsWith("/") && !value.endsWith(".lock") && !value.includes("//");
+}
+
+/** `<repo>::<branch>` or `<repo>::<number>`, read; null when any part is not allowed. */
+export function parseRepoRef(target: unknown): { repo: string; ref: string } | null {
+	if (typeof target !== "string") return null;
+	const at = target.indexOf("::");
+	if (at < 1) return null;
+	const repo = target.slice(0, at);
+	const ref = target.slice(at + 2);
+	return isRepoSlug(repo) && isGitRef(ref) ? { repo, ref } : null;
+}
+
+const OBJECT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 export const isReferenceKind = (value: unknown): value is ReferenceKind => typeof value === "string" && (REFERENCE_KINDS as readonly string[]).includes(value);
 
@@ -182,6 +218,17 @@ export function isReferenceTarget(kind: unknown, target: unknown): target is str
 			return isRepoSlug(target);
 		case "code":
 			return parseCodeTarget(target) !== null;
+		case "doc":
+			return DocId.safeParse(target).success;
+		case "project":
+		case "prototype":
+		case "canvas":
+		case "research":
+			return typeof target === "string" && OBJECT_ID.test(target);
+		case "branch":
+			return parseRepoRef(target) !== null;
+		case "pr":
+			return /^[a-z0-9][a-z0-9._-]{0,63}::[1-9]\d{0,8}$/.test(String(target));
 		default:
 			return false;
 	}
@@ -260,7 +307,14 @@ const NoteLink = attachment(
 	(attrs) => String(attrs.title || attrs.url || ""),
 );
 
-const referenceAttributes = () => ({ kind: text("kind", "data-kind"), target: text("target", "data-target"), title: text("title", "data-title") });
+/** A card folded to one row (a prototype in a doc). Kept on the node, so it syncs with the doc and survives a reload. */
+const collapsed = {
+	default: false,
+	parseHTML: (element: Attributed) => element.hasAttribute("data-collapsed"),
+	renderHTML: (attrs: Record<string, unknown>) => (attrs.collapsed ? { "data-collapsed": "" } : {}),
+};
+
+const referenceAttributes = () => ({ kind: text("kind", "data-kind"), target: text("target", "data-target"), title: text("title", "data-title"), collapsed });
 
 /** A reference alone on its line: a card among the blocks of the document. */
 const ReferenceCard = attachment("reference", "data-reference", referenceAttributes, referenceLabel);
@@ -289,6 +343,29 @@ const Cards = Node.create({
 	isolating: true,
 	parseHTML: () => [{ tag: "div[data-cards]" }],
 	renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-cards": "" }), 0],
+});
+
+const questionAttributes = () => ({ id: text("id", "data-id"), chat: text("chat", "data-chat"), of: text("of", "data-of"), question: text("question", "data-text"), options: text("options", "data-options") });
+
+/** A question of the agent's, with its options (see above). Drawn by the doc's editor; elsewhere it reads as its question. */
+const Question = Node.create({
+	name: "question",
+	group: "attachment",
+	atom: true,
+	selectable: true,
+	draggable: false,
+	addAttributes: questionAttributes,
+	parseHTML: () => [{ tag: "div[data-agent-question]" }],
+	renderHTML: ({ node, HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-agent-question": "" }), String(node.attrs.question ?? "")],
+	renderText: ({ node }) => String(node.attrs.question ?? ""),
+});
+
+/** The pick written into a doc in a question's place (see above), with the question and when it was picked. */
+const Answered = Mark.create({
+	name: "answered",
+	addAttributes: () => ({ ...questionAttributes(), at: text("at", "data-at") }),
+	parseHTML: () => [{ tag: "span[data-answered]" }],
+	renderHTML: ({ HTMLAttributes }) => ["span", mergeAttributes(HTMLAttributes, { "data-answered": "" }), 0],
 });
 
 /** Text blocks anywhere; attachments only as blocks of the document itself. */
@@ -397,6 +474,8 @@ export const docExtensions = (): Extensions => [
 	ReferenceCard,
 	Mention,
 	Cards,
+	Question,
+	Answered,
 ];
 
 export const docSchema = getSchema(docExtensions());

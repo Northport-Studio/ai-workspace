@@ -19,6 +19,10 @@
 		meta?: string;
 		/** A line of the tree that is not a file ("Listing files…", why a folder could not be listed): said, not picked. */
 		note?: "plain" | "error";
+		/** A small tag at the end of the row, for what the row is: a board's folder, a read-only repository. */
+		tag?: string;
+		/** The person pinned it to the sidebar: a pin icon at the end of the row. */
+		pinned?: boolean;
 	}
 </script>
 
@@ -66,9 +70,15 @@
 		ondelete?: () => void;
 		/** Escape on a row: nothing is picked any more. */
 		onclear?: () => void;
+		/** The pointer rests on a file row (its row element), or left it (`null`): the caller may show a preview beside it. */
+		onhover?: (node: FileTreeNode, row: HTMLElement | null) => void;
+		/** File rows get a pin button (pin or unpin); absent for someone who cannot change pins. */
+		onpin?: (node: FileTreeNode) => void;
+		/** File rows can be dragged (HTML drag and drop): the caller puts what the drag carries on `event.dataTransfer`. */
+		ondragrow?: (node: FileTreeNode, event: DragEvent) => void;
 	}
 
-	let { nodes, selected = "", tone = "paper", label = "Files", icons = false, onselect, ontoggle, onadd, onmenu, onrowpointerdown, busy = null, selection, onpick, ondelete, onclear }: Props = $props();
+	let { nodes, selected = "", tone = "paper", label = "Files", icons = false, onselect, ontoggle, onadd, onmenu, onrowpointerdown, busy = null, selection, onpick, ondelete, onclear, onhover, ondragrow, onpin }: Props = $props();
 
 	const BADGES = { A: "bg-ok-bg text-ok-text", M: "bg-warn-bg text-warn-text", D: "bg-danger-bg text-danger-text", C: "bg-danger-bg text-danger-text" };
 	const BADGE_LABELS = { A: "Added", M: "Modified", D: "Deleted", C: "Conflict: two versions wait for a decision" };
@@ -76,6 +86,7 @@
 	const ROOM = {
 		1: "group-hover:pr-9 group-focus-within:pr-9 [@media(hover:none)]:pr-9",
 		2: "group-hover:pr-16 group-focus-within:pr-16 [@media(hover:none)]:pr-16",
+		3: "group-hover:pr-24 group-focus-within:pr-24 [@media(hover:none)]:pr-24",
 	};
 
 	/** The one row in the tab order: the selected file, or the first row. */
@@ -156,7 +167,10 @@
 						// A row that can be dragged: a long press on a phone starts the drag, not a text selection.
 						onrowpointerdown && !node.dir && "select-none [-webkit-touch-callout:none]",
 						// Room for the buttons that lie over the end of the row while it is pointed at.
-						onadd && !node.dir && onmenu ? ROOM[2] : (onadd && !node.dir) || onmenu ? ROOM[1] : "",
+						(() => {
+							const buttons = (onadd && !node.dir ? 1 : 0) + (onpin && !node.dir ? 1 : 0) + (onmenu ? 1 : 0);
+							return buttons === 3 ? ROOM[3] : buttons === 2 ? ROOM[2] : buttons === 1 ? ROOM[1] : "";
+						})(),
 						current ? (icons ? "bg-surface-active font-medium" : "bg-accent-subtle") : "bg-transparent hover:bg-surface-hover focus-visible:bg-surface-hover",
 						node.dir && !icons ? "text-fg-muted" : "text-fg",
 					)}
@@ -167,6 +181,14 @@
 					onkeydown={(event) => keydown(event, node)}
 					oncontextmenu={(event) => contextmenu(event, node)}
 					onpointerdown={(event) => !node.dir && !picking(event) && onrowpointerdown?.(node, event)}
+					draggable={ondragrow && !node.dir ? "true" : undefined}
+					ondragstart={(event) => {
+						if (!ondragrow || node.dir) return;
+						onhover?.(node, null);
+						ondragrow(node, event);
+					}}
+					onpointerenter={(event) => !node.dir && onhover?.(node, event.currentTarget)}
+					onpointerleave={() => !node.dir && onhover?.(node, null)}
 				>
 					{#if icons}
 						<span class="grid size-4 flex-none place-items-center text-fg-muted">{#if node.dir}<Icon name={node.open ? "chevron-down" : "chevron-right"} size={14} />{/if}</span>
@@ -175,8 +197,14 @@
 						<Icon name={node.open ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
 					{/if}
 					<span class={cx("min-w-0 flex-1 truncate", icons && !node.dir && "font-mono")}>{node.name}</span>
+					{#if node.tag}
+						<span class="flex-none rounded-control border border-line px-1 font-sans text-small font-medium leading-4 text-fg-muted" data-file-tag={node.tag}>{node.tag}</span>
+					{/if}
 					{#if node.meta}
 						<span class="flex-none font-sans text-small font-normal text-fg-muted">{node.meta}</span>
+					{/if}
+					{#if node.pinned}
+						<span class="flex-none text-fg-muted" title="Pinned" data-file-pinned><Icon name="pin" size={14} label="Pinned" /></span>
 					{/if}
 					{#if node.onCanvas}
 						<span class="flex-none text-fg-muted" title="On the canvas"><Icon name="board" size={14} label="On the canvas" /></span>
@@ -185,7 +213,7 @@
 						<span class={cx("flex-none rounded-control px-1.5 font-mono text-small font-semibold", BADGES[node.badge])} title={BADGE_LABELS[node.badge]} aria-label={BADGE_LABELS[node.badge]}>{node.badge}</span>
 					{/if}
 				</button>
-				{#if (onadd && !node.dir) || onmenu}
+				{#if (onadd && !node.dir) || (onpin && !node.dir) || onmenu}
 					<!-- Over the end of the row; always there where nothing can hover. For the pointer only: a tree holds only
 					     tree items, and the keyboard reaches the same actions with ⌘/Ctrl+Enter and the menu key. -->
 					<span
@@ -198,6 +226,11 @@
 						{#if onadd && !node.dir}
 							<button type="button" tabindex="-1" class={action} title="Add to canvas (⌘/Ctrl+Enter)" aria-label={`Add ${node.name} to canvas`} disabled={busy === node.path} onclick={() => onadd(node.path)}>
 								<Icon name={busy === node.path ? "loader" : "plus"} size={14} />
+							</button>
+						{/if}
+						{#if onpin && !node.dir}
+							<button type="button" tabindex="-1" class={action} title={node.pinned ? "Unpin" : "Pin to the sidebar"} aria-label={`${node.pinned ? "Unpin" : "Pin"} ${node.name}`} aria-pressed={!!node.pinned} data-file-pin={node.path} onclick={() => onpin(node)}>
+								<Icon name="pin" size={14} />
 							</button>
 						{/if}
 						{#if onmenu}

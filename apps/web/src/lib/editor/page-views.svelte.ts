@@ -1,15 +1,18 @@
 /**
  * How a doc of a board draws the blocks placed in it: an embed (a `reference` of kind `block`) as the block itself
  * (`EmbedView`), and a `cards` node as a frame of them that wraps (`CardsView`). The nodes hold only block ids
- * (`@yard/shared/doc` schema); what they show is looked up on the board each time it changes.
+ * (`@yard/shared/doc` schema); what they show is looked up on the board each time it changes. A reference to a
+ * repository file, a repository or another doc reads as a typed card too. A question the agent asked in the doc is a
+ * card to answer (`DocQuestion`); the pick is written in its place, marked `answered`, with "Change" under it.
  */
 import { Extension } from "@tiptap/core";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
-import type { EditorView, NodeView } from "@tiptap/pm/view";
+import { Decoration, DecorationSet, type EditorView, type NodeView } from "@tiptap/pm/view";
 import { mount, unmount } from "svelte";
-import { moveIntoCards } from "@yard/shared/doc";
-import { BLOCK_DRAG_TYPE, type DocEmbedData } from "@yard/shared/ui";
+import { moveIntoCards, questionAttrs, questionOf, referenceOf, type DocQuestion, type Reference } from "@yard/shared/doc";
+import { dragKinds, DocAnswered, DocQuestion as DocQuestionCard, type DocEmbedData, type DragItem } from "@yard/shared/ui";
+import { relativeTime } from "#lib/workspace/time.ts";
 import type { EditorFiles } from "./attachments.svelte.ts";
 import CardsView from "./CardsView.svelte";
 import EmbedView from "./EmbedView.svelte";
@@ -44,6 +47,21 @@ export interface EditorPage {
 	placeInCards?(blockIds: string[], cardsIndex: number, at: number): void;
 	/** Files dropped on a Cards block, or pasted while it or one of its cards is selected: into Uploads, and placed among its cards before the card at `at`. */
 	filesIntoCards?(files: File[], cardsIndex: number, at: number): void;
+	/**
+	 * What a reference on a line of its own that is not a placed block shows as a typed card (a repository file, a
+	 * repository, another doc). Read inside an effect, like `embed`: the card follows what it points at.
+	 */
+	card?(ref: Reference): DocEmbedData;
+	/** What the chat a question came from is called. Read inside an effect. */
+	chatName?(chatId: string): string;
+	/** Why a dragged object cannot be referenced in this page (a doc in itself), or null. */
+	refuse?(item: DragItem): string | null;
+	/** The directory name references use for a repository. */
+	repoSlug?(repoId: string): string | undefined;
+	/** A message for the person (a drop that was refused). */
+	notice?(message: string): void;
+	/** A question the agent asked in the doc was answered: the pick is written in its place already. */
+	answered?(question: DocQuestion, answer: string): void;
 }
 
 const isEmbed = (node: PmNode) => node.type.name === "reference" && node.attrs.kind === "block" && typeof node.attrs.target === "string";
@@ -51,7 +69,7 @@ const isEmbed = (node: PmNode) => node.type.name === "reference" && node.attrs.k
 class EmbedNodeView implements NodeView {
 	readonly dom: HTMLElement;
 	#node = $state.raw<PmNode | null>(null);
-	#props = $state<{ data: DocEmbedData; size: "card" | "full"; onopen?: () => void; ondropscreen?: (id: string) => void }>({ data: { id: "", kind: "missing", icon: "file", label: "", title: "" }, size: "full" });
+	#props = $state<{ data: DocEmbedData; size: "card" | "full"; onopen?: () => void; ondropscreen?: (id: string) => void; collapsed?: boolean; ontoggle?: (collapsed: boolean) => void }>({ data: { id: "", kind: "missing", icon: "file", label: "", title: "" }, size: "full" });
 	readonly #view: Record<string, unknown>;
 	readonly #stop: () => void;
 
@@ -74,12 +92,21 @@ class EmbedNodeView implements NodeView {
 			this.#props.onopen = page ? () => page.open(id) : undefined;
 			this.#props.ondropscreen = page?.dropScreen ? (screen: string) => page.dropScreen!(id, screen) : undefined;
 			this.dom.dataset.embed = id;
+			this.#props.collapsed = this.#props.size === "full" && !!this.#node!.attrs.collapsed;
+			this.#props.ontoggle = view.editable && this.#props.size === "full" ? (collapsed: boolean) => this.#toggle(view, getPos, collapsed) : undefined;
 		};
 		draw();
 		this.#view = mount(EmbedView, { target: this.dom, props: this.#props });
 		this.#stop = $effect.root(() => {
 			$effect(draw);
 		});
+	}
+
+	/** Folds or unfolds the embed: written on the node, so it persists and syncs with the doc. */
+	#toggle(view: EditorView, getPos: () => number | undefined, collapsed: boolean): void {
+		const pos = getPos();
+		if (pos === undefined) return;
+		view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...view.state.doc.nodeAt(pos)!.attrs, collapsed }));
 	}
 
 	/** A card of a Cards block, or a block on its own: as the page has it now. */
@@ -177,6 +204,7 @@ class EmbedNodeView implements NodeView {
 		if (!isEmbed(node)) return false;
 		this.#node = node;
 		this.#place();
+		this.#props.collapsed = this.#props.size === "full" && !!node.attrs.collapsed;
 		return true;
 	}
 
@@ -192,6 +220,172 @@ class EmbedNodeView implements NodeView {
 		this.#stop();
 		void unmount(this.#view);
 	}
+}
+
+/** The reference kinds a page draws as typed cards when the host describes them (`EditorPage.card`). */
+const TYPED_KINDS: readonly string[] = ["code", "repo", "doc"];
+const isTyped = (node: PmNode) => TYPED_KINDS.includes(String(node.attrs.kind)) && referenceOf(node) !== null;
+
+/** A repository file, a repository or another doc on a line of its own: a typed card, opened through the editor's references. */
+class TypedNodeView implements NodeView {
+	readonly dom: HTMLElement;
+	#node = $state.raw<PmNode | null>(null);
+	#props = $state<{ data: DocEmbedData; size: "full"; onopen?: () => void }>({ data: { id: "", kind: "missing", icon: "file", label: "", title: "" }, size: "full" });
+	readonly #view: Record<string, unknown>;
+	readonly #stop: () => void;
+
+	constructor(node: PmNode, host: () => EditorPage | null, references: () => EditorReferences | null) {
+		this.#node = node;
+		this.dom = document.createElement("div");
+		this.dom.className = "doc-embed";
+		this.dom.contentEditable = "false";
+		const draw = () => {
+			const ref = referenceOf(this.#node!);
+			if (!ref) return;
+			this.#props.data = host()?.card?.(ref) ?? { id: ref.target, kind: "missing", icon: "file", label: "Reference", title: ref.title || ref.target };
+			const refs = references();
+			this.#props.onopen = refs ? () => refs.open(ref) : undefined;
+			this.dom.dataset.reference = ref.kind;
+			this.dom.dataset.target = ref.target;
+		};
+		draw();
+		this.#view = mount(EmbedView, { target: this.dom, props: this.#props });
+		this.#stop = $effect.root(() => {
+			$effect(draw);
+		});
+	}
+
+	update(node: PmNode): boolean {
+		if (node.type.name !== "reference" || !isTyped(node)) return false;
+		this.#node = node;
+		return true;
+	}
+
+	stopEvent(event: Event): boolean {
+		return event.type === "click";
+	}
+
+	ignoreMutation(): boolean {
+		return true;
+	}
+
+	destroy(): void {
+		this.#stop();
+		void unmount(this.#view);
+	}
+}
+
+/** A question the agent asked in the doc: picking an option writes the pick in its place and tells the host. */
+class QuestionNodeView implements NodeView {
+	readonly dom: HTMLElement;
+	#node = $state.raw<PmNode | null>(null);
+	#props = $state<{ data: { question: string; of: string; options: { label: string; hint: string }[] }; from: string; disabled: boolean; onpick: (answer: string) => void }>({
+		data: { question: "", of: "", options: [] },
+		from: "",
+		disabled: true,
+		onpick: () => {},
+	});
+	readonly #view: Record<string, unknown>;
+	readonly #stop: () => void;
+
+	constructor(node: PmNode, view: EditorView, getPos: () => number | undefined, host: () => EditorPage | null) {
+		this.#node = node;
+		this.dom = document.createElement("div");
+		this.dom.className = "doc-embed";
+		this.dom.contentEditable = "false";
+		this.#props.onpick = (answer) => {
+			const pos = getPos();
+			const current = pos === undefined ? null : view.state.doc.nodeAt(pos);
+			const question = current?.type.name === "question" ? questionOf(current.attrs) : null;
+			if (pos === undefined || !current || !question || !view.editable) return;
+			const schema = view.state.schema;
+			const mark = schema.marks.answered!.create({ ...questionAttrs(question), at: new Date().toISOString() });
+			view.dispatch(view.state.tr.replaceWith(pos, pos + current.nodeSize, schema.nodes.paragraph!.create(null, schema.text(answer, [mark]))));
+			host()?.answered?.(question, answer);
+		};
+		const draw = () => {
+			const question = questionOf(this.#node!.attrs);
+			// One someone tampered with is shown as its words, and cannot be answered.
+			this.#props.data = question ?? { question: String(this.#node!.attrs.question || "A question that cannot be read"), of: "", options: [] };
+			this.#props.from = question ? (host()?.chatName?.(question.chat) ?? "the doc's chat") : "";
+			this.#props.disabled = !question || !view.editable;
+			this.dom.dataset.question = question?.id ?? "";
+		};
+		draw();
+		this.#view = mount(DocQuestionCard, { target: this.dom, props: this.#props });
+		this.#stop = $effect.root(() => {
+			$effect(draw);
+		});
+	}
+
+	update(node: PmNode): boolean {
+		if (node.type.name !== "question") return false;
+		this.#node = node;
+		return true;
+	}
+
+	// Its options, field and buttons are its own: the editor neither selects nor types into it.
+	stopEvent(event: Event): boolean {
+		return !(event.type === "dragstart" || event.type === "drop");
+	}
+
+	ignoreMutation(): boolean {
+		return true;
+	}
+
+	destroy(): void {
+		this.#stop();
+		void unmount(this.#view);
+	}
+}
+
+/** The `answered` mark a top-level paragraph is a pick of: on its first text, with the question it keeps. */
+function answeredMark(node: PmNode) {
+	if (node.type.name !== "paragraph" || !node.firstChild) return null;
+	const mark = node.firstChild.marks.find((m) => m.type.name === "answered");
+	return mark && questionOf(mark.attrs) ? mark : null;
+}
+
+/** A pick written into the page: a bar at its left, and under it where it came from, when, and "Change". */
+function answeredDecorations(doc: PmNode, page: () => EditorPage | null): DecorationSet {
+	const found: Decoration[] = [];
+	doc.forEach((node, offset) => {
+		const mark = answeredMark(node);
+		if (!mark) return;
+		const at = String(mark.attrs.at ?? "");
+		found.push(Decoration.node(offset, offset + node.nodeSize, { class: "doc-answered" }));
+		found.push(
+			Decoration.widget(
+				offset + node.nodeSize - 1,
+				(view, getPos) => {
+					const dom = document.createElement("span");
+					dom.className = "doc-answered-note";
+					const change = () => {
+						const pos = getPos();
+						if (pos === undefined || !view.editable) return;
+						const resolved = view.state.doc.resolve(pos);
+						const from = resolved.before(1);
+						const paragraph = view.state.doc.nodeAt(from);
+						const kept = paragraph ? answeredMark(paragraph) : null;
+						const question = kept ? questionOf(kept.attrs) : null;
+						if (!paragraph || !question) return;
+						view.dispatch(view.state.tr.replaceWith(from, from + paragraph.nodeSize, view.state.schema.nodes.question!.create(questionAttrs(question))));
+					};
+					const shown = mount(DocAnswered, { target: dom, props: { age: relativeTime(at), onchange: view.editable && page() ? change : undefined } });
+					(dom as HTMLElement & { unmountAnswered?: () => void }).unmountAnswered = () => void unmount(shown);
+					return dom;
+				},
+				{
+					side: 1,
+					key: `answered:${String(mark.attrs.id)}:${at}`,
+					ignoreSelection: true,
+					stopEvent: () => true,
+					destroy: (dom) => (dom as HTMLElement & { unmountAnswered?: () => void }).unmountAnswered?.(),
+				},
+			),
+		);
+	});
+	return DecorationSet.create(doc, found);
 }
 
 /** Where the Cards block drawn as `element` is in the page, or null. */
@@ -309,7 +503,7 @@ export const placedKeys = () =>
 				new Plugin({
 					props: {
 						// A row of the side nav carries its block's id as text too: the page places the block, the editor must not type the id.
-						handleDrop: (_view, event) => [...((event as DragEvent).dataTransfer?.types ?? [])].includes(BLOCK_DRAG_TYPE),
+						handleDrop: (_view, event) => dragKinds((event as DragEvent).dataTransfer?.types).items,
 						handleTextInput: (view, _from, _to, text) => {
 							const at = placedAround(view.state);
 							if (!at) return false;
@@ -335,9 +529,16 @@ export const pageViews = (page: () => EditorPage | null, references: () => Edito
 				new Plugin({
 					props: {
 						nodeViews: {
-							reference: (node, view, getPos) => (isEmbed(node) ? new EmbedNodeView(node, view, getPos as () => number | undefined, page) : new ReferenceNodeView(node, references, files, false)),
+							reference: (node, view, getPos) =>
+								isEmbed(node)
+									? new EmbedNodeView(node, view, getPos as () => number | undefined, page)
+									: isTyped(node) && page()?.card
+										? new TypedNodeView(node, page, references)
+										: new ReferenceNodeView(node, references, files, false),
 							cards: (node) => new CardsNodeView(node),
+							question: (node, view, getPos) => new QuestionNodeView(node, view, getPos as () => number | undefined, page),
 						},
+						decorations: (state) => answeredDecorations(state.doc, page),
 					},
 				}),
 			];
