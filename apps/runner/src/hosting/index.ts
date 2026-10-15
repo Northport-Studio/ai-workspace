@@ -599,6 +599,8 @@ export class Hosting {
 		if (url.pathname === this.edgeAuthPath) return (await this.edgeSigned(req)) ? new Response(null, { status: 200 }) : new Response("not from the edge", { status: 403 });
 		if (url.pathname === "/.well-known/yard-runner") {
 			const nonce = url.searchParams.get("nonce") ?? "";
+			// No nonce: a plain "this is a Yard runner", for the doctor and "Test route" to tell it from another site.
+			if (!nonce) return Response.json({ yard: "runner" });
 			const device = this.o.device();
 			if (!/^[A-Za-z0-9_-]{16,64}$/.test(nonce) || !device?.signMessage) return new Response("no", { status: 400 });
 			return Response.json({ runnerId: this.o.runnerId(), signature: await device.signMessage(directProofMessage(nonce)) });

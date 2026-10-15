@@ -12,6 +12,7 @@ import { readSnapshot } from "../hosting/index.ts";
 import { dockerAvailable, dockerCli, imageExists, inspectContainer, portHolder, portTakenMessage } from "../hosting/docker.ts";
 import { hostingDir } from "../hosting/migrate.ts";
 import { PROXY_CONTAINER, PROXY_IMAGE } from "../hosting/proxy.ts";
+import { diagnoseRoute, isPrivateHost, sampleHost } from "@yard/shared/protocol";
 import { loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
 import { arg, fail, say } from "./util.ts";
 
@@ -71,6 +72,45 @@ export function hostingClash(config: Pick<RunnerConfig, "directListen" | "hostin
 	if (!config.directListen) return null;
 	if (portOf(config.directListen) !== portOf(config.hosting.listen)) return null;
 	return `the direct address (${config.directListen}) and hosting (${config.hosting.listen}) both want port ${portOf(config.hosting.listen)}: move one (yard runner direct set --listen …, or yard runner hosting set --listen …)`;
+}
+
+/** Whether a `host:port` listen address is one that only this machine or its private networks reach. */
+export const upstreamIsPrivate = (listen: string): boolean => {
+	const host = listen.slice(0, listen.lastIndexOf(":"));
+	return host !== "0.0.0.0" && host !== "::" && host !== "" && isPrivateHost(host);
+};
+
+/**
+ * Behind another proxy (detected, or an address set that way): the upstream answers from inside that proxy's
+ * container, and a sample host under the domain reaches this runner through it. Each failure is a plain sentence.
+ */
+export async function behindChecks(
+	o: { listen: string; owner: { name: string; kind: string } | null; bridgeUpstream: string | null; domain: string | null; exec: (container: string, url: string) => Promise<boolean>; probe: (host: string) => Promise<{ addresses: string[]; response: { status: number; body: string } | { error: string } }> },
+	say: (line: string) => void,
+): Promise<boolean> {
+	let ok = true;
+	if (!upstreamIsPrivate(o.listen)) {
+		say(`! the proxy listens on ${o.listen}: a runner behind another proxy should listen on 127.0.0.1 (or a private address), not on a public one. Firewall it to the front proxy.`);
+		ok = false;
+	} else say(`✓ the upstream ${o.listen} is a loopback or private address`);
+	if (o.owner?.kind === "container") {
+		const loopback = o.listen.startsWith("127.") || o.listen.startsWith("localhost");
+		const target = loopback && o.bridgeUpstream ? o.bridgeUpstream : o.listen;
+		const reached = await o.exec(o.owner.name, `http://${target}/.well-known/yard-runner`);
+		if (reached && !loopback) say(`✓ ${o.owner.name} reaches the upstream ${target}`);
+		else if (reached) say(`! ${o.owner.name} reaches the runner on ${target} (the Docker bridge), but not on ${o.listen}: its 127.0.0.1 is its own. Use ${target} as the upstream in its config.`);
+		else {
+			say(`✗ ${o.owner.name} cannot reach the upstream ${target}: wrong address, the runner listening on 127.0.0.1 only (not reachable from a container: use the Docker bridge address), or a firewall in between.`);
+			ok = false;
+		}
+	} else if (o.owner) say(`  ${o.owner.name} runs on the host: it reaches ${o.listen} directly.`);
+	if (o.domain) {
+		const host = sampleHost(o.domain);
+		const d = diagnoseRoute(o.domain, await o.probe(host));
+		say(`${d.ok ? "✓" : "✗"} ${host}: ${d.message}${d.fix ? ` ${d.fix}` : ""}`);
+		ok &&= d.ok;
+	}
+	return ok;
 }
 
 export async function hostingCommand(config: RunnerConfig): Promise<number> {
@@ -195,6 +235,40 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 				say(`${mark(!taken || !!proxy?.running)} port ${portOf(listen)} ${taken ? (proxy?.running ? "is the proxy's" : "is taken by something else on this machine") : "is free"}`);
 				ok &&= !taken || !!proxy?.running;
 			}
+		}
+		const behind = snapshot?.state.behindProxy ?? null;
+		if (settings?.enabled && (behind || (snapshot?.state.listen && settings.tls === "off" && upstreamIsPrivate(snapshot.state.listen)))) {
+			say(behind ? `  behind another proxy: ${behind.reason}` : "  behind another proxy (TLS off on a private address)");
+			const listen = snapshot!.state.listen ?? config.hosting.listen;
+			ok &&= await behindChecks(
+				{
+					listen,
+					owner: behind ? { name: behind.owner, kind: behind.ownerKind } : null,
+					bridgeUpstream: behind?.bridgeUpstream ?? null,
+					domain: settings.domain,
+					exec: async (container, url) => {
+						if (!hasDocker) return false;
+						// The proxy's image has wget (busybox) or curl; each URL is its own argv element.
+						for (const tool of [["wget", "-q", "-O", "-", "-T", "5"], ["curl", "-fsS", "-m", "5"]]) {
+							const r = await docker.run(["exec", container, ...tool, url], { timeoutMs: 15_000 });
+							if (r.code === 0) return true;
+						}
+						return false;
+					},
+					probe: async (host) => {
+						const addresses = await lookup(host);
+						if (!addresses.length) return { addresses, response: { error: "no address" } };
+						try {
+							const res = await fetch(`https://${host}/.well-known/yard-runner`, { signal: AbortSignal.timeout(8_000), redirect: "manual" });
+							return { addresses, response: { status: res.status, body: (await res.text()).slice(0, 500) } };
+						} catch (err) {
+							const e = err as { code?: string; message?: string };
+							return { addresses, response: { error: `${e.code ?? ""} ${e.message ?? String(err)}`.trim() } };
+						}
+					},
+				},
+				say,
+			);
 		}
 		const clash = hostingClash(config);
 		if (clash) {

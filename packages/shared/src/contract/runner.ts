@@ -369,6 +369,19 @@ export const RunnerProxyConfig = z
 	.meta({ id: "RunnerProxyConfig" });
 export type RunnerProxyConfig = z.infer<typeof RunnerProxyConfig>;
 
+/** What "Test route" found: whether a sample host under the verified domain reaches the runner through the proxy in front of it. */
+export const RunnerRouteCheck = z
+	.object({
+		ok: z.boolean(),
+		/** `dns`, `unreachable`, `certificate`, `no-router`, `upstream`, `wrong-target`, `private` (not testable from here), `no-domain`, or `ok`. */
+		cause: z.string(),
+		host: z.string().nullable(),
+		message: z.string(),
+		fix: z.string().nullable(),
+	})
+	.meta({ id: "RunnerRouteCheck" });
+export type RunnerRouteCheck = z.infer<typeof RunnerRouteCheck>;
+
 export const RunnerHostingBody = z
 	.object({
 		enabled: z.boolean(),

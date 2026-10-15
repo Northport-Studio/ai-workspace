@@ -193,6 +193,9 @@ const ROUTES: Record<string, Route> = {
 	// Hosting on runners (docs/hosting.md). The runner is offline: settings are saved for when it connects.
 	"GET /v1/me/runners/{id}/hosting": { policy: "mine" },
 	"PUT /v1/me/runners/{id}/hosting": { policy: "mine", body: { enabled: true, domain: "apps.my-pc.dev" } },
+	"POST /v1/me/runners/{id}/hosting/test-route": { policy: "mine" },
+	"POST /v1/orgs/{org}/runners/{id}/hosting/test-route": { policy: "org.admin" },
+	"POST /v1/admin/runners/{id}/hosting/test-route": { policy: "instance.admin" },
 	"GET /v1/me/runners/{id}/hosting/proxy-config": { policy: "mine" },
 	"GET /v1/orgs/{org}/runners/{id}/hosting/proxy-config": { policy: "org.admin" },
 	"GET /v1/admin/runners/{id}/hosting/proxy-config": { policy: "instance.admin" },
