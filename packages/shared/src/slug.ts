@@ -72,3 +72,23 @@ export function hostSafeSegment(text: string, max = 40): string | null {
 	const readable = slugify(parts.join(""), max - 7);
 	return readable ? `${readable}-${shortId(lower)}` : null;
 }
+
+/** TLD-like words that, at the end of a dashed name, read as a domain (`useyard-app` came from `useyard.app`). */
+const DASHED_TLDS = new Set(["app", "io", "com", "net", "org", "dev", "ai", "co", "sh", "xyz", "cloud", "me", "tech", "online", "site"]);
+
+/** Whether a slug ends in a TLD-like word after at least one other word: `useyard-app`, not `app` or `my-web`. */
+export function hasDomainTail(slug: string): boolean {
+	const parts = slug.split("-").filter(Boolean);
+	return parts.length >= 2 && DASHED_TLDS.has(parts[parts.length - 1] as string);
+}
+
+/**
+ * A slug without its TLD-like tail, with a short stable id so it stays unique: `useyard-app` → `useyard-<id>`.
+ * A slug with no such tail comes back as it is.
+ */
+export function withoutDomainTail(slug: string): string {
+	if (!hasDomainTail(slug)) return slug;
+	const parts = slug.split("-").filter(Boolean);
+	while (parts.length > 1 && DASHED_TLDS.has(parts[parts.length - 1] as string)) parts.pop();
+	return `${parts.join("-")}-${shortId(slug)}`;
+}

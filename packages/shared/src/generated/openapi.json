@@ -15039,6 +15039,24 @@
 					},
 					"instance": {
 						"$ref": "#/components/schemas/AppInstance"
+					},
+					"hostRename": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"from": {
+								"type": "string"
+							},
+							"to": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"from",
+							"to"
+						]
 					}
 				},
 				"required": [
@@ -15153,6 +15171,9 @@
 				"type": "object",
 				"properties": {
 					"keepData": {
+						"type": "boolean"
+					},
+					"renameHost": {
 						"type": "boolean"
 					}
 				}

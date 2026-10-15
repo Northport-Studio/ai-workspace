@@ -53965,6 +53965,10 @@ export interface components {
             noWorktree: boolean;
             envIssues: number;
             instance: components["schemas"]["AppInstance"];
+            hostRename?: {
+                from: string;
+                to: string;
+            } | null;
         };
         AppInstance: {
             id: string;
@@ -53987,6 +53991,7 @@ export interface components {
         };
         AppActionBody: {
             keepData?: boolean;
+            renameHost?: boolean;
         };
         WorkspaceApps: {
             apps: components["schemas"]["ResolvedApp"][];
