@@ -335,7 +335,8 @@ describe("prompts", () => {
 		expect(workspace).toContain("do not run `yard app config set`");
 		expect(workspace).toContain("yard app config show");
 		// Env comes with the proposal: links to siblings, bound databases, generated and to-be-typed secrets.
-		expect(workspace).toContain('"PUBLIC_API_URL": "{{app.api.url}}/api/v1"');
+		expect(workspace).toContain('"PUBLIC_API_URL": "/api"');
+		expect(workspace).toContain("allowedHosts");
 		expect(workspace).toContain('"APP_URL": "{{app.web.url}}"');
 		expect(workspace).toContain('"secrets": [{ "name": "SECRET_ENCRYPTION_KEYS", "generate": { "bytes": 32, "encoding": "base64", "prefix": "k1:" }');
 		expect(workspace).toContain('{ "app": "redis", "env": "REDIS_URL" }');
