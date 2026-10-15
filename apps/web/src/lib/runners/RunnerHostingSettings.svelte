@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Banner, Button, DnsRecordList, DomainStatus, Segmented, Select, SettingRow, SettingsSection, Status, TextField, Toggle } from "@yard/shared/ui";
-	import { BEHIND_PROXY_LISTEN, behindDocs, type HostingBusy, type HostingForm, hostingStateLines, listenHint, type ProxyFlavor, portTaken, type RunnerHosting, type RunnerProxyConfig, type RunnerRouteCheck, TLS_OPTIONS } from "#lib/state/runner-hosting.svelte.ts";
+	import { behindDocs, detectedListen, type HostingBusy, type HostingForm, hostingStateLines, listenHint, type ProxyFlavor, portTaken, type RunnerHosting, type RunnerProxyConfig, type RunnerRouteCheck, TLS_OPTIONS } from "#lib/state/runner-hosting.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {
@@ -181,8 +181,8 @@
 		<div data-hosting-port-taken={taken.holder}>
 			<Banner tone="amber">
 				<span class="flex flex-col items-start gap-[8px]">
-					<span>Port {taken.port} is held by <span class="font-mono">{taken.holder}</span>, so the proxy cannot start. Run this runner behind it: it listens on <span class="font-mono">{BEHIND_PROXY_LISTEN}</span> with TLS off, and {taken.holder} passes your domain on to it.{!hasDomain && hosting.edgeDomain ? ` Without a domain of your own, a free subdomain on ${edgeName} (tunnel, no open port) works too.` : ""} <a class="underline" href={behindDocs("detect")}>Read how</a></span>
-					{#if !(behind && form.listen.trim() === BEHIND_PROXY_LISTEN)}
+					<span>Port {taken.port} is held by <span class="font-mono">{taken.holder}</span>, so the proxy cannot start. Run this runner behind it: it listens on <span class="font-mono">{detectedListen(hosting)}</span> with TLS off, and {taken.holder} passes your domain on to it.{!hasDomain && hosting.edgeDomain ? ` Without a domain of your own, a free subdomain on ${edgeName} (tunnel, no open port) works too.` : ""} <a class="underline" href={behindDocs("detect")}>Read how</a></span>
+					{#if !(behind && form.listen.trim() === detectedListen(hosting))}
 						<Button variant="secondary" size="sm" disabled={busy !== null} onclick={() => form.moveOffTakenPort(!hasDomain && !!hosting.edgeDomain)}>Run behind another proxy</Button>
 					{:else if form.dirty}
 						<span>Save hosting to apply it; the runner picks it up without a restart.</span>

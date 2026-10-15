@@ -50,6 +50,11 @@ const LISTEN = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]+):(\d{1
 /** A free address behind another proxy that holds 80 and 443 (Coolify's, Caddy, nginx): the tunnel reaches it from the machine itself. */
 export const BEHIND_PROXY_LISTEN = "127.0.0.1:8443";
 
+/** Where this runner should listen behind another proxy: what the runner detected (the bridge gateway for a container, loopback for a process), else the loopback default. */
+export function detectedListen(hosting: RunnerHosting | null | undefined): string {
+	return hosting?.state?.behindProxy?.upstream ?? hosting?.state?.suggestedListen ?? BEHIND_PROXY_LISTEN;
+}
+
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
 
 /** The Hosting form: what is typed, whether it differs from what is saved, and the body it sends. */
@@ -89,7 +94,7 @@ export class HostingForm {
 		const n = this.maxApps.trim();
 		if (n && (!/^\d+$/.test(n) || Number(n) < 1 || Number(n) > 1000)) out.maxApps = "A number from 1 to 1000";
 		const l = this.listen.trim().match(LISTEN);
-		if (this.listen.trim() && (!l || Number(l[3]) < 1 || Number(l[3]) > 65535)) out.listen = `host:port, such as ${BEHIND_PROXY_LISTEN}`;
+		if (this.listen.trim() && (!l || Number(l[3]) < 1 || Number(l[3]) > 65535)) out.listen = `host:port, such as ${detectedListen(this.#saved)}`;
 		if (this.publicSubdomains && this.publicMode === "proxy" && !this.publicOrigin.trim()) out.publicOrigin = "Where the edge reaches this runner, e.g. 203.0.113.7:443";
 		return out;
 	}
@@ -112,7 +117,7 @@ export class HostingForm {
 
 	/** Another proxy holds the port: move the proxy to a free local address and reach it through the edge's tunnel (when there is an edge). */
 	moveOffTakenPort(edge: boolean): void {
-		this.listen = BEHIND_PROXY_LISTEN;
+		this.listen = detectedListen(this.#saved);
 		this.tls = "behind";
 		// A domain of its own, typed or saved, keeps its route: the other proxy passes it on. The free subdomain is for runners without one.
 		if (edge && !this.domain.trim() && !this.#saved?.domain) {
@@ -169,7 +174,7 @@ export function listenHint(hosting: RunnerHosting): string {
 	if (s?.listenFrom === "machine") return `The machine sets ${s.listen} (yard runner hosting set --listen), which wins over this field; --listen yard drops it.`;
 	if (s && !s.listenFrom && hosting.listen) return "This runner is too old to take it from here: update it (yard update), or set RUNNER_HOSTING_LISTEN on the machine.";
 	if (s?.behindProxy) return `Found ${s.behindProxy.owner} on the port, so this runner listens on ${s.listen} for it. Empty here keeps that.`;
-	return `Empty: 0.0.0.0:443, or ${BEHIND_PROXY_LISTEN} on its own when another proxy holds the port.`;
+	return `Empty: 0.0.0.0:443, or ${detectedListen(hosting)} on its own when another proxy holds the port.`;
 }
 
 export class RunnerHostingState {

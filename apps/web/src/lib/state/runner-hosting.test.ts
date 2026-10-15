@@ -23,6 +23,16 @@ describe("the listen address", () => {
 		expect(form.dirty).toBe(true);
 	});
 
+	test("the detected address wins over the constant: bridge gateway for a container, suggested when only the port error is known", () => {
+		const gateway = { ...coolify, state: { ...coolify.state!, suggestedListen: "172.17.0.1:8443" } } as unknown as Module.RunnerHosting;
+		expect(m.detectedListen(gateway)).toBe("172.17.0.1:8443");
+		const form = new m.HostingForm(gateway);
+		form.moveOffTakenPort(false);
+		expect(form.body).toMatchObject({ listen: "172.17.0.1:8443" });
+		expect(m.detectedListen(null)).toBe("127.0.0.1:8443");
+		expect(m.listenHint({ ...pending, state: { ...pending.state!, suggestedListen: "172.17.0.1:8443" } } as unknown as Module.RunnerHosting)).toContain("172.17.0.1:8443");
+	});
+
 	test("a domain of its own keeps its route: only the address moves", () => {
 		const form = new m.HostingForm(pending);
 		form.publicSubdomains = false;

@@ -3185,6 +3185,13 @@
 							"upstream",
 							"reason"
 						]
+					},
+					"suggestedListen": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 300
 					}
 				},
 				"required": [

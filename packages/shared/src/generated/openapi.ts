@@ -51239,6 +51239,7 @@ export interface components {
                 bridgeUpstream?: string | null;
                 reason: string;
             } | null;
+            suggestedListen?: string | null;
         } | null;
         RunnerProxyConfig: {
             /** @enum {string} */

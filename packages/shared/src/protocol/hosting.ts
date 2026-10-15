@@ -341,6 +341,8 @@ export const HostingState = z
 		listenFrom: HostingListenFrom.nullish(),
 		/** Set when the runner found another proxy on :443 (or :80) and runs behind it on its own. Runners before 0.40 do not send it. */
 		behindProxy: HostingBehindProxy.nullish(),
+		/** Set when another proxy holds the port and the listen address was chosen by hand: where this runner could listen behind it. */
+		suggestedListen: z.string().max(300).nullish(),
 	})
 	.meta({ id: "HostingState" });
 export type HostingState = z.infer<typeof HostingState>;

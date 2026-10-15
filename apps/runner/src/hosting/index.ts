@@ -348,7 +348,7 @@ export class Hosting {
 		this.settings = requested;
 		const chosen = hostingListen(this.o.local, s.listen);
 		this.listen = chosen.listen;
-		this.update({ listen: chosen.listen, listenFrom: chosen.from, behindProxy: null });
+		this.update({ listen: chosen.listen, listenFrom: chosen.from, behindProxy: null, suggestedListen: null });
 		try {
 			if (!s.enabled) {
 				if (before?.enabled || this.proxy || this.edge) await this.disable();
@@ -471,6 +471,11 @@ export class Hosting {
 			const message = err instanceof Error ? err.message : String(err);
 			log.error("hosting_configure_failed", { error: message });
 			this.update({ proxy: "down", lastError: message.slice(0, 1000) });
+			// Another proxy holds the port: say where this runner could listen behind it.
+			if (/^port \d+ is taken by /.test(message)) {
+				const suggested = await this.detectBehind(requested).catch(() => null);
+				if (suggested) this.update({ suggestedListen: suggested.upstream });
+			}
 			// A port that frees or an image that pulls after all: tried again without a restart.
 			if (this.settings === requested) this.scheduleRetry(requested);
 		}
