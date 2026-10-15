@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { Icon } from "@yard/shared/ui";
 	import { appearance, type Theme } from "#lib/state/appearance.svelte.ts";
+	import FunThemeMenu from "#lib/themes/FunThemeMenu.svelte";
 	import { FOOTER_LINKS } from "./content.ts";
 
 	const THEMES: { value: Theme; label: string }[] = [
@@ -7,6 +9,9 @@
 		{ value: "light", label: "Light" },
 		{ value: "dark", label: "Dark" },
 	];
+
+	/** The "Just for fun" themes: anyone can try them here, signed in or not. */
+	let funAnchor = $state<HTMLElement | null>(null);
 </script>
 
 <!-- The public pages' footer, on stone across the window: mount it outside the page column. -->
@@ -31,5 +36,21 @@
 			{/each}
 		</span>
 	</fieldset>
+	<button
+		type="button"
+		class="flex h-9 items-center gap-1.5 rounded-control border border-line-strong bg-transparent px-2.5 text-small font-medium text-fg hover:bg-surface-hover"
+		aria-haspopup="menu"
+		aria-expanded={funAnchor !== null}
+		data-fun-theme-switch
+		onclick={(event) => (funAnchor = funAnchor ? null : (event.currentTarget as HTMLElement))}
+	>
+		<Icon name="palette" size={14} class="flex-none text-fg-muted" />
+		<span>{appearance.skin ? appearance.skin.label : "Just for fun"}</span>
+		<Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />
+	</button>
 	</div>
 </footer>
+
+{#if funAnchor}
+	<FunThemeMenu anchor={funAnchor} current={appearance.skin?.id ?? null} onchoose={(id) => appearance.setTheme(id ?? "system")} onclose={() => (funAnchor = null)} />
+{/if}
