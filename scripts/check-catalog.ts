@@ -19,8 +19,11 @@ for (const file of readdirSync(uiDir).filter((f) => f.endsWith(".ts"))) {
 
 const storiesDir = join(root, "apps", "web", "src", "lib", "catalog", "stories");
 const storied = new Set<string>();
-for (const file of readdirSync(storiesDir).filter((f) => f.endsWith(".story.ts"))) {
-	for (const m of readFileSync(join(storiesDir, file), "utf8").matchAll(/component:\s*"(\w+)"/g)) storied.add(m[1]!);
+for (const file of readdirSync(storiesDir).filter((f) => (f.endsWith(".story.ts") || f.endsWith(".stories.ts") || f === "CanvasData.ts"))) {
+	const src = readFileSync(join(storiesDir, file), "utf8");
+	for (const m of src.matchAll(/component:\s*"(\w+)"/g)) storied.add(m[1]!);
+	// the canvas stories build theirs with small helpers: `block("NoteBlock", …)`
+	for (const m of src.matchAll(/^\s*(?:block|box|picker|chrome)\("(\w+)"/gm)) storied.add(m[1]!);
 }
 
 const covered = new Set<string>();

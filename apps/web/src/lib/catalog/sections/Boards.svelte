@@ -101,138 +101,16 @@
 	let rulesOpen = $state(false);
 </script>
 
-<Demo name="Composer" note="the work variant floating over a doc (the dock): its head, the doc not in context, repository and file chips (a repository's branch), the modes, where the project goes, Create a spec first and the button that follows it; Prototype with Specify; Refine on an open round; offline" surface="deep" column>
-	<div class="flex w-full max-w-[760px] flex-col gap-6">
-		<div class="rounded-panel shadow-overlay">
-			<Composer
-				variant="work"
-				value={text}
-				placeholder="What do you want to work on?"
-				attachments={ATTACHED}
-				oninput={(v) => (text = v)}
-				onsend={() => (note = `started: ${mode}`)}
-				onattach={noop}
-				onremoveattachment={(id) => (note = `removed ${id}`)}
-				chips={CHIPS}
-				onremovechip={(id) => (note = `left out ${id}`)}
-				onaddchip={noop}
-				addChipLabel="Drag in docs, files, prototypes, projects, research"
-				modelLabel="Opus 5.5"
-				onpickmodel={noop}
-				dictation={{ listening: false, supported: true, ontoggle: noop }}
-				commands={[{ name: "spec", summary: "Work, with a spec written first" }]}
-				{mode}
-				onmode={(m) => (mode = m)}
-				{specFirst}
-				onspecfirst={(on) => (specFirst = on)}
-				target={{ value: "dev", options: TARGETS, onchange: (id) => (note = `target ${id}`) }}
-				specify={{ open: mode === "prototype", prefs, summary: "Left as it is, it would make a web app, in the product's styles, two directions, with empty states, from Launch.", ontoggle: noop, onchange: (p) => (prefs = p) }}
-			/>
-		</div>
-		<div class="rounded-panel border border-line-strong bg-surface">
-			<WorkDockHead onminimise={noop} onclose={noop} ongrip={noop} outside={outside ? { title: "Rethinking the board", onadd: () => (outside = false), ondismiss: () => (outside = false) } : null} />
-		</div>
-		<Composer variant="work" value="" placeholder="An overall comment for the next round (optional)" attachments={[]} oninput={noop} onsend={noop} onattach={noop} onremoveattachment={noop} modes={["ask", "work", "prototype", "investigate", "refine"]} mode="refine" onmode={noop} roundChip="Round 24 · 6 comments" modelLabel="Opus 5.5" onpickmodel={noop} dictation={{ listening: false, supported: true, ontoggle: noop }} />
-		<Composer variant="work" value="Which screens does this touch?" placeholder="" attachments={[]} oninput={noop} onsend={noop} onattach={noop} onremoveattachment={noop} mode="ask" onmode={noop} offline modelLabel="Opus 5.5" onpickmodel={noop} />
-		<p class="m-0 text-small text-fg-muted">Last: {note}</p>
-	</div>
-</Demo>
 
-<Demo name="WorkDockHead" note="the floating work composer's head: grip, Start work · stays here while you look around, minimise and close; with the page's doc not in context: Add this doc and dismiss" surface="deep" column>
-	<div class="w-full max-w-[760px] rounded-panel border border-line-strong bg-surface"><WorkDockHead onminimise={noop} onclose={noop} ongrip={noop} outside={{ title: "Rethinking the board", onadd: noop, ondismiss: noop }} /></div>
-	<div class="w-full max-w-[760px] rounded-panel border border-line-strong bg-surface"><WorkDockHead onminimise={noop} onclose={noop} /></div>
-</Demo>
 
-<Demo name="StartWorkButton" note="floats at the bottom of a doc or a prototype and opens the work composer (⌘J); with a draft kept in it" surface="deep">
-	<StartWorkButton onclick={noop} />
-	<StartWorkButton label="Start work · draft" draft onclick={noop} />
-</Demo>
 
-<Demo name="DocEmbed" note="a block placed in a doc: as a card of a Cards block (note, image, link filed a moment ago), and on its own (file, code excerpt, project, prototype used whole); typed cards with their tag (Linked file, Repo, Doc, Prototype with its thumbnail, Project, Research, a doc that is gone)" surface="deep" column>
-	{#snippet children()}
-		<div class="grid w-full max-w-[720px] grid-cols-3 gap-2">
-			{#each EMBEDS.filter((e) => e.size === "card") as embed (embed.data.id)}<DocEmbed data={embed.data} size="card" onopen={() => (note = `open ${embed.data.title}`)} />{/each}
-		</div>
-		<div class="flex w-full max-w-[720px] flex-col gap-3">
-			{#each EMBEDS.filter((e) => e.size === "full") as embed (embed.data.id)}<DocEmbed data={embed.data} size="full" onopen={() => (note = `open ${embed.data.title}`)} ondropscreen={(id) => (note = `don't keep ${id}`)} />{/each}
-		</div>
-	{/snippet}
-</Demo>
 
-<Demo name="DocQuestion" note="a question the agent asked in a doc, in the section it is about: from which chat, N of M, the options with a hint, Something else… (opens a field, Enter answers); read-only" surface="deep" column>
-	{#snippet children()}
-		<div class="flex w-full max-w-[720px] flex-col gap-3">
-			<DocQuestion data={ASKED} from="Pain points" onpick={(answer) => (note = `picked ${answer}`)} />
-			<DocQuestion data={{ ...ASKED, of: "" }} from="Pain points" disabled onpick={noop} />
-		</div>
-	{/snippet}
-</Demo>
 
-<Demo name="DocAnswered" note="under a pick written into a doc in place of the agent's question: when, and Change to ask again; read-only without Change" surface="deep" column>
-	{#snippet children()}
-		<div class="flex w-full max-w-[720px] flex-col gap-3">
-			<p class="m-0 border-l-[3px] border-accent-text pl-3.5 text-body text-fg">Files move into the doc as linked blocks.<DocAnswered age="just now" onchange={() => (note = "change the pick")} /></p>
-			<p class="m-0 border-l-[3px] border-accent-text pl-3.5 text-body text-fg">Under the board, next to projects.<DocAnswered age="yesterday" /></p>
-		</div>
-	{/snippet}
-</Demo>
 
-<Demo name="UploadsTable" note="a board's Uploads by day: name and kind, where it came from and where it is used, Move to… and Delete; a moved row is dimmed and says where it went" surface="deep">
-	{#snippet children(theme)}
-		<div class="w-full max-w-[860px] bg-bg">
-			<UploadsTable days={[{ day: "Today", rows: ROWS }]} {selected} ontoggle={(id) => (selected = toggle(selected, id))} onmove={(id, anchor) => theme === "light" && ((moveAnchor = anchor), (note = `move ${id}`))} ondelete={(id) => (note = `delete ${id}`)} />
-		</div>
-	{/snippet}
-</Demo>
 
-<Demo name="MoveToPopover" note="Move to…: where files like it already are and the kind's folder, every folder with its count, New folder…" surface="deep">
-	{#snippet children(theme)}
-		<button type="button" class="h-9 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" onclick={(event) => theme === "light" && (moveAnchor = event.currentTarget)}>Move to…</button>
-		{#if theme === "light" && moveAnchor}
-			<MoveToPopover anchor={moveAnchor} title="Move 2 files to" query="" onquery={noop} suggested={[{ id: "r", icon: "folder", label: "Research › interviews", note: "where the other 5 are" }, { id: "i", icon: "image", label: "Images", note: "for the picture" }]} folders={[{ id: "images", icon: "image", label: "Images", note: "14" }, { id: "research", icon: "folder", label: "Research", note: "3 folders" }]} docs={[]} onpick={(id) => ((note = `moved to ${id}`), (moveAnchor = null))} naming={false} folderName="" onnaming={noop} onfoldername={noop} onmakefolder={noop} onclose={() => (moveAnchor = null)} />
-		{/if}
-	{/snippet}
-</Demo>
 
-<Demo name="FiledCard" note="under a reply that filed things: the board's rules it followed, Open the write-up, Link it in the open doc" surface="deep">
-	{#snippet children()}
-		<div class="w-[380px]">
-			<FiledCard rules={["Research: one folder per topic, the write-up named after it", "Pictures for a write-up go in its folder, under screenshots/", "Lowercase names with dashes, nothing loose at the top"]} items={[{ id: "md", title: "editors-compared.md", folder: "Research/editors-compared" }, { id: "s1", title: "notion.png", folder: "Research/editors-compared/screenshots" }]} doc="Launch" onrules={() => (note = "edit rules")} onopen={(id) => (note = `open ${id}`)} onlink={(ids) => (note = `link ${ids.join(", ")}`)} />
-		</div>
-	{/snippet}
-</Demo>
 
-<Demo name="FilingRulesDialog" note="a board's filing rules, edited in a dialog" surface="deep">
-	{#snippet children(theme)}
-		<button type="button" class="h-9 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" onclick={() => theme === "light" && (rulesOpen = true)}>Edit rules</button>
-		{#if theme === "light" && rulesOpen}
-			<FilingRulesDialog rules={"- Research: one folder per topic.\n- Lowercase names with dashes."} defaults={"- Research: one folder per topic."} board="Development" onsave={() => ((rulesOpen = false), (note = "rules saved"))} onclose={() => (rulesOpen = false)} />
-		{/if}
-	{/snippet}
-</Demo>
 
-<Demo name="RepoSelect" note="a doc's repositories in its header: the ones it references (on unless turned off, with why), the workspace's others, and Connect another repository…; last: {note}" surface="deep">
-	{#snippet children(theme)}
-		<div class="flex h-[340px] w-[380px] items-start justify-end">
-			{#key repoListOpen}
-			<RepoSelect repos={repoChoices} open={repoListOpen && theme === "light"} ontoggle={(id, on) => ((repoChoices = repoChoices.map((repo) => (repo.id === id ? { ...repo, on } : repo))), (note = `${id} ${on ? "on" : "off"}`))} onconnect={() => (note = "connect a repository")} />
-			{/key}
-			{#if !repoListOpen}
-				<button type="button" class="mr-2 h-9 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" onclick={() => (repoListOpen = true)}>Open the list</button>
-			{/if}
-		</div>
-	{/snippet}
-</Demo>
 
-<Demo name="LinkedWorkBand" note="the band under a doc's header: the projects started from it, the active ones first" surface="deep" column>
-	<div class="w-full max-w-[760px]">
-		<LinkedWorkBand
-			items={[
-				{ id: "c1", title: "Docs gather: sidebar groups", state: "Working", tone: "info", progress: 0.5, step: "step 3 of 6", onopen: () => (note = "open c1") },
-				{ id: "c2", title: "Files beside the sidebar", state: "Needs you", tone: "warn", progress: null, onopen: () => (note = "open c2") },
-			]}
-		/>
-	</div>
-</Demo>
 
 <p class="m-0 text-small text-fg-muted">Last action: {note}</p>

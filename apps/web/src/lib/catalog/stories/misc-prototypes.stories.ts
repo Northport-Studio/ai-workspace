@@ -1,0 +1,97 @@
+import { defineStory } from "../story.ts";
+import MiscPrototypes from "./MiscPrototypes.svelte";
+
+const section = "prototypes";
+const blockStates = ["gallery", "no comments", "working", "refining", "asking", "asking, next round", "empty", "error", "loading", "viewer"];
+const stages = ["In review", "A round in the making", "Spec written", "In a project", "Done"];
+
+export default [
+	defineStory({
+		component: "PrototypeBlock",
+		title: "PrototypeBlock",
+		section,
+		note: "a prototype on a board: the gallery with open comments and Refine as its one primary button; Create spec without a comment; a round being made; the agent's question; nothing yet; an error; loading; read-only",
+		render: MiscPrototypes,
+		surface: "canvas",
+		argTypes: { blockState: { control: "select", options: blockStates, label: "State" }, canEdit: { control: "boolean", label: "Can edit" } },
+		args: { kind: "PrototypeBlock", blockState: "gallery", canEdit: true },
+		presets: Object.fromEntries(blockStates.map((s) => [s, { blockState: s }])),
+	}),
+	defineStory({
+		component: "PrototypeReview",
+		title: "PrototypeReview",
+		section,
+		note: "the opened prototype: the screens, the open screen large with its comments (the author edits or deletes their own), the field and the comments a round was made from; the round switch shows an earlier round read-only; a round being made; the agent's question",
+		render: MiscPrototypes,
+		surface: "canvas",
+		frame: { height: 700 },
+		argTypes: {
+			reviewState: { control: "select", options: ["review", "narrow", "working", "asking"], label: "State" },
+			round: { control: "select", options: ["1", "2"], label: "Round" },
+			canEdit: { control: "boolean", label: "Can edit" },
+		},
+		args: { kind: "PrototypeReview", reviewState: "review", round: 2, canEdit: true },
+		presets: { Review: {}, "Earlier round": { round: 1 }, Phone: { reviewState: "narrow" }, "Round being made": { reviewState: "working" }, "Agent asks": { reviewState: "asking" }, "Viewer": { canEdit: false } },
+	}),
+	defineStory({
+		component: "PrototypeForm",
+		title: "PrototypeForm",
+		section,
+		note: "what a prototype starts from: what to mock, the page it starts from, and whether a phone size is wanted; from a selection it names the blocks it is made from",
+		render: MiscPrototypes,
+		surface: "canvas",
+		argTypes: { what: { control: "text" }, from: { control: "text" }, phone: { control: "boolean" }, withBlocks: { control: "boolean", label: "From blocks" } },
+		args: { kind: "PrototypeForm", what: "", from: "", phone: false, withBlocks: false },
+		presets: { Empty: {}, Filled: { what: "Selecting several assets and deleting them at once", from: "app.northport.dev/assets", phone: true, withBlocks: true } },
+	}),
+	defineStory({
+		component: "PrototypeHeader",
+		title: "PrototypeHeader",
+		section,
+		note: "the head of a prototype's page: kept screens and what it was made from, where it stands, the round switcher, Used in, and its actions; on a phone one row",
+		render: MiscPrototypes,
+		surface: "canvas",
+		argTypes: { stage: { control: "select", options: stages }, making: { control: "boolean", label: "Round in the making" }, phone: { control: "boolean" } },
+		args: { kind: "PrototypeHeader", stage: "In a project", making: false, phone: false },
+		presets: { "In a project": {}, "In review": { stage: "In review" }, "Round in the making": { making: true }, Phone: { phone: true, stage: "In review" }, Done: { stage: "Done" } },
+	}),
+	defineStory({
+		component: "PrototypeScreenCard",
+		title: "PrototypeScreenCard",
+		section,
+		note: "a screen in a prototype's grid: Reworked / Carried over / New against the round before, its comment count, Kept / Not kept (dimmed), and a screen being reworked from its comments",
+		render: MiscPrototypes,
+		surface: "canvas",
+		argTypes: {
+			badge: { control: "select", options: ["", "Reworked", "Carried over", "New"] },
+			kept: { control: "boolean" },
+			cardComments: { control: "number", min: 0, max: 9, label: "Comments" },
+			reworking: { control: "boolean" },
+			commentsOpen: { control: "action", target: "commentsOpen", label: "Open comments" },
+		},
+		args: { kind: "PrototypeScreenCard", badge: "Reworked", kept: true, cardComments: 2, reworking: false, commentsOpen: false },
+		presets: { Reworked: {}, "Carried over": { badge: "Carried over", cardComments: 0 }, New: { badge: "New", cardComments: 0, kept: false }, "Being reworked": { reworking: true, badge: "" } },
+	}),
+	defineStory({
+		component: "ScreenComments",
+		title: "ScreenComments",
+		section,
+		note: "the comments of one screen: numbered, with author and age, the agent's reply under a comment, Reply, and one field; read-only on an earlier round; with nothing yet",
+		render: MiscPrototypes,
+		surface: "canvas",
+		argTypes: { commentsMode: { control: "select", options: ["thread", "read-only", "empty"], label: "Mode" } },
+		args: { kind: "ScreenComments", commentsMode: "thread" },
+		presets: { Thread: {}, "Read-only": { commentsMode: "read-only" }, Empty: { commentsMode: "empty" } },
+	}),
+	defineStory({
+		component: "PrototypeScreenView",
+		title: "PrototypeScreenView",
+		section,
+		note: "one screen large: All screens, 1 of 3, the strip, its comments and Kept, and numbered pins over a zoomable picture; clicking the picture without dragging places a pin",
+		render: MiscPrototypes,
+		surface: "canvas",
+		argTypes: { pins: { control: "boolean" }, pinOpen: { control: "boolean", label: "Pin open" }, screenKept: { control: "boolean", label: "Kept" } },
+		args: { kind: "PrototypeScreenView", pins: true, pinOpen: true, screenKept: true },
+		presets: { "Pin open": {}, "No pins": { pins: false, pinOpen: false }, "Not kept": { screenKept: false, pinOpen: false } },
+	}),
+];
