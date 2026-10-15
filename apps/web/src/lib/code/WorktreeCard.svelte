@@ -3,6 +3,7 @@
 	import { tick, untrack } from "svelte";
 	import { Button, CommitBox, CommitList, ConfirmDialog, ConflictCard, cx, DiffFileCard, DiffLines, GitActionBar, GitCard, GitOperationDialog, Spinner, type DiffFileStatus } from "@yard/shared/ui";
 	import { operationName } from "#lib/container/git-ladder.ts";
+	import ChangedFilesTree from "./ChangedFilesTree.svelte";
 	import { collapsedWorktrees } from "./collapsed.svelte.ts";
 	import { WorktreeGit, type GitFileChange } from "./git.svelte.ts";
 	import { filesToResolve } from "./resolve-files.ts";
@@ -84,6 +85,13 @@
 		return git.commits.find((commit) => commit.sha === git.selected)?.message ?? "Commit";
 	});
 
+	/** Opens a file's diff from the changed-files tree and scrolls to it. */
+	async function reveal(path: string) {
+		if (!git.open.has(path)) git.toggleFile(path);
+		await tick();
+		body?.querySelector(`[data-git-diff] [data-file-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: "nearest" });
+	}
+
 	async function act() {
 		switch (git.action) {
 			case "finish":
@@ -159,11 +167,17 @@
 			</div>
 		{/if}
 		<div bind:this={body} class={cx("bg-bg-subtle text-fg", width >= NARROW && "grid grid-cols-[240px_minmax(0,1fr)]")}>
-			<div class={cx("max-h-[320px] overflow-auto border-line p-[8px]", width >= NARROW ? "border-r" : "border-b")}>
+			<div class={cx("max-h-[480px] overflow-auto border-line p-[8px]", width >= NARROW ? "border-r" : "border-b")}>
 				{#if !git.loaded}
 					<div class="flex items-center gap-[8px] px-[10px] py-[7px] text-small text-fg-muted"><Spinner />Reading the worktree…</div>
 				{:else}
 					<CommitList commits={git.commitItems} selected={git.selected} dirtyCount={git.dirty} onselect={(value, extend) => git.select(value, extend)} />
+					{#if git.files.length}
+						<div class="mt-[8px] border-t border-line pt-[8px]" data-changed-files>
+							<span class="block px-[6px] pb-[4px] text-small font-medium text-fg-muted">{plural(git.files.length, "changed file")}</span>
+							<ChangedFilesTree files={git.files} onselect={(path) => void reveal(path)} />
+						</div>
+					{/if}
 				{/if}
 			</div>
 			<div class="flex min-w-0 flex-col gap-[8px] p-[10px]" data-git-diff>
@@ -176,6 +190,7 @@
 				{/if}
 				{#each git.files as file (file.path)}
 					{@const diff = git.diffs.get(file.path)}
+					<div data-file-path={file.path}>
 					<DiffFileCard
 						path={file.path}
 						status={statusOf(file)}
@@ -208,6 +223,7 @@
 							{/if}
 						{/if}
 					</DiffFileCard>
+					</div>
 				{:else}
 					{#if git.filesLoading || !git.loaded}
 						<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Loading changes…</div>
