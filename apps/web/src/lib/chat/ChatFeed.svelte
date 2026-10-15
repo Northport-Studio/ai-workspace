@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
 	import { stripReviewExplanations } from "@yard/shared/review";
@@ -380,7 +381,7 @@
 						{@const used = turnUsageText(message)}
 						<!-- svelte-ignore a11y_no_static_element_interactions (only reads when the time is shown) -->
 						<div class="group/reply relative" data-chat-message="agent" onpointerenter={() => (hoveredAt = Date.now())}>
-							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} moreImages={fileHref ? turnImages(message.text, message.activity) : undefined} />
+							<AgentReply text={message.text} voice={appearance.skin?.voice} {fileHref} {fileSrc} {githubPill} {referencePill} moreImages={fileHref ? turnImages(message.text, message.activity) : undefined} />
 							<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100 [@media(hover:none)]:opacity-100" title={fullTime(message.createdAt)} data-chat-turn-usage>{[relativeTime(message.createdAt, hoveredAt), used].filter(Boolean).join(" · ")}</span>
 						</div>
 					{/if}
@@ -506,7 +507,7 @@
 						{/if}
 					{/if}
 					{#if live.text}
-						<div data-chat-streaming><AgentReply text={live.text} streaming {fileHref} {fileSrc} {githubPill} {referencePill} /></div>
+						<div data-chat-streaming><AgentReply text={live.text} streaming voice={appearance.skin?.voice} {fileHref} {fileSrc} {githubPill} {referencePill} /></div>
 					{/if}
 					{#if live.todos.length > 0}
 						<ul class="m-0 flex list-none flex-col gap-[3px] p-0 text-small" aria-label="The agent's plan">

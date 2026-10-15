@@ -17,16 +17,19 @@
 		referencePill?: RenderOptions["referencePill"];
 		/** Pictures the turn made that the text only names: shown after it as a gallery (`turn-images.ts`). */
 		moreImages?: string[];
+		/** A theme's voice (lib/themes/voice.ts): re-words the prose of the reply as it is shown. Code, paths and links are left alone. */
+		voice?: (text: string) => string;
 	}
 
-	let { text, streaming = false, fileHref, fileSrc, githubPill, referencePill, moreImages }: Props = $props();
+	let { text, streaming = false, fileHref, fileSrc, githubPill, referencePill, moreImages, voice }: Props = $props();
 
 	/** Bumped when highlighted code for this reply becomes available. */
 	let highlighted = $state(0);
 
 	const html = $derived.by(() => {
 		void highlighted;
-		return renderMarkdown(streaming ? hideOpenQuestions(text) : text, { fileHref, workspaceUrl: fileSrc, githubPill, referencePill, moreImages: streaming ? undefined : moreImages });
+		const shown = streaming ? hideOpenQuestions(text) : text;
+		return renderMarkdown(voice ? voice(shown) : shown, { fileHref, workspaceUrl: fileSrc, githubPill, referencePill, moreImages: streaming ? undefined : moreImages });
 	});
 
 	$effect(() => {

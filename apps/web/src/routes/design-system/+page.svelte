@@ -294,7 +294,7 @@
 						<h1 class="m-0 text-h2 font-semibold">{pickedName ?? legacySection.title}</h1>
 						<p class="m-0 text-small text-fg-muted">{pickedName ? `${legacySection.title}. Shown as its demo; this component has no controls yet.` : legacySection.blurb}</p>
 					</div>
-					<Section />
+					<Section {...legacySection.props} />
 				</div>
 			{:else}
 				<div class="flex flex-col gap-1.5">

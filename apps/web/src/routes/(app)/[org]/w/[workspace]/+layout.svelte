@@ -9,6 +9,9 @@
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import DocDeleteDialog from "#lib/board/DocDeleteDialog.svelte";
+	import { appearance } from "#lib/state/appearance.svelte.ts";
+	import ThemeDecor from "#lib/themes/ThemeDecor.svelte";
+	import type { ThemeActions } from "#lib/themes/registry.ts";
 	import MonitorHost from "#lib/monitors/MonitorHost.svelte";
 	import { closeConnectRepos, CONNECT_REPOS_PARAM, connectReposReturn, openConnectRepos } from "#lib/repos/connect.ts";
 	import ConnectReposDialog from "#lib/repos/ConnectReposDialog.svelte";
@@ -64,6 +67,16 @@
 	const slug = $derived(page.params.workspace ?? "");
 
 	let session = $state.raw<WorkspaceSession | null>(null);
+
+	/** What a theme's decoration may do (Windows 98: My Computer, the Recycle Bin). Both go through the app's own flows. */
+	const themeActions: ThemeActions = {
+		home: () => void goto(`/${orgSlug}/w/${slug}`),
+		deleteDoc: (id) => {
+			const board = session?.board?.board;
+			const doc = board?.docs.find((d) => d.id === id);
+			if (board && doc && !board.readOnly) board.deleting = doc;
+		},
+	};
 	/** How the workspace was arrived at: by its bare address (no place asked for yet), or already on a place. */
 	let arrival = $state<"bare" | "placed">("placed");
 	let shareOpen = $state(false);
@@ -494,6 +507,7 @@
 				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
+					<ThemeDecor skin={appearance.skin} actions={themeActions} />
 					<!-- The page and the bottom bar under it; a floating chat panel stands on the bar's bottom edge. -->
 					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:this={frameEl} bind:clientWidth={frameWidth} bind:clientHeight={frameHeight} data-content-frame>
 						<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" style="--chat-cover:{cover}px" data-content>

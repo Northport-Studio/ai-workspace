@@ -13,6 +13,7 @@ covers:
   - apps/web/src/lib/state/appearance.svelte.ts
   - apps/web/src/lib/account/AppearanceTab.svelte
   - apps/web/src/lib/account/AppearanceFields.svelte
+  - apps/web/src/lib/themes/**
   - packages/shared/ui/app/SidebarContainerRow.svelte
   - apps/web/src/lib/account/ContextTab.svelte
   - apps/web/src/lib/account/DefaultContextFields.svelte
@@ -50,6 +51,14 @@ from the defaults.
 - **Theme**: **System** (the default) follows the light or dark setting of
   your device, **Light** is dark text on light surfaces, **Dark** is light
   text on dark grey surfaces.
+- **Just for fun**: eleven themes (Windows 98, AI Slop, Minimal, SaaS,
+  1990s, 2000s and 2010s web, Terminal, Mac OS X Aqua, Corporate
+  enterprise and Extreme minimal) that restyle the whole workspace. They
+  change only how Yard looks: the layout, the navigation and what
+  everything does stay as they are. SaaS has a light and a dark of its own,
+  which follow System, Light and Dark. Some add decoration around the doc
+  (the Windows 98 Recycle Bin asks before it deletes a doc), and AI Slop
+  changes the tone of the agent's chat replies, never the files it writes.
 - **Text size**: **Default** is 16px text, as your browser sets it;
   **Large** makes everything an eighth larger, with 18px text. Your
   browser's zoom and font size settings work as well.

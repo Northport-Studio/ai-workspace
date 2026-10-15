@@ -1,0 +1,162 @@
+/* 1990s web (GeoCities): a black starfield, Comic Neue and Times, a rainbow bar, bevelled grey tables, blue links, a marquee and a hit counter.
+   The prototype's look, on the app's own DOM. Links and drag sources stay what they are. */
+@font-face { font-family: "Comic Neue"; src: url("./fonts/comic-neue-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Comic Neue"; src: url("./fonts/comic-neue-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Monoton"; src: url("./fonts/monoton.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Press Start 2P"; src: url("./fonts/press-start.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "VT323"; src: url("./fonts/vt323.woff2") format("woff2"); font-display: swap; }
+
+[data-skin="web90s"]:not(#_),
+[data-skin="web90s"]:not(#_) .frame-stone,
+[data-skin="web90s"]:not(#_) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
+	color-scheme: light;
+	--bg: #000; --bg-subtle: #000080; --canvas: #000; --surface: #c0c0c0; --surface-hover: #d4d0c8; --surface-active: #ffff00;
+	--line: #808080; --line-strong: #000; --text: #ff0; --text-muted: #0ff;
+	--accent: #c0c0c0; --accent-hover: #d4d0c8; --accent-contrast: #0000ee; --accent-text: #0000ee; --accent-subtle: #ffffcc;
+	--ok: #0a0; --ok-text: #060; --ok-bg: #0f0; --warn: #f90; --warn-text: #ff0; --warn-bg: #f00; --danger: #f00; --danger-text: #f00; --danger-bg: #fcc;
+	--info: #00f; --info-text: #00f; --info-bg: #ccf;
+	--focus: #f00; --logo: #ff0; --overlay-shadow: 3px 3px 0 #000;
+	--avatar-1: #ddd; --avatar-2: #fcc; --avatar-3: #cdf; --avatar-4: #fcf; --avatar-5: #eee; --avatar-6: #cff; --avatar-fg: #000;
+	--font-ui: "Comic Neue", "Comic Sans MS", cursive;
+	--sk-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Ccircle cx='7' cy='9' r='1' fill='white'/%3E%3Ccircle cx='38' cy='22' r='1.4' fill='%23ffff88'/%3E%3Ccircle cx='52' cy='48' r='.8' fill='white'/%3E%3Ccircle cx='21' cy='41' r='1' fill='%2388ffff'/%3E%3C/svg%3E");
+	--sk-serif: "Times New Roman", Times, serif;
+	--sk-pix: "Press Start 2P", monospace;
+}
+/* The workspace wrapper: in the app it sits below <html data-skin>; the catalog sample carries both on one element. */
+[data-skin="web90s"]:not(#_) [data-page="workspace"], [data-skin="web90s"][data-page="workspace"]:not(#_) { background: #000 var(--sk-star); font-family: var(--font-ui); font-size: 15px; color: var(--text); }
+[data-skin="web90s"]:not(#_) :is(.rounded-control, .rounded-panel, .rounded-full) { border-radius: 0; }
+[data-skin="web90s"]:not(#_) .text-body { font-size: 15px; line-height: 20px; }
+[data-skin="web90s"]:not(#_) .text-small { font-size: 13px; line-height: 17px; }
+[data-skin="web90s"]:not(#_) .text-reading { font-size: 16px; line-height: 22px; }
+[data-skin="web90s"]:not(#_) a { text-decoration: underline; }
+[data-skin="web90s"]:not(#_) * { scrollbar-color: #c0c0c0 #000080; scrollbar-width: auto; }
+
+/* The marquee runs above the top bar: the page wrapper's own first line */
+[data-skin="web90s"]:not(#_) [data-page="workspace"]::before, [data-skin="web90s"][data-page="workspace"]:not(#_)::before {
+	content: "\2605\2606\2605 WELCOME 2 YARD!!! \2605\2606\2605 you are visitor #000042 \2605 sign my GUESTBOOK \2605 best viewed in Netscape Navigator 4.0 at 800x600 \2605 this page is ALWAYS under construction \2605\2606\2605";
+	display: block; flex: none; height: 26px; overflow: hidden; white-space: nowrap; background: #000080; color: #ff0; font: 11px/26px var(--sk-pix); border-bottom: 3px ridge #c0c0c0; text-indent: 100%; animation: sk90-marquee 28s linear infinite;
+}
+@keyframes sk90-marquee { to { text-indent: -330%; } }
+@keyframes sk90-blink { to { visibility: hidden; } }
+
+/* Top bar: the rainbow */
+[data-skin="web90s"]:not(#_) [data-top-nav] { height: 52px; background: linear-gradient(90deg, #f00, #f90, #ff0, #0f0, #0ff, #00f, #f0f); border-bottom: 4px ridge #c0c0c0; --text: #000; --text-muted: #000; --surface-hover: rgb(255 255 255 / 0.35); }
+[data-skin="web90s"]:not(#_) [data-top-nav] a[aria-label="Yard home"] svg { filter: saturate(2) drop-shadow(1px 1px 0 #000); }
+[data-skin="web90s"]:not(#_) [data-context-switcher] { font-family: "Monoton", cursive; font-weight: 400; font-size: 20px; text-transform: uppercase; color: #fff; text-shadow: 2px 2px 0 #000, -1px -1px 0 #000; letter-spacing: 0; }
+[data-skin="web90s"]:not(#_) [data-context-switcher] > * { color: #fff; font-weight: 400; }
+[data-skin="web90s"]:not(#_) [data-context-switcher] span[title] { display: none; }
+[data-skin="web90s"]:not(#_) :is([data-invite] button, [data-top-search], [data-account-menu], [data-notifications] > button) { background: #c0c0c0; color: #000; border: 3px outset #fff; font-family: var(--sk-serif); font-size: 15px; height: 34px; }
+[data-skin="web90s"]:not(#_) [data-top-search] { background: #fff; border-style: inset; color: #555; }
+[data-skin="web90s"]:not(#_) kbd { border-radius: 0; color: #000; font-family: "VT323", monospace; font-size: 18px; background: #fff; border: 2px solid #0f0; }
+[data-skin="web90s"]:not(#_) [data-presence] span[title] { border: 2px outset #fff; font-family: var(--sk-serif); }
+
+/* Sidebar: navy, white Times, cyan underlined links with a » for an icon, a pointing hand for the page you are on */
+[data-skin="web90s"]:not(#_) :is([data-sidebar], [data-workspace-nav]) { background: #000080; border-right: 6px ridge #c0c0c0; font-family: var(--sk-serif); font-size: 16px; --text: #fff; --text-muted: #0ff; --surface-hover: rgb(255 255 255 / 0.18); --line: #c0c0c0; }
+[data-skin="web90s"]:not(#_) :is([data-sidebar], [data-workspace-nav]) .text-body, [data-skin="web90s"]:not(#_) :is([data-sidebar], [data-workspace-nav]) .text-small { font-size: 16px; font-family: var(--sk-serif); }
+[data-skin="web90s"]:not(#_) [data-sidebar-start-work] button { background: #c0c0c0; border: 3px outset #fff; color: #000; font-family: var(--sk-serif); font-size: 16px; height: 34px; font-weight: 400; box-shadow: none; }
+[data-skin="web90s"]:not(#_) [data-sidebar-nav] { color: #0ff; text-decoration: underline; min-height: 28px; }
+[data-skin="web90s"]:not(#_) [data-sidebar-nav] > svg { display: none; }
+[data-skin="web90s"]:not(#_) [data-sidebar-nav]::before { content: "\00bb"; color: #f0f; text-decoration: none; flex: none; }
+[data-skin="web90s"]:not(#_) [data-nav-doc][data-current] a, [data-skin="web90s"]:not(#_) a[aria-current="page"][data-sidebar-nav] { color: #f0f; font-weight: 700; }
+[data-skin="web90s"]:not(#_) [data-nav-doc][data-current] a::before, [data-skin="web90s"]:not(#_) a[aria-current="page"][data-sidebar-nav]::before { content: "\1F449"; }
+[data-skin="web90s"]:not(#_) [data-nav-doc][data-current], [data-skin="web90s"]:not(#_) [data-nav-doc][class*="bg-accent"] { background: transparent; color: #f0f; }
+[data-skin="web90s"]:not(#_) [data-nav-doc][data-current] svg, [data-skin="web90s"]:not(#_) [data-nav-doc-chats] { color: #ff0; }
+[data-skin="web90s"]:not(#_) [data-nav-section-fold] { justify-content: center; border-top: 2px groove #c0c0c0; }
+[data-skin="web90s"]:not(#_) [data-nav-section-fold] > span:first-child { display: none; }
+[data-skin="web90s"]:not(#_) [data-nav-section-fold] h2 { flex: 0 1 auto; color: #ff0; font-family: "Comic Neue"; font-size: 16px; font-weight: 700; }
+[data-skin="web90s"]:not(#_) [data-nav-section-fold] h2::before { content: "\2605 "; color: #f0f; }
+[data-skin="web90s"]:not(#_) [data-nav-count], [data-skin="web90s"]:not(#_) [data-nav-note] { color: #ff0; font-family: var(--sk-serif); }
+[data-skin="web90s"]:not(#_) [data-sidebar] [data-nav-note] { font-family: var(--sk-pix); font-size: 7px; line-height: 10px; padding: 3px 4px; background: #0f0; color: #000; border-radius: 0; }
+[data-skin="web90s"]:not(#_) [data-sidebar] [data-nav-note].text-warn-text { background: #f00; color: #ff0; }
+[data-skin="web90s"]:not(#_) [data-sidebar] [data-nav-note].text-danger-text { background: #f00; color: #ff0; }
+[data-skin="web90s"]:not(#_) [data-sidebar-section="foot"] { border-top: 3px dashed #ff0; }
+[data-skin="web90s"]:not(#_) [data-sidebar-section="foot"] button { border: 2px outset #fff; background: #c0c0c0; color: #000; }
+[data-skin="web90s"]:not(#_) [data-nav-runner] { color: #ff0; }
+
+/* The doc column: black stars, a silver bar, a construction stripe, a column on the left for the counter */
+[data-skin="web90s"]:not(#_) [data-doc-page] { background: transparent; }
+[data-skin="web90s"]:not(#_) [data-doc-bar] { background: #c0c0c0; border-bottom: 3px ridge #fff; --text: #000; --text-muted: #00c; color: #000; font-family: var(--sk-serif); }
+[data-skin="web90s"]:not(#_) [data-doc-crumb] { color: #800080; font-family: "Comic Neue"; }
+[data-skin="web90s"]:not(#_) [data-doc-saved] { border: 2px inset #fff; background: #fff; color: #000; }
+[data-skin="web90s"]:not(#_) [data-doc-bar] button:not([data-doc-start-work]):not([aria-label="More"]) { background: #c0c0c0; border: 3px outset #fff; color: #000; font-family: var(--sk-serif); font-size: 15px; height: 32px; }
+[data-skin="web90s"]:not(#_) [data-doc-bar] [aria-label="More"] { border: 2px outset #fff; background: #c0c0c0; color: #000; }
+[data-skin="web90s"]:not(#_) button[class*="bg-accent"]:not([class*="bg-accent-subtle"]) { background: #c0c0c0; color: #0000ee; border: 3px outset #fff; text-decoration: underline; font-weight: 700; font-family: var(--sk-serif); box-shadow: none; }
+[data-skin="web90s"]:not(#_) [data-doc-scroll] { background: #000 var(--sk-star); }
+[data-skin="web90s"]:not(#_) [data-doc-scroll]::before { content: "UNDER CONSTRUCTION"; display: block; height: 34px; line-height: 34px; text-align: center; color: #000; font: 12px/34px var(--sk-pix);
+	background: linear-gradient(#ff0, #ff0) center / 316px 26px no-repeat, linear-gradient(#000, #000) center / 322px 32px no-repeat, repeating-linear-gradient(45deg, #ff0 0 16px, #000 16px 32px); }
+[data-skin="web90s"]:not(#_) [data-doc-scroll] > div { max-width: 980px; padding-left: 210px; }
+[data-skin="web90s"]:not(#_) [data-doc-body], [data-skin="web90s"]:not(#_) :is(.paper-doc, .ProseMirror) { background: transparent; color: #ff0; }
+[data-skin="web90s"]:not(#_) [data-doc-body] { --text: #ff0; --text-muted: #0ff; }
+[data-skin="web90s"]:not(#_) :is(.paper-doc, .ProseMirror) { font-family: "Comic Neue", cursive; font-size: 15px; line-height: 25px; }
+[data-skin="web90s"]:not(#_) [data-doc-title] { font-family: "Comic Neue"; font-weight: 700; color: #ff0; font-size: 28px; text-shadow: none; }
+[data-skin="web90s"]:not(#_) [data-doc-meta] { color: #0ff; font-size: 14px; }
+[data-skin="web90s"]:not(#_) :is(.paper-doc, .ProseMirror) h2 { text-transform: uppercase; color: #ff0; font-size: 20px; letter-spacing: 1px; font-weight: 400; }
+[data-skin="web90s"]:not(#_) :is(.paper-doc, .ProseMirror) h2::before { content: "*** "; color: #f0f; }
+[data-skin="web90s"]:not(#_) :is(.paper-doc, .ProseMirror) h2::after { content: " ***"; color: #f0f; }
+[data-skin="web90s"]:not(#_) :is(.paper-doc, .ProseMirror) li::marker { color: #f0f; }
+[data-skin="web90s"]:not(#_) :is(.paper-doc, .ProseMirror) a { color: #0ff; }
+
+/* Cards: a dotted magenta frame; each card a table cell with a ridge, a navy header and a pastel body */
+[data-skin="web90s"]:not(#_) .doc-cards { border: 4px dotted #f0f; border-radius: 0; background: transparent; padding: 8px; }
+[data-skin="web90s"]:not(#_) [data-cards-head] { color: #0ff; font-family: var(--sk-serif); }
+[data-skin="web90s"]:not(#_) [data-doc-embed] { border: 4px ridge #c0c0c0; border-radius: 0; background: #fff; color: #000; font-family: var(--sk-serif); font-size: 15px; box-shadow: none; --text: #000; --text-muted: #222; --line: #000; overflow: hidden; }
+[data-skin="web90s"]:not(#_) [data-doc-embed="note"] { background: #ffffcc; }
+[data-skin="web90s"]:not(#_) [data-doc-embed="repo"] { background: #ccffff; }
+[data-skin="web90s"]:not(#_) [data-doc-embed="other"] { background: #ccffcc; }
+[data-skin="web90s"]:not(#_) [data-doc-embed="project"] { background: #ffccff; }
+[data-skin="web90s"]:not(#_) [data-doc-embed="link"] { background: #ccffff; }
+[data-skin="web90s"]:not(#_) .doc-card:nth-child(3) [data-doc-embed="note"] { background: #ff99cc; transform: rotate(2deg); }
+[data-skin="web90s"]:not(#_) [data-doc-embed][data-embed-size="card"] > span:first-child { margin: -10px -12px 2px; padding: 2px 6px; background: #000080; color: #fff; font: 700 12px Arial, sans-serif; --text-muted: #fff; }
+[data-skin="web90s"]:not(#_) [data-doc-embed][data-embed-size="card"] > button { font-family: "Comic Neue"; font-size: 18px; font-weight: 700; color: #c00; text-decoration: underline; }
+[data-skin="web90s"]:not(#_) .doc-card:first-child [data-doc-embed] > button { background: linear-gradient(90deg, #f00, #f90, #0a0, #00f, #90f); -webkit-background-clip: text; background-clip: text; color: transparent; align-self: flex-start; }
+[data-skin="web90s"]:not(#_) [data-doc-embed][data-embed-size="full"] { background: #fff; border: 5px ridge #f00; }
+[data-skin="web90s"]:not(#_) [data-doc-embed][data-embed-size="full"] > span:first-child button { color: #c00; font-family: "Comic Neue"; font-size: 18px; text-decoration: underline; }
+[data-skin="web90s"]:not(#_) [data-embed-tag] { background: #000080; color: #fff; border: 0; font-family: Arial, sans-serif; font-weight: 700; font-size: 11px; }
+[data-skin="web90s"]:not(#_) [data-embed-screen] img, [data-skin="web90s"]:not(#_) [data-doc-embed] img { border: 2px solid #000; background: #fff; border-radius: 0; }
+
+/* Chat: hot pink with a magenta tab bar, a guestbook banner, dashed blue bubbles */
+[data-skin="web90s"]:not(#_) [data-doc-chats] { background: #ff99cc; border-left: 6px ridge #c0c0c0; font-family: var(--sk-serif); --text: #000; --text-muted: #222; --line: #f0f; --line-strong: #000; color: #000; }
+[data-skin="web90s"]:not(#_) [data-chat-tabs] { background: #f0f; border-bottom: 3px ridge #fff; --text: #ff0; --text-muted: #ff0; height: 48px; }
+[data-skin="web90s"]:not(#_) [data-chat-tabs] button, [data-skin="web90s"]:not(#_) [data-chat-tabs] [role="tablist"] > span { color: #ff0; font-family: "Comic Neue"; background: transparent; border-color: transparent; text-decoration: underline; }
+[data-skin="web90s"]:not(#_) [data-chat-tabs] [role="tablist"] > span:first-child { border: 2px inset #fff; background: #c0c0c0; }
+[data-skin="web90s"]:not(#_) [data-chat-tabs] [role="tablist"] > span:first-child button { color: #00f; }
+[data-skin="web90s"]:not(#_) [data-doc-chat-tabs] { background: #f0f; }
+[data-skin="web90s"]:not(#_) [data-chat-on-doc] { color: #000; border-color: #f0f; }
+[data-skin="web90s"]:not(#_) [data-side-body="chat"]::before { content: "\1F4D6  Sign my Guestbook!!  \1F4D6"; display: block; flex: none; text-align: center; padding: 6px; font: 700 15px "Comic Neue", cursive; color: #00f; text-decoration: underline; background: #ffff99; border-bottom: 3px double #f0f; }
+[data-skin="web90s"]:not(#_) [data-chat-feed] { color: #000; }
+[data-skin="web90s"]:not(#_) [data-chat-author] { color: #800080; font-family: "Comic Neue"; font-weight: 700; }
+[data-skin="web90s"]:not(#_) [data-chat-message="user"] > div > div { background: #fff; color: #000; border: 2px dashed #00f; border-radius: 0; }
+[data-skin="web90s"]:not(#_) [data-chat-message="system"] span { color: #800080; }
+[data-skin="web90s"]:not(#_) [data-chat-message] code { background: #ffffcc; color: #000; }
+[data-skin="web90s"]:not(#_) [data-chat-action-state] { background: #ffffcc; border: 3px double #000; border-radius: 0; color: #000; }
+[data-skin="web90s"]:not(#_) [data-chat-action-state] span.font-semibold { color: #f00; font-family: "Comic Neue"; font-weight: 700; }
+[data-skin="web90s"]:not(#_) [data-chat-action-item], [data-skin="web90s"]:not(#_) [data-chat-action="create"] { background: #c0c0c0; border: 3px outset #fff; color: #000; border-radius: 0; font-family: var(--sk-serif); }
+[data-skin="web90s"]:not(#_) [data-chat-action="create"] { color: #0000ee; text-decoration: underline; font-weight: 700; height: 34px; }
+[data-skin="web90s"]:not(#_) [data-chat-reply] { border: 0; }
+
+/* Composers: white, inset; the mode row is blue links, the active one yellow on red */
+[data-skin="web90s"]:not(#_) [data-composer] { --text: #000; --text-muted: #008b8b; --line: #000; --line-strong: #000; }
+[data-skin="web90s"]:not(#_) [data-composer] [data-field="box"] { background: #fff; border: 3px inset #fff; border-radius: 0; box-shadow: none; color: #000; }
+[data-skin="web90s"]:not(#_) [data-composer] textarea { font-family: "Comic Neue"; color: #000; }
+[data-skin="web90s"]:not(#_) [data-composer-modes] { background: transparent; border: 0; }
+[data-skin="web90s"]:not(#_) [data-composer-mode], [data-skin="web90s"]:not(#_) [data-composer-attach] { color: #00f; text-decoration: underline; background: transparent; border-radius: 0; font-family: var(--sk-serif); font-size: 15px; }
+[data-skin="web90s"]:not(#_) [data-composer-mode][aria-checked="true"], [data-skin="web90s"]:not(#_) [data-composer-mode][aria-selected="true"], [data-skin="web90s"]:not(#_) [data-composer-mode][aria-pressed="true"], [data-skin="web90s"]:not(#_) [data-composer-mode].bg-surface-active, [data-skin="web90s"]:not(#_) [data-composer-mode][class*="bg-accent"] { background: #ff0; color: #f00; font-weight: 700; }
+[data-skin="web90s"]:not(#_) [data-composer-chip] { border: 2px solid #0a0; background: #fff; color: #00f; border-radius: 0; }
+[data-skin="web90s"]:not(#_) [data-composer-model] { background: #fff; border: 2px solid #000; color: #000; }
+[data-skin="web90s"]:not(#_) [data-composer-send] { background: #c0c0c0; border: 3px outset #fff; color: #000; box-shadow: none; }
+[data-skin="web90s"]:not(#_) [data-work-dock] { border-radius: 0; }
+
+/* Footer: a grey status bar */
+[data-skin="web90s"]:not(#_) footer[data-tap-region="footer"] { background: #c0c0c0; border-top: 3px ridge #fff; color: #000; font-family: var(--sk-serif); --text: #000; --text-muted: #222; }
+[data-skin="web90s"]:not(#_) footer[data-tap-region="footer"] button { color: #000; }
+[data-skin="web90s"]:not(#_) footer[data-tap-region="footer"] button:hover { background: #d4d0c8; }
+[data-skin="web90s"]:not(#_) [data-footer-unsaved] button { background: #f00; color: #ff0; font-family: var(--sk-pix); font-size: 8px; }
+[data-skin="web90s"]:not(#_) footer[data-tap-region="footer"]::after { content: "Best viewed with Netscape Navigator 4 \2605 \00a9 1998"; font-size: 12px; color: #800; padding-left: 12px; white-space: nowrap; }
+
+/* Decoration (decor/Web90s.svelte): the counter, the webring, the stickers */
+[data-skin="web90s"]:not(#_) .decor-column { position: absolute; left: 12px; top: 100px; width: 176px; display: flex; flex-direction: column; gap: 12px; font-family: var(--sk-serif); font-size: 14px; color: #fff; text-align: left; }
+[data-skin="web90s"]:not(#_) .decor-counter span { display: inline-block; margin: 4px 0 0 2px; font: 24px/26px "VT323", monospace; background: #000; color: #0f0; border: 2px inset #888; padding: 0 4px; letter-spacing: 3px; }
+[data-skin="web90s"]:not(#_) .decor-ring { color: #0ff; border: 3px ridge #c0c0c0; padding: 4px 10px; background: #330066; font-size: 13px; }
+[data-skin="web90s"]:not(#_) .decor-new1, [data-skin="web90s"]:not(#_) .decor-new2 { position: absolute; font: 10px var(--sk-pix); padding: 3px 5px; background: #f00; color: #ff0; border: 2px solid #ff0; transform: rotate(-12deg); animation: sk90-blink 1s steps(2) infinite; }
+[data-skin="web90s"]:not(#_) .decor-new1 { left: 470px; top: 100px; }
+[data-skin="web90s"]:not(#_) .decor-new2 { right: 450px; top: 290px; background: #ff0; color: #f00; border-color: #f00; transform: rotate(10deg); animation: none; }
