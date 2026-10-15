@@ -45,7 +45,7 @@ import { hostingDir } from "./hosting/migrate.ts";
 import { storeSource } from "./hosting/preflight.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
-import { saveRotatedToken } from "./persist.ts";
+import { loadPersistedConfig, saveRotatedToken, updatePersistedConfig } from "./persist.ts";
 import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
 import { dataDirProblem } from "./data-dir-mount.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
@@ -388,6 +388,10 @@ export class Runner {
 			device: () => this.link?.deviceIdentity ?? null,
 			keys: () => this.link?.directKeys ?? [],
 			open: (v) => this.vault.open(v.sealed, v.aad),
+			persistListen: (listen) => {
+				const saved = loadPersistedConfig(config.dataDir)?.hosting ?? {};
+				updatePersistedConfig(config.dataDir, { hosting: { ...saved, listen } });
+			},
 			...options.hosting,
 		});
 		this.hosting.register(this.registry);
