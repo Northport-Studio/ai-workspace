@@ -10,7 +10,7 @@ import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { isSheetChat } from "../lib/chat/engine.ts";
 import { draftMonitorsMessage } from "../lib/chat/prompt.ts";
 import { monitorRefs } from "../lib/monitors/context.ts";
-import { sheetPlace, tabLabel } from "../lib/sheets.ts";
+import { canvasPlace, sheetPlace, tabLabel } from "../lib/sheets.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { boardAccess, type Need, requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 import { isInstanceAdmin } from "../middleware/auth.ts";
@@ -19,7 +19,7 @@ import { MIN_CONCURRENCY_VERSION } from "./runners.ts";
 const tags = ["chat"];
 const IdParam = z.object({ id: z.string() });
 
-const ScopeQuery = z.object({ container: z.string().optional() });
+const ScopeQuery = z.object({ container: z.string().optional(), /** A canvas (`sht_…`): its own chats, which read that canvas whole and nothing else. */ canvas: z.string().max(40).optional() });
 /** The chats of one board (`board`), and of one doc of it (`doc`; `none`: on the board, no doc). */
 const ListQuery = ScopeQuery.extend({ board: z.string().max(40).optional(), doc: z.union([z.literal("none"), z.string().regex(/^doc_[0-9a-z]{6,40}$/)]).optional() });
 /** A new chat started from a board's doc: as the body, or as `?board=&doc=`. */
@@ -166,6 +166,14 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 	}
 
 	/** A board of this workspace the person may open; any other is not found. */
+	/** A canvas of this workspace the person may open (a `canvas` sheet): its id, else 404. Undefined: no canvas asked for. */
+	async function canvasIn(workspaceId: string, userId: string, canvasId: string | undefined): Promise<string | null> {
+		if (!canvasId) return null;
+		const found = await canvasPlace(db, userId, workspaceId, canvasId);
+		if (!found) throw new RequestError(404, "canvas_not_found", "This canvas is gone, or you may not open it.");
+		return canvasId;
+	}
+
 	async function boardIn(workspaceId: string, userId: string, boardId: string): Promise<void> {
 		const standing = await boardAccess(db, userId, boardId);
 		if (!standing || standing.workspace.id !== workspaceId) throw new RequestError(404, "board_not_found");
@@ -196,7 +204,8 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(workspaceChat, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
 		const containerId = await containerIn(scope.workspace.id, c.req.valid("query").container);
-		return c.json(await chats.state(await chats.ensure(scope.workspace.id, containerId, scope.auth.user.id)), 200);
+		const canvasId = containerId ? null : await canvasIn(scope.workspace.id, scope.auth.user.id, c.req.valid("query").canvas);
+		return c.json(await chats.state(await chats.ensure(scope.workspace.id, containerId, scope.auth.user.id, canvasId)), 200);
 	});
 
 	v1.openapi(list, async (c) => {
@@ -205,7 +214,8 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const containerId = await containerIn(scope.workspace.id, query.container);
 		// A board this person may not open has no chats for them.
 		if (query.board) await boardIn(scope.workspace.id, scope.auth.user.id, query.board);
-		return c.json({ chats: await chats.list(scope.workspace.id, containerId, scope.auth.user.id, { board: query.board, doc: query.doc }) }, 200);
+		const canvasId = containerId ? null : await canvasIn(scope.workspace.id, scope.auth.user.id, query.canvas);
+		return c.json({ chats: await chats.list(scope.workspace.id, containerId, scope.auth.user.id, { board: query.board, doc: query.doc, ...(canvasId ? { canvas: canvasId } : {}) }) }, 200);
 	});
 
 	v1.openapi(create, async (c) => {
@@ -219,7 +229,8 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const boardId = parsed.data.boardId ?? query.board;
 		const docId = parsed.data.docId ?? query.doc;
 		if (boardId && !containerId) await boardIn(scope.workspace.id, scope.auth.user.id, boardId);
-		const place = containerId ? {} : { ...(boardId ? { boardId } : {}), ...(docId ? { docId } : {}), ...(parsed.data.title ? { title: parsed.data.title } : {}) };
+		const canvasId = containerId ? null : await canvasIn(scope.workspace.id, scope.auth.user.id, parsed.data.canvasId ?? query.canvas);
+		const place = containerId ? {} : { ...(boardId ? { boardId } : {}), ...(docId ? { docId } : {}), ...(canvasId ? { canvasId } : {}), ...(parsed.data.title ? { title: parsed.data.title } : {}) };
 		return c.json(await chats.state(await chats.create(scope.workspace.id, containerId, scope.auth.user.id, place)), 200);
 	});
 

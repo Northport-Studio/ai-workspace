@@ -1,4 +1,4 @@
-import type { ChatAction, ChatContextCanvas, ChatContextDoc, ChatFiledAction, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
+import type { ChatAction, ChatContextCanvas, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
@@ -341,6 +341,11 @@ export const chat = pgTable(
 		 */
 		boardId: text("board_id"),
 		docId: text("doc_id"),
+		/**
+		 * What the chat is about, set when it is made for one canvas (`canvas`, with `sheetId` the canvas). Null: read from
+		 * the columns above (`chatScopeOf`): a project's, a block's, an investigation's, a doc's, else the workspace's.
+		 */
+		scope: text("scope", { enum: ["canvas"] }),
 		status: text("status", { enum: ["idle", "running", "awaiting_input", "error", "background"] }).notNull().default("idle"),
 		/** The turn running in this chat, while one runs: after an API restart it is carried on from here. */
 		turnId: text("turn_id"),
@@ -440,6 +445,8 @@ export interface ChatMessageMeta {
 	fromProject?: ChatProjectRef;
 	/** A system line saying an agent of this chat sent a message to another project: which one. */
 	sentTo?: ChatProjectRef;
+	/** A user message another chat's agent sent (`yard chat message`): that chat. */
+	fromChat?: ChatFromChat;
 	/** A user message that gave docs as context, or chose a prototype run's preferences: a retry gives them again. */
 	contextDocs?: ChatContextDoc[];
 	/** Canvases given whole as context: a retry gives them again. */
@@ -500,6 +507,10 @@ export const chatQueue = pgTable(
 		fromContainerId: text("from_container_id").references(() => container.id, { onDelete: "set null" }),
 		/** The page the message was written on, when the agent is told about it: `quick-start`. */
 		place: text("place", { enum: ["quick-start"] }),
+		/** Sent by another chat's agent (`yard chat message`): that chat. A turn it starts never wakes another chat. */
+		fromChat: jsonb("from_chat").$type<ChatFromChat>(),
+		/** Where the person was when they sent it (page, item, canvas tab): the prompt says so for this message only. */
+		location: jsonb("location").$type<ChatPlace>(),
 		/** Sent from the "Draft monitors" dialog: what it chose. The turn's prompt carries the instructions for it; `text` is the one sentence the chat shows. */
 		draftMonitors: jsonb("draft_monitors").$type<DraftMonitorsChoice>(),
 		/** Monitors named as context without a board block ("Ask the agent to check"): their own ids. */

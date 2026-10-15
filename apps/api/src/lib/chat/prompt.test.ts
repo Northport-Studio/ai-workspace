@@ -85,19 +85,23 @@ describe("chat context", () => {
 		expect(buildPrompt({ ...base, sheet: { name: "Dev", dir: "sheets/sht_dev/" }, context: { ...context, lines: [] } })).toContain("nothing is pinned on sheet “Dev”");
 	});
 
-	test("every workspace message names its board and tab, lists the board's tabs, and keeps other boards out", () => {
+	test("every workspace message says which page, item and canvas tab it was written on, never a board", () => {
 		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], notes: [], repos: [], empty: true } };
-		const cutroom = buildPrompt({ ...base, sheet: { name: "Edits", dir: "sheets/sht_e/" }, board: { name: "Cutroom", tab: "Edits", dir: "sheets/sht_e/", tabs: [{ name: "Edits", dir: "sheets/sht_e/" }, { name: "Takes", dir: "sheets/sht_t/" }] } });
-		expect(cutroom).toContain("# The board of this message");
-		expect(cutroom).toContain("This message was sent from the board “Cutroom”, tab “Edits”: its notes are in sheets/sht_e/canvas/");
-		expect(cutroom).toContain("The workspace's other boards are separate");
-		expect(cutroom).toContain("when earlier turns worked on another board, this message's board is the one that counts now");
-		expect(cutroom).toContain("- “Takes” — sheets/sht_t/canvas/");
-		// The first tab of the first board is named too, so a chat coming back from another board moves back with it.
-		const home = buildPrompt({ ...base, board: { name: "Homepage", tab: "Canvas", dir: "", tabs: [{ name: "Canvas", dir: "" }] } });
-		expect(home).toContain("sent from the board “Homepage”, tab “Canvas”: its notes are in canvas/, `yard-canvas` run in the workspace home");
-		expect(home).not.toContain("The tabs of “Homepage”");
-		expect(buildPrompt(base)).not.toContain("# The board of this message");
+		const canvasTab = buildPrompt({ ...base, sheet: { name: "Takes", dir: "sheets/sht_t/" }, where: { page: "canvas", title: "Cutroom", tab: { name: "Takes", dir: "sheets/sht_t/" }, tabs: [{ name: "Edits", dir: "sheets/sht_e/" }, { name: "Takes", dir: "sheets/sht_t/" }] } });
+		expect(canvasTab).toContain("# Where the person is");
+		expect(canvasTab).toContain("The person is on the canvas “Cutroom”, tab “Takes”: its notes are in sheets/sht_t/canvas/");
+		expect(canvasTab).toContain("it is the one that counts now");
+		expect(canvasTab).toContain("- “Takes” (open now) — sheets/sht_t/canvas/");
+		expect(canvasTab).toContain("- “Edits” — sheets/sht_e/canvas/");
+		const doc = buildPrompt({ ...base, where: { page: "doc", title: "Editors compared", tabs: [] } });
+		expect(doc).toContain("The person is on a doc “Editors compared”.");
+		const project = buildPrompt({ ...base, where: { page: "project", title: "Bulk select", tabs: [], items: { docs: [{ id: "doc_1", title: "Specs" }], canvases: [{ id: "sht_c", title: "Cutroom" }], projects: [{ slug: "bulk", title: "Bulk select" }] } } });
+		expect(project).toContain("The person is on a project “Bulk select”.");
+		expect(project).toContain("Canvases:\n- “Cutroom”");
+		expect(project).toContain("Projects:\n- “Bulk select” (bulk)");
+		for (const text of [canvasTab, doc, project]) expect(text.toLowerCase()).not.toContain("board");
+		expect(buildPrompt(base)).not.toContain("# Where the person is");
+		expect(buildPrompt(base).toLowerCase()).not.toMatch(/\bboards?\b/);
 	});
 
 	test("a project turn names the blocks and repositories added from its chat since the last message", () => {
@@ -110,11 +114,11 @@ describe("chat context", () => {
 		expect(buildPrompt({ ...workspace, added: { blocks: [{ id: "blk_1", title: "Login flow" }], repos: [] } })).not.toContain("Newly added");
 	});
 
-	test("a board that keeps docs is told how to file things, with its rules, docs and folders, instead of the canvas tools", () => {
+	test("the docs are told how to file things, with its rules, docs and folders, instead of the canvas tools", () => {
 		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], notes: [], repos: [], empty: true } };
 		const library = { docs: [{ id: "doc_abc123", title: "Editors compared", file: "sheets/sht_r/docs/editors-compared.md" }], folders: [{ folder: "Research", count: 0 }, { folder: "Research/editors", count: 3 }], uploads: 2, filingRules: "- Research goes in `Research/<topic>`." };
-		const filed = buildPrompt({ ...base, board: { name: "Research", tab: "Tab 1", dir: "sheets/sht_r/", tabs: [{ name: "Tab 1", dir: "sheets/sht_r/" }], library } });
-		expect(filed).toContain("# Filing things on the board");
+		const filed = buildPrompt({ ...base, where: { page: "docs", tab: { name: "", dir: "sheets/sht_r/" }, tabs: [], library } });
+		expect(filed).toContain("# Workspace library");
 		expect(filed).not.toContain("# Putting things on the canvas");
 		expect(filed).toContain("- Research goes in `Research/<topic>`.");
 		expect(filed).toContain("`yard-canvas file <path|block> --folder <folder>`");
@@ -125,16 +129,16 @@ describe("chat context", () => {
 		expect(filed).toContain("- “Editors compared” — sheets/sht_r/docs/editors-compared.md (id doc_abc123)");
 		expect(filed).toContain("- Research/editors (3)");
 		expect(filed).toContain("2 blocks wait in Uploads.");
-		expect(filed).not.toContain("The tabs of “Research”");
-		// A project's canvas keeps its canvas tools whatever its board is.
+		expect(filed.toLowerCase()).not.toContain("board");
+		// A project's canvas keeps its canvas tools.
 		const project = buildPrompt({ ...base, mode: "implement", container: { slug: "bulk", title: "Bulk", status: "ready", instructions: "", spec: "" } });
 		expect(project).toContain("# Putting things on the canvas");
-		expect(project).not.toContain("# Filing things on the board");
+		expect(project).not.toContain("# Workspace library");
 		// Screens marked not kept are dropped from the next round.
 		expect(filed).toContain("A screen marked not kept");
 		// A runner that reads question fences: the agent asks in the doc, naming this chat.
 		expect(filed).not.toContain("# Asking in the doc");
-		const asks = buildPrompt({ ...base, board: { name: "Research", tab: "Tab 1", dir: "sheets/sht_r/", tabs: [{ name: "Tab 1", dir: "sheets/sht_r/" }], library: { ...library, chat: "cht_abc123" } } });
+		const asks = buildPrompt({ ...base, where: { page: "docs", tab: { name: "", dir: "sheets/sht_r/" }, tabs: [], library: { ...library, chat: "cht_abc123" } } });
 		expect(asks).toContain("# Asking in the doc");
 		expect(asks).toContain("```question\nid: q-research-home\nchat: cht_abc123\n");
 	});

@@ -258,7 +258,7 @@ describe("hosting with Docker", () => {
 
 		const good = await auth(host, `${HOSTED_AUTH_PATH}?ticket=good-ticket&next=${encodeURIComponent("https://evil.test/")}`);
 		expect(good.status).toBe(302);
-		expect(good.headers.get("location")).toBe("/");
+		expect(good.headers.get("location")).toBe(`https://${host}/`);
 		const cookie = good.headers.get("set-cookie")!;
 		expect(cookie).toMatch(new RegExp(`^${HOSTED_COOKIE}=[^;]+; Path=/; Max-Age=\\d+; HttpOnly; SameSite=Lax$`));
 		const value = cookie.split(";")[0]!;
@@ -558,6 +558,74 @@ describe("a start that finds no apps", () => {
 			expect(state.result.listen).toBe("127.0.0.1:8444");
 		} finally {
 			hosting.stop();
+		}
+	});
+
+	test("the port chosen behind another proxy is written down and kept across a restart, even though the runner's own proxy now holds it", async () => {
+		const ps = "coolify-proxy\t0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp";
+		const docker = new FakeDocker();
+		docker.handler = (args) => (args[0] === "ps" ? { code: 0, stdout: ps, stderr: "" } : null);
+		// Another runner on the server already has 8443.
+		const hostProcess = async (_h: string, port: number) => (port === 8443 ? "docker-proxy" : null);
+		const first = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }), hostProcess });
+		try {
+			const state = await first.call("hosting.configure", settings());
+			expect(state.result.listen).toBe("127.0.0.1:8444");
+			expect(JSON.parse(readFileSync(join(first.dir, "behind-listen.json"), "utf8")).listen).toBe("127.0.0.1:8444");
+		} finally {
+			first.hosting.stop();
+		}
+		// A restart: 8444 is now published by our own yard-proxy (and 8445 is free, 8443 still taken). The port stays.
+		const own = `${ps}\nyard-proxy\t127.0.0.1:8444->8000/tcp`;
+		docker.handler = (args) => (args[0] === "ps" ? { code: 0, stdout: own, stderr: "" } : null);
+		const again = hostingWith(docker, fakeApi(), first.dir, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }), hostProcess: async (_h, port) => (port === 8443 || port === 8444 ? "docker-proxy" : null) });
+		try {
+			const state = await again.call("hosting.configure", settings());
+			expect(state.result).toMatchObject({ proxy: "up", lastError: null, listen: "127.0.0.1:8444" });
+		} finally {
+			again.hosting.stop();
+		}
+	});
+
+	test("a persisted port that something else holds is an error naming the holder with the next free port, not a new port", async () => {
+		const ps = "coolify-proxy\t0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp\nother-runner-proxy\t127.0.0.1:8444->8000/tcp";
+		const docker = new FakeDocker();
+		docker.handler = (args) => (args[0] === "ps" ? { code: 0, stdout: ps, stderr: "" } : null);
+		const dir = mkdtempSync(join(tmpdir(), "yard-hosting-"));
+		writeFileSync(join(dir, "behind-listen.json"), JSON.stringify({ listen: "127.0.0.1:8444" }));
+		const { hosting, call } = hostingWith(docker, fakeApi(), dir, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
+		try {
+			const state = await call("hosting.configure", settings());
+			expect(state.result.proxy).toBe("down");
+			expect(state.result.lastError).toContain("port 8444 is taken by other-runner-proxy");
+			expect(state.result.lastError).toContain("127.0.0.1:8445");
+			expect(state.result.listenSuggestion).toBe("127.0.0.1:8445");
+			expect(docker.count((c) => c[0] === "run" && c.includes("yard-proxy"))).toBe(0);
+			expect(JSON.parse(readFileSync(join(dir, "behind-listen.json"), "utf8")).listen).toBe("127.0.0.1:8444");
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("an explicit address that is taken: the holder is named and the suggestion is the next free loopback port, never 0.0.0.0", async () => {
+		const docker = new FakeDocker();
+		const hostProcess = async (_h: string, port: number) => (port === 443 ? "nginx" : port === 9443 ? "node" : null);
+		const { hosting, call } = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "machine" }), hostProcess });
+		try {
+			const state = await call("hosting.configure", settings());
+			expect(state.result.lastError).toContain("port 443 is taken by nginx");
+			expect(state.result.listenSuggestion).toBe("127.0.0.1:8443");
+		} finally {
+			hosting.stop();
+		}
+		const moved = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }), hostProcess });
+		try {
+			const state = await moved.call("hosting.configure", settings({ listen: "127.0.0.1:9443" }));
+			expect(state.result.lastError).toContain("port 9443 is taken by node");
+			expect(state.result.listenSuggestion).toBe("127.0.0.1:9444");
+			expect(state.result.listenSuggestion).not.toContain("0.0.0.0");
+		} finally {
+			moved.hosting.stop();
 		}
 	});
 

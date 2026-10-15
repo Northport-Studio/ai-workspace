@@ -1,12 +1,13 @@
 <script lang="ts">
 	/*
 	 * The tabs of the open board, on a strip along the bottom of a canvas (or a row of their own over a phone's tools): pick one, "+" for a new one, double-click to rename,
-	 * and each tab's menu for its name, order and deleting. The boards themselves, and who may open each, are in the sidebar.
+	 * and each tab's menu for its name, order and deleting. Who may open a tab is its menu's "Access…".
 	 */
 	import { goto } from "$app/navigation";
 	import { ConfirmDialog } from "@yard/shared/ui";
 	import { errorText } from "#lib/state/nav.ts";
-	import { tabName } from "#lib/state/sheets.svelte.ts";
+	import { SheetAccessState, tabName } from "#lib/state/sheets.svelte.ts";
+	import SheetAccessDialog from "#lib/workspace/SheetAccessDialog.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import SheetTabs, { type SheetTab } from "./SheetTabs.svelte";
 
@@ -34,6 +35,13 @@
 	let creating = $state(false);
 	let deleting = $state.raw<{ id: string; name: string; last: boolean } | null>(null);
 	let deleteBusy = $state(false);
+	let access = $state.raw<SheetAccessState | null>(null);
+
+	function openAccess(id: string) {
+		if (!sheets) return;
+		access = new SheetAccessState(sheets, id);
+		void access.load();
+	}
 
 	function select(id: string | null) {
 		if (onBoard) session.openSheet(id);
@@ -91,10 +99,15 @@
 	onrenamestart={(id) => (renaming = id)}
 	onrename={(id, name) => void rename(id, name)}
 	onmove={(id, by) => void sheets?.move(id, by).catch((err) => session.toast(errorText(err), "error"))}
+	onaccess={openAccess}
 	ondelete={(id) => (deleting = { id, name: sheets?.byId(id)?.name ?? "this tab", last: tabs.length === 1 })}
 	count={onBoard ? session.boardCount : undefined}
 	onrunstats={onBoard && session.canEdit && session.openTab?.runStats && session.openTab.blocks().some((block) => block.type === "stat") ? () => session.openTab?.runStats?.() : undefined}
 />
+
+{#if access}
+	<SheetAccessDialog {access} onclose={() => (access = null)} />
+{/if}
 
 {#if deleting}
 	<ConfirmDialog

@@ -55,54 +55,174 @@ If Yard shows a red notice about the data directory, see
 
 Open the runner's **Settings** in Yard and turn **Hosting** on.
 
-On Coolify, port 443 belongs to `coolify-proxy`. The runner notices that on
-its own and goes **behind** it: it listens on `127.0.0.1:8443`, turns TLS off
-and takes no port 80. The Hosting settings say so (*Found coolify-proxy on
-the port, so this runner went behind it by itself*). If you had chosen
-another address yourself, they name the holder and offer **Run behind another
-proxy** instead. The page [Hosting behind another
-proxy](behind-proxy.md) explains each part.
+### Why it shows "Down" on Coolify {#why-down}
 
-Then choose how visitors reach your apps. You have two options.
+`coolify-proxy` (Traefik) owns ports 80 and 443 on the server. Yard's own
+proxy wants 443, and port 80 as well with TLS **Automatic (HTTP-01)**, so it
+cannot start. The runner then shows the proxy as **Down** with *port 80 is
+taken by coolify-proxy* (or 443). Hosting has to run **behind** Coolify's
+proxy: Yard listens on a private address with TLS off, and Coolify's Traefik
+terminates TLS and forwards your domain to it.
+
+When nobody chose a listen address, the runner does this by itself: it listens
+on the first free port from `127.0.0.1:8443` (and keeps it), turns TLS off and
+takes no port 80. The settings say so
+(*Found coolify-proxy on the port, so this runner went behind it by
+itself*). If the settings still show **Down**, set it by hand:
+
+1. Set the **Listen address** to `127.0.0.1:8443` (or the bridge address from
+   [step 5](#upstream)), or set `RUNNER_HOSTING_LISTEN` on the resource (see
+   [Setting the address on the machine instead](#machine)).
+2. Set **TLS** to **Behind another proxy** (`off`).
+3. **Save hosting**.
+
+Both are needed. A listen address alone leaves TLS on HTTP-01, which still
+asks for port 80. **TLS: Automatic (HTTP-01)** cannot work behind Coolify:
+the certificate challenge needs port 80, and Coolify's proxy holds it.
+Coolify's Traefik issues the certificates instead (see [step 6](#certificates)).
+
+**Free subdomain** and **Tunnel (no open port)** only affect the free
+`yrd.sh` name. They do not move a custom domain behind Coolify: a custom
+domain always needs the listen address and TLS settings above.
+
+Then choose how visitors reach your apps.
 
 ### Option A: a free subdomain (no DNS) {#free-subdomain}
 
-This is the simplest route, and it needs no open port, and no domain.
+This is the simplest route. It needs no open port, no domain and no change in
+Coolify.
 
 1. Turn on **Free subdomain on yrd.sh** and pick **Tunnel (no open port)**.
 2. **Save hosting**.
 
 Apps get names such as `web-x7k2.yrd.sh`. Visitors reach them through the
-runner's outbound tunnel. You do not need DNS records, a certificate or a
-firewall change on the server. **On the machine** should read *Proxy:
-Running* and *Tunnel: Connected to the edge*.
+runner's outbound tunnel. **On the machine** should read *Proxy: Running* and
+*Tunnel: Connected to the edge*.
 
 ### Option B: your own domain, served by Coolify's proxy {#own-domain}
 
 Use this option when apps should live under your own domain, such as
-`web-atlas.apps.example.com`. Coolify's Traefik holds the certificate and
-passes requests on to the runner.
+`web-atlas.apps.example.com`. Steps 1 to 7 below are all needed.
 
-1. **Domain**: `apps.example.com`. Create the DNS records Yard lists: the
-   `_yard-verify` TXT record, and `apps.example.com` and `*.apps.example.com`
-   pointing at the server. Then choose **Verify**.
-2. **TLS**: **Behind another proxy** (already chosen when it was detected).
-   **Save hosting**.
-3. `coolify-proxy` is a container, so it cannot reach the runner's
-   `127.0.0.1`. In the **Behind another proxy** block choose **Proxy in a
-   container (Docker bridge)**. The settings then show the address (the gateway of the
-   network `coolify-proxy` is on, usually the `coolify` network, not
-   `172.17.0.1`). Set it as **Listen address** and save again, and close
-   that port to the internet in the server's firewall.
-4. Copy the **Coolify / Traefik** config and save it on the server as
-   `/data/coolify/proxy/dynamic/yard.yaml`. Coolify's Traefik loads it
-   without a restart. It has a low-priority router, so Coolify's own apps
-   are not affected.
-5. Give Coolify's proxy a **wildcard certificate** for `apps.example.com` and
-   `*.apps.example.com` with the DNS-01 challenge (see [Wildcard
-   certificates](behind-proxy.md#wildcard)). HTTP-01 cannot issue a wildcard.
-6. Choose **Test route**. It reports whether the wildcard reaches the runner
-   and what is missing: DNS, the router, or the certificate.
+#### 1. DNS records
+
+The runner's Hosting settings list the records. In your DNS provider:
+
+1. Add the `_yard-verify` TXT record shown there, then choose **Verify**.
+2. Point `apps.example.com` and `*.apps.example.com` at the server: an `A`
+   (and `AAAA`) record to its IP address, or a `CNAME` to a name that
+   resolves to it.
+
+#### 2. Hosting settings
+
+Listen address and TLS as in [Why it shows "Down"](#why-down). In the
+**Behind another proxy** block, the settings show the Coolify / Traefik config
+for your verified domain.
+
+#### 3. Add the wildcard route in Coolify {#route}
+
+1. In Coolify, open **Servers**, choose your server, then **Proxy**, then
+   **Dynamic Configurations**.
+2. Choose **Add**.
+3. Set the file name to `yard-<runner>.yaml` (the settings show the exact
+   name; each runner has its own file).
+4. Paste the config from the Yard settings (**Copy**). It looks like this
+   (the upstream URL is explained in [step 5](#upstream)):
+
+   ```yaml
+   http:
+     routers:
+       yard-apps-example-com:
+         rule: 'HostRegexp(`^.+\.apps\.example\.com$`) || Host(`apps.example.com`)'
+         priority: 1
+         entryPoints:
+           - https
+         service: yard-apps-example-com
+         tls:
+           certResolver: letsencrypt
+           domains:
+             - main: apps.example.com
+               sans:
+                 - "*.apps.example.com"
+     services:
+       yard-apps-example-com:
+         loadBalancer:
+           passHostHeader: true
+           servers:
+             - url: "http://127.0.0.1:8443"
+   ```
+
+   - `HostRegexp` matches every app under the domain.
+   - `entryPoints: https` is Coolify's HTTPS entrypoint.
+   - `priority: 1` is the lowest, so the exact `Host()` routers Coolify
+     writes for its own apps win.
+   - `certResolver` names the resolver that issues the certificate (see
+     [step 6](#certificates)).
+5. Save. Coolify writes `/data/coolify/proxy/dynamic/yard-<runner>.yaml` on
+   the server.
+
+You can also create that file on the server yourself. Traefik watches the
+directory and reloads by itself, so nothing needs restarting. If the route
+does not show up, choose **Restart Proxy** on the server's **Proxy** page.
+
+#### 4. Redeploy the runner
+
+If you set `RUNNER_HOSTING_LISTEN` on the resource, it must be a **runtime**
+variable (not build-only), and saving it is not enough: **redeploy** the
+resource so the container starts with it. A value set in Yard's Hosting
+settings applies without a redeploy.
+
+#### 5. Make the upstream reachable {#upstream}
+
+Traefik runs in a container. `127.0.0.1:8443` in the YAML is **Traefik's own
+loopback**, not the server's, so the route returns an error even though the
+runner is listening. Check how your proxy runs (`docker inspect coolify-proxy`
+shows its network mode):
+
+| Traefik runs … | Upstream URL in `yard-<runner>.yaml` | Runner listens on |
+| --- | --- | --- |
+| On the host network (`network_mode: host`) | `http://127.0.0.1:8443` | `127.0.0.1:8443` |
+| On a Docker bridge network (Coolify's default) | `http://<bridge gateway>:8443`, usually `http://172.17.0.1:8443` | The same gateway address, such as `172.17.0.1:8443` |
+
+In the Behind another proxy block choose **Proxy in a container (Docker
+bridge)**. The settings then write the bridge gateway address into the config
+and show it, so copy the file again and set that address as the **Listen
+address**. This is what the product generates. `host.docker.internal` is not
+generated: it only works if you added it to the proxy container yourself
+(`extra_hosts: host.docker.internal:host-gateway`), and it resolves to the same
+gateway, so the listen address must be that interface too.
+
+Never listen on `0.0.0.0` or a public address. Close the port to the
+internet in the server's firewall and allow only the bridge subnet (see
+[Firewall](behind-proxy.md#security)).
+
+#### 6. Certificates {#certificates}
+
+Every app gets its own name, so the choice is:
+
+- **HTTP-01 certificates per host** are enough when Coolify's resolver can
+  issue them name by name and port 80 is open to the internet. Each new app
+  name waits for its own certificate on the first request.
+- **A wildcard certificate** (`*.apps.example.com`) is needed to serve every
+  app at once, with no wait. Let's Encrypt only issues it with **DNS-01**.
+  Configure the DNS challenge on Coolify's `letsencrypt` resolver, as
+  [Wildcard certificates](behind-proxy.md#wildcard) describes.
+
+#### 7. Test it
+
+Choose **Test route** in the Hosting settings. It requests a sample host the
+way a visitor would and names what is missing: DNS, the router, the
+certificate or the upstream. The causes are in [Check
+it](behind-proxy.md#doctor).
+
+## More than one runner on the server
+
+Every runner needs its own listen port (8443, 8444, …, chosen once and kept),
+its own `yard-<runner>.yaml` file, and its own domain or subdomain zone:
+one wildcard domain maps to exactly one runner. If the port of a runner
+changes, the settings show that the Coolify file is stale and offer the
+updated YAML. See [Several runners on one
+server](behind-proxy.md#several).
 
 ## When hosting does not start
 
@@ -121,13 +241,15 @@ Common causes:
 | What you see | What to do |
 | --- | --- |
 | `port 443 is taken by coolify-proxy` | Choose **Run behind another proxy** (or leave the listen address empty so the runner picks it). |
-| Test route says *no available server* or *no router* | Coolify's Traefik did not load `yard.yaml`, or its entrypoint is not `https`. See [Test route](behind-proxy.md#test-route); `yard hosting doctor` names the cause. |
-| `port 8443 is taken by …` | Another resource publishes 8443. Pick another free port, such as `127.0.0.1:9443`. |
+| Test route says *no available server* or *no router* | No Traefik router matched the host: `yard-<runner>.yaml` is not loaded, its entrypoint is not `https`, or another router outranks it. See [No available server](behind-proxy.md#no-server); `yard hosting doctor` names the cause. |
+| Test route says *HTTP 502/503* | The router matched but Traefik cannot reach the runner. See [step 5](#upstream). |
+| The browser warns *Did you mean …?* | The app name resembles a domain. See [Names](behind-proxy.md#names). |
+| `port 8443 is taken by …` | Another resource or runner holds the port this runner chose earlier. The settings suggest the next free one: apply it, save, and copy the updated file. |
 | The **Listen address** hint says the machine sets another one | The resource's environment has `RUNNER_HOSTING_LISTEN`, or someone ran `yard runner hosting set --listen` on the machine. The machine's value wins. Remove the variable and redeploy, or run `yard runner hosting set --listen yard` and restart the runner. |
 | The hint says the runner is too old | Restart the resource. The runner fetches the newest build when it starts. Or set `RUNNER_HOSTING_LISTEN=127.0.0.1:8443` in Coolify and redeploy. |
 | *Tunnel: Cannot reach the edge* | The server must be able to make outgoing https connections to `edge.yrd.sh`. |
 
-## Setting the address on the machine instead
+## Setting the address on the machine instead {#machine}
 
 You can also set the address on the server, without Yard. Add it to the
 resource's environment in Coolify and redeploy:
@@ -136,6 +258,19 @@ resource's environment in Coolify and redeploy:
 RUNNER_HOSTING_LISTEN=127.0.0.1:8443
 ```
 
-The machine's value wins over the one set in Yard, and the **Listen
-address** field says so. To change the address from Yard again, remove the
+Make it a runtime variable, not build-only, and redeploy: saving it does not
+change the running container. The machine's value wins over the one set in
+Yard, and the **Listen address** field says so. To change the address from Yard again, remove the
 variable and redeploy.
+
+## Security {#security}
+
+- Do not expose the listen port to the internet. Keep it on `127.0.0.1` or on
+  the Docker bridge address, with the port firewalled. The firewall rules are
+  on [Hosting behind Coolify or another proxy](behind-proxy.md#security).
+- Apps default to **team** visibility: opening an app asks for a Yard sign-in, and only people
+  who can see the project get in. Make a port **public** only when you mean to
+  (see [Apps](../features/apps.md)).
+- Only people who can write to `/data/coolify/proxy/dynamic` on the server
+  (or to Coolify's Proxy settings) can change routing. Treat that access as
+  root.

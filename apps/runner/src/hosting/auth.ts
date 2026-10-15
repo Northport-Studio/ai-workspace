@@ -11,7 +11,8 @@
  *   with the API (`auth.check`) and cached until it expires;
  * - `HOSTED_AUTH_PATH?ticket=…&next=…` on the app's host: the ticket is
  *   checked the same way, turned into the cookie, and the browser is sent on
- *   to `next` on the same host.
+ *   to `next` on the same host, as an absolute URL (Traefik would resolve a
+ *   relative one against the auth address).
  *
  * Anything else, including a failed check or too many checks from one
  * address, gets the same answer: a redirect to Yard's `/open-app`, which
@@ -51,8 +52,12 @@ export class ForwardAuth {
 		this.now = options.now ?? Date.now;
 	}
 
+	private schemeFor(host: string): "http" | "https" {
+		return typeof this.options.scheme === "function" ? this.options.scheme(host) : this.options.scheme;
+	}
+
 	private refuse(host: string, uri: string): Response {
-		const scheme = typeof this.options.scheme === "function" ? this.options.scheme(host) : this.options.scheme;
+		const scheme = this.schemeFor(host);
 		const original = `${scheme}://${host}${uri.startsWith("/") ? uri : "/"}`;
 		const to = new URL("/open-app", this.options.webUrl);
 		to.searchParams.set("url", original);
@@ -124,7 +129,7 @@ export class ForwardAuth {
 			const maxAge = Math.max(1, Math.floor((r.expiresAt - this.now()) / 1000));
 			const secure = typeof this.options.secure === "function" ? this.options.secure(host) : this.options.secure;
 			const cookie = `${HOSTED_COOKIE}=${sid}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
-			return new Response(null, { status: 302, headers: { location: next, "set-cookie": cookie, "cache-control": "no-store" } });
+			return new Response(null, { status: 302, headers: { location: `${this.schemeFor(host)}://${host}${next}`, "set-cookie": cookie, "cache-control": "no-store" } });
 		}
 		if (this.cookieSession(req.headers.get("cookie"), host)) return new Response(null, { status: 200 });
 		const ticket = req.headers.get(HOSTED_TICKET_HEADER);

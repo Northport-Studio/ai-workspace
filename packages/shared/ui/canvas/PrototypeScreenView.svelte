@@ -147,8 +147,8 @@
 		<ZoomImage
 			{src}
 			alt={name}
-			aspect
-			frame="w-full max-h-[78vh]"
+			canvas
+			frame="w-full"
 			controls="start"
 			onclick={canEdit ? onpick : undefined}
 			overlay={pinsLayer}

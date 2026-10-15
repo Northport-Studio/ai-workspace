@@ -9,6 +9,8 @@
  *   yard project list
  *   yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…
  *   yard project message <project> (--file <path> | -) [--no-wake]
+ *   yard chat list
+ *   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]
  *   yard project note <project> --title "<title>" (--file <path> | -)
  *   yard worktree list [--project <name>]
  *   yard worktree add <repo> [--readonly] [--project <name>]
@@ -56,6 +58,11 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  a message to another project's agent, in its chat, marked as from
                                                  this project. It starts that agent on it (after its current turn when
                                                  busy); --no-wake only delivers it. A project not started yet only gets it
+  yard chat list                                 the chats you may write to: id, what each is about, status
+  yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]
+                                                 a message to another chat of the workspace (a doc's, a canvas's,
+                                                 the workspace chat, a project's), shown there as from this chat. It
+                                                 starts that chat's agent on it; --no-wake only delivers it
   yard project note <project> --title "<title>" (--file <path> | -)
                                                  a Markdown note on another project's canvas, for material it should
                                                  keep (findings, a hand-over). Prints its file there
@@ -601,6 +608,30 @@ if (group === "repo" || group === "repos") {
 		if (!d.repos.length) return console.log("No repositories are mounted in this workspace.");
 		const notes = d.repos.some((r) => note(r));
 		table([["REPO", "STATUS", "BRANCH", "NAME", ...(notes ? ["ERROR"] : [])], ...d.repos.map((r) => [r.repo, r.status, r.branch, r.fullName, ...(notes ? [note(r)] : [])])]);
+	});
+}
+
+if (group === "chat" || group === "chats") {
+	if (command === "message") {
+		const usage = "usage: yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]   (yard chat list shows the chats)";
+		const from = flag("--file") ?? (own.includes("-") ? "-" : undefined);
+		if (!target || target === "-" || !from) fail(usage);
+		let text = "";
+		try {
+			text = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+		} catch (err) {
+			fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+		}
+		if (!text.trim()) fail(`the message is empty. ${usage}`);
+		done(await ask({ op: "chat.message", to: target, text, wake: !own.includes("--no-wake") }), (d) => {
+			console.log(`Sent to “${d.title}” (${d.chat}): ${d.delivered === "queued" ? "queued behind its agent's current turn" : d.delivered === "started" ? "delivered; its agent is on it" : "delivered"}`);
+			if (d.note) console.log(d.note);
+		});
+	}
+	if ((command ?? "list") !== "list") fail("usage: yard chat list | message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> --file <path>|-");
+	done(await ask({ op: "chat.list" }), (d) => {
+		if (!d.chats.length) return console.log("No chats of yours in this workspace yet.");
+		table([["CHAT", "ABOUT", "ITEM", "STATUS", "TITLE"], ...d.chats.map((c) => [c.chat, c.scope, c.item ?? "", c.status, c.title])]);
 	});
 }
 

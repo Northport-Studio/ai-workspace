@@ -156,6 +156,11 @@
 
 	/** The open project, on its own page. */
 	const openProject = $derived(place === "project" ? session.openContainerDto : null);
+	/** The projects in the order the Work section shows them: needs you first, then done, then drafts, then what is still running; each keeps its order within. */
+	const shownProjects = $derived.by(() => {
+		const rank: Record<ProjectGroup, number> = { needs_you: 0, review: 1, drafts: 2, running: 3 };
+		return session.containers.map((container) => ({ container, rank: rank[projectGroup(container)] })).sort((a, b) => a.rank - b.rank).map((entry) => entry.container);
+	});
 	/** Every doc, prototype, project and investigation of the workspace, across boards. Boards not on screen are listed from the server. */
 	const sections = $derived.by(() => {
 		const all = sheets?.boards ?? [];
@@ -182,11 +187,7 @@
 			for (const row of boardPrototypes ?? []) prototypes.push({ ...row, board: board.id });
 		}
 		// Needs you first, then done, then drafts, then what is still running; each keeps its order within.
-		const rank: Record<ProjectGroup, number> = { needs_you: 0, review: 1, drafts: 2, running: 3 };
-		const projects = session.containers
-			.map((container) => ({ row: { ...projectRow(session, container, openProject?.id === container.id), selected: selection.has(container.id), board: first }, rank: rank[projectGroup(container)] }))
-			.sort((a, b) => a.rank - b.rank)
-			.map((entry) => entry.row);
+		const projects = shownProjects.map((container) => ({ ...projectRow(session, container, openProject?.id === container.id), selected: selection.has(container.id), board: first }));
 		// What is still working goes last; the rest keeps its order.
 		const idle = <T extends { running?: boolean }>(list: T[]): T[] => [...list.filter((row) => !row.running), ...list.filter((row) => row.running)];
 		return { docs, prototypes: idle(prototypes), projects, research: idle(research), canvases };
@@ -293,7 +294,8 @@
 	// ⌘/Ctrl-click toggles a project, Shift-click selects the rows between; a bar under the list queues the Done ones.
 	const store = $derived(session.containerState);
 	const selection = new ProjectSelection();
-	const projectIds = $derived(session.containers.map((container) => container.id));
+	/** In the order of the rows on screen, which a Shift-click range follows. */
+	const projectIds = $derived(shownProjects.map((container) => container.id));
 	$effect(() => selection.prune(projectIds));
 	const picked = $derived(selection.ordered(projectIds).map((id) => session.containers.find((container) => container.id === id)!));
 	/** Done projects not in the queue yet (a failed one is retried). */

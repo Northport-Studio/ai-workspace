@@ -24,7 +24,7 @@
 	const tabs = $derived(session.chatTabs);
 	const open = $derived(layout.chat !== "minimised");
 	const shortcut = formatKeys("Mod+Shift+J");
-	const agentName = $derived(session.chatScope ? "Project agent" : "Workspace agent");
+	const agentName = $derived(session.chatScope ? "Project agent" : session.chatCanvasId ? "Canvas agent" : "Workspace agent");
 	const running = $derived(!!session.chat?.running);
 	/** What the agent of the chat shown is doing: the word on the button, and how its name says it. */
 	const doing = $derived(!session.chat ? null : session.chat.openQuestions ? { word: "Waiting for your answer", said: "is waiting for your answer" } : running ? { word: "Working", said: "is working" } : { word: "Ready", said: "is ready" });

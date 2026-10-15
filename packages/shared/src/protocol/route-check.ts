@@ -51,7 +51,7 @@ export function diagnoseRoute(domain: string, p: RouteProbe, detected?: Detected
 	if (status === 200 && /yard/i.test(body) && /runner/i.test(body)) return diagnosis("ok", `*.${domain} reaches this runner through the proxy.`, null);
 	// Traefik's own answer when no router matches the host.
 	if (status === 404 && /^\s*404 page not found\s*$/i.test(body)) {
-		return diagnosis("no-router", `The proxy has no router for *.${domain} ("404 page not found" / "no available server").`, "Load the generated file in the front proxy (Coolify: /data/coolify/proxy/dynamic/yard.yaml), check its entrypoint name, and that no other router outranks it.");
+		return diagnosis("no-router", `The proxy has no router for *.${domain} ("404 page not found" / "no available server").`, "Load the generated file in the front proxy (Coolify: the yard-<runner>.yaml file in /data/coolify/proxy/dynamic), check its entrypoint name, and that no other router outranks it.");
 	}
 	if (status === 502 || status === 503 || status === 504) {
 		const found = detected?.cause ? ` ${detected.cause.replace(/\.?$/, ".")}` : "";

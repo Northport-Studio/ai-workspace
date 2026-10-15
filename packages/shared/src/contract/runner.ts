@@ -229,6 +229,8 @@ export const RunnerUpdateStarted = z.object({ from: z.string(), to: z.string(), 
 /** The runner is busy and installs the update once its last work ends ("Update when idle"). */
 export const RunnerUpdatePending = z.object({ pending: z.literal(true) }).meta({ id: "RunnerUpdatePending" });
 /** What asking for an update answers: it started, or (with `whenIdle`, while busy) it waits for the runner to be idle. */
+export const RestartRunnerBody = z.object({ force: z.boolean().default(false) }).meta({ id: "RestartRunnerBody" });
+export const RunnerRestartResult = z.object({ restart: z.enum(["service", "container", "self"]) }).meta({ id: "RunnerRestartResult" });
 export const RunnerUpdateResult = z.union([RunnerUpdateStarted, RunnerUpdatePending]).meta({ id: "RunnerUpdateResult" });
 
 export const RunnerReleaseFile = z

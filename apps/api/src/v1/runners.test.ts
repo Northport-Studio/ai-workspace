@@ -152,6 +152,24 @@ describe("personal runners", () => {
 	});
 });
 
+describe("runner restart", () => {
+	test("an online runner restarts when an admin asks, without installing anything", async () => {
+		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "restart-01" }));
+		fakeRunner(created.runner.id, () => ({ restart: "service" }), "runner.restart");
+		const res = await owner.post(`/v1/orgs/${orgId}/runners/${created.runner.id}/restart`, {});
+		expect(res.status).toBe(200);
+		expect(await body<unknown>(res)).toEqual({ restart: "service" });
+	});
+
+	test("a runner from before the call is told to update once, not handed a 502", async () => {
+		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "restart-02" }));
+		fakeRunner(created.runner.id, () => ({ code: "unknown_method" }), "runner.restart");
+		const res = await owner.post(`/v1/orgs/${orgId}/runners/${created.runner.id}/restart`, {});
+		expect(res.status).toBe(409);
+		expect((await body(res)).code).toBe("runner_restart_unsupported");
+	});
+});
+
 describe("runner update", () => {
 	test("an online runner installs the newest build when an admin asks, and says how it restarts", async () => {
 		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "update-01" }));

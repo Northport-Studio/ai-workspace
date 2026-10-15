@@ -316,6 +316,28 @@ export class RunnersState {
 		}
 	}
 
+	/** The runner whose restart request is on its way. */
+	restartBusy = $state<string | null>(null);
+
+	/**
+	 * Restarts an online runner on the build it has; it drops off for a moment and comes back. A busy runner refuses
+	 * (`runner_busy`) unless `force`, so the caller asks `busy` first and confirms with the person.
+	 */
+	async restart(id: string, force = false): Promise<boolean> {
+		const org = this.orgId();
+		if (!org) return false;
+		this.error = null;
+		const body = { force };
+		try {
+			if (this.#personal(id)) await unwrap(api.POST("/v1/me/runners/{id}/restart", { params: { path: { id } }, body }));
+			else await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/restart", { params: { path: { org, id } }, body }));
+			return true;
+		} catch (err) {
+			this.error = err instanceof ApiRequestError && err.code === "runner_restart_unsupported" ? "This runner cannot be restarted from the app yet. Update it once first." : errorText(err);
+			return false;
+		}
+	}
+
 	/** Drops an update that waits for the runner to be idle. */
 	async cancelUpdate(id: string): Promise<boolean> {
 		const org = this.orgId();

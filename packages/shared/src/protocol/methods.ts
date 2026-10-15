@@ -230,6 +230,8 @@ export const runnerMethods = {
 		z.object({ force: z.boolean().optional(), whenIdle: z.boolean().optional() }),
 		z.union([z.object({ from: z.string(), to: z.string(), restart: z.enum(["service", "container", "self"]) }), z.object({ pending: z.literal(true) })]),
 	),
+	/** Restart the runner on the build it has, without installing anything. `force`: restart even while work runs (it stops; the API carries the turns on afterwards). Without it a busy runner refuses (`runner_busy`). */
+	"runner.restart": defineMethod(z.object({ force: z.boolean().optional() }), z.object({ restart: z.enum(["service", "container", "self"]) })),
 	/** Drops an update waiting for the runner to be idle (0.30.0+). `cancelled`: there was one. */
 	"runner.cancelUpdate": defineMethod(Empty, z.object({ cancelled: z.boolean() })),
 	/** What holds the runner's boxes now, oldest first: what an update would stop. */

@@ -81,12 +81,57 @@ the proxy container's networks and proposes the right one.
 ## What happens by itself {#detect}
 
 When you turn hosting on and nobody chose a listen address, the runner checks
-who holds the port it wants (443, and 80 with HTTP-01) and, if another
-container or process holds it, listens on `127.0.0.1:8443` (the next free port),
-turns TLS off, binds no port 80 and refuses any `Host` outside your verified
-domains. A listen address or TLS mode that you chose is kept as it is.
+who holds the port it wants (443, and 80 with HTTP-01). It looks at Docker
+(`docker ps`) first and then at the host (`ss`). If another container or
+process holds it, the runner:
 
-## The wildcard route {#route}
+- listens on the first free port from `127.0.0.1:8443`, never on `0.0.0.0`,
+  and writes the choice down in its data directory, so the address is the
+  same after every restart (see [Several runners on one server](#several));
+- turns TLS off on its side and binds no port 80, so there is no HTTP-01;
+- refuses any `Host` outside your verified domains before it routes;
+- says so in the Hosting settings: *Found coolify-proxy on the port, so this
+  runner went behind it*.
+
+A listen address or TLS mode that you chose (in Yard, in
+`RUNNER_HOSTING_LISTEN`, or on the machine) is kept as it is. Detection never
+picks `0.0.0.0` on its own.
+
+If the port was taken and you set the address yourself, the settings name the
+owner (*Port 443 is held by coolify-proxy*) and offer **Run behind another
+proxy**: one click sets the address the runner suggests (never `0.0.0.0`)
+and TLS off.
+
+## Several runners on one server {#several}
+
+Each runner behind the proxy needs **its own listen port**, and the route in
+your proxy points at exactly that port.
+
+- **How the port is chosen.** With no listen address set, a runner takes the
+  first free port from `127.0.0.1:8443` (the second runner gets 8444, and
+  so on) and stores it in its data directory (`behind-listen.json`). Keep
+  that directory on a persistent volume.
+- **It does not move.** At a later start the runner keeps its port. If
+  another process holds it now, hosting stops with an error that names the
+  holder and the next free port. It does not pick another one by itself,
+  because your proxy's file would then point at the wrong port. The Hosting
+  settings offer the suggested address with one click (**Use 127.0.0.1:8444**);
+  save, then copy the updated file.
+- **A saved address that is taken** gets the same error and suggestion.
+- **One file per runner.** The generated file is named after the runner:
+  `yard-<runner>.yaml` (Coolify: `/data/coolify/proxy/dynamic/`), or
+  `yard-<runner>.conf` for nginx. Two runners never overwrite each other's
+  routes.
+- **One wildcard domain, one runner.** `*.apps.example.com` goes to exactly
+  one runner. A second runner needs its own domain or subdomain zone, such as
+  `*.b.apps.example.com`, with its own wildcard certificate.
+- **Stale file.** When the listen port changes, the settings show a banner
+  that the file in your proxy is stale, with the updated YAML to copy.
+
+Keep the address on loopback or a firewalled interface. The settings never
+suggest `0.0.0.0`.
+
+## Put the config into the other proxy {#snippet}
 
 With **TLS: Behind another proxy**, the Hosting settings show a ready config
 for each verified domain (Traefik, nginx, Caddy tabs, nothing secret in it).
@@ -104,8 +149,25 @@ for your DNS provider (see your proxy's page). DNS records stay as on the
 
 ## Test route {#test-route}
 
-**Test route** requests a sample host (`doctor-xxxxxx.apps.example.com`) the
-way a visitor would and says what is missing.
+When the runner's TLS mode is HTTP-01, the settings remind you of this.
+HTTP-01 also needs port 80, which the other proxy holds, so it cannot be the
+runner's own mode here.
+Yard's own `dns01` mode (Cloudflare) is unchanged: it is for a runner that
+holds the ports itself.
+
+DNS records stay as on the [Runner page](runner.md): the `_yard-verify` TXT
+record, and `apps.example.com` and `*.apps.example.com` pointing at the
+server.
+
+## Check it {#doctor}
+
+The **Hosting doctor** (see [Ask the hosting doctor](#doctor-first)) is the first thing to run: it is read-only and names the cause and the fix.
+
+**Test route**, in the Hosting settings, makes a request to a sample host
+(`doctor-xxxxxx.apps.example.com`) the way a visitor would, and says what is
+missing. On the machine, `yard runner hosting doctor` does the same and adds
+the upstream test: it asks the other proxy's container to open the runner's
+address.
 
 | What it says | What it means | What to do |
 | --- | --- | --- |
@@ -115,6 +177,25 @@ way a visitor would and says what is missing.
 | `no router …` | The proxy has no route for the host. | Load the route file; check the entrypoint name. |
 | `could not reach the runner (HTTP 502/503/504)` | The route matched, but the proxy cannot reach the listen address. | Run the hosting doctor: it names the proxy's network and the address to use. |
 | `answered … but not as this runner` | Another route or site takes the name. | Give Yard's route a rule that matches, or remove the other. |
+
+## "No available server" {#no-server}
+
+Traefik answers *no available server* (or `404 page not found`) when no
+router matched the host. The runner never saw the request. Check, in this
+order:
+
+1. The file is loaded: it is in Traefik's dynamic directory (Coolify: *Proxy →
+   Dynamic Configurations*), and the proxy's log shows no error for it.
+   Choose **Restart Proxy** if Traefik did not pick it up.
+2. The router's `entryPoints` names an entrypoint that exists (`https` on
+   Coolify).
+3. The rule matches the host you opened: the domain is the verified one.
+4. No router with a higher priority claims the name. Yard's router has
+   priority 1 on purpose.
+
+**Test route** and `yard runner hosting doctor` run these checks for a sample
+host. The provider-specific steps for Coolify are on [Run a runner on
+Coolify](coolify.md#route).
 
 ## Names {#names}
 
@@ -130,6 +211,11 @@ word:
 - every other name keeps its label.
 
 The workspace and project name fields warn when a name looks like a domain.
+
+Chrome's *Did you mean …?* warning appears because app hostnames are
+`<app>-<workspace>.<domain>`. A workspace named like a domain, such as
+`useyard.app`, gives `api-useyard-app`, which reads like it. To avoid it,
+rename the workspace slug or the app so it carries no domain-like ending.
 
 An app that already runs under a lookalike address **keeps it**: changing it
 would silently break the old link. The Apps page marks such an app and offers

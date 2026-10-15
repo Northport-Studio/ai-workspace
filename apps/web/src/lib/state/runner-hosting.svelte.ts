@@ -24,7 +24,7 @@ export type HostingBusy = "save" | "verify" | "edge" | "vouch" | "domain" | "rou
 
 /** The page of the docs that explains running behind another proxy; sections are its anchors. */
 export const BEHIND_DOCS = "/docs/install/behind-proxy";
-export const behindDocs = (section: "detect" | "snippet" | "wildcard" | "doctor" | "names" | "security" = "detect") => `${BEHIND_DOCS}#${section}`;
+export const behindDocs = (section: "detect" | "snippet" | "wildcard" | "doctor" | "names" | "security" | "several" = "detect") => `${BEHIND_DOCS}#${section}`;
 
 /** Whose runner it is, which decides the routes: an org admin's, its owner's, or an instance admin's. */
 export type HostingScope = { kind: "org"; org: string; id: string } | { kind: "me"; id: string } | { kind: "admin"; id: string };
@@ -49,8 +49,11 @@ export const tlsChoice = (hosting: RunnerHosting): TlsChoice => (isBehindProxy(h
 
 /** `host:port`, as the API checks it (`HostingListen`). */
 const LISTEN = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]+):(\d{1,5})$/;
-/** A free address behind another proxy that holds 80 and 443 (Coolify's, Caddy, nginx): the tunnel reaches it from the machine itself. */
-export const BEHIND_PROXY_LISTEN = "127.0.0.1:8443";
+/**
+ * What an address looks like, for placeholders and messages only: it is never filled in. Each runner on a server
+ * needs its own port, so the runner picks the first free one from 8443 and keeps it; the form shows that one.
+ */
+export const LISTEN_EXAMPLE = "127.0.0.1:8443";
 
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
 
@@ -91,7 +94,7 @@ export class HostingForm {
 		const n = this.maxApps.trim();
 		if (n && (!/^\d+$/.test(n) || Number(n) < 1 || Number(n) > 1000)) out.maxApps = "A number from 1 to 1000";
 		const l = this.listen.trim().match(LISTEN);
-		if (this.listen.trim() && (!l || Number(l[3]) < 1 || Number(l[3]) > 65535)) out.listen = `host:port, such as ${BEHIND_PROXY_LISTEN}`;
+		if (this.listen.trim() && (!l || Number(l[3]) < 1 || Number(l[3]) > 65535)) out.listen = `host:port, such as ${LISTEN_EXAMPLE}`;
 		if (this.publicSubdomains && this.publicMode === "proxy" && !this.publicOrigin.trim()) out.publicOrigin = "Where the edge reaches this runner, e.g. 203.0.113.7:443";
 		return out;
 	}
@@ -113,8 +116,9 @@ export class HostingForm {
 	}
 
 	/** Another proxy holds the port: move the proxy to a free local address and reach it through the edge's tunnel (when there is an edge). */
-	moveOffTakenPort(edge: boolean): void {
-		this.listen = BEHIND_PROXY_LISTEN;
+	moveOffTakenPort(edge: boolean, address: string | null = null): void {
+		// No address given: the field stays empty and the runner picks (and keeps) the first free port itself.
+		this.listen = address ?? "";
 		this.tls = "behind";
 		// A domain of its own, typed or saved, keeps its route: the other proxy passes it on. The free subdomain is for runners without one.
 		if (edge && !this.domain.trim() && !this.#saved?.domain) {
@@ -171,7 +175,36 @@ export function listenHint(hosting: RunnerHosting): string {
 	if (s?.listenFrom === "machine") return `The machine sets ${s.listen} (yard runner hosting set --listen), which wins over this field; --listen yard drops it.`;
 	if (s && !s.listenFrom && hosting.listen) return "This runner is too old to take it from here: update it (yard update), or set RUNNER_HOSTING_LISTEN on the machine.";
 	if (s?.behindProxy) return `Found ${s.behindProxy.owner} on the port, so this runner listens on ${s.listen} for it. Empty here keeps that.`;
-	return `Empty: 0.0.0.0:443, or ${BEHIND_PROXY_LISTEN} on its own when another proxy holds the port.`;
+	if (s?.listen && hosting.tls === "off") return `This runner listens on ${s.listen}. Each runner on one server needs its own port, so it picked the first free one and keeps it.`;
+	return "Empty: 0.0.0.0:443, or a free local port (from 8443) on its own when another proxy holds the port. Each runner on one server needs its own port.";
+}
+
+/** The address to move to when the saved one is taken: the runner's suggestion (loopback or private, never 0.0.0.0). */
+export function listenSuggestion(hosting: RunnerHosting): string | null {
+	const v = hosting.state?.listenSuggestion ?? null;
+	if (!v) return null;
+	const host = v.slice(0, v.lastIndexOf(":"));
+	return host === "0.0.0.0" || host === "[::]" ? null : v;
+}
+
+/** The upstream the pasted proxy file was last copied for, per runner, kept in this browser only. */
+const copiedKey = (runner: string) => `yard.hosting.copied-upstream.${runner}`;
+export function rememberCopiedUpstream(runner: string, upstream: string): void {
+	try {
+		localStorage.setItem(copiedKey(runner), upstream);
+	} catch {
+		// Private window: no stale banner.
+	}
+}
+/** True when the proxy file was copied for another address than the one the runner listens on now. */
+export function proxyConfigStale(runner: string, upstream: string | null): boolean {
+	if (!upstream) return false;
+	try {
+		const was = localStorage.getItem(copiedKey(runner));
+		return !!was && was !== upstream;
+	} catch {
+		return false;
+	}
 }
 
 export class RunnerHostingState {

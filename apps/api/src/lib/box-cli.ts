@@ -3,8 +3,8 @@ import { CreateContainerBody } from "@yard/shared/contract";
 import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { BoxCliOp } from "@yard/shared/protocol";
-import { and, eq, isNull } from "drizzle-orm";
-import { appConfig, container, containerRepo, org, repo, user, workspaceRepo } from "../db/schema/index.ts";
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { appConfig, chat, container, containerRepo, org, repo, user, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { storeFeedback } from "./feedback.ts";
 import { LIMITS } from "./rate-limit.ts";
@@ -13,6 +13,8 @@ import { progressLines } from "./test-runs.ts";
 import { configsChanged, saveConfig } from "./apps/configs.ts";
 import { layerOf, layerRows, mergeLayers } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
+import { canvasPlace } from "./sheets.ts";
+import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
 
 /** Runners from this version raise a box's memory for a check run (`box.memory`). */
@@ -208,6 +210,76 @@ export class BoxCli {
 					waiting,
 					...(echo && !waiting && request.wake !== false ? { note: "Delivered; it was not woken, because this turn was itself started by a message from another project." } : {}),
 				};
+			}
+			case "chat.list": {
+				const { db: database } = this.deps;
+				const rows = await database.select().from(chat).where(and(eq(chat.workspaceId, ws.id), isNull(chat.containerId), isNull(chat.closedAt))).orderBy(chat.createdAt);
+				const mine = rows.filter((r) => r.userId === claims.userId || r.blockId || isSheetChat(r));
+				const out = [];
+				for (const r of mine) {
+					const d = await this.deps.chats.describe(r);
+					out.push({ chat: r.id, title: d.title, scope: d.scope, item: chatScopeOf(r).id, status: r.status, own: r.userId === claims.userId });
+				}
+				return { chats: out };
+			}
+			case "chat.message": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot message a chat.");
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				const { chats } = this.deps;
+				const capKey = `box-chat-message:${claims.ref}`;
+				await this.deps.limiter.check(capKey, { max: MESSAGES_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
+					throw new RequestError(429, "message_limit", `This ${claims.kind} has sent ${MESSAGES_PER_TURN} messages to other chats already; put the rest in one message.`);
+				});
+				// Who it is from: the chat of the turn that sends it; from a terminal, only the person.
+				const turnChat = claims.kind === "turn" ? chats.chatOfTurn(claims.ref) : null;
+				const ownRow = turnChat ? await chats.byId(turnChat) : null;
+				const fromChat = ownRow ? await chats.describe(ownRow) : { chatId: "", title: "a terminal", scope: "workspace" as const };
+				const to = request.to.trim();
+				let target: ChatRow | null = null;
+				if (to === "workspace") target = await chats.ensure(ws.id, null, me.id);
+				else if (to.startsWith("canvas:")) {
+					const sheetId = to.slice("canvas:".length);
+					const canvas = await canvasPlace(db, me.id, ws.id, sheetId);
+					if (!canvas) throw new RequestError(404, "canvas_not_found", `There is no canvas ${sheetId} you may open (yard chat list shows the chats).`);
+					target = await chats.ensure(ws.id, null, me.id, sheetId);
+				} else if (to.startsWith("doc:")) {
+					const docId = to.slice("doc:".length);
+					const [found] = await db.select().from(chat).where(and(eq(chat.workspaceId, ws.id), eq(chat.docId, docId), eq(chat.userId, me.id), isNull(chat.containerId), isNull(chat.blockId), isNull(chat.closedAt))).orderBy(desc(chat.createdAt)).limit(1);
+					target = found ?? (await chats.create(ws.id, null, me.id, { docId }));
+				} else if (to.startsWith("project:")) {
+					const slug = to.slice("project:".length);
+					const ctr = await containers.bySlug(ws.id, slug);
+					if (!ctr || ctr.closedAt || ctr.deletedAt) throw new RequestError(404, "project_not_found", `There is no open project ${slug} in this workspace (yard project list shows them).`);
+					if (slug === params.container) throw new RequestError(400, "same_project", `${slug} is this project; name another chat.`);
+					const first = await chats.primary(ws.id, ctr.id, ctr.createdBy);
+					target = first.closedAt ? await chats.ensure(ws.id, ctr.id, ctr.createdBy) : first;
+				} else {
+					const found = await chats.byId(to);
+					if (!found || found.workspaceId !== ws.id || found.closedAt) throw new RequestError(404, "chat_not_found", `There is no open chat ${to} in this workspace (yard chat list shows them).`);
+					if (found.containerId) throw new RequestError(400, "project_chat", "Use project:<slug> to write to a project's chat.");
+					if (found.userId !== me.id && !found.blockId && !isSheetChat(found)) throw new RequestError(403, "forbidden", "That chat is someone else's own; you can only write to your own chats and to block and investigation chats.");
+					target = found;
+				}
+				if (ownRow && target.id === ownRow.id) throw new RequestError(400, "same_chat", "That is this chat; name another one (yard chat list shows them).");
+				const echo = claims.kind === "turn" && chats.turnFromChat(claims.ref);
+				const waiting = !!target.containerId && !!(await containers.byId(target.containerId))?.unstarted;
+				let delivered: "posted" | "queued" | "started";
+				if (waiting || request.wake === false || echo) {
+					await chats.post(target, { role: "user", userId: me.id, text: request.text, meta: { fromChat } });
+					delivered = "posted";
+				} else {
+					const busy = chats.isRunning(target.id) || (await chats.queue(target.id)).length > 0;
+					await chats.send(target, me, { text: request.text, fromChat }, "chat");
+					delivered = busy ? "queued" : "started";
+				}
+				await this.deps.limiter.record(capKey);
+				if (ownRow && !ownRow.closedAt) {
+					const target_ = await chats.describe(target);
+					await chats.post(ownRow, { role: "system", text: `Message sent to the chat “${target_.title}”.` }).catch((err) => console.error(JSON.stringify({ tag: "sent_to_chat_post_failed", chatId: target.id, error: String(err) })));
+				}
+				console.log(JSON.stringify({ tag: "box_chat_message", from: fromChat.chatId, to: target.id, delivered, by: claims.kind }));
+				return { chat: target.id, title: (await chats.describe(target)).title, delivered, ...(echo && request.wake !== false ? { note: "Delivered; it was not woken, because this turn was itself started by a message from another chat." } : {}) };
 			}
 			case "projects.note": {
 				const { row: target, source } = await targetOf(request.to, "add a note to");

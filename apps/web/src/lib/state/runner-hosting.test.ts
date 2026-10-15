@@ -18,7 +18,7 @@ describe("the listen address", () => {
 		expect(m.portTaken(pending)).toBeNull();
 		const form = new m.HostingForm(coolify);
 		expect(form.dirty).toBe(false);
-		form.moveOffTakenPort(true);
+		form.moveOffTakenPort(true, "127.0.0.1:8443");
 		expect(form.body).toMatchObject({ listen: "127.0.0.1:8443", publicSubdomains: true, publicMode: "tunnel" });
 		expect(form.dirty).toBe(true);
 	});
@@ -26,13 +26,13 @@ describe("the listen address", () => {
 	test("a domain of its own keeps its route: only the address moves", () => {
 		const form = new m.HostingForm(pending);
 		form.publicSubdomains = false;
-		form.moveOffTakenPort(true);
+		form.moveOffTakenPort(true, "127.0.0.1:8443");
 		expect(form.body).toMatchObject({ listen: "127.0.0.1:8443", publicSubdomains: false });
 	});
 
 	test("Behind another proxy is a view of TLS off: the API still gets off", () => {
 		const form = new m.HostingForm(coolify);
-		form.moveOffTakenPort(false);
+		form.moveOffTakenPort(false, "127.0.0.1:8443");
 		expect(form.tls).toBe("behind");
 		expect(form.body).toMatchObject({ tls: "off", listen: "127.0.0.1:8443" });
 		// Detected by the runner: shown preselected, and not dirty although the saved TLS differs.
@@ -45,8 +45,27 @@ describe("the listen address", () => {
 	test("a saved domain keeps its route: the free subdomain is not turned on", () => {
 		const withDomain = { ...coolify, domain: pending.domain } as unknown as Module.RunnerHosting;
 		const form = new m.HostingForm(withDomain);
-		form.moveOffTakenPort(true);
+		form.moveOffTakenPort(true, "127.0.0.1:8443");
 		expect(form.body).toMatchObject({ listen: "127.0.0.1:8443", publicSubdomains: false });
+	});
+
+	test("no fixed default: without an address the field stays empty for the runner to choose", () => {
+		const form = new m.HostingForm(pending);
+		form.moveOffTakenPort(false);
+		expect(form.listen).toBe("");
+		expect(form.body?.listen).toBeNull();
+	});
+
+	test("the suggestion is never 0.0.0.0, and a stale file is told from the port the YAML was copied for", () => {
+		const withState = (listenSuggestion: string) => ({ ...pending, state: { ...pending.state!, listenSuggestion } }) as unknown as Module.RunnerHosting;
+		expect(m.listenSuggestion(withState("127.0.0.1:8444"))).toBe("127.0.0.1:8444");
+		expect(m.listenSuggestion(withState("0.0.0.0:8444"))).toBeNull();
+		const store = new Map<string, string>();
+		(globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+		expect(m.proxyConfigStale("yard-a.yaml", "127.0.0.1:8443")).toBe(false);
+		m.rememberCopiedUpstream("yard-a.yaml", "127.0.0.1:8443");
+		expect(m.proxyConfigStale("yard-a.yaml", "127.0.0.1:8443")).toBe(false);
+		expect(m.proxyConfigStale("yard-a.yaml", "127.0.0.1:8444")).toBe(true);
 	});
 
 	test("only host:port is sent; empty is null", () => {
