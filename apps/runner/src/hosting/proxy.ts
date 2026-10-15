@@ -86,10 +86,12 @@ export interface Route {
 	edge: boolean;
 	/** `http://<container>:<port>` on the project network. */
 	url: string;
+	/** A same-origin path on the host: only requests under it go to `url`, with the prefix stripped. */
+	pathPrefix?: string;
 }
 
 /** One route per host the API asked for: each host its own rule and its own port. */
-export function appRoutes(request: Pick<HostedAppRequest, "instanceId" | "hosts" | "app">, container: string): Route[] {
+export function appRoutes(request: Pick<HostedAppRequest, "instanceId" | "hosts" | "app"> & { forwards?: HostedAppRequest["forwards"] }, container: string): Route[] {
 	const routes: Route[] = [];
 	for (const h of request.hosts) {
 		const port = request.app.ports.find((p) => p.name === h.port);
@@ -97,6 +99,9 @@ export function appRoutes(request: Pick<HostedAppRequest, "instanceId" | "hosts"
 		if (!port || !port.public || port.protocol === "tcp" || !HOST.test(host)) continue;
 		const edge = h.edge ?? false;
 		routes.push({ router: `yard-${routerId(request.instanceId)}-${routerId(h.port)}${edge ? "-edge" : ""}`, host, port: port.port, team: h.visibility === "team", edge, url: `http://${container}:${port.port}` });
+		(request.forwards ?? []).filter((f) => f.port === h.port).forEach((f, i) => {
+			routes.push({ router: `yard-${routerId(request.instanceId)}-${routerId(h.port)}${edge ? "-edge" : ""}-fwd${i}`, host, port: port.port, team: h.visibility === "team", edge, url: f.url, pathPrefix: f.path });
+		});
 	}
 	return routes;
 }
@@ -129,10 +134,27 @@ function domainTls(s: Pick<ProxySettings, "tls">, domain: string | null): object
 export function appRouteConfig(routes: Route[], s: Pick<ProxySettings, "tls" | "domain" | "domains" | "edge">): object {
 	const routers: Record<string, object> = {};
 	const services: Record<string, object> = {};
+	const middlewares: Record<string, object> = {};
 	for (const r of routes) {
 		if (!allowedHost(r, s)) continue;
 		const team = r.team ? [`${AUTH_MW}@file`] : [];
 		services[r.router] = { loadBalancer: { servers: [{ url: r.url }], passHostHeader: true } };
+		if (r.pathPrefix) {
+			// Longer rule, so it wins over the host's own router; the sign-in of the host still applies.
+			const strip = `${r.router}-strip`;
+			middlewares[strip] = { stripPrefix: { prefixes: [r.pathPrefix] } };
+			const rule = `Host(\`${r.host}\`) && (Path(\`${r.pathPrefix}\`) || PathPrefix(\`${r.pathPrefix}/\`))`;
+			const mw = [...team, strip, `${STRIP_MW}@file`];
+			if (!r.edge) {
+				const tls = domainTls(s, domainOf(r.host, s));
+				routers[r.router] = { rule, entryPoints: ["web"], service: r.router, priority: 1000, middlewares: mw, ...(tls ? { tls } : {}) };
+			} else if (s.edge?.mode === "tunnel") {
+				routers[r.router] = { rule, entryPoints: ["tunnel"], service: r.router, priority: 1000, middlewares: mw };
+			} else {
+				routers[r.router] = { rule, entryPoints: ["web"], service: r.router, priority: 1000, middlewares: [`${EDGE_MW}@file`, ...mw], tls: {} };
+			}
+			continue;
+		}
 		if (!r.edge) {
 			const tls = domainTls(s, domainOf(r.host, s));
 			routers[r.router] = { rule: `Host(\`${r.host}\`)`, entryPoints: ["web"], service: r.router, middlewares: [...team, `${STRIP_MW}@file`], ...(tls ? { tls } : {}) };
@@ -144,7 +166,7 @@ export function appRouteConfig(routes: Route[], s: Pick<ProxySettings, "tls" | "
 			routers[r.router] = { rule: `Host(\`${r.host}\`)`, entryPoints: ["web"], service: r.router, middlewares: [`${EDGE_MW}@file`, ...team, `${STRIP_MW}@file`], tls: {} };
 		}
 	}
-	return { http: { routers, services } };
+	return { http: { routers, services, ...(Object.keys(middlewares).length ? { middlewares } : {}) } };
 }
 
 /** The domains whose wildcard the entrypoint asks for with dns-01: each verified one, or the edge's on the edge. */

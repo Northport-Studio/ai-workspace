@@ -10808,6 +10808,32 @@
 																	"team",
 																	"public"
 																]
+															},
+															"forward": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"properties": {
+																		"path": {
+																			"type": "string",
+																			"maxLength": 100,
+																			"pattern": "^\\/[A-Za-z0-9._~\\-/]*[A-Za-z0-9._~-]$"
+																		},
+																		"app": {
+																			"type": "string",
+																			"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+																		},
+																		"port": {
+																			"type": "string",
+																			"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+																		}
+																	},
+																	"required": [
+																		"path",
+																		"app"
+																	]
+																},
+																"maxItems": 8
 															}
 														},
 														"required": [
@@ -14292,6 +14318,32 @@
 												"team",
 												"public"
 											]
+										},
+										"forward": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"path": {
+														"type": "string",
+														"maxLength": 100,
+														"pattern": "^\\/[A-Za-z0-9._~\\-/]*[A-Za-z0-9._~-]$"
+													},
+													"app": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													},
+													"port": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													}
+												},
+												"required": [
+													"path",
+													"app"
+												]
+											},
+											"maxItems": 8
 										}
 									},
 									"required": [
@@ -14570,6 +14622,32 @@
 												"team",
 												"public"
 											]
+										},
+										"forward": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"path": {
+														"type": "string",
+														"maxLength": 100,
+														"pattern": "^\\/[A-Za-z0-9._~\\-/]*[A-Za-z0-9._~-]$"
+													},
+													"app": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													},
+													"port": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													}
+												},
+												"required": [
+													"path",
+													"app"
+												]
+											},
+											"maxItems": 8
 										}
 									},
 									"required": [
@@ -14996,6 +15074,32 @@
 												"team",
 												"public"
 											]
+										},
+										"forward": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"path": {
+														"type": "string",
+														"maxLength": 100,
+														"pattern": "^\\/[A-Za-z0-9._~\\-/]*[A-Za-z0-9._~-]$"
+													},
+													"app": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													},
+													"port": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													}
+												},
+												"required": [
+													"path",
+													"app"
+												]
+											},
+											"maxItems": 8
 										}
 									},
 									"required": [
@@ -15326,6 +15430,32 @@
 												"team",
 												"public"
 											]
+										},
+										"forward": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"path": {
+														"type": "string",
+														"maxLength": 100,
+														"pattern": "^\\/[A-Za-z0-9._~\\-/]*[A-Za-z0-9._~-]$"
+													},
+													"app": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													},
+													"port": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													}
+												},
+												"required": [
+													"path",
+													"app"
+												]
+											},
+											"maxItems": 8
 										}
 									},
 									"required": [
