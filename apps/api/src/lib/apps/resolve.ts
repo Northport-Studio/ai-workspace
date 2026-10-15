@@ -294,7 +294,7 @@ export function browserLinkNotes(vars: EnvVar[], siblings: SiblingInfo[]): strin
 		if (!target || target.kind === "database" || !target.visibility) continue;
 		notes.push(
 			target.visibility === "team"
-				? `note: ${v.name} points the browser at the team app ${target.name}; the browser has no cookie for that host and is sent to sign-in. Route it through this app's own server (a same-origin /api proxy to http://{{app.${target.name}.host}}:${target.port ?? "<port>"}), or make ${target.name}'s port public with its own auth and CORS. See docs/hosting.md, "Web calls api".`
+				? `note: ${v.name} points the browser at the team app ${target.name}; the browser has no cookie for that host and is sent to sign-in. Use a same-origin path instead: set "forward": [{ "path": "/api", "app": "${target.name}" }] on this app's port and point ${v.name} at /api (or proxy it in this app's own server to http://{{app.${target.name}.host}}:${target.port ?? "<port>"}), or make ${target.name}'s port public with its own auth and CORS. See docs/hosting.md, "Web calls api".`
 				: `note: ${v.name} points the browser at the public app ${target.name}: anyone can reach it, so it needs its own auth and CORS.`,
 		);
 	}

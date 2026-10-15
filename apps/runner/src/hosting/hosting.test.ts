@@ -798,6 +798,18 @@ describe("routes", () => {
 		expect(appRoutes(request({ hosts: [{ port: "web", host: "a`) || Host(`b", visibility: "public", edge: false }] }), "c")).toEqual([]);
 		expect(appAlias("web", "Atlas_UI")).toBe("web-atlas-ui");
 	});
+
+	test("a forward routes <host>/api to the sibling, strips the path, and keeps the host's sign-in", () => {
+		const routes = appRoutes({ ...request(), forwards: [{ port: "web", path: "/api", url: "http://api-atlas:4000" }] }, "yard-app-hin-web1");
+		const fwd = routes.find((r) => r.pathPrefix);
+		expect(fwd).toMatchObject({ host: "web-p1-atlas.preview.test", team: true, url: "http://api-atlas:4000", pathPrefix: "/api" });
+		const config = appRouteConfig(routes, { tls: "off", domain: "preview.test", edge: null }) as { http: { routers: Record<string, { rule: string; middlewares?: string[]; priority?: number }>; middlewares: Record<string, { stripPrefix: { prefixes: string[] } }> } };
+		const router = config.http.routers[fwd!.router]!;
+		expect(router.rule).toBe("Host(`web-p1-atlas.preview.test`) && (Path(`/api`) || PathPrefix(`/api/`))");
+		expect(router.middlewares).toEqual(["yard-team-auth@file", `${fwd!.router}-strip`, "yard-strip-headers@file"]);
+		expect(router.priority).toBe(1000);
+		expect(config.http.middlewares[`${fwd!.router}-strip`]!.stripPrefix.prefixes).toEqual(["/api"]);
+	});
 });
 
 describe("logs", () => {

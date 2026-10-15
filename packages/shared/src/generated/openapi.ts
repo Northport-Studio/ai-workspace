@@ -53182,6 +53182,11 @@ export interface components {
                         public: boolean;
                         /** @enum {string} */
                         visibility?: "team" | "public";
+                        forward?: {
+                            path: string;
+                            app: string;
+                            port?: string;
+                        }[];
                     }[];
                     /** @default {} */
                     env: {
@@ -53985,6 +53990,11 @@ export interface components {
                     public: boolean;
                     /** @enum {string} */
                     visibility?: "team" | "public";
+                    forward?: {
+                        path: string;
+                        app: string;
+                        port?: string;
+                    }[];
                 }[];
                 /** @default {} */
                 env: {
@@ -54063,6 +54073,11 @@ export interface components {
                     public: boolean;
                     /** @enum {string} */
                     visibility?: "team" | "public";
+                    forward?: {
+                        path: string;
+                        app: string;
+                        port?: string;
+                    }[];
                 }[];
                 /** @default {} */
                 env: {
@@ -54175,6 +54190,11 @@ export interface components {
                     public: boolean;
                     /** @enum {string} */
                     visibility?: "team" | "public";
+                    forward?: {
+                        path: string;
+                        app: string;
+                        port?: string;
+                    }[];
                 }[];
                 /** @default {} */
                 env: {
@@ -54263,6 +54283,11 @@ export interface components {
                     public: boolean;
                     /** @enum {string} */
                     visibility?: "team" | "public";
+                    forward?: {
+                        path: string;
+                        app: string;
+                        port?: string;
+                    }[];
                 }[];
                 /** @default {} */
                 env: {

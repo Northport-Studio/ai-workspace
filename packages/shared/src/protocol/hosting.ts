@@ -42,6 +42,11 @@ export const AppPort = z.object({
 	public: z.boolean().default(true),
 	/** Who may open the URL: `team` needs a Yard sign-in with access to the project, `public` is anyone. Defaults to the app's. */
 	visibility: z.enum(["team", "public"]).optional(),
+	/**
+	 * Same-origin paths: requests to `<this host><path>/…` go to a sibling app of the project (with the path
+	 * stripped), behind this host's own sign-in, so browser code calls it without CORS or a second cookie.
+	 */
+	forward: z.array(z.object({ path: z.string().max(100).regex(/^\/[A-Za-z0-9._~\-/]*[A-Za-z0-9._~-]$/, "a path such as /api"), app: AppName, port: AppName.optional() })).max(8).optional(),
 });
 export type AppPort = z.infer<typeof AppPort>;
 
@@ -168,6 +173,8 @@ export const HostedAppRequest = z.object({
 	 * which arrives through the tunnel or, in proxy mode, only with a valid edge signature.
 	 */
 	hosts: z.array(z.object({ port: AppName, host: z.string().max(253), visibility: z.enum(["team", "public"]), edge: z.boolean().default(false) })),
+	/** `ports[].forward`, resolved by the API: the sibling's address on the project network. */
+	forwards: z.array(z.object({ port: AppName, path: z.string().max(100), url: z.string().max(300) })).default([]),
 	/** The env the app runs with, resolved by the API; `secret` names are redacted from logs. Secrets are `sealedToken`s. */
 	env: z.record(z.string(), z.string()),
 	/** The sealed values `env`'s tokens name (decision 22): the runner opens them. Only sent to runners with `capabilities.vault`. */

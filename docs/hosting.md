@@ -697,16 +697,24 @@ to sign-in; the browser reports it as a CORS error. Server-to-server calls
 over the project network (`http://{{app.api.host}}:<port>`) are not affected.
 Three patterns work:
 
-1. **Same-origin proxy (default for generated setups).** The browser calls a
-   path on its own host (`PUBLIC_API_URL=/api`) and the web app's server
-   forwards it to the api over the project network
-   (`API_PROXY_TARGET=http://{{app.api.host}}:3000`: Vite `server.proxy`,
-   a SvelteKit route or hook, Next `rewrites`). The api stays `team`. A
-   Vite or SvelteKit dev server also needs `server.allowedHosts` to accept the
-   hosted domain.
-2. **Server-side calls.** Load data in `+page.server.ts`, route handlers or
+1. **Same-origin path (default for generated setups).** Set `forward` on the
+   web app's port: `{ "name": "web", "port": 5173, "forward": [{ "path": "/api",
+   "app": "api" }] }`. The runner's proxy then sends `<web host>/api/…` to the
+   `api` app over the project network (the path prefix is stripped, `port`
+   picks one of the api's ports, else its first public one), behind the web
+   host's own sign-in. The browser calls `/api` (`PUBLIC_API_URL=/api`); nothing
+   is written in the web app, whatever its framework, language or static
+   build, and the api stays `team`. A WebSocket upgrade goes through the same
+   route. The path is matched before the web app sees the request, so the web
+   app cannot use that path itself. A Vite or SvelteKit dev server still needs
+   `server.allowedHosts` for the hosted domain.
+2. **App-level proxy.** The web app's server forwards the path itself
+   (`API_PROXY_TARGET=http://{{app.api.host}}:3000`: Vite `server.proxy`, a
+   SvelteKit hook, Next `rewrites`). Use it when the api needs a different path
+   than the one the browser sends, or the web app must add to the request.
+3. **Server-side calls.** Load data in `+page.server.ts`, route handlers or
    server actions, which reach the api by `{{app.api.host}}`.
-3. **Public api with its own auth.** Set the api port's `visibility` to
+4. **Public api with its own auth.** Set the api port's `visibility` to
    `public` and use `{{app.api.url}}` in the browser variable. Anyone can
    reach it: it needs its own authentication and CORS for the web origin.
 
@@ -716,9 +724,6 @@ proposes pattern 1 for a web app with a `dependsOn` api. On every start,
 top of the app's log when a `PUBLIC_*`, `VITE_*` or `NEXT_PUBLIC_*` variable
 holds `{{app.<name>.url}}` of a sibling: for a `team` app that the browser will
 be sent to sign-in, for a `public` one that it needs its own auth and CORS.
-
-A port setting that makes the proxy route `<web host>/api/*` to the api app
-is not built; see [What is not built](#what-is-not-built).
 
 ## Data model and names
 

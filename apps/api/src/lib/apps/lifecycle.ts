@@ -611,6 +611,20 @@ export class Apps {
 		return { url: get!, sha: packed.sha };
 	}
 
+	/** `ports[].forward` as sibling addresses on the project network; one naming an app that is not there is left out. */
+	private forwardsOf(ctx: ProjectContext, app: { repoId: string; name: string; spec: AppSpec }): HostedAppRequest["forwards"] {
+		const out: HostedAppRequest["forwards"] = [];
+		for (const p of app.spec.ports) {
+			for (const f of p.forward ?? []) {
+				const target = ctx.merged.find((a) => a.repoId === app.repoId && a.name === f.app);
+				const port = target?.spec.ports.find((x) => (f.port ? x.name === f.port : x.public || x.protocol === "http")) ?? target?.spec.ports[0];
+				if (!target || !port) continue;
+				out.push({ port: p.name, path: f.path.replace(/\/+$/, ""), url: `http://${networkAlias(this.slugOf(ctx, app.repoId), target.name)}:${port.port}` });
+			}
+		}
+		return out;
+	}
+
 	private siblings(ctx: ProjectContext, repoId: string, creds: Map<string, AppDbCredentials | null>, sealedOut: Record<string, SealedForRunner>): SiblingInfo[] {
 		return ctx.merged
 			.filter((a) => a.repoId === repoId)
@@ -806,6 +820,7 @@ export class Apps {
 					app: { ...app.spec, containerId: ctx.key, repo: repoSlug, name: app.name },
 					network: hostedNames.network(ctx.key),
 					hosts: hosts.map((x) => ({ port: x.port, host: x.host, visibility: x.visibility, edge: x.kind === "edge" })),
+					forwards: this.forwardsOf(ctx, app),
 					env: rendered.env,
 					sealed: rendered.sealed,
 					secretNames: rendered.secretNames,
