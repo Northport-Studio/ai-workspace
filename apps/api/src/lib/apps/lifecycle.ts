@@ -680,7 +680,7 @@ export class Apps {
 		const orgSecrets = new Set([...(await storedOrgSecretNames(db, ctx.ws.orgId, named.map((n) => `app:${n}`)))].map((n) => n.slice(4)));
 		const layers = { workspace: workspaceRows, project: projectRows, secretValues: new Map([...stored].map((id) => [id, "set"])) };
 		for (const app of ctx.merged) {
-			const { vars } = renderEnv({ spec: app.spec, repoId: app.repoId, app: app.name, hosts: this.hostsOf(ctx, app), siblings: this.siblings(ctx, app.repoId, new Map(), {}), layers, orgSecret: (name) => (orgSecrets.has(name) ? "set" : null) });
+			const { vars } = renderEnv({ spec: app.spec, repoId: app.repoId, app: app.name, hosts: this.hostsOf(ctx, app), hostingDomain: ctx.domain ?? ctx.edge?.domain ?? null, siblings: this.siblings(ctx, app.repoId, new Map(), {}), layers, orgSecret: (name) => (orgSecrets.has(name) ? "set" : null) });
 			out.set(`${app.repoId}\u0000${app.name}`, vars.filter((v) => v.status !== "ok").length);
 		}
 		return out;
@@ -724,6 +724,7 @@ export class Apps {
 			repoId: app.repoId,
 			app: app.name,
 			hosts: this.hostsOf(ctx, app),
+			hostingDomain: ctx.domain ?? ctx.edge?.domain ?? null,
 			siblings: this.siblings(ctx, app.repoId, creds, sealed),
 			layers: { workspace: workspaceRows, project: projectRows, secretValues },
 			orgSecret: (name) => orgSecrets.get(name) ?? null,
