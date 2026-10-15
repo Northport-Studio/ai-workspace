@@ -19,7 +19,10 @@ COPY docs/legal docs/legal
 # The docs pages are rendered from these at build time.
 COPY docs/public docs/public
 COPY tsconfig.base.json ./
-RUN bun --filter @yard/web build
+# Run the build from the package directory instead of through
+# `bun --filter`, which aborted (exit 134) in the image build.
+WORKDIR /app/apps/web
+RUN bun run build
 
 FROM caddy:2-alpine
 COPY --from=build /app/apps/web/build /srv
