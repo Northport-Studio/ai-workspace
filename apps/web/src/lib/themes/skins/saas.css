@@ -1,4 +1,6 @@
-/* SaaS (Linear / Stripe): indigo, soft borders, tight type. Has a light and a dark of its own. */
+/* SaaS (Linear / Stripe): near-black, indigo accent, hairline borders, soft inner highlights, tight Inter type, a dotted canvas with an indigo glow. Has a light and a dark of its own. */
+@font-face { font-family: "Inter"; src: url("./fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
 [data-skin="saas"]:not(#_),
 [data-skin="saas"]:not(#_) .frame-stone,
 [data-skin="saas"]:not(#_) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
@@ -6,23 +8,144 @@
 	--bg: #ffffff; --bg-subtle: #f7f8fa; --canvas: #f7f8fa; --surface: #ffffff; --surface-hover: #f1f2f5; --surface-active: #e8eaef;
 	--line: #e6e8ec; --line-strong: #d0d4db; --text: #1b1d23; --text-muted: #5b6270;
 	--accent: #5e6ad2; --accent-hover: #4f5bc4; --accent-contrast: #fff; --accent-text: #4a55b8; --accent-subtle: #eceefb;
+	--ok: #1f9d63; --ok-text: #14804d; --ok-bg: #e3f5ec; --warn: #b7791f; --warn-text: #8a5a0e; --warn-bg: #fdf3d9;
 	--focus: #5e6ad2; --logo: #5e6ad2; --overlay-shadow: 0 8px 30px rgb(16 24 40 / 0.12), 0 0 0 1px rgb(16 24 40 / 0.05);
-	--font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+	--avatar-1: #e2725b; --avatar-2: #4ea7fc; --avatar-3: #9b6bf2; --avatar-4: #e0709f; --avatar-5: #4cb782; --avatar-6: #e5a23a; --avatar-fg: #fff;
+	--font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; 
+	--radius-control: 6px; --radius-panel: 8px;
+	/* Skin-private tokens (the rules below read these, so light and dark share them) */
+	--sk-hi: rgb(255 255 255 / 0.7);
+	--sk-raise: #fff;
+	--sk-field: #fff;
+	--sk-card: linear-gradient(180deg, #fff, #fbfbfc);
+	--sk-card-edge: #e1e4ea;
+	--sk-card-shadow: inset 0 1px #fff, 0 1px 2px rgb(16 24 40 / 0.06);
+	--sk-sel-fill: #eceefb;
+	--sk-faint: #8b91a0;
+	--sk-dot: #dfe2e8;
+	--sk-glow: rgb(94 106 210 / 0.1);
+	--sk-btn: linear-gradient(#fff, #f6f7f9);
+	--sk-btn-edge: #d9dce3;
+	--sk-btn-shadow: inset 0 1px #fff, 0 1px 2px rgb(16 24 40 / 0.1);
+	--sk-primary-ring: #4c56b8;
+	--sk-primary-glow: 0 2px 8px rgb(94 106 210 / 0.3);
+	--sk-composer-glow: 0 0 0 4px rgb(94 106 210 / 0.08), 0 8px 24px rgb(16 24 40 / 0.12);
 }
 [data-skin="saas"][data-theme="dark"]:not(#_),
 [data-skin="saas"][data-theme="dark"]:not(#_) .frame-stone,
 [data-skin="saas"][data-theme="dark"]:not(#_) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
 	color-scheme: dark;
-	--bg: #0e0f12; --bg-subtle: #14151a; --canvas: #101115; --surface: #16171c; --surface-hover: #1d1f26; --surface-active: #252831;
-	--line: #23252d; --line-strong: #343742; --text: #eceef2; --text-muted: #9aa1b0;
-	--accent: #7c86ec; --accent-hover: #8e97f0; --accent-contrast: #0e0f12; --accent-text: #a0a8f4; --accent-subtle: #1e2140;
-	--focus: #7c86ec; --logo: #7c86ec; --overlay-shadow: 0 8px 30px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
+	--bg: #08090a; --bg-subtle: #0f1011; --canvas: #08090a; --surface: #121314; --surface-hover: #18191b; --surface-active: #1c1d1f;
+	--line: #1d1e20; --line-strong: #2a2c30; --text: #f7f8f8; --text-muted: #8a8f98;
+	--accent: #5e6ad2; --accent-hover: #6e79de; --accent-contrast: #fff; --accent-text: #aab3ff; --accent-subtle: rgb(94 106 210 / 0.16);
+	--ok: #4cb782; --ok-text: #4cb782; --ok-bg: rgb(76 183 130 / 0.12); --warn: #f2c94c; --warn-text: #f2c94c; --warn-bg: rgb(242 201 76 / 0.12);
+	--danger: #eb5757; --danger-text: #ff8585; --danger-bg: rgb(235 87 87 / 0.14);
+	--focus: #5e6ad2; --logo: #f7f8f8; --overlay-shadow: 0 8px 32px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
+	--grid-dot: #1a1b1d;
+	--sk-hi: rgb(255 255 255 / 0.05);
+	--sk-raise: #18191b;
+	--sk-field: #0f1011;
+	--sk-card: linear-gradient(180deg, #151618, #111214);
+	--sk-card-edge: #232427;
+	--sk-card-shadow: inset 0 1px rgb(255 255 255 / 0.05), 0 4px 16px rgb(0 0 0 / 0.35);
+	--sk-sel-fill: rgb(94 106 210 / 0.16);
+	--sk-faint: #62666d;
+	--sk-dot: #1f2023;
+	--sk-glow: rgb(94 106 210 / 0.18);
+	--sk-btn: #18191b;
+	--sk-btn-edge: #26272b;
+	--sk-btn-shadow: inset 0 1px rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.4);
+	--sk-primary-ring: #4c56b8;
+	--sk-primary-glow: 0 2px 8px rgb(94 106 210 / 0.35);
+	--sk-composer-glow: 0 0 0 4px rgb(94 106 210 / 0.08), 0 8px 24px rgb(0 0 0 / 0.4);
 }
-[data-skin="saas"]:not(#_) .rounded-control { border-radius: 6px; }
-[data-skin="saas"]:not(#_) .rounded-panel { border-radius: 10px; }
-[data-skin="saas"]:not(#_) :is([data-top-nav], [data-sidebar], [data-workspace-nav], footer[data-tap-region="footer"]) { background: var(--bg-subtle); }
-[data-skin="saas"]:not(#_) [data-top-nav] { border-bottom: 1px solid var(--line); }
-[data-skin="saas"]:not(#_) :is([data-sidebar], [data-workspace-nav]) { border-right: 1px solid var(--line); }
-[data-skin="saas"]:not(#_) footer[data-tap-region="footer"] { border-top: 1px solid var(--line); }
-[data-skin="saas"]:not(#_) button[class*="bg-accent"]:not([class*="bg-accent-subtle"]) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 1px 2px rgb(16 24 40 / 0.2); }
-[data-skin="saas"]:not(#_) [data-doc-title] { letter-spacing: -0.02em; }
+
+/* Type: tight tracking, Inter's stylistic alternates. The app's size utilities are compiled literal, so they are re-sized here. */
+[data-skin="saas"]:not(#_) { font-family: var(--font-ui); }
+[data-skin="saas"]:not(#_) .text-body { font-size: 13px; line-height: 20px; }
+[data-skin="saas"]:not(#_) .text-small { font-size: 12px; line-height: 16px; }
+[data-skin="saas"]:not(#_) .text-reading { font-size: 15px; line-height: 24px; }
+[data-skin="saas"]:not(#_) .text-h1 { font-size: 28px; line-height: 34px; }
+[data-skin="saas"]:not(#_) [data-page="workspace"] { letter-spacing: -0.01em; font-feature-settings: "cv11", "ss01"; background: var(--bg); }
+[data-skin="saas"]:not(#_) :is(.rounded-control) { border-radius: 6px; }
+[data-skin="saas"]:not(#_) :is(.rounded-panel) { border-radius: 8px; }
+
+/* Top bar: 44px, hairline underneath, a small gradient tile for the logo */
+[data-skin="saas"]:not(#_) [data-top-nav] { height: 44px; background: var(--bg); border-bottom: 1px solid var(--line); }
+[data-skin="saas"]:not(#_) [data-top-nav] a[aria-label="Yard home"] svg { border-radius: 5px; background: linear-gradient(135deg, #8b95ff, #5e6ad2); box-shadow: inset 0 1px rgb(255 255 255 / 0.3); color: transparent; padding: 3px; }
+[data-skin="saas"]:not(#_) [data-top-nav] a[aria-label="Yard home"] svg * { fill: rgb(255 255 255 / 0.9); }
+[data-skin="saas"]:not(#_) [data-context-switcher] { font-size: 13px; font-weight: 600; }
+[data-skin="saas"]:not(#_) [data-top-search] { height: 28px; background: var(--sk-field); border: 1px solid var(--line-strong); border-radius: 6px; font-size: 12px; box-shadow: none; }
+[data-skin="saas"]:not(#_) :is([data-top-search], [data-composer]) kbd { font-family: "Inter", sans-serif; font-size: 11px; background: var(--surface-active); border-color: var(--line-strong); border-radius: 4px; color: var(--text-muted); }
+[data-skin="saas"]:not(#_) [data-invite] button, [data-skin="saas"]:not(#_) [data-doc-bar] button:not([data-doc-start-work]) { box-shadow: var(--sk-btn-shadow); }
+
+/* Buttons: soft inner highlight; primary has a ring and an indigo glow */
+[data-skin="saas"]:not(#_) :is([data-invite] button, [data-doc-add-reference], [data-repo-select], [data-composer-model]) { background: var(--sk-btn); border-color: var(--sk-btn-edge); box-shadow: var(--sk-btn-shadow); font-weight: 500; }
+[data-skin="saas"]:not(#_) button[class*="bg-accent"]:not([class*="bg-accent-subtle"]) { background: var(--accent); color: var(--accent-contrast); border-color: transparent; box-shadow: inset 0 1px rgb(255 255 255 / 0.18), 0 0 0 1px var(--sk-primary-ring), var(--sk-primary-glow); font-weight: 500; }
+[data-skin="saas"]:not(#_) button[class*="bg-accent"]:not([class*="bg-accent-subtle"]):hover { background: var(--accent-hover); }
+[data-skin="saas"]:not(#_) :is([data-doc-start-work], [data-composer-send]) { border-radius: 6px; }
+[data-skin="saas"]:not(#_) [data-chat-action="create"] { background: var(--accent); color: var(--accent-contrast); border-color: transparent; height: 26px; font-size: 12px; box-shadow: inset 0 1px rgb(255 255 255 / 0.18), 0 0 0 1px var(--sk-primary-ring); }
+
+/* Sidebar: raised one step above the canvas, 28px rows, quiet headings */
+[data-skin="saas"]:not(#_) :is([data-sidebar], [data-workspace-nav]) { background: var(--bg-subtle); border-right: 1px solid var(--line); font-size: 13px; }
+[data-skin="saas"]:not(#_) [data-sidebar-nav] { min-height: 28px; color: var(--text); border-radius: 6px; }
+[data-skin="saas"]:not(#_) [data-sidebar-nav] svg { color: var(--sk-faint); }
+[data-skin="saas"]:not(#_) [data-nav-doc], [data-skin="saas"]:not(#_) [data-nav-place] { min-height: 28px; }
+[data-skin="saas"]:not(#_) :is([data-nav-doc][data-current], [data-nav-place][data-current], a[aria-current="page"][data-sidebar-nav]) { background: var(--surface-active); color: var(--text); font-weight: 500; }
+[data-skin="saas"]:not(#_) [data-nav-doc][data-current] a, [data-skin="saas"]:not(#_) [data-nav-doc][data-current] [data-nav-doc-chats] { color: var(--text); }
+[data-skin="saas"]:not(#_) [data-nav-doc][data-current] svg { color: var(--text); }
+[data-skin="saas"]:not(#_) [data-nav-doc][class*="bg-accent"] { background: var(--surface-active); color: var(--text); }
+[data-skin="saas"]:not(#_) [data-nav-section-fold] h2 { font-size: 11px; font-weight: 500; color: var(--sk-faint); letter-spacing: 0; }
+[data-skin="saas"]:not(#_) [data-nav-note] { font-weight: 500; font-size: 11px; }
+[data-skin="saas"]:not(#_) [data-sidebar-section="foot"] { border-top: 1px solid var(--line); }
+[data-skin="saas"]:not(#_) [data-sidebar-start-work] button { height: 28px; font-size: 12px; }
+
+/* The doc column: dotted canvas with a soft indigo glow at the top */
+[data-skin="saas"]:not(#_) [data-doc-page] { background: var(--bg); }
+[data-skin="saas"]:not(#_) [data-doc-bar] { background: var(--bg); border-bottom: 1px solid var(--line); font-size: 12px; }
+[data-skin="saas"]:not(#_) [data-doc-scroll] { position: relative; background-color: var(--bg); background-image: radial-gradient(var(--sk-dot) 1px, transparent 1.2px), radial-gradient(closest-side at 50% 0, var(--sk-glow), transparent); background-size: 16px 16px, 100% 280px; background-repeat: repeat, no-repeat; background-attachment: local; }
+[data-skin="saas"]:not(#_) [data-doc-body] { background: transparent; }
+[data-skin="saas"]:not(#_) [data-doc-title] { letter-spacing: -0.03em; font-weight: 600; font-size: 28px; }
+[data-skin="saas"]:not(#_) :is(.paper-doc, .ProseMirror) { font-size: 13.5px; line-height: 24px; }
+[data-skin="saas"]:not(#_) :is(.paper-doc, .ProseMirror) h2 { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.02em; }
+[data-skin="saas"]:not(#_) [data-doc-meta] { font-size: 14px; color: var(--text-muted); }
+[data-skin="saas"]:not(#_) [data-doc-saved] { border-color: transparent; background: transparent; color: var(--text-muted); }
+[data-skin="saas"]:not(#_) [data-doc-crumb] { font-weight: 600; }
+
+/* Cards: a frame with hairline, blocks with a gradient face and an inner highlight */
+[data-skin="saas"]:not(#_) .doc-cards { border: 1px solid var(--line-strong); border-style: solid; border-radius: 10px; background: rgb(255 255 255 / 0.015); }
+[data-skin="saas"]:not(#_) [data-cards-head] { color: var(--text-muted); font-size: 12px; }
+[data-skin="saas"]:not(#_) [data-doc-embed] { background: var(--sk-card); border: 1px solid var(--sk-card-edge); border-radius: 8px; box-shadow: var(--sk-card-shadow); font-size: 12px; }
+[data-skin="saas"]:not(#_) [data-doc-embed] [class*="font-semibold"] { letter-spacing: -0.015em; }
+[data-skin="saas"]:not(#_) [data-doc-embed="prototype"][data-embed-size="full"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px rgb(94 106 210 / 0.2), var(--sk-card-shadow); }
+[data-skin="saas"]:not(#_) [data-embed-screen] { border-radius: 6px; border-color: var(--sk-card-edge); background: var(--bg-subtle); }
+[data-skin="saas"]:not(#_) [data-embed-tag] { border-radius: 4px; font-weight: 500; font-size: 11px; }
+
+/* Chat column: hairline left edge, underlined tab, quiet bubbles, a mark with a gradient */
+[data-skin="saas"]:not(#_) [data-doc-chats] { background: var(--bg-subtle); border-left: 1px solid var(--line); }
+[data-skin="saas"]:not(#_) [data-chat-tabs] { height: 44px; border-bottom: 1px solid var(--line); font-weight: 600; }
+[data-skin="saas"]:not(#_) [data-chat-tab] { font-size: 13px; }
+[data-skin="saas"]:not(#_) [data-chat-tabs] [role="tablist"] > span:first-child { background: transparent; border-color: transparent; box-shadow: inset 0 -1px var(--accent); border-radius: 0; }
+[data-skin="saas"]:not(#_) [data-chat-on-doc] { border-bottom: 1px solid var(--line); font-size: 12px; }
+[data-skin="saas"]:not(#_) [data-chat-feed] { font-size: 13px; line-height: 1.55; }
+[data-skin="saas"]:not(#_) [data-chat-message="user"] > div > div { background: var(--sk-raise); border: 1px solid var(--sk-card-edge); border-radius: 8px; }
+[data-skin="saas"]:not(#_) [data-chat-author] { font-weight: 600; font-size: 12px; }
+[data-skin="saas"]:not(#_) [data-chat-action-state] { background: var(--surface); border: 1px solid var(--sk-card-edge); border-radius: 8px; box-shadow: inset 0 1px var(--sk-hi); }
+[data-skin="saas"]:not(#_) [data-chat-action-item] { background: var(--sk-btn); border-color: var(--sk-btn-edge); box-shadow: var(--sk-btn-shadow); border-radius: 6px; height: 26px; font-size: 12px; }
+[data-skin="saas"]:not(#_) [data-chat-reply] { border-top: 0; }
+
+/* Composer: a rounded panel with an indigo halo; the active mode is a tinted chip */
+[data-skin="saas"]:not(#_) [data-composer] [data-field="box"] { background: var(--surface); border-color: var(--line-strong); border-radius: 10px; box-shadow: var(--sk-composer-glow); }
+[data-skin="saas"]:not(#_) [data-work-dock] { border-radius: 10px; }
+[data-skin="saas"]:not(#_) [data-composer-mode][aria-checked="true"], [data-skin="saas"]:not(#_) [data-composer-mode][aria-pressed="true"], [data-skin="saas"]:not(#_) [data-composer-mode][data-active] { background: var(--accent-subtle); color: var(--accent-text); }
+[data-skin="saas"]:not(#_) [data-composer="chat"] [data-composer-send] { width: 28px; height: 28px; }
+[data-skin="saas"]:not(#_) [data-composer-send] { box-shadow: inset 0 1px rgb(255 255 255 / 0.2); }
+[data-skin="saas"]:not(#_) [data-composer-chip] { border-radius: 6px; }
+
+/* Footer: a thin status bar */
+[data-skin="saas"]:not(#_) footer[data-tap-region="footer"] { background: var(--bg); border-top: 1px solid var(--line); height: 28px; font-size: 11px; color: var(--sk-faint); }
+[data-skin="saas"]:not(#_) footer[data-tap-region="footer"] button, [data-skin="saas"]:not(#_) footer[data-tap-region="footer"] span { font-size: 11px; }
+[data-skin="saas"]:not(#_) [data-footer-unsaved] { font-weight: 500; }
+
+/* Scrollbars: thin, hairline thumbs */
+[data-skin="saas"]:not(#_) * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
