@@ -60,3 +60,7 @@ behaviour is unchanged; fixtures go in `apps/web/src/lib/catalog/*-demo.ts`.
 Luma, Figma and Linear integrations; approving each AI change to the spec;
 multiple chat tabs; dictation; comments; billing for the PRO runner tier;
 hosted "apps" for worktrees.
+
+## Overlays in the viewer
+
+The design-system preview frame is marked `data-portal-root`. `Modal` and `Drawer` portal into the nearest such frame (and size themselves to it) instead of `document.body`, so an overlay story stays inside the preview. Anchored panels (`Menu`, `Popover`) still go to the body next to their button. Outside the viewer nothing carries the attribute, so production behaviour is unchanged. `bun run check:overlay-contained` opens each overlay story from its control and checks it stays in the frame and closes with Escape.

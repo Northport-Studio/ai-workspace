@@ -1,11 +1,22 @@
-/** Moves a node to `document.body` so it escapes overflow clipping and stacking contexts. */
-export function portal(node: HTMLElement) {
-	document.body.appendChild(node);
+/**
+ * Moves a node to `document.body` so it escapes overflow clipping and stacking contexts.
+ * Inside an element marked `data-portal-root` (the design-system viewer's preview frame) it goes there instead,
+ * so an overlay stays in the frame.
+ */
+export function portal(node: HTMLElement, contain = false) {
+	const root = contain ? node.parentElement?.closest<HTMLElement>("[data-portal-root]") : null;
+	(root ?? document.body).appendChild(node);
 	return {
 		destroy() {
 			node.remove();
 		},
 	};
+}
+
+/** The area a fixed overlay may use: its portal root's box inside the viewer, else the window. */
+export function overlayArea(node: Element | null | undefined): { width: number; height: number } {
+	const root = node?.closest<HTMLElement>("[data-portal-root]");
+	return root ? { width: root.clientWidth, height: root.clientHeight } : { width: window.innerWidth, height: window.innerHeight };
 }
 
 export type Placement = "bottom-start" | "bottom-end" | "top-start" | "top-end" | "right-start" | "top" | "bottom";

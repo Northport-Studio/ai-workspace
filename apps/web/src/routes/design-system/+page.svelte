@@ -131,7 +131,7 @@
 {#snippet preview(s: Story, p: Args, copy: "light" | "dark", width: number | null)}
 	{@const Render = s.render}
 	<div class="theme-{copy} min-w-0 max-w-full overflow-x-auto {boxClass}" style:width={width ? `${width}px` : undefined} data-theme-copy={copy} data-component={s.component}>
-		<div class="flex min-h-[96px] flex-wrap items-center justify-start gap-3" style:width={s.frame?.width ? `${s.frame.width}px` : undefined} style:min-height={s.frame?.height ? `${s.frame.height}px` : undefined}>
+		<div class="relative flex min-h-[96px] flex-wrap items-center justify-start gap-3 [transform:translateZ(0)] overflow-hidden" data-portal-root style:width={s.frame?.width ? `${s.frame.width}px` : undefined} style:min-height={s.frame?.height ? `${s.frame.height}px` : undefined}>
 			<Render {...p} />
 		</div>
 	</div>
@@ -208,7 +208,7 @@
 							{#each Object.entries(story.argTypes) as [key, type] (key)}
 								{@const label = type.label ?? key}
 								{#if type.control === "action"}
-									<Button variant="secondary" size="sm" onclick={() => act(key)}>{label}: {key}</Button>
+									<Button variant="secondary" size="sm" onclick={() => act(key)}>{label}</Button>
 								{:else if type.control === "boolean"}
 									<label class="flex items-center justify-between gap-2 text-small">
 										{label}
