@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
+import { contrastFailures } from "../apps/web/scripts/contrast.ts";
 import { type E2E, startE2E } from "./harness.ts";
 import { journey, keepShot } from "./helpers.ts";
 
 /**
  * The "Just for fun" themes (apps/web/src/lib/themes): each one is only a look. With every theme the doc view
  * has the same landmarks as in Light and nothing logs an error; the Windows 98 Recycle Bin asks before it deletes a
- * doc and deletes it on confirm, and exists in no other theme.
+ * doc and deletes it on confirm, and exists in no other theme. A theme's decoration stays in the strips its skin
+ * reserves, never over the page, and every theme's text reads on its background as well as Light's does.
  */
 let e2e: E2E;
 let alex: Page;
@@ -16,6 +18,21 @@ const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
 const THEMES = ["win98", "aislop", "minimal", "saas", "web90s", "web2000s", "web2010s", "terminal", "aqua", "enterprise", "xmin"];
 const LANDMARKS = ["[data-top-nav]", "[data-sidebar]", "[data-doc-bar]", "[data-doc-page]", "[data-doc-title]", "[data-composer]"];
 
+/** Visible pieces of the decoration that lie over the page column (the content frame, or the panel under it). */
+const decorOverPage = (page: Page) =>
+	page.evaluate(() => {
+		const decor = document.querySelector("[data-theme-decor]");
+		if (!decor) return [];
+		const around = [...decor.parentElement!.children].filter((el) => el !== decor).map((el) => el.getBoundingClientRect());
+		const over = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+		return [...decor.querySelectorAll("*")]
+			.filter((el) => el.children.length === 0 && getComputedStyle(el).visibility !== "hidden")
+			.filter((el) => {
+				const r = el.getBoundingClientRect();
+				return r.width > 0 && r.height > 0 && around.some((p) => over(r, p));
+			})
+			.map((el) => `${el.className || el.tagName}: ${(el.textContent ?? "").trim().slice(0, 30)}`);
+	});
 const counts = (page: Page) => page.evaluate((selectors) => selectors.map((s) => document.querySelectorAll(s).length), LANDMARKS);
 const setTheme = async (theme: string | null) => {
 	await alex.evaluate((value) => (value ? localStorage.setItem("yard:theme", value) : localStorage.removeItem("yard:theme")), theme);
@@ -48,6 +65,7 @@ describe("themes", () => {
 			expect(await alex.evaluate(() => document.documentElement.dataset.skin)).toBeUndefined();
 			const light = await counts(alex);
 			expect(light.every((n) => n > 0)).toBe(true);
+			expect(await contrastFailures(alex)).toEqual([]);
 			const errors: string[] = [];
 			alex.on("pageerror", (err) => errors.push(err.message));
 			for (const theme of THEMES) {
@@ -56,6 +74,10 @@ describe("themes", () => {
 				expect(await counts(alex)).toEqual(light);
 				// No theme has a Recycle Bin but Windows 98.
 				expect(await alex.locator("[data-decor-drop='recycle-bin']").count()).toBe(theme === "win98" ? 1 : 0);
+				// The decoration (icons, counters, banners, a Dock) sits beside the page, never on it.
+				expect({ theme, over: await decorOverPage(alex) }).toEqual({ theme, over: [] });
+				// Fun, but readable: no text under WCAG AA contrast on its background.
+				expect({ theme, contrast: await contrastFailures(alex) }).toEqual({ theme, contrast: [] });
 			}
 			expect(errors).toEqual([]);
 			await keepShot(alex, "themes-last");

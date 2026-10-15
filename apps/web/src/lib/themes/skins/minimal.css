@@ -6,7 +6,7 @@
 [data-skin="minimal"]:not(#_) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
 	color-scheme: dark;
 	--bg: #0a0a0a; --bg-subtle: #111; --canvas: #0a0a0a; --surface: #0a0a0a; --surface-hover: #141414; --surface-active: #1a1a1a;
-	--line: #1f1f1f; --line-strong: #2e2e2e; --text: #e5e5e5; --text-muted: #737373;
+	--line: #1f1f1f; --line-strong: #2e2e2e; --text: #e5e5e5; --text-muted: #8f8f8f;
 	--accent: #e5e5e5; --accent-hover: #fff; --accent-contrast: #0a0a0a; --accent-text: #fff; --accent-subtle: #1a1a1a;
 	--ok: #a3a3a3; --ok-text: #d4d4d4; --ok-bg: transparent; --warn: #737373; --warn-text: #a3a3a3; --warn-bg: transparent;
 	--danger: #fff; --danger-text: #fff; --danger-bg: transparent; --info: #a3a3a3; --info-text: #a3a3a3; --info-bg: transparent;
@@ -102,3 +102,5 @@
 [data-skin="minimal"]:not(#_) footer[data-tap-region="footer"] svg { display: none; }
 [data-skin="minimal"]:not(#_) dialog, S .shadow-overlay { box-shadow: none; border: 1px solid var(--line-strong); border-radius: 0; background: #0a0a0a; }
 [data-skin="minimal"]:not(#_) :is([data-nav-doc][data-current], [data-nav-place]:has([aria-current="page"])) { background: transparent !important; box-shadow: inset 2px 0 #fff; }
+/* The shortcut hint keeps its full colour: dimmed further, it would not be readable */
+[data-skin="minimal"]:not(#_) [data-sidebar-start-work] .opacity-80 { opacity: 1; }

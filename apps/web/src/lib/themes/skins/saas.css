@@ -9,6 +9,7 @@
 	--line: #e6e8ec; --line-strong: #d0d4db; --text: #1b1d23; --text-muted: #5b6270;
 	--accent: #5e6ad2; --accent-hover: #4f5bc4; --accent-contrast: #fff; --accent-text: #4a55b8; --accent-subtle: #eceefb;
 	--ok: #1f9d63; --ok-text: #14804d; --ok-bg: #e3f5ec; --warn: #b7791f; --warn-text: #8a5a0e; --warn-bg: #fdf3d9;
+	--danger: #d23c56; --danger-text: #c8364f; --danger-bg: #fdecef; --info: #3b7be0; --info-text: #1f63b8; --info-bg: #e8f0fd;
 	--focus: #5e6ad2; --logo: #5e6ad2; --overlay-shadow: 0 8px 30px rgb(16 24 40 / 0.12), 0 0 0 1px rgb(16 24 40 / 0.05);
 	--avatar-1: #e2725b; --avatar-2: #4ea7fc; --avatar-3: #9b6bf2; --avatar-4: #e0709f; --avatar-5: #4cb782; --avatar-6: #e5a23a; --avatar-fg: #fff;
 	--font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; 
@@ -21,7 +22,7 @@
 	--sk-card-edge: #e1e4ea;
 	--sk-card-shadow: inset 0 1px #fff, 0 1px 2px rgb(16 24 40 / 0.06);
 	--sk-sel-fill: #eceefb;
-	--sk-faint: #8b91a0;
+	--sk-faint: #6b7180;
 	--sk-dot: #dfe2e8;
 	--sk-glow: rgb(94 106 210 / 0.1);
 	--sk-btn: linear-gradient(#fff, #f6f7f9);
@@ -39,7 +40,7 @@
 	--line: #1d1e20; --line-strong: #2a2c30; --text: #f7f8f8; --text-muted: #8a8f98;
 	--accent: #5e6ad2; --accent-hover: #6e79de; --accent-contrast: #fff; --accent-text: #aab3ff; --accent-subtle: rgb(94 106 210 / 0.16);
 	--ok: #4cb782; --ok-text: #4cb782; --ok-bg: rgb(76 183 130 / 0.12); --warn: #f2c94c; --warn-text: #f2c94c; --warn-bg: rgb(242 201 76 / 0.12);
-	--danger: #eb5757; --danger-text: #ff8585; --danger-bg: rgb(235 87 87 / 0.14);
+	--danger: #eb5757; --danger-text: #ff8585; --danger-bg: rgb(235 87 87 / 0.14); --info: #6fa8ff; --info-text: #6fa8ff; --info-bg: rgb(111 168 255 / 0.12);
 	--focus: #5e6ad2; --logo: #f7f8f8; --overlay-shadow: 0 8px 32px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
 	--grid-dot: #1a1b1d;
 	--sk-hi: rgb(255 255 255 / 0.05);
@@ -49,7 +50,7 @@
 	--sk-card-edge: #232427;
 	--sk-card-shadow: inset 0 1px rgb(255 255 255 / 0.05), 0 4px 16px rgb(0 0 0 / 0.35);
 	--sk-sel-fill: rgb(94 106 210 / 0.16);
-	--sk-faint: #62666d;
+	--sk-faint: #7d828c;
 	--sk-dot: #1f2023;
 	--sk-glow: rgb(94 106 210 / 0.18);
 	--sk-btn: #18191b;
@@ -149,3 +150,5 @@
 
 /* Scrollbars: thin, hairline thumbs */
 [data-skin="saas"]:not(#_) * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+/* The shortcut hint on the indigo button keeps its full colour, so it reads */
+[data-skin="saas"]:not(#_) [data-sidebar-start-work] .opacity-80 { opacity: 1; }
