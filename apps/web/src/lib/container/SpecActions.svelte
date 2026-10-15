@@ -99,7 +99,12 @@
 	/** Spec criteria the done project still has open that nobody accepted: until they are worked on or accepted, merging waits. */
 	const openCount = $derived(openCriteria(container));
 	/** What the bar says and offers once the work is done: the next step, whatever state git is in. */
-	const done = $derived(doneBar(container, openCount > 0 ? statusCriteria(container) : null));
+	/** Plan steps not done: finishing them is the primary action before merging. */
+	const unfinishedSteps = $derived.by(() => {
+		const plan = projectPlan(container);
+		return plan ? Math.max(0, plan.total - plan.done) : 0;
+	});
+	const done = $derived(doneBar(container, openCount > 0 ? statusCriteria(container) : null, unfinishedSteps));
 	/** "Continue working": on the open criteria, when there are any. */
 	const continueWork = () => act(() => containers.start(container.id, openCount > 0 ? { focus: "open-criteria" } : {}));
 	/** The button the "More" menu of the done bar hangs from, while it is open. */
@@ -203,7 +208,8 @@
 		const action = id as DoneAction["id"];
 		const target = done.actions.find((item) => item.id === action)?.repo;
 		const repo = target ? pr.worktrees.find((item) => item.slug === target) : undefined;
-		if (action === "finish") finishing = target ?? null;
+		if (action === "continue") void continueWork();
+		else if (action === "finish") finishing = target ?? null;
 		else if (action === "resolve" && repo) void resolve(repo);
 		else if (action === "git") ongit(target);
 		else if (action === "push") void act(() => containers.push(container.id), "Pushed to GitHub");
