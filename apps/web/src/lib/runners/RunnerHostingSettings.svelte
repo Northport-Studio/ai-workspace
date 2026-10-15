@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Banner, Button, DnsRecordList, DomainStatus, Segmented, Select, SettingRow, SettingsSection, Status, TextField, Toggle } from "@yard/shared/ui";
-	import { BEHIND_PROXY_LISTEN, behindDocs, type HostingBusy, type HostingForm, hostingStateLines, listenHint, type ProxyFlavor, portTaken, type RunnerHosting, type RunnerProxyConfig, type RunnerRouteCheck, TLS_OPTIONS } from "#lib/state/runner-hosting.svelte.ts";
+	import HostingDoctor from "./HostingDoctor.svelte";
+	import { BEHIND_PROXY_LISTEN, behindDocs, type HostingBusy, type HostingDoctorReport, type HostingForm, hostingStateLines, listenHint, type ProxyFlavor, portTaken, type RunnerHosting, type RunnerProxyConfig, type RunnerRouteCheck, TLS_OPTIONS } from "#lib/state/runner-hosting.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {
@@ -26,11 +27,16 @@
 		onflavor?: (flavor: ProxyFlavor) => void;
 		onupstream?: (upstream: "loopback" | "bridge") => void;
 		ontestroute?: () => void;
+		/** The hosting doctor: the last report, what Apply wrote, and its two actions. */
+		doctor?: HostingDoctorReport | null;
+		applied?: string[];
+		ondoctor?: () => void;
+		onapplydoctor?: () => void;
 		/** In the runner settings' Hosting tab: titled sections (Hosting, Domains, Proxy) instead of one column of rows. */
 		sections?: boolean;
 	}
 
-	let { hosting, form, busy = null, error = null, official = false, oncopy, onsave, onverify, onedge, onvouch, onadddomain, onremovedomain, proxyConfig = null, flavor = "traefik", upstream = "loopback", route = null, onflavor, onupstream, ontestroute, sections = false }: Props = $props();
+	let { hosting, form, busy = null, error = null, official = false, oncopy, onsave, onverify, onedge, onvouch, onadddomain, onremovedomain, proxyConfig = null, flavor = "traefik", upstream = "loopback", route = null, onflavor, onupstream, ontestroute, doctor = null, applied = [], ondoctor, onapplydoctor, sections = false }: Props = $props();
 
 	/** The runner's other domains, beside the default one above. */
 	const more = $derived(hosting.domains.flatMap((d) => (d && d.domain !== hosting.domain?.domain ? [d] : [])));
@@ -218,11 +224,15 @@
 				<div class="flex flex-wrap items-center gap-[8px]">
 					<Button variant="secondary" size="sm" loading={busy === "route"} disabled={busy !== null || !savedDomain} onclick={ontestroute}>Test route</Button>
 					{#if route}
-						<span class="text-small {route.ok ? 'text-ok-text' : 'text-danger-text'}" data-hosting-route={route.cause}>{route.message}{route.fix ? ` ${route.fix}` : ""} <a class="underline" href={behindDocs("doctor")}>Doctor</a></span>
+						<span class="text-small {route.ok ? 'text-ok-text' : 'text-danger-text'}" data-hosting-route={route.cause}>{route.message}{route.fix ? ` ${route.fix}` : ""} <a class="underline" href={behindDocs("doctor")}>Doctor</a>{#if !route.ok && doctor && doctor.checks.some((c) => c.status === "fail")} Detected: {doctor.checks.find((c) => c.status === "fail")?.reason}{/if}</span>
 					{/if}
 				</div>
 			{/if}
 		</div>
+	{/if}
+
+	{#if ondoctor && hosting.enabled}
+		<HostingDoctor report={doctor} {busy} {applied} {ondoctor} onapply={onapplydoctor} />
 	{/if}
 
 	{#if !official && (hosting.edgeDomain || form.publicSubdomains)}

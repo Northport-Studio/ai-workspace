@@ -14,11 +14,13 @@ export type RunnerHosting = components["schemas"]["RunnerHosting"];
 export type RunnerHostingBody = components["schemas"]["RunnerHostingBody"];
 export type RunnerProxyConfig = components["schemas"]["RunnerProxyConfig"];
 export type RunnerRouteCheck = components["schemas"]["RunnerRouteCheck"];
+export type HostingDoctorReport = components["schemas"]["HostingDoctorReport"];
+export type HostingDoctorApplyResult = components["schemas"]["HostingDoctorApplyResult"];
 export type HostingTls = RunnerHosting["tls"];
 /** What the TLS select offers: "behind" is a view of `off` (the API still gets `off`), shown when another proxy does TLS. */
 export type TlsChoice = HostingTls | "behind";
 export type ProxyFlavor = RunnerProxyConfig["flavor"];
-export type HostingBusy = "save" | "verify" | "edge" | "vouch" | "domain" | "route" | null;
+export type HostingBusy = "save" | "verify" | "edge" | "vouch" | "domain" | "route" | "doctor" | "apply" | null;
 
 /** The page of the docs that explains running behind another proxy; sections are its anchors. */
 export const BEHIND_DOCS = "/docs/install/behind-proxy";
@@ -178,6 +180,9 @@ export class RunnerHostingState {
 	route = $state.raw<RunnerRouteCheck | null>(null);
 	flavor = $state<ProxyFlavor>("traefik");
 	upstream = $state<"loopback" | "bridge">("loopback");
+	/** The last hosting-doctor report (read only), and what Apply wrote the last time. */
+	doctor = $state.raw<HostingDoctorReport | null>(null);
+	applied = $state.raw<string[]>([]);
 	hosting = $state.raw<RunnerHosting | null>(null);
 	form = $state<HostingForm | null>(null);
 	error = $state<string | null>(null);
@@ -258,6 +263,47 @@ export class RunnerHostingState {
 			if (s.kind === "org") this.route = await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/hosting/test-route", { params: { path: { org: s.org, id: s.id } } }));
 			else if (s.kind === "me") this.route = await unwrap(api.POST("/v1/me/runners/{id}/hosting/test-route", { params: { path: { id: s.id } } }));
 			else this.route = await unwrap(api.POST("/v1/admin/runners/{id}/hosting/test-route", { params: { path: { id: s.id } } }));
+		} catch (err) {
+			this.error = errorText(err);
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	/** "Hosting doctor": the mode found, a checklist and a proposed fix; changes nothing. */
+	async runDoctor(): Promise<void> {
+		const s = this.scope();
+		if (!s || this.busy) return;
+		this.busy = "doctor";
+		this.error = null;
+		try {
+			if (s.kind === "org") this.doctor = await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/hosting/doctor", { params: { path: { org: s.org, id: s.id } } }));
+			else if (s.kind === "me") this.doctor = await unwrap(api.POST("/v1/me/runners/{id}/hosting/doctor", { params: { path: { id: s.id } } }));
+			else this.doctor = await unwrap(api.POST("/v1/admin/runners/{id}/hosting/doctor", { params: { path: { id: s.id } } }));
+			this.applied = [];
+		} catch (err) {
+			this.error = errorText(err);
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	/** Apply: only what the shown proposal listed; the report then refreshes with the new route test. */
+	async applyDoctor(): Promise<void> {
+		const s = this.scope();
+		const proposal = this.doctor?.proposal;
+		if (!s || !proposal?.applicable || this.busy) return;
+		this.busy = "apply";
+		this.error = null;
+		const body = { proposalId: proposal.id };
+		try {
+			let r: HostingDoctorApplyResult;
+			if (s.kind === "org") r = await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/hosting/doctor/apply", { params: { path: { org: s.org, id: s.id } }, body }));
+			else if (s.kind === "me") r = await unwrap(api.POST("/v1/me/runners/{id}/hosting/doctor/apply", { params: { path: { id: s.id } }, body }));
+			else r = await unwrap(api.POST("/v1/admin/runners/{id}/hosting/doctor/apply", { params: { path: { id: s.id } }, body }));
+			this.doctor = r.report;
+			this.applied = r.applied;
+			if (r.report.route) this.route = r.report.route;
 		} catch (err) {
 			this.error = errorText(err);
 		} finally {
