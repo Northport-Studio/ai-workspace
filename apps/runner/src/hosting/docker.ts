@@ -261,6 +261,50 @@ export async function portHolder(docker: Docker, host: string, port: number, exc
 	return null;
 }
 
+export interface PortOwner {
+	/** A Docker container that publishes the port, a process of the host that listens on it, or something we could not name. */
+	kind: "container" | "process" | "unknown";
+	name: string;
+}
+
+/** Reads `ss -ltnpH`: the process that listens on `port` (`users:(("nginx",pid=812,fd=6))`), or null. Local addresses such as `0.0.0.0:443`, `*:443`, `[::]:443`. */
+export function parseSs(stdout: string, port: number, host = "0.0.0.0"): string | null {
+	const wanted = host.replace(/^\[|\]$/g, "");
+	for (const line of stdout.split("\n")) {
+		const cols = line.trim().split(/\s+/);
+		const local = cols.find((c) => /:\d+$/.test(c));
+		if (!local || Number(local.slice(local.lastIndexOf(":") + 1)) !== port) continue;
+		const addr = local.slice(0, local.lastIndexOf(":")).replace(/^\[|\]$/g, "");
+		const any = anyAddress(addr) || addr === "*";
+		if (!(any || anyAddress(wanted) || addr === wanted)) continue;
+		const m = /users:\(\("([^"]+)"/.exec(line);
+		return m ? m[1]! : "unknown process";
+	}
+	return null;
+}
+
+/** Names a process of this machine that listens on `host:port`, from `ss`. Null when nothing does, or `ss` is not there. */
+export async function hostProcessOn(host: string, port: number): Promise<string | null> {
+	try {
+		const proc = Bun.spawn(["ss", "-ltnpH"], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
+		const out = await new Response(proc.stdout).text();
+		if ((await proc.exited) !== 0) return null;
+		return parseSs(out, port, host);
+	} catch {
+		return null;
+	}
+}
+
+/** Who holds `host:port`: a container (`docker ps`) first, then a process of the host (`ss`, or `lookup`). */
+export async function portOwner(docker: Docker, host: string, port: number, except: string, lookup: (host: string, port: number) => Promise<string | null> = hostProcessOn): Promise<PortOwner | null> {
+	const container = await portHolder(docker, host, port, except);
+	if (container) return { kind: "container", name: container };
+	const proc = await lookup(host, port);
+	if (!proc) return null;
+	// `docker-proxy` is Docker's own listener for a published port: a container we could not name from `docker ps`.
+	return { kind: proc === "docker-proxy" || proc === "unknown process" ? "unknown" : "process", name: proc };
+}
+
 /** What to do about a taken port, said the same way by the runner and its doctor. */
 export const portTakenMessage = (port: number, holder: string) =>
 	`port ${port} is taken by ${holder}: set another listen address in the runner's Hosting settings in Yard (such as 127.0.0.1:8443, with Free subdomain in tunnel mode), or RUNNER_HOSTING_LISTEN on the machine and restart the runner`;

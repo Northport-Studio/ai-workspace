@@ -161,6 +161,30 @@ describe("runner settings", () => {
 	);
 });
 
+describe("hosting behind another proxy", () => {
+	test(
+		"Behind another proxy is a TLS choice that shows the generated config tabs, the DNS-01 note and its docs link",
+		journey("runner-settings-behind-proxy", pages, async () => {
+			const id = e2e.seeded.runners.online.id;
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org")}?runner=${id}&runner-tab=hosting`, { waitUntil: "domcontentloaded" });
+			const section = alex.locator("[data-runner-hosting-settings]");
+			await section.waitFor(T);
+			const on = section.getByRole("switch", { name: "Turn hosting on" });
+			if ((await on.getAttribute("aria-checked")) !== "true") await on.click();
+			await section.getByRole("combobox", { name: /TLS/ }).click();
+			await alex.getByRole("option", { name: "Behind another proxy" }).click();
+			const behind = section.locator("[data-hosting-behind]");
+			await behind.waitFor(T);
+			for (const flavor of ["Coolify / Traefik", "nginx", "Caddy"]) await behind.getByText(flavor, { exact: true }).waitFor(T);
+			expect(await behind.locator("[data-hosting-wildcard-note]").innerText()).toContain("DNS-01");
+			expect(await behind.locator("a[href*='/docs/install/behind-proxy']").count()).toBeGreaterThan(0);
+			// Nothing is saved by looking: the form is dirty, the runner's settings are as they were.
+			await alex.keyboard.press("Escape");
+		}),
+		60_000,
+	);
+});
+
 test("none of these pages logged an error", () => {
 	expect(e2e.errors.filter((e) => !/Failed to load resource: the server responded with a status of 404/.test(e))).toEqual([]);
 });

@@ -66,6 +66,8 @@ export const ResolvedApp = z
 		/** How many of its env variables need a value or link to an app that is not there (`…/env` lists them). */
 		envIssues: z.number().int().min(0),
 		instance: AppInstance.nullable(),
+		/** The app keeps an address that spells a domain (browsers flag it): the one it has and the one a rename gives. */
+		hostRename: z.object({ from: z.string(), to: z.string() }).nullish(),
 	})
 	.meta({ id: "ResolvedApp" });
 export type ResolvedApp = z.infer<typeof ResolvedApp>;
@@ -98,7 +100,7 @@ export const ProjectApps = z
 	.meta({ id: "ProjectApps" });
 export type ProjectApps = z.infer<typeof ProjectApps>;
 
-export const AppActionBody = z.object({ keepData: z.boolean().optional() }).meta({ id: "AppActionBody" });
+export const AppActionBody = z.object({ keepData: z.boolean().optional(), /** Start or restart under the address the naming rules make (an app that kept a domain-shaped one). */ renameHost: z.boolean().optional() }).meta({ id: "AppActionBody" });
 
 export const AppLogs = z.object({ lines: z.array(AppLogLine) }).meta({ id: "AppLogs" });
 export type AppLogs = z.infer<typeof AppLogs>;

@@ -100,10 +100,14 @@
 		envIssues?: number;
 		/** Opens the app's Environment (its settings), from the count. */
 		onenv?: () => void;
+		/** The app keeps an address that spells a domain (`api-useyard-app`: browsers flag it), and the one a rename gives it. */
+		hostRename?: { from: string; to: string } | null;
+		/** Renames the address (restarts the app under the new one; the old address stops working). */
+		onrename?: () => void;
 	}
 
 	// `state` comes in as `phase`: a variable of that name would turn `$state` into a store read.
-	let { name, repo, kind, detail, state: phase, error = null, urls = [], source, overrides = null, missing = [], noWorktree = false, blocked = false, readOnly = false, busy = null, active = null, onstart, onstop, onrestart, onlogs, onbrowse, onreset, onedit, onpromote, layout = "card", summary, href, internal = false, onremove, envIssues = 0, onenv }: Props = $props();
+	let { name, repo, kind, detail, state: phase, error = null, urls = [], source, overrides = null, missing = [], noWorktree = false, blocked = false, readOnly = false, busy = null, active = null, onstart, onstop, onrestart, onlogs, onbrowse, onreset, onedit, onpromote, layout = "card", summary, href, internal = false, onremove, envIssues = 0, onenv, hostRename = null, onrename }: Props = $props();
 
 	const info = $derived(appStateInfo(phase));
 	const notOnBranch = $derived(missing.length > 0);
@@ -124,6 +128,17 @@
 		run?.();
 	};
 </script>
+
+{#snippet renameNote()}
+	<!-- An address that looks like a domain: kept as it is until someone renames it, because the old one stops working. -->
+	{#if hostRename}
+		<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-warn-text" data-app-host-rename={hostRename.to}>
+			<Icon name="alert" size={14} class="flex-none" />
+			<span class="min-w-0 break-words">This address looks like a domain, so browsers may warn about it: <span class="font-mono">{hostRename.from}</span>. A rename gives <span class="font-mono">{hostRename.to}</span>; the old address stops working.</span>
+			{#if onrename && !readOnly}<Button variant="secondary" size="sm" disabled={!!busy || blocked} onclick={() => onrename?.()}>Rename</Button>{/if}
+		</div>
+	{/if}
+{/snippet}
 
 {#snippet envCount()}
 	<!-- What the app's env still lacks; opens its Environment when the row can be edited. -->
@@ -186,6 +201,7 @@
 		{#if phase === "error" && error}
 			<p class="m-0 line-clamp-3 font-mono text-small text-danger-text" data-app-error>{error}</p>
 		{/if}
+		{@render renameNote()}
 	</div>
 	{#if menuOpen}
 		<Menu anchor={more} placement="bottom-end" width={200} label="More for {name}" onclose={() => (menuOpen = false)}>
@@ -237,6 +253,7 @@
 	{#if phase === "error" && error}
 		<p class="m-0 line-clamp-3 font-mono text-small text-danger-text" data-app-error>{error}</p>
 	{/if}
+	{@render renameNote()}
 
 	{#if !readOnly}
 		<div class="flex flex-wrap items-center gap-1.5">

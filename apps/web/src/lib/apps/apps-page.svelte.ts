@@ -256,12 +256,12 @@ export class AppsPage {
 	}
 
 	// ── Lifecycle ─────────────────────────────────────────────────────
-	async #act(ref: AppRef, kind: AppAction, keepData?: boolean): Promise<boolean> {
+	async #act(ref: AppRef, kind: AppAction, keepData?: boolean, renameHost?: boolean): Promise<boolean> {
 		const key = appKey(ref);
 		if (this.busy.get(key)) return false;
 		this.busy.set(key, kind);
 		try {
-			this.data = (await appsApi.workspaceAction(this.#ws, ref.repo, ref.name, kind, keepData)) as WorkspaceApps;
+			this.data = (await appsApi.workspaceAction(this.#ws, ref.repo, ref.name, kind, keepData, renameHost)) as WorkspaceApps;
 			return true;
 		} catch (err) {
 			this.session.toast(errorText(err), "error");
@@ -275,6 +275,8 @@ export class AppsPage {
 	startApp = (ref: AppRef) => this.#act(ref, "start");
 	stopApp = (ref: AppRef) => this.#act(ref, "stop");
 	restartApp = (ref: AppRef) => this.#act(ref, "restart");
+	/** Restarts under the address the naming rules make (the one it kept spells a domain): the old address stops working. */
+	renameApp = (ref: AppRef) => this.#act(ref, "restart", undefined, true);
 
 	askReset(ref: AppRef): void {
 		this.keepData = true;

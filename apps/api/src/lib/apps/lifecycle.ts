@@ -305,23 +305,61 @@ export class Apps {
 		return ctx.repos.find((r) => r.repo.id === repoId)?.repo.slug ?? "";
 	}
 
-	/** An app's hosts: under the runner's verified domain only (a pending one never gives URLs), and its edge names. */
+	/**
+	 * An app's hosts: under the runner's verified domain only (a pending one never gives URLs), and its edge names.
+	 *
+	 * An app that already runs under an address the naming rules no longer make (`api-useyard-app`, which browsers flag
+	 * as a lookalike) keeps it until someone renames it: the old address would stop working, so it is never changed
+	 * silently (`hostRenameOf`, and the Rename action).
+	 */
 	private hostsOf(ctx: ProjectContext, app: { repoId: string; name: string; spec: AppSpec }) {
 		const domain = ctx.domain;
 		// `<app>-<workspace>` for the workspace's own; the repository goes in only when two of them have an app of that name.
+		const names = this.plainNames(ctx, app);
+		const fresh = plannedHosts(app.spec, names);
+		const instance = ctx.instances.find((i) => i.repoId === app.repoId && i.appName === app.name);
+		if (!instance || !domain) return fresh;
+		const legacy = plannedHosts(app.spec, { ...names, legacy: true });
+		const running = new Set(instance.urls.map((u) => u.host));
+		return fresh.map((h, i) => {
+			const old = legacy[i];
+			return old && old.host !== h.host && old.kind === "domain" && running.has(old.host) ? old : h;
+		});
+	}
+
+	/** The address an app keeps and the one a rename would give it, when they differ (a domain-shaped label); else null. */
+	private hostRenameOf(ctx: ProjectContext, app: { repoId: string; name: string; spec: AppSpec }): { from: string; to: string } | null {
+		const kept = this.hostsOf(ctx, app);
+		const instance = ctx.instances.find((i) => i.repoId === app.repoId && i.appName === app.name);
+		if (!instance || !ctx.domain) return null;
+		const names = this.plainNames(ctx, app);
+		const fresh = plannedHosts(app.spec, names);
+		const i = kept.findIndex((h, n) => fresh[n] && fresh[n]!.host !== h.host);
+		return i < 0 ? null : { from: kept[i]!.host, to: fresh[i]!.host };
+	}
+
+	private plainNames(ctx: ProjectContext, app: { repoId: string; name: string }) {
 		const twin = !ctx.row && ctx.merged.some((m) => m.name === app.name && m.repoId !== app.repoId);
-		return plannedHosts(app.spec, {
+		return {
 			app: app.name,
 			project: ctx.row?.slug ?? null,
 			repo: ctx.row || twin ? this.slugOf(ctx, app.repoId) : null,
 			workspace: ctx.ws.slug,
-			// "Who can open them" on the Apps page is for previews; an app of the workspace says it in its own config.
-			defaultVisibility: ctx.row ? ctx.ws.appsPreviewVisibility : "team",
-			domain,
-			// TLS off means an https proxy in front: the URL is https all the same, unless it is a development name.
-			https: !!domain && !/(^|\.)localhost$/.test(domain),
-			edge: ctx.edge ? { ...ctx.edge, label: (port) => ctx.labels.get(labelKey(app.repoId, app.name, port)) ?? null } : null,
-		});
+			defaultVisibility: ctx.row ? ctx.ws.appsPreviewVisibility : ("team" as const),
+			domain: ctx.domain,
+			https: !!ctx.domain && !/(^|\.)localhost$/.test(ctx.domain),
+			edge: ctx.edge ? { ...ctx.edge, label: (port: string) => ctx.labels.get(labelKey(app.repoId, app.name, port)) ?? null } : null,
+		};
+	}
+
+	/** Gives an app the address the naming rules make, in place of the one it kept: its stored hosts are replaced. */
+	private async renameHosts(ctx: ProjectContext, app: MergedApp): Promise<void> {
+		const rename = this.hostRenameOf(ctx, app);
+		if (!rename) return;
+		const instance = ctx.instances.find((i) => i.repoId === app.repoId && i.appName === app.name)!;
+		const urls = instance.urls.map((u) => (u.host === rename.from ? { ...u, host: rename.to, url: u.url.replace(rename.from, rename.to) } : u));
+		await this.deps.db.update(hostedInstance).set({ urls }).where(eq(hostedInstance.id, instance.id));
+		instance.urls = urls;
 	}
 
 	/**
@@ -456,6 +494,7 @@ export class Apps {
 				noWorktree: ctx.row ? !link || !!link.stats?.removed : false,
 				envIssues: envIssues.get(`${a.repoId}\u0000${a.name}`) ?? 0,
 				instance: instance ? this.instanceDto(instance) : null,
+				hostRename: this.hostRenameOf(ctx, a),
 			};
 		});
 		const h = ctx.host;
@@ -696,7 +735,7 @@ export class Apps {
 	 * Starts one app (and what it depends on that is not running yet) or every app of a project (or of the workspace
 	 * itself), in dependency order. `restart` sends the source again: the runner rebuilds only when its sha changed.
 	 */
-	async start(owner: AppsOwner, target: AppTarget | null, actor: { id: string } | null, options: { restart?: boolean } = {}): Promise<ProjectApps> {
+	async start(owner: AppsOwner, target: AppTarget | null, actor: { id: string } | null, options: { restart?: boolean; renameHost?: boolean } = {}): Promise<ProjectApps> {
 		if (!ownWorkspace(owner) && (owner as ContainerRow).closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it first.");
 		const { db, links, hosting } = this.deps;
 		const ctx = await this.context(owner);
@@ -720,6 +759,8 @@ export class Apps {
 			for (const a of wanted) add(a);
 			wanted = [...needed.values()];
 		}
+		// A person asked for the new address of this app (Rename): from here on it is the one it gets.
+		if (options.renameHost && target) for (const a of wanted.filter((m) => m.name === target.name)) await this.renameHosts(ctx, a);
 		const notHere = wanted.filter((a) => (missing.get(key(a)) ?? []).length > 0);
 		if (target && notHere.some((a) => a.name === target.name)) throw new RequestError(409, "not_on_branch", `${target.repo}/${target.name} is not on this branch: ${missing.get(key(notHere.find((a) => a.name === target.name)!))!.join(", ")} missing. ${ctx.row ? "Merge the branch that adds it first." : "Merge the branch that adds it into the base branch first."}`);
 		const creds = await this.credentialMap(ctx, h);

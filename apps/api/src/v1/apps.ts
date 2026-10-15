@@ -86,7 +86,7 @@ export function registerAppRoutes(v1: App, deps: AppDeps): void {
 			const target = { repo, name };
 			if (action === "stop") return c.json(await apps.stop(row, target), 200);
 			if (action === "reset") return c.json((await apps.reset(row, target, { keepData: !!body.keepData }))!, 200);
-			return c.json(await apps.start(row, target, scope.auth.user, { restart: action === "restart" }), 200);
+			return c.json(await apps.start(row, target, scope.auth.user, { restart: action === "restart", renameHost: !!body.renameHost }), 200);
 		});
 	}
 
@@ -128,7 +128,7 @@ export function registerAppRoutes(v1: App, deps: AppDeps): void {
 			const target = { repo, name };
 			if (action === "stop") await apps.stop(owner, target);
 			else if (action === "reset") await apps.reset(owner, target, { keepData: !!body.keepData });
-			else await apps.start(owner, target, scope.auth.user, { restart: action === "restart" });
+			else await apps.start(owner, target, scope.auth.user, { restart: action === "restart", renameHost: !!body.renameHost });
 			return c.json(await apps.workspaceView(scope.workspace), 200);
 		});
 	}

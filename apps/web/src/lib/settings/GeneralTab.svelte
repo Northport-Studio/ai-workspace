@@ -1,5 +1,6 @@
 <script lang="ts">
 	/* General: what the workspace is called, the model its agents start with, what happens to worktrees, what runs by itself, and archiving it. */
+	import { LOOKALIKE_NAME_WARNING, looksLikeDomain } from "@yard/shared";
 	import { Avatar, Button, ConfirmDialog, DangerRow, Icon, Menu, MenuItem, Popover, RepoPicker, Select, SettingsSection, TextField, ToggleRow } from "@yard/shared/ui";
 	import { page } from "$app/state";
 	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
@@ -56,6 +57,7 @@
 		label="Name"
 		name="workspace-name"
 		value={form.name}
+		hint={looksLikeDomain(form.name) ? LOOKALIKE_NAME_WARNING : undefined}
 		disabled={!canManage}
 		oninput={(value) => (form.name = value)}
 		onenter={onsave}

@@ -30,6 +30,25 @@ describe("the listen address", () => {
 		expect(form.body).toMatchObject({ listen: "127.0.0.1:8443", publicSubdomains: false });
 	});
 
+	test("Behind another proxy is a view of TLS off: the API still gets off", () => {
+		const form = new m.HostingForm(coolify);
+		form.moveOffTakenPort(false);
+		expect(form.tls).toBe("behind");
+		expect(form.body).toMatchObject({ tls: "off", listen: "127.0.0.1:8443" });
+		// Detected by the runner: shown preselected, and not dirty although the saved TLS differs.
+		const detected = { ...pending, tls: "http01" as const, state: { ...pending.state!, behindProxy: { owner: "coolify-proxy", ownerKind: "container" as const, upstream: "127.0.0.1:8443", bridgeUpstream: "172.17.0.1:8443", reason: "x" } } };
+		expect(m.tlsChoice(detected)).toBe("behind");
+		expect(new m.HostingForm(detected).dirty).toBe(false);
+		expect(m.isBehindProxy(pending)).toBe(false);
+	});
+
+	test("a saved domain keeps its route: the free subdomain is not turned on", () => {
+		const withDomain = { ...coolify, domain: pending.domain } as unknown as Module.RunnerHosting;
+		const form = new m.HostingForm(withDomain);
+		form.moveOffTakenPort(true);
+		expect(form.body).toMatchObject({ listen: "127.0.0.1:8443", publicSubdomains: false });
+	});
+
 	test("only host:port is sent; empty is null", () => {
 		const form = new m.HostingForm(pending);
 		for (const bad of ["8443", "127.0.0.1", "127.0.0.1:70000"]) {
@@ -45,6 +64,6 @@ describe("the listen address", () => {
 	test("the hint says when the machine's address wins", () => {
 		expect(m.listenHint({ ...pending, state: { ...pending.state!, listen: "127.0.0.1:9443", listenFrom: "env" } })).toContain("RUNNER_HOSTING_LISTEN");
 		expect(m.listenHint({ ...pending, listen: "127.0.0.1:8443", state: { ...pending.state!, listenFrom: undefined } })).toContain("too old");
-		expect(m.listenHint(pending)).toContain("Coolify");
+		expect(m.listenHint(pending)).toContain("another proxy holds the port");
 	});
 });
