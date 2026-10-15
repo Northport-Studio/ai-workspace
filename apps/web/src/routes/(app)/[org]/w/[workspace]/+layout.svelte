@@ -140,9 +140,9 @@
 	const place = $derived(placeOf(page.url.pathname, viewBase));
 	/** The board tab that was open last, for everything that goes "to the board". */
 	const boardHref = $derived(session?.workspaceHref?.startsWith(viewBase) ? session.workspaceHref : viewBase);
-	// The keys 1 to 4: Home, the board, Projects, Monitors; in a project, its own views.
+	// The keys 1 to 3: Home, Projects, Monitors; in a project, its own views.
 	$effect(() => {
-		viewSwitch.tabs = containerSlug ? projectTabs(viewBase, containerSlug) : placeTabs(viewBase, boardHref);
+		viewSwitch.tabs = containerSlug ? projectTabs(viewBase, containerSlug) : placeTabs(viewBase);
 	});
 	// Untracked: registering reads the table of keys it changes.
 	$effect(() => untrack(() => viewSwitch.bindKeys()));

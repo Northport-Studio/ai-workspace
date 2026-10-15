@@ -66,16 +66,7 @@ export function lastPlace(userId: string, workspaceId: string, base: string): st
 /** Home's address. */
 export const homeHref = (base: string): string => `${base}/home`;
 
-/**
- * Where a workspace opens for someone this browser has no memory of: Home (which is the guide while that is open).
- * A browser may say otherwise (`yard:first-place` = `board`): the browser journeys and the screenshot capture, which
- * open the bare address for the board, keep landing on it with that.
- */
+/** Where a workspace opens for someone this browser has no memory of: Home (which is the guide while that is open). */
 export function firstPlace(base: string): string {
-	try {
-		if (localStorage.getItem("yard:first-place") === "board") return base;
-	} catch {
-		// Storage is blocked: Home.
-	}
 	return homeHref(base);
 }
