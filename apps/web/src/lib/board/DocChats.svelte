@@ -10,6 +10,8 @@
 	import { ChatTabs, Composer, FiledCard, FilingRulesDialog, Icon, IconButton, Spinner, type ChatTab, type ComposerAttachSource } from "@yard/shared/ui";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
+	import { dragKinds, refsOfDrop, type WorkRef } from "@yard/shared/ui";
+	import { dropIntoChat, refusedText } from "#lib/chat/drop-context.ts";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
 	import type { ChatController } from "#lib/chat/chat.svelte.ts";
 	import { appendDictated } from "#lib/chat/dictation.svelte.ts";
@@ -173,6 +175,31 @@
 		if (steer) await chat.steerDraft(choice);
 		else await chat.submit(choice);
 	}
+
+	/** Things dropped on the reply box: context of the next reply. */
+	async function dropRefs(refs: WorkRef[]) {
+		if (board.readOnly || waiting || refs.length === 0) return;
+		const chat = await ensureChat();
+		if (!chat) return;
+		const refused = dropIntoChat(chat, refs.map((ref) => (ref.kind === "block" && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)));
+		if (refused.length) session.toast(refusedText(refused));
+	}
+
+	// Blocks dragged from the canvas (pointer drags, not browser ones) are told to it by the canvas (`data-chat-drop`).
+	let blocksOver = $state(false);
+	$effect(() => {
+		const zone = composerEl;
+		if (!zone) return;
+		const over = (event: Event) => (blocksOver = (event as CustomEvent<boolean>).detail);
+		const drop = (event: Event) => void dropRefs((event as CustomEvent<WorkRef[]>).detail);
+		zone.addEventListener("workrefover", over);
+		zone.addEventListener("workrefdrop", drop);
+		return () => {
+			zone.removeEventListener("workrefover", over);
+			zone.removeEventListener("workrefdrop", drop);
+		};
+	});
+	const droppedChips = $derived([...(replyChat?.monitors ?? []), ...(replyChat?.context ?? []), ...(replyChat?.dropped ?? [])].map((chip) => ({ id: chip.id, label: chip.label })));
 
 	async function attach(files: File[]) {
 		(await ensureChat())?.attach(files);
@@ -342,7 +369,7 @@
 		{/if}
 	</div>
 
-	<div bind:this={composerEl} class="flex flex-none flex-col border-t border-line p-3" data-chat-reply>
+	<div bind:this={composerEl} class="flex flex-none flex-col border-t border-line p-3" data-chat-reply data-chat-drop>
 		<Composer
 			value={draft}
 			placeholder={controller ? "Reply in this chat" : board.current ? "Ask, or tell it what to change in this doc…" : `Ask about ${docTitle}`}
@@ -371,7 +398,11 @@
 			{commands}
 			files={files?.paths ?? []}
 			onmention={(path) => void mention(path)}
-			chips={board.current && !project ? [{ id: "doc", label: "This doc", icon: "file-text", accent: true }] : []}
+			chips={[...(board.current && !project ? [{ id: "doc", label: "This doc", icon: "file-text" as const, accent: true }] : []), ...droppedChips]}
+			onremovechip={(id) => replyChat?.removeContext(id)}
+			accepts={(types) => dragKinds(types).items}
+			ondropdata={(data) => void dropRefs(refsOfDrop(data))}
+			dropHint={blocksOver && !board.readOnly && !waiting}
 			onaddchip={() => composerButton("mention")?.click()}
 			dictation={{ listening: chats.dictation.listening, supported: chats.dictation.supported, busy: chats.dictation.transcribing, ontoggle: dictate }}
 		/>

@@ -34,6 +34,8 @@
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { dragKinds, refsOfDrop, type WorkRef } from "@yard/shared/ui";
+	import { dropIntoChat, refusedText } from "#lib/chat/drop-context.ts";
 	import ContextPickerDialog from "./ContextPickerDialog.svelte";
 	import type { ContextRef } from "./context-ref.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
@@ -532,6 +534,41 @@
 		session.toast(mode === "worktree" ? "Worktree ready" : "Repository added, read-only");
 	}
 
+	/** Things dropped on the composer, from a browser drag or the canvas: context of the next message. */
+	function dropRefs(refs: WorkRef[]) {
+		const current = chat;
+		if (!current || blocked !== null || refs.length === 0) return;
+		const rest: WorkRef[] = [];
+		const blocks: ContextRef[] = [];
+		for (const ref of refs) {
+			if (scopeContainer && canAddContext && ref.kind === "block") blocks.push({ id: ref.id, sheetId: ref.sheetId ?? session.sheetId ?? null, type: (ref.blockType ?? "note") as ContextRef["type"], title: ref.label });
+			else if (scopeContainer && canAddContext && ref.kind === "repo" && !ref.path && !ref.ref) {
+				const repo = addableRepos.find((have) => have.repoId === (ref.repoId ?? ref.id));
+				if (repo) void attachRepo(repo.repoId, repo.fullName, "readonly");
+				else session.toast("That repository is already in this project.");
+			} else rest.push(ref.kind === "block" && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref);
+		}
+		if (blocks.length) void linkBlocks(blocks);
+		const refused = dropIntoChat(current, rest);
+		if (refused.length) session.toast(refusedText(refused));
+	}
+
+	// Blocks dragged from the canvas (pointer drags, not browser ones) are told to it by the canvas (`data-chat-drop`).
+	let dropZone = $state<HTMLElement>();
+	let blocksOver = $state(false);
+	$effect(() => {
+		const zone = dropZone;
+		if (!zone) return;
+		const over = (event: Event) => (blocksOver = (event as CustomEvent<boolean>).detail);
+		const drop = (event: Event) => dropRefs((event as CustomEvent<WorkRef[]>).detail);
+		zone.addEventListener("workrefover", over);
+		zone.addEventListener("workrefdrop", drop);
+		return () => {
+			zone.removeEventListener("workrefover", over);
+			zone.removeEventListener("workrefdrop", drop);
+		};
+	});
+
 	function removeChip(id: string) {
 		if (pin?.chips?.some((chip) => chip.id === id)) return pin.onremovechip?.(id);
 		chat?.removeContext(id);
@@ -570,7 +607,7 @@
 		if (!chat) return;
 		chat.draft = "";
 		for (const entry of chat.attachments) chat.removeAttachment(entry.id);
-		for (const block of [...chat.monitors, ...chat.context]) removeChip(block.id);
+		for (const block of [...chat.monitors, ...chat.context, ...chat.dropped]) removeChip(block.id);
 	}
 
 	function mention(path: string) {
@@ -688,13 +725,17 @@
 					<IconButton label="Got it" size={24} onclick={dismissContinueNote}><Icon name="close" size={16} /></IconButton>
 				</p>
 			{/if}
-			<ContextChips chips={[...(pin?.chips ?? []), ...chat.monitors, ...chat.context, ...chat.added]} emptyText={scope ? projectText : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
+			<ContextChips chips={[...(pin?.chips ?? []), ...chat.monitors, ...chat.context, ...chat.dropped, ...chat.added]} emptyText={scope ? projectText : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
 			{#if pin?.oneditcontext && !blocked}
 				<button type="button" class="flex min-h-8 flex-none items-center gap-1.5 self-start rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:min-h-11" data-chat-edit-context onclick={pin.oneditcontext}><Icon name="sliders" size={16} class="text-fg-muted" />Edit context</button>
 			{/if}
 		</div>
+		<div class="contents" data-chat-drop bind:this={dropZone}>
 		<Composer
 			value={chat.draft}
+			accepts={(types) => dragKinds(types).items}
+			ondropdata={(data) => dropRefs(refsOfDrop(data))}
+			dropHint={blocksOver && blocked === null}
 			sendLabel={pin?.sendLabel}
 			placeholder={blocked ? "Chat is read-only" : pin?.placeholder ? pin.placeholder : log ? (log.kind === "stat" ? "Change the question or the query" : log.kind === "prototype" ? "Ask, or tell the agent what to change in the prototype" : "Tell this block's agent what to change") : chat.mine && !scope && session.view === "start" ? "Ask how something works, or tell the agent to do a step" : chat.mine ? "Ask about the workspace or the open project…" : `Continue ${chat.owner?.name ?? "their"}'s chat…`}
 			working={chat.running && blocked === null}
@@ -725,6 +766,7 @@
 			dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: dictate }}
 			usage={chat.usage ? { totals: chat.usage.totals, windows: chat.usage.limits?.windows ?? [], observedAt: chat.usage.limits?.observedAt ?? null, now, open: usageOpen, ontoggle: (open) => ((usageOpen = open), open && (now = Date.now())), account: usageAccount } : undefined}
 		/>
+		</div>
 	</div>
 	{/if}
 </div>
