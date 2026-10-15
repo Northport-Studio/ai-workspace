@@ -10,9 +10,6 @@
 	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, Spinner, Status, Tag, TextArea, TextField, Toggle, type StatusTone } from "@yard/shared/ui";
 	import { FeedbackInbox, type FeedbackEntry, type FeedbackStateFilter } from "#lib/feedback/inbox.svelte.ts";
 	import { useSession, type ContainerFlow } from "#lib/state/workspace.svelte.ts";
-	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
-	import { tabHref } from "#lib/workspace/places.ts";
-	import type { ContextRef } from "#lib/workspace/context-ref.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -76,21 +73,17 @@
 	function project(entries: FeedbackEntry[], flow: ContainerFlow) {
 		session.specRequest = { blocks: [], from: null, flow, instructions: feedbackRequestsText(requests(entries), INSTRUCTIONS_MAX), feedbackEntryIds: entries.map((e) => e.id), onlinked: () => void inbox.load() };
 	}
-	/** "Prototype": the context is picked first, with the request to edit above the boards. */
+	/** "Prototype": the request is checked first, then built. */
 	let prototyping = $state<{ entries: FeedbackEntry[]; what: string } | null>(null);
 	const askPrototype = (entries: FeedbackEntry[]) => (prototyping = { entries, what: feedbackRequestsText(requests(entries), PROTOTYPE_MAX) });
 	const picked = $derived(inbox.selected);
-	async function prototype(refs: ContextRef[]) {
+	async function prototype() {
 		const asked = prototyping;
 		if (!asked || asked.what.trim().length < 3) return;
 		prototyping = null;
-		// On the tab most of the chosen blocks are on (a prototype is linked to blocks of its own tab); with none, the first tab of the first board.
-		const tally = new Map<string | null, number>();
-		for (const ref of refs) tally.set(ref.sheetId, (tally.get(ref.sheetId) ?? 0) + 1);
-		const first = session.sheets?.tabsOf(session.sheets.firstBoard?.id ?? "")[0]?.id ?? null;
-		const sheetId = refs.length ? [...tally].sort((a, b) => b[1] - a[1])[0]![0] : first;
-		session.prototypeRequest = { what: asked.what.trim(), links: refs.filter((ref) => ref.sheetId === sheetId).map((ref) => ref.id), feedbackEntryIds: asked.entries.map((e) => e.id) };
-		await goto(tabHref(base, sheetId));
+		// The pinned blocks stay part of the context; with none pinned it is built from the request alone.
+		session.prototypeRequest = { what: asked.what.trim(), links: session.pinned.map((p) => p.id), feedbackEntryIds: asked.entries.map((e) => e.id) };
+		await goto(`${base}/prototypes`);
 	}
 	/** The request is read from its first line: the dialog's focus would leave it scrolled to its end. */
 	function fromTop(node: HTMLElement) {
@@ -100,7 +93,7 @@
 			if (field) field.scrollTop = 0;
 		});
 	}
-	const madeLabel = (m: FeedbackEntry["made"][number]) => (m.kind === "project" ? `Project: ${m.title}` : `Prototype on ${m.board ?? "a board"}`);
+	const madeLabel = (m: FeedbackEntry["made"][number]) => (m.kind === "project" ? `Project: ${m.title}` : "Prototype");
 
 	// ── "Open in workspace" from the admin inbox: `?entry=<id>` lands on that entry, in the archive when it is there ──
 	const wanted = $derived(page.url.searchParams.get("entry"));
@@ -208,7 +201,7 @@
 														<a class="text-accent-text no-underline hover:underline" href={session.containerHref(m.slug)}>{madeLabel(m)}</a>
 														{#if state}<span class="mx-[4px] inline-flex align-middle" data-feedback-made-state={state.label}><Status label={state.label} tone={state.tone} variant="plain" /></span>{/if}
 													{:else}
-														<a class="text-accent-text no-underline hover:underline" href={tabHref(base, m.sheetId)} title={m.title} onclick={() => session.showOnCanvasLater(m.id)}>{madeLabel(m)}</a>
+														<a class="text-accent-text no-underline hover:underline" href={`${base}/prototypes/${m.id}`} title={m.title}>{madeLabel(m)}</a>
 													{/if}
 													<span class="text-fg-muted">{m.by ? `by ${m.by.name}, ` : ""}{relativeTime(m.at)}</span>
 												</li>
@@ -339,19 +332,16 @@
 
 {#if prototyping}
 	{@const asked = prototyping}
-	<ContextPickerDialog
-		{session}
-		title={asked.entries.length > 1 ? `Prototype from ${asked.entries.length} feedback entries` : "Prototype from this feedback"}
-		description="Check the request, then select the blocks the prototype should be made from. Your pinned blocks are in by default."
-		initial={[]}
-		confirm={() => "Build prototype"}
-		onconfirm={(refs) => void prototype(refs)}
-		onclose={() => (prototyping = null)}
-	>
-		{#snippet above()}
-			<div data-feedback-prototype-request use:fromTop><TextArea label="Request" rows={3} value={asked.what} oninput={(v) => (asked.what = v)} /></div>
-		{/snippet}
-	</ContextPickerDialog>
+	<Modal width={520} label="Prototype from this feedback" sheet onclose={() => (prototyping = null)} data-feedback-dialog="prototype">
+		<DialogHeader title={asked.entries.length > 1 ? `Prototype from ${asked.entries.length} feedback entries` : "Prototype from this feedback"} description="Check the request, then build the prototype." />
+		<DialogBody>
+			<div data-feedback-prototype-request use:fromTop><TextArea label="Request" rows={5} value={asked.what} oninput={(v) => (asked.what = v)} /></div>
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="secondary" onclick={() => (prototyping = null)}>Cancel</Button>
+			<Button disabled={asked.what.trim().length < 3} onclick={() => void prototype()}>Build prototype</Button>
+		</DialogFooter>
+	</Modal>
 {/if}
 
 {#if deleting}
