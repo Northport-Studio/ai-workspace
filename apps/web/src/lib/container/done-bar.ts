@@ -13,7 +13,7 @@ type ContainerRepoDto = components["schemas"]["ContainerRepo"];
 
 /** One thing the bar under a finished project's spec offers. */
 export interface DoneAction {
-	id: "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume";
+	id: "continue" | "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume";
 	label: string;
 	/** The step that comes next: drawn as the bar's main button. */
 	primary?: boolean;
@@ -93,7 +93,7 @@ const ON_GITHUB = "Push branch: everything committed is already on GitHub.";
  * (continue working, or accept as is), so the bar has no primary button of its own. Push and Open PRs stay.
  * "Queue for merge" is held back too, since the queue would merge.
  */
-export function doneBar(container: ContainerDto, criteria: ContainerStatusCriteria | null = null): DoneBar {
+export function doneBar(container: ContainerDto, criteria: ContainerStatusCriteria | null = null, unfinished = 0): DoneBar {
 	const openCriteria = openCriteriaCount(criteria);
 	const close: DoneAction = { id: "close", label: "Close project" };
 	// In the merge queue, Yard takes the next steps by itself: the bar says where the queue is.
@@ -106,11 +106,27 @@ export function doneBar(container: ContainerDto, criteria: ContainerStatusCriter
 	}
 	if (queued) return { kind: "queued", head: queued.head, text: queued.text, actions: [{ id: "queued", label: queued.button, primary: true, pending: true }, { id: "queue-pause", label: "Pause queue" }, { id: "dequeue", label: "Remove from queue" }, close] };
 	const bar = ladder(container, openCriteria);
-	if (openCriteria === 0) return bar;
+	if (openCriteria === 0) return unfinished > 0 ? finishFirst(bar, unfinished) : bar;
 	return { ...bar, head: bar.head === "Done" ? criteriaLabel(criteria!) : bar.head, actions: bar.actions.map(({ more, ...action }) => {
 		const kept = more?.filter((option) => option.id !== "queue");
 		return kept?.length ? { ...action, more: kept } : action;
 	}) };
+}
+
+/**
+ * The agent stopped with plan steps not done (and no open spec criteria to gate on): finishing the work is the primary
+ * action, and merging stays available beside it, as a secondary button.
+ */
+function finishFirst(bar: DoneBar, unfinished: number): DoneBar {
+	if (bar.kind !== "review" && bar.kind !== "open-prs") return bar;
+	const steps = `${unfinished} ${unfinished === 1 ? "step is" : "steps are"} not done`;
+	const actions = bar.actions.map(({ primary: _primary, ...action }) => action);
+	return {
+		...bar,
+		head: `${steps.charAt(0).toUpperCase()}${steps.slice(1)}`,
+		text: `The agent stopped before the plan was finished. Continue working to finish it; ${bar.text.charAt(0).toLowerCase()}${bar.text.slice(1)}`,
+		actions: [{ id: "continue", label: "Continue working", primary: true }, ...actions],
+	};
 }
 
 /** "Queue for merge": offered beside the step that comes next, whenever the queue could take the project from there. */
