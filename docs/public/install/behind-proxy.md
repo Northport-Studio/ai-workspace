@@ -138,6 +138,52 @@ for each verified domain (Traefik, nginx, Caddy tabs, nothing secret in it).
 It sends `*.apps.example.com` and `apps.example.com` to the runner's listen
 address at the lowest priority and passes the Host header on.
 
+## Behind an existing proxy {#existing}
+
+Where the runner listens depends on what holds port 443 on the machine. The
+runner detects it and proposes the address; the "Run behind it" button in the
+runner's Hosting settings applies it.
+
+| What holds 443 | Runner listens on | Why |
+|---|---|---|
+| A container (Coolify's Traefik, a Caddy or nginx container) | `<bridge gateway>:8443`, for example `172.17.0.1:8443` | The proxy container reaches the host through the Docker bridge gateway, not through its own loopback. Falls back to `127.0.0.1:8443` when no gateway is found. |
+| A process on the host (nginx, Caddy as a service) | `127.0.0.1:8443` | The proxy and the runner share the host's loopback. |
+| Nothing | `0.0.0.0:443` | No other proxy: the runner serves visitors itself. |
+
+### Which 502 is it? {#502}
+
+- **Cloudflare's own 502 page** (a Cloudflare-branded error): Cloudflare
+  could not reach your origin, which is the other proxy. Check that it is
+  running and that its router for the host exists.
+- **Plain text from Yard**, with one of these messages, means the other proxy
+  did reach the runner:
+  - *The app did not answer.* / *The app refused the connection.*: the app's
+    container is stopped or not listening on its port.
+  - *This app's runner is not connected right now.* / *…not reachable right
+    now.*: the edge (tunnel mode) has no live connection to the runner.
+
+### Check the hop from the proxy {#verify}
+
+From inside the other proxy's container, send a request to the listen address
+with the app's host:
+
+```sh
+docker exec <proxy-container> curl -sS -H 'Host: app.example.com' http://172.17.0.1:8443/
+```
+
+A response from the app, or Yard's own sign-in redirect, means the runner is
+reachable. A connection error means the address is wrong or a firewall blocks
+the bridge subnet ([Security](#security)).
+
+### Several apps on one port {#same-port}
+
+Two apps that both listen on `5173` do not conflict. Each app runs in its own
+container and the runner routes by `Host()`, so
+`one.example.com` and `two.example.com` each reach their own app.
+
+After you open an app from Yard, the runner redirects to the app's own
+`https://` address, whatever address the other proxy used to reach the runner.
+
 ## Wildcard certificates need DNS-01 {#wildcard}
 
 Every app gets its own name under the domain. One certificate for

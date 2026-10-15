@@ -357,7 +357,9 @@ export class Hosting {
 			} else {
 				const free = await this.nextFreePort(BEHIND_PROXY_PORT);
 				if (!free) throw new Error(`no free port from ${BEHIND_PROXY_PORT} to ${BEHIND_PROXY_PORT + 49} on 127.0.0.1: set a listen address in the runner's Hosting settings`);
-				upstream = `127.0.0.1:${free}`;
+				// A container holder reaches the host on the bridge's gateway, so that is where the runner listens.
+				const bridge = owner.kind === "container" ? await networkGateway(this.docker, "bridge") : null;
+				upstream = `${bridge ?? "127.0.0.1"}:${free}`;
 				writeChosenListen(this.o.dataDir, upstream);
 			}
 			const gateway = await networkGateway(this.docker, "bridge");
