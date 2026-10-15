@@ -45,7 +45,7 @@ import { hostingDir } from "./hosting/migrate.ts";
 import { storeSource } from "./hosting/preflight.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
-import { saveRotatedToken } from "./persist.ts";
+import { loadPersistedConfig, saveRotatedToken, updatePersistedConfig } from "./persist.ts";
 import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
 import { dataDirProblem } from "./data-dir-mount.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
@@ -196,6 +196,8 @@ export class Runner {
 	/** How handlers reach the API. A no-op until the link is up. */
 	api: ApiChannel = nullChannel;
 	/** Set by the daemon (`yard runner start`): installs the newest build and schedules the restart. Null in tests and checkouts. */
+	/** Set by the daemon: restarts into the build already installed. Null in tests and checkouts. */
+	selfRestart: ((force?: boolean) => Promise<{ restart: "service" | "container" | "self" }>) | null = null;
 	selfUpdate: ((force?: boolean) => Promise<{ from: string; to: string; restart: "service" | "container" | "self" }>) | null = null;
 	/** An update asked for "when idle" (`runner.update` with `whenIdle`): installed once nothing holds a box. Kept in memory only. */
 	updatePending = false;
@@ -388,6 +390,10 @@ export class Runner {
 			device: () => this.link?.deviceIdentity ?? null,
 			keys: () => this.link?.directKeys ?? [],
 			open: (v) => this.vault.open(v.sealed, v.aad),
+			persistListen: (listen) => {
+				const saved = loadPersistedConfig(config.dataDir)?.hosting ?? {};
+				updatePersistedConfig(config.dataDir, { hosting: { ...saved, listen } });
+			},
 			...options.hosting,
 		});
 		this.hosting.register(this.registry);
@@ -618,6 +624,11 @@ export class Runner {
 			// Asked to update now: a waiting update is replaced by this one (which refuses while busy, unless forced).
 			this.setUpdatePending(false);
 			return this.selfUpdate(p.force === true);
+		});
+		r.method("runner.restart", async (p) => {
+			if (!this.selfRestart) throw new RpcError("restart_unavailable", "This runner cannot restart itself (it runs from a checkout). Restart its process.");
+			this.setUpdatePending(false);
+			return this.selfRestart(p.force === true);
 		});
 		r.method("runner.cancelUpdate", () => {
 			const cancelled = this.updatePending;

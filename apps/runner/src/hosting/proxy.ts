@@ -287,12 +287,8 @@ export class Proxy implements HostingProxy {
 		const at = s.listen.lastIndexOf(":");
 		const wantHost = s.listen.slice(0, at) || "0.0.0.0";
 		const wantPort = s.listen.slice(at + 1);
-		const published = current?.published[`${WEB_PORT}/tcp`] ?? [];
-		const mapped = published.length === 0 || published.some((p) => {
-			const i = p.lastIndexOf(":");
-			const host = p.slice(0, i);
-			return p.slice(i + 1) === wantPort && (host === wantHost || (wantHost === "0.0.0.0" && host === "::"));
-		});
+		const published = current?.ports ?? [];
+		const mapped = published.length === 0 || published.some((p) => String(p.port) === wantPort && (p.host === wantHost || (wantHost === "0.0.0.0" && p.host === "::")));
 		if (current?.running && current.labels["yard.proxy.config"] === hash && mapped) return;
 		await removeContainer(this.docker, PROXY_CONTAINER);
 		if (!(await imageExists(this.docker, PROXY_IMAGE))) {

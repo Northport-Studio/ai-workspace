@@ -159,8 +159,12 @@ export interface ContainerInfo {
 	ips: Record<string, string>;
 	labels: Record<string, string>;
 	image: string | null;
-	/** Published ports as `host:port` per container port (`8000/tcp`), as Docker reports them. */
-	published: Record<string, string[]>;
+	/** Every network the container is on, with its address there and the network's gateway (the host's side of the bridge). */
+	networks: { name: string; ip: string | null; gateway: string | null }[];
+	/** Bind mounts and volumes: where each is in the container and, for a bind, on the host. */
+	mounts: { type: string; source: string; destination: string; rw: boolean }[];
+	/** Host ports the container publishes. */
+	ports: { host: string; port: number }[];
 }
 
 /** `docker container inspect`, or null when there is no such container. */
@@ -172,14 +176,19 @@ export async function inspectContainer(docker: Docker, name: string): Promise<Co
 		const c = (Array.isArray(raw) ? raw[0] : raw) as {
 			State?: { Status?: string; Running?: boolean; ExitCode?: number };
 			RestartCount?: number;
-			NetworkSettings?: { Networks?: Record<string, { IPAddress?: string } | null> | null; Ports?: Record<string, { HostIp?: string; HostPort?: string }[] | null> | null };
+			NetworkSettings?: { Networks?: Record<string, { IPAddress?: string; Gateway?: string } | null> | null; Ports?: Record<string, { HostIp?: string; HostPort?: string }[] | null> | null };
+			Mounts?: { Type?: string; Source?: string; Destination?: string; RW?: boolean }[] | null;
 			Config?: { Labels?: Record<string, string> | null; Image?: string };
 		} | null;
 		if (!c) return null;
 		const ips: Record<string, string> = {};
-		for (const [net, v] of Object.entries(c.NetworkSettings?.Networks ?? {})) if (v?.IPAddress) ips[net] = v.IPAddress;
-		const published: Record<string, string[]> = {};
-		for (const [port, binds] of Object.entries(c.NetworkSettings?.Ports ?? {})) published[port] = (binds ?? []).map((b) => `${b.HostIp ?? ""}:${b.HostPort ?? ""}`);
+		const networks: ContainerInfo["networks"] = [];
+		for (const [net, v] of Object.entries(c.NetworkSettings?.Networks ?? {})) {
+			if (v?.IPAddress) ips[net] = v.IPAddress;
+			networks.push({ name: net, ip: v?.IPAddress || null, gateway: v?.Gateway || null });
+		}
+		const ports: ContainerInfo["ports"] = [];
+		for (const bound of Object.values(c.NetworkSettings?.Ports ?? {})) for (const b of bound ?? []) if (b.HostPort) ports.push({ host: b.HostIp || "0.0.0.0", port: Number(b.HostPort) });
 		return {
 			status: c.State?.Status ?? "unknown",
 			running: c.State?.Running === true,
@@ -188,7 +197,9 @@ export async function inspectContainer(docker: Docker, name: string): Promise<Co
 			ips,
 			labels: c.Config?.Labels ?? {},
 			image: c.Config?.Image ?? null,
-			published,
+			networks,
+			mounts: (c.Mounts ?? []).map((m) => ({ type: m.Type ?? "", source: m.Source ?? "", destination: m.Destination ?? "", rw: m.RW !== false })),
+			ports,
 		};
 	} catch {
 		return null;
@@ -311,8 +322,8 @@ export async function portOwner(docker: Docker, host: string, port: number, exce
 }
 
 /** What to do about a taken port, said the same way by the runner and its doctor. */
-export const portTakenMessage = (port: number, holder: string) =>
-	`port ${port} is taken by ${holder}: set another listen address in the runner's Hosting settings in Yard (such as 127.0.0.1:8443, with Free subdomain in tunnel mode), or RUNNER_HOSTING_LISTEN on the machine and restart the runner`;
+export const portTakenMessage = (port: number, holder: string, suggestion: string | null = null) =>
+	`port ${port} is taken by ${holder}: set another listen address in the runner's Hosting settings in Yard (${suggestion ? `the next free one is ${suggestion}` : "each runner on one server needs its own port"}), or RUNNER_HOSTING_LISTEN on the machine and restart the runner`;
 
 /** A container's name (without the leading `/`), or null when Docker does not know it. */
 export async function containerName(docker: Docker, id: string): Promise<string | null> {

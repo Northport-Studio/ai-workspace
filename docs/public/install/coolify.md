@@ -65,7 +65,8 @@ proxy: Yard listens on a private address with TLS off, and Coolify's Traefik
 terminates TLS and forwards your domain to it.
 
 When nobody chose a listen address, the runner does this by itself: it listens
-on `127.0.0.1:8443`, turns TLS off and takes no port 80. The settings say so
+on the first free port from `127.0.0.1:8443` (and keeps it), turns TLS off and
+takes no port 80. The settings say so
 (*Found coolify-proxy on the port, so this runner went behind it by
 itself*). If the settings still show **Down**, set it by hand:
 
@@ -123,7 +124,8 @@ for your verified domain.
 1. In Coolify, open **Servers**, choose your server, then **Proxy**, then
    **Dynamic Configurations**.
 2. Choose **Add**.
-3. Set the file name to `yard.yaml`.
+3. Set the file name to `yard-<runner>.yaml` (the settings show the exact
+   name; each runner has its own file).
 4. Paste the config from the Yard settings (**Copy**). It looks like this
    (the upstream URL is explained in [step 5](#upstream)):
 
@@ -156,8 +158,8 @@ for your verified domain.
      writes for its own apps win.
    - `certResolver` names the resolver that issues the certificate (see
      [step 6](#certificates)).
-5. Save. Coolify writes `/data/coolify/proxy/dynamic/yard.yaml` on the
-   server.
+5. Save. Coolify writes `/data/coolify/proxy/dynamic/yard-<runner>.yaml` on
+   the server.
 
 You can also create that file on the server yourself. Traefik watches the
 directory and reloads by itself, so nothing needs restarting. If the route
@@ -177,7 +179,7 @@ loopback**, not the server's, so the route returns an error even though the
 runner is listening. Check how your proxy runs (`docker inspect coolify-proxy`
 shows its network mode):
 
-| Traefik runs … | Upstream URL in `yard.yaml` | Runner listens on |
+| Traefik runs … | Upstream URL in `yard-<runner>.yaml` | Runner listens on |
 | --- | --- | --- |
 | On the host network (`network_mode: host`) | `http://127.0.0.1:8443` | `127.0.0.1:8443` |
 | On a Docker bridge network (Coolify's default) | `http://<bridge gateway>:8443`, usually `http://172.17.0.1:8443` | The same gateway address, such as `172.17.0.1:8443` |
@@ -213,6 +215,15 @@ way a visitor would and names what is missing: DNS, the router, the
 certificate or the upstream. The causes are in [Check
 it](behind-proxy.md#doctor).
 
+## More than one runner on the server
+
+Every runner needs its own listen port (8443, 8444, …, chosen once and kept),
+its own `yard-<runner>.yaml` file, and its own domain or subdomain zone:
+one wildcard domain maps to exactly one runner. If the port of a runner
+changes, the settings show that the Coolify file is stale and offer the
+updated YAML. See [Several runners on one
+server](behind-proxy.md#several).
+
 ## When hosting does not start
 
 Run the doctor inside the runner's container. In Coolify, open the
@@ -230,10 +241,10 @@ Common causes:
 | What you see | What to do |
 | --- | --- |
 | `port 443 is taken by coolify-proxy` | Choose **Run behind another proxy** (or leave the listen address empty so the runner picks it). |
-| Test route says *no available server* or *no router* | No Traefik router matched the host: `yard.yaml` is not loaded, its entrypoint is not `https`, or another router outranks it. See [No available server](behind-proxy.md#no-server). |
+| Test route says *no available server* or *no router* | No Traefik router matched the host: `yard-<runner>.yaml` is not loaded, its entrypoint is not `https`, or another router outranks it. See [No available server](behind-proxy.md#no-server); `yard hosting doctor` names the cause. |
 | Test route says *HTTP 502/503* | The router matched but Traefik cannot reach the runner. See [step 5](#upstream). |
 | The browser warns *Did you mean …?* | The app name resembles a domain. See [Names](behind-proxy.md#names). |
-| `port 8443 is taken by …` | Another resource publishes 8443. Pick another free port, such as `127.0.0.1:9443`. |
+| `port 8443 is taken by …` | Another resource or runner holds the port this runner chose earlier. The settings suggest the next free one: apply it, save, and copy the updated file. |
 | The **Listen address** hint says the machine sets another one | The resource's environment has `RUNNER_HOSTING_LISTEN`, or someone ran `yard runner hosting set --listen` on the machine. The machine's value wins. Remove the variable and redeploy, or run `yard runner hosting set --listen yard` and restart the runner. |
 | The hint says the runner is too old | Restart the resource. The runner fetches the newest build when it starts. Or set `RUNNER_HOSTING_LISTEN=127.0.0.1:8443` in Coolify and redeploy. |
 | *Tunnel: Cannot reach the edge* | The server must be able to make outgoing https connections to `edge.yrd.sh`. |

@@ -438,6 +438,10 @@ export const ChatFollowUp = z.object({ containerId: z.string(), slug: z.string()
 export type ChatFollowUp = z.infer<typeof ChatFollowUp>;
 
 /** Another project of the workspace a chat message came from or went to (`yard project message`), and its place in the web app. */
+/** A user message another chat's agent sent (`yard chat message`): the chat it came from. */
+export const ChatFromChat = z.object({ chatId: z.string(), title: z.string(), scope: z.enum(["workspace", "doc", "prototype", "project", "investigation", "canvas"]) }).meta({ id: "ChatFromChat" });
+export type ChatFromChat = z.infer<typeof ChatFromChat>;
+
 export const ChatProjectRef = z.object({ containerId: z.string(), slug: z.string(), title: z.string(), href: z.string() }).meta({ id: "ChatProjectRef" });
 export type ChatProjectRef = z.infer<typeof ChatProjectRef>;
 
@@ -510,6 +514,8 @@ export const ChatMessage = z
 		followUp: ChatFollowUp.optional(),
 		/** A user message another project's agent sent with `yard project message`: that project. */
 		fromProject: ChatProjectRef.optional(),
+		/** A user message another chat's agent sent with `yard chat message`: that chat. */
+		fromChat: ChatFromChat.optional(),
 		/** A system line saying an agent of this chat sent a message to another project: which one. */
 		sentTo: ChatProjectRef.optional(),
 		/** Agent messages: what the turn used. Null on older messages and on turns that never reached the agent. */
@@ -561,6 +567,10 @@ export const ChatFork = z.object({ chatId: z.string(), owner: ChatPerson.nullabl
  * A block's own chat (a prototype, a stat): the block it works for and its name, on the tab `sheetId` (null: the
  * first tab). `blockId` is null for every other chat. A block's chat is not among the workspace's chat tabs.
  */
+/** The kinds of scope a chat has (`ChatSummary.scope`). */
+export const ChatScopeKind = z.enum(["workspace", "doc", "prototype", "project", "investigation", "canvas"]).meta({ id: "ChatScopeKind" });
+export type ChatScopeKind = z.infer<typeof ChatScopeKind>;
+
 const ChatBlockRef = {
 	blockId: z.string().nullable(),
 	/** Also set, with `blockId` null, on an investigation's chat: the investigation's tab. */
@@ -570,6 +580,10 @@ const ChatBlockRef = {
 	boardId: z.string().nullable(),
 	/** The doc of that board it was started from (its composer); null: on the board, no doc. */
 	docId: z.string().nullable(),
+	/** What the chat is about: it reads that item only. `workspace` chats are context aware wherever the person is. */
+	scope: ChatScopeKind,
+	/** The item of that scope (project id, block id, canvas or investigation tab, doc id); null for the workspace. */
+	scopeId: z.string().nullable(),
 };
 
 /** How a block's chat is doing, for the block itself: "Working" with what the agent does right now. */
@@ -673,7 +687,7 @@ const DocRefId = z.string().regex(/^doc_[0-9a-z]{6,40}$/);
 
 /** `POST /v1/workspaces/{ws}/chats`: a new chat, stored with the board and doc it was started from (a doc's composer). */
 export const CreateChatBody = z
-	.object({ boardId: z.string().max(40).optional(), docId: DocRefId.optional(), title: z.string().trim().max(200).optional() })
+	.object({ boardId: z.string().max(40).optional(), docId: DocRefId.optional(), title: z.string().trim().max(200).optional(), canvasId: z.string().max(40).optional() })
 	.meta({ id: "CreateChatBody" });
 export type CreateChatBody = z.infer<typeof CreateChatBody>;
 
@@ -682,6 +696,25 @@ export const ChatAdded = z
 	.object({ blockIds: z.array(z.string().max(200)).max(50).default([]), repos: z.array(z.string().max(200)).max(20).default([]) })
 	.meta({ id: "ChatAdded" });
 export type ChatAdded = z.infer<typeof ChatAdded>;
+
+/**
+ * Where the person is when they send a message: the page, the item on it and, on a canvas, the tab. Sent with every
+ * message of a workspace chat, so the agent is told the place this message was written in, not the one the chat began in.
+ */
+export const ChatPlace = z
+	.object({
+		page: z.enum(["workspace", "docs", "doc", "prototypes", "prototype", "projects", "project", "investigate", "investigation", "canvas", "monitors", "files", "other"]),
+		/** The item the page shows: a doc id, a prototype block id, a project slug. */
+		id: z.string().max(200).optional(),
+		/** The canvas tab (sheet) on screen; null: the first tab. */
+		sheetId: z.string().max(40).nullable().optional(),
+		/** The name of the canvas tab on screen. */
+		tab: z.string().max(200).optional(),
+		/** What the person sees the item called. */
+		title: z.string().max(300).optional(),
+	})
+	.meta({ id: "ChatPlace" });
+export type ChatPlace = z.infer<typeof ChatPlace>;
 
 export const SendChatBody = z
 	.object({
@@ -721,6 +754,8 @@ export const SendChatBody = z
 		draftMonitors: z
 			.object({ repos: z.array(z.string().regex(/^[A-Za-z0-9._-]{1,100}$/)).min(1).max(20), kinds: z.array(z.enum(["flow", "cron", "environment"])).min(1).max(3), note: z.string().trim().max(500).optional() })
 			.optional(),
+		/** Where the person is as they send this message (page, item, canvas tab). Told to the agent each time; never stored as the chat's home. */
+		location: ChatPlace.optional(),
 		/** The board and doc the message was written in: a chat with no doc yet is stored with them (the first message wins). */
 		boardId: z.string().max(40).optional(),
 		docId: DocRefId.optional(),

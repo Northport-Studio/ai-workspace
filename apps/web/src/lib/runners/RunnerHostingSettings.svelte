@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Banner, Button, DnsRecordList, DomainStatus, Segmented, Select, SettingRow, SettingsSection, Status, TextField, Toggle } from "@yard/shared/ui";
-	import { behindDocs, detectedListen, type HostingBusy, type HostingForm, hostingStateLines, listenHint, type ProxyFlavor, portTaken, type RunnerHosting, type RunnerProxyConfig, type RunnerRouteCheck, TLS_OPTIONS } from "#lib/state/runner-hosting.svelte.ts";
+	import HostingDoctor from "./HostingDoctor.svelte";
+	import { behindDocs, type HostingBusy, type HostingDoctorReport, type HostingForm, hostingStateLines, LISTEN_EXAMPLE, listenHint, listenSuggestion, type ProxyFlavor, portTaken, proxyConfigStale, rememberCopiedUpstream, type RunnerHosting, type RunnerProxyConfig, type RunnerRouteCheck, TLS_OPTIONS } from "#lib/state/runner-hosting.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {
@@ -26,11 +27,16 @@
 		onflavor?: (flavor: ProxyFlavor) => void;
 		onupstream?: (upstream: "loopback" | "bridge") => void;
 		ontestroute?: () => void;
+		/** The hosting doctor: the last report, what Apply wrote, and its two actions. */
+		doctor?: HostingDoctorReport | null;
+		applied?: string[];
+		ondoctor?: () => void;
+		onapplydoctor?: () => void;
 		/** In the runner settings' Hosting tab: titled sections (Hosting, Domains, Proxy) instead of one column of rows. */
 		sections?: boolean;
 	}
 
-	let { hosting, form, busy = null, error = null, official = false, oncopy, onsave, onverify, onedge, onvouch, onadddomain, onremovedomain, proxyConfig = null, flavor = "traefik", upstream = "loopback", route = null, onflavor, onupstream, ontestroute, sections = false }: Props = $props();
+	let { hosting, form, busy = null, error = null, official = false, oncopy, onsave, onverify, onedge, onvouch, onadddomain, onremovedomain, proxyConfig = null, flavor = "traefik", upstream = "loopback", route = null, onflavor, onupstream, ontestroute, doctor = null, applied = [], ondoctor, onapplydoctor, sections = false }: Props = $props();
 
 	/** The runner's other domains, beside the default one above. */
 	const more = $derived(hosting.domains.flatMap((d) => (d && d.domain !== hosting.domain?.domain ? [d] : [])));
@@ -71,6 +77,18 @@
 	const domainShown = $derived(!!hosting.domain && form.domain.trim().toLowerCase() === savedDomain);
 	const lines = $derived(hostingStateLines(hosting));
 	const taken = $derived(portTaken(hosting));
+	/** The runner's own address in use (what the Coolify route must point at), and the next free one when the saved one is taken. */
+	const actualListen = $derived(hosting.state?.behindProxy?.upstream ?? hosting.state?.listen ?? hosting.listen ?? null);
+	const suggestion = $derived(listenSuggestion(hosting));
+	const fileKey = $derived(proxyConfig?.path ?? "yard");
+	/** The file was copied for another address than the runner listens on now (the port changed). */
+	const stale = $derived(proxyConfigStale(fileKey, proxyConfig?.upstream ?? null));
+	let dismissedStale = $state(false);
+	const copyConfig = (text: string) => {
+		if (proxyConfig?.upstream) rememberCopiedUpstream(fileKey, proxyConfig.upstream);
+		dismissedStale = true;
+		oncopy(text);
+	};
 	const edgeName = $derived(hosting.edgeDomain ?? "yrd.sh");
 	const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null);
 </script>
@@ -166,7 +184,7 @@
 			<TextField size="sm" label="Max apps" placeholder="20" value={form.maxApps} error={form.errors.maxApps} hint="Empty: what the machine offers" oninput={(v) => (form.maxApps = v)} />
 		{/if}
 		<div class="col-span-2 max-[480px]:col-span-1" data-hosting-listen={hosting.state?.listenFrom ?? ""}>
-			<TextField size="sm" mono label="Listen address" placeholder="0.0.0.0:443" value={form.listen} error={form.errors.listen} hint={listenHint(hosting)} disabled={busy !== null} oninput={(v) => (form.listen = v)} />
+			<TextField size="sm" mono label="Listen address" placeholder={actualListen ?? LISTEN_EXAMPLE} value={form.listen} error={form.errors.listen} hint={listenHint(hosting)} disabled={busy !== null} oninput={(v) => (form.listen = v)} />
 		</div>
 	</div>
 
@@ -181,9 +199,9 @@
 		<div data-hosting-port-taken={taken.holder}>
 			<Banner tone="amber">
 				<span class="flex flex-col items-start gap-[8px]">
-					<span>Port {taken.port} is held by <span class="font-mono">{taken.holder}</span>, so the proxy cannot start. Run this runner behind it: it listens on <span class="font-mono">{detectedListen(hosting)}</span> with TLS off, and {taken.holder} passes your domain on to it.{!hasDomain && hosting.edgeDomain ? ` Without a domain of your own, a free subdomain on ${edgeName} (tunnel, no open port) works too.` : ""} <a class="underline" href={behindDocs("detect")}>Read how</a></span>
-					{#if !(behind && form.listen.trim() === detectedListen(hosting))}
-						<Button variant="secondary" size="sm" disabled={busy !== null} onclick={() => form.moveOffTakenPort(!hasDomain && !!hosting.edgeDomain)}>Run behind another proxy</Button>
+					<span>Port {taken.port} is held by <span class="font-mono">{taken.holder}</span>, so the proxy cannot start. Run this runner behind it: it listens on {#if actualListen}<span class="font-mono">{actualListen}</span>{:else}the first free local port from 8443, which it then keeps,{/if} with TLS off, and {taken.holder} passes your domain on to it.{!hasDomain && hosting.edgeDomain ? ` Without a domain of your own, a free subdomain on ${edgeName} (tunnel, no open port) works too.` : ""} <a class="underline" href={behindDocs("detect")}>Read how</a></span>
+					{#if !(behind && form.listen.trim() === (suggestion ?? ""))}
+						<Button variant="secondary" size="sm" disabled={busy !== null} onclick={() => form.moveOffTakenPort(!hasDomain && !!hosting.edgeDomain, suggestion)}>{suggestion ? `Use ${suggestion}` : "Run behind another proxy"}</Button>
 					{:else if form.dirty}
 						<span>Save hosting to apply it; the runner picks it up without a restart.</span>
 					{/if}
@@ -204,13 +222,21 @@
 				<div class="max-w-full overflow-x-auto"><Segmented items={UPSTREAMS} value={upstream} onchange={(v) => onupstream?.(v as "loopback" | "bridge")} label="Where the proxy runs" /></div>
 				{#if upstream === "loopback"}<span class="text-small text-fg-muted">A proxy in a container (Coolify's) cannot reach this machine's 127.0.0.1: pick the Docker bridge address, and make this runner listen on it.</span>{/if}
 			{/if}
+			{#if stale && !dismissedStale && !proxyConfig?.error}
+				<div data-hosting-config-stale>
+					<Banner tone="amber">
+						<span>This runner now listens on <span class="font-mono">{proxyConfig?.upstream}</span>, so the file you saved in the proxy earlier is stale and sends traffic to the old port. Copy the updated file below and replace it. <a class="underline" href={behindDocs("snippet")}>Details</a></span>
+					</Banner>
+				</div>
+			{/if}
 			{#if proxyConfig?.error}
 				<span class="text-small text-fg-muted" data-hosting-behind-error>{proxyConfig.error}</span>
 			{:else if proxyConfig?.text}
 				{#if proxyConfig.path}<span class="text-small text-fg-muted">Save as <span class="font-mono">{proxyConfig.path}</span> for {proxyConfig.domains.join(", ")} (upstream <span class="font-mono">{proxyConfig.upstream}</span>).</span>{/if}
 				<pre class="max-h-[320px] overflow-auto rounded-panel border border-line bg-bg px-3 py-2 font-mono text-small" data-hosting-snippet={flavor}>{proxyConfig.text}</pre>
-				<div><Button variant="secondary" size="sm" onclick={() => oncopy(proxyConfig!.text)}>Copy</Button></div>
+				<div><Button variant="secondary" size="sm" onclick={() => copyConfig(proxyConfig!.text)}>Copy</Button></div>
 			{/if}
+			<span class="text-small text-fg-muted" data-hosting-one-runner-note>One wildcard domain maps to exactly one runner. A second runner on the same server needs its own listen port, its own file{proxyConfig?.path ? "" : " (yard-<runner>.yaml)"} and its own domain or subdomain zone, such as <span class="font-mono">b.{savedDomain || "example.com"}</span>. <a class="underline" href={behindDocs("several")}>Several runners on one server</a></span>
 			<span class="text-small text-fg-muted" data-hosting-wildcard-note>
 				{#if form.tls === "behind" && hosting.tls === "http01"}Wildcard certificates need DNS-01 on the other proxy; HTTP-01 only gets one name at a time.{" "}{/if}Issue a certificate for <span class="font-mono">{savedDomain || "your domain"}</span> and <span class="font-mono">*.{savedDomain || "your domain"}</span> there with the DNS-01 challenge. <a class="underline" href={behindDocs("wildcard")}>Why and how</a>
 			</span>
@@ -218,11 +244,15 @@
 				<div class="flex flex-wrap items-center gap-[8px]">
 					<Button variant="secondary" size="sm" loading={busy === "route"} disabled={busy !== null || !savedDomain} onclick={ontestroute}>Test route</Button>
 					{#if route}
-						<span class="text-small {route.ok ? 'text-ok-text' : 'text-danger-text'}" data-hosting-route={route.cause}>{route.message}{route.fix ? ` ${route.fix}` : ""} <a class="underline" href={behindDocs("doctor")}>Doctor</a></span>
+						<span class="text-small {route.ok ? 'text-ok-text' : 'text-danger-text'}" data-hosting-route={route.cause}>{route.message}{route.fix ? ` ${route.fix}` : ""} <a class="underline" href={behindDocs("doctor")}>Doctor</a>{#if !route.ok && doctor && doctor.checks.some((c) => c.status === "fail")} Detected: {doctor.checks.find((c) => c.status === "fail")?.reason}{/if}</span>
 					{/if}
 				</div>
 			{/if}
 		</div>
+	{/if}
+
+	{#if ondoctor && hosting.enabled}
+		<HostingDoctor report={doctor} {busy} {applied} {ondoctor} onapply={onapplydoctor} />
 	{/if}
 
 	{#if !official && (hosting.edgeDomain || form.publicSubdomains)}

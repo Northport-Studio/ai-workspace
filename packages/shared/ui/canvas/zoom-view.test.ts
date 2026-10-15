@@ -47,3 +47,33 @@ describe("zoom view", () => {
 		expect(fittedView(box)).toEqual({ scale: 1, x: 0, y: 0 });
 	});
 });
+
+describe("zoom view, canvas mode", () => {
+	const free = (pw: number, ph: number) => ({ w: 800, h: 500, pw, ph, free: true });
+
+	test("a 16:9 or 9:16 picture fits whole, centred", () => {
+		for (const box of [free(1920, 1080), free(1080, 1920)]) {
+			const size = fittedSize(box);
+			expect(size.w).toBeLessThanOrEqual(800 - 32 + 0.01);
+			expect(size.h).toBeLessThanOrEqual(500 - 32 + 0.01);
+			const view = fittedView(box);
+			expect(view.x + size.w / 2).toBeCloseTo(400);
+			expect(view.y + size.h / 2).toBeCloseTo(250);
+		}
+	});
+
+	test("a very tall picture fits its width and starts at the top", () => {
+		const box = free(1000, 4000);
+		expect(fittedSize(box).w).toBeCloseTo(768);
+		expect(fittedView(box).y).toBe(16);
+	});
+
+	test("it moves anywhere but never fully out of the frame, and zooms far out", () => {
+		const box = free(1920, 1080);
+		expect(movable(fittedView(box), box)).toEqual({ x: true, y: true });
+		const out = clampView({ scale: 1, x: 5000, y: -5000 }, box);
+		expect(out.x).toBe(800 - 64);
+		expect(out.y).toBeCloseTo(64 - fittedSize(box).h);
+		expect(minScale(box)).toBeCloseTo(0.1);
+	});
+});

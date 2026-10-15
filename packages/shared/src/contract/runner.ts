@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { HostingListen, HostingState, HostingTls } from "../protocol/hosting.ts";
+import { HostingDoctorApplyResult, HostingDoctorReport } from "../protocol/hosting-doctor.ts";
 import { RunnerCapabilities } from "../protocol/link.ts";
 import { RUNNER_NAME_PATTERN } from "../slug.ts";
 import { SealedSecret } from "./vault.ts";
@@ -228,6 +229,8 @@ export const RunnerUpdateStarted = z.object({ from: z.string(), to: z.string(), 
 /** The runner is busy and installs the update once its last work ends ("Update when idle"). */
 export const RunnerUpdatePending = z.object({ pending: z.literal(true) }).meta({ id: "RunnerUpdatePending" });
 /** What asking for an update answers: it started, or (with `whenIdle`, while busy) it waits for the runner to be idle. */
+export const RestartRunnerBody = z.object({ force: z.boolean().default(false) }).meta({ id: "RestartRunnerBody" });
+export const RunnerRestartResult = z.object({ restart: z.enum(["service", "container", "self"]) }).meta({ id: "RunnerRestartResult" });
 export const RunnerUpdateResult = z.union([RunnerUpdateStarted, RunnerUpdatePending]).meta({ id: "RunnerUpdateResult" });
 
 export const RunnerReleaseFile = z
@@ -404,3 +407,11 @@ export type RunnerHostingBody = z.infer<typeof RunnerHostingBody>;
 export const RunnerHostingDomainBody = z.object({ domain: z.string().trim().toLowerCase().min(1).max(253) }).meta({ id: "RunnerHostingDomainBody" });
 
 export const RunnerEdgeBody = z.object({ edge: z.boolean() }).meta({ id: "RunnerEdgeBody" });
+
+/** The hosting doctor (docs/public/install/behind-proxy.md): the runner's own read-only report, and the result of applying its proposal. */
+export const RunnerHostingDoctor = HostingDoctorReport;
+export type RunnerHostingDoctor = HostingDoctorReport;
+export const RunnerHostingDoctorApplyBody = z.object({ proposalId: z.string().min(1).max(80) }).meta({ id: "RunnerHostingDoctorApplyBody" });
+export type RunnerHostingDoctorApplyBody = z.infer<typeof RunnerHostingDoctorApplyBody>;
+export const RunnerHostingDoctorApply = HostingDoctorApplyResult;
+export type RunnerHostingDoctorApply = HostingDoctorApplyResult;

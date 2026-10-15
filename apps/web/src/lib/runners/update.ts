@@ -24,3 +24,17 @@ export async function cancelRunnerUpdate(runners: RunnersState, runner: Runner):
 	if (await runners.cancelUpdate(runner.id)) toasts.show(`${runner.name} no longer waits to update.`);
 	else toasts.show(runners.error ?? "Could not cancel the update", "error");
 }
+
+/** "Restart" on the Runners page. Something running on the runner is stopped only once the person agreed; its agent turns carry on afterwards. */
+export async function restartRunner(runners: RunnersState, runner: Runner): Promise<void> {
+	runners.restartBusy = runner.id;
+	try {
+		const busy = await runners.busy(runner.id);
+		const running = busy ? busy.work.length + busy.hidden : 0;
+		if (running > 0 && !confirm(`${runner.name} is running ${running} ${running === 1 ? "task" : "tasks"}. Restarting stops ${running === 1 ? "it" : "them"}; agent turns carry on once the runner is back. Restart anyway?`)) return;
+		if (await runners.restart(runner.id, running > 0)) toasts.show(`${runner.name} is restarting. It goes offline for a moment.`);
+		else toasts.show(runners.error ?? "Could not restart the runner", "error");
+	} finally {
+		runners.restartBusy = null;
+	}
+}

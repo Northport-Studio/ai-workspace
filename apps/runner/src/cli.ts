@@ -51,7 +51,6 @@ import {
 	serviceState,
 	uninstallService,
 	userBusEnv,
-	logViewerHint,
 } from "./service.ts";
 import { type AvailableUpdate, checkForUpdate, installUpdate, pathNotice, shadowingYard, shadowWarning, updateNotice } from "./update.ts";
 import { RUNNER_VERSION } from "./version.ts";
@@ -759,6 +758,17 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 			return { from: update.current, to: update.latest, restart: restartBy };
 		};
 
+		// Asked for by an admin in the app: the same exit as after an update, on the build already installed.
+		runner.selfRestart = async (force = false) => {
+			if (installing || state.outcome === "updated") throw new RpcError("update_in_progress", "An update or restart is already under way.");
+			if (!force && runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this runner. Try again when it is idle.");
+			if (force) log.info("restart_forced", { work: runner.boxes.busyWork().length });
+			log.info("restart_requested", { restart: restartBy });
+			state.outcome = "updated";
+			setTimeout(resolve, 500);
+			return { restart: restartBy };
+		};
+
 		const check = async () => {
 			// An update asked for "when idle" whose last hold ended without the runner noticing.
 			await runner.installPendingUpdate();
@@ -1250,13 +1260,19 @@ async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 	}
 	const lines = Number(arg("lines") ?? arg("n") ?? 50);
 	const argv = logsCommand(config.dataDir, t, { follow: has("follow") || process.argv.includes("-f"), lines: Number.isFinite(lines) ? lines : 50 }, inst);
-	const missing = logViewerHint(argv, (bin) => Bun.which(bin) !== null);
-	if (missing) {
-		fail(missing);
+	if (!Bun.which(argv[0] ?? "")) {
+		fail(`${argv[0]} is not installed here, so the service's log cannot be read from this shell (a container without systemd has none).`);
+		say("  In a container, read the container's output from the host: docker logs <container>");
+		say("  (on Coolify, the application's Logs tab shows the same), or use the host's log viewer.");
 		return 1;
 	}
-	const proc = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
-	return proc.exited;
+	try {
+		const proc = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+		return await proc.exited;
+	} catch (err) {
+		fail(`could not run ${argv[0]}: ${err instanceof Error ? err.message : String(err)}`);
+		return 1;
+	}
 }
 
 /**

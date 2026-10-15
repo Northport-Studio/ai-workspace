@@ -56,15 +56,18 @@ import { Apps, type Probe } from "./apps.ts";
 import { ForwardAuth } from "./auth.ts";
 import { DbBrowser } from "./db.ts";
 import { connectNetwork, containerName, type Docker, dockerAvailable, dockerCli, hostProcessOn, networkGateway, portHolder, portOwner, portTakenMessage } from "./docker.ts";
+import { applyProposal, StaleProposalError } from "./doctor-apply.ts";
+import { canWriteDir, probeRoute, readFirewall } from "./doctor-env.ts";
+import { type DoctorEnv, runDoctor } from "./doctor.ts";
 import { EdgeServer } from "./edge.ts";
 import { AppLogs } from "./logs.ts";
+import { BEHIND_PROXY_PORT, firstFreePort, readChosenListen, suggestionFor, writeChosenListen } from "./listen.ts";
 import { preflight } from "./preflight.ts";
 import { domainOf, type HostingProxy, ownDomains, Proxy, PROXY_CONTAINER, PROXY_NETWORK, type ProxySettings } from "./proxy.ts";
 import { TunnelClient } from "./tunnel.ts";
 
 export const DEFAULT_MAX_APPS = 20;
-/** Where a runner behind another proxy listens first (on 127.0.0.1); the next free port when it is taken. */
-export const BEHIND_PROXY_PORT = 8443;
+export { BEHIND_PROXY_PORT } from "./listen.ts";
 
 /** What `hosting.json` in the hosting directory holds: the last settings and state, for the CLI. */
 export interface HostingSnapshot {
@@ -117,6 +120,10 @@ export interface HostingOptions {
 	startWaitMs?: number;
 	/** Tests: names the host process that listens on `host:port` (default: `ss`). */
 	hostProcess?: (host: string, port: number) => Promise<string | null>;
+	/** Saves a listen address as this machine's own (config.json), for the doctor's Apply. Left out: Apply cannot change it. */
+	persistListen?: (listen: string) => void;
+	/** Tests: the doctor's route probe and firewall read, and which directories the runner can write. */
+	doctor?: Partial<Pick<DoctorEnv, "probe" | "firewall" | "canWrite">>;
 	/** Tests: a stand-in Docker, proxy, health probe and source fetcher, and ports. */
 	docker?: Docker;
 	proxy?: (dir: string, docker: Docker) => HostingProxy;
@@ -294,52 +301,78 @@ export class Hosting {
 		return { id: found.id, name };
 	}
 
-	/** Another container already publishes a port the proxy wants: said by name, before `docker run` fails on it. */
+	/**
+	 * Who holds `host:port`, other than this runner's own proxy (null: nobody). Our own container's published port
+	 * shows up in `ss` as `docker-proxy`, so a port the proxy container publishes is never "taken" by that.
+	 */
+	private async holderOf(host: string, port: number): Promise<{ name: string; kind: "container" | "process" | "unknown" } | null> {
+		if ((await portHolder(this.docker, host, port, "")) === PROXY_CONTAINER) return null;
+		return portOwner(this.docker, host, port, PROXY_CONTAINER, this.o.hostProcess ?? hostProcessOn);
+	}
+
+	/** The next free port on loopback from `start`, or null when the next 50 are all taken. */
+	private async nextFreePort(start: number): Promise<number | null> {
+		return firstFreePort(start, async (port) => !!(await this.holderOf("127.0.0.1", port)));
+	}
+
+	/** Another container or process already holds a port the proxy wants: said by name, with the next free port, before `docker run` fails on it. */
 	private async checkPorts(s: HostingSettings): Promise<void> {
 		const ports = [this.listenPort(), ...(s.tls === "http01" ? [80] : [])];
 		for (const port of ports) {
 			if (!port) continue;
-			const holder = await portHolder(this.docker, this.listenHost(), port, PROXY_CONTAINER);
-			if (holder) throw new Error(portTakenMessage(port, holder));
+			const holder = await this.holderOf(this.listenHost(), port);
+			if (!holder) continue;
+			const named = holder.kind === "unknown" && holder.name === "unknown process" ? "another process" : holder.name;
+			const { host, start } = suggestionFor(this.listen);
+			const free = await this.nextFreePort(start);
+			const suggestion = free ? `${host}:${free}` : null;
+			if (port === this.listenPort()) this.update({ listenSuggestion: suggestion });
+			throw new Error(portTakenMessage(port, named, suggestion));
 		}
 	}
 
 	/**
 	 * Another party already holds the port the proxy wants (a container, or a process of the host): the runner goes
 	 * behind it on its own. Only where the operator did not choose the listen address. Null: nothing to do.
+	 *
+	 * The port is chosen once (the first free one from 8443) and written down. After that it is never moved: the
+	 * route in the other proxy points at it, so a port that is taken at a later start is an error, not a new port.
 	 */
 	private async detectBehind(s: HostingSettings): Promise<HostingBehindProxy | null> {
 		const wanted = [this.listenPort(), ...(s.tls === "http01" ? [80] : [])].filter(Boolean);
 		for (const port of wanted) {
-			const owner = await portOwner(this.docker, this.listenHost(), port, PROXY_CONTAINER, this.o.hostProcess ?? hostProcessOn);
+			const owner = await this.holderOf(this.listenHost(), port);
 			if (!owner) continue;
-			const free = await this.freePort(BEHIND_PROXY_PORT);
-			const loopback = `127.0.0.1:${free}`;
+			let upstream = readChosenListen(this.o.dataDir);
+			if (upstream) {
+				const taken = await this.holderOf(upstream.slice(0, upstream.lastIndexOf(":")), Number(upstream.slice(upstream.lastIndexOf(":") + 1)));
+				if (taken) {
+					const takenPort = Number(upstream.slice(upstream.lastIndexOf(":") + 1));
+					const { host, start } = suggestionFor(upstream);
+					const free = await this.nextFreePort(start);
+					const suggestion = free ? `${host}:${free}` : null;
+					this.update({ listen: upstream, listenSuggestion: suggestion });
+					throw new Error(`${portTakenMessage(takenPort, taken.name, suggestion)} (this runner chose ${upstream} earlier, and the route in your proxy points at it, so it does not move by itself)`);
+				}
+			} else {
+				const free = await this.nextFreePort(BEHIND_PROXY_PORT);
+				if (!free) throw new Error(`no free port from ${BEHIND_PROXY_PORT} to ${BEHIND_PROXY_PORT + 49} on 127.0.0.1: set a listen address in the runner's Hosting settings`);
+				// A container holder reaches the host on the bridge's gateway, so that is where the runner listens.
+				const bridge = owner.kind === "container" ? await networkGateway(this.docker, "bridge") : null;
+				upstream = `${bridge ?? "127.0.0.1"}:${free}`;
+				writeChosenListen(this.o.dataDir, upstream);
+			}
 			const gateway = await networkGateway(this.docker, "bridge");
-			const bridgeUpstream = gateway ? `${gateway}:${free}` : null;
 			const named = owner.kind === "unknown" && owner.name === "unknown process" ? "another process" : owner.name;
-			// A containerised proxy cannot reach the host's loopback: it needs the bridge gateway. A host process can.
-			const viaGateway = owner.kind === "container" && bridgeUpstream !== null;
-			const upstream = viaGateway ? bridgeUpstream : loopback;
-			const note = owner.kind === "container" && !viaGateway ? " The Docker bridge gateway was not found, so the address is loopback: a proxy in a container will not reach it." : "";
 			return {
 				owner: named,
 				ownerKind: owner.kind,
 				upstream,
-				bridgeUpstream,
-				reason: `Port ${port} is held by ${named}, so this runner listens on ${upstream} and your proxy forwards to it.${note}`,
+				bridgeUpstream: gateway ? `${gateway}:${upstream.slice(upstream.lastIndexOf(":") + 1)}` : null,
+				reason: `Port ${port} is held by ${named}, so this runner listens on ${upstream} and your proxy forwards to it.`,
 			};
 		}
 		return null;
-	}
-
-	/** The first port from `start` that nothing listens on (on the host's loopback and as a container's published port). */
-	private async freePort(start: number): Promise<number> {
-		for (let port = start; port < start + 50; port++) {
-			if (await portOwner(this.docker, "127.0.0.1", port, PROXY_CONTAINER, this.o.hostProcess ?? hostProcessOn)) continue;
-			return port;
-		}
-		return start;
 	}
 
 	private async apply(requested: HostingSettings): Promise<void> {
@@ -348,7 +381,7 @@ export class Hosting {
 		this.settings = requested;
 		const chosen = hostingListen(this.o.local, s.listen);
 		this.listen = chosen.listen;
-		this.update({ listen: chosen.listen, listenFrom: chosen.from, behindProxy: null, suggestedListen: null });
+		this.update({ listen: chosen.listen, listenFrom: chosen.from, behindProxy: null, listenSuggestion: null });
 		try {
 			if (!s.enabled) {
 				if (before?.enabled || this.proxy || this.edge) await this.disable();
@@ -471,11 +504,6 @@ export class Hosting {
 			const message = err instanceof Error ? err.message : String(err);
 			log.error("hosting_configure_failed", { error: message });
 			this.update({ proxy: "down", lastError: message.slice(0, 1000) });
-			// Another proxy holds the port: say where this runner could listen behind it.
-			if (/^port \d+ is taken by /.test(message)) {
-				const suggested = await this.detectBehind(requested).catch(() => null);
-				if (suggested) this.update({ suggestedListen: suggested.upstream });
-			}
 			// A port that frees or an image that pulls after all: tried again without a restart.
 			if (this.settings === requested) this.scheduleRetry(requested);
 		}
@@ -681,9 +709,51 @@ export class Hosting {
 		return { container: hostedNames.container(p.instanceId), engine: p.engine, db };
 	}
 
+	// ---- doctor ----
+
+	/** What the doctor reads: this runner's Docker, listen address and settings, as they are now. */
+	private doctorEnv(): DoctorEnv {
+		const s = this.settings;
+		return {
+			docker: this.docker,
+			dockerProbe: () => dockerAvailable(this.docker),
+			inContainer: () => (this.o.container ? this.o.container() : !this.o.docker && inContainer() ? { id: readOwnContainerId() } : null),
+			hostProcess: this.o.hostProcess ?? hostProcessOn,
+			canWrite: this.o.doctor?.canWrite ?? canWriteDir,
+			firewall: this.o.doctor?.firewall ?? readFirewall,
+			probe: this.o.doctor?.probe ?? ((host) => probeRoute(host, this.o.fetcher)),
+			hosting: () => ({ enabled: !!s?.enabled, domain: s?.domain ?? null, tls: s?.tls ?? "off", listen: this.listen, listenFrom: this.current.listenFrom ?? "default", ownProxy: PROXY_CONTAINER }),
+		};
+	}
+
+	/** `hosting.doctor`: read only. */
+	async doctor() {
+		return (await runDoctor(this.doctorEnv())).report;
+	}
+
+	/** `hosting.doctor.apply`: only what the proposal with this id listed. */
+	async doctorApply(proposalId: string) {
+		try {
+			return await applyProposal(this.doctorEnv(), proposalId, {
+				setListen: async (listen) => {
+					if (!this.o.persistListen) throw new RpcError("listen_not_saved", "this runner cannot save its listen address; set it in the Hosting settings");
+					this.o.persistListen(listen);
+					this.o.local.listen = listen;
+					this.o.local.listenFrom = "machine";
+					await this.reapply();
+				},
+			});
+		} catch (err) {
+			if (err instanceof StaleProposalError) throw new RpcError("stale_proposal", err.message);
+			throw err;
+		}
+	}
+
 	/** Registers `hosting.configure`, `edge.labels` and the app methods on the runner's registry. */
 	register(r: RpcRegistry): void {
 		r.method("hosting.configure", (p) => this.configure(p));
+		r.method("hosting.doctor", () => this.doctor());
+		r.method("hosting.doctor.apply", (p) => this.doctorApply(p.proposalId));
 		r.method("edge.labels", (p) => {
 			if (!this.edge) throw new RpcError("not_the_edge", "this runner is not the public edge");
 			this.edge.setLabels(p.full, p.set, p.remove);

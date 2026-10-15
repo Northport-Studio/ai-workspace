@@ -2,7 +2,7 @@
 	import { type Snippet, untrack } from "svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
-	import { clampView, fittedSize, fittedView, isFitted, minScale, movable, ZOOM_MAX, zoomAt, type ZoomBox, type ZoomPlace, type ZoomView } from "./zoom-view.ts";
+	import { clampView, fittedSize, fittedView, isFitted, minScale, movable, zoomAt, zoomMax, type ZoomBox, type ZoomPlace, type ZoomView } from "./zoom-view.ts";
 
 	const STEP = 1.5;
 	/** How far, in pixels, a pointer may move between down and up and still be a click rather than a drag. */
@@ -26,9 +26,14 @@
 		controls?: "end" | "start" | "none";
 		/** The rest of the row under the picture, in place of the hint; the row wraps, so a child with `basis-full` takes a line of its own. */
 		bar?: Snippet;
+		/**
+		 * A canvas to inspect the picture on: it fits whole (a very tall one fits its width), zooms far in and out, moves
+		 * anywhere, the wheel zooms at the pointer, and the frame is resized by its corner. `frame` then only gives its width.
+		 */
+		canvas?: boolean;
 	}
 
-	let { src, alt, frame: frameClass = "h-[62vh]", class: klass = "", aspect = false, overlay, floating, onclick, controls = "end", bar }: Props = $props();
+	let { src, alt, frame: frameClass = "h-[62vh]", class: klass = "", aspect = false, overlay, floating, onclick, controls = "end", bar, canvas = false }: Props = $props();
 
 	let frame = $state<HTMLElement | null>(null);
 	let img = $state<HTMLImageElement | null>(null);
@@ -45,13 +50,50 @@
 	/** Where the pointer went down, while it may still be a click. */
 	let press: { id: number; x: number; y: number } | null = null;
 
-	const box = $derived<ZoomBox>({ w: fw, h: fh, pw: natural.w, ph: natural.h });
+	const box = $derived<ZoomBox>({ w: fw, h: fh, pw: natural.w, ph: natural.h, free: canvas });
+	// Canvas mode: the frame's size is the person's once the corner is dragged; until then it is the picture's, within the window.
+	let innerHeight = $state(800);
+	let size = $state<{ w: number | null; h: number | null }>({ w: null, h: null });
+	const MIN_W = 240;
+	const MIN_H = 200;
+	const frameHeight = $derived.by(() => {
+		if (size.h) return size.h;
+		const cap = Math.max(MIN_H + 120, innerHeight * 0.78);
+		if (!(natural.w > 0 && natural.h > 0 && fw > 0)) return Math.round(innerHeight * 0.6);
+		return Math.round(Math.min(cap, Math.max(MIN_H + 120, (fw - 32) * (natural.h / natural.w) + 32)));
+	});
+	let root = $state<HTMLElement | null>(null);
+	let resize: { id: number; x: number; y: number; w: number; h: number } | null = null;
+	function resizeDown(event: PointerEvent) {
+		if (event.button !== 0 || !root) return;
+		event.stopPropagation();
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		resize = { id: event.pointerId, x: event.clientX, y: event.clientY, w: root.getBoundingClientRect().width, h: frameHeight };
+	}
+	function resizeMove(event: PointerEvent) {
+		if (!resize || resize.id !== event.pointerId) return;
+		size = { w: Math.max(MIN_W, Math.round(resize.w + event.clientX - resize.x)), h: Math.max(MIN_H, Math.round(resize.h + event.clientY - resize.y)) };
+	}
+	function resizeUp(event: PointerEvent) {
+		if (resize?.id === event.pointerId) resize = null;
+	}
+	function resizeKey(event: KeyboardEvent) {
+		const dx = event.key === "ArrowRight" ? 40 : event.key === "ArrowLeft" ? -40 : 0;
+		const dy = event.key === "ArrowDown" ? 40 : event.key === "ArrowUp" ? -40 : 0;
+		if (!dx && !dy) return;
+		event.preventDefault();
+		event.stopPropagation();
+		size = { w: Math.max(MIN_W, Math.round((size.w ?? root?.getBoundingClientRect().width ?? 600) + dx)), h: Math.max(MIN_H, frameHeight + dy) };
+	}
 	let loaded = $state(false);
 	const drawn = $derived(fittedSize(box));
 	const can = $derived(movable(view, box));
 	const moves = $derived(can.x || can.y);
 	const fitted = $derived(isFitted(view, box));
 	const percent = $derived(Math.round(view.scale * 100));
+	/** The scale at which one picture pixel is one screen pixel. */
+	const actual = $derived(drawn.w > 0 && natural.w > 0 ? natural.w / drawn.w : 1);
+	const shown = $derived(canvas && natural.w > 0 ? Math.round((drawn.w * view.scale * 100) / natural.w) : percent);
 	const place = $derived<ZoomPlace>({ x: view.x, y: view.y, w: drawn.w * view.scale, h: drawn.h * view.scale, fw, fh, scale: view.scale });
 	const control = "grid size-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent";
 
@@ -102,6 +144,12 @@
 		if (event.ctrlKey || event.metaKey) {
 			event.preventDefault();
 			zoom(view.scale * Math.exp(-event.deltaY * 0.01), within(event));
+			return;
+		}
+		// On a canvas a mouse wheel zooms at the pointer; a trackpad's two-finger scroll moves the picture.
+		if (canvas && (event.deltaMode === 1 || (event.deltaX === 0 && Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= 50))) {
+			event.preventDefault();
+			zoom(view.scale * Math.exp(-event.deltaY * 0.0015), within(event));
 			return;
 		}
 		const next = clampView({ ...view, x: view.x - event.deltaX, y: view.y - event.deltaY }, box);
@@ -164,6 +212,7 @@
 		if (event.key === "+" || event.key === "=") zoom(view.scale * STEP);
 		else if (event.key === "-") zoom(view.scale / STEP);
 		else if (event.key === "0") fit();
+		else if (canvas && event.key === "1") zoom(actual);
 		else if (can.x && event.key === "ArrowLeft") by(48, 0);
 		else if (can.x && event.key === "ArrowRight") by(-48, 0);
 		else if (can.y && event.key === "ArrowUp") by(0, 48);
@@ -176,7 +225,8 @@
 </script>
 
 <!-- A picture to look into: it opens fitted on its shorter side and centred, so it fills the frame; the wheel or a drag moves along the rest. Zoom with the buttons, a pinch, Ctrl or ⌘ and the wheel, or a double click (when a click does not pick a spot). -->
-<div class={cx("relative min-w-0", klass)} data-zoom-image data-zoom={percent}>
+<svelte:window bind:innerHeight />
+<div bind:this={root} class={cx("relative min-w-0", klass)} style:width={canvas && size.w ? `${size.w}px` : undefined} style:max-width={canvas && size.w ? "100%" : undefined} data-zoom-image data-zoom={percent}>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<div
 		bind:this={frame}
@@ -184,8 +234,9 @@
 		aria-label="{alt}. Zoom with plus and minus, move with the arrow keys."
 		tabindex="0"
 		class={cx("relative block overflow-hidden rounded-control border border-line bg-bg-subtle outline-none focus-visible:shadow-selected", frameClass, dragging ? "cursor-grabbing" : onclick ? "cursor-crosshair" : moves ? "cursor-grab" : "cursor-zoom-in")}
-		style:aspect-ratio={aspect ? (natural.w > 0 && natural.h > 0 ? `${natural.w} / ${natural.h}` : "16 / 10") : undefined}
-		style:touch-action={can.x && can.y ? "none" : can.y ? "pan-x" : "pan-y"}
+		style:height={canvas ? `${frameHeight}px` : undefined}
+		style:aspect-ratio={!canvas && aspect ? (natural.w > 0 && natural.h > 0 ? `${natural.w} / ${natural.h}` : "16 / 10") : undefined}
+		style:touch-action={canvas || (can.x && can.y) ? "none" : can.y ? "pan-x" : "pan-y"}
 		data-zoom-frame
 		data-zoom-fitted={fitted ? "" : undefined}
 		onpointerdown={down}
@@ -221,12 +272,27 @@
 			/>
 			{#if overlay}{@render overlay(view.scale)}{/if}
 		</div>
+		{#if canvas}
+			<button
+				type="button"
+				class="absolute bottom-0 right-0 z-10 size-5 cursor-nwse-resize touch-none border-none bg-transparent p-0 text-fg-muted hover:text-fg"
+				aria-label="Resize the view. Drag, or use the arrow keys; double-click to reset."
+				title="Drag to resize"
+				data-zoom-resize
+				onpointerdown={resizeDown}
+				onpointermove={resizeMove}
+				onpointerup={resizeUp}
+				onpointercancel={resizeUp}
+				onkeydown={resizeKey}
+				ondblclick={() => (size = { w: null, h: null })}
+			><svg viewBox="0 0 20 20" class="size-full" aria-hidden="true"><path d="M6 17 17 6M11 17l6-6M16 17l1-1" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" /></svg></button>
+		{/if}
 	</div>
 	<!-- Under the picture, not over it: a corner of the screen being reviewed is never covered. -->
 	{#if controls !== "none" || bar}
 		<div class={cx("mt-1 flex min-w-0 items-center", controls === "start" ? "gap-2" : "gap-0.5", bar && "flex-wrap gap-y-1")} data-zoom-controls>
 			{#if controls === "start"}{@render buttons()}{/if}
-			{#if bar}{@render bar()}{:else}<span class="min-w-0 flex-1 truncate text-small text-fg-muted">{moves ? "Drag or scroll to move the picture." : "Double-click or pinch to zoom."}</span>{/if}
+			{#if bar}{@render bar()}{:else}<span class="min-w-0 flex-1 truncate text-small text-fg-muted">{canvas ? "Drag to move, scroll to zoom, drag the corner to resize." : moves ? "Drag or scroll to move the picture." : "Double-click or pinch to zoom."}</span>{/if}
 			{#if controls === "end"}{@render buttons()}{/if}
 		</div>
 	{/if}
@@ -236,7 +302,10 @@
 {#snippet buttons()}
 	<span class="flex flex-none items-center gap-0.5">
 		<button type="button" class={control} aria-label="Zoom out" title="Zoom out (−)" disabled={view.scale <= minScale(box) + 0.001} data-zoom-out onclick={() => zoom(view.scale / STEP)}><Icon name="minus" size={16} /></button>
-		<button type="button" class="h-8 min-w-12 flex-none rounded-control border-none bg-transparent px-1 text-small tabular-nums text-fg hover:bg-surface-hover disabled:hover:bg-transparent" aria-label="Fit the picture, now at {percent} percent" title="Fit (0)" disabled={fitted} data-zoom-fit onclick={fit}>{percent}%</button>
-		<button type="button" class={control} aria-label="Zoom in" title="Zoom in (+)" disabled={view.scale >= ZOOM_MAX} data-zoom-in onclick={() => zoom(view.scale * STEP)}><Icon name="plus" size={16} /></button>
+		<button type="button" class="h-8 min-w-12 flex-none rounded-control border-none bg-transparent px-1 text-small tabular-nums text-fg hover:bg-surface-hover disabled:hover:bg-transparent" aria-label={canvas ? `Recenter and fit the picture, now at ${shown} percent` : `Fit the picture, now at ${percent} percent`} title={canvas ? "Recenter and fit (0)" : "Fit (0)"} disabled={fitted} data-zoom-fit onclick={fit}>{shown}%</button>
+		<button type="button" class={control} aria-label="Zoom in" title="Zoom in (+)" disabled={view.scale >= zoomMax(box)} data-zoom-in onclick={() => zoom(view.scale * STEP)}><Icon name="plus" size={16} /></button>
+		{#if canvas}
+			<button type="button" class="h-8 flex-none rounded-control border-none bg-transparent px-1.5 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" title="Actual size (1)" aria-label="Actual size" data-zoom-actual onclick={() => zoom(actual)}>1:1</button>
+		{/if}
 	</span>
 {/snippet}

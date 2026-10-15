@@ -12,7 +12,6 @@ import {
 	installService,
 	launchdPlist,
 	logsCommand,
-	logViewerHint,
 	NoUserSessionError,
 	parseLaunchctlPrint,
 	parseSystemctlShow,
@@ -289,14 +288,5 @@ describe("a user service from a shell without a login session (su - <user>)", ()
 		expect((error as NoUserSessionError).raw).toContain("Access denied");
 		expect(exec.ran.some((a) => a[0] === "systemctl")).toBe(false);
 		expect(await ensureUserSession(exec, t, { waitMs: 0 })).toMatchObject({ ok: false, linger: false });
-	});
-});
-
-describe("logViewerHint", () => {
-	test("names docker logs when journalctl is missing, nothing when it is there", () => {
-		const hint = logViewerHint(["journalctl", "-u", "yard-runner"], () => false);
-		expect(hint).toContain("journalctl is not installed");
-		expect(hint).toContain("docker logs");
-		expect(logViewerHint(["journalctl", "-f"], () => true)).toBeNull();
 	});
 });

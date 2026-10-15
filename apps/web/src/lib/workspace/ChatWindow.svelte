@@ -199,7 +199,7 @@
 		<!-- The chat button is in the bottom bar; this keeps the chat loaded and following its agent behind it. -->
 		<ChatSidebar {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} />
 	{:else}
-		{@const agentName = session.chatScope ? "Project agent" : "Workspace agent"}
+		{@const agentName = session.chatScope ? "Project agent" : session.chatCanvasId ? "Canvas agent" : "Workspace agent"}
 		<Sheet title={agentName} bare data={{ "data-chat-sheet": "", "data-chat-window": "open" }} onclose={() => layout.setChat("minimised")}>
 			{@render pinTabs(true)}
 			<div class={["flex min-h-0 flex-1 flex-col", pinTab === "context" && "hidden"]}><ChatSidebar {session} {shortcut} {place} {pin} sheet onminimise={() => layout.setChat("minimised")} /></div>
