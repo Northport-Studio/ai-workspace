@@ -549,6 +549,24 @@ describe("a start that finds no apps", () => {
 		}
 	});
 
+	test("a container on :443 with a bridge gateway: the runner listens on the gateway", async () => {
+		const ps = "coolify-proxy\t0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp";
+		const docker = new FakeDocker();
+		docker.handler = (args) => {
+			if (args[0] === "ps") return { code: 0, stdout: ps, stderr: "" };
+			if (args[0] === "network" && args[1] === "inspect") return { code: 0, stdout: JSON.stringify([{ IPAM: { Config: [{ Gateway: "127.0.0.2" }] } }]), stderr: "" };
+			return null;
+		};
+		const { hosting, call } = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
+		try {
+			const state = await call("hosting.configure", settings({ tls: "http01" }));
+			expect(state.result.behindProxy).toMatchObject({ ownerKind: "container", upstream: "127.0.0.2:8443", bridgeUpstream: "127.0.0.2:8443" });
+			expect(state.result.listen).toBe("127.0.0.2:8443");
+		} finally {
+			hosting.stop();
+		}
+	});
+
 	test("a host process (nginx) on :443 is named and the runner goes behind it, taking the next port when 8443 is taken", async () => {
 		const docker = new FakeDocker();
 		const hostProcess = async (_host: string, port: number) => (port === 443 ? "nginx" : port === 8443 ? "something" : null);

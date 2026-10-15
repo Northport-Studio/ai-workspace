@@ -313,15 +313,21 @@ export class Hosting {
 		for (const port of wanted) {
 			const owner = await portOwner(this.docker, this.listenHost(), port, PROXY_CONTAINER, this.o.hostProcess ?? hostProcessOn);
 			if (!owner) continue;
-			const upstream = `127.0.0.1:${await this.freePort(BEHIND_PROXY_PORT)}`;
+			const free = await this.freePort(BEHIND_PROXY_PORT);
+			const loopback = `127.0.0.1:${free}`;
 			const gateway = await networkGateway(this.docker, "bridge");
+			const bridgeUpstream = gateway ? `${gateway}:${free}` : null;
 			const named = owner.kind === "unknown" && owner.name === "unknown process" ? "another process" : owner.name;
+			// A containerised proxy cannot reach the host's loopback: it needs the bridge gateway. A host process can.
+			const viaGateway = owner.kind === "container" && bridgeUpstream !== null;
+			const upstream = viaGateway ? bridgeUpstream : loopback;
+			const note = owner.kind === "container" && !viaGateway ? " The Docker bridge gateway was not found, so the address is loopback: a proxy in a container will not reach it." : "";
 			return {
 				owner: named,
 				ownerKind: owner.kind,
 				upstream,
-				bridgeUpstream: gateway ? `${gateway}:${upstream.slice(upstream.lastIndexOf(":") + 1)}` : null,
-				reason: `Port ${port} is held by ${named}, so this runner listens on ${upstream} and your proxy forwards to it.`,
+				bridgeUpstream,
+				reason: `Port ${port} is held by ${named}, so this runner listens on ${upstream} and your proxy forwards to it.${note}`,
 			};
 		}
 		return null;
