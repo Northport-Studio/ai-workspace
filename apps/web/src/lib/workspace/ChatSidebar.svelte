@@ -8,7 +8,7 @@
 	import { Banner, ChatForkConfirm, ChatList, ChatRail, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
 	import { workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
-	import { chatCommands } from "#lib/chat/composer-commands.ts";
+	import { chatCommands, COMPACT_PROMPT, compactedStart } from "#lib/chat/composer-commands.ts";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
@@ -123,6 +123,36 @@
 	function clearChat() {
 		if (!chat?.id || !clearable) return;
 		confirming = { kind: "clear", id: chat.id };
+	}
+
+	let compacting = $state(false);
+	const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+	/** `/compact`: the agent summarizes this chat, then the conversation is cleared and the summary opens the next one. */
+	async function compactChat() {
+		const current = chat;
+		const id = current?.id;
+		if (!current || !id || !clearable || compacting) return;
+		compacting = true;
+		try {
+			const after = current.messages.at(-1)?.seq ?? 0;
+			if (!(await current.send(COMPACT_PROMPT))) return;
+			session.toast("Summarizing this conversation…");
+			let summary = "";
+			for (let waited = 0; waited < 600_000 && !summary; waited += 500) {
+				await sleep(500);
+				const reply = current.messages.findLast((message) => message.role === "agent" && message.seq > after && message.text.trim());
+				if (reply && !current.running && current.queue.length === 0) summary = reply.text;
+			}
+			if (!summary) return session.toast("The summary did not arrive, so the chat was kept.", "error");
+			if (!(await tabs.clear(id))) return;
+			for (let waited = 0; waited < 5_000 && (!session.chat?.id || session.chat.id === id); waited += 100) await sleep(100);
+			const next = session.chat;
+			if (!next || next.id === id) return session.toast("The chat was cleared, but the new one could not be opened.", "error");
+			await next.send(compactedStart(summary));
+		} finally {
+			compacting = false;
+		}
 	}
 
 	async function confirmed() {
@@ -555,6 +585,7 @@
 			newChat: canAct ? () => void tabs.create() : undefined,
 			fork: canAct && !current.mine ? () => current.startOwn(agent.choice) : undefined,
 			clear: clearable ? () => clearChat() : undefined,
+			compact: clearable && canAct && !compacting ? () => void compactChat() : undefined,
 			discard: () => clearComposer(),
 		});
 	});
