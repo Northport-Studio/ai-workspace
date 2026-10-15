@@ -258,7 +258,7 @@ describe("hosting with Docker", () => {
 
 		const good = await auth(host, `${HOSTED_AUTH_PATH}?ticket=good-ticket&next=${encodeURIComponent("https://evil.test/")}`);
 		expect(good.status).toBe(302);
-		expect(good.headers.get("location")).toBe("/");
+		expect(good.headers.get("location")).toBe(`https://${host}/`);
 		const cookie = good.headers.get("set-cookie")!;
 		expect(cookie).toMatch(new RegExp(`^${HOSTED_COOKIE}=[^;]+; Path=/; Max-Age=\\d+; HttpOnly; SameSite=Lax$`));
 		const value = cookie.split(";")[0]!;
