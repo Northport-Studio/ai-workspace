@@ -276,6 +276,25 @@
 	}: Props = $props();
 
 	const roomy = $derived(variant !== "beside");
+
+	/** Collapsed: the sidebar floats over the page while the expand button, the rail or the floating panel is hovered. */
+	let peek = $state(false);
+	let peekTimer: ReturnType<typeof setTimeout> | undefined;
+	function peekAsk() {
+		clearTimeout(peekTimer);
+		peekTimer = setTimeout(() => (peek = true), 120);
+	}
+	function peekStay() {
+		if (peek) clearTimeout(peekTimer);
+	}
+	function peekAway() {
+		clearTimeout(peekTimer);
+		peekTimer = setTimeout(() => (peek = false), 200);
+	}
+	$effect(() => {
+		if (open) peek = false;
+		return () => clearTimeout(peekTimer);
+	});
 	const row = $derived(roomy ? "min-h-11" : "min-h-8");
 	/** The board whose menu is open, and the button it hangs from. */
 	let menu = $state<{ id: string; anchor: HTMLElement } | null>(null);
@@ -811,10 +830,114 @@
 	</div>
 {/snippet}
 
+{#snippet panel(floating: boolean)}
+<aside
+	aria-label="Workspace"
+	class={["frame-stone box-border flex min-h-0 flex-none flex-col overflow-hidden bg-surface", floating && "h-full shadow-overlay", variant === "beside" ? "relative max-w-[calc(100vw-24px)]" : "h-full w-full"]}
+	style:width={variant === "beside" ? `${width}px` : undefined}
+	data-sidebar="left"
+	data-projects-panel={floating ? "peek" : variant === "beside" ? "open" : "drawer"}
+	data-workspace-nav={floating ? "peek" : "open"}
+>
+	{#if header}
+		<div class="flex flex-none items-center gap-1 border-b border-line py-2 pl-2 pr-1" data-sidebar-header>
+			<div class="min-w-0 flex-1">{@render header()}</div>
+			{#if variant !== "beside"}{@render toggleButton()}{/if}
+		</div>
+	{/if}
+	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden p-2" data-nav-scroll>
+		{#if onstartwork}
+			<div class="mb-2 flex flex-none" data-sidebar-start-work>
+				<Button variant="primary" size={variant === "drawer" ? "lg" : "md"} full onclick={onstartwork}>
+					<Icon name="plus" size={14} />Start work{#if startWorkKeys}<span class="ml-auto text-small font-normal opacity-80">{startWorkKeys}</span>{/if}
+				</Button>
+			</div>
+		{/if}
+		<nav aria-label="Places" class="flex flex-none flex-col gap-0.5" data-sidebar-section="nav">
+			{#each places as place, index (place.id)}
+				<div class="flex items-center gap-1">
+					<div class="min-w-0 flex-1">{@render placeRow(place)}</div>
+					<!-- The sidebar's toggle stays on the Home row whatever is open; a drawer's close is in its header. -->
+					{#if index === 0 && (variant === "beside" || !header)}{@render toggleButton()}{/if}
+				</div>
+			{/each}
+		</nav>
+
+		<nav class="mt-2 flex flex-none flex-col gap-0.5" aria-label="Monitors and apps" data-sidebar-section="lower">
+			{#each lower as place (place.id)}{@render placeRow(place)}{/each}
+		</nav>
+		{#if oncustomize}
+			<div class="mt-1 flex flex-none justify-end" data-sidebar-customize>
+				<IconButton label="Customize sidebar" size={variant === "drawer" ? 44 : 24} onclick={oncustomize}><Icon name="sliders" size={14} /></IconButton>
+			</div>
+		{/if}
+
+		{#each kinds as section (section.id)}{@render kindSection(section)}{/each}
+
+		{#if boards.length || onaddboard}
+			<section class="flex flex-none flex-col gap-0.5" aria-label="Boards" data-sidebar-section="boards" data-folded={folded.boards ? "" : undefined}>
+				{@render sectionHead("boards", "Boards", boards.length ? { label: `${boards.length}`, tone: "neutral" } : null, onaddboard, "New board", "data-new-board")}
+				{#if !folded.boards}{@render boardRows()}{/if}
+			</section>
+		{/if}
+
+		{#if outline}
+			<section class="mt-3 flex flex-none flex-col gap-0.5 border-t border-line" aria-label="On this tab" data-sidebar-section="outline">
+				{@render heading("On this tab", outlineCount)}
+				{@render outline()}
+			</section>
+		{/if}
+	</div>
+	{#if foot.length > 0 || runner}
+		<!-- One line at the foot: Repositories, People and Settings as icons, then the runner's state. -->
+		<div class="flex flex-none items-center gap-0.5 border-t border-line p-2" data-sidebar-section="foot">
+			{#each foot as item (item.id)}
+				{@const label = item.count !== undefined ? `${item.label}, ${item.count}` : item.label}
+				{#if item.href}
+					<a href={item.href} class={["grid flex-none place-items-center rounded-control text-fg-muted no-underline hover:bg-surface-hover hover:text-fg", roomy ? "size-11" : "size-8"]} aria-label={label} data-tip={label} data-sidebar-foot={item.id} onclick={(event) => go(event, item.href!)}><Icon name={item.icon} size={16} /></a>
+				{:else}
+					<button type="button" class={["grid flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg", roomy ? "size-11" : "size-8"]} aria-label={label} data-tip={label} data-sidebar-foot={item.id} onclick={() => onfoot?.(item.id)}><Icon name={item.icon} size={16} /></button>
+				{/if}
+			{/each}
+			{#if runner}
+				<span class="flex min-h-8 min-w-0 flex-1 items-center justify-end gap-1.5 pl-1 text-small text-fg-muted" role="status" title={runner.title} data-nav-runner={runner.tone}>
+					<Icon name={runner.tone === "ok" ? "check-circle" : "alert"} size={14} class={runner.tone === "ok" ? "flex-none text-ok-text" : runner.tone === "danger" ? "flex-none text-danger-text" : "flex-none text-warn-text"} /><span class="min-w-0 truncate">{runner.label}</span>
+				</span>
+			{/if}
+		</div>
+	{/if}
+	{#if resize && variant === "beside"}
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+		<div
+			role="separator"
+			aria-orientation="vertical"
+			aria-label="Resize sidebar width"
+			aria-valuenow={Math.round(width)}
+			aria-valuemin={Math.round(resize.min)}
+			aria-valuemax={Math.round(resize.max)}
+			tabindex="0"
+			title="Drag to resize, double-click to reset"
+			class={["absolute inset-y-0 right-0 z-10 w-[5px] cursor-ew-resize touch-none select-none transition-colors duration-150 hover:bg-accent-subtle focus-visible:bg-accent-subtle focus-visible:-outline-offset-2", dragging && "bg-accent-subtle"]}
+			data-sidebar-resize
+			onpointerdown={resizeDown}
+			onpointermove={(event) => dragging && ask(origin.width + event.clientX - origin.x)}
+			onpointerup={resizeUp}
+			onpointercancel={resizeUp}
+			onlostpointercapture={resizeUp}
+			ondblclick={() => resize.onreset()}
+			onkeydown={resizeKey}
+		></div>
+	{/if}
+</aside>
+{/snippet}
+
 {#if !open && variant === "beside"}
 	<!-- Collapsed: a rail. Home and Files, one icon per board, the lower places, and the foot. -->
+	<!-- Hovering the expand button floats the full sidebar over the page for as long as the pointer is on the button, the rail or the panel. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="relative flex min-h-0 flex-none" onpointerleave={peekAway} onpointerenter={peekStay} data-sidebar-peek-host>
 	<nav aria-label="Workspace" class="frame-stone flex w-14 flex-none flex-col items-center gap-1 overflow-y-auto bg-surface py-2" data-sidebar="left" data-projects-panel="rail" data-workspace-nav="rail">
-		<IconButton label="Show the sidebar" shortcut={toggleKeys} onclick={() => ontoggle(true)}><Icon name="panel-left" size={20} /></IconButton>
+		<span class="flex" onpointerenter={peekAsk} data-sidebar-peek-trigger><IconButton label="Show the sidebar" shortcut={toggleKeys} onclick={() => { peek = false; ontoggle(true); }}><Icon name="panel-left" size={20} /></IconButton></span>
 		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
 		{#each places as place (place.id)}{@render railLink(place)}{/each}
 		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
@@ -831,105 +954,12 @@
 			<span class="grid size-10 flex-none place-items-center" role="status" aria-label={runner.label} data-tip={runner.label} data-nav-runner={runner.tone}><span class={["size-2 rounded-full", runner.tone === "ok" ? "bg-ok" : runner.tone === "danger" ? "bg-danger" : "bg-warn"]} aria-hidden="true"></span></span>
 		{/if}
 	</nav>
+	{#if peek}
+		<div class="absolute inset-y-0 left-0 z-40 flex" style:width={`${width}px`} data-sidebar-peek>{@render panel(true)}</div>
+	{/if}
+	</div>
 {:else}
-	<aside
-		aria-label="Workspace"
-		class={["frame-stone box-border flex min-h-0 flex-none flex-col overflow-hidden bg-surface", variant === "beside" ? "relative max-w-[calc(100vw-24px)]" : "h-full w-full"]}
-		style:width={variant === "beside" ? `${width}px` : undefined}
-		data-sidebar="left"
-		data-projects-panel={variant === "beside" ? "open" : "drawer"}
-		data-workspace-nav="open"
-	>
-		{#if header}
-			<div class="flex flex-none items-center gap-1 border-b border-line py-2 pl-2 pr-1" data-sidebar-header>
-				<div class="min-w-0 flex-1">{@render header()}</div>
-				{#if variant !== "beside"}{@render toggleButton()}{/if}
-			</div>
-		{/if}
-		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden p-2" data-nav-scroll>
-			{#if onstartwork}
-				<div class="mb-2 flex flex-none" data-sidebar-start-work>
-					<Button variant="primary" size={variant === "drawer" ? "lg" : "md"} full onclick={onstartwork}>
-						<Icon name="plus" size={14} />Start work{#if startWorkKeys}<span class="ml-auto text-small font-normal opacity-80">{startWorkKeys}</span>{/if}
-					</Button>
-				</div>
-			{/if}
-			<nav aria-label="Places" class="flex flex-none flex-col gap-0.5" data-sidebar-section="nav">
-				{#each places as place, index (place.id)}
-					<div class="flex items-center gap-1">
-						<div class="min-w-0 flex-1">{@render placeRow(place)}</div>
-						<!-- The sidebar's toggle stays on the Home row whatever is open; a drawer's close is in its header. -->
-						{#if index === 0 && (variant === "beside" || !header)}{@render toggleButton()}{/if}
-					</div>
-				{/each}
-			</nav>
-
-			<nav class="mt-2 flex flex-none flex-col gap-0.5" aria-label="Monitors and apps" data-sidebar-section="lower">
-				{#each lower as place (place.id)}{@render placeRow(place)}{/each}
-			</nav>
-			{#if oncustomize}
-				<div class="mt-1 flex flex-none justify-end" data-sidebar-customize>
-					<IconButton label="Customize sidebar" size={variant === "drawer" ? 44 : 24} onclick={oncustomize}><Icon name="sliders" size={14} /></IconButton>
-				</div>
-			{/if}
-
-			{#each kinds as section (section.id)}{@render kindSection(section)}{/each}
-
-			{#if boards.length || onaddboard}
-				<section class="flex flex-none flex-col gap-0.5" aria-label="Boards" data-sidebar-section="boards" data-folded={folded.boards ? "" : undefined}>
-					{@render sectionHead("boards", "Boards", boards.length ? { label: `${boards.length}`, tone: "neutral" } : null, onaddboard, "New board", "data-new-board")}
-					{#if !folded.boards}{@render boardRows()}{/if}
-				</section>
-			{/if}
-
-			{#if outline}
-				<section class="mt-3 flex flex-none flex-col gap-0.5 border-t border-line" aria-label="On this tab" data-sidebar-section="outline">
-					{@render heading("On this tab", outlineCount)}
-					{@render outline()}
-				</section>
-			{/if}
-		</div>
-		{#if foot.length > 0 || runner}
-			<!-- One line at the foot: Repositories, People and Settings as icons, then the runner's state. -->
-			<div class="flex flex-none items-center gap-0.5 border-t border-line p-2" data-sidebar-section="foot">
-				{#each foot as item (item.id)}
-					{@const label = item.count !== undefined ? `${item.label}, ${item.count}` : item.label}
-					{#if item.href}
-						<a href={item.href} class={["grid flex-none place-items-center rounded-control text-fg-muted no-underline hover:bg-surface-hover hover:text-fg", roomy ? "size-11" : "size-8"]} aria-label={label} data-tip={label} data-sidebar-foot={item.id} onclick={(event) => go(event, item.href!)}><Icon name={item.icon} size={16} /></a>
-					{:else}
-						<button type="button" class={["grid flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg", roomy ? "size-11" : "size-8"]} aria-label={label} data-tip={label} data-sidebar-foot={item.id} onclick={() => onfoot?.(item.id)}><Icon name={item.icon} size={16} /></button>
-					{/if}
-				{/each}
-				{#if runner}
-					<span class="flex min-h-8 min-w-0 flex-1 items-center justify-end gap-1.5 pl-1 text-small text-fg-muted" role="status" title={runner.title} data-nav-runner={runner.tone}>
-						<Icon name={runner.tone === "ok" ? "check-circle" : "alert"} size={14} class={runner.tone === "ok" ? "flex-none text-ok-text" : runner.tone === "danger" ? "flex-none text-danger-text" : "flex-none text-warn-text"} /><span class="min-w-0 truncate">{runner.label}</span>
-					</span>
-				{/if}
-			</div>
-		{/if}
-		{#if resize && variant === "beside"}
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-			<div
-				role="separator"
-				aria-orientation="vertical"
-				aria-label="Resize sidebar width"
-				aria-valuenow={Math.round(width)}
-				aria-valuemin={Math.round(resize.min)}
-				aria-valuemax={Math.round(resize.max)}
-				tabindex="0"
-				title="Drag to resize, double-click to reset"
-				class={["absolute inset-y-0 right-0 z-10 w-[5px] cursor-ew-resize touch-none select-none transition-colors duration-150 hover:bg-accent-subtle focus-visible:bg-accent-subtle focus-visible:-outline-offset-2", dragging && "bg-accent-subtle"]}
-				data-sidebar-resize
-				onpointerdown={resizeDown}
-				onpointermove={(event) => dragging && ask(origin.width + event.clientX - origin.x)}
-				onpointerup={resizeUp}
-				onpointercancel={resizeUp}
-				onlostpointercapture={resizeUp}
-				ondblclick={() => resize.onreset()}
-				onkeydown={resizeKey}
-			></div>
-		{/if}
-	</aside>
+	{@render panel(false)}
 {/if}
 
 {#if itemOpen && itemMenu}
