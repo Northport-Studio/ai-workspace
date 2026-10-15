@@ -80,6 +80,9 @@ async function launchBrowser(apiUrl: string): Promise<Browser> {
 					} catch {
 						// A document without storage (the blank page a tab starts on): nothing to set.
 					}
+					// The bare workspace address opens Home, which has no board: the journeys ask for the board's
+					// canvas (`?canvas=1`), and an address with a query is not redirected.
+					if (/^\/[^/]+\/w\/[^/]+\/?$/.test(location.pathname) && !location.search) history.replaceState(history.state, "", `${location.pathname}?canvas=1`);
 				});
 			context.on("page", (page) => recordPage(page, apiUrl));
 			return context;
