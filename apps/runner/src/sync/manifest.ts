@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream, lstatSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
+import { openUnder, type Opened } from "../fs/safe.ts";
 
 export interface ManifestEntry {
 	path: string;
@@ -21,14 +22,25 @@ const SKIP = new Set([".git", "node_modules"]);
 /** Files larger than a single PUT allows are reported, not uploaded. */
 export const MAX_OBJECT_BYTES = 5 * 1024 * 1024 * 1024;
 
-export function sha256File(path: string): Promise<string> {
-	return new Promise((resolve, reject) => {
+/** Hashes a regular file under `home` through one verified fd (`openUnder`): never through a symlink. */
+export function sha256File(home: string, relPath: string): Promise<string> {
+	let file: Opened;
+	try {
+		file = openUnder(home, relPath);
+	} catch (err) {
+		return Promise.reject(err);
+	}
+	if (!file.stat.isFile()) {
+		file.close();
+		return Promise.reject(new Error("not a regular file"));
+	}
+	return new Promise<string>((resolve, reject) => {
 		const hash = createHash("sha256");
-		createReadStream(path)
+		createReadStream("", { fd: file.fd, autoClose: false })
 			.on("data", (chunk) => hash.update(chunk))
 			.on("end", () => resolve(hash.digest("hex")))
 			.on("error", reject);
-	});
+	}).finally(() => file.close());
 }
 
 /** Regular files under `dirs` (relative to `home`). Symlinks are skipped: their targets may be outside the workspace. */
@@ -71,7 +83,14 @@ export async function diffManifest(home: string, dirs: string[], previous: Manif
 			files.push(old);
 			continue;
 		}
-		const entry = { ...file, sha256: await sha256File(join(home, file.path)) };
+		let sha256: string;
+		try {
+			sha256 = await sha256File(home, file.path);
+		} catch {
+			// Gone, or replaced by something that is not a regular file inside the home, since the walk.
+			continue;
+		}
+		const entry = { ...file, sha256 };
 		files.push(entry);
 		if (!old || old.sha256 !== entry.sha256) changed.push(entry);
 	}

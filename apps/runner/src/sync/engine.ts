@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { isValidContainerSlug } from "@yard/shared";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
 import { ARCHIVED_DIR, USER_HOME_DIR, WORKSPACE_DIRS } from "../fs/layout.ts";
+import { openUnder, type Opened } from "../fs/safe.ts";
 import { log } from "../log.ts";
 import { writeFileAtomic } from "../persist.ts";
 import { diffManifest, type Manifest } from "./manifest.ts";
@@ -86,7 +87,8 @@ export class SyncEngine {
 		for (const parent of parents) {
 			for (const name of readdirSync(join(account.home, parent))) {
 				const dir = join(account.home, parent, name);
-				if (!isValidContainerSlug(name) || !statSync(dir).isDirectory()) continue;
+				// lstat: a container slug swapped for a symlink would otherwise back up whatever it points at.
+				if (!isValidContainerSlug(name) || !lstatSync(dir).isDirectory()) continue;
 				// Only real containers: each has its own history repo.
 				if (!existsSync(join(dir, ".git"))) continue;
 				for (const sub of readdirSync(dir)) {
@@ -167,8 +169,9 @@ export class SyncEngine {
 		let uploaded = 0;
 		let bytes = 0;
 		const uploads = [
-			...changed.map((f) => ({ key: `files/${f.path}`, file: join(home, f.path), size: f.size })),
-			...bundles.map((b) => ({ key: `git/${b.name}`, file: b.file, size: statSync(b.file).size })),
+			...changed.map((f) => ({ key: `files/${f.path}`, rel: f.path, file: join(home, f.path), size: f.size })),
+			// Bundles are written by the runner into its own state directory.
+			...bundles.map((b) => ({ key: `git/${b.name}`, rel: null, file: b.file, size: statSync(b.file).size })),
 		];
 		for (let i = 0; i < uploads.length; i += SIGN_BATCH) {
 			const batch = uploads.slice(i, i + SIGN_BATCH);
@@ -178,7 +181,23 @@ export class SyncEngine {
 			for (const item of batch) {
 				const url = byPath.get(item.key);
 				if (!url) throw new Error(`no signed URL for ${item.key}`);
-				await this.put(url, Bun.file(item.file));
+				if (item.rel === null) await this.put(url, Bun.file(item.file));
+				else {
+					// A workspace file is uploaded from one verified fd: a parent swapped for a symlink after the walk
+					// must not put a host file into the backup (and from there, through a restore, into the workspace).
+					let file: Opened;
+					try {
+						file = openUnder(home, item.rel);
+					} catch {
+						continue;
+					}
+					try {
+						if (!file.stat.isFile()) continue;
+						await this.put(url, Bun.file(file.fd));
+					} finally {
+						file.close();
+					}
+				}
 				uploaded++;
 				bytes += item.size;
 			}

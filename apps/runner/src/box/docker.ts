@@ -1,4 +1,5 @@
-import { chownSync, mkdirSync, writeFileSync } from "node:fs";
+import { chownSync, mkdirSync } from "node:fs";
+import { safeMkdir, safeWrite } from "../fs/safe.ts";
 import { tmpdir } from "node:os";
 import { dirname, join, win32 } from "node:path";
 import type { HostExec } from "../exec.ts";
@@ -232,8 +233,10 @@ export class DockerDriver implements BoxDriver {
 		} catch {
 			// Not root (development): the box user may not be able to write here.
 		}
-		writeFileSync(join(spec.runDir, "etc", "passwd"), `root:x:0:0:root:/root:/bin/sh\n${spec.user}:x:${spec.uid}:${spec.gid}:Yard workspace:${boxHome(spec)}:/bin/bash\n`, { mode: 0o644 });
-		writeFileSync(join(spec.runDir, "etc", "group"), `root:x:0:\n${spec.group}:x:${spec.gid}:\n`, { mode: 0o644 });
+		// The box user owns the run directory and can swap `etc` for a symlink: written through the jail, never by path.
+		safeMkdir(spec.runDir, "etc");
+		safeWrite(spec.runDir, "etc/passwd", `root:x:0:0:root:/root:/bin/sh\n${spec.user}:x:${spec.uid}:${spec.gid}:Yard workspace:${boxHome(spec)}:/bin/bash\n`, 0o644);
+		safeWrite(spec.runDir, "etc/group", `root:x:0:\n${spec.group}:x:${spec.gid}:\n`, 0o644);
 	}
 
 	async ensure(spec: BoxSpec): Promise<void> {
