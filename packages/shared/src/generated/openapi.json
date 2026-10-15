@@ -3145,6 +3145,13 @@
 							null
 						]
 					},
+					"listenSuggestion": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 300
+					},
 					"behindProxy": {
 						"type": [
 							"object",
