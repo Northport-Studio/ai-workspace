@@ -311,8 +311,7 @@ export class BoardState {
 	removePrototype(blockId: string): void {
 		const title = this.deletingPrototype?.title ?? "Prototype";
 		this.deletingPrototype = null;
-		this.canvas.deleteBlocks([blockId]);
-		this.host.toast(`Deleted "${title}"`);
+		if (this.canvas.deleteBlocks([blockId])) this.host.toast(`Deleted "${title}"`);
 	}
 
 	/** Puts a doc away under "Archived", or brings it back to the board's docs. */
