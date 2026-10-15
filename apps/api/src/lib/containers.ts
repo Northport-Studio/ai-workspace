@@ -1377,7 +1377,7 @@ export class Containers {
 		for (const { link, repo: r } of await trees()) {
 			if (link.stats!.commits === 0 || (link.stats!.pushed && link.stats!.unpushed === 0)) continue;
 			try {
-				await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token: git.token } }, { timeoutMs: 10 * 60_000 });
+				await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token: git.token }, url: r.cloneUrl }, { timeoutMs: 10 * 60_000 });
 				pushed.push(r.fullName);
 			} catch (err) {
 				failed.push(`${r.fullName} could not be pushed: ${reason(err)}`);
@@ -1707,7 +1707,7 @@ export class Containers {
 			// Read-only in this workspace: its commits stay where they are.
 			if (locked.has(r.id)) continue;
 			this.notePush(row.id, r.id, actor.name);
-			await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token } }, { timeoutMs: 10 * 60_000 });
+			await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token }, url: r.cloneUrl }, { timeoutMs: 10 * 60_000 });
 			// GitHub looks at the pull request again after a push: what was known about merging it is not true any more.
 			if (link.prState === "open") await this.deps.db.update(containerRepo).set({ prMergeable: "unknown" }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
 		}

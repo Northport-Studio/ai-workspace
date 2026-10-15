@@ -225,7 +225,7 @@ describe("repositories and worktrees", () => {
 			s3.stop();
 		}
 
-		const pushed = await t.call("git.push", { root: wtRoot, auth: { token: "ghs_not_needed_for_file_remote" } });
+		const pushed = await t.call("git.push", { root: wtRoot, auth: { token: "ghs_not_needed_for_file_remote" }, url: `file://${remote}` });
 		expect(pushed.branch).toBe("ctr/bulk-select");
 		expect(await git(remote, "log", "-1", "--format=%s", "ctr/bulk-select")).toBe("Selection state");
 

@@ -144,6 +144,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	if (env.CUSTOMER_SECRETS_SEALED) secrets.refuse = (scope, name) => !isYardOwnSecret(scope, name);
 	const cluster = new Cluster(env, db, masterKey);
 	const links = new LinkRegistry();
+	links.gitHost = new URL(env.GITHUB_WEB_URL).host;
 	const sealed = new SealedStore(db);
 	const deps: AppDeps = {
 		env,

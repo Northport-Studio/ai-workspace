@@ -28,7 +28,7 @@ import { directToolsDir, orgRoot, paths, type RunnerConfig } from "./config.ts";
 import { QuotaLedger } from "./quota.ts";
 import { hostExec, type HostExec } from "./exec.ts";
 import { assertChildOfRoot, assertUnderRoot } from "./fs/jail.ts";
-import { safeMkdir, safeRead, safeReadText, safeWrite } from "./fs/safe.ts";
+import { safeMkdir, safeRead, safeReadText, safeWrite, safeWriteStream } from "./fs/safe.ts";
 import { ARCHIVED_DIR, archivedSheetPath, isValidRepoSlug, repoDir, resolveRoot, sheetPath, USER_HOME_DIR, WORKSPACE_EXCLUDE } from "./fs/layout.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { isRepoPath } from "./git/blobs.ts";
@@ -604,6 +604,19 @@ export class Runner {
 	}
 
 	/** Like `rooted` but without starting a box, for plain file access. */
+	/** A remote URL the API sent for a push: https (a local path only under the test driver), no credentials in it. */
+	private remoteUrl(raw: string): string {
+		let url: URL;
+		try {
+			url = new URL(raw);
+		} catch {
+			throw new RpcError("invalid_url", "invalid remote url");
+		}
+		if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "the remote must use https");
+		if (url.username || url.password) throw new RpcError("invalid_url", "credentials do not belong in the remote url");
+		return url.toString();
+	}
+
 	located(ref: RootRef): { account: WorkspaceAccount; root: string } {
 		const account = this.account(ref.workspaceId);
 		return { account, root: resolveRoot(account, ref) };
@@ -861,7 +874,7 @@ export class Runner {
 		});
 		r.method("git.push", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
-			return { branch: await this.gitOps.push(spec, root, p.auth, p.branch) };
+			return { branch: await this.gitOps.push(spec, root, p.auth, this.remoteUrl(p.url), p.branch) };
 		});
 		r.method("git.fetch", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
@@ -927,15 +940,7 @@ export class Runner {
 		});
 		r.method("history.push", async (p) => {
 			const { root, spec } = await this.rooted({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container ?? undefined });
-			let url: URL;
-			try {
-				url = new URL(p.url);
-			} catch {
-				throw new RpcError("invalid_url", "invalid remote url");
-			}
-			if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "the history remote must use https");
-			if (url.username || url.password) throw new RpcError("invalid_url", "credentials do not belong in the remote url");
-			await this.git.run(spec, root, ["push", "-q", url.toString(), `HEAD:refs/heads/${assertBranch(p.branch)}`], { auth: p.auth, timeoutMs: 5 * 60_000 });
+			await this.git.run(spec, root, ["push", "-q", this.remoteUrl(p.url), `HEAD:refs/heads/${assertBranch(p.branch)}`], { auth: p.auth, timeoutMs: 5 * 60_000 });
 			return { ok: true as const };
 		});
 
@@ -1190,12 +1195,11 @@ export class Runner {
 			const res = await fetch(url);
 			if (!res.ok || !res.body) throw new RpcError("download_failed", `download failed with ${res.status}`);
 			ensureDir(root, dirnameRel(root, target), this.owner(account));
-			const writer = Bun.file(target).writer();
-			for await (const chunk of res.body) writer.write(chunk);
-			await writer.end();
+			// Written beside the target and renamed through the opened parent: never through a planted symlink.
+			const size = await safeWriteStream(root, p.path, res.body);
 			this.accounts.chownTree(target, account);
 			this.changed(account, p.root, [p.path]);
-			return { size: statSync(target).size };
+			return { size };
 		});
 		r.method("sync.now", async (p) => {
 			const result = await this.sync.sync(this.account(p.workspaceId));

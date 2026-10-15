@@ -202,7 +202,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(push, async (c) => {
 		const { scope, runnerId, root, repoRow } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
 		const actor = await githubUsers.actor(scope.auth.user);
-		const pushed = await links.call(runnerId, "git.push", { root, auth: { token: actor.token } }, { timeoutMs: 10 * 60_000 });
+		const pushed = await links.call(runnerId, "git.push", { root, auth: { token: actor.token }, url: repoRow.cloneUrl }, { timeoutMs: 10 * 60_000 });
 		// The project's chats say who pushed.
 		await deps.containers.afterWorktreePush(scope.workspace.id, root.container!, repoRow.id, scope.auth.user.name).catch(() => {});
 		return c.json(pushed, 200);
