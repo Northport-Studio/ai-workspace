@@ -17,6 +17,14 @@
 	}
 
 	export type AccountTheme = "light" | "dark" | "system";
+
+	/** A "Just for fun" theme the panel offers in its submenu. */
+	export interface AccountFunTheme {
+		id: string;
+		label: string;
+		/** Ground, surface, accent. */
+		swatch: readonly string[];
+	}
 </script>
 
 <script lang="ts">
@@ -40,6 +48,12 @@
 		/** `null` while a "Just for fun" theme is chosen: none of the three is current. */
 		theme: AccountTheme | null;
 		ontheme: (theme: AccountTheme) => void;
+		/** The "Just for fun" themes, in a submenu under Theme; none, no submenu. */
+		funThemes?: readonly AccountFunTheme[];
+		/** The one chosen, or null. */
+		funTheme?: string | null;
+		/** A theme's id, or null to go back to the ordinary themes. */
+		onfuntheme?: (id: string | null) => void;
 		onselect: (id: string) => void;
 		onsignout: () => void;
 		phone?: boolean;
@@ -47,7 +61,7 @@
 		ontoggle: (open: boolean) => void;
 	}
 
-	let { user, org = null, onswitch, orgLinks = [], links, theme, ontheme, onselect, onsignout, phone = false, open, ontoggle }: Props = $props();
+	let { user, org = null, onswitch, orgLinks = [], links, theme, ontheme, funThemes = [], funTheme = null, onfuntheme, onselect, onsignout, phone = false, open, ontoggle }: Props = $props();
 
 	let trigger = $state<HTMLButtonElement | null>(null);
 	let panel = $state<HTMLDivElement | null>(null);
@@ -56,6 +70,12 @@
 		{ id: "dark", label: "Dark" },
 		{ id: "system", label: "System" },
 	];
+	/** The "Just for fun" submenu is unfolded; it opens unfolded while one of its themes is chosen. */
+	let funOpen = $state(false);
+	$effect(() => {
+		if (open) funOpen = funTheme !== null;
+	});
+	const funLabel = $derived(funThemes.find((t) => t.id === funTheme)?.label ?? "None");
 	const seatShare = $derived(org?.seats?.included ? Math.min(100, Math.round((org.seats.used / org.seats.included) * 100)) : null);
 	const split = $derived(links.findIndex((link) => link.divider));
 	const youLinks = $derived(split === -1 ? links : links.slice(0, split));
@@ -148,6 +168,40 @@
 				{/each}
 			</span>
 		</div>
+		{#if funThemes.length && onfuntheme}
+			<button
+				type="button"
+				class={cx("flex items-center gap-2.5 rounded-control border-none bg-transparent px-2.5 text-left text-body text-fg hover:bg-surface-hover", phone ? "min-h-11" : "min-h-9 py-1.5")}
+				aria-expanded={funOpen}
+				aria-controls="account-fun-themes"
+				data-account-item="fun-themes"
+				onclick={() => (funOpen = !funOpen)}
+			>
+				<Icon name="palette" size={16} class="flex-none text-fg-muted" /><span class="min-w-0 flex-1 truncate">Just for fun</span>
+				<span class="min-w-0 truncate text-small text-fg-muted">{funLabel}</span>
+				<Icon name={funOpen ? "chevron-down" : "chevron-right"} size={14} class="flex-none text-fg-muted" />
+			</button>
+			{#if funOpen}
+				<div id="account-fun-themes" class="ml-[30px] flex flex-col border-l border-line pl-1" role="radiogroup" aria-label="Just for fun themes" data-account-fun-themes>
+					{#each [{ id: null, label: "None", swatch: [] }, ...funThemes] as t (t.id ?? "none")}
+						<button
+							type="button"
+							role="radio"
+							aria-checked={funTheme === t.id}
+							class={cx("flex items-center gap-2.5 rounded-control border-none px-2.5 text-left text-body text-fg", phone ? "min-h-11" : "min-h-8 py-1", funTheme === t.id ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover")}
+							data-fun-theme={t.id ?? "none"}
+							onclick={() => onfuntheme(t.id)}
+						>
+							<span class="flex w-9 flex-none overflow-hidden rounded-control border border-line-strong" aria-hidden="true">
+								{#each t.swatch as colour, i (i)}<span class="h-3 flex-1" style:background={colour}></span>{:else}<span class="h-3 flex-1 bg-bg"></span>{/each}
+							</span>
+							<span class="min-w-0 flex-1 truncate">{t.label}</span>
+							{#if funTheme === t.id}<Icon name="check" size={14} class="flex-none text-accent-text" />{/if}
+						</button>
+					{/each}
+				</div>
+			{/if}
+		{/if}
 		{#each moreLinks as link (link.id)}
 			{#if link.divider}<span class="mx-2 my-1 h-px bg-line" aria-hidden="true"></span>{/if}
 			{@render row(link)}

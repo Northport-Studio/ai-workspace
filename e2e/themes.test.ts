@@ -150,4 +150,47 @@ describe("themes", () => {
 			await alex.evaluate(() => localStorage.removeItem("yard:theme"));
 		}),
 	);
+
+	test(
+		"the themes are also in the account menu's Just for fun submenu, the workspace footer, and the landing page, signed out",
+		journey("themes-pickers", () => [alex], async () => {
+			await setTheme(null);
+			// The account menu: a submenu under Theme.
+			await alex.locator("[data-account-menu]").click();
+			const panel = alex.locator("[data-account-panel]");
+			await panel.locator("[data-account-item='fun-themes']").click();
+			const sub = panel.locator("[data-account-fun-themes]");
+			await sub.waitFor(T);
+			expect(await sub.getByRole("radio").count()).toBe(THEMES.length + 1);
+			await keepShot(alex, "themes-account-submenu");
+			await sub.locator("[data-fun-theme='terminal']").click();
+			await alex.waitForFunction(() => document.documentElement.dataset.skin === "terminal", undefined, T);
+			await sub.locator("[data-fun-theme='none']").click();
+			await alex.waitForFunction(() => document.documentElement.dataset.skin === undefined, undefined, T);
+			await alex.keyboard.press("Escape");
+
+			// The workspace footer: a menu of the themes.
+			await alex.locator("[data-footer-fun-theme] button").click();
+			const menu = alex.locator("[data-fun-theme-menu]");
+			await menu.waitFor(T);
+			expect(await menu.getByRole("menuitemradio").count()).toBe(THEMES.length + 1);
+			await keepShot(alex, "themes-footer-menu");
+			await menu.locator("[data-fun-theme='aqua']").click();
+			await alex.waitForFunction(() => document.documentElement.dataset.skin === "aqua", undefined, T);
+			expect(await alex.locator("[data-footer-fun-theme] button").textContent()).toContain("Mac OS X Aqua");
+			await alex.evaluate(() => localStorage.removeItem("yard:theme"));
+
+			// The landing page, for someone who is not signed in.
+			const guest = await (await e2e.context(undefined, { width: 1440, height: 900 })).newPage();
+			await guest.goto(`${e2e.baseUrl}/`);
+			await guest.locator("[data-fun-theme-switch]").click(T);
+			const landing = guest.locator("[data-fun-theme-menu]");
+			await landing.waitFor(T);
+			await keepShot(guest, "themes-landing-menu");
+			await landing.locator("[data-fun-theme='win98']").click();
+			await guest.waitForFunction(() => document.documentElement.dataset.skin === "win98", undefined, T);
+			expect(await guest.evaluate(() => localStorage.getItem("yard:theme"))).toBe("win98");
+			await guest.context().close();
+		}),
+	);
 });

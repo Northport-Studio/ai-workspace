@@ -67,7 +67,7 @@ export { default as ContextSwitcher, type ContextOrg } from "./app/ContextSwitch
 export { default as RunnerChip, type RunnerChipKind } from "./app/RunnerChip.svelte";
 export { default as PresenceStack, type PresencePerson } from "./app/PresenceStack.svelte";
 export { default as NotificationsPanel, type NotificationFilter, type NotificationRow } from "./app/NotificationsPanel.svelte";
-export { default as AccountPanel, type AccountPanelLink, type AccountTheme } from "./app/AccountPanel.svelte";
+export { default as AccountPanel, type AccountPanelLink, type AccountTheme, type AccountFunTheme } from "./app/AccountPanel.svelte";
 export { default as UsageMeter, costText, resetText, tokensText, windowName, type UsageTotals, type UsageWindow } from "./app/UsageMeter.svelte";
 export { default as UserBadge } from "./app/UserBadge.svelte";
 export { default as AppEnvList, envSourceText, type AppEnvListDraft, type AppEnvListSource, type AppEnvListVar } from "./app/AppEnvList.svelte";
