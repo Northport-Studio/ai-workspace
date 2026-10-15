@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E } from "./harness.ts";
-import { journey, keepShot, openDoc } from "./helpers.ts";
+import { journey, keepShot } from "./helpers.ts";
 
 /**
  * The "Just for fun" themes (apps/web/src/lib/themes): each one is only a look. With every theme the doc view
@@ -26,9 +26,17 @@ const setTheme = async (theme: string | null) => {
 beforeAll(async () => {
 	e2e = await startE2E();
 	alex = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
+	await alex.waitForTimeout(2000);
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
-	await alex.reload();
-	await openDoc(alex, "Main");
+	await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/docs")}`);
+	await alex.getByText("Main", { exact: true }).first().click(T);
+	await alex.waitForSelector(DOC_READY, T);
+	// A second doc, for the Recycle Bin journey to throw away; back on Main after.
+	await alex.locator("[data-sidebar='left']").getByRole("button", { name: "New doc" }).first().click(T);
+	await alex.waitForSelector(DOC_READY, T);
+	await alex.waitForTimeout(1500);
+	await alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']").filter({ hasText: "Main" }).first().locator("a").first().click(T);
+	await alex.waitForTimeout(1500);
 }, 180_000);
 afterAll(() => e2e?.stop());
 
@@ -79,7 +87,67 @@ describe("themes", () => {
 
 			await alex.locator("[data-decor-action='my-computer']").click();
 			await alex.waitForURL((url) => /\/w\/[^/]+\/?$/.test(url.pathname), T);
-			await setTheme(null);
+			await alex.evaluate(() => localStorage.removeItem("yard:theme"));
+		}),
+	);
+
+	test(
+		"Appearance lists System, Light, Dark and the 11 themes; the choice is kept per browser and is on the page before it paints",
+		journey("themes-menu", () => [alex], async () => {
+			await alex.goto(`${e2e.baseUrl}/account/appearance`);
+			const themeGroup = alex.locator("[data-appearance='theme']");
+			const fun = alex.locator("[data-appearance='fun']");
+			await fun.waitFor(T);
+			expect(await themeGroup.getByRole("radio").count()).toBe(3);
+			expect(await fun.getByRole("radio").count()).toBe(THEMES.length);
+			await keepShot(alex, "themes-menu");
+
+			await fun.getByRole("radio", { name: /Windows 98/ }).check({ force: true });
+			await alex.waitForFunction(() => document.documentElement.dataset.skin === "win98", undefined, T);
+			expect(await alex.evaluate(() => localStorage.getItem("yard:theme"))).toBe("win98");
+			// After a reload the skin is already on the document when it is parsed: no flash of Light.
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			expect(await alex.evaluate(() => document.documentElement.dataset.skin)).toBe("win98");
+			// It is this browser's: a second, empty browser has none.
+			const other = await e2e.context("alex");
+			const page = await other.newPage();
+			await page.goto(`${e2e.baseUrl}/account/appearance`, { waitUntil: "domcontentloaded" });
+			expect(await page.evaluate(() => document.documentElement.dataset.skin)).toBeUndefined();
+			await page.close();
+
+			// Back to Light: no skin on the page.
+			await alex.getByRole("radio", { name: /^Light/ }).first().check({ force: true });
+			await alex.waitForFunction(() => document.documentElement.dataset.skin === undefined, undefined, T);
+			expect(await alex.evaluate(() => localStorage.getItem("yard:theme"))).not.toBe("win98");
+		}),
+	);
+
+	test(
+		"Extreme minimal and 1990s web keep links and drag sources reachable: pointer events on, nothing covers them",
+		journey("themes-raw-links", () => [alex], async () => {
+			// The Recycle Bin journey left the board's overview: back on a doc.
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/docs")}`);
+			await alex.getByText("Main", { exact: true }).first().click(T);
+			await alex.waitForSelector(DOC_READY, T);
+			for (const theme of ["xmin", "web90s"]) {
+				await setTheme(theme);
+				const probes = await alex.evaluate(() =>
+					["[data-nav-doc] a", "[data-doc-bar] button", "[data-doc-page] [draggable='true']"].map((sel) => {
+						const el = document.querySelector(sel) as HTMLElement | null;
+						if (!el) return { sel, found: false, reachable: false, pointerEvents: "", draggable: null };
+						const r = el.getBoundingClientRect();
+						const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+						return { sel, found: true, reachable: !!hit && el.contains(hit), pointerEvents: getComputedStyle(el).pointerEvents, draggable: el.getAttribute("draggable") };
+					}),
+				);
+				for (const p of probes) {
+					expect(p.found).toBe(true);
+					expect(p.reachable).toBe(true);
+					expect(p.pointerEvents).not.toBe("none");
+				}
+				expect(probes[2]!.draggable).toBe("true");
+			}
+			await alex.evaluate(() => localStorage.removeItem("yard:theme"));
 		}),
 	);
 });
