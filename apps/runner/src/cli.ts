@@ -1249,7 +1249,7 @@ async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 	}
 	const lines = Number(arg("lines") ?? arg("n") ?? 50);
 	const argv = logsCommand(config.dataDir, t, { follow: has("follow") || process.argv.includes("-f"), lines: Number.isFinite(lines) ? lines : 50 }, inst);
-	if (!Bun.which(argv[0])) {
+	if (!Bun.which(argv[0] ?? "")) {
 		fail(`${argv[0]} is not installed here, so the service's log cannot be read from this shell (a container without systemd has none).`);
 		say("  In a container, read the container's output from the host: docker logs <container>");
 		say("  (on Coolify, the application's Logs tab shows the same), or use the host's log viewer.");
