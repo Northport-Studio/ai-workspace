@@ -10,6 +10,8 @@
  *   repositories, added with `+`, `@`, a drop or a page's "Add this doc". Nothing is added by itself but the pinned
  *   blocks of the target board (chips, all in until unselected). A page's own "Start work" adds that page's item;
  *   the dock never offers the doc on screen. The board's bar also reads the canvas selection, as chips of its own.
+ * - **Feedback** a draft was started from (the inbox's "Prototype", "Write spec" and "Start work") is a chip of its own: the project
+ *   or prototype it makes is listed on those entries. Removing the chip unties them.
  * - **Where** a project, prototype or investigation goes is the target board: the board on screen, else the first.
  * - **The page on screen** (`place`) lends what only it can do: asking in the doc's chat column, making a prototype
  *   on its canvas, refining its round. Without one, Ask goes to the workspace chat and a prototype is made on the
@@ -21,6 +23,7 @@ import { goto } from "$app/navigation";
 import { refOfPin } from "#lib/state/pins.ts";
 import { refKey, type ComposerAttachment, type ComposerChip, type ComposerPrefs, type ComposerRef, type WorkMode, type WorkRef } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
+import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 import { AgentChoiceState, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
@@ -113,7 +116,15 @@ interface Saved {
 	mode: WorkMode;
 	specFirst: boolean;
 	refs: WorkRef[];
+	feedback?: WorkFeedback | null;
 	queued?: boolean;
+}
+
+/** The feedback entries a draft was started from: what it makes is listed on each. */
+export interface WorkFeedback {
+	ids: string[];
+	/** The chip: the entry's headline, or "3 entries". */
+	label: string;
 }
 
 export class WorkDraft {
@@ -124,6 +135,10 @@ export class WorkDraft {
 	/** The context, in the order it was added. */
 	refs = $state.raw<WorkRef[]>([]);
 	attachments = $state.raw<Attachment[]>([]);
+	/** The feedback entries it was started from; null when none. */
+	feedback = $state.raw<WorkFeedback | null>(null);
+	/** Counts the projects and prototypes listed on feedback entries from here, so an open inbox loads them again. */
+	feedbackLinked = $state(0);
 	/** The board a project, prototype or investigation is made on; null follows the page. */
 	targetChoice = $state<string | null>(null);
 	/** Prototype mode's "Specify": open, and the preferences of this run. */
@@ -167,8 +182,8 @@ export class WorkDraft {
 		this.#restore();
 		this.#stop = $effect.root(() => {
 			$effect(() => {
-				const saved: Saved = { text: this.text, mode: this.mode === "refine" ? "work" : this.mode, specFirst: this.specFirst, refs: this.refs, queued: this.queued };
-				untrack(() => storage.set(this.#key, saved.text.trim() || saved.refs.length ? JSON.stringify(saved) : null));
+				const saved: Saved = { text: this.text, mode: this.mode === "refine" ? "work" : this.mode, specFirst: this.specFirst, refs: this.refs, feedback: this.feedback, queued: this.queued };
+				untrack(() => storage.set(this.#key, saved.text.trim() || saved.refs.length || saved.feedback ? JSON.stringify(saved) : null));
 			});
 			// Refine is only there while a prototype's round is.
 			$effect(() => {
@@ -208,6 +223,7 @@ export class WorkDraft {
 			this.mode = saved.mode ?? "work";
 			this.specFirst = !!saved.specFirst;
 			this.refs = Array.isArray(saved.refs) ? saved.refs : [];
+			this.feedback = saved.feedback && Array.isArray(saved.feedback.ids) && saved.feedback.ids.length ? saved.feedback : null;
 			this.queued = !!saved.queued;
 		} catch {
 			// A broken draft is dropped.
@@ -247,11 +263,15 @@ export class WorkDraft {
 		requestAnimationFrame(() => this.field?.focus());
 	}
 
-	/** "Write spec" (the palette, `/spec` in a chat, a row of the guide): the composer opens in a mode, with what to start from. */
-	start(opts: { mode: WorkMode; specFirst?: boolean; text?: string; refs?: WorkRef[] }): void {
+	/**
+	 * "Write spec" (the palette, `/spec` in a chat, a row of the guide) and "Start work" on feedback: the composer opens
+	 * in a mode, with what to start from. Feedback replaces the draft's words, which were about something else.
+	 */
+	start(opts: { mode: WorkMode; specFirst?: boolean; text?: string; refs?: WorkRef[]; feedback?: WorkFeedback }): void {
 		this.mode = opts.mode;
 		if (opts.specFirst !== undefined) this.specFirst = opts.specFirst;
 		if (opts.text) this.text = opts.text;
+		if (opts.feedback) this.feedback = opts.feedback;
 		this.open(opts.refs);
 	}
 
@@ -341,6 +361,10 @@ export class WorkDraft {
 	}
 
 	remove(key: string): void {
+		if (key === FEEDBACK_CHIP) {
+			this.feedback = null;
+			return;
+		}
 		if (key.startsWith(PIN_PREFIX)) {
 			this.excludedPins = [...new Set([...this.excludedPins, key.slice(PIN_PREFIX.length)])];
 			return;
@@ -397,7 +421,8 @@ export class WorkDraft {
 		const sidebar = new Set(this.sidebarPins.map(refKey));
 		const members: ComposerChip[] = [...this.pins.map((pin): ComposerChip => ({ id: `${PIN_PREFIX}${pin.id}`, label: pin.label || "Untitled", icon: "note" })), ...this.sidebarPins.map(chipOf)];
 		const group: ComposerChip[] = members.length ? [{ id: "pinned", label: `${members.length} Pinned`, icon: "pin", group: members }] : [];
-		return [...group, ...this.context.filter((ref) => !sidebar.has(refKey(ref))).map(chipOf)];
+		const feedback: ComposerChip[] = this.feedback ? [{ id: FEEDBACK_CHIP, label: this.feedback.label, kind: "Feedback", icon: "feedback" }] : [];
+		return [...group, ...feedback, ...this.context.filter((ref) => !sidebar.has(refKey(ref))).map(chipOf)];
 	}
 
 	showBranch(key: string, anchor: HTMLElement): void {
@@ -531,6 +556,7 @@ export class WorkDraft {
 	reset(): void {
 		this.text = "";
 		this.refs = [];
+		this.feedback = null;
 		this.attachments = [];
 		this.specifyOpen = false;
 		this.prefs = { also: [] };
@@ -599,8 +625,9 @@ export class WorkDraft {
 					this.session.toast("Say what the prototype should show.");
 					return false;
 				}
-				if (place?.prototype && place.boardId === this.target) return place.prototype(message);
-				this.session.prototypeRequest = { what: this.#withNames(message.text), links: message.blocks.map((block) => block.blockId) };
+				// From feedback it goes the long way, through the board's page, which lists the prototype on the entries.
+				if (place?.prototype && place.boardId === this.target && !this.feedback) return place.prototype(message);
+				this.session.prototypeRequest = { what: this.#withNames(message.text), links: message.blocks.map((block) => block.blockId), ...(this.feedback ? { feedbackEntryIds: this.feedback.ids } : {}) };
 				await goto(tabHref(this.#base, this.session.sheets?.tabsOf(this.target ?? "")[0]?.id ?? null));
 				return true;
 			case "investigate":
@@ -656,9 +683,20 @@ export class WorkDraft {
 		};
 		const container = await session.containerState!.create(body);
 		if (!container) throw new Error(session.containerState!.error ?? "The project could not be created.");
+		const feedback = this.feedback;
+		if (feedback) void this.#linkFeedback(feedback.ids, container.id);
 		if (this.place?.onproject) this.place.onproject(container);
-		else session.openContainer(container.id, container.slug);
+		else if (feedback && container.flow === "direct" && session.view === "feedback") {
+			// "Start work" from the inbox: it stays open, to go on with the next entry; the entry lists the project.
+			const next = container.unstarted ? "its agent starts with your first message or spec.md edit" : "its agent starts working once it is set up";
+			session.toast(`Project "${container.title}" made: ${next}.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
+		} else session.openContainer(container.id, container.slug);
 		return true;
+	}
+
+	async #linkFeedback(ids: string[], containerId: string): Promise<void> {
+		if (await recordFeedbackLinks(ids, { kind: "project", id: containerId })) this.feedbackLinked++;
+		else this.session.toast(`The project was made, but the feedback ${ids.length > 1 ? "entries" : "entry"} could not be told about it.`, "error");
 	}
 
 	async #investigate(message: WorkSend): Promise<boolean> {
@@ -677,6 +715,7 @@ export class WorkDraft {
 }
 
 const PIN_PREFIX = "pin:";
+const FEEDBACK_CHIP = "feedback";
 
 const REF_ICON: Record<WorkRef["kind"], ComposerChip["icon"]> = {
 	doc: "file-text",

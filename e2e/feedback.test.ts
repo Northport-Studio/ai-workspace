@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, setRole, toast } from "./helpers.ts";
+import { dock, journey, setRole, toast } from "./helpers.ts";
 import { untrustedBlock } from "../packages/shared/src/untrusted.ts";
 
 /**
@@ -89,9 +89,8 @@ describe("a workspace's feedback", () => {
 	const TITLE = "Keep folder structure when exporting";
 
 	test(
-		"an entry has Prototype, Write spec and Start work for an editor only; the project dialog and the prototype dialog open with its text, cancelling makes nothing, and the entry lists what was made and is seen",
+		"an entry has Prototype, Write spec and Start work for an editor only; each opens the work composer with its text and a Feedback chip, closing it makes nothing, and the entry lists what was made and is seen",
 		journey("feedback-actions", () => [alex], async () => {
-			const brief = e2e.seeded.blocks!.brief;
 			await setRole(e2e, "hannah", "viewer");
 			const hannah = await e2e.open("hannah", "/:org/w/:workspace/feedback");
 			await hannah.locator("[data-feedback-entries='inbox'] [data-feedback-entry]").first().waitFor(T);
@@ -106,61 +105,64 @@ describe("a workspace's feedback", () => {
 			expect(await entry.getAttribute("data-feedback-entry")).toBe("new");
 			expect((await entry.locator("[data-feedback-actions] button").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).slice(0, 3)).toEqual(["Prototype", "Write spec", "Start work"]);
 
-			// Write spec: the project dialog, "Spec first", with the entry as the request. Cancel makes nothing.
+			// Write spec: the work composer (the dock), Work with "Create a spec first" on, the entry as its text and as a chip. No dialog.
 			const before = (await containers()).length;
 			await entry.getByRole("button", { name: "Write spec" }).click();
-			const dialog = alex.locator("[data-dialog='create-spec']");
-			await dialog.waitFor(T);
-			expect(await dialog.getAttribute("data-flow")).toBe("spec");
-			const text = dialog.locator("[data-spec-instructions] textarea");
-			expect(await text.inputValue()).toBe(`${TITLE}\n\nFeedback, idea, sent from /library/export.`);
-			await dialog.getByRole("button", { name: "Cancel" }).click();
-			await dialog.waitFor({ state: "detached", ...T });
+			const composer = dock(alex);
+			await composer.waitFor(T);
+			expect(await alex.locator("[data-dialog='create-spec']").count()).toBe(0);
+			expect(await composer.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now")).toBe("work");
+			await composer.locator("[data-composer-spec-first='on']").waitFor(T);
+			const text = composer.locator("[data-composer-text]");
+			expect(await text.inputValue()).toBe(`${untrustedBlock("a public feedback form", TITLE)}\n\nFeedback, idea, sent from /library/export.`);
+			expect(await composer.locator("[data-composer-chip='feedback']").innerText()).toContain(TITLE);
+			// Closing it makes nothing.
+			await alex.locator("[data-work-dock] [data-work-dock-head] button[aria-label='Close']").click();
+			await alex.locator("[data-work-dock='open']").waitFor({ state: "detached", ...T });
 			expect((await containers()).length).toBe(before);
 			expect((await entriesOf()).find((e) => e.title === TITLE)).toMatchObject({ status: "new", made: [] });
 
-			// Start work: the same dialog on "Start right away". The text is edited, a block is added with Edit context.
+			// Start work: the same composer with "Create a spec first" off. The text is edited and sent from there.
 			await entry.getByRole("button", { name: "Start work" }).click();
-			await dialog.waitFor(T);
-			expect(await dialog.getAttribute("data-flow")).toBe("direct");
+			await composer.locator("[data-composer-spec-first='off']").waitFor(T);
+			expect(await text.inputValue()).toContain(TITLE);
 			await text.fill(`${TITLE}\n\nOnly for zip exports.`);
-			await dialog.locator("[data-spec-edit-context] button").click();
-			const picker = alex.locator("[data-dialog='context-picker']");
-			await picker.locator(`[data-pick-block='${brief}']`).click(T);
-			await picker.locator("[data-picker-confirm] button", { hasText: "Use 1 block" }).click();
-			await picker.waitFor({ state: "detached", ...T });
-			await dialog.getByRole("button", { name: /^Remove / }).first().waitFor(T);
-			// Set up without starting an agent: the project is the same one either way.
-			await dialog.locator("[data-spec-idle]").click();
+			await composer.locator("[data-composer-submit]").click();
 			// The inbox stays open: the toast offers the project, and the entry links it without a reload.
 			await toast(alex, /made: its agent starts/).getByRole("button", { name: "Open project" }).waitFor(T);
 			expect(alex.url()).toMatch(/\/feedback/);
+			// Started, it is no longer New: the list opens on New, so it is looked for under All.
+			const showAll = () => view.locator("[data-feedback-states]").getByRole("tab", { name: /^All/ }).click();
+			await showAll();
 			await entry.locator("[data-feedback-made='1']").waitFor(T);
 			const project = (await until("the project is made", containers, (list) => list.length === before + 1)).find((c) => c.instructions.includes("Only for zip exports."))!;
 			expect(project.flow).toBe("direct");
-			expect(project.links).toContain(brief);
-			await until("the entry lists the project and is seen", entriesOf, (list) => list.find((e) => e.title === TITLE)?.made.length === 1);
-			expect((await entriesOf()).find((e) => e.title === TITLE)).toMatchObject({ status: "seen", made: [{ kind: "project", id: project.id, removed: false }] });
+			// The composer starts the project's agent: the entry is in progress, or seen until its worktrees are set up.
+			const listed = (await until("the entry lists the project", entriesOf, (list) => list.find((e) => e.title === TITLE)?.made.length === 1)).find((e) => e.title === TITLE)!;
+			expect(listed).toMatchObject({ made: [{ kind: "project", id: project.id, removed: false }] });
+			expect(["seen", "in_progress"]).toContain(listed.status);
 
-			// Prototype: the request is checked in a plain dialog; building it stays off the board and lists it on the entry.
+			// Prototype: the same composer in Prototype mode; it is made on the board and listed on the entry.
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
+			await showAll();
 			await entry.waitFor(T);
-			expect(await entry.getAttribute("data-feedback-entry")).toBe("seen");
+			expect(["seen", "in_progress"]).toContain((await entry.getAttribute("data-feedback-entry")) ?? "");
 			await entry.getByRole("button", { name: "Prototype" }).click();
-			const protoDialog = alex.locator("[data-feedback-protoDialog='prototype']");
-			await protoDialog.waitFor(T);
-			expect(await protoDialog.locator("[data-feedback-prototype-request] textarea").inputValue()).toContain(TITLE);
-			await protoDialog.getByRole("button", { name: "Build prototype" }).click();
-			await alex.waitForURL(/\/prototypes(\?|$)/, T);
-			await until("the entry lists the prototype too", entriesOf, (list) => list.find((e) => e.title === TITLE)?.made.length === 2);
+			await composer.waitFor(T);
+			expect(await composer.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now")).toBe("prototype");
+			expect(await text.inputValue()).toContain(TITLE);
+			await composer.locator("[data-composer-submit]").click();
+			await until("the entry lists the prototype too", entriesOf, (list) => list.find((e) => e.title === TITLE)?.made.length === 2, 30_000);
 
 			// After a reload both are listed, and each link opens what was made.
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
+			await showAll();
 			await entry.locator("[data-feedback-made='2']").waitFor(T);
 			expect(await entry.locator("[data-feedback-made-kind='prototype'] a").innerText()).toBe("Prototype");
 			await entry.locator("[data-feedback-made-kind='project'] a").click();
 			await alex.waitForURL(new RegExp(`/c/${project.slug}`), T);
 			await alex.goBack();
+			await showAll();
 			await entry.locator("[data-feedback-made-kind='prototype'] a").click();
 			await alex.waitForURL(/\/prototypes\//, T);
 		}),
@@ -187,29 +189,31 @@ describe("a workspace's feedback", () => {
 			await view.locator("[data-feedback-selection-bar='2']").waitFor(T);
 			expect(await view.locator("[data-feedback-selected]").count()).toBe(2);
 
-			// Prototype: the picker is asked for both, with one request. Cancel keeps the selection.
+			// Prototype: the composer, with one request for both. Closing it keeps the selection.
 			await bar.getByRole("button", { name: "Prototype" }).click();
-			const picker = alex.locator("[data-feedback-dialog='prototype']");
-			await picker.waitFor(T);
-			const request = await picker.locator("[data-feedback-prototype-request] textarea").inputValue();
+			const composer = dock(alex);
+			await composer.waitFor(T);
+			const request = await composer.locator("[data-composer-text]").inputValue();
 			expect(request.startsWith("2 feedback entries, to handle together.")).toBe(true);
-			await picker.getByRole("button", { name: "Cancel" }).click();
-			await picker.waitFor({ state: "detached", ...T });
+			expect(await composer.locator("[data-composer-chip='feedback']").innerText()).toContain("2 entries");
+			await alex.locator("[data-work-dock] [data-work-dock-head] button[aria-label='Close']").click();
+			await alex.locator("[data-work-dock='open']").waitFor({ state: "detached", ...T });
 			await view.locator("[data-feedback-selection-bar='2']").waitFor(T);
 
-			// Write spec: one project dialog with both entries, in the order of the list (newest first).
+			// Write spec: one project from both entries, in the order of the list (newest first). It opens, as a spec does.
 			const before = (await containers()).length;
 			await bar.getByRole("button", { name: "Write spec" }).click();
-			const dialog = alex.locator("[data-dialog='create-spec']");
-			await dialog.waitFor(T);
-			expect(await dialog.getAttribute("data-flow")).toBe("spec");
-			expect(await dialog.locator("[data-spec-instructions] textarea").inputValue()).toBe(`2 feedback entries, to handle together.\n\n1. ${untrustedBlock("a public feedback form", B)}\n\nFeedback from Priya, problem.\n\n2. ${untrustedBlock("a public feedback form", `${A}\n\nWith a pattern.`)}\n\nFeedback, idea.`);
-			await dialog.locator("[data-spec-idle]").click();
+			await composer.locator("[data-composer-spec-first='on']").waitFor(T);
+			expect(await composer.locator("[data-composer-text]").inputValue()).toBe(`2 feedback entries, to handle together.\n\n1. ${untrustedBlock("a public feedback form", B)}\n\nFeedback from Priya, problem.\n\n2. ${untrustedBlock("a public feedback form", `${A}\n\nWith a pattern.`)}\n\nFeedback, idea.`);
+			await composer.locator("[data-composer-submit]").click();
 			await alex.waitForURL(/\/c\//, T);
 			const project = (await until("one project is made", containers, (list) => list.length === before + 1)).find((c) => c.instructions.includes(A))!;
 			expect(project.instructions).toContain(B);
 			const both = await until("both entries list the project", entriesOf, (list) => [A, B].every((title) => list.find((e) => e.title === title)?.made.length === 1));
-			for (const title of [A, B]) expect(both.find((e) => e.title === title)).toMatchObject({ status: "seen", made: [{ kind: "project", id: project.id }] });
+			for (const title of [A, B]) {
+				expect(both.find((e) => e.title === title)).toMatchObject({ made: [{ kind: "project", id: project.id }] });
+				expect(["seen", "in_progress"]).toContain(both.find((e) => e.title === title)!.status);
+			}
 		}),
 		120_000,
 	);

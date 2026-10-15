@@ -4,12 +4,11 @@
 	 * sends it here, under Admin, Feedback) through Yard's own Feedback button. The inbox first; where feedback comes from below it.
 	 */
 	import { untrack } from "svelte";
-	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { feedbackHeadline, feedbackRequestsText, feedbackRunnerLine } from "@yard/shared";
 	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, Spinner, Status, Tag, TextArea, TextField, Toggle, type StatusTone } from "@yard/shared/ui";
 	import { FeedbackInbox, type FeedbackEntry, type FeedbackStateFilter } from "#lib/feedback/inbox.svelte.ts";
-	import { useSession, type ContainerFlow } from "#lib/state/workspace.svelte.ts";
+	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -64,35 +63,23 @@
 
 	// ── Making something from an entry, or from the selected entries together ──
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
-	/** What the project dialog's instructions and a prototype's request hold; several entries are shortened evenly to fit. */
-	const INSTRUCTIONS_MAX = 20_000;
+	/** What the composer's text holds: a project's instructions, or a prototype's request. Several entries are shortened evenly to fit. */
+	const MAX = { work: 20_000, prototype: 2000 } as const;
 	/** The entries as requests take them: Yard's own feedback names its page by path, so this site's domain goes in front. */
 	const requests = (entries: FeedbackEntry[]) => entries.map((e) => ({ ...e, host: e.source === "yard" ? page.url.host : null }));
-	const PROTOTYPE_MAX = 2000;
-	/** "Write spec" and "Start work": the project dialog, with the entries as its instructions. Nothing is made until it is confirmed there; after "Start work" the inbox stays open. */
-	function project(entries: FeedbackEntry[], flow: ContainerFlow) {
-		session.specRequest = { blocks: [], from: null, flow, instructions: feedbackRequestsText(requests(entries), INSTRUCTIONS_MAX), feedbackEntryIds: entries.map((e) => e.id), onlinked: () => void inbox.load() };
-	}
-	/** "Prototype": the request is checked first, then built. */
-	let prototyping = $state<{ entries: FeedbackEntry[]; what: string } | null>(null);
-	const askPrototype = (entries: FeedbackEntry[]) => (prototyping = { entries, what: feedbackRequestsText(requests(entries), PROTOTYPE_MAX) });
 	const picked = $derived(inbox.selected);
-	async function prototype() {
-		const asked = prototyping;
-		if (!asked || asked.what.trim().length < 3) return;
-		prototyping = null;
-		// The pinned blocks stay part of the context; with none pinned it is built from the request alone.
-		session.prototypeRequest = { what: asked.what.trim(), links: session.pinned.map((p) => p.id), feedbackEntryIds: asked.entries.map((e) => e.id) };
-		await goto(`${base}/prototypes`);
+	/**
+	 * "Prototype", "Write spec" and "Start work": the work composer, the same as everywhere else, with the entries as its
+	 * text and as a chip. Nothing is made until it is sent there; what it makes is listed on the entries, and the inbox stays open.
+	 */
+	function make(entries: FeedbackEntry[], mode: "work" | "prototype", specFirst = false) {
+		const label = entries.length === 1 ? feedbackHeadline(entries[0]!) : `${entries.length} entries`;
+		session.work?.start({ mode, specFirst, text: feedbackRequestsText(requests(entries), MAX[mode]), feedback: { ids: entries.map((e) => e.id), label } });
 	}
-	/** The request is read from its first line: the dialog's focus would leave it scrolled to its end. */
-	function fromTop(node: HTMLElement) {
-		requestAnimationFrame(() => {
-			const field = node.querySelector("textarea");
-			field?.setSelectionRange(0, 0);
-			if (field) field.scrollTop = 0;
-		});
-	}
+	// A project made from entries here is listed on them: the inbox loads again to show it.
+	$effect(() => {
+		if (session.work?.feedbackLinked) untrack(() => void inbox.load());
+	});
 	const madeLabel = (m: FeedbackEntry["made"][number]) => (m.kind === "project" ? `Project: ${m.title}` : "Prototype");
 
 	// ── "Open in workspace" from the admin inbox: `?entry=<id>` lands on that entry, in the archive when it is there ──
@@ -211,9 +198,9 @@
 									{#if inbox.canEdit}
 										<div class="flex flex-wrap gap-[6px]" data-feedback-actions>
 											{#if makes([e])}
-												<Button variant="secondary" size="sm" onclick={() => askPrototype([e])}>Prototype</Button>
-												<Button variant="secondary" size="sm" onclick={() => project([e], "spec")}>Write spec</Button>
-												<Button variant="secondary" size="sm" onclick={() => project([e], "direct")}>Start work</Button>
+												<Button variant="secondary" size="sm" onclick={() => make([e], "prototype")}>Prototype</Button>
+												<Button variant="secondary" size="sm" onclick={() => make([e], "work", true)}>Write spec</Button>
+												<Button variant="secondary" size="sm" onclick={() => make([e], "work")}>Start work</Button>
 											{/if}
 											{#each ["new", "seen", "done"] as const as status (status)}
 												{#if status !== e.status}<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => void inbox.setStatus(e.id, status)}>Mark {status}</Button>{/if}
@@ -232,9 +219,9 @@
 							<span class="min-w-0 flex-1 basis-[160px] text-small text-fg" aria-live="polite">{picked.length === 1 ? "1 entry selected" : `${picked.length} entries selected`}</span>
 							{#if makes(picked)}
 								<div class="flex flex-wrap items-center gap-[6px]" data-feedback-selection-make>
-									<Button variant="secondary" size="sm" onclick={() => askPrototype(picked)}>Prototype</Button>
-									<Button variant="secondary" size="sm" onclick={() => project(picked, "spec")}>Write spec</Button>
-									<Button variant="secondary" size="sm" onclick={() => project(picked, "direct")}>Start work</Button>
+									<Button variant="secondary" size="sm" onclick={() => make(picked, "prototype")}>Prototype</Button>
+									<Button variant="secondary" size="sm" onclick={() => make(picked, "work", true)}>Write spec</Button>
+									<Button variant="secondary" size="sm" onclick={() => make(picked, "work")}>Start work</Button>
 								</div>
 							{/if}
 							<div class="flex flex-wrap items-center gap-[6px]" data-feedback-selection-mark>
@@ -327,20 +314,6 @@
 			{/if}
 		</DialogBody>
 		<DialogFooter><Button variant="secondary" onclick={() => (apiOpen = false)}>Close</Button></DialogFooter>
-	</Modal>
-{/if}
-
-{#if prototyping}
-	{@const asked = prototyping}
-	<Modal width={520} label="Prototype from this feedback" sheet onclose={() => (prototyping = null)} data-feedback-dialog="prototype">
-		<DialogHeader title={asked.entries.length > 1 ? `Prototype from ${asked.entries.length} feedback entries` : "Prototype from this feedback"} description="Check the request, then build the prototype." />
-		<DialogBody>
-			<div data-feedback-prototype-request use:fromTop><TextArea label="Request" rows={5} value={asked.what} oninput={(v) => (asked.what = v)} /></div>
-		</DialogBody>
-		<DialogFooter>
-			<Button variant="secondary" onclick={() => (prototyping = null)}>Cancel</Button>
-			<Button disabled={asked.what.trim().length < 3} onclick={() => void prototype()}>Build prototype</Button>
-		</DialogFooter>
 	</Modal>
 {/if}
 
