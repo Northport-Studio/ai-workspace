@@ -13,13 +13,15 @@
 import { tick } from "svelte";
 import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
-import { setRefDrag, type NavBoardDoc, type NavItemKind, type NavItemTarget, type WorkRef } from "@yard/shared/ui";
+import { setRefDrag, type NavBoardDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
 import { queueCaption } from "#lib/container/merge-queue.ts";
 import type { BoardScreen } from "#lib/board/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { copyText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "./time.ts";
+import { projectStatus } from "./project-groups.ts";
+import { projectState } from "./project-card.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { attachTargetOf, closure, routeDrop, type RefGraph } from "./nav-attach.ts";
 
@@ -36,9 +38,17 @@ export function projectRow(session: WorkspaceSession, container: ContainerDto, c
 		kind: "project",
 		current,
 		running: container.agentState === "running",
-		note: queueNote(container) ?? (container.agentState === "awaiting_input" ? { label: "needs you", tone: "warn" } : undefined),
+		// Where the work stands, so what is left to do reads from the row: "Needs input", "Spec ready", "Push", "Open PR", "Merged", "Done".
+		note: queueNote(container) ?? workNote(container),
+		card: { kind: "Work", title: container.title || container.slug, project: projectState(container) },
 		menu: true,
 	};
+}
+
+/** The row's state in a few words: the project's status, with a drafted spec called "Spec ready". */
+function workNote(container: ContainerDto): { label: string; tone: StatusTone } {
+	const { label, tone, kind } = projectStatus(container);
+	return kind === "draft" && container.criteria?.total ? { label: "Spec ready", tone: "info" } : { label, tone };
 }
 
 const QUEUE_TONE = { accent: "neutral", amber: "warn", red: "danger" } as const;
