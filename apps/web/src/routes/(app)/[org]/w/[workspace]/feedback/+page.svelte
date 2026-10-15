@@ -55,7 +55,7 @@
 		if (by.project) return `${STATUS[e.status].label} since ${by.name} started ${by.project.title}${when}`;
 		return `${STATUS[e.status].label} by ${by.name}${when}`;
 	}
-	/** A project made from an entry, as the sidebar says it ("Working", "Needs PR", "Merged"…), while it is open in this workspace. */
+	/** A project made from an entry, as the sidebar says it ("Working", "Ready for PR", "Merged"…), while it is open in this workspace. */
 	function projectState(m: FeedbackEntry["made"][number]): { label: string; tone: StatusTone } | null {
 		if (m.kind !== "project" || m.removed) return null;
 		const container = session.containerState?.byId(m.id);
