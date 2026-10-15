@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, isOrgAdmin, RequestError, sha256Hex } from "@yard/shared";
-import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerProxyConfig, RunnerRouteCheck, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateResult, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
+import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerProxyConfig, RunnerRouteCheck, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateResult, RestartRunnerBody, RunnerRestartResult, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
 import { BehindConfigError, behindConfig, diagnoseRoute, directProofMessage, isPrivateHost, PROXY_FLAVORS, sampleHost } from "@yard/shared/protocol";
 import { and, count, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { Context } from "hono";
@@ -66,6 +66,14 @@ const updateOrg = createRoute({
 		"Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back. With `whenIdle` it answers `{ pending: true }` and the runner installs once nothing runs (runner 0.30.0+; an older one: 409 `runner_update_when_idle_unsupported`).",
 	request: { params: OrgParam.extend({ id: z.string() }), body: { content: { "application/json": { schema: UpdateRunnerNowBody } }, required: false } },
 	responses: { 200: jsonRes(RunnerUpdateResult), ...errorResponses },
+});
+const restartOrg = createRoute({
+	method: "post",
+	path: "/orgs/{org}/runners/{id}/restart",
+	tags,
+	summary: "Restart an online organization runner on the build it has (org admins). While something runs on it, 409 `runner_busy` lists it; with `force` it restarts anyway and the agent turns it cut off carry on once it is back.",
+	request: { params: OrgParam.extend({ id: z.string() }), body: { content: { "application/json": { schema: RestartRunnerBody } }, required: false } },
+	responses: { 200: jsonRes(RunnerRestartResult), ...errorResponses },
 });
 const cancelUpdateOrg = createRoute({
 	method: "post",
@@ -152,6 +160,14 @@ const meUpdateNow = createRoute({
 	summary: "Have an online personal runner install the newest build and restart. `force` and `whenIdle`, and the 409 `runner_busy` answer, as for an organization runner.",
 	request: { params: MeParam, body: { content: { "application/json": { schema: UpdateRunnerNowBody } }, required: false } },
 	responses: { 200: jsonRes(RunnerUpdateResult), ...errorResponses },
+});
+const meRestart = createRoute({
+	method: "post",
+	path: "/me/runners/{id}/restart",
+	tags,
+	summary: "Restart an online personal runner on the build it has. `force` and the 409 `runner_busy` answer as for an organization runner.",
+	request: { params: MeParam, body: { content: { "application/json": { schema: RestartRunnerBody } }, required: false } },
+	responses: { 200: jsonRes(RunnerRestartResult), ...errorResponses },
 });
 const meBusy = createRoute({
 	method: "get",
@@ -432,6 +448,22 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			if (whenIdle && code === "invalid_params") throw new RequestError(409, "runner_update_when_idle_unsupported", `This runner (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
 			if (code === "runner_busy") throw new RequestError(409, code, (err as Error).message, await busyWork(row, viewerId));
 			if (code && ["up_to_date", "update_unavailable", "update_in_progress"].includes(code)) throw new RequestError(409, code, (err as Error).message);
+			throw err;
+		}
+	}
+
+	/** Asks an online runner to restart on the build it has. Refuses while busy unless `force`, as an update does. */
+	async function restartRunner(row: RunnerRow, viewerId: string, force: boolean) {
+		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This runner is offline. It can be restarted once it reconnects.");
+		if (force) deps.chats.markForResume(row.id);
+		try {
+			return await links.call(row.id, "runner.restart", force ? { force } : {}, { timeoutMs: 30_000 });
+		} catch (err) {
+			const code = (err as { code?: string }).code;
+			if (force) deps.chats.unmarkForResume(row.id);
+			if (code === "unknown_method") throw new RequestError(409, "runner_restart_unsupported", `This runner (${row.version ?? "an older build"}) cannot be restarted from the app. Update it once (Update, or yard update on its machine); after that it can.`);
+			if (code === "runner_busy") throw new RequestError(409, code, (err as Error).message, await busyWork(row, viewerId));
+			if (code && ["restart_unavailable", "update_in_progress"].includes(code)) throw new RequestError(409, code, (err as Error).message);
 			throw err;
 		}
 	}
@@ -870,6 +902,22 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const { org: orgRef, id } = c.req.valid("param");
 		const row = await orgRunner(c, orgRef, id);
 		return c.json(await updateRunner(row, requireAuth(c).user.id, await updateBodyOf(c)), 200);
+	});
+
+	const restartBodyOf = async (c: Context): Promise<boolean> => {
+		const parsed = RestartRunnerBody.safeParse((await c.req.json().catch(() => ({}))) ?? {});
+		return parsed.success ? parsed.data.force : false;
+	};
+
+	v1.openapi(restartOrg, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		const row = await orgRunner(c, orgRef, id);
+		return c.json(await restartRunner(row, requireAuth(c).user.id, await restartBodyOf(c)), 200);
+	});
+
+	v1.openapi(meRestart, async (c) => {
+		const { row, me } = await myRunner(c, c.req.valid("param").id);
+		return c.json(await restartRunner(row, me, await restartBodyOf(c)), 200);
 	});
 
 	v1.openapi(busyOrg, async (c) => {

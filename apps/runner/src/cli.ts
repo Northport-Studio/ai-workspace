@@ -758,6 +758,17 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 			return { from: update.current, to: update.latest, restart: restartBy };
 		};
 
+		// Asked for by an admin in the app: the same exit as after an update, on the build already installed.
+		runner.selfRestart = async (force = false) => {
+			if (installing || state.outcome === "updated") throw new RpcError("update_in_progress", "An update or restart is already under way.");
+			if (!force && runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this runner. Try again when it is idle.");
+			if (force) log.info("restart_forced", { work: runner.boxes.busyWork().length });
+			log.info("restart_requested", { restart: restartBy });
+			state.outcome = "updated";
+			setTimeout(resolve, 500);
+			return { restart: restartBy };
+		};
+
 		const check = async () => {
 			// An update asked for "when idle" whose last hold ended without the runner noticing.
 			await runner.installPendingUpdate();
