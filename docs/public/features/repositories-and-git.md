@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to board
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -61,7 +61,9 @@ Two connections are needed, and Yard asks for each when it is missing:
 
 1. **The Yard GitHub App, once per organization.** An organization admin
    installs it under **Settings**, **Repositories**, on the GitHub account that
-   owns the repositories. It decides which repositories Yard may see.
+   owns the repositories. It decides which repositories Yard may see. The
+   admin's own GitHub account must be able to see the installation: one that
+   belongs to someone else's account is refused ("not yours").
 2. **Your own GitHub account, once per person.** Under **Account settings**, **GitHub**,
    choose **Connect GitHub**, or **Use a token instead** to paste a
    personal access token that can read and write contents and pull requests
@@ -348,10 +350,14 @@ recorded as lines in the project's chat. A conflict is said once per base
 commit, in the project's main chat: syncing again or pushing a commit that
 does not fix it says nothing new (see [Chat](chat.md#pushes-and-pull-requests-in-the-chat)).
 
-In an agent's turn, `git fetch origin` works with your GitHub connection; the
-agent has no `gh` access, so it cannot manage pull requests. In a project's
-terminal, `gh` (for example `gh pr view`) works as well. The token is only in
-that process's environment, never in a file.
+In an agent's turn, `git fetch origin` works with the Yard GitHub App's access,
+which can only read the repositories in the workspace: agents never get your
+own GitHub connection, so they cannot push, and they have no `gh` access to
+manage pull requests. Pushes happen from Yard, as you, to the repository's
+own address on GitHub; a push from a checkout whose git settings point
+elsewhere (`insteadOf`, a push URL, a proxy) is refused. In a terminal you
+opened, your connection works, `gh` (for example `gh pr view`) too. The token
+is only in that process's environment, never in a file.
 
 A project's Git tab also lets you change which repositories it has. A
 read-only checkout has **Make writable**, which puts it on the project's

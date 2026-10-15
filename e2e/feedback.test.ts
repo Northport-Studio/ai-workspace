@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, setRole, toast } from "./helpers.ts";
+import { untrustedBlock } from "@yard/shared";
 
 /**
  * A workspace's Feedback page: the hosted form is set up and published from the page, its link opens a form anyone
@@ -202,7 +203,7 @@ describe("a workspace's feedback", () => {
 			const dialog = alex.locator("[data-dialog='create-spec']");
 			await dialog.waitFor(T);
 			expect(await dialog.getAttribute("data-flow")).toBe("spec");
-			expect(await dialog.locator("[data-spec-instructions] textarea").inputValue()).toBe(`2 feedback entries, to handle together.\n\n1. ${B}\n\nFeedback from Priya, problem.\n\n2. ${A}\n\nWith a pattern.\n\nFeedback, idea.`);
+			expect(await dialog.locator("[data-spec-instructions] textarea").inputValue()).toBe(`2 feedback entries, to handle together.\n\n1. ${untrustedBlock("a public feedback form", B)}\n\nFeedback from Priya, problem.\n\n2. ${untrustedBlock("a public feedback form", `${A}\n\nWith a pattern.`)}\n\nFeedback, idea.`);
 			await dialog.locator("[data-spec-idle]").click();
 			await alex.waitForURL(/\/c\//, T);
 			const project = (await until("one project is made", containers, (list) => list.length === before + 1)).find((c) => c.instructions.includes(A))!;

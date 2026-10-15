@@ -14,3 +14,4 @@ export * from "./memory.ts";
 export * from "./box-limits.ts";
 export * from "./plans.ts";
 export * from "./sizing.ts";
+export * from "./untrusted.ts";

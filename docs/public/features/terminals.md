@@ -5,7 +5,7 @@ description: Open a shell in a workspace or a project's container from the foote
 section: How-to
 group: Run a project
 order: 9
-updated: 2026-10-09
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/workspace/BottomArea.svelte
@@ -41,9 +41,11 @@ another shell in the same place. Each gets a tab, named after the place
 and numbered, such as `workspace 2`. Up to eight can be open in a
 workspace, and in each project.
 
-The **×** on a tab closes that terminal and ends its shell. Terminals are
-shared: everyone who can edit the workspace sees the same ones, and
-closing one closes it for them too. The last terminal has no **×**; its
+The **×** on a tab closes that terminal and ends its shell. Asking for a
+terminal gives you one of your own. Others who can edit the workspace see
+your terminals and can open them to watch, but only you can type in a
+terminal you opened: what they type is ignored, and it never gets their
+GitHub access. Closing one closes it for them too. The last terminal has no **×**; its
 shell keeps running when you close the panel.
 
 Drag the panel's top edge to make it taller or shorter, and close it with
@@ -53,7 +55,8 @@ opens the same panel with the project worktrees instead.
 ## Who can use it
 
 People who can edit the workspace can open terminals; viewers cannot (see
-[sharing and roles](sharing-and-roles.md)). The prompt names you and the
+[sharing and roles](sharing-and-roles.md)). If the person who opened a
+terminal can no longer edit the workspace, the terminal ends. The prompt names you and the
 workspace, for example `alex@asset-library`, so it is clear whose shell it
 is.
 
@@ -76,8 +79,10 @@ paste keys fall back to the browser's own paste.
 ## Tools in a project terminal
 
 A project terminal has `yard`, `yard-canvas`, `yard-shot` and `yard-display`
-on its `PATH`. It can also read from GitHub as you: `git fetch origin` and
-`gh pr view` work for repositories you can read. The access is given to the
+on its `PATH`. A terminal you opened can also read from GitHub as you:
+`git fetch origin` and `gh pr view` work for repositories you can read. Git
+only hands that access to GitHub itself, never to another host a repository
+is pointed at. The access is given to the
 terminal's process only and is never written to a file. See
 [repositories and git](repositories-and-git.md).
 

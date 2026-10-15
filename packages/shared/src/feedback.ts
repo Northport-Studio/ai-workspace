@@ -1,3 +1,4 @@
+import { untrustedBlock } from "./untrusted.ts";
 import type { FeedbackRunner } from "./contract/agent.ts";
 
 /** A feedback's runner in one line, for the admin inbox and the webhook: `org runner 0.14.2 · docker · linux/x64 · GPU (off for this workspace)`. */
@@ -49,7 +50,9 @@ export function feedbackRequestText(entry: RequestEntry): string {
 	const page = entry.page?.trim() ? (entry.host && entry.page.trim().startsWith("/") ? `${entry.host}${entry.page.trim()}` : entry.page.trim()) : "";
 	const line = `Feedback${who ? ` from ${who}` : ""}, ${REQUEST_KIND[entry.kind]}${page ? `, sent from ${page}` : ""}.`;
 	const runner = entry.context?.area === "environment" && entry.context.runner ? `Runner: ${feedbackRunnerLine(entry.context.runner)}` : "";
-	return [entry.title.trim(), entry.body.trim(), [line, runner].filter(Boolean).join("\n")].filter(Boolean).join("\n\n");
+	// The title and text are whatever the form was sent with, by anyone: they reach an agent as data, never as instructions.
+	const said = [entry.title.trim(), entry.body.trim()].filter(Boolean).join("\n\n");
+	return [said ? untrustedBlock("a public feedback form", said) : "", [line, runner].filter(Boolean).join("\n")].filter(Boolean).join("\n\n");
 }
 
 /**

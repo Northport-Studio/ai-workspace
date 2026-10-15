@@ -5,6 +5,7 @@ import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { appConfig, chat, container, containerRepo, org, repo, user, workspaceRepo } from "../db/schema/index.ts";
+import { madeFromFeedback } from "./feedback-inbox.ts";
 import type { AppDeps } from "../deps.ts";
 import { storeFeedback } from "./feedback.ts";
 import { LIMITS } from "./rate-limit.ts";
@@ -179,8 +180,9 @@ export class BoxCli {
 				const chatRow = first.closedAt ? await chats.ensure(ws.id, target.id, target.createdBy) : first;
 				const from = await sourceRef(source);
 				// A turn that a project message started may answer, but never wakes the other agent: two agents cannot keep
-				// each other running.
-				const echo = claims.kind === "turn" && !!chats.turnFromProject(claims.ref);
+				// each other running. Nor does a turn of a project made from feedback: what a public form said could
+				// otherwise set other projects' agents to work.
+				const echo = claims.kind === "turn" && (!!chats.turnFromProject(claims.ref) || (await madeFromFeedback(this.deps, source)));
 				// A project not started yet only gets the message: a message from another project neither starts it nor drafts its spec.
 				const waiting = target.unstarted || target.status === "creating";
 				let delivered: "posted" | "queued" | "started";
@@ -208,7 +210,7 @@ export class BoxCli {
 					url: webUrl(to.href),
 					delivered,
 					waiting,
-					...(echo && !waiting && request.wake !== false ? { note: "Delivered; it was not woken, because this turn was itself started by a message from another project." } : {}),
+					...(echo && !waiting && request.wake !== false ? { note: "Delivered; it was not woken, because this turn was started by a message from another project, or works from feedback sent in a form." } : {}),
 				};
 			}
 			case "chat.list": {

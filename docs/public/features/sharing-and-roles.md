@@ -5,10 +5,11 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-10-11
+updated: 2026-10-15
 covers:
   - packages/shared/src/roles.ts
-  - apps/web/src/lib/workspace/BoardAccessDialog.svelte
+  - apps/web/src/lib/workspace/SheetAccessDialog.svelte
+  - apps/api/src/lib/workspace-scope.ts
   - apps/api/src/v1/sheets.ts
   - apps/web/src/lib/workspace/ShareDialog.svelte
   - apps/web/src/lib/state/share.svelte.ts
@@ -108,9 +109,17 @@ canvas, is always open to everyone in the workspace.
 - Workspace owners and whoever made the board change its access and list,
   and its [icon](canvas.md#board-tabs) in the sidebar.
 
-A restricted board is hidden in Yard, not on disk: the workspace's agent and
-anyone with a [terminal](terminals.md) in the workspace can still read its
-files.
+A restricted canvas or tab covers everything on it in Yard: its chats (the
+chats of its blocks and its investigation) and its files are not found by
+people who may not open it, and live updates of those chats never reach
+them. It is hidden in Yard, not on disk: the workspace's agent and anyone
+with a [terminal](terminals.md) in the workspace can still read its files.
+
+When someone loses access (removed from the organization, given a smaller
+role, taken off a list, or signed out), what they had open stops updating at
+once: they are dropped from the canvases, chats and channels they may no
+longer see, and a terminal they opened ends if they can no longer edit the
+workspace.
 
 ## The Share dialog
 
