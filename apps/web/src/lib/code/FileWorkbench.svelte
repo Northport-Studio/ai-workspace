@@ -11,7 +11,7 @@
 	 * repository file in place of the editor (`pane`).
 	 */
 	import { untrack, type Snippet } from "svelte";
-	import { Button, ConfirmDialog, cx, FilePathBar, FileTree, FileTreeSection, Icon, PaperPane, Spinner, ViewSwitch, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, cx, FilePathBar, FileTree, FileTreeSection, Icon, PaperPane, setItemDrag, Spinner, ViewSwitch, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
 	import { useFiles } from "#lib/files/context.ts";
 	import FileMenu from "#lib/files/FileMenu.svelte";
 	import FilesViewMenu from "#lib/files/FilesViewMenu.svelte";
@@ -217,6 +217,7 @@
 				ontoggle={(path) => bench.toggleDir(path)}
 				onadd={files?.canEdit ? (path) => void files.addToCanvas({ root, path }) : undefined}
 				onmenu={files ? (node, anchor) => (menu = { node, anchor }) : undefined}
+				ondragrow={(node, event) => setItemDrag(event.dataTransfer, { type: "file", id: node.path, label: node.name, source: { path: node.path } })}
 			/>
 		</div>
 	{/if}

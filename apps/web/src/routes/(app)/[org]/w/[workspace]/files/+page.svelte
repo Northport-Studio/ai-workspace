@@ -10,7 +10,7 @@
 	import { untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, ConfirmDialog, FileFinder, FilePreview, FileTree, FileTreeSection, Icon, RepoFileHead, type FileTreeNode } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, FileFinder, FilePreview, FileTree, FileTreeSection, Icon, RepoFileHead, setItemDrag, type FileTreeNode } from "@yard/shared/ui";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import RepoMenu from "#lib/files/RepoMenu.svelte";
 	import "#lib/code/highlight.css";
@@ -97,6 +97,20 @@
 		asked = { path };
 	}
 
+	/** A repository file dragged out of the tree: the file of that repository at the branch the workspace reads it at. */
+	function dragRepoFile(node: FileTreeNode, event: DragEvent): void {
+		const { slug, path } = splitRepoKey(node.path);
+		const mount = repoFiles.repos.find((entry) => entry.repo.slug === slug);
+		if (!mount || !path) return;
+		setItemDrag(event.dataTransfer, {
+			type: "file",
+			id: `${mount.repo.id}:${path}`,
+			label: node.name,
+			source: { repoId: mount.repo.id, path },
+			data: { slug, ref: { type: "branch", name: mount.branch || mount.repo.defaultBranch } },
+		});
+	}
+
 	/** The repository row whose "⋯" menu is open. */
 	let repoMenu = $state.raw<{ node: FileTreeNode; anchor: HTMLElement } | null>(null);
 	const repoMenuUrl = $derived(repoMenu ? repoFiles.githubUrl(repoMenu.node.path, repoMenu.node.dir) : null);
@@ -161,6 +175,7 @@
 					ontoggle={(key) => repoFiles.toggle(key)}
 					onadd={shell.canEdit ? (key) => void repoFiles.addToCanvas(key) : undefined}
 					onmenu={(node, anchor) => (repoMenu = { node, anchor })}
+					ondragrow={(node, event) => dragRepoFile(node, event)}
 				/>
 			</div>
 		{/if}

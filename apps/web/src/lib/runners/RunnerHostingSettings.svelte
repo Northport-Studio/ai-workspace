@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { Banner, Button, DnsRecordList, DomainStatus, Segmented, Select, SettingRow, SettingsSection, Status, TextField, Toggle } from "@yard/shared/ui";
-	import { BEHIND_PROXY_LISTEN, type HostingForm, hostingStateLines, listenHint, portTaken, type RunnerHosting, TLS_OPTIONS } from "#lib/state/runner-hosting.svelte.ts";
+	import { BEHIND_PROXY_LISTEN, behindDocs, type HostingBusy, type HostingForm, hostingStateLines, listenHint, type ProxyFlavor, portTaken, type RunnerHosting, type RunnerProxyConfig, type RunnerRouteCheck, TLS_OPTIONS } from "#lib/state/runner-hosting.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {
 		hosting: RunnerHosting;
 		form: HostingForm;
-		busy?: "save" | "verify" | "edge" | "vouch" | "domain" | null;
+		busy?: HostingBusy;
 		error?: string | null;
 		/** An official runner: it hosts only as the public edge, which instance admins switch. */
 		official?: boolean;
@@ -18,11 +18,19 @@
 		/** "Add a domain": another domain for this runner; resolves to whether it was taken. Without it the list is read only. */
 		onadddomain?: (domain: string) => Promise<boolean>;
 		onremovedomain?: (domain: string) => void;
+		/** Behind another proxy: the config to paste into it (from the saved settings), the flavor shown, and "Test route". */
+		proxyConfig?: RunnerProxyConfig | null;
+		flavor?: ProxyFlavor;
+		upstream?: "loopback" | "bridge";
+		route?: RunnerRouteCheck | null;
+		onflavor?: (flavor: ProxyFlavor) => void;
+		onupstream?: (upstream: "loopback" | "bridge") => void;
+		ontestroute?: () => void;
 		/** In the runner settings' Hosting tab: titled sections (Hosting, Domains, Proxy) instead of one column of rows. */
 		sections?: boolean;
 	}
 
-	let { hosting, form, busy = null, error = null, official = false, oncopy, onsave, onverify, onedge, onvouch, onadddomain, onremovedomain, sections = false }: Props = $props();
+	let { hosting, form, busy = null, error = null, official = false, oncopy, onsave, onverify, onedge, onvouch, onadddomain, onremovedomain, proxyConfig = null, flavor = "traefik", upstream = "loopback", route = null, onflavor, onupstream, ontestroute, sections = false }: Props = $props();
 
 	/** The runner's other domains, beside the default one above. */
 	const more = $derived(hosting.domains.flatMap((d) => (d && d.domain !== hosting.domain?.domain ? [d] : [])));
@@ -36,6 +44,21 @@
 			adding = false;
 		}
 	}
+
+	const FLAVORS = [
+		{ value: "traefik", label: "Coolify / Traefik" },
+		{ value: "nginx", label: "nginx" },
+		{ value: "caddy", label: "Caddy" },
+	];
+	const UPSTREAMS = [
+		{ value: "loopback", label: "Same machine (127.0.0.1)" },
+		{ value: "bridge", label: "Proxy in a container (Docker bridge)" },
+	];
+	const behind = $derived(form.tls === "behind");
+	const tlsHint = $derived(TLS_OPTIONS.find((o) => o.value === form.tls)?.hint ?? "");
+	const behindState = $derived(hosting.state?.behindProxy ?? null);
+	/** A custom domain, typed or saved: a free subdomain is not the way out of a taken port. */
+	const hasDomain = $derived(!!form.domain.trim() || !!hosting.domain?.domain);
 
 	const MODES = [
 		{ value: "tunnel", label: "Tunnel (no open port)" },
@@ -135,7 +158,10 @@
 
 {#snippet proxyBlocks()}
 	<div class="grid grid-cols-2 gap-[8px] max-[480px]:grid-cols-1">
-		<Select label="TLS" full value={form.tls} options={TLS_OPTIONS} disabled={busy !== null} onchange={(v) => (form.tls = v as typeof form.tls)} />
+		<div class="flex flex-col gap-[4px]" data-hosting-tls={form.tls}>
+			<Select label="TLS" full value={form.tls} options={TLS_OPTIONS} disabled={busy !== null} onchange={(v) => (form.tls = v as typeof form.tls)} />
+			<span class="text-small text-fg-muted">{tlsHint}</span>
+		</div>
 		{#if !official}
 			<TextField size="sm" label="Max apps" placeholder="20" value={form.maxApps} error={form.errors.maxApps} hint="Empty: what the machine offers" oninput={(v) => (form.maxApps = v)} />
 		{/if}
@@ -144,19 +170,58 @@
 		</div>
 	</div>
 
-	{#if taken && !official}
-		<!-- Another proxy holds the port (Coolify's coolify-proxy, Caddy, nginx): one click moves this one off it. -->
+	{#if behindState && !official}
+		<div data-hosting-behind-detected={behindState.owner}>
+			<Banner tone="info">
+				<span>Found <span class="font-mono">{behindState.owner}</span> on the port, so this runner went behind it by itself: it listens on <span class="font-mono">{behindState.upstream}</span>, TLS is off here and it takes no port 80. <a class="underline" href={behindDocs("detect")}>How this works</a></span>
+			</Banner>
+		</div>
+	{:else if taken && !official}
+		<!-- Another proxy holds the port (Coolify's coolify-proxy, Caddy, nginx): one click runs this one behind it. -->
 		<div data-hosting-port-taken={taken.holder}>
 			<Banner tone="amber">
 				<span class="flex flex-col items-start gap-[8px]">
-					<span>Port {taken.port} on this machine belongs to <span class="font-mono">{taken.holder}</span>, so the proxy cannot start. Give it a free address such as <span class="font-mono">{BEHIND_PROXY_LISTEN}</span>{hosting.edgeDomain && !form.domain.trim() ? ` and reach it through a free subdomain on ${edgeName} (tunnel, no open port)` : ", and let the other proxy pass your domain on to it with TLS off"}.</span>
-					{#if form.listen.trim() !== BEHIND_PROXY_LISTEN}
-						<Button variant="secondary" size="sm" disabled={busy !== null} onclick={() => form.moveOffTakenPort(!!hosting.edgeDomain)}>Use {BEHIND_PROXY_LISTEN}</Button>
+					<span>Port {taken.port} is held by <span class="font-mono">{taken.holder}</span>, so the proxy cannot start. Run this runner behind it: it listens on <span class="font-mono">{BEHIND_PROXY_LISTEN}</span> with TLS off, and {taken.holder} passes your domain on to it.{!hasDomain && hosting.edgeDomain ? ` Without a domain of your own, a free subdomain on ${edgeName} (tunnel, no open port) works too.` : ""} <a class="underline" href={behindDocs("detect")}>Read how</a></span>
+					{#if !(behind && form.listen.trim() === BEHIND_PROXY_LISTEN)}
+						<Button variant="secondary" size="sm" disabled={busy !== null} onclick={() => form.moveOffTakenPort(!hasDomain && !!hosting.edgeDomain)}>Run behind another proxy</Button>
 					{:else if form.dirty}
 						<span>Save hosting to apply it; the runner picks it up without a restart.</span>
 					{/if}
 				</span>
 			</Banner>
+		</div>
+	{/if}
+
+	{#if behind && !official}
+		<!-- What to put in the other proxy: generated for the verified domains and the address this runner listens on. -->
+		<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-hosting-behind>
+			<div class="flex flex-col gap-0.5">
+				<span class="text-body font-medium">Behind another proxy</span>
+				<span class="text-small text-fg-muted">The other proxy keeps ports 80 and 443 and the certificates; it sends every name under your domain to this runner, which listens only on a private address. Paste this into it. <a class="underline" href={behindDocs("snippet")}>Details</a></span>
+			</div>
+			<div class="max-w-full overflow-x-auto"><Segmented items={FLAVORS} value={flavor} onchange={(v) => onflavor?.(v as ProxyFlavor)} label="Which proxy" /></div>
+			{#if proxyConfig?.bridgeUpstream && flavor === "traefik"}
+				<div class="max-w-full overflow-x-auto"><Segmented items={UPSTREAMS} value={upstream} onchange={(v) => onupstream?.(v as "loopback" | "bridge")} label="Where the proxy runs" /></div>
+				{#if upstream === "loopback"}<span class="text-small text-fg-muted">A proxy in a container (Coolify's) cannot reach this machine's 127.0.0.1: pick the Docker bridge address, and make this runner listen on it.</span>{/if}
+			{/if}
+			{#if proxyConfig?.error}
+				<span class="text-small text-fg-muted" data-hosting-behind-error>{proxyConfig.error}</span>
+			{:else if proxyConfig?.text}
+				{#if proxyConfig.path}<span class="text-small text-fg-muted">Save as <span class="font-mono">{proxyConfig.path}</span> for {proxyConfig.domains.join(", ")} (upstream <span class="font-mono">{proxyConfig.upstream}</span>).</span>{/if}
+				<pre class="max-h-[320px] overflow-auto rounded-panel border border-line bg-bg px-3 py-2 font-mono text-small" data-hosting-snippet={flavor}>{proxyConfig.text}</pre>
+				<div><Button variant="secondary" size="sm" onclick={() => oncopy(proxyConfig!.text)}>Copy</Button></div>
+			{/if}
+			<span class="text-small text-fg-muted" data-hosting-wildcard-note>
+				{#if form.tls === "behind" && hosting.tls === "http01"}Wildcard certificates need DNS-01 on the other proxy; HTTP-01 only gets one name at a time.{" "}{/if}Issue a certificate for <span class="font-mono">{savedDomain || "your domain"}</span> and <span class="font-mono">*.{savedDomain || "your domain"}</span> there with the DNS-01 challenge. <a class="underline" href={behindDocs("wildcard")}>Why and how</a>
+			</span>
+			{#if ontestroute}
+				<div class="flex flex-wrap items-center gap-[8px]">
+					<Button variant="secondary" size="sm" loading={busy === "route"} disabled={busy !== null || !savedDomain} onclick={ontestroute}>Test route</Button>
+					{#if route}
+						<span class="text-small {route.ok ? 'text-ok-text' : 'text-danger-text'}" data-hosting-route={route.cause}>{route.message}{route.fix ? ` ${route.fix}` : ""} <a class="underline" href={behindDocs("doctor")}>Doctor</a></span>
+					{/if}
+				</div>
+			{/if}
 		</div>
 	{/if}
 
@@ -194,6 +259,9 @@
 					{#if line.tone === "neutral"}<span class="min-w-0 flex-1 break-words text-fg">{line.value}</span>{:else}<Status variant="plain" label={line.value} tone={line.tone} />{/if}
 				</div>
 			{/each}
+			{#if hosting.state?.lastError && !official}
+				<a class="text-small text-accent-text underline" href={behindDocs("doctor")} data-hosting-docs-link>Hosting behind Coolify or another proxy: causes and fixes</a>
+			{/if}
 		</div>
 	{/if}
 {/snippet}

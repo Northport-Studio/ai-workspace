@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AppSpec } from "@yard/shared/protocol";
-import { type AppEnvRow, hostLabel, missingLine, plannedHosts, renderEnv, type SiblingInfo } from "./resolve.ts";
+import { type AppEnvRow, hostLabel, hostLabelLegacy, missingLine, plannedHosts, renderEnv, type SiblingInfo } from "./resolve.ts";
 
 const web = AppSpec.parse({ kind: "service", start: "bun run dev", ports: [{ name: "web", port: 5173 }] });
 const two = AppSpec.parse({ kind: "service", start: "bun run dev", ports: [{ name: "site", port: 3000 }, { name: "admin", port: 3001, visibility: "public" }] });
@@ -40,6 +40,34 @@ describe("plannedHosts", () => {
 		const strict = AppSpec.parse({ kind: "service", start: "x", ports: [{ name: "web", port: 1, visibility: "team" }] });
 		expect(plannedHosts(strict, names)[0]!.visibility).toBe("team");
 		expect(plannedHosts(web, { ...names, defaultVisibility: "team" })[0]!.visibility).toBe("team");
+	});
+
+	test("a domain-shaped name never leaves a TLD-like tail", () => {
+		const label = hostLabel("api", null, "useyard.app", null);
+		expect(label).not.toMatch(/-app$/);
+		expect(label).not.toContain("useyard-app");
+		expect(label).toStartWith("api-useyard-");
+		expect(hostLabel("api", null, "useyard.app", null)).toBe(label);
+		expect(hostLabel("api", null, "useyard.io", null)).not.toBe(label);
+		expect(hostLabel("api", null, "useyard", null)).toBe("api-useyard");
+		expect(hostLabel("web", null, "a-very-long-name-that-goes-on-and-on-and-on.useyard.app", "x").length).toBeLessThanOrEqual(63);
+	});
+
+	test("a slug that came from a domain (useyard-app) loses its TLD-like tail; plain names keep their labels", () => {
+		const label = hostLabel("api", null, "useyard-app", null);
+		expect(label).not.toMatch(/-app$/);
+		expect(label).toMatch(/^api-useyard-[0-9a-z]{6}$/);
+		expect(hostLabelLegacy("api", null, "useyard-app", null)).toBe("api-useyard-app");
+		for (const same of ["docked-chat", "my-web", "atlas"]) expect(hostLabel("web", null, same, null)).toBe(`web-${same}`);
+		expect(hostLabel("web", null, "docked-chat", "atlas")).toBe("web-docked-chat-atlas");
+		// A label of a single word stays.
+		expect(hostLabel("app", null, "docs", null)).toBe("app-docs");
+	});
+
+	test("the legacy option plans the address an app that already runs has", () => {
+		const names = { ...base, project: "docked-app", repo: "useyard-app" };
+		expect(plannedHosts(web, { ...names, legacy: true })[0]!.host).toBe("web-docked-app-useyard-app.apps.example.com");
+		expect(plannedHosts(web, names)[0]!.host).toMatch(/^web-docked-app-useyard-[0-9a-z]{6}\.apps\.example\.com$/);
 	});
 
 	test("a label longer than a DNS label is cut and made unique", () => {

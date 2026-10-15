@@ -30,6 +30,23 @@ describe("pins", () => {
 		expect(pinKey(pin!)).toBe("repo:r1");
 		expect(refOfPin(pin!).repoId).toBe("r1");
 	});
+	test("a branch and a pull request of one repository are pins of their own, and keep their ref", () => {
+		const base = { kind: "repo", id: "r1", repoId: "r1", label: "web" } as const;
+		const branch = { ...base, label: "web@feat/x", ref: { type: "branch", name: "feat/x" } } as const;
+		const pull = { ...base, label: "web#12", ref: { type: "pr", name: "feat/x", number: 12 } } as const;
+		const list = addPin(addPin(addPin([], base), branch), pull);
+		expect(list.map(pinKey)).toEqual(["repo:r1", "repo:r1@branch:feat/x", "repo:r1@pr:12"]);
+		expect(refOfPin(list[1]!).ref).toEqual({ type: "branch", name: "feat/x" });
+		expect(removePin(list, branch).map(pinKey)).toEqual(["repo:r1", "repo:r1@pr:12"]);
+	});
+	test("a file of a repository is told from a workspace file of the same path", () => {
+		const inRepo = { kind: "file", id: "r1:src/a.ts", repoId: "r1", path: "src/a.ts", label: "a.ts", ref: { type: "branch", name: "main" } } as const;
+		const own = { kind: "file", id: "src/a.ts", path: "src/a.ts", label: "a.ts" } as const;
+		const list = addPin(addPin([], inRepo), own);
+		expect(list.map(pinKey)).toEqual(["file:r1:src/a.ts", "file:src/a.ts"]);
+		expect(refPinKey(inRepo)).toBe("file:r1:src/a.ts");
+		expect(refOfPin(list[0]!)).toMatchObject({ kind: "file", repoId: "r1", path: "src/a.ts", ref: { name: "main" } });
+	});
 	test("unpinnable kinds", () => {
 		expect(canPin({ kind: "chat" })).toBe(false);
 		expect(addPin([], { kind: "chat", id: "c", label: "c" })).toEqual([]);

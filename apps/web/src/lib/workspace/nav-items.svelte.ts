@@ -4,7 +4,7 @@
  * - **Groups**: Docs, Prototypes, Projects and Research. The sidebar lists each kind across the
  *   workspace's boards. Docs and prototypes are known for the board on screen and for boards
  *   held in the sidebar; projects are the workspace's own and belong to no board.
- * - **What a row stands for** is a `WorkRef`: the chip it becomes in the work composer, and the `yard/ref` drag.
+ * - **What a row stands for** is a `WorkRef`: the chip it becomes in the work composer, and the dragged item.
  * - **The menu's commands** act through what is open: the work draft (`session.work`), the board on screen and its
  *   chat column (`session.board`), the workspace chat (`session.chat`). A command that needs the board's chat column
  *   goes to the item's board first. What changes a board's own document (rename a prototype, duplicate or tick a
@@ -249,7 +249,7 @@ export class NavItemActions {
 		if (route === "rejected" || !attachTargetOf(target)) return void session.toast(`${source.label} cannot be added to ${target.label}`, "error");
 		if (route === "project") return this.#attachToProject(target, source);
 		const item: NavBoardDoc = { id: source.id, title: source.label, href: this.#hrefOf(source), icon: "file-text", kind: source.kind === "doc" || source.kind === "prototype" || source.kind === "project" || source.kind === "research" || source.kind === "repo" ? source.kind : "doc" };
-		if (target.kind !== "doc") return void session.toast("Research takes links in its own chat, not by drop yet", "error");
+		if (target.kind !== "doc") return void session.toast(`Open ${target.label} to place ${source.label} there`);
 		const boardId = target.boardId ?? session.sheets?.boards[0]?.id ?? "";
 		const screen = await this.#open(boardId, this.#boardHref(boardId));
 		if (!screen || screen.board.readOnly) return;
@@ -261,12 +261,17 @@ export class NavItemActions {
 		const state = session.containerState;
 		const project = session.containers.find((c) => c.id === target.id);
 		if (!state || !project) return;
-		if (source.kind === "file") return void session.toast("Files of the workspace cannot be attached to a project from here yet", "error");
+		if (source.kind === "file" && !source.repoId) {
+			// A workspace file goes onto the project's canvas as a file block (copied into its uploads).
+			const path = source.path ?? source.id;
+			const added = await session.files.addToCanvas({ root: { scope: "workspace" }, path }, { canvas: project.slug, quiet: true });
+			return void session.toast(added ? `Added ${source.label} to ${target.label}` : `${source.label} could not be added to ${target.label}`, added ? "default" : "error");
+		}
 		const screen = (source.boardId ? this.#loaded(source.boardId) : null) ?? session.board;
 		const board = screen?.board;
 		const names = new Map<string, string>();
 		let found: { blocks: string[]; repos: string[]; docs: string[]; already: boolean };
-		if (source.kind === "repo") {
+		if (source.kind === "repo" || source.kind === "file") {
 			const repoId = source.repoId ?? source.id;
 			const has = project.repos.some((r) => r.repoId === repoId);
 			found = { blocks: [], docs: [], repos: has ? [] : [repoId], already: has };

@@ -15,8 +15,7 @@ import { bounds, GRID_PX, SNAP_PX, snapMove, snapResize } from "./snap.ts";
 /** Blocks on the clipboard: what one canvas copies and another (or the same) pastes. */
 export const BLOCKS_TYPE = "application/x-yard-blocks";
 
-/** Grouping, Undo and Redo as this machine writes them, for tooltips and menus. */
-export const GROUP_KEYS = formatKeys(KEYS.group);
+/** Undo and Redo as this machine writes them, for tooltips and menus. */
 export const UNDO_KEYS = formatKeys(KEYS.undo);
 export const REDO_KEYS = formatKeys(KEYS.redo);
 

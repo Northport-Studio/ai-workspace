@@ -2,12 +2,12 @@
 	/*
 	 * "Context for this work": everything the agent can read, as one list. Left: the categories (docs, prototypes,
 	 * projects, research, repositories, pinned blocks, files) with how many each holds; top: a search and a
-	 * "Selected" filter; right: the rows, each a checkbox that is also a drag source. Anything with a `yard/ref`
+	 * "Selected" filter; right: the rows, each a checkbox that is also a drag source. Any dragged item
 	 * (a sidebar row, a Files row, a row of this list) can be dropped on the dialog to add it, so nothing has to be
 	 * picked by hand. The foot lists what is in the context.
 	 */
 	import { untrack } from "svelte";
-	import { Button, Checkbox, DialogFooter, DialogHeader, Icon, Modal, REF_DRAG_TYPE, TextField, refKey, refOfDrop, setRefDrag, type WorkRef } from "@yard/shared/ui";
+	import { Button, Checkbox, DialogFooter, DialogHeader, Icon, Modal, TextField, dragKinds, refKey, refsOfDrop, setRefDrag, type WorkRef } from "@yard/shared/ui";
 	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { boardDocsProps } from "#lib/board/nav-props.svelte.ts";
@@ -15,7 +15,6 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { CATEGORIES, countsOf, filterItems, withChosen, type CatalogCategory, type CatalogItem } from "./context-catalog.ts";
 	import { investigationOf } from "./investigations.ts";
-	import { NavTree } from "./nav-tree.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -34,7 +33,6 @@
 	$effect(() => sources.use());
 	const files = $derived(chatFilesOf(workspace.id, null));
 	$effect(() => files.use());
-	const tree = untrack(() => new NavTree(session.workspace!.id));
 
 	let chosen = $state.raw<WorkRef[]>(untrack(() => [...initial]));
 	let category = $state<CatalogCategory | "all">("all");
@@ -89,8 +87,8 @@
 	function drop(event: DragEvent) {
 		event.preventDefault();
 		over = false;
-		const ref = refOfDrop(event.dataTransfer);
-		if (ref) add([ref]);
+		const refs = refsOfDrop(event.dataTransfer);
+		if (refs.length) add(refs);
 	}
 	const LEFT = "flex min-h-9 w-full min-w-0 items-center gap-2 rounded-control border-none px-2 text-left text-body text-fg max-sm:min-h-11";
 </script>
@@ -101,7 +99,7 @@
 		class={["relative flex min-h-0 flex-1 flex-col", over && "outline outline-2 -outline-offset-2 outline-focus"]}
 		data-dialog="context-selector"
 		ondragover={(event) => {
-			if (!event.dataTransfer?.types.includes(REF_DRAG_TYPE)) return;
+			if (!dragKinds(event.dataTransfer?.types).items) return;
 			event.preventDefault();
 			over = true;
 		}}

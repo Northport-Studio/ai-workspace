@@ -67,9 +67,6 @@ export class BillingState {
 	}
 }
 
-/** True for the API's answer to an invite or promotion that needs a bigger plan. */
-export const isPlanRequired = (err: unknown): boolean => err instanceof ApiRequestError && err.status === 402 && err.code === "plan_required";
-
 /** "Upgrade to Team 2 (€9.99/month) to invite more people". */
 export const upgradeText = (plan: PlanId, what = "invite more people"): string => `Upgrade to ${planLabel(plan)} to ${what}`;
 

@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-13
+updated: 2026-10-15
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -751,11 +751,15 @@ needs no open port. A runner's own address and hosting cannot both use port
 `docker-compose.runner.yml` hosts apps too: it joins the proxy's network and
 each project's network by itself. On a server where another proxy already
 holds ports 80 and 443 (Coolify's `coolify-proxy`, Caddy, nginx), the runner
-says so by name ("port 443 is taken by coolify-proxy") and the proxy needs
-another address. Type it in **Listen address** in the runner's Hosting
-settings (or choose **Use 127.0.0.1:8443** there) and save: the runner moves
-the proxy without a restart. [Run a runner on Coolify](coolify.md) walks
-through it. `RUNNER_HOSTING_LISTEN` in the runner's environment does the same
+notices it and goes **behind** that proxy by itself: it listens on
+`127.0.0.1:8443`, with TLS off and no port 80, and the Hosting settings show
+a config to paste into the other proxy. If you set the address yourself, the
+settings name the holder ("Port 443 is held by coolify-proxy") and offer
+**Run behind another proxy**. [Hosting behind Coolify or another
+proxy](behind-proxy.md) explains it, including why wildcard certificates need
+DNS-01 there and why a domain such as `useyard.app` never appears in an app's
+address; [Run a runner on Coolify](coolify.md) walks through the install.
+`RUNNER_HOSTING_LISTEN` in the runner's environment does the same
 from the machine, and wins over the field:
 
 ```yaml

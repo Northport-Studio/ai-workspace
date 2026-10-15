@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { LOOKALIKE_NAME_WARNING, looksLikeDomain } from "@yard/shared";
 	import { Button, Checkbox, Modal, OptionRow, Spinner, Status, Tag, TextField } from "@yard/shared/ui";
 	import { type Runner, runnerSpec } from "#lib/state/runners.svelte.ts";
 
@@ -43,6 +44,7 @@
 	<div class="flex min-h-0 flex-col gap-[14px] overflow-y-auto p-[20px]" data-dialog="new-workspace">
 		<h2 class="m-0 text-body font-semibold">New workspace</h2>
 		<TextField value={name} name="workspace-name" placeholder="Project name, e.g. Asset library" autofocus oninput={(value) => (name = value)} onenter={submit} />
+		{#if looksLikeDomain(name)}<p class="m-0 text-small text-warn-text" data-name-lookalike>{LOOKALIKE_NAME_WARNING}</p>{/if}
 
 		<span class="text-small font-medium text-fg-muted">Which runner?</span>
 		{#if !loaded}

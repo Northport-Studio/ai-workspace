@@ -1,4 +1,4 @@
-import type { CitedClaim, DraftField, IncidentDraftContent } from "@yard/shared/contract";
+import type { CitedClaim, IncidentDraftContent } from "@yard/shared/contract";
 import type { EvidenceItem } from "../../db/schema/status.ts";
 
 /**
@@ -9,7 +9,6 @@ import type { EvidenceItem } from "../../db/schema/status.ts";
 
 export const MAX_CLAIMS = 20;
 const TEXT_FIELDS = ["summary", "impact", "rootCause", "contributingFactors", "resolution", "lessons"] as const;
-export const DRAFT_FIELDS: DraftField[] = [...TEXT_FIELDS, "actionItems"];
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);

@@ -12,7 +12,7 @@
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
 	import { untrack } from "svelte";
-	import { ListRow, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavBoardDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type StatusTone } from "@yard/shared/ui";
+	import { dropTargetOf, ListRow, refFieldsOfItem, type WorkRef, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavBoardDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type StatusTone } from "@yard/shared/ui";
 	import { boardDocsProps } from "#lib/board/nav-props.svelte.ts";
 	import { boardHref } from "#lib/board/screen.svelte.ts";
 	import { outlineItems } from "#lib/canvas/list-rows.ts";
@@ -21,6 +21,8 @@
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { pinKey, refOfPin } from "#lib/state/pins.ts";
+	import { newDocOnFirstBoard } from "./new-doc.ts";
+	import { registerNavDropTargets } from "./drop-targets.ts";
 	import { investigationOf } from "./investigations.ts";
 	import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
@@ -107,7 +109,8 @@
 	function footRow(id: string) {
 		if (variant !== "beside") ontoggle(false);
 		if (id === "people") onpeople();
-		else void openSettings(id === "repositories" ? "repositories" : "general");
+		else if (id === "repositories") void navigate(`${base}/repos`);
+		else void openSettings("general");
 	}
 	const runner = $derived(!session.ready ? null : session.runnerOnline ? { label: "Runner connected", tone: "ok" as const, title: workspace.runner?.name } : { label: "Runner offline", tone: "danger" as const, title: workspace.runner?.name });
 
@@ -126,11 +129,31 @@
 	const screen = $derived(onBoard ? session.board : null);
 	const openDocs = $derived(screen ? boardDocsProps(screen) : null);
 	const openPrototypes = $derived(screen ? prototypeRows(screen, base) : null);
+	/**
+	 * The last live rows of each board's docs and prototypes. Leaving the board page drops the live screen; until the
+	 * server's list is read again these keep the tree as it was, so it does not redraw from a different source.
+	 */
+	let lastLive = $state.raw<Record<string, { docs: NavBoardDoc[]; prototypes: NavBoardDoc[] }>>({});
+	$effect(() => {
+		const board = openBoard;
+		const docs = openDocs?.docs;
+		const prototypes = openPrototypes;
+		if (!board || !docs || !prototypes) return;
+		untrack(() => (lastLive = { ...lastLive, [board.id]: { docs: docs.map((d) => ({ ...d, current: false })), prototypes: prototypes.map((d) => ({ ...d, current: false })) } }));
+	});
+	/** The server's list was read again: it is the truth, the kept rows go. */
+	$effect(() => {
+		void sheets?.boardItems;
+		untrack(() => {
+			if (!screen) lastLive = {};
+		});
+	});
 	/** Another board is on screen: what the boards hold is read again. */
 	$effect(() => {
 		void openBoard?.id;
 		untrack(() => void sheets?.loadItems());
 	});
+
 	/** The open project, on its own page. */
 	const openProject = $derived(place === "project" ? session.openContainerDto : null);
 	/** Every doc, prototype, project and investigation of the workspace, across boards. Boards not on screen are listed from the server. */
@@ -152,8 +175,9 @@
 			}
 			for (const sheet of sheets!.canvasesOf(board.id)) sheet.id && canvases.push({ id: sheet.id, title: sheet.name || "Canvas", href: tabHref(base, sheet.id), icon: "grid", kind: "canvas", current: place === "board" && session.sheetId === sheet.id, menu: true, board: board.id });
 			const held = sheets!.boardItems.find((items) => items.boardId === board.id);
-			const boardDocs = isOpen && openDocs ? openDocs.docs : held?.docs.map((doc): NavBoardDoc => ({ id: doc.id, title: doc.title, href: boardHref(base, tab?.id ?? null, { doc: doc.id }), icon: "file-text", untitled: doc.untitled, archived: doc.archived, menu: true }));
-			const boardPrototypes = isOpen && openPrototypes ? openPrototypes : held?.prototypes.map((row): NavBoardDoc => ({ id: row.id, title: row.title, href: prototypeHref(base, board.id, row.id), icon: "monitor", kind: "prototype", archived: row.archived, menu: true }));
+			const kept = lastLive[board.id];
+			const boardDocs = isOpen && openDocs ? openDocs.docs : kept && !screen ? kept.docs : held?.docs.map((doc): NavBoardDoc => ({ id: doc.id, title: doc.title, href: boardHref(base, tab?.id ?? null, { doc: doc.id }), icon: "file-text", untitled: doc.untitled, archived: doc.archived, menu: true }));
+			const boardPrototypes = isOpen && openPrototypes ? openPrototypes : kept && !screen ? kept.prototypes : held?.prototypes.map((row): NavBoardDoc => ({ id: row.id, title: row.title, href: prototypeHref(base, board.id, row.id), icon: "monitor", kind: "prototype", archived: row.archived, menu: true }));
 			for (const doc of boardDocs ?? []) docs.push({ ...doc, board: board.id });
 			for (const row of boardPrototypes ?? []) prototypes.push({ ...row, board: board.id });
 		}
@@ -175,7 +199,11 @@
 		for (const pin of session.pins.list) {
 			if (pin.kind === "repo") {
 				const row = repoRows.find((item) => item.id === pin.id);
-				if (row) rows.push({ ...row, pinned: true });
+				if (row) {
+					// A pinned branch or pull request is its repository at that ref, its own row with the ref as a note.
+					const at = pin.ref ? `@${pin.ref.type}:${pin.ref.number ?? pin.ref.name}` : "";
+					rows.push({ ...row, id: `${row.id}${at}`, pinned: true, ref: refOfPin(pin), ...(pin.ref ? { note: { label: pin.ref.type === "pr" ? `#${pin.ref.number ?? pin.ref.name}` : pin.ref.name } } : {}) });
+				}
 				continue;
 			}
 			const list = pin.kind === "doc" ? docs : pin.kind === "prototype" ? prototypes : pin.kind === "project" ? projects : pin.kind === "research" ? research : null;
@@ -196,10 +224,10 @@
 		const first = (sheets?.boards ?? [])[0]?.id ?? "";
 		return sources.repos.map(({ repo }) => {
 			const name = repo.fullName.split("/").pop() ?? repo.fullName;
-			return { id: repo.id, title: name, href: `${base}/files`, icon: "repo" as const, kind: "repo" as const, menu: true, board: first, ref: { kind: "repo" as const, id: repo.id, repoId: repo.id, label: name } };
+			return { id: repo.id, title: name, href: `${base}/repos/${encodeURIComponent(repo.slug)}`, icon: "repo" as const, kind: "repo" as const, menu: true, board: first, ref: { kind: "repo" as const, id: repo.id, repoId: repo.id, label: name } };
 		});
 	});
-	const pinnedKeys = $derived(new Set(session.pins.list.map(pinKey)));
+	const pinnedKeys = $derived(new Set(session.pins.list.filter((pin) => !pin.ref).map(pinKey)));
 	const pinnedRepos = $derived(repoRows.map((row) => (pinnedKeys.has(`repo:${row.id}`) ? { ...row, pinned: true } : row)));
 	/** A row of a section with its pin icon when pinned. */
 	const mark = (list: NavBoardDoc[], kind: "doc" | "prototype" | "project" | "research") => list.map((item) => (pinnedKeys.has(`${kind}:${item.id}`) ? { ...item, pinned: true } : item));
@@ -211,7 +239,7 @@
 			if (variant !== "beside") ontoggle(false);
 		};
 		const add = canEdit && !!session.work;
-		const addDoc = openDocs?.onadddoc;
+		const addDoc = openDocs?.onadddoc ?? (canEdit && sheets?.firstBoard ? () => void newDocOnFirstBoard(session, base) : undefined);
 		const fold = (id: NavKindSection["id"]) => tree.folded(id);
 		return tree.sorted<NavKindSection>([
 			{ id: "pinned", label: "Pinned", items: pinnedRows, folded: fold("pinned") },
@@ -219,7 +247,7 @@
 			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: mark(prototypes, "prototype"), folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
 			{ id: "projects", label: "Work", href: `${base}/projects`, current: place === "projects", items: mark(projects, "project"), folded: fold("projects"), addLabel: "New work", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
 			{ id: "research", label: "Investigate", href: `${base}/investigate`, current: place === "investigate", items: mark(research, "research"), folded: fold("research"), addLabel: "New investigation", onadd: add ? start("investigate") : undefined },
-			{ id: "repos", label: "Repositories", items: pinnedRepos, folded: fold("repos") },
+			{ id: "repos", label: "Repositories", href: `${base}/repos`, current: place === "repos", items: pinnedRepos, folded: fold("repos") },
 			{ id: "canvases", label: "Canvases", href: `${base}/canvases`, current: place === "canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && openBoard ? newCanvas : undefined },
 		]).filter((section) => !tree.isHidden(section.id));
 	});
@@ -299,6 +327,7 @@
 
 	/** What a row's ⋯ menu and a drag do with it. */
 	const items = $derived(new NavItemActions(session, base, navigate));
+	registerNavDropTargets((kind, targetId, item) => items.attach({ kind: kind as "doc" | "project", id: targetId, label: item.label }, refFieldsOfItem(item) as WorkRef));
 
 	// ── On this tab: a canvas tab's blocks ──────────────────────────────
 	const tab = $derived(place === "board" && !screen ? session.openTab : null);
@@ -366,7 +395,11 @@
 	onitemdrag={(board, item, event) => items.drag(board, item, event)}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
 	onattachdrop={canEdit ? (target, ref) => void items.attach(items.ref(target.board ?? "", target), ref) : undefined}
-	attachable={(target) => target.kind === "doc" || target.kind === "project"}
+	attachable={(target) => !!dropTargetOf(target.kind ?? "")}
+	onholdopen={(target) => {
+		// Held over a row for a moment: its page opens and the drag goes on there (a doc takes it at the pointer).
+		if (dropTargetOf(target.kind ?? "") && target.href) void navigate(target.href);
+	}}
 	onnavigate={(href) => void navigate(href)}
 	{ontoggle}
 	{width}

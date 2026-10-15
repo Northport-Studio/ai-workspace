@@ -6,7 +6,7 @@
 	 * for it, so nothing written is ever behind it.
 	 */
 	import type { Snippet } from "svelte";
-	import { AvatarStack, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, RepoSelect, Spinner, type LinkedWork, type RepoChoice } from "@yard/shared/ui";
+	import { AvatarStack, dragKinds, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, RepoSelect, Spinner, type LinkedWork, type RepoChoice } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { pageFragment } from "@yard/shared/canvas";
@@ -159,7 +159,7 @@
 					{#if untitled && !board.readOnly}
 						<div class="flex flex-wrap items-center gap-1.5 pt-1 text-small text-fg-muted" data-doc-naming>
 							<button type="button" class="inline-flex items-center gap-1 border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg" onclick={() => titleInput?.focus()}><Icon name="pencil" size={12} />Name it</button>
-							{#each meta.suggestions ?? [] as name, i (name)}
+							{#each meta.suggestions ?? [] as name, i (i)}
 								<button type="button" class={["inline-flex h-6 items-center rounded-control border px-2 text-small", i === 0 ? "border-accent-text bg-accent-subtle font-medium text-accent-text" : "border-line bg-surface text-fg hover:bg-surface-hover"]} data-doc-suggestion={i} onclick={() => board.rename(meta.id, name)}>{name}</button>
 							{/each}
 							<IconButton label="Other names" size={24} onclick={() => void board.suggest(meta.id)}><Icon name="refresh" size={12} /></IconButton>
@@ -197,7 +197,17 @@
 						/>
 					</div>
 				{/key}
-				<div class={["min-h-24 flex-1", !board.readOnly && "cursor-text"]} data-doc-below></div>
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div
+					class={["min-h-24 flex-1", !board.readOnly && "cursor-text"]}
+					data-doc-below
+					ondragover={(event) => {
+						if (board.readOnly || !dragKinds(event.dataTransfer?.types).items) return;
+						event.preventDefault();
+						if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+					}}
+					ondrop={(event) => void pageEditor?.dropAtEnd(event)}
+				></div>
 			</div>
 		{/if}
 	</div>
@@ -216,6 +226,8 @@
 		<MenuItem onselect={() => ((menu = null), board.picked.toggleDoc(meta.id))}>{board.picked.isDoc(meta.id) ? "Untick the whole doc" : "Tick the whole doc"}</MenuItem>
 		{#if onaccess}<MenuItem onselect={() => ((menu = null), onaccess())}>Access…</MenuItem>{/if}
 		{#if !board.readOnly}
+			<MenuItem onselect={() => ((menu = null), pageEditor?.collapseEmbeds(true))}>Collapse prototypes</MenuItem>
+			<MenuItem onselect={() => ((menu = null), pageEditor?.collapseEmbeds(false))}>Expand prototypes</MenuItem>
 			<MenuItem onselect={() => ((menu = null), board.archive(meta.id, !meta.archived))}>{meta.archived ? "Restore" : "Archive"}</MenuItem>
 			<MenuDivider />
 			<MenuItem tone="danger" onselect={() => ((menu = null), (board.deleting = meta))}>Delete…</MenuItem>

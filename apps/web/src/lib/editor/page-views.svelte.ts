@@ -11,7 +11,7 @@ import { NodeSelection, Plugin, TextSelection, type EditorState, type Transactio
 import { Decoration, DecorationSet, type EditorView, type NodeView } from "@tiptap/pm/view";
 import { mount, unmount } from "svelte";
 import { moveIntoCards, questionAttrs, questionOf, referenceOf, type DocQuestion, type Reference } from "@yard/shared/doc";
-import { BLOCK_DRAG_TYPE, DocAnswered, DocQuestion as DocQuestionCard, type DocEmbedData } from "@yard/shared/ui";
+import { dragKinds, DocAnswered, DocQuestion as DocQuestionCard, type DocEmbedData, type DragItem } from "@yard/shared/ui";
 import { relativeTime } from "#lib/workspace/time.ts";
 import type { EditorFiles } from "./attachments.svelte.ts";
 import CardsView from "./CardsView.svelte";
@@ -54,6 +54,12 @@ export interface EditorPage {
 	card?(ref: Reference): DocEmbedData;
 	/** What the chat a question came from is called. Read inside an effect. */
 	chatName?(chatId: string): string;
+	/** Why a dragged object cannot be referenced in this page (a doc in itself), or null. */
+	refuse?(item: DragItem): string | null;
+	/** The directory name references use for a repository. */
+	repoSlug?(repoId: string): string | undefined;
+	/** A message for the person (a drop that was refused). */
+	notice?(message: string): void;
 	/** A question the agent asked in the doc was answered: the pick is written in its place already. */
 	answered?(question: DocQuestion, answer: string): void;
 }
@@ -63,7 +69,7 @@ const isEmbed = (node: PmNode) => node.type.name === "reference" && node.attrs.k
 class EmbedNodeView implements NodeView {
 	readonly dom: HTMLElement;
 	#node = $state.raw<PmNode | null>(null);
-	#props = $state<{ data: DocEmbedData; size: "card" | "full"; onopen?: () => void; ondropscreen?: (id: string) => void }>({ data: { id: "", kind: "missing", icon: "file", label: "", title: "" }, size: "full" });
+	#props = $state<{ data: DocEmbedData; size: "card" | "full"; onopen?: () => void; ondropscreen?: (id: string) => void; collapsed?: boolean; ontoggle?: (collapsed: boolean) => void }>({ data: { id: "", kind: "missing", icon: "file", label: "", title: "" }, size: "full" });
 	readonly #view: Record<string, unknown>;
 	readonly #stop: () => void;
 
@@ -86,12 +92,21 @@ class EmbedNodeView implements NodeView {
 			this.#props.onopen = page ? () => page.open(id) : undefined;
 			this.#props.ondropscreen = page?.dropScreen ? (screen: string) => page.dropScreen!(id, screen) : undefined;
 			this.dom.dataset.embed = id;
+			this.#props.collapsed = this.#props.size === "full" && !!this.#node!.attrs.collapsed;
+			this.#props.ontoggle = view.editable && this.#props.size === "full" ? (collapsed: boolean) => this.#toggle(view, getPos, collapsed) : undefined;
 		};
 		draw();
 		this.#view = mount(EmbedView, { target: this.dom, props: this.#props });
 		this.#stop = $effect.root(() => {
 			$effect(draw);
 		});
+	}
+
+	/** Folds or unfolds the embed: written on the node, so it persists and syncs with the doc. */
+	#toggle(view: EditorView, getPos: () => number | undefined, collapsed: boolean): void {
+		const pos = getPos();
+		if (pos === undefined) return;
+		view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...view.state.doc.nodeAt(pos)!.attrs, collapsed }));
 	}
 
 	/** A card of a Cards block, or a block on its own: as the page has it now. */
@@ -189,6 +204,7 @@ class EmbedNodeView implements NodeView {
 		if (!isEmbed(node)) return false;
 		this.#node = node;
 		this.#place();
+		this.#props.collapsed = this.#props.size === "full" && !!node.attrs.collapsed;
 		return true;
 	}
 
@@ -487,7 +503,7 @@ export const placedKeys = () =>
 				new Plugin({
 					props: {
 						// A row of the side nav carries its block's id as text too: the page places the block, the editor must not type the id.
-						handleDrop: (_view, event) => [...((event as DragEvent).dataTransfer?.types ?? [])].includes(BLOCK_DRAG_TYPE),
+						handleDrop: (_view, event) => dragKinds((event as DragEvent).dataTransfer?.types).items,
 						handleTextInput: (view, _from, _to, text) => {
 							const at = placedAround(view.state);
 							if (!at) return false;

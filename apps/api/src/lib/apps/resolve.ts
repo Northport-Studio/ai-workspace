@@ -4,7 +4,7 @@
  * replaces an app of a higher one as a whole, so what runs is easy to read;
  * a `disabled` row hides an inherited app.
  */
-import { RequestError } from "@yard/shared";
+import { hostSafeSegment, RequestError, withoutDomainTail } from "@yard/shared";
 import type { AppConfigLayer } from "@yard/shared/contract";
 import { AppSpec, DB_ENGINES, type DbCredentials, isSealedToken } from "@yard/shared/protocol";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
@@ -121,9 +121,22 @@ export const networkAlias = (repo: string, app: string) => `${app}-${repo}`.toLo
  * itself (give its slug as `project` and no `repo`): one per public port, kept to a DNS label.
  */
 export function hostLabel(app: string, port: string | null, project: string, repo: string | null): string {
-	const label = [app, port, project, repo]
-		.filter(Boolean)
-		.join("-")
+	const pieces = [app, port, project, repo].filter((p): p is string => !!p);
+	// A name shaped like a domain never becomes `useyard-app`, dotted or already dashed: browsers flag it as a lookalike.
+	const safe = pieces.map((part, i) => {
+		const cleaned = part.includes(".") ? (hostSafeSegment(part) ?? "") : part;
+		return i === pieces.length - 1 ? withoutDomainTail(cleaned.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "")) : cleaned;
+	});
+	return cut(safe.filter(Boolean).join("-"));
+}
+
+/** What `hostLabel` made before names were kept from looking like domains: the address an app already running has. */
+export function hostLabelLegacy(app: string, port: string | null, project: string, repo: string | null): string {
+	return cut([app, port, project, repo].filter(Boolean).join("-"));
+}
+
+function cut(joined: string): string {
+	const label = joined
 		.toLowerCase()
 		.replace(/[^a-z0-9-]/g, "-")
 		.replace(/-+/g, "-");
@@ -166,12 +179,15 @@ export function plannedHosts(
 		https: boolean;
 		edge?: { domain: string; https: boolean; label: (port: string) => string | null } | null;
 		defaultVisibility?: "team" | "public";
+		/** The labels as they were before names were kept from looking like domains (an app that already runs under one). */
+		legacy?: boolean;
 	},
 ): PlannedHost[] {
 	const ports = publicPorts(spec);
 	const out: PlannedHost[] = [];
 	const visibilityOf = (p: (typeof ports)[number]) => p.visibility ?? (spec.visibility === "public" ? "public" : (names.defaultVisibility ?? "team"));
-	const labelOf = (port: string | null) => (names.project === null ? hostLabel(names.app, port, [names.repo, names.workspace ?? "workspace"].filter(Boolean).join("-"), null) : hostLabel(names.app, port, names.project, names.repo));
+	const label = names.legacy ? hostLabelLegacy : hostLabel;
+	const labelOf = (port: string | null) => (names.project === null ? label(names.app, port, [names.repo, names.workspace ?? "workspace"].filter(Boolean).join("-"), null) : label(names.app, port, names.project, names.repo));
 	if (names.domain) {
 		for (const p of ports) {
 			const host = `${labelOf(ports.length > 1 ? p.name : null)}.${names.domain}`;

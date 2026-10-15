@@ -651,9 +651,3 @@ export async function removeContainer(
 		renameSync(at, join(deps.trashDir, `${account.user}-${input.slug}${tag}-${Date.now()}`));
 	}
 }
-
-/** The spec as it is on disk right now. */
-export function readSpec(account: WorkspaceAccount, slug: string): string {
-	assertSlug(slug);
-	return safeReadText(containerDir(account, slug), "spec.md") ?? "";
-}

@@ -277,7 +277,7 @@
 	import { blockIdChips } from "./block-ids.ts";
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
 	import { cardsAround, cardsPosOf, pageNodes, pageViews, placedKeys, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
-	import { BLOCK_DRAG_TYPE } from "@yard/shared/ui";
+	import { baseType, docReferenceOfItem, dragKinds, readDrop } from "@yard/shared/ui";
 
 	interface Props {
 		/** The collaborative text this editor shows and edits. */
@@ -976,6 +976,19 @@
 	});
 
 	/** Puts the caret in the text: at a point on screen (client px) when given, else at the end. */
+	/** Folds (or unfolds) every embedded prototype of the page: one change, so it is one undo. */
+	export function collapseEmbeds(collapse: boolean): void {
+		const instance = editor;
+		if (!instance || !canWrite) return;
+		const tr = instance.state.tr;
+		instance.state.doc.forEach((node, offset) => {
+			if (node.type.name === "reference" && node.attrs.kind === "block" && !!node.attrs.collapsed !== collapse && instance.view.nodeDOM(offset) instanceof HTMLElement && (instance.view.nodeDOM(offset) as HTMLElement).querySelector('[data-doc-embed="prototype"]')) {
+				tr.setNodeMarkup(offset, undefined, { ...node.attrs, collapsed: collapse });
+			}
+		});
+		if (tr.steps.length) instance.view.dispatch(tr);
+	}
+
 	export function focus(at?: { x: number; y: number } | null): void {
 		const instance = editor;
 		if (!instance) return;
@@ -1229,7 +1242,10 @@
 		return index;
 	}
 
-	const carriesBlocks = (event: DragEvent): boolean => [...(event.dataTransfer?.types ?? [])].includes(BLOCK_DRAG_TYPE);
+	/** Block ids a drop carries (a block, or a prototype, which is placed as one). */
+	const blockIdsOf = (data: DataTransfer | null): string[] =>
+		readDrop(data).flatMap((item) => (["block", "prototype"].includes(baseType(item.type)) && !item.file ? [item.id] : []));
+	const carriesBlocks = (event: DragEvent): boolean => dragKinds(event.dataTransfer?.types).items;
 	/** Where a card dragged over a Cards block goes: before which card, and the line drawn there (px in the wrapper). */
 	let cardLine = $state.raw<{ left: number; top: number; height: number } | null>(null);
 	/** A Cards block held over with no card to draw the line by (it has none yet): drawn as taking it. */
@@ -1569,11 +1585,63 @@
 		clearCards();
 	}
 
+	/** The other objects a drop carries (a project, a doc, a canvas, a file, a branch): written in as reference cards, each refused with a reason when it cannot be. */
+	function referencesOf(data: DataTransfer | null): { nodes: PmNode[]; refused: string[] } {
+		const instance = editor;
+		const nodes: PmNode[] = [];
+		const refused: string[] = [];
+		if (!instance) return { nodes, refused };
+		for (const item of readDrop(data)) {
+			if (["block", "prototype"].includes(baseType(item.type)) && !item.file) continue;
+			if (item.file) continue;
+			const why = page?.refuse?.(item) ?? null;
+			if (why) {
+				refused.push(why);
+				continue;
+			}
+			const ref = docReferenceOfItem(item, (repoId) => page?.repoSlug?.(repoId));
+			const node = ref ? referenceNode(instance.schema, ref) : null;
+			if (node) nodes.push(node);
+			else refused.push(`${item.label || "This"} cannot be referenced in a doc.`);
+		}
+		return { nodes, refused };
+	}
+
+	/** Puts a drop's reference cards at `gap` and tells why the others were not. Whether anything was taken. */
+	function takeReferences(data: DataTransfer | null, gap: number): boolean {
+		const instance = editor;
+		const { nodes, refused } = referencesOf(data);
+		for (const why of refused) page?.notice?.(why);
+		if (!instance || !nodes.length) return false;
+		return apply(insertBlocks(instance.state.doc, gap, nodes));
+	}
+
+	/** A drop that landed below the page (the empty space under the content): appended at the end. */
+	export function dropAtEnd(event: DragEvent): boolean {
+		if (!page || !canWrite || !editor || !carriesBlocks(event)) return false;
+		event.preventDefault();
+		event.stopPropagation();
+		const end = editor.state.doc.content.size;
+		const ids = blockIdsOf(event.dataTransfer);
+		if (ids.length) page.place?.(ids, editor.state.doc.childCount);
+		return takeReferences(event.dataTransfer, end) || ids.length > 0;
+	}
+
 	function filesDropped(event: DragEvent): void {
-		if (page && canWrite && editor && carriesBlocks(event)) {
+		const ids = page && canWrite && editor && carriesBlocks(event) ? blockIdsOf(event.dataTransfer) : [];
+		if (page && canWrite && editor && carriesBlocks(event) && !ids.length) {
+			const gap = zone.aim(dropPoint(event));
+			line = null;
+			if (referencesOf(event.dataTransfer).nodes.length || readDrop(event.dataTransfer).length) {
+				event.preventDefault();
+				event.stopPropagation();
+				takeReferences(event.dataTransfer, gap ?? editor.state.doc.content.size);
+				return;
+			}
+		}
+		if (page && editor && ids.length) {
 			event.preventDefault();
 			event.stopPropagation();
-			const ids = (event.dataTransfer?.getData(BLOCK_DRAG_TYPE) ?? "").split(/\s+/).filter(Boolean);
 			const into = cardsTarget(dropPoint(event), event.target as Element | null);
 			clearCards();
 			if (into && page.placeInCards) page.placeInCards(ids, into.index, into.at);
@@ -1581,6 +1649,8 @@
 				const gap = zone.aim(dropPoint(event));
 				line = null;
 				page.place?.(ids, indexAt(gap ?? editor.state.doc.content.size));
+				// What else came with the blocks is written in beside them.
+				takeReferences(event.dataTransfer, gap ?? editor.state.doc.content.size);
 			}
 			return;
 		}
