@@ -194,6 +194,42 @@ describe("chats per doc", () => {
 	);
 
 	test(
+		"a sidebar doc row dragged onto the reply box becomes a removable chip that goes with the next reply and clears; an OS file dropped there still attaches",
+		journey("doc-chats-drop", () => [alex], async () => {
+			const reply = alex.locator("[data-doc-chats] [data-chat-reply]");
+			const row = alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']").first();
+			const title = ((await row.innerText()) || "").trim().split("\n")[0]!.slice(0, 22);
+			await row.locator("a").first().dragTo(reply.locator("[data-composer]"));
+			const chip = reply.locator("[data-composer-chip]:not([data-composer-chip='doc'])");
+			await until("the dropped doc is a chip", () => chip.count(), (n) => n >= 1);
+			// Dropped again: still one.
+			await row.locator("a").first().dragTo(reply.locator("[data-composer]"));
+			expect(await chip.count()).toBe(1);
+			expect(await reply.innerText()).toContain(title.slice(0, 10));
+			// An OS file still attaches.
+			await alex.evaluate(() => {
+				const dt = new DataTransfer();
+				dt.items.add(new File(["dropped\n"], "dropped-os.txt", { type: "text/plain" }));
+				const target = document.querySelector("[data-doc-chats] [data-chat-reply] [data-field='box']")!;
+				for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+			});
+			await until("the file is attached", () => reply.locator("[data-attachment='dropped-os.txt']").count(), (n) => n === 1, 15_000);
+			await until("it is uploaded", () => reply.locator("[data-attachment='dropped-os.txt']").getAttribute("data-attachment-state"), (state) => state === "ready", 15_000);
+			await keepShot(alex, "doc-chats-drop");
+			const box = reply.locator("textarea");
+			await box.fill("@@say Dropped context read.");
+			await box.press("Enter");
+			await until("the answer is in", () => alex.locator("[data-doc-chats] :text('Dropped context read.')").count(), (n) => n > 0, 30_000);
+			const tab = await alex.locator("[data-doc-chats] [data-chat-tab][aria-selected='true']").getAttribute("data-chat-tab");
+			const full = await e2e.api<{ messages: { role: string; attachments: string[]; context: unknown[] }[] }>("alex", `/v1/chats/${tab!.slice("chat:".length)}`);
+			const sent = full.messages.findLast((m) => m.role === "user")!;
+			expect(sent.context.length).toBeGreaterThan(0);
+			expect(sent.attachments.some((path) => path.endsWith("dropped-os.txt"))).toBe(true);
+			expect(await chip.count()).toBe(0);
+		}),
+	);
+
+	test(
 		"the doc chat's composer picks the agent and model the turn runs with; while the agent works it queues (edit, steer, take back), steers the draft and offers / commands",
 		journey("doc-chats-composer", () => [alex], async () => {
 			const composer = alex.locator("[data-doc-chats] [data-chat-reply]");
