@@ -97,6 +97,7 @@
 	];
 	let selected = $state.raw<ReadonlySet<string>>(new Set(["u1"]));
 	let moveAnchor = $state<HTMLElement | null>(null);
+	let repoListOpen = $state(false);
 	let rulesOpen = $state(false);
 </script>
 
@@ -213,7 +214,12 @@
 <Demo name="RepoSelect" note="a doc's repositories in its header: the ones it references (on unless turned off, with why), the workspace's others, and Connect another repository…; last: {note}" surface="deep">
 	{#snippet children(theme)}
 		<div class="flex h-[340px] w-[380px] items-start justify-end">
-			<RepoSelect repos={repoChoices} open={theme === "light"} ontoggle={(id, on) => ((repoChoices = repoChoices.map((repo) => (repo.id === id ? { ...repo, on } : repo))), (note = `${id} ${on ? "on" : "off"}`))} onconnect={() => (note = "connect a repository")} />
+			{#key repoListOpen}
+			<RepoSelect repos={repoChoices} open={repoListOpen && theme === "light"} ontoggle={(id, on) => ((repoChoices = repoChoices.map((repo) => (repo.id === id ? { ...repo, on } : repo))), (note = `${id} ${on ? "on" : "off"}`))} onconnect={() => (note = "connect a repository")} />
+			{/key}
+			{#if !repoListOpen}
+				<button type="button" class="mr-2 h-9 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" onclick={() => (repoListOpen = true)}>Open the list</button>
+			{/if}
 		</div>
 	{/snippet}
 </Demo>
