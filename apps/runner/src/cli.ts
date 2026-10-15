@@ -51,6 +51,7 @@ import {
 	serviceState,
 	uninstallService,
 	userBusEnv,
+	logViewerHint,
 } from "./service.ts";
 import { type AvailableUpdate, checkForUpdate, installUpdate, pathNotice, shadowingYard, shadowWarning, updateNotice } from "./update.ts";
 import { RUNNER_VERSION } from "./version.ts";
@@ -1249,6 +1250,11 @@ async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 	}
 	const lines = Number(arg("lines") ?? arg("n") ?? 50);
 	const argv = logsCommand(config.dataDir, t, { follow: has("follow") || process.argv.includes("-f"), lines: Number.isFinite(lines) ? lines : 50 }, inst);
+	const missing = logViewerHint(argv, (bin) => Bun.which(bin) !== null);
+	if (missing) {
+		fail(missing);
+		return 1;
+	}
 	const proc = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
 	return proc.exited;
 }

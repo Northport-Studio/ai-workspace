@@ -381,6 +381,13 @@ export function logsCommand(dataDir: string, t: ServiceTarget = currentTarget(),
 	return ["tail", "-n", lines, ...(options.follow ? ["-f"] : []), logFile(dataDir)];
 }
 
+/** What to say when the log viewer for the service manager is not installed (a container has no systemd), or null when it is. */
+export function logViewerHint(argv: string[], has: (bin: string) => boolean): string | null {
+	const bin = argv[0] ?? "";
+	if (has(bin)) return null;
+	return `${bin} is not installed here, so there is no service log to show. If the runner runs in a container, read its output with \`docker logs <container>\` (add -f to follow), or in the host's log viewer.`;
+}
+
 export interface ServiceOutcome {
 	file: string;
 	/** How to follow the runner's output. */
