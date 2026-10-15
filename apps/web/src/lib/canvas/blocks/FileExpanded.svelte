@@ -2,6 +2,7 @@
 	/* A file block opened up: its whole preview (as much as was read), with a way to download it. */
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { Button, FilePreview } from "@yard/shared/ui";
+	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
 	import { useFilePreview } from "#lib/files/use-preview.svelte.ts";
 	import { formatBytes, type CanvasState } from "../canvas.svelte.ts";
 
@@ -25,7 +26,7 @@
 			<Button variant="secondary" size="md" disabled={!block.file || block.uploading} onclick={() => canvas.download(block)}>Download</Button>
 		</div>
 	{:else}
-		<FilePreview kind={shown} name={block.title} mode="full" src={preview.src} text={preview.text} offline={canvas.offline} onretry={() => preview.retry()} />
+		<MarkdownPictures><FilePreview kind={shown} name={block.title} mode="full" src={preview.src} text={preview.text} offline={canvas.offline} onretry={() => preview.retry()} /></MarkdownPictures>
 		<div class="flex flex-none items-center gap-2.5 border-t border-line bg-surface px-[14px] py-2 text-small text-fg-muted">
 			<span class="min-w-0 flex-1 truncate"><span class="font-mono">{block.file}</span>{block.size !== undefined ? `, ${formatBytes(block.size)}` : ""}</span>
 			<Button variant="ghost" size="sm" disabled={!block.file || block.uploading} onclick={() => canvas.download(block)}>Download</Button>

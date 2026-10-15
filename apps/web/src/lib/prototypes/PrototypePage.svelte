@@ -127,8 +127,6 @@
 						<PrototypeScreenView
 							name={screen.name}
 							src={session.fileUrl(screen.image)}
-							{index}
-							total={proto.thumbs.length}
 							thumbs={proto.thumbs}
 							currentId={screen.id}
 							pins={proto.pins(screen.id)}
