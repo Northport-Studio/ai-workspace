@@ -5,7 +5,7 @@ description: Put web pages on the board as preview cards, or show the live page 
 section: How-to
 group: Plan on the board
 order: 4
-updated: 2026-10-10
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/canvas/LinkDialog.svelte
   - apps/web/src/lib/canvas/blocks/Link.svelte
@@ -21,7 +21,8 @@ or as the live page itself.
 
 ## Adding a link
 
-- Choose **Add** in the board toolbar, then **Link**. Enter the **Address** (Yard
+- Choose **Add** in the board toolbar, then **Note, upload or link** and
+  **Link**. Enter the **Address** (Yard
   adds `https://` when you leave it out) and, if you like, a **Title** to
   show on the block, then **Add link**.
 - Paste a web address onto the board.

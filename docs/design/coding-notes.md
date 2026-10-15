@@ -47,8 +47,20 @@ rules are in [README.md](README.md); this page is about behaviour only.
 | No zoom control, notifications or screenshot button | Zoom / Fit control on the canvas, a notifications bell in the header, Take a screenshot… in a project's menu | Needed by features the prototype does not cover |
 | Home / Auth copy ("approve line by line", tags) | Rewritten for canvas → spec → project → PRs | The prototype flags this copy as outdated |
 
+## Adding a component to the design system
+
+Export it from `packages/shared/ui`, add its name to the section's
+`*.covers.ts`, then add a story in `apps/web/src/lib/catalog/stories/` (see
+[Stories in the README](README.md#stories)). A component that cannot be
+driven by props gets its state exposed as props with defaults, so production
+behaviour is unchanged; fixtures go in `apps/web/src/lib/catalog/*-demo.ts`.
+
 ## Not built yet (roadmap)
 
 Luma, Figma and Linear integrations; approving each AI change to the spec;
 multiple chat tabs; dictation; comments; billing for the PRO runner tier;
 hosted "apps" for worktrees.
+
+## Overlays in the viewer
+
+The design-system preview frame is marked `data-portal-root`. `Modal` and `Drawer` portal into the nearest such frame (and size themselves to it) instead of `document.body`, so an overlay story stays inside the preview. Anchored panels (`Menu`, `Popover`) still go to the body next to their button. Outside the viewer nothing carries the attribute, so production behaviour is unchanged. `bun run check:overlay-contained` opens each overlay story from its control and checks it stays in the frame and closes with Escape.

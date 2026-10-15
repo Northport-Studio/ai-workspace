@@ -1,0 +1,85 @@
+import { ProgressBar, Skeleton } from "@yard/shared/ui";
+import { defineStory } from "../story.ts";
+import BannerStory from "./BannerStory.svelte";
+import ConfirmStory from "./ConfirmStory.svelte";
+import KbdStory from "./KbdStory.svelte";
+import MenuStory from "./MenuStory.svelte";
+import PopoverStory from "./PopoverStory.svelte";
+
+const section = "controls";
+
+export default [
+	defineStory({
+		component: "Banner",
+		title: "Banner",
+		section,
+		render: BannerStory,
+		argTypes: { tone: { control: "select", options: ["info", "amber", "red"] }, text: { control: "text" } },
+		args: { tone: "info", text: "This branch is read-only." },
+		presets: { Info: {}, Amber: { tone: "amber", text: "Unsaved changes." }, Red: { tone: "red", text: "The push failed." } },
+	}),
+	defineStory({
+		component: "Kbd",
+		title: "Kbd",
+		section,
+		render: KbdStory,
+		argTypes: { text: { control: "text" } },
+		args: { text: "⌘K" },
+		presets: { Command: {}, Escape: { text: "Esc" } },
+	}),
+	defineStory({
+		component: "ProgressBar",
+		title: "ProgressBar",
+		section,
+		render: ProgressBar,
+		argTypes: { value: { control: "range", min: 0, max: 1, step: 0.05 }, tone: { control: "select", options: ["paper", "dark"] }, label: { control: "text" } },
+		args: { value: 0.6, tone: "dark", label: "3 of 5 criteria" },
+		presets: { Empty: { value: 0 }, Half: { value: 0.5 }, Done: { value: 1, label: "5 of 5 criteria" } },
+		surface: "dark",
+	}),
+	defineStory({
+		component: "Skeleton",
+		title: "Skeleton",
+		section,
+		render: Skeleton,
+		argTypes: { tone: { control: "select", options: ["dark", "paper"] }, width: { control: "text" } },
+		args: { tone: "dark", width: "90%" },
+		presets: { Wide: {}, Narrow: { width: "40%" } },
+	}),
+	defineStory({
+		component: "ConfirmDialog",
+		title: "ConfirmDialog",
+		section,
+		note: "opens from the control; confirm or cancel closes it",
+		render: ConfirmStory,
+		argTypes: {
+			open: { control: "action", target: "open", label: "Open" },
+			title: { control: "text" },
+			body: { control: "text" },
+			confirmLabel: { control: "text" },
+			tone: { control: "select", options: ["accent", "danger"] },
+			busy: { control: "boolean" },
+		},
+		args: { open: false, title: "Delete project", body: "This removes the project and its branches.", confirmLabel: "Delete project", tone: "danger", busy: false },
+		presets: { Danger: {}, Accent: { tone: "accent", title: "Archive project", confirmLabel: "Archive", body: "You can restore it later." } },
+	}),
+	defineStory({
+		component: "Menu",
+		title: "Menu",
+		section,
+		note: "hangs off its button; Escape, a press outside or choosing an item closes it",
+		render: MenuStory,
+		argTypes: { open: { control: "action", target: "open", label: "Open" }, width: { control: "range", min: 160, max: 360, step: 20 }, checked: { control: "boolean", label: "First item checked" } },
+		args: { open: false, width: 220, checked: false },
+		presets: { Plain: {}, Checked: { checked: true } },
+	}),
+	defineStory({
+		component: "Popover",
+		title: "Popover",
+		section,
+		render: PopoverStory,
+		argTypes: { open: { control: "action", target: "open", label: "Open" }, width: { control: "range", min: 200, max: 400, step: 20 }, padding: { control: "select", options: ["0", "8", "12"] } },
+		args: { open: false, width: 280, padding: 12 },
+		presets: { Form: {}, List: { padding: 8 } },
+	}),
+];

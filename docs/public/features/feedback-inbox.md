@@ -45,8 +45,9 @@ when, and the page it was sent from when that is known.
 
 Above the list, **All**, **New**, **Seen**, **In progress** and **Done** say
 how many entries of the list are in each state: **All 6**, **New 3**,
-**Seen 1**, **In progress 1**, **Done 1**. Choose one to show only the entries in that state, and **All**
-to show them all again. The filter stays when you switch between the inbox
+**Seen 1**, **In progress 1**, **Done 1**. The list opens on **New**.
+Choose another to show only the entries in that state, and **All** to
+show them all. The filter stays when you switch between the inbox
 and **Archived**, and an entry that changes state leaves the filtered list
 at once.
 

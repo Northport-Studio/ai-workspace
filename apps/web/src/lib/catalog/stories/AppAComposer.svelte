@@ -1,0 +1,100 @@
+<script lang="ts">
+	import { Composer, type ComposerAttachment, type ComposerCommand } from "@yard/shared/ui";
+
+	let {
+		value = "",
+		placeholder = "Ask about the workspace or the open project…",
+		working = false,
+		disabled = false,
+		busy = "",
+		editing = false,
+		queuedCount = 0,
+		attachmentCount = 0,
+		usage = true,
+		dictation = true,
+		modelLabel = "Claude Opus, high",
+	}: {
+		value?: string;
+		placeholder?: string;
+		working?: boolean;
+		disabled?: boolean;
+		busy?: string;
+		editing?: boolean;
+		queuedCount?: number;
+		attachmentCount?: number;
+		usage?: boolean;
+		dictation?: boolean;
+		modelLabel?: string;
+	} = $props();
+
+	let draft = $state("");
+	$effect(() => {
+		draft = value;
+	});
+	let listening = $state(false);
+	let usageOpen = $state(false);
+	let sent = $state("None");
+	const now = Date.parse("2026-10-05T12:20:00Z");
+	const files = ["apps/web/src/users/BulkActionBar.tsx", "apps/web/src/assets/AssetGrid.tsx", "apps/web/src/assets/useAssetSelection.ts", "docs/bulk-select.md"];
+	const commands: ComposerCommand[] = [
+		{ name: "stop", summary: "Stop the agent's turn", run: () => {} },
+		{ name: "model", summary: "Choose the agent and model", run: () => {} },
+		{ name: "spec", args: "<what it should do>", summary: "Start a project from this", run: () => (sent = "spec") },
+		{ name: "clear", summary: "Empty the message", run: () => (draft = "") },
+	];
+	const allAttachments: ComposerAttachment[] = [
+		{ id: "a1", name: "bulk-select-sketch.png" },
+		{ id: "a2", name: "support-thread-export-2026-03.csv", progress: 0.45 },
+	];
+	const allQueued = [
+		{ id: "s1", text: "Also keep Undo working after a bulk delete", steering: true },
+		{ id: "s2", text: "Add a test for selecting across pages", editing: true },
+		{ id: "s3", text: "Hannah: Check the empty state too", removable: false, steerable: false },
+	];
+	const attachments = $derived(allAttachments.slice(0, attachmentCount));
+	const queued = $derived(allQueued.slice(0, queuedCount).map((q) => (editing ? q : { ...q, editing: false })));
+</script>
+
+<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-panel bg-surface p-[12px]">
+	<Composer
+		value={draft}
+		{placeholder}
+		{working}
+		{disabled}
+		busy={busy || undefined}
+		{modelLabel}
+		{attachments}
+		{queued}
+		{editing}
+		oninput={(v) => (draft = v)}
+		onsend={() => ((sent = draft || "attachments"), (draft = ""))}
+		onstop={() => {}}
+		onattach={() => {}}
+		onremoveattachment={() => {}}
+		onpickmodel={() => {}}
+		onremovequeued={() => {}}
+		onclearqueued={() => {}}
+		onsteerqueued={() => {}}
+		oneditqueued={() => {}}
+		oncanceledit={() => {}}
+		onsteer={() => {}}
+		onmention={() => {}}
+		{commands}
+		{files}
+		dictation={dictation ? { listening, supported: true, ontoggle: () => (listening = !listening) } : undefined}
+		usage={usage
+			? {
+					totals: { inputTokens: 1840, outputTokens: 6210, cacheReadTokens: 3_920, cacheWriteTokens: 412, costUsd: 0.31, turns: 4 },
+					windows: [
+						{ kind: "five_hour", usedPercent: 42, resetsAt: "2026-10-05T14:30:00Z", status: "allowed" },
+						{ kind: "weekly", usedPercent: 18, resetsAt: "2026-10-09T18:00:00Z" },
+					],
+					observedAt: "2026-10-05T12:17:00Z",
+					now,
+					open: usageOpen,
+					ontoggle: (open: boolean) => (usageOpen = open),
+				}
+			: undefined}
+	/>
+	<span class="min-w-0 truncate text-small text-fg-muted">Sent: {sent}</span>
+</div>

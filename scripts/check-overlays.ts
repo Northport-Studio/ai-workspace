@@ -1,0 +1,87 @@
+/**
+ * Opening /design-system (every section, light and dark) must never open a dialog, popover, window or lightbox by
+ * itself. Starts the web app's dev server, loads each page without clicking anything and fails on
+ *   - any fixed-position element that shows something (a window or scrim portalled to the page),
+ *   - a body-level child with content other than the app root (a popover or tooltip left open),
+ *   - an open dialog, menu or listbox outside the section's own frame, or inside a fixed ancestor.
+ *
+ *   bun run check:overlays [--base-url http://localhost:5173]
+ *
+ * Set CHROMIUM_PATH to use a system Chromium instead of Playwright's download.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { chromium } from "@playwright/test";
+
+const root = join(import.meta.dir, "..");
+const args = process.argv.slice(2);
+const given = args.includes("--base-url") ? args[args.indexOf("--base-url") + 1] : undefined;
+
+const ids = [...readFileSync(join(root, "apps/web/src/lib/catalog/registry.ts"), "utf8").matchAll(/\{ id: "([\w-]+)"/g)].map((m) => m[1]!);
+
+const stories = readdirSync(join(root, "apps/web/src/lib/catalog/stories"))
+	.filter((f) => f.endsWith(".story.ts"))
+	.flatMap((f) => [...readFileSync(join(root, "apps/web/src/lib/catalog/stories", f), "utf8").matchAll(/component:\s*"(\w+)"/g)].map((m) => m[1]!));
+
+let server: ReturnType<typeof Bun.spawn> | undefined;
+let base = given ?? "";
+if (!base) {
+	const port = 5300 + Math.floor(Math.random() * 400);
+	server = Bun.spawn(["bunx", "vite", "dev", "--port", String(port), "--strictPort"], { cwd: join(root, "apps/web"), stdout: "ignore", stderr: "ignore" });
+	base = `http://localhost:${port}`;
+	for (let i = 0; i < 120; i++) {
+		if (await fetch(base).then((r) => r.ok || r.status < 500, () => false)) break;
+		await Bun.sleep(500);
+	}
+}
+
+const targets = [null, ...ids.map((id) => `section=${id}`), ...stories.flatMap((c) => [`c=${c}`, `c=${c}&tab=states`])];
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+const problems: string[] = [];
+try {
+	for (const colorScheme of ["light", "dark"] as const) {
+		const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme });
+		for (const target of targets) {
+			const url = `${base}/design-system${target ? `?${target}` : ""}`;
+			await page.goto(url, { waitUntil: "networkidle" });
+			const found = await page.evaluate(() => {
+				const out: string[] = [];
+				const label = (el: Element) => `${el.tagName.toLowerCase()}${el.getAttribute("role") ? `[role=${el.getAttribute("role")}]` : ""}${el.getAttribute("aria-label") ? ` "${el.getAttribute("aria-label")}"` : ""}`;
+				const shown = (el: Element) => {
+					const r = el.getBoundingClientRect();
+					const cs = getComputedStyle(el);
+					return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none";
+				};
+				const appRoot = document.body.querySelector("[data-sveltekit-root], body > div");
+				for (const child of document.body.children) {
+					if (child === appRoot || child.tagName === "SCRIPT") continue;
+					if (child.textContent?.trim() || child.querySelector("button,input,img,svg")) out.push(`body child with content: ${label(child)}`);
+				}
+				for (const el of document.querySelectorAll("*")) {
+					if (el.closest("[inert]") || !shown(el)) continue;
+					const cs = getComputedStyle(el);
+					if (cs.position === "fixed" && !el.closest("[data-portal-root]") && (el.textContent?.trim() || el.querySelector("button,input,img,svg"))) out.push(`fixed element: ${label(el)}`);
+					const role = el.getAttribute("role");
+					if (role && /^(dialog|alertdialog|menu|listbox)$/.test(role) || el.hasAttribute("aria-modal")) {
+						let fixed = false;
+						// the viewer's preview frame (data-portal-root) has a transform, so a fixed element inside it is laid out against the frame
+						for (let a: Element | null = el; a && !a.hasAttribute("data-portal-root"); a = a.parentElement) if (getComputedStyle(a).position === "fixed") fixed = true;
+						if (fixed || !el.closest("[data-section],[data-portal-root]")) out.push(`overlay outside its frame: ${label(el)}`);
+					}
+				}
+				return [...new Set(out)];
+			});
+			for (const f of found) problems.push(`${colorScheme} ${url}: ${f}`);
+		}
+		await page.close();
+	}
+} finally {
+	await browser.close();
+	server?.kill();
+}
+
+if (problems.length) {
+	console.error(problems.map((p) => `✗ ${p}`).join("\n"));
+	process.exit(1);
+}
+console.log(`overlays ok — nothing opens on load across ${targets.length} pages, light and dark`);

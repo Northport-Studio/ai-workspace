@@ -5,7 +5,7 @@ description: One flat price per organization, every feature on every plan, viewe
 section: How-to
 group: Work together
 order: 21
-updated: 2026-10-13
+updated: 2026-10-15
 covers:
   - packages/shared/src/plans.ts
   - packages/shared/src/sizing.ts
@@ -58,18 +58,24 @@ See [Sharing and roles](sharing-and-roles.md) for what each role can do.
 
 ## Settings → Billing
 
-Every member sees the current plan, how many people can edit out of how
-many the plan includes, the viewers (listed apart, free), pending invites
-and the next charge. Owners also:
+Every member sees the **Current plan**, **People who can edit** (how many
+of the included, who they are, and **Full** or **Over the limit** when
+that applies), **Viewers (free)**, **Pending invites** and **Next
+charge**. Only owners change the plan; everyone else is told who the
+owners are. Owners also have:
 
-- **Change plan**: monthly or yearly. The first plan goes through Stripe's
-  checkout; after that a change applies at once, and Stripe charges or
-  credits the difference for the rest of the period, both ways. Moving to a
-  plan with fewer seats than people who edit is refused with how many to
-  remove or make viewers first. Choosing Solo ends the subscription; it is
-  refused while the organization has viewers or a second person who edits.
+- **Change plan**: pick a plan, **Monthly** or **Yearly, 2 months free**,
+  then **Continue to payment** for the first paid plan, which goes through
+  Stripe's checkout. After that **Change plan** applies at once, and
+  Stripe charges or credits the difference for the rest of the period,
+  both ways. A plan with fewer seats than people who edit cannot be chosen
+  until you remove people or make them viewers (**Make people viewers
+  instead**, or **Remove people instead** on Solo). Choosing Solo ends the
+  subscription; it is refused while the organization has viewers or a
+  second person who edits.
 - **Manage payment and invoices**: Stripe's customer portal, for the card,
-  the billing address and VAT number, and past invoices.
+  the billing address and VAT number, and past invoices. It shows once the
+  organization has paid.
 
 A subscription keeps the price it was bought at until its owner changes
 plan.

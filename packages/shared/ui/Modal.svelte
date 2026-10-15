@@ -6,7 +6,7 @@
 
 <script lang="ts">
 	import { onMount, setContext, type Snippet } from "svelte";
-	import { portal } from "./anchor.ts";
+	import { overlayArea, portal } from "./anchor.ts";
 	import { dialogZ, focusables, isTopmost, onDialogsChange, raiseDialog, registerDialog, trapTab } from "./dialog-stack.ts";
 	import { centered, clampRect, EDGES, moveRect, resizeRect, type Edge, type Rect } from "./window-geometry.ts";
 	import { PHONE_BELOW } from "./breakpoints.ts";
@@ -61,7 +61,7 @@
 		measure();
 		if (windowed && panel) {
 			const natural = height ?? panel.offsetHeight;
-			rect = centered(width, natural, window.innerWidth, window.innerHeight);
+			rect = centered(width, natural, overlayArea(panel).width, overlayArea(panel).height);
 		}
 		// A field marked `data-autofocus` (the text of a dialog that is mostly typing) takes the focus, else the first control.
 		queueMicrotask(() => (panel ? (panel.querySelector<HTMLElement>("[data-autofocus]") ?? focusables(panel)[0] ?? panel).focus() : undefined));
@@ -77,7 +77,7 @@
 		// A smaller browser window pulls windows back so at least half of each stays visible.
 		const onResize = () => {
 			measure();
-			if (rect) rect = clampRect(rect, window.innerWidth, window.innerHeight);
+			if (rect) rect = clampRect(rect, overlayArea(panel).width, overlayArea(panel).height);
 		};
 		document.addEventListener("keydown", onKey, true);
 		window.addEventListener("resize", onResize);
@@ -126,7 +126,7 @@
 		if (!target.closest("[data-window-handle]") || target.closest("button, a, input, textarea, select, [contenteditable='true'], [data-no-window-drag]")) return;
 		const start = rect;
 		// Captured on the panel, so the drag goes on over iframes and editors.
-		track(event, (dx, dy) => (rect = moveRect(start, dx, dy, window.innerWidth, window.innerHeight)), "grabbing");
+		track(event, (dx, dy) => (rect = moveRect(start, dx, dy, overlayArea(panel).width, overlayArea(panel).height)), "grabbing");
 	}
 
 	function onEdgeDown(event: PointerEvent, edge: Edge): void {
@@ -135,7 +135,7 @@
 		raise();
 		const start = rect;
 		const min = { w: Math.min(minWidth, start.w), h: Math.min(minHeight, start.h) };
-		track(event, (dx, dy) => (rect = resizeRect(start, edge, dx, dy, min, window.innerWidth, window.innerHeight)), `${edge}-resize`);
+		track(event, (dx, dy) => (rect = resizeRect(start, edge, dx, dy, min, overlayArea(panel).width, overlayArea(panel).height)), `${edge}-resize`);
 	}
 
 	const EDGE_CLASS: Record<Edge, string> = {
@@ -159,7 +159,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
-	use:portal
+	use:portal={true}
 	class={[
 		"fixed inset-0 flex items-center justify-center p-6",
 		modal ? "bg-scrim" : "pointer-events-none",

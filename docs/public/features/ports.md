@@ -5,7 +5,7 @@ description: Open what the agent or a terminal runs in a project's box, a dev se
 section: How-to
 group: Run a project
 order: 17
-updated: 2026-10-12
+updated: 2026-10-15
 covers:
   - apps/api/src/lib/previews.ts
   - apps/api/src/v1/previews.ts
@@ -35,7 +35,7 @@ a new tab, signed in as you.
 the project's box listens on, with the process that holds it. Each row has:
 
 - **Show here**: the page in a frame under the list, with Reload, Open in a
-  new tab and Close.
+  new tab and Close. **Refresh** reads the list again.
 - **Open in tab**: the page in a new tab.
 
 A server that listens on `127.0.0.1` only (Vite's default) opens too; the
@@ -54,13 +54,11 @@ port has its own address (`<port>-<project>-<id>.<preview domain>`), and the
 sign-in for one port opens no other. Someone removed from the workspace
 loses access within half a minute.
 
-## Setting it up on your own Yard
+## When ports do not open
 
-Previews need a domain of their own, set as `PREVIEW_URL` on the API (for
-example `https://preview.example.com`), with `*.preview.example.com`
-pointing at the API and a wildcard certificate. A local Yard uses
-`preview.localhost` by itself. Without one, the Ports view lists the ports
-and says that previews are not set up.
+If port previews are not available where you use Yard, the Ports view still
+lists the ports, says that previews are not set up, and the **Open** buttons
+do nothing. The people who run Yard turn them on.
 
 ## Limits
 

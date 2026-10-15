@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/SpecActionBar.svelte
@@ -41,7 +41,8 @@ Choose **Work** and turn on **Create a spec first**. Then:
 - check the board it goes to (**New project in** a board);
 - pick the agent and model with the model button.
 
-Each repository in the context gets a worktree the agent may change,
+If the instructions name a note that is not on the board, the dialog warns
+that the project will not get it. Each repository in the context gets a worktree the agent may change,
 unless the workspace keeps it read-only. Press **Start with a spec** (or
 `⌘/Ctrl+Enter`). The project opens with its agent drafting `spec.md`: a
 goal and acceptance criteria. Read it and edit
@@ -54,6 +55,10 @@ plan in its own container, in a worktree of each repository on a
 `ctr/<project>` branch. You see each step as it runs, and the criteria tick
 off as soon as each one is verified (Yard keeps each tick with the commit it
 was verified on). **Stop** halts it at any time.
+
+If the agent stops with steps of its plan unfinished, the bar says how
+many are not done and **Continue working** is its main button; merging
+stays beside it.
 
 If the agent is missing something it asks: the project shows **Needs
 input** and the questions appear in its chat as a short form.

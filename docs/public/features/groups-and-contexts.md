@@ -5,7 +5,7 @@ description: Gather blocks into named frames on the board, nest them, and decide
 section: How-to
 group: Plan on the board
 order: 10
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/canvas/frames.ts
   - apps/web/src/lib/canvas/blocks/Context.svelte

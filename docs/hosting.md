@@ -643,6 +643,15 @@ tab or by the agent, stopped when the project closes, deleted (with its
 volumes) when the project is deleted. The workspace's Apps page lists the
 ones that are not stopped.
 
+### Port previews of a box
+
+A server the agent starts in a project's box opens through a domain of its
+own, set as `PREVIEW_URL` on the API (for example
+`https://preview.example.com`), with `*.preview.example.com` pointing at the
+API and a wildcard certificate. A local Yard uses `preview.localhost` by
+itself. Without it the Ports view lists the ports and says previews are not
+set up. See [Open a server running in a project](public/features/ports.md).
+
 ## Apps of the workspace
 
 An instance with no project: `hosted_instance.container_id` null and

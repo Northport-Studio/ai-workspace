@@ -4,7 +4,7 @@ slug: tutorials/pointing-agents
 description: Give an agent exactly the context it needs: selected blocks as chips, pinned blocks, frames, the design system, a repository or one file.
 section: Tutorials
 order: 3
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - packages/shared/ui/app/ContextChips.svelte
   - apps/web/src/lib/chat/**
@@ -30,7 +30,8 @@ Starting work works the same way: the [work
 composer](../features/canvas.md#work-composer) shows its context as chips,
 and **+** opens the context picker to add more. Drag a row from the
 sidebar, a block from the canvas, a row of the Files panel or a chat tab
-onto it ("Drop to add as context") to add that too.
+onto it ("Drop to add as context") to add that too. The chat's message box
+takes the same drops: they become chips for the next message.
 
 ## Pin what always matters
 
