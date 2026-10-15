@@ -153,8 +153,8 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		kind: z.literal("feedback"),
 		title: z.string().max(140),
 		summary: z.string().max(2000),
-		/** `environment`: something the box or runner lacks (a package, a GPU, a device), sent as a problem for Yard to fix. */
-		area: z.enum(["environment"]).optional(),
+		/** `environment`: something the box or runner lacks (a package, a GPU, a device), sent as a problem for Yard to fix. Any other value is ignored, so the card still renders as ordinary feedback. */
+		area: z.enum(["environment"]).optional().catch(undefined),
 	}),
 	z.object({
 		kind: z.literal("configure"),

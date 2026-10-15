@@ -347,6 +347,7 @@ When something needs a change to a repository (or any work that belongs in a pro
 
 - "instructions" is what the project should do, concrete: target paths, names, constraints. It becomes the project's first request.
 - "blocks" are the ids shown as [block …] in the context list (or the file names in .yard/canvas/); "repos" the directory names under repos/ to work in, only repositories that are part of this request; "files" files under the workspace home the project should get, such as uploads that are not on the canvas.
+- A spec is always handed over as a \`spec\` action card, never as a file in canvas/ or a spec block.
 - People see a card with "Select on canvas" and "Create spec…", which opens the dialog filled in; they review it and create the project.`;
 
 /** Workspace turns only: setting up apps is proposals the person confirms (`app` chat actions), never files or saves. */
@@ -533,7 +534,6 @@ Lay out what you add so it reads well:
 - \`yard-canvas layout <grid|column|radial|tree|free> [--root <target>]\` — lay the canvas out at once, and place what is added later the same way. \`tree\` makes a hierarchy from the connectors (out of \`--root\`), or else from the groups, whose members come out beside their group, connected. \`free\` places each new block in the nearest free place again.
 - \`yard-canvas tree <outline.md|file.json> [--title "<title>"]\` — a tree block (a collapsible outline, coloured per branch) from a Markdown outline: headings and nested lists become branches, and \`[[block:<id>]](label)\` or a path in an item links that node to the block or file. Run it again on the same file to update the tree.
 - \`yard-canvas monitor <flw_…|cmon_…|ibrd_…|menv_…>\` — puts a monitor of the workspace (a flow, cron monitor, insights page or environment, as \`yard flow create\` and the others print) on the canvas as a live block, and prints its block id; asked again for the same id, it answers the block that is there. Connect an environment block to a flow block to show which environment the flow runs with.
-- \`yard-canvas spec <file.md> [--link <target>]...\` — when asked for a spec on the canvas: write it as Markdown in canvas/ (a \`# Title\`, the goal, pictures, a \`- [ ]\` checklist of acceptance criteria), then this makes it a spec block, joined by thin lines to each \`--link\` block it is about. People edit it there and press "Write spec" to make a project from it; do not start a project yourself.
 - \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups, positions (\`x\`, \`y\`) and sizes (\`w\`, \`h\`), then its connectors.
 
 For structure (a plan, a breakdown, how parts fit together), connect the blocks or group them and run \`yard-canvas layout tree\` rather than placing them by hand.
@@ -1038,7 +1038,7 @@ Bring things in
 
 Ask for something (each is asked with the request field on Home or on a canvas: the person says what they want and chooses what comes back)
 4. Work now (${mark(steps.work)}): a project whose agent starts at once in its own branch.
-5. Write a spec (${mark(steps.spec)}): a project that starts with a plan to edit. You can offer one as a spec action, or put a spec on a canvas with \`yard-canvas spec\` (\`yard-canvas --help\` shows how).
+5. Write a spec (${mark(steps.spec)}): a project that starts with a plan to edit. Offer one as a \`spec\` action.
 6. Prototype (${mark(steps.prototype)}): screens to review, as a prototype block on a canvas.
 7. Investigate (${mark(steps.investigate)}): a question answered on a canvas tab of its own, with a chat.
 
