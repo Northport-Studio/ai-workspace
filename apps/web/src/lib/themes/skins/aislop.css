@@ -12,7 +12,7 @@
 [data-skin="aislop"]:not(#_) .rounded-control { border-radius: 14px; }
 [data-skin="aislop"]:not(#_) .rounded-panel { border-radius: 24px; }
 [data-skin="aislop"]:not(#_) [data-top-nav] { background: linear-gradient(90deg, #4c1d95, #7c3aed 60%, #ec4899); }
-[data-skin="aislop"]:not(#_) [data-top-nav] :is(span, svg, p, button) { color: #fff; }
+[data-skin="aislop"]:not(#_) [data-top-nav] { --text: #fff; --text-muted: #f3e8ff; --surface: rgb(255 255 255 / 0.16); --surface-hover: rgb(255 255 255 / 0.28); --surface-active: rgb(255 255 255 / 0.36); --line: rgb(255 255 255 / 0.3); --line-strong: rgb(255 255 255 / 0.5); --accent-text: #fff; color: #fff; }
 [data-skin="aislop"]:not(#_) :is([data-sidebar], [data-workspace-nav]) { background: linear-gradient(#ede9fe, #fdf4ff); color: var(--text); }
 [data-skin="aislop"]:not(#_) button[class*="bg-accent"]:not([class*="bg-accent-subtle"]) { background: linear-gradient(90deg, #8b5cf6, #ec4899); color: #fff; box-shadow: 0 4px 14px rgb(139 92 246 / 0.4); }
 [data-skin="aislop"]:not(#_) [data-doc-title] { background: linear-gradient(90deg, #7c3aed, #ec4899); -webkit-background-clip: text; background-clip: text; color: transparent; }

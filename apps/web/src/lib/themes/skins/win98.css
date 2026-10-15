@@ -15,7 +15,7 @@
 [data-skin="win98"]:not(#_) [data-page="workspace"] { background: #008080; }
 /* Title-bar blue top bar */
 [data-skin="win98"]:not(#_) [data-top-nav] { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; margin: 3px 3px 0; height: 32px; }
-[data-skin="win98"]:not(#_) [data-top-nav] :is(span, svg, p) { color: #fff; }
+[data-skin="win98"]:not(#_) [data-top-nav] { --text: #fff; --text-muted: #fff; --surface: rgb(255 255 255 / 0.16); --surface-hover: rgb(255 255 255 / 0.28); --surface-active: rgb(255 255 255 / 0.36); --line: rgb(255 255 255 / 0.3); --line-strong: rgb(255 255 255 / 0.5); --accent-text: #fff; color: #fff; }
 [data-skin="win98"]:not(#_) :is([data-sidebar], [data-workspace-nav]) { background: #fff; color: #000; margin: 3px 0 0 3px; box-shadow: var(--b-in); }
 /* Buttons: raised bevels */
 [data-skin="win98"]:not(#_) :is(button:not([data-nav-item], [data-nav-stop], [role="radio"], [role="tab"]), a[class*="border"], [role="button"]) { box-shadow: var(--b-out); border: 0; background-color: #c0c0c0; color: #000; }
@@ -38,7 +38,7 @@
 [data-skin="win98"]:not(#_) dialog, [data-skin="win98"]:not(#_) .shadow-overlay { border: 0; box-shadow: var(--b-out), 2px 2px 0 #000; }
 /* Decor */
 [data-skin="win98"]:not(#_) .decor-win98-desk { position: absolute; left: 14px; top: 20px; display: flex; flex-direction: column; gap: 18px; pointer-events: none; }
-[data-skin="win98"]:not(#_) .decor-icon { width: 76px; display: flex; flex-direction: column; align-items: center; background: none; border: 0; box-shadow: none !important; color: #fff; padding: 0; pointer-events: auto; cursor: default; }
+[data-skin="win98"]:not(#_) .decor-icon { width: 76px; display: flex; flex-direction: column; align-items: center; background: none !important; border: 0; box-shadow: none !important; color: #fff; padding: 0; pointer-events: auto; cursor: default; }
 [data-skin="win98"]:not(#_) .decor-inert { pointer-events: none; }
 [data-skin="win98"]:not(#_) .decor-glyph { font-size: 30px; line-height: 36px; }
 [data-skin="win98"]:not(#_) .decor-name { font-size: 11px; line-height: 14px; color: #fff; }

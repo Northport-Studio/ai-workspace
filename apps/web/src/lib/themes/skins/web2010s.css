@@ -11,12 +11,13 @@
 }
 [data-skin="web2010s"]:not(#_) :is(.rounded-control, .rounded-panel) { border-radius: 3px; }
 [data-skin="web2010s"]:not(#_) :is([data-top-nav], [data-sidebar], [data-workspace-nav]) { background: #2c3e50; color: #ecf0f1; }
-[data-skin="web2010s"]:not(#_) [data-top-nav] :is(span, svg, p) { color: #ecf0f1; }
+[data-skin="web2010s"]:not(#_) [data-top-nav] { --text: #ecf0f1; --text-muted: #bdc3c7; --surface: rgb(255 255 255 / 0.16); --surface-hover: rgb(255 255 255 / 0.28); --surface-active: rgb(255 255 255 / 0.36); --line: rgb(255 255 255 / 0.3); --line-strong: rgb(255 255 255 / 0.5); --accent-text: #ecf0f1; color: #ecf0f1; }
+[data-skin="web2010s"]:not(#_) :is([data-sidebar], [data-workspace-nav]) { --text: #ecf0f1; --text-muted: #aab7c4; --surface-hover: rgb(255 255 255 / 0.1); --surface-active: rgb(255 255 255 / 0.18); --line: rgb(255 255 255 / 0.15); --accent-text: #1abc9c; --accent-subtle: rgb(26 188 156 / 0.2); }
 [data-skin="web2010s"]:not(#_) button[class*="bg-accent"]:not([class*="bg-accent-subtle"]) { background: #1abc9c; border: 0; border-bottom: 3px solid #16a085; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
 [data-skin="web2010s"]:not(#_) [data-doc-body] { background: #fff; margin-top: 16px; padding-top: 24px; }
 [data-skin="web2010s"]:not(#_) footer[data-tap-region="footer"] { background: #34495e; color: #ecf0f1; }
 [data-skin="web2010s"]:not(#_) .shadow-overlay { box-shadow: none; border: 2px solid #bdc3c7; }
-[data-skin="web2010s"]:not(#_) .decor-cookie { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 12px; align-items: center; background: #34495e; color: #ecf0f1; padding: 10px 16px; }
+[data-skin="web2010s"]:not(#_) .decor-cookie { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; gap: 12px; align-items: center; background: #34495e; color: #ecf0f1; padding: 10px 16px; }
 [data-skin="web2010s"]:not(#_) .decor-cookie .ok { background: #1abc9c; padding: 4px 10px; font-weight: 700; }
 [data-skin="web2010s"]:not(#_) .decor-cookie .more { text-decoration: underline; }
 [data-skin="web2010s"]:not(#_) .decor-newsletter { position: absolute; right: 12px; top: 72px; background: #e74c3c; color: #fff; padding: 8px 12px; font-weight: 700; }

@@ -367,7 +367,7 @@
 	let wrapSelection = $state<CodeLinesRange | null>({ from: 2, to: 2 });
 	let cardNote = $state("Reuse this for the asset grid");
 	let dropVisible = $state(true);
-	let expandOpen = $state(true);
+	let expandOpen = $state(false);
 	let expandZoom = $state(1);
 
 	// ── Mini canvas ──────────────────────────────────────────────────────────
@@ -1375,7 +1375,7 @@
 					</div>
 				</ExpandShell>
 			{:else if theme === "light"}
-				<button type="button" class="m-auto h-8 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg" onclick={() => (expandOpen = true)}>Expand again</button>
+				<button type="button" class="m-auto h-8 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg" onclick={() => (expandOpen = true)}>Open the repository explorer</button>
 			{:else}
 				<span class="m-auto text-small text-fg-muted">The window opens once, over the page, from the light copy.</span>
 			{/if}
