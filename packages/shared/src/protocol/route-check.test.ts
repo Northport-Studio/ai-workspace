@@ -18,6 +18,15 @@ describe("diagnoseRoute", () => {
 			expect(d.fix).toBeString();
 		}
 	});
+	test("a 502 never names a Docker address, links the doctor, and names a detected cause", () => {
+		const probe = { addresses: ["1.2.3.4"], response: { status: 502, body: "Bad Gateway" } };
+		const generic = diagnoseRoute("a.test", probe);
+		expect(`${generic.message} ${generic.fix}`).not.toContain("172.17.0.1");
+		expect(generic.fix).toContain("doctor");
+		const named = diagnoseRoute("a.test", probe, { cause: "proxy coolify-proxy is on network coolify; runner listens on 127.0.0.1:8443", doctorHint: "Apply the doctor's proposal." });
+		expect(named.message).toContain("coolify-proxy is on network coolify");
+		expect(named.fix).toBe("Apply the doctor's proposal.");
+	});
 	test("a sample host is under the domain", () => {
 		expect(sampleHost("apps.example.com")).toMatch(/^doctor-[0-9a-z]{6}\.apps\.example\.com$/);
 	});

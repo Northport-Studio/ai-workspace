@@ -37,8 +37,8 @@
 
 	/**
 	 * The sidebar row's few words on where a project stands: the stage it is at before its work is done (Draft,
-	 * Stopped), and, once done, where its branches stand on the way to merged (Needs push, Needs PR, PR open,
-	 * Mergeable, Merged). Working and waiting projects say it with their icon and caption, so they get none.
+	 * Stopped), and, once done, where its branches stand on the way to merged (Ready to push, Ready for PR, PR open,
+	 * Ready to merge, Merged). Working and waiting projects say it with their icon and caption, so they get none.
 	 */
 	function stateNote(container: ContainerDto): string | null {
 		const { kind, label } = projectStatus(container);

@@ -144,9 +144,21 @@ Coolify's own Traefik (`coolify-proxy`), nginx or Caddy may hold ports 80 and
   doctor` adds the upstream test from inside the front proxy's container
   (`docker exec <proxy> wget|curl …`) and the same sample host.
 
+- **Doctor.** `apps/runner/src/hosting/doctor.ts` is pure over an injected
+  environment and read-only: it states the mode (`host-direct`, `container`,
+  `coolify`, `host-proxy`, `standalone`), runs the checks (holder, proxy
+  networks and gateways from one `docker inspect`, reachability, exec probe,
+  dynamic directory, firewall when readable) and builds a proposal.
+  `hosting.doctor.apply` applies only the proposal whose id it is given and
+  refuses a stale one. The same report serves `yard hosting doctor`, the API
+  (`POST …/hosting/doctor`, `…/doctor/apply`) and the web Hosting doctor.
+
 The product page is
 [docs/public/install/behind-proxy.md](public/install/behind-proxy.md); the
-Coolify install is [docs/public/install/coolify.md](public/install/coolify.md).
+setup pages are [coolify](public/install/coolify.md),
+[nginx](public/install/behind-nginx.md), [Caddy](public/install/behind-caddy.md),
+[Traefik](public/install/behind-traefik.md) and
+[by hand](public/install/behind-manual.md).
 The choices remain:
 
 - **The public edge (the simple way).** Free subdomain in tunnel mode: apps
@@ -506,7 +518,7 @@ Any workspace member may edit the workspace layer. Its commands run only in
 app containers on the hosting runner, never in a box or on the API.
 
 **Env** resolves per instance, the later winning: what the API injects
-(`PORT`, `HOST`, `PUBLIC_URL`, `PUBLIC_URL_<PORT>`, `YARD_APP_<NAME>_URL` /
+(`PORT`, `HOST`, `PUBLIC_URL`, `PUBLIC_URL_<PORT>`, `YARD_HOSTING_DOMAIN`, `YARD_APP_<NAME>_URL` /
 `_HOST` for sibling apps, and each bound database's URL), the app's `env`
 defaults, workspace env, project env (`app_env`; a row may be for every
 repository, one repository, or one app). No value is personal, so whoever
@@ -520,13 +532,44 @@ secret `app:NAME`; `{{app.<name>.url}}` to a sibling app's URL
 (`{{app.<name>.host}}` to its name on the project's network). Links reach
 apps of the same repository.
 
+**Dev servers and host allowlists.** Vite, SvelteKit, Next.js, Webpack and
+Angular dev servers accept only `localhost` unless told otherwise, so an app
+whose `start` runs one answers "Blocked request. This host is not allowed" at
+its hosted address. `YARD_HOSTING_DOMAIN` is injected into every app that has
+a host: the domain its address sits under (`apps.example.com`, or the edge's
+`yrd.sh`), without a leading dot. It is the runner's domain when one is in
+use, else the edge's. An env row or `spec.env` entry of the same name wins.
+The repository's own config reads it; a leading dot allows the domain and every
+subdomain:
+
+```js
+// vite.config.js (SvelteKit: the same, in its vite.config)
+import { defineConfig } from "vite";
+
+const domain = process.env.YARD_HOSTING_DOMAIN;
+
+export default defineConfig({
+  server: {
+    // a leading dot allows the domain and every subdomain of it
+    allowedHosts: domain ? [`.${domain}`] : [],
+  },
+});
+```
+
+- Next.js: `allowedDevOrigins: process.env.YARD_HOSTING_DOMAIN ? [`*.${process.env.YARD_HOSTING_DOMAIN}`] : []` in `next.config.js`.
+- Webpack: `devServer: { allowedHosts: [".yourdomain"] }`, built from the variable the same way.
+- Angular: `ng serve --allowed-hosts ".$YARD_HOSTING_DOMAIN"` (`start` runs through `sh -c` with the app's env, so the variable expands) or `allowedHosts` under `serve` options in `angular.json`.
+
+`vite preview` has its own `preview.allowedHosts`. The app-setup generator
+mentions the allowlist in the card's `why` and never edits the repository.
+
 **Env seen from the app.** `renderEnv` (`apps/api/src/lib/apps/resolve.ts`)
 also returns, for every variable, where its value comes from and whether
 something is missing, so nothing else re-derives it:
 
 | Source | What it is |
 | --- | --- |
-| `injected` | `PORT`, `HOST`, `PUBLIC_URL*`, `YARD_APP_*` |
+| `injected` | `PORT`, `HOST`, `PUBLIC_URL*`, `YARD_HOSTING_DOMAIN`, `YARD_APP_*` |
 | `database` | a bound database's URL (secret; made at the database's first start) |
 | `link` | the app's own default that points at a sibling app |
 | `spec` | another default of the app's config |
@@ -560,6 +603,38 @@ flat **Environment** list (the workspace's Apps page, a project's Env panel)
 stays for values of all apps and of a repository; it is grouped by what a
 value applies to, each app's group opens that app's own Environment, and a
 secret without a value reads **Needs a value**.
+
+## Browser to sibling app
+
+A web front end runs in two places: its server (build, SSR) and the person's
+browser. Only the first is on the project network. Sibling apps reach each other
+there by alias (`<app>-<repo>`), a name a browser cannot resolve.
+
+| Caller | Placeholder | Resolves to |
+| --- | --- | --- |
+| Browser code (`PUBLIC_*`, `VITE_*`, `NEXT_PUBLIC_*`) | `{{app.api.url}}` | the hosted URL, `https://…` |
+| Server-side code (SSR, workers, jobs) | `{{app.api.host}}` plus the port | the internal alias, only inside the project network |
+
+Never use `localhost` or a container name for another app. The framework bakes
+a browser variable in at build time or reads it from a runtime config; set the
+variable name it expects. A relative path such as `/api/...` only works when the
+web app proxies it.
+
+```json
+{ "web": { "env": { "PUBLIC_API_URL": "{{app.api.url}}/api/v1" } },
+  "api": { "env": { "CORS_ORIGIN": "{{app.web.url}}" } } }
+```
+
+The API must allow the web app's hosted origin (CORS); the `CORS_ORIGIN` line
+passes it through the API's `env`. Yard marks a `PUBLIC_*`-style variable that
+links to a `host` in the app's environment list.
+
+### 502 checklist
+
+1. `yard app env <repo>/web`: does the browser variable hold the hosted URL, not a `host` or `http://api:3000`?
+2. Open the browser's network tab and read the URL of the failing call: is it the API's hosted URL, or a relative path on the web app?
+3. `yard app logs <repo>/api`: is the API up and healthy? A route goes live only after the health check passes.
+4. A CORS error instead of a 502: the API's allowed origin must be `{{app.web.url}}`.
 
 ## Previews
 
@@ -688,6 +763,42 @@ proposed app is marked) and the secrets ("Generated on save" or "You set this
 after saving"); a generated one can be switched to **I'll paste my own**,
 which saves it without a value. A malformed secret entry is dropped from the
 proposal, not the app with it (`parseChatActions`).
+
+## Web calls api
+
+A `team` app's cookie (`__yard_app`) is host-only, so code in a browser on
+`web-….` that calls `api-….` carries no cookie for the api host and is sent
+to sign-in; the browser reports it as a CORS error. Server-to-server calls
+over the project network (`http://{{app.api.host}}:<port>`) are not affected.
+Three patterns work:
+
+1. **Same-origin path (default for generated setups).** Set `forward` on the
+   web app's port: `{ "name": "web", "port": 5173, "forward": [{ "path": "/api",
+   "app": "api" }] }`. The runner's proxy then sends `<web host>/api/…` to the
+   `api` app over the project network (the path prefix is stripped, `port`
+   picks one of the api's ports, else its first public one), behind the web
+   host's own sign-in. The browser calls `/api` (`PUBLIC_API_URL=/api`); nothing
+   is written in the web app, whatever its framework, language or static
+   build, and the api stays `team`. A WebSocket upgrade goes through the same
+   route. The path is matched before the web app sees the request, so the web
+   app cannot use that path itself. A Vite or SvelteKit dev server still needs
+   `server.allowedHosts` for the hosted domain.
+2. **App-level proxy.** The web app's server forwards the path itself
+   (`API_PROXY_TARGET=http://{{app.api.host}}:3000`: Vite `server.proxy`, a
+   SvelteKit hook, Next `rewrites`). Use it when the api needs a different path
+   than the one the browser sends, or the web app must add to the request.
+3. **Server-side calls.** Load data in `+page.server.ts`, route handlers or
+   server actions, which reach the api by `{{app.api.host}}`.
+4. **Public api with its own auth.** Set the api port's `visibility` to
+   `public` and use `{{app.api.url}}` in the browser variable. Anyone can
+   reach it: it needs its own authentication and CORS for the web origin.
+
+The setup generator (`APPS_ACTION` in `apps/api/src/lib/chat/prompt.ts`)
+proposes pattern 1 for a web app with a `dependsOn` api. On every start,
+`browserLinkNotes` (`apps/api/src/lib/apps/resolve.ts`) writes a note at the
+top of the app's log when a `PUBLIC_*`, `VITE_*` or `NEXT_PUBLIC_*` variable
+holds `{{app.<name>.url}}` of a sibling: for a `team` app that the browser will
+be sent to sign-in, for a `public` one that it needs its own auth and CORS.
 
 ## Data model and names
 
@@ -876,6 +987,7 @@ For the hosted Yard's edge on `yrd.sh`:
 
 Open work is in the [roadmap](roadmap.md); out of scope for this design:
 
+- A port setting that routes `<web host>/api/*` to a sibling api, authenticated by the web host's cookie ([Web calls api](#web-calls-api)).
 - More than one edge, edges by region, or choosing among edges.
 - Custom domains on the edge (a customer's own domain CNAME'd to `yrd.sh`).
 - DNS providers other than Cloudflare for `dns01`.
@@ -889,3 +1001,5 @@ Open work is in the [roadmap](roadmap.md); out of scope for this design:
 - Moving the runner's direct address behind the same Traefik. A direct
   address and hosting cannot share `:443`; `yard runner doctor` and
   `yard runner hosting doctor` report the clash.
+
+Which address the runner listens on behind an existing proxy, and how to read a 502: [Behind an existing proxy](public/install/behind-proxy.md#existing).

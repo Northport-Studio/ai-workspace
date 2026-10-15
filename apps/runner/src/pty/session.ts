@@ -6,7 +6,18 @@ import { log } from "../log.ts";
 const SCROLLBACK_BYTES = 256 * 1024;
 const IDLE_REAP_MS = 5 * 60_000;
 
-type Listener = (chunk: PtyServerChunk) => void;
+export type Listener = (chunk: PtyServerChunk) => void;
+
+/** What the registry and the streams need of a shell: a box's, or one in an app's container. */
+export interface Pty {
+	exited: boolean;
+	exitCode: number | null;
+	onExit?: () => void;
+	attach(listener: Listener): () => void;
+	write(data: string): void;
+	resize(cols: number, rows: number): void;
+	kill(): void;
+}
 
 /**
  * One shell on a pseudo-terminal inside a box. It outlives any single
@@ -14,7 +25,7 @@ type Listener = (chunk: PtyServerChunk) => void;
  * same shell with its recent output replayed. With nobody attached for five
  * minutes it is closed.
  */
-export class PtySession {
+export class PtySession implements Pty {
 	private handle: ExecHandle | null = null;
 	private readonly listeners = new Set<Listener>();
 	private scrollback: Buffer[] = [];
@@ -161,15 +172,15 @@ export class PtySession {
 
 /** Sessions by terminal id. */
 export class PtyRegistry {
-	private readonly sessions = new Map<string, PtySession>();
+	private readonly sessions = new Map<string, Pty>();
 
-	get(id: string): PtySession | undefined {
+	get(id: string): Pty | undefined {
 		return this.sessions.get(id);
 	}
 
 	open(id: string, driver: BoxDriver, spec: BoxSpec, cwd: string, cols: number, rows: number, onExit: () => void, label?: { user: string; host: string }, env?: Record<string, string>): PtySession {
 		const existing = this.sessions.get(id);
-		if (existing && !existing.exited) return existing;
+		if (existing && !existing.exited) return existing as PtySession;
 		const session = new PtySession(id, driver, spec, cwd, label, env);
 		session.onExit = () => {
 			if (this.sessions.get(id) === session) this.sessions.delete(id);
@@ -177,6 +188,19 @@ export class PtyRegistry {
 		};
 		this.sessions.set(id, session);
 		session.start(cols, rows);
+		return session;
+	}
+
+	/** A shell that is not in a box (an app's container): `make` starts it, once, for this id. */
+	openWith(id: string, make: () => Pty, onExit: () => void): Pty {
+		const existing = this.sessions.get(id);
+		if (existing && !existing.exited) return existing;
+		const session = make();
+		session.onExit = () => {
+			if (this.sessions.get(id) === session) this.sessions.delete(id);
+			onExit();
+		};
+		this.sessions.set(id, session);
 		return session;
 	}
 

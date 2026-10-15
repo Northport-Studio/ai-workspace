@@ -88,6 +88,8 @@ export class AppsPage {
 
 	// ── Logs of one app, read again every two seconds while they are open ──
 	logsOf = $state.raw<AppRef | null>(null);
+	/** The app whose container shell is open. */
+	terminalOf = $state.raw<AppRef | null>(null);
 	logLines = $state.raw<AppLogLine[]>([]);
 	logsLoading = $state(false);
 	logsError = $state<string | null>(null);
@@ -379,6 +381,20 @@ export class AppsPage {
 		} finally {
 			this.asking = false;
 		}
+	}
+
+	// ── Terminal ──────────────────────────────────────────────────────
+	openTerminal(ref: AppRef): void {
+		this.terminalOf = ref;
+	}
+
+	closeTerminal(): void {
+		this.terminalOf = null;
+	}
+
+	/** The id of the shell in this app's container, opened (or the one already open). */
+	async terminalId(ref: AppRef): Promise<string> {
+		return (await appsApi.workspaceTerminal(this.#ws, ref.repo, ref.name)).id;
 	}
 
 	// ── Logs ──────────────────────────────────────────────────────────
