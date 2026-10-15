@@ -5,7 +5,7 @@ description: Ask a question about your code and get the answer on a board tab of
 section: How-to
 group: Plan on the board
 order: 24
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - packages/shared/src/contract/investigation.ts
   - apps/api/src/v1/investigations.ts
@@ -30,7 +30,8 @@ start work, write a spec or build a prototype.
 ## Ask
 
 Use the [work composer](canvas.md#work-composer), on **Home** or with
-**Start work** (`⌘J`) on any page:
+**Start work** (`⌘J`) on any page, or **New investigation** in the sidebar's
+**Investigate** section:
 
 1. Write the question, for example "Why is sign-in slow?".
 2. Check the context: the chips (what you added, and on a board what is
@@ -61,8 +62,9 @@ run as context. See [monitors](monitors.md#view).
 An investigation's tab is an ordinary tab with three additions:
 
 - A search icon marks it among the board's tabs, on the strip along the
-  bottom of the canvas ([board tabs](canvas.md#board-tabs)). In the sidebar it is a row of
-  its own under its board, with a dot while the agent works.
+  bottom of the canvas ([board tabs](canvas.md#board-tabs)). In the sidebar it
+  is a row in the **Investigate** section, which lists every investigation of
+  the workspace, with a dot while the agent works.
 - A bar over the canvas says how it stands (below).
 - The chat at the right is the investigation's own chat, headed by the
   question and the word **Investigation**. From a window 1150px wide it is a

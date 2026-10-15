@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -33,10 +33,11 @@ agent reads when nothing is selected. Choose, or press **Skip setup**; both
 are in Account settings afterwards. See
 [account preferences](features/account-preferences.md).
 
-Yard may be in **early access**: the sign-up form then says **Request
-early access**, and after you confirm your address you see "You're on the
-early access list" until an administrator lets you in. You get a "You're
-in" email when they do. An invitation skips the wait.
+Yard may be in **early access**: the sign-up form then says **Join early
+access**, and after you confirm your address you see "You're on the early
+access list" until the Yard team lets you in; **Check again** looks
+whether you are in yet. You get an email when you are. An invitation skips
+the wait.
 
 ## Set up your organization
 
@@ -63,7 +64,9 @@ A workspace needs a runner: the machine where its files, containers and
 agents live. An organization admin registers one from the **Runners** menu
 in the top bar. Yard shows a one-line command with a token to run on
 the machine; once it connects, the runner shows as online and new workspaces
-can use it. [Connect a runner](install/runner.md) has the details.
+can use it. If the machine already runs a runner, the same dialog also
+gives a command that adds your organization to it instead of installing a
+second one. [Connect a runner](install/runner.md) has the details.
 
 ## Open a workspace
 
@@ -118,7 +121,10 @@ answer (**Answer**) or are done and wait for a review (**Review**), and
 on (**Open**). The same composer comes up at the bottom of a board's canvas
 when you select blocks there.
 
-A workspace's board opens on an overview of its docs and projects; open a doc to write in it, with the board's chats on the right. On a doc, the board overview and a prototype, a **Start work ⌘J** button at the bottom opens the work composer: see [Boards: docs and files](/docs/features/canvas).
+A workspace has no overview page of its own: its address opens on Home. Open
+a doc from the sidebar to write in it, with the board's chats on the right.
+On a doc and a prototype, a **Start work ⌘J** button at the bottom opens
+the work composer: see [Boards: docs and files](features/canvas.md).
 
 ## Finding your way
 
@@ -126,7 +132,7 @@ The left sidebar lists every place of the workspace, in the same spot on
 every page:
 
 - **Home** and **Files**. **Files** opens the
-  [Files panel](features/files.md#files-panel) beside the sidebar.
+  [Files page](features/files.md#files-page).
 - **Boards**: one row per board, and **+** for a new board. A board
   unfolds under its row into **Docs**, **Prototypes**, **Projects** and
   **Research** (its [investigations](features/investigations.md)), each
@@ -137,6 +143,8 @@ every page:
 - At the foot: **Repositories**, **People**, **Settings**, and the
   runner's state.
 
+**Pinned** lists what you and the board have pinned, blocks and
+repositories alike.
 **Boards** folds from its header, like a section of a code editor, and
 stays folded across reloads. Going to a board or one of its projects
 unfolds the way to it. Every doc, prototype, project and research row has a
@@ -150,8 +158,10 @@ Drag the sidebar's right edge to make it wider or narrower; a double click
 on the edge gives the default width back.
 
 `⌘B` (or `Ctrl+B`) collapses the sidebar to a rail of icons or opens it
-again, and the choice is kept across reloads. The keys `1` to `4` go to
-Home, the board, Projects and Monitors. On a phone and in a narrow window,
+again, and the choice is kept across reloads. While it is collapsed,
+resting the pointer on the rail's expand button floats the sidebar open
+over the page. The keys `1` to `3` go to Home, Work (the projects) and
+Monitors. On a phone and in a narrow window,
 **☰** at the top left opens the same sidebar as a drawer.
 On a computer the switcher lists your organisations at its left and the
 workspaces of this one at its right. Rest the pointer on another

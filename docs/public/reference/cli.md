@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-10-13
+updated: 2026-10-15
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -25,7 +25,7 @@ This page lists every `yard` command. To install the CLI and sign in, see
 | Command | What it does |
 | --- | --- |
 | `yard version` | Print the version. Also `yard --version` and `yard -v`. |
-| `yard update` | Install the newest build from the API this machine is connected to as a runner, and restart the runner's service. |
+| `yard update` | Install the newest build from the API this machine is connected to as a runner (else `https://api.useyard.app`), and restart every runner service on this machine. |
 | `yard update --check` | Only say whether a newer build exists. |
 | `yard update --force` | Download, verify and install the newest build even when it is the version already running, then restart the service. Use it to repair an install. With `--check` it only reports. |
 
@@ -35,8 +35,9 @@ shell; see ["yard: command not found"](../install/cli.md#yard-command-not-found)
 A runner started from a source checkout is not updated this way, with or
 without `--force`: update the checkout.
 
-`yard update` needs a runner connected on this machine. On a machine that
-only uses the CLI, [run the install script again](../install/cli.md#updating).
+On a machine that only uses the CLI, `yard update` installs the newest
+build from `https://api.useyard.app`; you can also [run the install script
+again](../install/cli.md#updating).
 
 ## Sign-in
 
@@ -117,11 +118,20 @@ without `runner` (`yard up`, `yard start`, …) and under the older name
 | `yard runner enroll --token <token>` | Connect this machine to Yard with a runner token, without starting it. |
 | `yard runner start` | Run the runner in this terminal, with the saved settings. |
 | `yard runner status` | The saved settings, whether the runner is running and connected, and whether a newer build exists (JSON). |
+| `yard runner list` | Every runner service on this machine, with its data directory and state. Takes `--json`. |
+| `yard runner config show` | The runner's settings and where each one comes from. Takes `--json`. |
+| `yard runner config set token\|mode\|api\|data-dir <value>` | Change one setting. The service is restarted and followed until it is online; `--no-restart` only saves it. |
+| `yard runner add-org <org-id> <token>` | Let this runner serve another organization too. It starts within seconds, with no restart. |
+| `yard runner remove-org <org-id>` | Stop serving an organization. Its data stays under `<data-dir>/orgs/<org-id>`. |
+| `yard runner org-layout rollback` | Restore the state taken before the per-organization data layout. Stop the runner first, then start the previous version. |
+| `yard runner adopt-data-dir --yes` | Let the next runner to connect claim this data directory, when the runner it belonged to is gone for good. |
 | `yard runner doctor` | What this machine offers for hosting workspaces: mode, Docker image, GPU and other capabilities, and hosting's listen address and any clash with a direct address (JSON). |
 | `yard runner help` | Print the command summary. Also `yard runner` and `yard runner --help`. |
 
-Only one runner runs per machine. `up` and `start` say so, and do nothing,
-when one is already running.
+One runner serves several organizations (`add-org`), so a machine rarely
+needs more than one. For several runners on one machine, give each its own
+data directory with `--data-dir <path>` on every runner command; each gets its
+own service. `up` and `start` never run two runners on one data directory.
 
 ### yard runner up
 
@@ -131,7 +141,10 @@ when one is already running.
 | `--token <token>` | The runner's token, from **Register runner** on the Runners page. |
 | `--mode docker` or `--mode direct` | How workspaces run: in a container each (default), or as processes on the machine (discouraged). Saved for later runs. |
 | `--yes` | Skip the confirmation for direct mode. |
-| `--service` | Install and start the background service instead of running in this terminal. |
+| `--service` or `--no-service` | Install and start the background service instead of running in this terminal, or do not. Without either, it asks. |
+| `--install-docker` or `--no-install-docker` | Install Docker when it is missing (Linux), or do not. Without either, it asks. |
+| `--wait <seconds>` | How long to wait for the service to come online. |
+| `--verbose` | Also show the runner's log and what the host commands said. |
 | `--rebuild` | Build the workspace image again. |
 | `--no-gpu` | Do not build the GPU image. |
 | `--insecure` | Allow a plain `http://` API address. |
@@ -252,10 +265,13 @@ everything it can do needs edit access to the workspace anyway.
 | Command | What it does |
 | --- | --- |
 | `yard whoami` | Who it acts as, with which role, in which workspace and project. |
-| `yard repo list` | The repositories on the workspace's boards, with the status their block on the board shows (`ready`, `cloning`, `fetching`, `error`); a failure also says why and when it happened. |
+| `yard repo list` | The repositories mounted in the workspace, with the status their block on the board shows (`ready`, `cloning`, `fetching`, `error`); a failure also says why and when it happened. |
 | `yard project list` | The open projects. |
 | `yard project create --title "<title>" [--instructions <file>\|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…` | Create a follow-up project, set up but not started. The instructions (a file, or `-` for stdin) are its spec draft; without them the project is empty. Each repository gets a new `ctr/…` branch from `<base>`, by default the repository's default branch, fetched first, so work merged since is in it; `--repo <repo>@<branch>` works on that existing branch as it is instead. `--repo` defaults to the calling project's repositories, and its linked blocks go with it; `--attach` adds a file (a path relative to `~/workspace`). It prints the new project's name and URL, and the calling project's chat links to it. Needs edit access; at most three per turn or terminal. |
 | `yard project message <project> (--file <path>\|-) [--no-wake]` | From a project's box: send a message to another open project's agent. It appears in that project's chat, marked "From <project>" with a link back, and starts its agent on it (after its current turn when it is busy). `--no-wake` only delivers it; a project not started yet only gets it, and is not started by it. A turn that was itself started by a project message can answer, but its messages never wake the other agent. The sending chat gets a "Message sent to …" line. Needs edit access; at most ten per turn or terminal. |
+| `yard chat list` | The chats you may write to: id, what each is about, status. |
+| `yard chat message <chat\|canvas:<id>\|doc:<id>\|project:<slug>\|workspace> (--file <path>\|-) [--no-wake]` | Send a message to another chat of the workspace (a doc's, a canvas's, the workspace chat or a project's). It is shown there as from this chat and starts that chat's agent on it; `--no-wake` only delivers it. |
+| `yard preview [<port>]` | The ports something in this project's box listens on, each with its private address, or the address of one port. People who can see the project open it signed in to Yard; a dev server on `127.0.0.1` works too, hot reload included. |
 | `yard project note <project> --title "<title>" (--file <path>\|-)` | From a project's box: put a Markdown note on another open project's canvas, ending with a line naming the sending project. It appears as `canvas/<name>.md` in that project, placed where it covers nothing; nothing is posted in its chat. Needs edit access; at most ten per turn or terminal. |
 | `yard worktree list [--project <name>]` | A project's checkouts: repository, worktree or read-only, branch. |
 | `yard worktree add <repo> [--readonly] [--project <name>]` | Check a repository out in the project as a worktree on its branch, or make a read-only checkout writable. Yard's Git view, Git panel and agents see it at once. |

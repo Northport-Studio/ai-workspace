@@ -74,7 +74,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div use:portal class="fixed inset-0 bg-scrim" style="z-index:{z}" data-drawer-scrim onclick={onclose}>
+<div use:portal={true} class="fixed inset-0 bg-scrim" style="z-index:{z}" data-drawer-scrim onclick={onclose}>
 	<div
 		bind:this={panel}
 		role="dialog"

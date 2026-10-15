@@ -72,12 +72,13 @@ send: someone else in the same chat has their own setting. A selection
 always wins over it, and pinned blocks are part of every request either
 way.
 
-On a workspace board:
+On a workspace board, and on the workspace's other pages (docs, files,
+monitors and so on):
 
 - **Only pinned blocks** (the default): the blocks marked Pinned, and
   nothing else until you select more.
-- **The whole workspace**: every block on its boards (the tabs you may
-  open) and every repository connected to it. The agent gets the list of
+- **The whole workspace**: every block on its canvases and docs that you
+  may open, and every repository connected to it. The agent gets the list of
   blocks with where each one's file is; the text of pinned notes is passed
   in full, and it opens the others as it needs them.
 
@@ -85,8 +86,9 @@ In a project:
 
 - **The whole project** (the default): the spec, the linked blocks and the
   project's files.
-- **Only pinned blocks**: the pinned blocks linked to the project and its
-  spec. Pinned blocks you left out on the project's page stay left out.
+- **Only pinned blocks**: the pinned blocks of the workspace and the
+  project's spec. Pinned blocks you left out on the project's page stay
+  left out.
 
 The line above the chat's composer says which one applies: for example
 "Context: the whole workspace, until you select blocks" on a board, or
@@ -96,5 +98,7 @@ The line above the chat's composer says which one applies: for example
 The setting is not used where the context is fixed by the page: a
 [stat's or a prototype's own chat](chat.md#pages-with-their-own-chat), an
 [investigation](investigations.md), a message sent together with a monitor
-or stats, and the turns that write a spec or carry it out (those always
-read everything linked to the project).
+or stats, and the turns that write a spec or carry it out. A project's chat
+also reads the whole project until the project is started, and while it
+waits for your answer to a question (those always read everything linked
+to the project).

@@ -5,7 +5,7 @@ description: Ask your database a question on a board, approve the query an agent
 section: How-to
 group: Plan on the board
 order: 22
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/canvas/stat-blocks.svelte.ts
   - apps/web/src/lib/canvas/block-chats.svelte.ts

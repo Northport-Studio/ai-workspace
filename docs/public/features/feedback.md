@@ -5,7 +5,7 @@ description: Send an idea, a problem or anything else to the Yard team, from any
 section: How-to
 group: Work together
 order: 17
-updated: 2026-10-13
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/feedback/**
   - packages/shared/ui/app/FeedbackDialog.svelte
@@ -22,9 +22,8 @@ In a workspace, choose **Send feedback** (the megaphone) at the right end of
 the footer, the bar along the bottom. It opens the **Send feedback** dialog.
 On a phone it is the **Send feedback** row of the account panel, behind your avatar at the top right.
 
-The same button is in the top bar of the organization's pages, in the
-corner of **Account settings** and at the top of the admin pages, on a
-desktop and on a phone.
+The same button is in the top bar of the organization's pages and in the
+corner of **Account settings**, on a desktop and on a phone.
 
 ## Send feedback
 

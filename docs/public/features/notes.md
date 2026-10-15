@@ -5,7 +5,7 @@ description: Write notes made of blocks, attach images, files and links, and mov
 section: How-to
 group: Plan on the board
 order: 2
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -15,7 +15,7 @@ covers:
   - packages/shared/ui/canvas/NoteBlock.svelte
   - packages/shared/ui/canvas/NoteAttachment.svelte
 ---
-> On a board, notes are listed under **Notes** in the side nav and placed in docs (see [Boards: docs and files](/docs/features/canvas#docs)); a doc itself is written like a note, with **/** for Blocks. On a project's canvas, notes are blocks as described here.
+> On a board, notes are listed under **Notes** in the side nav and placed in docs (see [docs](canvas.md#docs)); a doc itself is written like a note, with **/** for Blocks. On a project's canvas, notes are blocks as described here.
 
 A note is a page of text on the [board](canvas.md). It is made of blocks in
 order: paragraphs, headings, lists, to-dos, quotes, code, dividers, and
@@ -24,8 +24,8 @@ Markdown file in the workspace, so agents can read and write it too.
 
 ## Writing a note
 
-Choose **Add** in the board toolbar, then **Note**, or paste text onto the
-board.
+Choose **Add** in the board toolbar, then **Note, upload or link** (or press
+`N`), or paste text onto the board.
 A new note opens straight away with the caret in its title: an empty title
 and an empty line under it say "Title" and "Write something…" until you
 type, on the board too.
@@ -37,8 +37,8 @@ On a narrow screen the note takes the whole board. When a note's text is
 longer than its block, scroll it with the wheel once it is selected, or on a
 touch screen swipe up and down on the text.
 
-Under the text, **+ Text**, **+ Heading**, **+ List**, **+ To-do** and
-**+ Image or file** add a block at the end. **Close** or `Esc` puts the note
+Under the text, **Add text**, **Add heading**, **Add list**, **Add to-do**
+and **Add image or file** add a block at the end. **Close** or `Esc` puts the note
 away.
 
 ## Formatting
@@ -56,10 +56,15 @@ it. A link you removed with **Unlink** stays removed as you type on.
 
 Type `/` at the start of an empty line to choose what the line becomes:
 Text, Heading 1, Heading 2, Heading 3, Bulleted list, Numbered list, To-do,
-Quote, Code, Divider, or Image or file. Keep typing to filter the list, use
+Quote, Code, Divider, Image or file, and **Reference a block…**. Keep typing to filter the list, use
 the arrow keys and `Enter` to pick, or `Esc` to close it. These block options
 only appear on an otherwise empty line; a `/` inside a word (`a/b`) opens
 nothing.
+
+In a board's doc the menu starts with **Blocks** (Cards, Image or video,
+File, Code from a repository, Link, Project and Table; see
+[docs](canvas.md#docs)). On a Table block the handle's menu has **Add row**,
+**Add column**, **Delete last row** and **Delete last column**.
 
 In a project's spec or a board's doc, `/` also opens after a space in a line
 of text, for a mention: "See /repo" offers **Mention a repository…**, and
@@ -79,7 +84,9 @@ to add a block below it.
 - **Click** it for the block's options: **Turn into** (another kind of text
   block), **Duplicate**, **Move up**, **Move down** and **Delete**. On an
   attachment you also get **Open image**, **Download** or **Open link**, and
-  you can switch a link between a card and a plain link.
+  you can switch a link between a card and a plain link (**Show as card** or
+  **Show as link**), and a reference card between a card and a mention in a
+  line (**Show inline**).
 
 ## Attachments
 
@@ -118,6 +125,13 @@ lines). Pressing it opens the file in [Files](files.md): in a project that
 has a worktree of that repository, the worktree; anywhere else, the
 workspace's read-only copy. A chip for a repository the workspace does not
 have is shown as missing.
+
+A doc can also hold cards for a project, prototype, canvas or research item,
+a branch or a pull request, and `::<ref>` after a code chip's path reads the
+file at that branch, tag or commit. Drop such an object from the sidebar or
+the Files panel onto a doc to add its card. If it cannot be referenced there
+(a doc in itself), a message says why. A prototype's card can be folded to
+one row and unfolded again.
 
 A doc can point at another doc of its board the same way:
 `[[doc:<id>]](title)` in its Markdown. It shows as a **Doc** card, and

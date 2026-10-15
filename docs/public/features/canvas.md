@@ -1,11 +1,11 @@
 ---
 title: "Boards: docs and files"
 slug: features/canvas
-description: A board opens on its docs and projects, with its docs, prototypes, projects and research in the sidebar, docs that gather what a piece of work needs, one composer to start work from anywhere (⌘J), chats per doc, Uploads, and the canvas projects keep.
+description: Docs that gather what a piece of work needs, listed with prototypes, projects and research in the sidebar, one composer to start work from anywhere (⌘J), chats per doc, Uploads, and the canvases the workspace and its projects keep.
 section: How-to
 group: Plan on the board
 order: 1
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - apps/web/src/lib/board/**
   - apps/web/src/lib/editor/page-views.svelte.ts
@@ -30,33 +30,45 @@ covers:
   - apps/web/src/lib/workspace/WorkDock.svelte
   - apps/web/src/lib/workspace/context-ref.ts
   - apps/web/src/lib/workspace/ContextPickerDialog.svelte
+  - apps/web/src/lib/workspace/ContextSelectorDialog.svelte
+  - apps/web/src/lib/workspace/WorkspaceNavHost.svelte
+  - apps/web/src/lib/workspace/SectionOverviewPage.svelte
+  - apps/web/src/lib/workspace/SheetAccessDialog.svelte
+  - packages/shared/ui/app/NavItemMenu.svelte
+  - packages/shared/ui/app/WorkspaceNav.svelte
+  - packages/shared/ui/app/SidebarCustomizeDialog.svelte
   - apps/web/src/lib/workspace/context-picker.svelte.ts
 ---
 
-A board is where a piece of work is gathered: what people said, the screens as
-they are today, the code it touches. It opens on **All docs and projects**, an
-overview of its docs and the workspace's projects, and nothing is opened for
-you until you pick one. A **doc** is a page of text and blocks that grows
-downwards: it gathers what the work needs (pasted text, files, repositories,
-other docs, prototypes, projects and research). Work starts from one
-**composer**, which **Start work** at the bottom of the page (or `⌘J`, from
+A **doc** is where a piece of work is gathered: what people said, the
+screens as they are today, the code it touches. It is a page of text and
+blocks that grows downwards: pasted text, files, repositories, other docs,
+prototypes, projects and research. Nothing is opened for you: the workspace
+opens on **Home**, and you pick a doc from the sidebar or from the **Docs**
+page. Work starts from one **composer**, which **Start work** (or `⌘J`, from
 anywhere in the workspace) opens over whatever you are looking at. The
-projects that come out of it live under the board that started them. What
-you ask is answered in the **chats** on the right, each kept with the doc it
-was started on, or with the board when no doc was open. Everyone in the
-workspace sees the same board, live.
+projects that come out of it are listed under **Work**. What you ask is
+answered in the **chats** on the right, each kept with the doc it was started
+on. Everyone in the workspace sees the same docs, live.
 
-The boards are listed in the sidebar, under **Home** and **Files**. A board
-unfolds in place into four groups, each with its count and folding on its
-own: **Docs** (the open doc marked, with how many chats each has, and **+ New
-doc** at the end), **Prototypes**, **Projects** (the projects started on the
-board; "needs you" in the warning colour, a dot while one runs) and
-**Research** (its [investigations](investigations.md), a dot while they
-run). A board's chevron folds or unfolds it without opening it; its name
-opens it. The docs and prototypes of a board you have not opened yet are
-listed once you open it (**Open the board**). The button on the Home row (or
-`⌘B`/`Ctrl+B`) collapses the sidebar to its rail, and its right edge is
-dragged to make it wider.
+The sidebar is the same on every page. At the top are **Home** and **Files**,
+then **Monitors**, **Insights**, **Apps** and **Feedback**. Under them come
+the lists of what the workspace holds, each folding on its own, with a **+**
+that starts the composer in its mode and a name that opens a page of its own:
+**Pinned**, **Docs** (**+** is **New doc**; archived docs wait under
+**Archived**), **Prototypes**, **Work** (the projects: "needs you" in the
+warning colour, a dot while one runs), **Investigate** (each
+[investigation](investigations.md), a dot while it runs), **Repositories** and
+**Canvases**. At the foot are **Repositories**, **People**, **Settings** and
+the runner's state. **Customize sidebar** at the head of the lower places
+hides a list or a place and puts them in your order; hidden pages still open
+by their address. The button on the Home row (or `⌘B`/`Ctrl+B`) collapses the
+sidebar to its rail, and its right edge is dragged to make it wider. The keys
+`1` to `3` go to Home, Work and Monitors.
+
+The **Docs**, **Prototypes**, **Canvases** and **Investigate** pages show
+every item as a card with a search field and a **New …** button; a card has
+the same **⋯** menu as its sidebar row.
 
 Every row of a doc, prototype, project or research has a **⋯** menu. It
 starts with what the item is ("Doc · Launch · 3 references", "Project ·
@@ -65,30 +77,36 @@ composer](#start-work) with the item in its context), **New chat** (a chat
 on it in the chat column) and **Open beside** (a tab in the chat column).
 Under **Use it as context**: **Add to the open composer** (while one is
 open), **Mention in this chat** (puts an `@` mention in the open chat's
-message) and **Reference in…**, a searchable list of the docs of the board on
-screen (**Open now** first, then **On <board>**), which puts a reference to the
-item at the end of the doc you pick. Then **Copy link**, **Rename**,
-**Duplicate** (docs), **Tick the whole doc** (docs), **Archive** (docs;
-**Close project** for a project) and **Delete…** (docs). There is no "Move to
-board". A row can also be dragged onto the work composer to add it as
-context.
+message), **Add to…** (a doc or an open project: the same as dropping the row
+on it) and **Reference in…**, a searchable list of docs (**Open now** first),
+which puts a reference to the item at the end of the doc you pick. Then **Pin
+to the sidebar** (**Unpin**), **Copy link**, **Rename**, **Duplicate** (docs),
+**Tick the whole doc** (docs), **Archive** or **Restore** (docs; **Close
+project** for a project) and **Delete…** (docs and prototypes). A row can
+also be dragged onto the work composer, a chat's reply box, a doc or a
+project to add it as context.
+
+**Pinned** lists what you pinned from a row's menu or by dragging it there
+(docs, prototypes, projects, research, repositories, files), in your order, and
+the blocks pinned on a canvas. Pins are yours; they do not change what the
+agent reads.
 
 ## Docs {#docs}
 
-A doc is text with the board's blocks placed in it: one block at full width
+A doc is text with blocks placed in it: one block at full width
 (a picture, a file with its preview, a code excerpt, a project with its
 progress, a prototype), or several as **Cards**, a group that wraps three to a
-row. The board's **Docs** group in the sidebar lists them; **+ New doc** adds
-one. A new doc is **Untitled**: once something is written in it, it offers
+row. The **Docs** list in the sidebar and the **Docs** page show them; **+**
+(**New doc**) adds one. A new doc is **Untitled**: once something is written in it, it offers
 three names (from your own agent account), and takes the first one after five
 minutes if nobody picks one. Its row says **naming…** until then. A new
-workspace has no doc: its board starts on the overview, with **New doc**.
+workspace has no doc yet: **New doc** on the Docs page makes the first.
 
-An archived doc leaves the list and waits under **Archived** in the board's
-Docs group and on the overview, where **Restore** brings it back.
-**Delete…** asks first, and any doc can go, the last one too: the board then
-shows the overview. The files placed in a deleted doc stay in the board's
-library.
+An archived doc leaves the list and waits under **Archived** in the sidebar's
+Docs list and last on the Docs page; **Restore** (in its menu, or on its
+page) brings it back. **Delete…** asks first, and any doc can go, the last
+one too; you land on Home. The files placed in a deleted doc stay in the
+workspace's files.
 
 Type **/** on an empty line for **Blocks**: Cards, Image or video, File, Code
 from a repository, Link, Project and Table, each with a line saying what it is.
@@ -96,11 +114,11 @@ They, headings and the divider only appear on an otherwise empty line. After
 a space in a line of text, **/** offers **Mention a repository…** instead
 ("See /repo"), put in the line; inside a word (`a/b`) it opens nothing.
 The menu filters as you type (`/car`); **Enter** inserts, **Esc** keeps what
-you typed as text. Picking one opens a list of the board's blocks of that kind,
-and the board's other docs.
+you typed as text. Picking one opens a list of the blocks of that kind,
+and the other docs.
 
 To place a file of the workspace, open it from the [Files
-panel](files.md#files-panel) and press **Add to this doc**. Drag a block's
+page](files.md#files-page) and press **Add to this doc**. Drag a block's
 handle to move it: a line shows where it lands, between blocks or between the
 cards of a Cards block. Drag a card to reorder it. A block on its own
 (a picture, a file…) dragged onto a Cards block, by itself or by its handle,
@@ -113,25 +131,28 @@ that card. With the Cards block selected, or the cursor inside it, pasted files
 go in as its last cards.
 
 Each doc is a Markdown file on the runner, `docs/<slug>.md`: its title as the
-heading, a placed block as `[[block:<id>]](label)`, another doc of the board as
+heading, a placed block as `[[block:<id>]](label)`, another doc as
 `[[doc:<id>]](title)`, a Cards block as a ` ```cards ` fence of them, and a
 question the agent asks as a ` ```question ` fence (see
 [below](#questions)). Editing that file (an agent, or you in a terminal)
 changes the doc for everyone.
 
-Boards from before docs were moved once, for everyone: each tab became a doc
+Canvases from before docs were moved once, for everyone: each tab became a doc
 named after it, a group became a heading followed by a Cards block of its
 members, and the other blocks are listed in reading order. An old link to a tab
 opens the doc it became.
 
 ## The doc page {#doc-page}
 
-The doc's header has the board's name, small, over the doc's title and its
-**Saved** pill; then, at the right, **N picked · Clear** while something is
-ticked, the doc's repositories, **Add reference**, **Chat N** while the chat
-column is hidden, who else has the board open, and the **⋯** menu (Rename,
-Tick the whole doc, Archive, Delete…). On a phone the header keeps the title,
-the chats button with how many chats the doc has, and **⋯**.
+The doc's header has the doc's title, with its **Saved** pill; then, at the
+right, **N picked · Clear** while something is ticked, **Start work**, the
+doc's repositories, **Add reference**, **Chat N** while the chat column is
+hidden, who else has the doc open, and the **⋯** menu (Rename, Tick the whole
+doc, **Access…** for whoever manages it, Collapse or Expand prototypes,
+Archive or Restore, Delete…). **Access…** sets who can open the doc: see
+[sharing and roles](sharing-and-roles.md#boards). On a phone the header keeps
+the title, **Start work**, the chats button with how many chats the doc has,
+and **⋯**.
 
 **Add reference** opens the **/** menu on a new line at the end of the doc.
 References read as typed cards, each with its kind: **Linked file** (a file
@@ -159,8 +180,7 @@ chips. The choice is kept on the doc, for everyone.
 
 ### Linked work {#linked-work}
 
-A project started with the doc in its context (and made on the doc's board)
-keeps the doc it came from. The doc then shows a band under its header, one
+A project started with the doc in its context keeps the doc it came from. The doc then shows a band under its header, one
 row per open project, the running ones first: **Linked work:** the project,
 its state ("Working", "Needs you"), its progress, "step 3 of 6" and **Open
 project**.
@@ -183,12 +203,12 @@ stays a code block. Viewers see the questions without being able to answer.
 The agent asks in the doc on runners from version 0.31.0; on older ones it
 asks in the chat.
 
-## Files of a board {#files}
+## Files of a doc {#files}
 
-A board's files are in the workspace's [Files panel](files.md#files-panel),
-which **Files** in the sidebar opens beside it: a folder per board with its
-docs, `prototypes/` and `research/`, then `uploads`, the repositories,
-monitors and sources.
+The files of the workspace are in its [Files page](files.md#files-page)
+(**Files** in the sidebar): the docs,
+`prototypes/` and `research/`, then `uploads`, the repositories, monitors and
+sources.
 
 **Opening and ticking are separate.** A file opened from a doc block, the
 Files panel, Uploads, a chat or a prototype's page opens in the **file
@@ -203,7 +223,7 @@ To tick a doc, use its box on the overview, or **Tick the whole doc** in its
 **⋯** menu (on the page or its row); the doc then says so, and a box in the
 doc's margin picks a single section instead. The bar shows **N picked ·
 Clear**. What is ticked stays ticked when you switch pages, and goes with work
-started on the board as chips of their own (see [below](#work-composer)).
+started from there as chips of their own (see [below](#work-composer)).
 
 **The page you are on is not read by itself.** The open doc is never ticked
 or added for you: the work composer offers it with **Add this doc** instead,

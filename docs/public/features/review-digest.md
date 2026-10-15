@@ -5,7 +5,7 @@ description: The review digest of a finished project: what changed, what to read
 section: How-to
 group: Run a project
 order: 21
-updated: 2026-10-14
+updated: 2026-10-15
 covers:
   - apps/runner/src/review/digest.ts
   - apps/runner/src/review/structure.ts
@@ -18,8 +18,13 @@ covers:
   - apps/web/src/lib/review/ReviewSection.svelte
 ---
 
-When a project reaches **Review**, its page shows the pull request read for
-review, under the stage tracker. It has three tabs, and the one you pick is
+The digest is off until you turn it on: when a project reaches **Review**,
+its page offers **Turn on review digest**, and **Turn off digest** beside
+the tabs switches it off again. The choice is kept in this browser, and the
+runner does no analysis for a project nobody asked it for.
+
+Once on, the page shows the pull request read for review, under the stage
+tracker. It has three tabs, and the one you pick is
 kept in the address (`?review=brief`, `structure` or `diff`):
 
 - **Review brief**: how big the change is and how much of it to read closely,
@@ -75,5 +80,6 @@ changed** bullets and one sentence per change to read first. Each points at
 the changes it comes from. The agent cannot fold, order or tick anything, and
 when it fails the brief shows without its words.
 
-**Ask about this** puts a change in the Agent composer as a chip. Your next
+**Ask about this** on a change, or **Ask the agent** above the table for the
+whole pull request, puts it in the Agent composer as a chip. Your next
 message carries that change's paths, lines and reach to the agent.
