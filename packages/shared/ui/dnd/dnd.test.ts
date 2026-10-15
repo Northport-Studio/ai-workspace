@@ -158,3 +158,16 @@ describe("registries", () => {
 		expect(type.asDocNode!(real, { boardId: "other" })).toEqual({ node: "reference", attrs: { kind: "link", target: "https://app.test/doc", title: "Spec" } });
 	});
 });
+
+describe("a repository ref as a work ref", () => {
+	test("a branch and a pull request make the repository at that ref and go back to an item", async () => {
+		const { itemOfWorkRef, workRefOfItem } = await import("../app/composer/work.ts");
+		const branch = workRefOfItem({ type: "repo-branch", id: "feat/x", label: "web@feat/x", source: { repoId: "r1" }, data: { ref: { type: "branch", name: "feat/x" } } });
+		expect(branch).toMatchObject({ kind: "repo", id: "r1", repoId: "r1", ref: { type: "branch", name: "feat/x" } });
+		const item = itemOfWorkRef(branch!);
+		expect(item).toMatchObject({ type: "repo-branch", id: "feat/x", source: { repoId: "r1" }, data: { ref: { type: "branch", name: "feat/x" } } });
+		const pull = workRefOfItem({ type: "repo-pr", id: "feat/x", label: "web#12", source: { repoId: "r1" }, data: { ref: { type: "pr", name: "feat/x", number: 12 } } });
+		expect(pull?.ref).toEqual({ type: "pr", name: "feat/x", number: 12 });
+		expect(workRefOfItem({ type: "repo-branch", id: "x", label: "x", source: {} })).toBeNull();
+	});
+});

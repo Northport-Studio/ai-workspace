@@ -9,7 +9,7 @@ import type { WorkRef } from "@yard/shared/ui";
 const KINDS: readonly NavPin["kind"][] = ["doc", "prototype", "project", "research", "block", "file", "repo"];
 
 /** The one key of a pin: `doc:<id>`, and `file:<path>` for a file. */
-export const pinKey = (pin: Pick<NavPin, "kind" | "id" | "ref">): string => `${pin.kind}:${pin.id}${repoRefSuffix(pin.ref)}`;
+export const pinKey = (pin: Pick<NavPin, "kind" | "id" | "ref">): string => `${pin.kind}:${pin.id}${pin.kind === "file" ? "" : repoRefSuffix(pin.ref)}`;
 
 /** A file is identified by its path. */
 const repoRefSuffix = (ref?: { type: string; name: string; number?: number }): string => (ref ? `@${ref.type}:${ref.number ?? ref.name}` : "");
