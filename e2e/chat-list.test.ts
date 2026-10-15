@@ -30,14 +30,14 @@ describe("the chat column", () => {
 			const shown = () => page!.getAttribute(`${SIDEBAR}[data-chat-id]`, "data-chat-id");
 			const first = await until("the first chat", shown, (id) => !!id, 20_000);
 			await page.fill(`${SIDEBAR} textarea`, "@@say Summarise the board.");
-			await page.click(`${SIDEBAR} [aria-label='Message composer'] button:text-is('Send')`);
+			await page.click(`${SIDEBAR} [aria-label='Message composer'] [data-composer-send]`);
 			await page.waitForSelector(`${SIDEBAR}[data-chat-status='idle'] [data-chat-message='agent']`, T);
 
 			// A second chat whose agent is still at work.
 			await page.click(`${SIDEBAR} [data-chat-new-tab]`);
 			const second = await until("the new chat", shown, (id) => !!id && id !== first, 20_000);
 			await page.fill(`${SIDEBAR} textarea`, "@@say Looking into it.\n@@sleep 15000\n@@say Done.");
-			await page.click(`${SIDEBAR} [aria-label='Message composer'] button:text-is('Send')`);
+			await page.click(`${SIDEBAR} [aria-label='Message composer'] [data-composer-send]`);
 			await page.waitForSelector(`${SIDEBAR}[data-chat-status='running']`, T);
 
 			// The list: one row per chat, the working one says so, and a row opens its chat.

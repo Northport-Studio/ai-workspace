@@ -34,7 +34,7 @@ async function openWorkspace(who: Who, path = "/:org/w/:workspace"): Promise<Pag
 }
 async function send(page: Page, text: string) {
 	await page.fill(`${SIDEBAR} textarea`, text);
-	await page.click(`${SIDEBAR} [aria-label='Message composer'] button:text-is('Send')`);
+	await page.click(`${SIDEBAR} [aria-label='Message composer'] [data-composer-send]`);
 }
 const status = (page: Page, value: string) => page.waitForSelector(`${SIDEBAR}[data-chat-status='${value}']`, T);
 /** The last agent reply as read: without what its turn used, which shows only while the pointer rests on it. */
