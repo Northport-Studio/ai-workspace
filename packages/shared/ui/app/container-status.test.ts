@@ -114,7 +114,7 @@ describe("shipState", () => {
 		expect(shipState([repo({ pr: pr("open") })])).toBe("mergeable");
 		expect(shipState([repo({ pr: pr("merged") }), repo({ pr: pr("open") })])).toBe("mergeable");
 		expect(shipState([repo({ pr: pr("merged") }), repo({ mode: "readonly", commits: 0 })])).toBe("merged");
-		expect(containerStatusInfo("done", { agentState: "idle", ship: "needs_pr" }).label).toBe("Needs PR");
+		expect(containerStatusInfo("done", { agentState: "idle", ship: "needs_pr" }).label).toBe("Ready for PR");
 		expect(containerStatusInfo("done", { agentState: "idle", ship: "merged" }).label).toBe("Merged");
 	});
 

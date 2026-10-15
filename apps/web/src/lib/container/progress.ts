@@ -192,7 +192,7 @@ export function statusCriteria(container: ContainerDto): { done: number; total: 
 	return { done: container.criteria.done, total: container.criteria.total, accepted: !!container.criteria.acceptedAt };
 }
 
-/** Where a done project's branches stand (Needs push, Needs PR, Mergeable, Merged…) for its status label; null before done. */
+/** Where a done project's branches stand (Ready to push, Ready for PR, Ready to merge, Merged…) for its status label; null before done. */
 export function statusShip(container: Pick<ContainerDto, "status" | "repos">): ContainerShip | null {
 	return container.status === "done" ? shipState(container.repos) : null;
 }

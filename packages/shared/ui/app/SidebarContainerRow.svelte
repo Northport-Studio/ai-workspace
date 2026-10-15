@@ -23,7 +23,7 @@
 		agentState: ContainerAgentState;
 		/** The spec's criteria: a done project with some still open (and not accepted) reads "K criteria open". */
 		criteria?: ContainerStatusCriteria | null;
-		/** Where a done project's branches stand (`shipState`): it reads "Needs push", "Needs PR", "Mergeable", "Merged"… instead of "Done". */
+		/** Where a done project's branches stand (`shipState`): it reads "Ready to push", "Ready for PR", "Ready to merge", "Merged"… instead of "Done". */
 		ship?: ContainerShip | null;
 		/** Its worktrees\' pull requests: all merged reads "Merged" once it is done. */
 		prs?: readonly ContainerStatusPr[] | null;

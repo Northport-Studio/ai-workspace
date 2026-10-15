@@ -115,8 +115,8 @@ to the project or to the block on its board. Something deleted since is
 listed as removed. An entry that was **New** becomes **Seen**.
 
 A project made from an entry shows its state next to its link, as the
-sidebar reads it: **Working**, **Needs input**, **Needs push**,
-**Needs PR**, **Mergeable**, **Merged**. The entry follows the project:
+sidebar reads it: **Working**, **Needs input**, **Ready to push**,
+**Ready for PR**, **Ready to merge**, **Merged**. The entry follows the project:
 
 - Once the project is started and its worktrees are set up, the entry
   becomes **In progress**, marked by whoever started it (**Write spec**

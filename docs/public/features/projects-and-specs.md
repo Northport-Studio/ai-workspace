@@ -498,9 +498,9 @@ the next step, as its filled button:
 
 Until then, a project whose agent is done reads where its branches stand,
 in the sidebar, on the Projects page and in the **Projects** tab of the
-workspace settings, rather than a plain **Done**: **Needs push** (work
-not committed or not on GitHub yet), **Needs PR**, **PR conflicts**,
-**PR open** (GitHub is still checking it), **Mergeable**, and **Merged**
+workspace settings, rather than a plain **Done**: **Ready to push** (work
+not committed or not on GitHub yet), **Ready for PR**, **PR conflicts**,
+**PR open** (GitHub is still checking it), **Ready to merge**, and **Merged**
 once every pull request is in. A project that changed nothing reads
 **Done**.
 A project whose pull requests are all merged reads **Merged** even when

@@ -44,11 +44,11 @@ export function shipState(repos: readonly ContainerShipRepo[]): ContainerShip | 
 
 /** A ship state as the status reads it. */
 export const SHIP_STATUS: Record<ContainerShip, { label: string; tone: ContainerStatusInfo["tone"] }> = {
-	needs_push: { label: "Needs push", tone: "warn" },
-	needs_pr: { label: "Needs PR", tone: "warn" },
+	needs_push: { label: "Ready to push", tone: "warn" },
+	needs_pr: { label: "Ready for PR", tone: "warn" },
 	conflicts: { label: "PR conflicts", tone: "danger" },
 	checking: { label: "PR open", tone: "info" },
-	mergeable: { label: "Mergeable", tone: "ok" },
+	mergeable: { label: "Ready to merge", tone: "ok" },
 	merged: { label: "Merged", tone: "ok" },
 };
 
@@ -115,8 +115,8 @@ const STAGE: Record<ContainerStatus, number> = { creating: 0, draft: 1, ready: 2
  * A done project whose agent is at work again reads "Working" (it stays at the Done stage, which it falls back to).
  * A done project with spec criteria still unticked never reads plain "Done": it reads "K criteria open" (yellow) until
  * they are ticked or someone accepts it as it is. Without criteria (no spec), or once they are all ticked or accepted,
- * it reads where its branches stand (`ship`, from `shipState`): "Needs push", "Needs PR", "PR conflicts", "PR open",
- * "Mergeable" or "Merged"; "Done" when it changed nothing or the caller has no repositories to give. A project whose agent left work running in the box (a test run, a dev server) reads "Working in
+ * it reads where its branches stand (`ship`, from `shipState`): "Ready to push", "Ready for PR", "PR conflicts", "PR open",
+ * "Ready to merge" or "Merged"; "Done" when it changed nothing or the caller has no repositories to give. A project whose agent left work running in the box (a test run, a dev server) reads "Working in
  * background" at the Draft, Working and Done stages until the agent picks it up.
  * A draft reads "Draft" only while no agent is at it: a turn that runs there (a chat message after a Stop, a question
  * about the spec) reads "Working", as it does at the Done stage, and the stage stays Draft.
