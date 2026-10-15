@@ -10,7 +10,7 @@
 	import { VaultState } from "#lib/state/vault.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
-	import { cancelRunnerUpdate, updateRunner } from "#lib/runners/update.ts";
+	import { cancelRunnerUpdate, restartRunner, updateRunner } from "#lib/runners/update.ts";
 	import RunnerUpdateConfirm from "#lib/runners/RunnerUpdateConfirm.svelte";
 	import type { Platform } from "#lib/runners/register-steps.ts";
 	import RunnerSetupSteps from "#lib/runners/RunnerSetupSteps.svelte";
@@ -214,6 +214,9 @@
 								<Button variant="ghost" size="sm" onclick={() => cancelRunnerUpdate(runners, runner)}>Cancel update</Button>
 							{:else if runner.online && !runners.updating[runner.id] && runnerUpdateNotice(runner, latest?.version)}
 								<Button variant="primary" size="sm" loading={runners.updateBusy === runner.id && !runners.updateMode} onclick={() => updateRunner(runners, runner)}>Update</Button>
+							{/if}
+							{#if runner.online && !runners.updating[runner.id]}
+								<Button variant="ghost" size="sm" loading={runners.restartBusy === runner.id} onclick={() => restartRunner(runners, runner)}>Restart</Button>
 							{/if}
 							<Button variant="ghost" size="sm" href={runnerSettingsUrl(page.url.href, runner.id)}>Settings</Button>
 						{/if}
