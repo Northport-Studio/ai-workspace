@@ -1088,7 +1088,7 @@ describe("two orgs on one proxy", () => {
 		expect(docker.calls.filter((c) => c[0] === "run" && c.some((x) => x.startsWith("yard-proxy-")))).toHaveLength(1);
 
 		await a.call("app.start", request({ instanceId: "hin_a" }));
-		await b.call("app.start", request({ instanceId: "hin_b", hosts: [{ port: "web", host: "web-p1-atlas.beta.test", visibility: "team" }] }));
+		await b.call("app.start", request({ instanceId: "hin_b", hosts: [{ port: "web", host: "web-p1-atlas.beta.test", visibility: "team", edge: false }] }));
 		await until(() => existsSync(join(a.dir, "proxy", "dynamic", "app-o-beta--hin-b.yml")), 5000, "org B's route file");
 
 		const dyn = join(a.dir, "proxy", "dynamic");

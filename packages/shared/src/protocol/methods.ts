@@ -879,6 +879,12 @@ export const runnerEvents = {
 	"monitor.step": z.object({ workspaceId: z.string(), runId: z.string(), step: StepResult }),
 	/** An update waits for the runner to be idle, or no longer does (0.30.0+). Sent when it changes and, while one waits, on every connection. */
 	"runner.updatePending": z.object({ pending: z.boolean() }),
+	/** The org's quota usage on this runner changed (a box or app started, stopped or was resized), or its limits did. */
+	"runner.quota": z.object({
+		orgId: z.string(),
+		used: z.object({ boxes: z.number().int(), apps: z.number().int(), cpu: z.number(), memoryMb: z.number() }),
+		limit: z.object({ boxes: z.number().int().optional(), apps: z.number().int().optional(), cpu: z.number().optional(), memoryMb: z.number().optional() }),
+	}),
 	/** The load gate changed state (`load.ts`). */
 	"runner.load": z.object({ state: LoadState, cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), running: z.number().int(), queued: z.number().int() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),

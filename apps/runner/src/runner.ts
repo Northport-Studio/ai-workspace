@@ -231,6 +231,7 @@ export class Runner {
 		this.boxes = new BoxManager(config, this.driver);
 		this.quota = new QuotaLedger(config.orgId ?? "default", config.quota);
 		this.boxes.quota = this.quota;
+		this.quota.onChange = () => this.api.emit("runner.quota", this.quota.report());
 		this.boxes.onIdle = () => void this.installPendingUpdate();
 		if (config.driver === "docker") this.boxes.sidecars = new DockerSidecars(exec, config.dataDir, DOCKER_SIDECAR_IMAGE, ensureOwner(orgRoot(config)).instanceId);
 		this.hostSampler = new HostSampler(config.homeRoot);
@@ -1684,7 +1685,7 @@ export class Runner {
 		const found = await detectCapabilities(this.config);
 		this.boxes.gpuAvailable = found.gpu.length > 0;
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
-		return { ...found, hosting: await this.hosting.capabilities(), vault: true };
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true, quota: this.quota.report() };
 	}
 
 	/** Records whether an update waits for the runner to be idle, and tells the API when that changes. */

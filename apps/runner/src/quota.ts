@@ -1,6 +1,6 @@
 export type Quota = { boxes?: number; apps?: number; cpu?: number; memoryMb?: number };
 export type Usage = { boxes: number; apps: number; cpu: number; memoryMb: number };
-export type Demand = { kind: "box" | "app"; cpu?: number; memoryMb?: number; /** resize: what the container held before */ replaces?: { cpu?: number; memoryMb?: number } };
+export type Demand = { kind: "box" | "app"; cpu?: number; memoryMb?: number; /** What the container belongs to (a box's workspace), for resizes. */ tag?: string; /** resize: what the container held before */ replaces?: { cpu?: number; memoryMb?: number } };
 
 export class QuotaError extends Error {
 	constructor(readonly orgId: string, readonly resource: keyof Usage, readonly used: number, readonly limit: number, readonly wanted: number) {
@@ -13,10 +13,32 @@ export class QuotaError extends Error {
  * container the org has. `check` refuses a start or resize that would pass a limit; unset limits never refuse.
  */
 export class QuotaLedger {
-	private items = new Map<string, Required<Pick<Demand, "kind">> & { cpu: number; memoryMb: number }>();
+	private items = new Map<string, Required<Pick<Demand, "kind">> & { cpu: number; memoryMb: number; tag?: string }>();
+	/** Told after every change of what is used or of the limits (the runner reports it to the API). */
+	onChange?: () => void;
 	constructor(readonly orgId: string, private quota: Quota = {}) {}
 
-	setQuota(q: Quota) { this.quota = q; }
+	setQuota(q: Quota) {
+		this.quota = q;
+		this.onChange?.();
+	}
+
+	/**
+	 * A resize of everything tagged `tag` (a workspace's boxes) to `cpu` and `memoryMb` (null: unchanged) is checked
+	 * against the org's totals before it is applied: the sum over all containers, not one container's limit.
+	 */
+	checkResize(tag: string, cpu: number | null, memoryMb: number | null): void {
+		const u = this.usage();
+		let dCpu = 0, dMem = 0;
+		for (const i of this.items.values()) {
+			if (i.tag !== tag) continue;
+			if (cpu !== null) dCpu += cpu - i.cpu;
+			if (memoryMb !== null) dMem += memoryMb - i.memoryMb;
+		}
+		const q = this.quota;
+		if (q.cpu !== undefined && dCpu > 0 && u.cpu + dCpu > q.cpu) throw new QuotaError(this.orgId, "cpu", u.cpu, q.cpu, dCpu);
+		if (q.memoryMb !== undefined && dMem > 0 && u.memoryMb + dMem > q.memoryMb) throw new QuotaError(this.orgId, "memoryMb", u.memoryMb, q.memoryMb, dMem);
+	}
 
 	usage(): Usage {
 		const u: Usage = { boxes: 0, apps: 0, cpu: 0, memoryMb: 0 };
@@ -50,8 +72,11 @@ export class QuotaLedger {
 		const had = this.items.get(id);
 		// Admitting the same container again (a restart) replaces what it held instead of counting twice.
 		this.check(had ? { ...d, replaces: { cpu: had.cpu, memoryMb: had.memoryMb } } : d);
-		this.items.set(id, { kind: d.kind, cpu: d.cpu ?? 0, memoryMb: d.memoryMb ?? 0 });
+		this.items.set(id, { kind: d.kind, cpu: d.cpu ?? 0, memoryMb: d.memoryMb ?? 0, ...(d.tag ? { tag: d.tag } : {}) });
+		this.onChange?.();
 	}
 
-	release(id: string): void { this.items.delete(id); }
+	release(id: string): void {
+		if (this.items.delete(id)) this.onChange?.();
+	}
 }

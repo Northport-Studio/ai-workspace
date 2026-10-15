@@ -1,4 +1,4 @@
-import type { QuotaLedger } from "../quota.ts";
+import { QuotaError, type QuotaLedger } from "../quota.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type BoxLimits, effectiveLimits, isValidContainerSlug, wholeCores } from "@yard/shared";
@@ -166,6 +166,15 @@ export class BoxManager {
 		const same = (a: BoxLimits | undefined, b: BoxLimits | undefined) => (a?.cpus ?? null) === (b?.cpus ?? null) && (a?.memoryMb ?? null) === (b?.memoryMb ?? null) && (a?.shmMb ?? null) === (b?.shmMb ?? null);
 		const projects = shape.projects ? [...new Set([...Object.keys(wasProjects), ...Object.keys(shape.projects)])].filter((slug) => !same(wasProjects[slug], shape.projects![slug])) : [];
 		if (!limitsChanged && !hostChanged && !projects.length) return { all: false, projects: [] };
+		// A resize that would take the org past its CPU or memory total is refused before it is saved.
+		if (limitsChanged && next && this.quota) {
+			try {
+				this.quota.checkResize(workspaceId, next.cpus, next.memoryMb);
+			} catch (err) {
+				if (err instanceof QuotaError) throw new RpcError("quota_exceeded", err.message);
+				throw err;
+			}
+		}
 		this.prefs.update((v) => {
 			if (limitsChanged) {
 				v.limits ??= {};
@@ -278,7 +287,14 @@ export class BoxManager {
 		if (!starting) {
 			starting = (async () => {
 				const wasRunning = await this.driver.running(spec.id);
-				if (this.quota) this.quota.admit(`box:${spec.id}`, { kind: "box", cpu: Number(spec.limits.cpus) || 0, memoryMb: parseMemoryMb(spec.limits.memory) });
+				if (this.quota) {
+					try {
+						this.quota.admit(`box:${spec.id}`, { kind: "box", cpu: Number(spec.limits.cpus) || 0, memoryMb: parseMemoryMb(spec.limits.memory), tag: spec.workspaceId });
+					} catch (err) {
+						if (err instanceof QuotaError) throw new RpcError("quota_exceeded", err.message);
+						throw err;
+					}
+				}
 				// The sidecar (and the network the box joins) first; it holds the workspace's own ceilings, not a project's.
 				if (spec.docker && this.sidecars) await this.sidecars.ensure({ workspaceId: spec.workspaceId, gid: spec.gid, limits: limitsFor(this.effectiveLimitsOf(spec.workspaceId, null)) });
 				await this.driver.ensure(spec);

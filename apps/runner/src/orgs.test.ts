@@ -81,3 +81,21 @@ describe("quota config", () => {
 		expect(loadConfig({ ...base, RUNNER_QUOTA_BOXES: "3", RUNNER_QUOTA_CPU: "8", RUNNER_QUOTA_MEMORY_MB: "16384" }).quota).toEqual({ boxes: 3, cpu: 8, memoryMb: 16384 });
 	});
 });
+
+describe("quota resize and reporting", () => {
+	it("refuses a resize that would pass the total and reports every change", () => {
+		const l = new QuotaLedger("a", { cpu: 4 });
+		let changes = 0;
+		l.onChange = () => changes++;
+		l.admit("b1", { kind: "box", cpu: 1, memoryMb: 100, tag: "ws1" });
+		l.admit("b2", { kind: "box", cpu: 1, memoryMb: 100, tag: "ws1" });
+		l.admit("b3", { kind: "box", cpu: 1, memoryMb: 100, tag: "ws2" });
+		expect(changes).toBe(3);
+		// ws1 has two boxes: 3 cores each would bring the sum to 9 > 4, though 3 fits one container.
+		expect(() => l.checkResize("ws1", 3, null)).toThrow(QuotaError);
+		l.checkResize("ws1", 1.5, null);
+		l.release("b3");
+		expect(changes).toBe(4);
+		expect(l.report()).toMatchObject({ orgId: "a", used: { boxes: 2, cpu: 2 }, limit: { cpu: 4 } });
+	});
+});
