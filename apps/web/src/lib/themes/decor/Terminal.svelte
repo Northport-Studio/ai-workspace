@@ -3,4 +3,4 @@
 	let { actions: _actions }: { actions: ThemeActions } = $props();
 </script>
 
-<div class="decor-scan"></div>
+
