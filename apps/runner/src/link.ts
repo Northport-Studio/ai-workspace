@@ -91,6 +91,8 @@ export class Link implements ApiChannel {
 	private readonly pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 	private readonly streams = new Map<string, OpenStream>();
 	runnerId: string | null = null;
+	/** From `welcome`: the organization an org runner's token belongs to (null for a personal or official runner). */
+	org: string | null = null;
 	/** Connected, but held by the API until an admin approves this machine. */
 	pendingApproval = false;
 	/** The API knows this token, but another process of the same runner holds the link (see `LinkCloseCode.duplicate`). */
@@ -340,6 +342,7 @@ export class Link implements ApiChannel {
 				this.directKeys = message.directKeys ?? [];
 				this.webOrigins = message.webOrigins ?? [];
 				this.runnerId = message.runnerId;
+				this.org = message.org ?? null;
 				this.backoff = this.options.backoffMinMs ?? BACKOFF_MIN_MS;
 				log.info("link_connected", { runnerId: message.runnerId, name: message.name, scope: message.scope, org: message.org ?? undefined, api: this.options.apiUrl });
 				this.options.onConnected?.(message.runnerId);

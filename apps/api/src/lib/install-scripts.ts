@@ -38,7 +38,8 @@ export function installSh(apiUrl: string): string {
 # yard that comes first on PATH is named, with how to remove it.
 # The setup asks for what is missing, installs and starts the service, and follows it until the runner is online.
 # Run again with the same token, it updates the executable and restarts the runner. With another runner's token on a
-# machine that has a runner, it offers to add a second runner in its own data directory (or use --data-dir).
+# machine that has a runner, it offers to add that token's org to the existing runner (the default), or to set up
+# a second runner in its own data directory (advanced, or use --data-dir), or to replace the runner.
 # Afterwards: yard runner list · yard runner service status | logs -f | restart · yard runner config show
 set -eu
 

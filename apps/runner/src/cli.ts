@@ -86,6 +86,10 @@ Usage:
                                                   and DNS, the TXT record, Docker, ports and the edge tunnel checked
   yard runner hosting set [--listen <host:port>] [--cert <file> --key <file>] [--acme-email <email>] [--dns-token-file <file>]
                                                   Hosting's settings that stay on this machine
+  yard runner add-org <org-id> <token>            Add an organization to this runner: it serves it too, within seconds, no restart
+  yard runner remove-org <org-id>                 Stop serving an organization; its data stays under <data-dir>/orgs/<org-id>
+  yard runner org-layout rollback                 Restore the state taken before the per-org layout (stop the runner first,
+                                                  then start the previous version)
   yard runner doctor                              Check this machine can host workspaces
   yard runner status                              Show the saved configuration
   yard runner adopt-data-dir --yes                Let the next runner to connect claim this data directory (it belonged to another runner)
@@ -93,8 +97,9 @@ Usage:
                                                   and restart every runner service on this machine. --force installs it again
   yard version
 
-  Every runner command takes --data-dir <path> to pick the runner: one runner per data directory, each with its own
-  service (default: /var/lib/yard as root on Linux, ~/.yard otherwise).
+  One runner process serves many organizations (yard runner add-org). A machine rarely needs more than one runner;
+  for an advanced setup with several, every runner command takes --data-dir <path> to pick the runner, each with its
+  own service (default: /var/lib/yard as root on Linux, ~/.yard otherwise).
 
 Working with Yard:
   yard login [--api <url>] [--scopes read,write] [--no-browser]
@@ -217,7 +222,7 @@ async function checkToken(config: RunnerConfig, apiUrl: string, token: string, o
 	link.start();
 	try {
 		await waitFor(() => link.runnerId !== null || link.refusal !== null || link.duplicate, 15_000);
-		if (link.runnerId) return { ok: true, runnerId: link.runnerId };
+		if (link.runnerId) return { ok: true, runnerId: link.runnerId, org: link.org };
 		if (link.refusal) return { ok: false, refused: true, reason: link.refusal };
 		// The API knows the token, but this runner is connected already (its service, still on the old settings).
 		if (link.duplicate) return { ok: true, runnerId: readOwner(config.dataDir)?.runnerId ?? readRuntimeStatus(config.dataDir)?.runnerId ?? "connected elsewhere" };
@@ -1420,20 +1425,44 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 	const runnerId = owner?.runnerId ?? readRuntimeStatus(current)?.runnerId;
 	say(`This machine already has a runner in ${current}`);
 	say(`  ${[runnerId ? `runner ${runnerId}` : "a runner", saved?.apiUrl ? `connected to ${saved.apiUrl}` : null, state ? `service ${serviceName(inst, t)} (${state.running ? "running" : state.state})` : "no service"].filter(Boolean).join("  ·  ")}`);
-	say("What should this token do?");
-	say(`  1) Add a second runner next to it, in ${second.dir} (recommended)`);
-	say(`  2) Replace that runner: move its service to this token (its workspaces stay in ${current})`);
 	const replaceSteps = owner?.runnerId ? commandChain(["yard runner service stop", "yard runner adopt-data-dir --yes", "yard runner up --token <token> --replace"]) : "yard runner up --token <token> --replace";
+	const secondCommand = `yard runner up --token <token> --data-dir ${second.dir}   (the install script takes --data-dir too)`;
+	// The org the token belongs to: what `add-org` needs. Asked without the device key, so nothing is pinned by asking.
+	const api = (arg("api") ?? saved?.apiUrl ?? DEFAULT_API_URL).replace(/\/$/, "");
+	let who = await checkToken(loadConfig(), api, token, { device: false });
+	if (!who.ok && who.refused && /refused this machine/.test(who.reason)) who = await checkToken(loadConfig(), api, token);
+	const orgId = who.ok ? who.org : null;
+	if (!orgId) {
+		failStep("Data directory", `this token's organization could not be resolved${who.ok ? " (a personal or official runner has none)" : `: ${who.reason}`}`, [`to add a second runner:  ${secondCommand}`, `to replace that runner:  ${replaceSteps}`], "to add an organization to the existing runner: yard runner add-org <org-id> <token>");
+		return 1;
+	}
+	const addCommand = `yard runner add-org ${orgId} <token>${dataDirFlag(current)}`;
+	say("What should this token do?");
+	say(`  1) Add this org (${orgId}) to the existing runner: no new service, no restart (recommended)`);
+	say(`  2) Add a second runner next to it, in ${second.dir} (advanced)`);
+	say(`  3) Replace that runner: move its service to this token (its workspaces stay in ${current})`);
 	let answer: string | null;
 	if (has("yes")) answer = "1";
 	else {
-		answer = ask(prompt("Choose 1 or 2", "Enter for 1"));
+		answer = ask(prompt("Choose 1, 2 or 3", "Enter for 1")) ;
 		if (answer === null) {
-			failStep("Data directory", "nothing was changed: there is no terminal to ask on", [`to replace that runner instead:  ${replaceSteps}`], `to add a second runner: yard runner up --token <token> --data-dir ${second.dir}   (the install script takes --data-dir too)`);
+			failStep("Data directory", "nothing was changed: there is no terminal to ask on", [`to add a second runner:  ${secondCommand}`, `to replace that runner:  ${replaceSteps}`], `to add this org to the existing runner: ${addCommand}`);
 			return 1;
 		}
+		if (answer.trim() === "") answer = "1";
 	}
-	if (answer.trim() === "2") {
+	if (answer.trim() === "1") {
+		try {
+			addOrg(current, orgId, token);
+		} catch (error) {
+			failStep("Data directory", error instanceof Error ? error.message : String(error), [`to add a second runner:  ${secondCommand}`, `to replace that runner:  ${replaceSteps}`], addCommand);
+			return 1;
+		}
+		const running = otherInstance(current);
+		say(stepLine("Data directory", "done", `${orgId} added to the runner in ${current}. ${running !== null ? `The running service (pid ${running}) opens its session within a few seconds.` : "Its session opens when the runner starts."}`));
+		return 0;
+	}
+	if (answer.trim() === "3") {
 		if (owner?.runnerId) {
 			// Its workspaces belong to that runner: the new one would be refused the data directory at its first connection.
 			// Asked here, the steps are done here: its service stopped, the directory released, then this runner takes it.
