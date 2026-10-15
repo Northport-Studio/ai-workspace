@@ -5,6 +5,8 @@
 </script>
 
 <div class="decor-dock">
-	<button type="button" class="decor-dock-item" aria-label="Home" data-decor-action="finder" onclick={actions.home}>🙂</button>
-	<span class="decor-dock-item">🧭</span><span class="decor-dock-item">✉️</span><span class="decor-dock-item">📅</span><span class="decor-dock-item">🎵</span><span class="decor-dock-item">⚙️</span>
+	<button type="button" class="decor-dock-item" aria-label="Home" data-decor-action="finder" onclick={actions.home}>🗂️</button>
+	<span class="decor-dock-item">🧭</span><span class="decor-dock-item">✉️</span><span class="decor-dock-item run">🧱</span><span class="decor-dock-item">🎵</span><span class="decor-dock-item">⚙️</span>
+	<span class="decor-dock-sep"></span>
+	<span class="decor-dock-item">🗑️</span>
 </div>
