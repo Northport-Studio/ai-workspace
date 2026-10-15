@@ -257,9 +257,9 @@ variable and redeploy.
 - Do not expose the listen port to the internet. Keep it on `127.0.0.1` or on
   the Docker bridge address, with the port firewalled. The firewall rules are
   on [Hosting behind Coolify or another proxy](behind-proxy.md#security).
-- Apps default to **team** visibility: only signed-in members of your team can
-  open them. Make an app public from its settings only when you mean to (see
-  [Apps](../features/apps.md)).
+- Apps default to **team** visibility: opening an app asks for a Yard sign-in, and only people
+  who can see the project get in. Make a port **public** only when you mean to
+  (see [Apps](../features/apps.md)).
 - Only people who can write to `/data/coolify/proxy/dynamic` on the server
   (or to Coolify's Proxy settings) can change routing. Treat that access as
   root.
