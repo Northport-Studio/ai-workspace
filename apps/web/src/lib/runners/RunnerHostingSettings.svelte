@@ -212,7 +212,7 @@
 				<div><Button variant="secondary" size="sm" onclick={() => oncopy(proxyConfig!.text)}>Copy</Button></div>
 			{/if}
 			<span class="text-small text-fg-muted" data-hosting-wildcard-note>
-				{#if form.tls === "behind" && hosting.tls === "http01"}Wildcard certificates need DNS-01 on the other proxy; HTTP-01 only gets one name at a time. {/if}Issue a certificate for <span class="font-mono">{savedDomain || "your domain"}</span> and <span class="font-mono">*.{savedDomain || "your domain"}</span> there with the DNS-01 challenge. <a class="underline" href={behindDocs("wildcard")}>Why and how</a>
+				{#if form.tls === "behind" && hosting.tls === "http01"}Wildcard certificates need DNS-01 on the other proxy; HTTP-01 only gets one name at a time.{" "}{/if}Issue a certificate for <span class="font-mono">{savedDomain || "your domain"}</span> and <span class="font-mono">*.{savedDomain || "your domain"}</span> there with the DNS-01 challenge. <a class="underline" href={behindDocs("wildcard")}>Why and how</a>
 			</span>
 			{#if ontestroute}
 				<div class="flex flex-wrap items-center gap-[8px]">
@@ -259,6 +259,9 @@
 					{#if line.tone === "neutral"}<span class="min-w-0 flex-1 break-words text-fg">{line.value}</span>{:else}<Status variant="plain" label={line.value} tone={line.tone} />{/if}
 				</div>
 			{/each}
+			{#if hosting.state?.lastError && !official}
+				<a class="text-small text-accent-text underline" href={behindDocs("doctor")} data-hosting-docs-link>Hosting behind Coolify or another proxy: causes and fixes</a>
+			{/if}
 		</div>
 	{/if}
 {/snippet}
