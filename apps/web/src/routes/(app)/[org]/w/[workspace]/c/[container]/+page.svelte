@@ -1039,7 +1039,7 @@
 			{@render header()}
 			<!-- A view the header links to: the way back to the page first, then the view's own tools. -->
 			<ViewRow>
-				<a href={pageHref} class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control px-2 text-small font-medium text-fg no-underline hover:bg-surface-hover max-sm:h-11" data-view-tab="page" data-project-back><Icon name="arrow-left" size={16} class="text-fg-muted" />Project page</a>
+				<a href={pageHref} class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control px-2 text-small font-medium text-fg no-underline hover:bg-surface-hover max-sm:h-11" data-view-tab="page" data-project-back><Icon name="home" size={16} class="text-fg-muted" />Home</a>
 				<span class="h-6 w-px flex-none bg-line" aria-hidden="true"></span>
 				<span class="flex-none text-small font-semibold text-fg" data-project-view-name>{tab === "files" ? "Files" : tab === "git" ? "Git" : tab === "ports" ? "Ports" : "Apps"}</span>
 				{#if tab === "files" && roots.length > 1}

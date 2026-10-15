@@ -464,7 +464,7 @@ describe("the workspace frame", () => {
 					await page.locator(`[data-view='container'] ${ready}`).waitFor(T);
 					expect(await row.count()).toBe(1);
 					expect(await row.locator("[data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["page"]);
-					expect(await row.locator("[data-view-tab='page']").innerText()).toBe("Project page");
+					expect(await row.locator("[data-view-tab='page']").innerText()).toBe("Home");
 					expect(await row.locator("[data-project-view-name]").innerText()).toBe(name);
 					const [back, viewName, rowBox] = [await boxOf(row.locator("[data-view-tab='page']")), await boxOf(row.locator("[data-project-view-name]")), await boxOf(row)];
 					expect(back.x + back.width).toBeLessThanOrEqual(viewName.x);
