@@ -404,7 +404,7 @@ describe("the yard command in a box", () => {
 			// Its answer, from the turn that message started, is delivered but does not wake the sender.
 			const answer = theirs.messages.filter((m) => m.role === "agent").map((m) => m.text).join("\n");
 			expect(answer).toContain("exit 0");
-			expect(answer).toContain("it was not woken, because this turn was itself started by a message from another project");
+			expect(answer).toContain("it was not woken, because this turn was started by a message from another project");
 			const mine = await settledChat(sender.chatId!);
 			expect(mine.messages.find((m) => m.sentTo)).toMatchObject({ role: "system", text: `Message sent to ${receiver.title}.`, sentTo: { slug: receiver.slug } });
 			expect(mine.messages.at(-1)).toMatchObject({ role: "user", text: "Thanks, on it.", fromProject: { slug: receiver.slug } });
