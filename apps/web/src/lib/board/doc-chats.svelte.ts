@@ -143,7 +143,9 @@ export class DocChatsState {
 				// A broken entry: start with no tabs.
 			}
 		}
-		this.tabs = tabs;
+		// Tabs opened before the key was known (a prototype's own chat, work started here) are not lost to what was saved.
+		const open = this.tabs.filter((tab) => !tabs.some((t) => tabKey(t) === tabKey(tab)));
+		this.tabs = [...tabs, ...open];
 		let dismissed = new Set<string>();
 		const closed = storage.get(`${key}:closed`);
 		if (closed) {
