@@ -800,6 +800,8 @@ export const runnerStreams = {
 		boxSession: z.string().max(2048).optional(),
 		/** A GitHub token for `git` and `gh` in this shell, as of when it starts. */
 		github: BoxGithub.optional(),
+		/** Someone other than the opener watching: attach to a running shell only, never start one, and send no input. */
+		watch: z.boolean().optional(),
 		/** A shell inside this hosted app's container (`docker exec`) instead of in a box. */
 		appInstanceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
 	}),

@@ -317,14 +317,15 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		const body = c.req.valid("json");
 		const container = containerOf(body.container);
-		// Terminals are shared: everyone with edit access attaches to the same shells. Unless another one is asked
-		// for, the first open terminal of the workspace (or of the container) answers.
+		// Other editors can watch a terminal but only its opener types in it (ws/terminal.ts). Unless another one is asked
+		// for, the caller's own first open terminal of the workspace (or of the container) answers.
 		const open = terminals.forWorkspace(scope.workspace.id).filter((t) => t.container === container && !t.appInstanceId);
-		if (open[0] && !body.new) return c.json({ id: open[0].id, container: open[0].container, title: open[0].title }, 200);
+		const own = open.find((t) => t.userId === scope.auth.user.id);
+		if (own && !body.new) return c.json({ id: own.id, container: own.container, title: own.title }, 200);
 		if (open.length >= MAX_TERMINALS) throw new RequestError(409, "too_many_terminals", "Close a terminal before opening another.");
 		// The prompt reads `alex@asset-library`: the person who opened the shell and the workspace, not the POSIX
 		// account and the container's id.
-		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, runnerId, title: terminalTitle(container ?? "workspace", open), userId: scope.auth.user.id, user: slugify(scope.auth.user.name, 32) || "user", host: scope.workspace.slug.slice(0, 63) };
+		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, runnerId, title: terminalTitle(container ?? "workspace", open), userId: scope.auth.user.id, shared: true, user: slugify(scope.auth.user.name, 32) || "user", host: scope.workspace.slug.slice(0, 63) };
 		terminals.add(record);
 		return c.json({ id: record.id, container, title: record.title }, 200);
 	});

@@ -1573,6 +1573,20 @@ export class Runner {
 		});
 
 		r.stream("pty.open", async (p, stream) => {
+			if (p.watch) {
+				// Watching someone else's shell: its output only. Nothing typed reaches it, and no shell is started.
+				const existing = this.ptys.get(p.terminalId);
+				if (!existing || existing.exited) {
+					stream.write({ type: "system", message: "This terminal is not running. Only the person who opened it can start it." });
+					return stream.end(0);
+				}
+				const detach = existing.attach((chunk) => {
+					stream.write(chunk);
+					if (chunk.type === "system" && existing.exited) stream.end(existing.exitCode ?? 0);
+				});
+				stream.onEnd(detach);
+				return;
+			}
 			if (p.appInstanceId) {
 				// A shell in a hosted app's container: no box, no `yard` command, no GitHub token.
 				const instanceId = p.appInstanceId;
