@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, isOrgAdmin, RequestError, sha256Hex } from "@yard/shared";
-import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateResult, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
-import { directProofMessage } from "@yard/shared/protocol";
+import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerProxyConfig, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateResult, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
+import { BehindConfigError, behindConfig, directProofMessage, PROXY_FLAVORS } from "@yard/shared/protocol";
 import { and, count, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App } from "../app.ts";
@@ -173,6 +173,14 @@ const hostingRoutes = <P extends z.ZodObject>(prefix: string, who: string, param
 		summary: `Turn hosting on or off and configure it: domain, TLS, max apps, free subdomains, hosting-only (${who}). A new domain starts pending until its TXT record is seen`,
 		request: { params, body: jsonBody(RunnerHostingBody) },
 		responses: { 200: jsonRes(RunnerHosting), ...errorResponses },
+	}),
+	proxyConfig: createRoute({
+		method: "get",
+		path: `${prefix}/hosting/proxy-config`,
+		tags,
+		summary: `The config to paste into the reverse proxy in front of this runner (Traefik/Coolify, nginx or Caddy), for its verified domains and listen address (${who})`,
+		request: { params, query: z.object({ flavor: z.enum(["traefik", "nginx", "caddy"]).default("traefik"), upstream: z.enum(["loopback", "bridge"]).default("loopback") }) },
+		responses: { 200: jsonRes(RunnerProxyConfig), ...errorResponses },
 	}),
 	verify: createRoute({ method: "post", path: `${prefix}/hosting/verify`, tags, summary: `Check the runner's hosting domains (their TXT records) and proxy address now (${who})`, request: { params }, responses: { 200: jsonRes(RunnerHosting), ...errorResponses } }),
 	addDomain: createRoute({
@@ -967,6 +975,25 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		};
 	};
 
+	/** The proxy config for a runner's verified domains, from its saved settings and its reported state: no round trip to the runner. */
+	const proxyConfigOf = async (id: string, flavor: (typeof PROXY_FLAVORS)[number], which: "loopback" | "bridge"): Promise<z.infer<typeof RunnerProxyConfig>> => {
+		const h = await hostingOf(id);
+		const domains = h.domains.filter((d) => d.status === "verified").map((d) => d.domain);
+		const behind = h.state?.behindProxy ?? null;
+		const upstream = which === "bridge" && behind?.bridgeUpstream ? behind.bridgeUpstream : (behind?.upstream ?? h.state?.listen ?? h.listen ?? null);
+		const base = { flavor, path: null, upstream, domains, bridgeUpstream: behind?.bridgeUpstream ?? null, needsDns01: h.tls === "http01" };
+		const fail = (error: string) => ({ ...base, text: "", error });
+		if (domains.length === 0) return fail("Verify a domain first: the config is written for your verified domains.");
+		if (!upstream) return fail("The runner has not said where it listens yet. Turn hosting on and wait for it to connect.");
+		try {
+			const made = behindConfig(flavor, domains.map((domain) => ({ domain, upstream })));
+			return { ...base, path: made.path, text: made.text, error: null };
+		} catch (err) {
+			if (err instanceof BehindConfigError) return fail(err.message);
+			throw err;
+		}
+	};
+
 	/** Saves a runner's hosting settings, claims its domain, checks a proxy address, and tells the runner. */
 	const applyHosting = async (row: RunnerRow, body: z.infer<typeof RunnerHostingBody>) => {
 		if (row.scope === "official" && body.enabled && !row.hostingEdge) throw new RequestError(409, "official_runs_no_apps", "Official runners never run customer apps. An official runner hosts only as the public edge (Public edge below).");
@@ -1036,6 +1063,22 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(orgHosting.get, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
 		return c.json(await hostingOf((await orgRunner(c, orgRef, id)).id), 200);
+	});
+	v1.openapi(orgHosting.proxyConfig, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
+		const q = c.req.valid("query") as { flavor: "traefik" | "nginx" | "caddy"; upstream: "loopback" | "bridge" };
+		return c.json(await proxyConfigOf((await orgRunner(c, orgRef, id)).id, q.flavor, q.upstream), 200);
+	});
+	v1.openapi(meHosting.proxyConfig, async (c) => {
+		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
+		const q = c.req.valid("query") as { flavor: "traefik" | "nginx" | "caddy"; upstream: "loopback" | "bridge" };
+		return c.json(await proxyConfigOf(row.id, q.flavor, q.upstream), 200);
+	});
+	v1.openapi(adminHosting.proxyConfig, async (c) => {
+		requireInstanceAdmin(c);
+		const row = await officialRunner((c.req.valid("param") as { id: string }).id);
+		const q = c.req.valid("query") as { flavor: "traefik" | "nginx" | "caddy"; upstream: "loopback" | "bridge" };
+		return c.json(await proxyConfigOf(row.id, q.flavor, q.upstream), 200);
 	});
 	v1.openapi(orgHosting.put, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };

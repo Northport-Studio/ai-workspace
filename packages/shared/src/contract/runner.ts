@@ -349,6 +349,26 @@ export const RunnerHosting = z
 	.meta({ id: "RunnerHosting" });
 export type RunnerHosting = z.infer<typeof RunnerHosting>;
 
+/** The config to paste into the proxy in front of a runner, generated from its saved settings and reported state. */
+export const RunnerProxyConfig = z
+	.object({
+		flavor: z.enum(["traefik", "nginx", "caddy"]),
+		/** The text to paste; empty while `error` says what is missing. */
+		text: z.string(),
+		/** Where the file goes (Coolify's dynamic directory for Traefik). */
+		path: z.string().nullable(),
+		/** The address the other proxy sends traffic to, and the verified domains the config covers. */
+		upstream: z.string().nullable(),
+		domains: z.array(z.string()),
+		/** The runner's Docker bridge address, offered when the other proxy is itself a container. */
+		bridgeUpstream: z.string().nullable(),
+		/** Wildcard certificates need DNS-01 on the other proxy; true while the TLS mode is HTTP-01. */
+		needsDns01: z.boolean(),
+		error: z.string().nullable(),
+	})
+	.meta({ id: "RunnerProxyConfig" });
+export type RunnerProxyConfig = z.infer<typeof RunnerProxyConfig>;
+
 export const RunnerHostingBody = z
 	.object({
 		enabled: z.boolean(),
