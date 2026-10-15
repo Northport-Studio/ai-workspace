@@ -305,7 +305,13 @@ export class Proxy implements HostingProxy {
 		// Traefik reads its static file once: a change needs the container recreated.
 		const hash = createHash("sha256").update(JSON.stringify([statics, s.listen, s.cert, s.key, s.dnsTokenFile, s.tunnelPort, this.dir, PROXY_IMAGE])).digest("hex").slice(0, 16);
 		const current = await inspectContainer(this.docker, PROXY_CONTAINER);
-		if (current?.running && current.labels["yard.proxy.config"] === hash) return;
+		// The mapping Docker holds is what decides where the proxy listens: a container made with another address is recreated even when the hash matches.
+		const at = s.listen.lastIndexOf(":");
+		const wantHost = s.listen.slice(0, at) || "0.0.0.0";
+		const wantPort = s.listen.slice(at + 1);
+		const published = current?.ports ?? [];
+		const mapped = published.length === 0 || published.some((p) => String(p.port) === wantPort && (p.host === wantHost || (wantHost === "0.0.0.0" && p.host === "::")));
+		if (current?.running && current.labels["yard.proxy.config"] === hash && mapped) return;
 		await removeContainer(this.docker, PROXY_CONTAINER);
 		if (!(await imageExists(this.docker, PROXY_IMAGE))) {
 			const pulled = await this.docker.run(["pull", PROXY_IMAGE], { timeoutMs: 600_000 });
@@ -328,7 +334,7 @@ export class Proxy implements HostingProxy {
 			"--network", PROXY_NETWORK,
 			...ports,
 			"--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-			"--label", "yard.hosting=1", "--label", `yard.proxy.config=${hash}`,
+			"--label", "yard.hosting=1", "--label", `yard.proxy.config=${hash}`, "--label", `yard.proxy.listen=${s.listen}`,
 			"-v", `${staticFile}:/etc/traefik/traefik.yml:ro`,
 			"-v", `${this.dynamicDir}:/etc/traefik/dynamic:ro`,
 			"-v", `${acmeDir}:/acme`,

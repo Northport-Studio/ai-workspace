@@ -41,6 +41,11 @@ export interface Docker {
 const CLI_ENV = ["PATH", "HOME", "USER", "XDG_RUNTIME_DIR", "TMPDIR", "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"];
 const cliEnvName = (name: string) => CLI_ENV.includes(name) || name.startsWith("DOCKER_") || name.startsWith("BUILDX_") || name.startsWith("BUILDKIT_");
 
+/** The environment the docker CLI itself needs, for a command the runner starts on its own (a terminal). */
+export function dockerCliEnv(): Record<string, string> {
+	return baseEnv();
+}
+
 function baseEnv(extra: Record<string, string> = {}): Record<string, string> {
 	const env: Record<string, string> = {};
 	for (const [k, v] of Object.entries(process.env)) if (v !== undefined && cliEnvName(k)) env[k] = v;
@@ -159,6 +164,12 @@ export interface ContainerInfo {
 	ips: Record<string, string>;
 	labels: Record<string, string>;
 	image: string | null;
+	/** Every network the container is on, with its address there and the network's gateway (the host's side of the bridge). */
+	networks: { name: string; ip: string | null; gateway: string | null }[];
+	/** Bind mounts and volumes: where each is in the container and, for a bind, on the host. */
+	mounts: { type: string; source: string; destination: string; rw: boolean }[];
+	/** Host ports the container publishes. */
+	ports: { host: string; port: number }[];
 }
 
 /** `docker container inspect`, or null when there is no such container. */
@@ -170,12 +181,19 @@ export async function inspectContainer(docker: Docker, name: string): Promise<Co
 		const c = (Array.isArray(raw) ? raw[0] : raw) as {
 			State?: { Status?: string; Running?: boolean; ExitCode?: number };
 			RestartCount?: number;
-			NetworkSettings?: { Networks?: Record<string, { IPAddress?: string } | null> | null };
+			NetworkSettings?: { Networks?: Record<string, { IPAddress?: string; Gateway?: string } | null> | null; Ports?: Record<string, { HostIp?: string; HostPort?: string }[] | null> | null };
+			Mounts?: { Type?: string; Source?: string; Destination?: string; RW?: boolean }[] | null;
 			Config?: { Labels?: Record<string, string> | null; Image?: string };
 		} | null;
 		if (!c) return null;
 		const ips: Record<string, string> = {};
-		for (const [net, v] of Object.entries(c.NetworkSettings?.Networks ?? {})) if (v?.IPAddress) ips[net] = v.IPAddress;
+		const networks: ContainerInfo["networks"] = [];
+		for (const [net, v] of Object.entries(c.NetworkSettings?.Networks ?? {})) {
+			if (v?.IPAddress) ips[net] = v.IPAddress;
+			networks.push({ name: net, ip: v?.IPAddress || null, gateway: v?.Gateway || null });
+		}
+		const ports: ContainerInfo["ports"] = [];
+		for (const bound of Object.values(c.NetworkSettings?.Ports ?? {})) for (const b of bound ?? []) if (b.HostPort) ports.push({ host: b.HostIp || "0.0.0.0", port: Number(b.HostPort) });
 		return {
 			status: c.State?.Status ?? "unknown",
 			running: c.State?.Running === true,
@@ -184,6 +202,9 @@ export async function inspectContainer(docker: Docker, name: string): Promise<Co
 			ips,
 			labels: c.Config?.Labels ?? {},
 			image: c.Config?.Image ?? null,
+			networks,
+			mounts: (c.Mounts ?? []).map((m) => ({ type: m.Type ?? "", source: m.Source ?? "", destination: m.Destination ?? "", rw: m.RW !== false })),
+			ports,
 		};
 	} catch {
 		return null;

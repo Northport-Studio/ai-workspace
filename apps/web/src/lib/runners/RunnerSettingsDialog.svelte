@@ -323,6 +323,10 @@
 				onflavor={(f) => hosting.pickFlavor(f)}
 				onupstream={(u) => hosting.pickUpstream(u)}
 				ontestroute={() => void hosting.testRoute()}
+				doctor={hosting.doctor}
+				applied={hosting.applied}
+				ondoctor={() => void hosting.runDoctor()}
+				onapplydoctor={() => void hosting.applyDoctor()}
 			/>
 		{:else if current === "network"}
 			<NetworkTab {runner} url={directUrl} busy={directBusy} oninput={(v) => (directUrl = v)} onsave={(value) => saveDirect(value)} />

@@ -108,6 +108,23 @@ describe("renderEnv", () => {
 		expect(missingLine(out.vars)).toBe("missing: DOCS_URL ({{app.docs.url}}: no app named docs)");
 	});
 
+	test("YARD_HOSTING_DOMAIN is injected for an app with hosts, absent without hosts, a domain or for a database, and an override wins", () => {
+		const run = (over: Partial<Parameters<typeof renderEnv>[0]>) => renderEnv({ spec: webApp, repoId: "rep_1", app: "web", hosts: hosts("web"), hostingDomain: "apps.example.com", siblings, layers: { workspace: [], project: [], secretValues: new Map() }, orgSecret: () => null, ...over });
+		const injected = run({});
+		expect(injected.env.YARD_HOSTING_DOMAIN).toBe("apps.example.com");
+		expect(byName(injected.vars).YARD_HOSTING_DOMAIN).toMatchObject({ source: { kind: "injected" }, status: "ok" });
+		expect(run({ hostingDomain: ".yrd.sh" }).env.YARD_HOSTING_DOMAIN).toBe("yrd.sh");
+		expect(run({ hostingDomain: null }).env.YARD_HOSTING_DOMAIN).toBeUndefined();
+		expect(run({ hosts: [] }).env.YARD_HOSTING_DOMAIN).toBeUndefined();
+		const db = AppSpec.parse({ kind: "database", engine: "postgres", version: "16" });
+		expect(run({ spec: db, hosts: [] }).env.YARD_HOSTING_DOMAIN).toBeUndefined();
+		const specOverride = run({ spec: AppSpec.parse({ ...webApp, env: { ...webApp.env, YARD_HOSTING_DOMAIN: "spec.example.com" } }) });
+		expect(specOverride.env.YARD_HOSTING_DOMAIN).toBe("spec.example.com");
+		const rowOverride = run({ layers: { workspace: [row({ id: "aen_d", name: "YARD_HOSTING_DOMAIN", value: "row.example.com" })], project: [], secretValues: new Map() } });
+		expect(rowOverride.env.YARD_HOSTING_DOMAIN).toBe("row.example.com");
+		expect(byName(rowOverride.vars).YARD_HOSTING_DOMAIN!.source).toMatchObject({ kind: "row" });
+	});
+
 	test("every variable says where it comes from: databases, the app's defaults, layer rows by scope, and secrets nobody typed", () => {
 		const workspace = [
 			row({ id: "aen_all", name: "LOG_LEVEL", value: "warn" }),

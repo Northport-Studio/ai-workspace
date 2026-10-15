@@ -55,7 +55,11 @@ import { RUNNER_VERSION } from "../version.ts";
 import { Apps, type Probe } from "./apps.ts";
 import { ForwardAuth } from "./auth.ts";
 import { DbBrowser } from "./db.ts";
-import { connectNetwork, containerName, type Docker, dockerAvailable, dockerCli, hostProcessOn, networkGateway, portHolder, portOwner, portTakenMessage } from "./docker.ts";
+import { AppTerminal } from "./terminal.ts";
+import { connectNetwork, containerName, type Docker, dockerAvailable, dockerCli, inspectContainer, hostProcessOn, networkGateway, portHolder, portOwner, portTakenMessage } from "./docker.ts";
+import { applyProposal, StaleProposalError } from "./doctor-apply.ts";
+import { canWriteDir, probeRoute, readFirewall } from "./doctor-env.ts";
+import { type DoctorEnv, runDoctor } from "./doctor.ts";
 import { EdgeServer } from "./edge.ts";
 import { AppLogs } from "./logs.ts";
 import { BEHIND_PROXY_PORT, firstFreePort, readChosenListen, suggestionFor, writeChosenListen } from "./listen.ts";
@@ -117,6 +121,10 @@ export interface HostingOptions {
 	startWaitMs?: number;
 	/** Tests: names the host process that listens on `host:port` (default: `ss`). */
 	hostProcess?: (host: string, port: number) => Promise<string | null>;
+	/** Saves a listen address as this machine's own (config.json), for the doctor's Apply. Left out: Apply cannot change it. */
+	persistListen?: (listen: string) => void;
+	/** Tests: the doctor's route probe and firewall read, and which directories the runner can write. */
+	doctor?: Partial<Pick<DoctorEnv, "probe" | "firewall" | "canWrite">>;
 	/** Tests: a stand-in Docker, proxy, health probe and source fetcher, and ports. */
 	docker?: Docker;
 	proxy?: (dir: string, docker: Docker) => HostingProxy;
@@ -350,7 +358,9 @@ export class Hosting {
 			} else {
 				const free = await this.nextFreePort(BEHIND_PROXY_PORT);
 				if (!free) throw new Error(`no free port from ${BEHIND_PROXY_PORT} to ${BEHIND_PROXY_PORT + 49} on 127.0.0.1: set a listen address in the runner's Hosting settings`);
-				upstream = `127.0.0.1:${free}`;
+				// A container holder reaches the host on the bridge's gateway, so that is where the runner listens.
+				const bridge = owner.kind === "container" ? await networkGateway(this.docker, "bridge") : null;
+				upstream = `${bridge ?? "127.0.0.1"}:${free}`;
 				writeChosenListen(this.o.dataDir, upstream);
 			}
 			const gateway = await networkGateway(this.docker, "bridge");
@@ -700,9 +710,61 @@ export class Hosting {
 		return { container: hostedNames.container(p.instanceId), engine: p.engine, db };
 	}
 
+	/** A shell in a running app's container, for `pty.open`. Refused when the app is not running here. */
+	async appTerminal(instanceId: string, cols: number, rows: number): Promise<AppTerminal> {
+		await this.needApps();
+		const info = await inspectContainer(this.docker, hostedNames.container(instanceId));
+		if (!info?.running) throw new RpcError("app_not_running", "This app is not running: start it first.");
+		const terminal = new AppTerminal(instanceId);
+		terminal.start(cols, rows);
+		return terminal;
+	}
+
+	// ---- doctor ----
+
+	/** What the doctor reads: this runner's Docker, listen address and settings, as they are now. */
+	private doctorEnv(): DoctorEnv {
+		const s = this.settings;
+		return {
+			docker: this.docker,
+			dockerProbe: () => dockerAvailable(this.docker),
+			inContainer: () => (this.o.container ? this.o.container() : !this.o.docker && inContainer() ? { id: readOwnContainerId() } : null),
+			hostProcess: this.o.hostProcess ?? hostProcessOn,
+			canWrite: this.o.doctor?.canWrite ?? canWriteDir,
+			firewall: this.o.doctor?.firewall ?? readFirewall,
+			probe: this.o.doctor?.probe ?? ((host) => probeRoute(host, this.o.fetcher)),
+			hosting: () => ({ enabled: !!s?.enabled, domain: s?.domain ?? null, tls: s?.tls ?? "off", listen: this.listen, listenFrom: this.current.listenFrom ?? "default", ownProxy: PROXY_CONTAINER }),
+		};
+	}
+
+	/** `hosting.doctor`: read only. */
+	async doctor() {
+		return (await runDoctor(this.doctorEnv())).report;
+	}
+
+	/** `hosting.doctor.apply`: only what the proposal with this id listed. */
+	async doctorApply(proposalId: string) {
+		try {
+			return await applyProposal(this.doctorEnv(), proposalId, {
+				setListen: async (listen) => {
+					if (!this.o.persistListen) throw new RpcError("listen_not_saved", "this runner cannot save its listen address; set it in the Hosting settings");
+					this.o.persistListen(listen);
+					this.o.local.listen = listen;
+					this.o.local.listenFrom = "machine";
+					await this.reapply();
+				},
+			});
+		} catch (err) {
+			if (err instanceof StaleProposalError) throw new RpcError("stale_proposal", err.message);
+			throw err;
+		}
+	}
+
 	/** Registers `hosting.configure`, `edge.labels` and the app methods on the runner's registry. */
 	register(r: RpcRegistry): void {
 		r.method("hosting.configure", (p) => this.configure(p));
+		r.method("hosting.doctor", () => this.doctor());
+		r.method("hosting.doctor.apply", (p) => this.doctorApply(p.proposalId));
 		r.method("edge.labels", (p) => {
 			if (!this.edge) throw new RpcError("not_the_edge", "this runner is not the public edge");
 			this.edge.setLabels(p.full, p.set, p.remove);

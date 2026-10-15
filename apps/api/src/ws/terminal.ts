@@ -14,6 +14,7 @@ interface TerminalData {
 	terminalId: string;
 	workspaceId: string;
 	container: string | null;
+	appInstanceId?: string;
 	runnerId: string;
 	orgId: string;
 	/** Who opened the terminal: the shell reaches GitHub as them. */
@@ -41,7 +42,7 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 		for (const ws of sockets.get(record.id) ?? []) ws.close(1000, "closed");
 		if (deps.links.isOnline(record.runnerId)) {
 			void deps.links
-				.openStream(record.runnerId, "pty.open", { workspaceId: record.workspaceId, container: record.container ?? undefined, terminalId: record.id, cols: 80, rows: 24 })
+				.openStream(record.runnerId, "pty.open", { workspaceId: record.workspaceId, container: record.container ?? undefined, terminalId: record.id, cols: 80, rows: 24, appInstanceId: record.appInstanceId })
 				.then((stream) => {
 					stream.write({ type: "close" });
 					stream.close();
@@ -80,12 +81,13 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 				terminalId: record.id,
 				workspaceId: record.workspaceId,
 				container: record.container,
+				appInstanceId: record.appInstanceId,
 				runnerId: record.runnerId,
 				orgId: access.workspace.orgId,
 				openedBy: record.userId,
 				user: record.user,
 				host: record.host,
-				boxSession: deps.boxSessions.issue({ userId: record.userId, workspaceId: record.workspaceId, container: record.container, kind: "terminal", ref: record.id, ttlMs: BOX_SESSION_TTL.terminal }),
+				boxSession: record.appInstanceId ? "" : deps.boxSessions.issue({ userId: record.userId, workspaceId: record.workspaceId, container: record.container, kind: "terminal", ref: record.id, ttlMs: BOX_SESSION_TTL.terminal }),
 				cols: clamp(Number(url.searchParams.get("cols")), 80),
 				rows: clamp(Number(url.searchParams.get("rows")), 24),
 				stream: null,
@@ -100,7 +102,7 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 			try {
 				// `git` and `gh` in the shell reach GitHub as the person who opened the terminal (a shell that is
 				// already running keeps what it started with).
-				const github = await deps.repos.boxGithub(data.orgId, data.openedBy, data.workspaceId).catch(() => undefined);
+				const github = data.appInstanceId ? undefined : await deps.repos.boxGithub(data.orgId, data.openedBy, data.workspaceId).catch(() => undefined);
 				const stream = await deps.links.openStream(data.runnerId, "pty.open", {
 					github,
 					workspaceId: data.workspaceId,
@@ -110,7 +112,8 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 					rows: data.rows,
 					user: data.user,
 					host: data.host,
-					boxSession: data.boxSession,
+					boxSession: data.appInstanceId ? undefined : data.boxSession,
+					appInstanceId: data.appInstanceId,
 				});
 				if (data.closed) return stream.close();
 				data.stream = stream;

@@ -144,9 +144,21 @@ Coolify's own Traefik (`coolify-proxy`), nginx or Caddy may hold ports 80 and
   doctor` adds the upstream test from inside the front proxy's container
   (`docker exec <proxy> wget|curl …`) and the same sample host.
 
+- **Doctor.** `apps/runner/src/hosting/doctor.ts` is pure over an injected
+  environment and read-only: it states the mode (`host-direct`, `container`,
+  `coolify`, `host-proxy`, `standalone`), runs the checks (holder, proxy
+  networks and gateways from one `docker inspect`, reachability, exec probe,
+  dynamic directory, firewall when readable) and builds a proposal.
+  `hosting.doctor.apply` applies only the proposal whose id it is given and
+  refuses a stale one. The same report serves `yard hosting doctor`, the API
+  (`POST …/hosting/doctor`, `…/doctor/apply`) and the web Hosting doctor.
+
 The product page is
 [docs/public/install/behind-proxy.md](public/install/behind-proxy.md); the
-Coolify install is [docs/public/install/coolify.md](public/install/coolify.md).
+setup pages are [coolify](public/install/coolify.md),
+[nginx](public/install/behind-nginx.md), [Caddy](public/install/behind-caddy.md),
+[Traefik](public/install/behind-traefik.md) and
+[by hand](public/install/behind-manual.md).
 The choices remain:
 
 - **The public edge (the simple way).** Free subdomain in tunnel mode: apps
@@ -506,7 +518,7 @@ Any workspace member may edit the workspace layer. Its commands run only in
 app containers on the hosting runner, never in a box or on the API.
 
 **Env** resolves per instance, the later winning: what the API injects
-(`PORT`, `HOST`, `PUBLIC_URL`, `PUBLIC_URL_<PORT>`, `YARD_APP_<NAME>_URL` /
+(`PORT`, `HOST`, `PUBLIC_URL`, `PUBLIC_URL_<PORT>`, `YARD_HOSTING_DOMAIN`, `YARD_APP_<NAME>_URL` /
 `_HOST` for sibling apps, and each bound database's URL), the app's `env`
 defaults, workspace env, project env (`app_env`; a row may be for every
 repository, one repository, or one app). No value is personal, so whoever
@@ -520,13 +532,44 @@ secret `app:NAME`; `{{app.<name>.url}}` to a sibling app's URL
 (`{{app.<name>.host}}` to its name on the project's network). Links reach
 apps of the same repository.
 
+**Dev servers and host allowlists.** Vite, SvelteKit, Next.js, Webpack and
+Angular dev servers accept only `localhost` unless told otherwise, so an app
+whose `start` runs one answers "Blocked request. This host is not allowed" at
+its hosted address. `YARD_HOSTING_DOMAIN` is injected into every app that has
+a host: the domain its address sits under (`apps.example.com`, or the edge's
+`yrd.sh`), without a leading dot. It is the runner's domain when one is in
+use, else the edge's. An env row or `spec.env` entry of the same name wins.
+The repository's own config reads it; a leading dot allows the domain and every
+subdomain:
+
+```js
+// vite.config.js (SvelteKit: the same, in its vite.config)
+import { defineConfig } from "vite";
+
+const domain = process.env.YARD_HOSTING_DOMAIN;
+
+export default defineConfig({
+  server: {
+    // a leading dot allows the domain and every subdomain of it
+    allowedHosts: domain ? [`.${domain}`] : [],
+  },
+});
+```
+
+- Next.js: `allowedDevOrigins: process.env.YARD_HOSTING_DOMAIN ? [`*.${process.env.YARD_HOSTING_DOMAIN}`] : []` in `next.config.js`.
+- Webpack: `devServer: { allowedHosts: [".yourdomain"] }`, built from the variable the same way.
+- Angular: `ng serve --allowed-hosts ".$YARD_HOSTING_DOMAIN"` (`start` runs through `sh -c` with the app's env, so the variable expands) or `allowedHosts` under `serve` options in `angular.json`.
+
+`vite preview` has its own `preview.allowedHosts`. The app-setup generator
+mentions the allowlist in the card's `why` and never edits the repository.
+
 **Env seen from the app.** `renderEnv` (`apps/api/src/lib/apps/resolve.ts`)
 also returns, for every variable, where its value comes from and whether
 something is missing, so nothing else re-derives it:
 
 | Source | What it is |
 | --- | --- |
-| `injected` | `PORT`, `HOST`, `PUBLIC_URL*`, `YARD_APP_*` |
+| `injected` | `PORT`, `HOST`, `PUBLIC_URL*`, `YARD_HOSTING_DOMAIN`, `YARD_APP_*` |
 | `database` | a bound database's URL (secret; made at the database's first start) |
 | `link` | the app's own default that points at a sibling app |
 | `spec` | another default of the app's config |
@@ -926,3 +969,5 @@ Open work is in the [roadmap](roadmap.md); out of scope for this design:
 - Moving the runner's direct address behind the same Traefik. A direct
   address and hosting cannot share `:443`; `yard runner doctor` and
   `yard runner hosting doctor` report the clash.
+
+Which address the runner listens on behind an existing proxy, and how to read a 502: [Behind an existing proxy](public/install/behind-proxy.md#existing).

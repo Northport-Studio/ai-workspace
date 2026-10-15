@@ -14,6 +14,7 @@ import { TestRun } from "../contract/test-runs.ts";
 import { BoxPort } from "../contract/previews.ts";
 import { ReviewDigest } from "../contract/review.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
+import { hostingDoctorMethods } from "./hosting-doctor.ts";
 import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts";
 
 /** Where a path is rooted inside a workspace home. */
@@ -210,6 +211,7 @@ export type TestsRunResult = z.infer<typeof TestsRunResult>;
 export const runnerMethods = {
 	/** Hosting (protocol 3): the app methods, its settings and the edge's labels. */
 	...hostingMethods,
+	...hostingDoctorMethods,
 	/** The org vault (decision 22): only runners that report `capabilities.vault` know these. */
 	...vaultMethods,
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
@@ -796,6 +798,8 @@ export const runnerStreams = {
 		boxSession: z.string().max(2048).optional(),
 		/** A GitHub token for `git` and `gh` in this shell, as of when it starts. */
 		github: BoxGithub.optional(),
+		/** A shell inside this hosted app's container (`docker exec`) instead of in a box. */
+		appInstanceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
 	}),
 	/**
 	 * Moving a workspace between runners without a bucket. `export` packs the
