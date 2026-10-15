@@ -359,9 +359,27 @@ export async function keepShot(page: Page, name: string): Promise<void> {
 	await page.emulateMedia({ colorScheme: "light" });
 }
 
-/** A board opens on its overview, no doc on screen: opens a doc from there (the first, or the one with that title) and waits for its page. */
+/**
+ * Opens a doc from the Docs page (the first, or the one with that title) and waits for its page. A board's tabs become
+ * docs when the board is first opened, which the bare workspace address does on its way to Home: the list is read again
+ * until the doc is there.
+ */
 export async function openDoc(page: Page, title?: string): Promise<void> {
-	const cards = page.locator("[data-overview-doc]:not([data-archived])", title ? { hasText: title } : undefined);
-	await cards.first().locator("button").first().click({ timeout: 20_000 });
+	const here = new URL(page.url());
+	const base = `${here.origin}${here.pathname.match(/^\/[^/]+\/w\/[^/]+/)![0]}`;
+	const link = page.locator("main a[href*='?doc=']", title ? { hasText: title } : undefined).first();
+	for (let attempt = 0; ; attempt++) {
+		await page.goto(`${base}/docs`, { waitUntil: "domcontentloaded" });
+		try {
+			await link.waitFor({ state: "visible", timeout: 6_000 });
+			break;
+		} catch (error) {
+			if (attempt >= 3) throw error;
+			// The board has not been opened here yet: its address does that (and moves on to Home once it has).
+			await page.goto(base, { waitUntil: "domcontentloaded" });
+			await page.waitForURL(/\/home/, { timeout: 15_000 }).catch(() => {});
+		}
+	}
+	await link.click();
 	await page.waitForSelector("[data-doc-page] [data-doc-body] .paper-doc", { timeout: 20_000 });
 }
