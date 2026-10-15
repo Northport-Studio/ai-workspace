@@ -159,6 +159,8 @@ export interface ContainerInfo {
 	ips: Record<string, string>;
 	labels: Record<string, string>;
 	image: string | null;
+	/** Published ports as `host:port` per container port (`8000/tcp`), as Docker reports them. */
+	published: Record<string, string[]>;
 }
 
 /** `docker container inspect`, or null when there is no such container. */
@@ -170,12 +172,14 @@ export async function inspectContainer(docker: Docker, name: string): Promise<Co
 		const c = (Array.isArray(raw) ? raw[0] : raw) as {
 			State?: { Status?: string; Running?: boolean; ExitCode?: number };
 			RestartCount?: number;
-			NetworkSettings?: { Networks?: Record<string, { IPAddress?: string } | null> | null };
+			NetworkSettings?: { Networks?: Record<string, { IPAddress?: string } | null> | null; Ports?: Record<string, { HostIp?: string; HostPort?: string }[] | null> | null };
 			Config?: { Labels?: Record<string, string> | null; Image?: string };
 		} | null;
 		if (!c) return null;
 		const ips: Record<string, string> = {};
 		for (const [net, v] of Object.entries(c.NetworkSettings?.Networks ?? {})) if (v?.IPAddress) ips[net] = v.IPAddress;
+		const published: Record<string, string[]> = {};
+		for (const [port, binds] of Object.entries(c.NetworkSettings?.Ports ?? {})) published[port] = (binds ?? []).map((b) => `${b.HostIp ?? ""}:${b.HostPort ?? ""}`);
 		return {
 			status: c.State?.Status ?? "unknown",
 			running: c.State?.Running === true,
@@ -184,6 +188,7 @@ export async function inspectContainer(docker: Docker, name: string): Promise<Co
 			ips,
 			labels: c.Config?.Labels ?? {},
 			image: c.Config?.Image ?? null,
+			published,
 		};
 	} catch {
 		return null;

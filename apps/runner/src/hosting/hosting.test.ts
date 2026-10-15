@@ -549,6 +549,29 @@ describe("a start that finds no apps", () => {
 		}
 	});
 
+	test("a yard-proxy published on another address than the configured listen is recreated, with the hash unchanged", async () => {
+		const docker = new FakeDocker();
+		let hash = "";
+		docker.handler = (args) => {
+			if (args[0] === "container" && args[1] === "inspect" && args.at(-1) === "yard-proxy") {
+				return { code: 0, stdout: JSON.stringify([{ State: { Status: "running", Running: true }, Config: { Labels: { "yard.proxy.config": hash } }, NetworkSettings: { Ports: { "8000/tcp": [{ HostIp: "127.0.0.1", HostPort: "9999" }] } } }]), stderr: "" };
+			}
+			return null;
+		};
+		const { hosting, call } = hostingWith(docker, fakeApi(), undefined, { local: local({ listen: "127.0.0.1:8443", listenFrom: "default" }) });
+		try {
+			await call("hosting.configure", settings({ tls: "off" }));
+			const labels = docker.calls.find((c) => c[0] === "run" && c.includes("yard-proxy"))!;
+			hash = labels[labels.indexOf(labels.find((a) => a.startsWith("yard.proxy.config="))!)]!.split("=")[1]!;
+			expect(labels).toContain("yard.proxy.listen=127.0.0.1:8443");
+			docker.calls.length = 0;
+			await call("hosting.configure", settings({ tls: "off" }));
+			expect(docker.calls.some((c) => c[0] === "run" && c.includes("yard-proxy"))).toBe(true);
+		} finally {
+			hosting.stop();
+		}
+	});
+
 	test("a container on :443 with a bridge gateway: the runner listens on the gateway", async () => {
 		const ps = "coolify-proxy\t0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp";
 		const docker = new FakeDocker();
