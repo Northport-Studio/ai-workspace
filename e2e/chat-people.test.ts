@@ -4,8 +4,8 @@ import { type E2E, startE2E, until, type Who } from "./harness.ts";
 import { journey, setRole } from "./helpers.ts";
 
 /**
- * Chats are per person: everyone reads everyone's, live; writing into
- * someone else's carries it on, on your own agent account. And the agent keeps working
+ * Chats are per person: everyone reads everyone's, live; only a chat's owner
+ * writes in it, anyone else starts their own from it. And the agent keeps working
  * when nobody has the page open.
  */
 let e2e: E2E;
@@ -34,7 +34,7 @@ async function openWorkspace(who: Who, path = "/:org/w/:workspace"): Promise<Pag
 }
 async function send(page: Page, text: string) {
 	await page.fill(`${SIDEBAR} textarea`, text);
-	await page.click(`${SIDEBAR} [aria-label='Message composer'] button:text-is('Send')`);
+	await page.press(`${SIDEBAR} textarea`, "Enter");
 }
 const status = (page: Page, value: string) => page.waitForSelector(`${SIDEBAR}[data-chat-status='${value}']`, T);
 /** The last agent reply as read: without what its turn used, which shows only while the pointer rests on it. */
@@ -151,7 +151,7 @@ describe("chats with several people", () => {
 	);
 
 	test(
-		"each person has a tab; Hannah watches Alex's reply live, carries his chat on in place, and can still start her own from it",
+		"each person has a tab; Hannah watches Alex's reply live, cannot write in his chat, and starts her own from it: quoted, or from a summary",
 		journey("chat-people-fork", pages, async () => {
 			alex ??= await openWorkspace("alex");
 			hannah = await openWorkspace("hannah");
@@ -165,27 +165,14 @@ describe("chats with several people", () => {
 			await status(hannah, "idle");
 			expect(await lastAgent(hannah)).toContain("Ready for the next step.");
 
-			// Writing here carries on Alex's chat itself, on her own agent account. The first time, a line says so.
-			expect(await hannah.locator(`${SIDEBAR} [data-chat-continue-note]`).innerText()).toContain("You're continuing Alex Kim's chat on your own agent account");
-			expect(await hannah.getAttribute(`${SIDEBAR} textarea`, "placeholder")).toBe("Continue Alex Kim's chat…");
+			// Only Alex carries his chat on: in place of the composer, a note says so, with Summarize and continue.
+			const note = hannah.locator(`${SIDEBAR} [data-chat-owner-note]`);
+			await note.waitFor(T);
+			expect(await note.innerText()).toContain("This is Alex Kim's chat. Only they can continue it.");
+			expect(await hannah.locator(`${SIDEBAR} textarea`).count()).toBe(0);
 			const alexChatId = await hannah.getAttribute(SIDEBAR, "data-chat-id");
-			await send(hannah, "@@history");
-			await hannah.waitForSelector(`${SIDEBAR} >> text=Hannah continued this chat.`, T);
-			await status(hannah, "idle");
-			// Still Alex's chat: her message is in it, by her name, and her agent got the conversation so far.
-			expect(await hannah.getAttribute(SIDEBAR, "data-chat-id")).toBe(alexChatId);
-			expect(await hannah.locator(`${SIDEBAR}[data-chat-mine]`).count()).toBe(0);
-			expect(await lastAgent(hannah)).toContain("Ready for the next step.");
-			await hannah.locator(`${SIDEBAR} [data-chat-continue-note]`).waitFor({ state: "detached", ...T });
-			// Alex sees it live in his own chat, with who wrote it.
-			await alex.waitForSelector(`${SIDEBAR} [data-chat-author='Hannah Lee']`, T);
-			await alex.waitForSelector(`${SIDEBAR} >> text=Hannah continued this chat.`, T);
-			const state = await e2e.api<ChatState>("alex", `/v1/chats/${alexChatId}`);
-			expect(state.owner?.name).toBe("Alex Kim");
-			expect(state.messages.filter((m) => m.role === "system" && m.text.includes("continued this chat"))).toHaveLength(1);
 
-			// "Start my own chat" is still there: it asks first, then the message goes to a chat of her own.
-			await hannah.fill(`${SIDEBAR} textarea`, "@@say Colours too, then.");
+			// "Start my own chat" is still there as the quick option: it asks first, then a chat of her own quotes his, with no summary.
 			await hannah.click(`${SIDEBAR} [data-chat-more] button`);
 			await hannah.getByRole("menuitem", { name: "Start my own chat from this one" }).click();
 			const confirm = hannah.locator(`${SIDEBAR} [data-chat-fork]`);
@@ -193,7 +180,6 @@ describe("chats with several people", () => {
 			expect(await confirm.innerText()).toContain("This is Alex Kim's chat");
 			await confirm.getByRole("button", { name: "Cancel" }).click();
 			await confirm.waitFor({ state: "detached", ...T });
-			expect(await hannah.inputValue(`${SIDEBAR} textarea`)).toBe("@@say Colours too, then.");
 
 			await hannah.click(`${SIDEBAR} [data-chat-more] button`);
 			await hannah.getByRole("menuitem", { name: "Start my own chat from this one" }).click();
@@ -202,14 +188,24 @@ describe("chats with several people", () => {
 			await hannah.waitForSelector(`${SIDEBAR}[data-chat-mine] [data-chat-message='agent']`, { timeout: 30_000 });
 			await status(hannah, "idle");
 			expect(await hannah.locator(`${SIDEBAR} [data-chat-feed]`).innerText()).toContain("Started from Alex Kim's chat");
-			expect(await lastAgent(hannah)).toContain("Colours too, then.");
-			expect(await hannah.inputValue(`${SIDEBAR} textarea`)).toBe("");
+			const forkId = await hannah.getAttribute(SIDEBAR, "data-chat-id");
 
 			// Alex sees Hannah's chat appear as a tab, live.
-			await tab(alex, "Hannah Lee").waitFor(T);
-			await tab(alex, "Hannah Lee").click();
+			await tab(alex, "Hannah Lee").first().waitFor(T);
+			await tab(alex, "Hannah Lee").first().click();
 			await alex.waitForSelector(`${SIDEBAR}:not([data-chat-mine]) [data-chat-message='agent']`, T);
-			expect(await lastAgent(alex)).toContain("Colours too, then.");
+
+			// Back on Alex's chat, Summarize and continue: her own agent summarizes it into another chat of hers, which starts from the summary.
+			await tab(hannah, "Alex Kim").click();
+			await note.waitFor(T);
+			await note.getByRole("button", { name: "Summarize and continue in a new chat" }).click();
+			await until("her summarized chat", () => hannah!.getAttribute(SIDEBAR, "data-chat-id"), (id) => !!id && id !== alexChatId && id !== forkId, 30_000);
+			await hannah.waitForSelector(`${SIDEBAR}[data-chat-mine] >> text=This chat continues an earlier conversation that was compacted.`, { timeout: 30_000 });
+			await status(hannah, "idle");
+			// Alex's chat is left as it was: nothing of Hannah's is in it.
+			const state = await e2e.api<Omit<ChatState, "messages"> & { messages: { role: string; text: string; author: { name: string } | null }[] }>("alex", `/v1/chats/${alexChatId}`);
+			expect(state.owner?.name).toBe("Alex Kim");
+			expect(state.messages.some((m) => m.author?.name === "Hannah Lee")).toBe(false);
 			await alex.locator(`${SIDEBAR} [data-chat-tab][data-chat-tab-mine]`).first().click();
 		}),
 		120_000,

@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { BottomPanel, ConfirmDialog, GitPanelRow, Icon, ResizeHandle, Sheet, TerminalFrame, criteriaSentence } from "@yard/shared/ui";
+	import { untrack } from "svelte";
+	import { BottomPanel, ConfirmDialog, GitPanelRow, Icon, Menu, MenuItem, ResizeHandle, Sheet, Status, TerminalFrame, criteriaSentence } from "@yard/shared/ui";
 	import { openCriteria } from "#lib/state/containers.svelte.ts";
 	import { PANEL_MIN, type PanelKind } from "#lib/state/layout.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { TerminalList } from "#lib/terminal/list.svelte.ts";
+	import type { ChatController } from "#lib/chat/chat.svelte.ts";
+	import { agentTabTitle, agentTerminalRequest, TerminalList, type TerminalTab } from "#lib/terminal/list.svelte.ts";
 	import Terminal from "#lib/terminal/Terminal.svelte";
 
 	interface Props {
@@ -24,15 +26,64 @@
 	const list = $derived(new TerminalList(workspaceId, place));
 	const current = $derived(list.current);
 
+	/** The chats here whose agent runs in a terminal session: when one starts or ends, its tab comes or goes, for everyone. */
+	const agentChats = $derived(
+		session.chatTabs.chats
+			.filter((chat) => chat.status === "terminal")
+			.map((chat) => chat.id)
+			.join(),
+	);
+
 	$effect(() => {
+		void agentChats;
 		if (panel === "terminal" && session.runnerOnline && !settingUp) void list.load();
 	});
 
-	/** Delete on a terminal's tab closes it, as its × does, while there is more than one. */
-	function closeKey(event: KeyboardEvent, key: string) {
-		if ((event.key !== "Delete" && event.key !== "Backspace") || list.tabs.length < 2) return;
+	// "Show terminal" in a chat: the panel opens on that agent's tab.
+	$effect(() => {
+		const wanted = agentTerminalRequest.current;
+		if (panel !== "terminal" || !wanted || wanted.workspaceId !== workspaceId) return;
+		const current = list;
+		untrack(() => {
+			agentTerminalRequest.current = null;
+			current.showAgent(wanted.terminalId, wanted.chatId, wanted.container);
+			void current.load();
+		});
+	});
+
+	/** Delete on a terminal's tab closes it, as its × does: a shell while there is more than one, an agent's always (it only detaches). */
+	function closeKey(event: KeyboardEvent, tab: TerminalTab) {
+		if ((event.key !== "Delete" && event.key !== "Backspace") || !list.closable(tab)) return;
 		event.preventDefault();
-		void list.close(key);
+		void list.close(tab.key);
+	}
+
+	/** The chat of an agent's terminal, for its state and for "End session". */
+	function chatOf(tab: TerminalTab) {
+		if (!tab.agent) return null;
+		const containerId = tab.container ? (session.containerState?.bySlug(tab.container)?.id ?? null) : null;
+		return session.chats.peek(tab.agent.chatId) ?? session.chats.controller(tab.agent.chatId, containerId);
+	}
+
+	/** The agent answers in its terminal right now: the tab's running indicator. */
+	function agentWorking(tab: TerminalTab): boolean {
+		const live = tab.agent ? session.chats.peek(tab.agent.chatId)?.live : null;
+		return !!live && (!!live.text || live.activity.some((step) => !step.done));
+	}
+
+	/** An agent's tab's menu: where it hangs from, and which tab. */
+	let agentMenu = $state.raw<{ anchor: HTMLElement; tab: TerminalTab; chat: ChatController | null } | null>(null);
+
+	function openAgentMenu(anchor: HTMLElement, tab: TerminalTab) {
+		if (agentMenu?.tab.key === tab.key) return void (agentMenu = null);
+		const chat = chatOf(tab);
+		if (chat && !chat.loaded && !chat.loading) void chat.load();
+		agentMenu = { anchor, tab, chat };
+	}
+
+	async function endSession(chat: ChatController | null) {
+		agentMenu = null;
+		if (chat && (await chat.endTerminal())) session.toast("Ending the agent's terminal session…");
 	}
 
 	async function addTerminal() {
@@ -72,10 +123,39 @@
 				{#if panel === "terminal"}
 					{#each list.tabs as tab (tab.key)}
 						{@const active = current?.key === tab.key}
-						<span class={["flex flex-none items-center rounded-control transition-colors duration-100", active ? "bg-surface-hover text-fg" : "text-fg-muted hover:text-fg"]}>
-							<button type="button" role="tab" aria-selected={active} aria-keyshortcuts={list.tabs.length > 1 ? "Delete" : undefined} class={[TAB, "bg-transparent text-inherit", list.tabs.length > 1 && "pr-[4px]"]} onclick={() => (list.active = tab.key)} onkeydown={(event) => closeKey(event, tab.key)}>{tab.title}</button>
-							{#if list.tabs.length > 1}
-								<button type="button" aria-label="Close {tab.title}" aria-hidden="true" tabindex="-1" title="Close terminal" class="mr-[3px] grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={() => void list.close(tab.key)}><Icon name="close" size={14} /></button>
+						{@const closable = list.closable(tab)}
+						{@const name = tab.agent ? agentTabTitle(tab.title) : tab.title}
+						<span class={["flex flex-none items-center rounded-control transition-colors duration-100", active ? "bg-surface-hover text-fg" : "text-fg-muted hover:text-fg"]} data-terminal-tab={tab.agent ? "agent" : "shell"} data-terminal-tab-chat={tab.agent?.chatId}>
+							<button
+								type="button"
+								role="tab"
+								aria-selected={active}
+								aria-label={tab.agent ? `Agent: ${name}` : undefined}
+								aria-keyshortcuts={closable ? "Delete" : undefined}
+								title={tab.agent ? `The agent of the chat “${name}”, in its terminal` : undefined}
+								class={[TAB, "bg-transparent text-inherit", (closable || tab.agent) && "pr-[4px]", tab.agent && "inline-flex items-center gap-[6px] pl-[6px]"]}
+								onclick={() => (list.active = tab.key)}
+								onkeydown={(event) => closeKey(event, tab)}
+								oncontextmenu={tab.agent
+									? (event) => {
+											event.preventDefault();
+											openAgentMenu(event.currentTarget as HTMLElement, tab);
+										}
+									: undefined}
+							>
+								{#if tab.agent}
+									<span class="inline-flex h-6 flex-none items-center gap-[4px] rounded-control border border-line px-[6px] text-small text-fg-muted" data-terminal-agent-badge><Icon name="terminal" size={14} />Agent</span>
+									<span class="max-w-[220px] truncate">{name}</span>
+									{#if agentWorking(tab)}<Status variant="icon" tone="info" label="Agent working" />{/if}
+								{:else}
+									{tab.title}
+								{/if}
+							</button>
+							{#if tab.agent}
+								<button type="button" aria-label="Agent terminal actions" aria-haspopup="menu" title="Agent terminal actions" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" data-terminal-agent-menu onclick={(event) => openAgentMenu(event.currentTarget as HTMLElement, tab)}><Icon name="dots" size={14} /></button>
+							{/if}
+							{#if closable}
+								<button type="button" aria-label="Close {name}" aria-hidden="true" tabindex="-1" title={tab.agent ? "Close the tab (the agent keeps running)" : "Close terminal"} class="mr-[3px] grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" data-terminal-tab-close onclick={() => void list.close(tab.key)}><Icon name="close" size={14} /></button>
 							{/if}
 						</span>
 					{/each}
@@ -98,7 +178,7 @@
 			{#key current?.key}
 				{#if current}
 					{@const key = current.key}
-					<Terminal {workspaceId} container={place} terminalId={() => list.idFor(key)} active />
+					<Terminal {workspaceId} container={current.agent ? (current.container ?? null) : place} terminalId={() => list.idFor(key)} active />
 				{/if}
 			{/key}
 		{:else}
@@ -144,6 +224,17 @@
 		{@render panelBody()}
 	</BottomPanel>
 </div>
+{/if}
+
+{#if agentMenu}
+	{@const tab = agentMenu.tab}
+	{@const chat = agentMenu.chat}
+	<Menu anchor={agentMenu.anchor} placement="bottom-start" width={240} label="Agent terminal" onclose={() => (agentMenu = null)}>
+		<MenuItem onselect={() => ((agentMenu = null), void list.close(tab.key))}>Close tab</MenuItem>
+		{#if !chat?.loaded || chat.mine}
+			<MenuItem tone="danger" disabled={!!chat?.endingTerminal} onselect={() => void endSession(chat)}>End session</MenuItem>
+		{/if}
+	</Menu>
 {/if}
 
 {#if confirming}

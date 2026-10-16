@@ -10,6 +10,7 @@
 	import type { InviteRole } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import GithubAccount from "#lib/repos/GithubAccount.svelte";
+	import AgentLoginTerminal from "#lib/chat/AgentLoginTerminal.svelte";
 	import OneTimeLink from "../OneTimeLink.svelte";
 
 	const wizard = new SetupWizard();
@@ -203,6 +204,7 @@
 							oncancel={() => agents.cancel()}
 							oncopy={copyUserCode}
 						/>
+						<AgentLoginTerminal {agents} />
 					</div>
 				{:else if agents.error}
 					<Banner tone="red">{agents.error}</Banner>

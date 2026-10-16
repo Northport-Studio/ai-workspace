@@ -265,8 +265,15 @@ describe("the workspace chat", () => {
 		const busy = await chatOf(hannah, chatId);
 		expect(busy.status).toBe("running");
 		expect(busy.queue.map((q) => q.author.name)).toEqual(["Alex K", "Alex K"]);
-		// Anyone who may edit writes in the same chat: the message waits in its queue like any other.
-		const theirs = (await (await say(hannah, chatId, "@@say from hannah")).json()) as { id: string };
+		// Only the chat's owner writes in it: someone else who may edit is refused, and nothing is queued for her.
+		const refused = await say(hannah, chatId, "@@say from hannah");
+		expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([409, "not_your_chat"]);
+		expect((await chatOf(alex, chatId)).queue.map((q) => q.author.name)).toEqual(["Alex K", "Alex K"]);
+		// Yard still queues a message from someone else into it (as `yard project message` does for another project's
+		// agent, in the sender's name): it waits in the queue like any other.
+		const row = (await stack.api.deps.chats.byId(chatId))!;
+		const sender = { id: hannah.id, name: "Hannah Lee", email: "hannah@northport.dev" };
+		const theirs = await stack.api.deps.chats.send(row, sender, { text: "@@say from hannah" });
 		expect((await chatOf(alex, chatId)).queue.map((q) => q.author.name)).toEqual(["Alex K", "Alex K", "Hannah Lee"]);
 		// People take back their own messages, not each other's.
 		expect((await hannah.request(`/v1/chats/${chatId}/queue/${queuedB.id}`, { method: "DELETE" })).status).toBe(404);
@@ -1209,45 +1216,42 @@ describe("one chat per person", () => {
 		}
 	}, 60_000);
 
-	test("an editor carries on someone else's chat: the same chat, their own agent account, one handover line, the log as context", async () => {
+	test("only its owner carries a chat on: an editor is refused, and summarizes it into a chat of her own on her own account", async () => {
 		const alexChat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
-		const prompts: string[] = [];
+		const before = (await chatOf(alex, alexChat.id)).messages.length;
 		const turnsOf: string[] = [];
-		const links = stack.api.deps.links;
 		const agents = stack.api.deps.agents;
-		const open = links.openStream.bind(links);
 		const begin = agents.beginTurn.bind(agents);
-		links.openStream = ((runnerId, method, params, options) => {
-			if (method === "agent.turn") prompts.push((params as { prompt: string }).prompt);
-			return open(runnerId, method, params, options);
-		}) as typeof links.openStream;
 		agents.beginTurn = ((turnId, userId, agent) => {
 			turnsOf.push(userId);
 			return begin(turnId, userId, agent);
 		}) as typeof agents.beginTurn;
-		const handovers = (chat: Chat) => chat.messages.filter((m) => m.role === "system" && m.text.includes("continued this chat"));
 		try {
-			expect((await say(hannah, alexChat.id, "@@history")).status).toBe(200);
-			let after = await settled(hannah, alexChat.id);
-			// In Alex's own chat, not a new one: a line says the chat changed hands, then her message and the answer.
-			expect(after.id).toBe(alexChat.id);
-			expect(after.messages.slice(-3).map((m) => m.role)).toEqual(["system", "user", "agent"]);
-			expect(after.messages.at(-3)!.text).toBe("Hannah continued this chat. The agent starts a new session on Hannah's account and gets the messages above as context.");
-			expect(after.messages.at(-2)!.author).toEqual({ id: hannah.id, name: "Hannah Lee" });
-			// The turn ran on her account, and the new agent was given Alex's messages (and told it starts fresh).
-			expect(turnsOf.at(-1)).toBe(hannah.id);
-			expect(lastAgent(after).text).toContain("Thanks.");
-			expect(prompts.at(-1)).toContain("were run by another person's agent session");
+			// Her message does not run in Alex's chat (it would run in his agent session), and nothing is queued.
+			const refused = await say(hannah, alexChat.id, "@@say mine now");
+			expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([409, "not_your_chat"]);
+			const his = await chatOf(alex, alexChat.id);
+			expect([his.messages.length, his.queue]).toEqual([before, []]);
+			// Nor is his agent opened in a terminal for her.
+			const terminal = await hannah.request(`/v1/chats/${alexChat.id}/terminal`, { method: "POST", json: {} });
+			expect([terminal.status, ((await terminal.json()) as { code: string }).code]).toEqual([409, "not_your_chat"]);
+			// Alex continuing his own is refused the other way round.
+			const own = await alex.request(`/v1/chats/${alexChat.id}/continue`, { json: {} });
+			expect([own.status, ((await own.json()) as { code: string }).code]).toEqual([409, "your_chat"]);
 
-			// Writing again is no handover; Alex taking it back is one more.
-			await say(hannah, alexChat.id, "@@say still Hannah");
-			after = await settled(hannah, alexChat.id);
-			expect(handovers(after)).toHaveLength(1);
-			expect(prompts.at(-1)).not.toContain("were run by another person's agent session");
-			await say(alex, alexChat.id, "@@say back to Alex");
-			after = await settled(alex, alexChat.id);
-			expect(handovers(after).map((m) => m.text.split(" ")[0])).toEqual(["Hannah", "Alex"]);
-			expect(turnsOf.at(-1)).toBe(alex.id);
+			// Summarize and continue: a chat of her own, linked to his, that starts from the summary her agent wrote.
+			const made = (await hannah.json<{ chat: Chat }>(`/v1/chats/${alexChat.id}/continue`, { json: { text: "@@say Carrying on." } })).chat;
+			expect(made.id).not.toBe(alexChat.id);
+			expect(made.forkedFrom?.chatId).toBe(alexChat.id);
+			const after = await settled(hannah, made.id, 30_000);
+			const users = after.messages.filter((m) => m.role === "user");
+			expect(users[0]!.text).toStartWith("This chat continues an earlier conversation that was compacted. Summary of it:");
+			expect(users.at(-1)!.text).toBe("@@say Carrying on.");
+			expect(lastAgent(after).text).toBe("Carrying on.");
+			// Every turn of it ran on her account; his chat is as it was.
+			expect(turnsOf.length).toBeGreaterThan(0);
+			expect(turnsOf.every((id) => id === hannah.id)).toBe(true);
+			expect((await chatOf(alex, alexChat.id)).messages.length).toBe(before);
 
 			// Closing and clearing stay the owner's.
 			const close = await hannah.request(`/v1/chats/${alexChat.id}`, { method: "DELETE" });
@@ -1255,7 +1259,6 @@ describe("one chat per person", () => {
 			const clear = await hannah.request(`/v1/chats/${alexChat.id}/clear`, { method: "POST" });
 			expect([clear.status, ((await clear.json()) as { code: string }).code]).toEqual([409, "not_your_chat"]);
 		} finally {
-			links.openStream = open;
 			agents.beginTurn = begin;
 		}
 	}, 90_000);
@@ -1275,8 +1278,11 @@ describe("one chat per person", () => {
 	}, 90_000);
 	test("several chats of your own: a new one is a tab, clearing starts fresh, closing takes the tab away", async () => {
 		const listed = (who: Person) => who.json<{ chats: ChatSummary[] }>(`/v1/workspaces/${wsId}/chats`).then((r) => r.chats);
+		// Her chat in the workspace is the latest of hers: the one she continued Alex's in, titled by its first message.
 		const first = await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`);
-		expect((await listed(hannah)).find((c) => c.id === first.id)?.title).toBe("@@say Picked up where Alex left off.");
+		expect(first.forkedFrom?.owner).toEqual({ id: alex.id, name: "Alex K" });
+		expect(lastAgent(first).text).toBe("Carrying on.");
+		expect((await listed(hannah)).find((c) => c.id === first.id)?.title).toStartWith("This chat continues an earlier conversation");
 
 		// A new chat sits beside the first; asking again while it is empty gives the same one back.
 		const second = await hannah.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
@@ -1297,6 +1303,7 @@ describe("one chat per person", () => {
 		try {
 			expect((await say(hannah, second.id, "@@say A second conversation.")).status).toBe(200);
 			await settled(hannah, second.id);
+			expect(prompts.at(-1)).not.toContain("Carrying on.");
 			expect(prompts.at(-1)).not.toContain("Picked up where Alex left off.");
 		} finally {
 			links.openStream = open;
@@ -1396,8 +1403,8 @@ describe("work goes on with nobody watching", () => {
 	test("a turn the runner lost ends interrupted; Resume carries it on with the resume prompt, not the message again", async () => {
 		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
 		await cutOff(chat.id);
-		// Only whoever sent the cut-off message resumes it: it runs on their agent account.
-		expect(await errorCode(await resumeOf(hannah, chat.id))).toEqual([409, "not_your_message"]);
+		// Only the chat's owner resumes it: it runs on their agent account.
+		expect(await errorCode(await resumeOf(hannah, chat.id))).toEqual([409, "not_your_chat"]);
 		expect((await resumeOf(mallory, chat.id)).status).toBe(404);
 		expect((await resumeOf(alex, chat.id)).status).toBe(200);
 		const after = await settled(alex, chat.id);

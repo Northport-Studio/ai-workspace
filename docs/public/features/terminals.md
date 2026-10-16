@@ -5,7 +5,7 @@ description: Open a shell in a workspace or a project's container from the foote
 section: How-to
 group: Run a project
 order: 9
-updated: 2026-10-15
+updated: 2026-10-16
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/workspace/BottomArea.svelte
@@ -56,6 +56,18 @@ shell keeps running when you close the panel.
 Drag the panel's top edge to make it taller or shorter, and close it with
 **Close panel** or the footer button again. The footer's **Git** button
 opens the same panel with the project worktrees instead.
+
+## A chat's agent in a terminal
+
+A chat's agent can run as its own CLI in a terminal: **Open in terminal**
+in your own Claude Code or Codex chat adds an **Agent** tab with the chat's
+title. Closing that tab leaves the agent running; **End session** in the
+tab's **…** menu closes it. See
+[the agent in a terminal](chat.md#agent-terminal).
+
+During an agent sign-in, **Open terminal** in the sign-in dialog shows the
+sign-in's own CLI. Typing in it takes over from Yard's automatic answers;
+Yard still saves the account when the sign-in succeeds.
 
 ## Who can use it
 

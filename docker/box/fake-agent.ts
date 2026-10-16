@@ -38,6 +38,12 @@
  *                                hand work to a subagent that runs a step for <ms> and answers; in the
  *                                background the turn goes on and takes a second turn once it is done
  *
+ * Started with `--interactive` on a terminal (as a terminal session starts Claude Code's TUI), it reads what is
+ * typed (a bracketed paste is one message, Enter sends it, Ctrl+C twice or `/exit` ends it) and keeps a transcript
+ * as Claude Code does (`__fixtures__/claude-transcript.jsonl`): a `user` line with `origin.kind: "human"` per prompt,
+ * the reply, and `system`/`turn_duration`. It answers `@@say <text>` with the text and anything else with
+ * `Echo: <text>`. A headless turn resumed from such a session answers `@@recall` with the prompts typed in it.
+ *
  * Started with `--input-format stream-json` (as the runner starts Claude
  * Code), it reads the prompt as a `user` line, honours `stop_task` control
  * requests while it runs, and exits only once stdin is closed. Further
@@ -103,6 +109,96 @@ async function readStreamInput(): Promise<string> {
 	return prompt;
 }
 
+if (process.argv.includes("--interactive")) await interactiveSession();
+
+/** The TUI stand-in (`--interactive`): never returns. */
+async function interactiveSession(): Promise<never> {
+	const resumed = process.argv.includes("--resume") ? process.argv[process.argv.indexOf("--resume") + 1]! : null;
+	const id = resumed ?? crypto.randomUUID();
+	const dir = process.env.CLAUDE_CONFIG_DIR ? join(process.env.CLAUDE_CONFIG_DIR, "projects", process.cwd().replace(/[^A-Za-z0-9]/g, "-")) : null;
+	const file = dir ? join(dir, `${id}.jsonl`) : null;
+	const out = (text: string) => process.stdout.write(text.replace(/\n/g, "\r\n"));
+	let parent: string | null = null;
+	const record = (entry: Record<string, unknown>) => {
+		if (!file) return;
+		mkdirSync(dir!, { recursive: true });
+		const uuid = crypto.randomUUID();
+		appendFileSync(file, `${JSON.stringify({ parentUuid: parent, isSidechain: false, ...entry, uuid, timestamp: new Date().toISOString(), cwd: process.cwd(), sessionId: id })}\n`);
+		parent = uuid;
+	};
+	if (resumed && (!file || !existsSync(file))) {
+		out(`No conversation found with session ID: ${resumed}\n`);
+		process.exit(1);
+	}
+	// A real CLI refreshes its tokens as it starts.
+	const creds = process.env.FAKE_AGENT_CREDS;
+	if (creds && existsSync(join(creds, "credentials.json"))) writeFileSync(join(creds, "credentials.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(creds, "credentials.json"), "utf8")), refreshedAt: Date.now() }));
+	if (process.stdin.isTTY) process.stdin.setRawMode(true);
+	out(`fake-agent (session ${id})\n> `);
+	let line = "";
+	let pasting = false;
+	let interrupts = 0;
+	let busy: Promise<void> = Promise.resolve();
+	let n = 0;
+	const answer = async (text: string) => {
+		const started = Date.now();
+		record({ type: "user", message: { role: "user", content: text }, origin: { kind: "human" }, promptId: crypto.randomUUID() });
+		const said = text.match(/^@@say (.+)$/m)?.[1];
+		const reply = said ?? `Echo: ${text}`;
+		const pause = Number(process.env.FAKE_AGENT_DELAY_MS ?? 15) * 4;
+		if (pause) await new Promise((r) => setTimeout(r, pause));
+		record({ type: "assistant", message: { id: `msg_fake_${++n}`, role: "assistant", model: "fake", content: [{ type: "text", text: reply }], stop_reason: "end_turn", usage: { input_tokens: text.length, output_tokens: reply.length } } });
+		record({ type: "system", subtype: "turn_duration", durationMs: Date.now() - started, isMeta: false });
+		out(`\n● ${reply}\n> `);
+	};
+	const submit = (text: string) => {
+		if (text.trim() === "/exit") {
+			out("\nResume this session with:\nclaude --resume " + id + "\n");
+			void busy.then(() => process.exit(0));
+			return;
+		}
+		if (text.trim()) busy = busy.then(() => answer(text));
+	};
+	for await (const chunk of process.stdin) {
+		let data = Buffer.from(chunk as Uint8Array).toString("utf8");
+		while (data.length) {
+			if (data.startsWith("\x1b[200~")) {
+				pasting = true;
+				data = data.slice(6);
+				continue;
+			}
+			if (data.startsWith("\x1b[201~")) {
+				pasting = false;
+				data = data.slice(6);
+				continue;
+			}
+			const c = data[0]!;
+			data = data.slice(1);
+			if (c === "\x03") {
+				if (++interrupts >= 2) {
+					out("\nResume this session with:\nclaude --resume " + id + "\n");
+					await busy;
+					process.exit(0);
+				}
+				line = "";
+				out("\n(press Ctrl+C again to exit)\n> ");
+				continue;
+			}
+			interrupts = 0;
+			if ((c === "\r" || c === "\n") && !pasting) {
+				const text = line;
+				line = "";
+				submit(text);
+				continue;
+			}
+			line += c === "\r" ? "\n" : c;
+			out(c === "\r" ? "\n" : c);
+		}
+	}
+	await busy;
+	process.exit(0);
+}
+
 const prompt = streamInput ? await readStreamInput() : await Bun.stdin.text();
 const session = process.argv.includes("--resume") ? process.argv[process.argv.indexOf("--resume") + 1]! : `fake-${Date.now().toString(36)}`;
 const delay = Number(process.env.FAKE_AGENT_DELAY_MS ?? 15);
@@ -110,6 +206,25 @@ let tool = 0;
 
 const emit = (obj: unknown) => process.stdout.write(`${JSON.stringify(obj)}\n`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Like Claude Code, a session's transcript is kept under `$CLAUDE_CONFIG_DIR/projects/<cwd as a slug>/<id>.jsonl`, when
+ * the runner linked a `projects` folder in (a turn of a chat): `--resume` with an id that has none fails as the real
+ * CLI does (`__fixtures__/claude-resume-missing.*`).
+ */
+const configDir = process.env.CLAUDE_CONFIG_DIR;
+const transcriptDir = configDir && existsSync(join(configDir, "projects")) ? join(configDir, "projects", process.cwd().replace(/[^A-Za-z0-9]/g, "-")) : null;
+const transcriptPath = transcriptDir ? join(transcriptDir, `${session}.jsonl`) : null;
+function record(entry: Record<string, unknown>): void {
+	if (!transcriptPath) return;
+	mkdirSync(transcriptDir!, { recursive: true });
+	appendFileSync(transcriptPath, `${JSON.stringify({ ...entry, sessionId: session, cwd: process.cwd(), uuid: crypto.randomUUID(), timestamp: new Date().toISOString() })}\n`);
+}
+if (process.argv.includes("--resume") && transcriptPath && !existsSync(transcriptPath)) {
+	process.stderr.write(`No conversation found with session ID: ${session}\n`);
+	emit({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 0, session_id: session, errors: [`No conversation found with session ID: ${session}`] });
+	process.exit(1);
+}
 
 // `@@signedin` makes the turn need an account, as a real CLI always does.
 if (process.env.FAKE_AGENT_REQUIRE_CREDS === "1" || /^@@signedin\b/m.test(prompt)) {
@@ -125,6 +240,7 @@ if (process.env.FAKE_AGENT_REQUIRE_CREDS === "1" || /^@@signedin\b/m.test(prompt
 }
 
 emit({ type: "system", subtype: "init", cwd: process.cwd(), session_id: session, model: "fake", permissionMode: "bypassPermissions" });
+record({ type: "user", message: { role: "user", content: prompt.match(/<message>\n?([\s\S]*?)\n?<\/message>/)?.[1] ?? prompt } });
 
 async function say(text: string) {
 	for (const word of text.split(/(?<=\s)/)) {
@@ -214,8 +330,10 @@ const bg = (command: string) =>
 		return `Command running in background with ID: bg${bgCount}. Output is being written to: ${log}`;
 	});
 
-const result = (text: string, isError: boolean) =>
+const result = (text: string, isError: boolean) => {
+	if (!isError) record({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text }], stop_reason: "end_turn" } });
 	emit({ type: "result", subtype: isError ? "error" : "success", is_error: isError, result: text, session_id: session, total_cost_usd: 0, usage: { input_tokens: prompt.length >> 2, output_tokens: 64 } });
+};
 
 /** Answers the messages written into the turn so far, each the way Claude Code reports it. */
 async function answerSteered(): Promise<void> {
@@ -235,6 +353,7 @@ async function finish(text: string, isError = false): Promise<never> {
 	if (!isError && background.size) {
 		const answers = await Promise.all(background);
 		emit({ type: "system", subtype: "init", cwd: process.cwd(), session_id: session, model: "fake", permissionMode: "bypassPermissions" });
+record({ type: "user", message: { role: "user", content: prompt.match(/<message>\n?([\s\S]*?)\n?<\/message>/)?.[1] ?? prompt } });
 		await say(`Background work finished: ${answers.join("; ")}.`);
 		await answerSteered();
 		result("Done.", false);
@@ -346,6 +465,11 @@ for (let i = 0; i < lines.length; i++) {
 	const [cmd, ...restParts] = line.slice(2).split(" ");
 	const rest = restParts.join(" ");
 	if (cmd === "say") await say(rest);
+	else if (cmd === "recall") {
+		// What the resumed session's transcript says was typed into it (a terminal session of this chat).
+		const typed = transcriptPath && existsSync(transcriptPath) ? readFileSync(transcriptPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.type === "user" && e.origin?.kind === "human" && typeof e.message?.content === "string").map((e) => e.message.content as string) : [];
+		await say(`Recalled: ${typed.join(" | ") || "nothing"}`);
+	}
 	else if (cmd === "write") {
 		const body: string[] = [];
 		while (++i < lines.length && lines[i]!.trim() !== "@@end") body.push(lines[i]!);

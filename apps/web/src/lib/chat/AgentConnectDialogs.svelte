@@ -3,8 +3,9 @@
 	 * Connecting an agent without leaving the chat: the menu behind "Use an API key", and the same sign-in and
 	 * add-key dialogs as under Account → Agents.
 	 */
-	import { AgentAddPanel, AgentLoginPanel, DialogBody, DialogHeader, Menu, MenuItem, Modal } from "@yard/shared/ui";
+	import { AgentAddPanel, AgentLoginPanel, Button, DialogBody, DialogHeader, Icon, Menu, MenuItem, Modal } from "@yard/shared/ui";
 	import { API_KEY_HINT } from "#lib/state/agent-accounts.svelte.ts";
+	import AgentLoginTerminal from "./AgentLoginTerminal.svelte";
 	import { copyText } from "#lib/state/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import type { ChatActionsState } from "./chat-actions.svelte.ts";
@@ -47,7 +48,7 @@
 {/if}
 
 {#if agents.login}
-	<Modal label="Sign in to {agents.loginAgentName}" width={480} onclose={() => agents.cancel()}>
+	<Modal label="Sign in to {agents.loginAgentName}" width={agents.terminalOpen ? 720 : 480} onclose={() => agents.cancel()}>
 		<DialogHeader title="Sign in to {agents.loginAgentName}" description="The agent's own sign-in runs on one of your runners. Nothing is typed into Yard except the code." />
 		<DialogBody>
 			<div class="pb-[8px] pt-[6px]">
@@ -65,6 +66,7 @@
 					ondone={signedIn}
 					oncopy={copyUserCode}
 				/>
+				<AgentLoginTerminal {agents} />
 			</div>
 		</DialogBody>
 	</Modal>

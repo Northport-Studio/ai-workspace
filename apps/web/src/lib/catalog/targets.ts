@@ -1175,7 +1175,16 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "hannah",
 		steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right'] [data-chat-tabs]" }],
 	},
-	// Writing into it asks first: the message starts a chat of Hannah's own that quotes Alex's.
+	// Someone else's chat: a note takes the composer's place, with Summarize and continue in a new chat.
+	{
+		id: "container-chat-owner-note",
+		path: "/:org/w/:workspace/c/:container?tab=spec",
+		waitFor: "[data-sidebar='right'] [data-chat-owner-note]",
+		needsStack: true,
+		as: "hannah",
+		steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right'] [data-chat-tabs]" }],
+	},
+	// Only Alex writes in his chat: "Start my own chat from this one" asks first, then starts a chat of Hannah's own that quotes Alex's.
 	{
 		id: "container-chat-fork",
 		path: "/:org/w/:workspace/c/:container?tab=spec",
@@ -1185,7 +1194,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [
 			{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" },
 			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right'] [data-chat-tabs]" },
-			{ fill: ["[data-sidebar='right'] textarea >> nth=-1", "Can tags be added in bulk too?"] },
 			{ click: "[data-sidebar='right'] [data-chat-more] button" }, { click: "[role='menu'][aria-label='Chat actions'] >> text=Start my own chat from this one" },
 		],
 	},

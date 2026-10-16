@@ -31,6 +31,13 @@ Signing in runs the CLI's own login in a throwaway sandbox on a runner:
    and returns only the envelopes, which the API keeps in `sealed_secret` and
    cannot open. The sandbox is deleted.
 
+During a sign-in, `POST /v1/agent-accounts/{id}/login/terminal` (the
+caller's own running attempt only) gives a terminal on the login's PTY,
+registered as `login-<loginId>` in `PtyRegistry`. The first keystroke from
+the person switches the driver to manual: wizard answers and blind Enters
+stop, while URL detection and the credentials check go on, so a successful
+sign-in is saved as before.
+
 The timings of the Claude driver (`apps/runner/src/agent/login/claude.ts`)
 were tuned against the real CLI and should not be changed casually: 600 ms
 output polling, 12 s to decide "already signed in", 15 s to find the URL,
@@ -149,9 +156,62 @@ browser ──POST /v1/chats/{id}/messages──▶ API ──agent.turn stream�
   they arrive, and stores the finished reply. Anything that looks like a
   credential is removed before it is stored (`apps/api/src/lib/redact.ts`).
 - **Stop** sends SIGTERM to the CLI and SIGKILL two seconds later.
-- Each turn is self-contained: the prompt carries the recent conversation.
-  A chat can therefore continue with another person's account, another
-  agent, or on another runner.
+- Each turn's prompt carries the recent conversation, so a turn works even
+  when its CLI session is gone (another runner, a wiped box, another agent).
+  On top of that the chat resumes its CLI session (below).
+- **Only the chat's owner writes in it.** A message from anyone else is
+  refused with 409 `not_your_chat` (messages from another project's agent
+  and Yard's own queued items are not). `POST /v1/chats/{id}/continue`
+  summarizes the chat with `askOnce` on the caller's account
+  (`COMPACT_PROMPT` in `@yard/shared`), makes a chat of the caller's own with
+  `fork` (so `forkedFrom` links back) and posts the summary as its first
+  message. Codex/Cursor-only callers get `agent_unsupported`; the web then
+  offers the plain fork.
+
+### CLI sessions kept per chat
+
+The CLI's transcripts (Claude `projects/`, Codex `sessions/`) are not part
+of the credential bundle and the credential directory is deleted after each
+turn. For a chat turn the runner links those folders, inside the box as the
+workspace user, to `~/.yard/agent-sessions/<chatId>/<provider>/`
+(`TurnCredentials.linkSessions`), so they outlive the turn. The API keeps the
+CLI's session id in `chat.cli_session` (`{ provider, accountId, sessionId }`)
+and sends it as `resume` when the next turn runs on the same agent and
+account; switching either starts a fresh session. When the CLI says the
+session is not found, the runner retries once without `resume`
+(`__fixtures__/claude-resume-missing.*`, `codex-resume-missing.*`). Runners
+from 0.35.0 keep sessions; older ones are never sent `resume`.
+
+### The agent in a terminal
+
+`POST /v1/chats/{id}/terminal` (owner only, refused for API keys) opens the
+chat's agent as its interactive CLI (`adapter.interactiveArgv`: `claude
+--resume <id>`, `codex resume <id>`; Cursor has none) on a `PtySession` in
+the box, over the `agent.terminal` stream:
+
+- `AgentTerminal` (`apps/runner/src/agent/terminal.ts`) shares a turn's
+  setup: credentials and `linkSessions`, the 2 s credential watch, the env
+  and process tags, and a slot in the runner's queue. It runs without
+  `CI`/`NO_COLOR`; first-run screens are pre-answered in the CLI's settings.
+- The PTY is registered in `PtyRegistry` under the terminal id, so the
+  browser attaches through the usual `pty.open` (or a direct ticket); the
+  API lists it as a `TerminalRecord` of kind `agent`, shared, where only the
+  owner's input reaches it.
+- The runner follows the session's transcript inside the box (a small
+  follower started through `driver.exec`, which also follows the new file a
+  Claude `/clear` starts) and turns entries into `AgentEvent`s with
+  `adapter.transcript`: `terminal_input` for a typed prompt, text, tools,
+  todos, subagents, and `turn_end`. Parsers are tested against transcripts of
+  the real CLIs in `__fixtures__/`.
+- The chat's status is `terminal` while it lives. `terminal_input` posts the
+  owner's message with `meta.via: "terminal"`; `turn_end` posts the reply. A
+  chat message is written into the PTY as a bracketed paste plus Enter
+  (`user_message`), not queued. Steer, retry and model switches are off.
+- The CLI exiting, `DELETE /v1/chats/{id}/terminal`, or 10 minutes with
+  nobody attached and no new transcript entries ends it: credentials are
+  returned, the chat says so and goes `idle`, and the next turn (or the next
+  terminal) resumes the same session. Opening it while a turn runs answers
+  409 `turn_running`. A live session is reattached after an API restart.
 
 ### What the prompt contains
 

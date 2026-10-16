@@ -112,7 +112,11 @@ const NEVER: Rule[] = [
 	{ path: "/v1/auth/2fa" },
 	{ path: "/v1/auth/password" },
 	{ path: "/v1/agent-accounts/*/login" },
+	// Covered by the rule above; named so the sign-in's terminal (typing into a CLI that is signing in) is never lost from it.
+	{ path: "/v1/agent-accounts/*/login/terminal" },
 	{ path: "/v1/agent-accounts/*/workspaces" },
+	// A chat's agent as its own CLI in a terminal: a session that holds its owner's agent credentials.
+	{ path: "/v1/chats/*/terminal" },
 	{ method: "PATCH", path: "/v1/agent-accounts/*", exact: true },
 	{ path: "/v1/github/connect-url" },
 	{ path: "/v1/github/pat" },

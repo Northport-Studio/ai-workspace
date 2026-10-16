@@ -35,7 +35,7 @@ const CANVAS = ["mobile", "canvas", "canvas-view", "canvas-tools", "canvas-conne
 /** A project (a "container" in code) and its page. */
 const PROJECT = ["review-digest", "spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
 /** The agent answering, in a chat or a project. */
-const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "runner-settings", "background", "test-progress"] as const;
+const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "runner-settings", "background", "test-progress", "agent-terminal"] as const;
 
 export const RULES: readonly Rule[] = [
 	// --- documentation the web app renders: before the documentation rule, so it is not skipped ------------------
@@ -230,6 +230,7 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/lib/state/agent-accounts.svelte.ts",
 			"apps/web/src/lib/state/agent-defaults.ts",
 			"apps/web/src/lib/chat/AgentConnectDialogs.svelte",
+			"apps/web/src/lib/chat/AgentLoginTerminal.svelte",
 			"apps/web/src/lib/chat/ConnectAgentCard.svelte",
 			"apps/web/src/lib/chat/agent-choice.svelte.ts",
 			"packages/shared/ui/app/Agent*.svelte",
@@ -240,7 +241,7 @@ export const RULES: readonly Rule[] = [
 			"apps/runner/src/agent/creds.ts",
 			"docker/box/fake-login.ts",
 		],
-		run: ["connections", "chat", "chat-people", "spec-flow"],
+		run: ["connections", "chat", "chat-people", "spec-flow", "agent-terminal"],
 	},
 	{
 		why: "apps: a project's Apps tab, the workspace's Apps page (its apps, domain and project previews), the team-app sign-in page, and their API",
@@ -404,7 +405,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "terminals",
 		paths: ["apps/web/src/lib/terminal/**", "packages/shared/ui/container/TerminalFrame.svelte", "apps/api/src/lib/terminals.ts", "apps/runner/src/pty/**", "apps/runner/src/direct/**", "apps/api/src/lib/direct-tickets.ts", "docker/box/yard-pty.py", "apps/api/src/lib/box-cli.ts", "docker/box/yard.ts"],
-		run: ["frame", "workspace", "code", "connections"],
+		run: ["frame", "workspace", "code", "connections", "agent-terminal"],
 	},
 	{
 		why: "code views and git",

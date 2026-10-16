@@ -43,6 +43,7 @@ below (the number in brackets is how those checks refer to it).
 - **Comments** (141)
 - **Scale-out API, first part** (142)
 - **Legal pages from Markdown** (143)
+- **A chat's agent in an attachable terminal, CLI sessions kept per chat, owner-only chats with summarize and continue, sign-in in a terminal** (187)
 
 ### Planned
 
@@ -687,6 +688,12 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-10-16 — the agent in a terminal (187)
+
+- **Real Claude Code in the terminal.** Tested with the scripted agent (`apps/runner/src/agent-terminal.test.ts`, `e2e/agent-terminal.test.ts`) and the real CLIs' transcripts as fixtures; no Claude account here. Signed in with a real account: run a turn in a chat, choose **Open in terminal**, and check the TUI opens without its theme or terms screens, knows the earlier turn, that a typed prompt and its tool steps show in the chat within 2 s, that a chat message is typed in and answered, that Ctrl+C twice ends it with "Terminal session ended", and that the next chat message remembers what was typed.
+- **Real Codex in the terminal.** The same with a Codex account (`codex resume <id>`). The Codex fixture was written by the real CLI against a local stand-in for the Responses API, not a real account.
+- **Taking over a real sign-in.** Start a Claude and a Codex sign-in, choose **Open terminal**, type into it before the automatic driver finishes, complete the sign-in by hand, and check the account is saved.
 
 ### Round of 2026-10-13 — a new compose file named on the Runners page
 

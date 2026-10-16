@@ -1,0 +1,92 @@
+# The interactive CLIs' first screens, captured on a PTY (120x40) with a fresh config dir holding only the
+# account's credentials, and the setting that skips each one (`firstRunScript` in claude.ts and codex.ts).
+# Claude Code 2.1.300, Codex 0.162.1, 2026-10-16.
+
+## claude --permission-mode bypassPermissions
+
+### 1. Theme (skipped by settings.json `theme`)
+ Let's get started.
+
+ Choose the text style that looks best with your terminal
+ To change this later, run /theme
+
+     Auto (match terminal)
+ ❯ ✔ Dark mode
+     Light mode
+     Dark mode (colorblind-friendly)
+     Light mode (colorblind-friendly)
+     Dark mode (ANSI colors only)
+     Light mode (ANSI colors only)
+
+### 2. Folder trust (skipped by .claude.json `hasCompletedOnboarding` and `projects["<cwd>"].hasTrustDialogAccepted`)
+ Accessing workspace:
+ /tmp/tmp.hLQBFuvfaI
+ Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
+ project, or work from your team). If not, take a moment to review what's in this folder first.
+ Claude Code'll be able to read, edit, and execute files here.
+ Security guide
+ ❯ No, exit
+   Yes, I trust this folder
+ Enter to confirm · Esc to cancel
+
+### 3. Bypass permissions (skipped by settings.json `skipDangerousModePermissionPrompt`)
+  WARNING: Claude Code running in Bypass Permissions mode
+  In Bypass Permissions mode, Claude Code will not ask for your approval before running potentially dangerous
+  commands.
+  This mode should only be used in a sandboxed container/VM that has restricted internet access and can easily be
+  restored if damaged.
+  By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.
+  https://code.claude.com/docs/en/security
+  ❯ No, exit
+    Yes, I accept
+  Enter to confirm · Esc to cancel
+
+### With all three set: the prompt
+ ▐▛███▛█   Claude Code v2.1.300
+▝▜██████▀  Opus 5.5 · Claude Max
+ ▝▝   ▝▝   /tmp/tmp.gxEZ9qrTz8
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "fix typecheck errors"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)
+
+### Ctrl+C twice: it exits and says how to carry on
+Resume this session with:
+claude --resume cf223dea-dff0-448a-8b5b-dbe18aa69aa8
+
+## codex --dangerously-bypass-approvals-and-sandbox
+
+### 1. Folder trust (skipped by config.toml `[projects."<cwd>"] trust_level = "trusted"`; `-c` does not skip it)
+  Folder access
+  /tmp/cproj.YiDW
+  Trust this folder? Codex can read, edit, and run files here, subject to your permission settings. Folder settings
+  can run code automatically, even without a model request. Continue only if you trust these files. Your trust
+  decision will be saved.
+› 1. Trust and continue
+  2. Quit
+  enter continue · esc quit
+
+### 2. Update available (skipped by config.toml `check_for_update_on_startup = false`): typed input answers it
+Updating Codex via `npm install -g @openai/codex`...
+npm error code EACCES
+
+### With both set: the prompt
+  >_ OpenAI Codex (v0.162.1)
+     /tmp/cproj.3bgb
+  permissions: YOLO mode
+› Ask Codex to do anything
+  GPT-6.1-Sol default · /tmp/cproj.3bgb
+  ? for shortcuts
+
+### Without an account (no auth.json, no key): the sign-in screen, not a terminal session's concern
+  Welcome to Codex, OpenAI's command-line coding agent
+  Sign in with ChatGPT to use Codex as part of your paid plan
+  or connect an API key for usage-based billing
+
+### After Ctrl+C twice, without `--disable daemon_auto_start`: an app-server daemon stays behind
+Disconnected from this task. Any running work continues.
+To reconnect, run:
+  codex resume 01a1452c-e26e-7dd3-ac0a-2fb7ca437575
+# ps: $CODEX_HOME/packages/app-server-daemon/releases/0.162.1-x86_64-unknown-linux-musl/bin/codex app-server --listen unix:// --managed-daemon
+# With it disabled the TUI works the same and nothing stays running; `.tmp` (~93 MB) and `packages` (~200 MB) are
+# no credentials (`NOT_CREDENTIALS` in creds.ts).

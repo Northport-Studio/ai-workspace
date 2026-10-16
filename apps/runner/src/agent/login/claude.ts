@@ -17,10 +17,18 @@
  *    Enters at 15 s and 18 s, then `/exit` at 23 s, get past them.
  *  - Success is the credentials file appearing, checked every 250 ms; a
  *    90 s kill is the last resort.
+ *
+ * The person can open the same terminal (`LoginTerminal`) and drive it by
+ * hand. Their first key switches the driver to manual: no more wizard
+ * answers, blind Enters or timeouts (the API's own limit on the sign-in
+ * still applies). Reading the URL and watching for the credentials file go
+ * on as before.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { PtyResizer, resizeFifo } from "../../pty/relay.ts";
 import { type LoginContext, type LoginDriver, pump, stripAnsi } from "./driver.ts";
+import { loginTerminalId } from "./terminal.ts";
 
 const URL_RE = /https:\/\/[^\s\x1b\r\n"'<>]+/g;
 
@@ -55,13 +63,24 @@ type State = "init" | "has_url" | "sent_code" | "done";
 
 export function startClaudeLogin(ctx: LoginContext, options: ClaudeLoginOptions): LoginDriver {
 	const t = (ms: number) => ms * ctx.timeScale;
+	const fifo = resizeFifo(ctx.driver, ctx.spec, loginTerminalId(ctx.id));
 	const handle = ctx.driver.exec(ctx.spec, ["python3", join(ctx.driver.toolsDir, "yard-pty.py"), "--", ...options.command], {
 		interactive: true,
-		// Very wide, so long URLs are never wrapped across lines.
-		env: { ...options.env, YARD_PTY_COLS: "500", YARD_PTY_ROWS: "50", TERM: "xterm-256color" },
+		// Very wide, so long URLs are never wrapped across lines (until the URL is read: then the person's terminal size applies).
+		env: { ...options.env, YARD_PTY_COLS: "500", YARD_PTY_ROWS: "50", TERM: "xterm-256color", YARD_PTY_RESIZE_FIFO: fifo },
 	});
 
 	let state: State = "init";
+	/** The person typed in the terminal: they answer the CLI from now on. */
+	let manual = false;
+	const resizer = new PtyResizer(ctx.driver, ctx.spec, fifo, loginTerminalId(ctx.id), () => state !== "done");
+	const terminal = ctx.terminal({
+		write: (data) => handle.write?.(data),
+		resize: (cols, rows) => resizer.resize(cols, rows),
+		onManual: () => {
+			manual = true;
+		},
+	});
 	let buf = "";
 	const responded = new Set<string>();
 	const timers: ReturnType<typeof setTimeout>[] = [];
@@ -96,6 +115,7 @@ export function startClaudeLogin(ctx: LoginContext, options: ClaudeLoginOptions)
 	);
 
 	const answerWizard = (window: string): boolean => {
+		if (manual) return false;
 		for (const { label, re, reply } of SETUP_STEPS) {
 			if (re.test(window) && !responded.has(label)) {
 				responded.add(label);
@@ -122,6 +142,7 @@ export function startClaudeLogin(ctx: LoginContext, options: ClaudeLoginOptions)
 				if (replCheck) clearTimeout(replCheck);
 				if (initPoll) clearInterval(initPoll);
 				state = "has_url";
+				terminal.followViewer();
 				ctx.emit({ type: "url", url });
 				return;
 			}
@@ -130,7 +151,7 @@ export function startClaudeLogin(ctx: LoginContext, options: ClaudeLoginOptions)
 					if (state === "init") answerWizard(buf.slice(-2000));
 				}, t(600));
 				replCheck = setTimeout(() => {
-					if (state !== "init") return;
+					if (state !== "init" || manual) return;
 					// Already signed in: with an empty credential directory that should not happen, so report it plainly.
 					end(existsSync(credentialPath) ? { ok: true } : { ok: false, message: "The CLI started without asking to sign in and left no credentials." });
 				}, t(12_000));
@@ -140,11 +161,11 @@ export function startClaudeLogin(ctx: LoginContext, options: ClaudeLoginOptions)
 		}
 	};
 
-	void pump(handle.stdout, onData);
-	void pump(handle.stderr, onData);
+	void pump(handle.stdout, onData, (bytes) => terminal.push(bytes));
+	void pump(handle.stderr, onData, (bytes) => terminal.push(bytes));
 	timers.push(
 		setTimeout(() => {
-			if (state === "init") end({ ok: false, message: "Timed out waiting for the sign-in URL. Is the CLI installed in the box image?" });
+			if (state === "init" && !manual) end({ ok: false, message: "Timed out waiting for the sign-in URL. Is the CLI installed in the box image?" });
 		}, t(15_000) + 5_000),
 	);
 
@@ -171,10 +192,10 @@ export function startClaudeLogin(ctx: LoginContext, options: ClaudeLoginOptions)
 					if (state === "sent_code") answerWizard(buf.slice(-5000));
 				}, t(600)),
 			);
-			timers.push(setTimeout(() => state === "sent_code" && write("\r"), t(15_000)));
-			timers.push(setTimeout(() => state === "sent_code" && write("\r"), t(18_000)));
-			timers.push(setTimeout(() => state === "sent_code" && write("/exit\r"), t(23_000)));
-			timers.push(setTimeout(() => end({ ok: false, message: "The sign-in did not complete in time. Try again." }), t(90_000)));
+			timers.push(setTimeout(() => state === "sent_code" && !manual && write("\r"), t(15_000)));
+			timers.push(setTimeout(() => state === "sent_code" && !manual && write("\r"), t(18_000)));
+			timers.push(setTimeout(() => state === "sent_code" && !manual && write("/exit\r"), t(23_000)));
+			timers.push(setTimeout(() => !manual && end({ ok: false, message: "The sign-in did not complete in time. Try again." }), t(90_000)));
 		},
 		kill() {
 			if (state === "done") return;

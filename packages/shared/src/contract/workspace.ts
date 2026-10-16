@@ -248,7 +248,8 @@ export const UploadTicket = z
 	.meta({ id: "UploadTicket" });
 export const UploadResult = z.object({ path: z.string(), size: z.number() }).meta({ id: "UploadResult" });
 
-export const Terminal = z.object({ id: z.string(), container: z.string().nullable(), title: z.string() }).meta({ id: "Terminal" });
+/** `agent`: a chat's agent running as its own CLI (`POST /v1/chats/{id}/terminal`), not a shell; its chat ends it. */
+export const Terminal = z.object({ id: z.string(), container: z.string().nullable(), title: z.string(), agent: z.object({ chatId: z.string() }).optional() }).meta({ id: "Terminal" });
 /** `new` opens another terminal next to the ones already open there, instead of answering with the open one. */
 export const CreateTerminalBody = z.object({ container: z.string().optional(), new: z.boolean().optional() }).meta({ id: "CreateTerminalBody" });
 

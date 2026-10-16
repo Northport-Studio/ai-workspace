@@ -70,6 +70,8 @@ export const RunnerCapabilities = z.object({
 	hosting: z.object({ docker: z.boolean(), maxApps: z.number().int().min(0) }).optional(),
 	/** The org vault (decision 22): this runner has an encryption key, opens sealed secrets and answers the `vault.*` methods. */
 	vault: z.boolean().optional(),
+	/** A sign-in's CLI can be opened as a terminal (`pty.open` with `terminalId: "login-<loginId>"` attaches to it, never starts a shell). */
+	loginTerminal: z.boolean().optional(),
 	/** This org's quota on this runner: what its containers use against what it may (a limit left out is unlimited). */
 	quota: z
 		.object({

@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import type { AgentEvent } from "@yard/shared/contract";
@@ -227,5 +228,79 @@ describe("agent adapters", () => {
 		// Out of credit is not signed out.
 		expect(ADAPTERS.claude.isAuthError("Credit balance is too low")).toBe(false);
 		expect(ADAPTERS.codex.isAuthError("Not logged in. Run `codex login`")).toBe(true);
+	});
+
+	describe("transcripts of interactive sessions", () => {
+		const transcriptOf = (provider: "claude" | "codex", file: string, state = newParseState()): AgentEvent[] =>
+			readFileSync(join(import.meta.dir, "__fixtures__", `${file}.jsonl`), "utf8")
+				.split("\n")
+				.flatMap((line) => ADAPTERS[provider].transcript!(line, state));
+		const of = <T extends AgentEvent["type"]>(events: AgentEvent[], type: T) => events.filter((e): e is Extract<AgentEvent, { type: T }> => e.type === type);
+
+		test("claude: typed prompts (a paste of two lines is one), tools, a background subagent and its end, one turn end per turn", () => {
+			const events = transcriptOf("claude", "claude-transcript");
+			expect(of(events, "terminal_input").map((e) => e.text)).toEqual([
+				"Create a file hello.txt containing the word hi using the Write tool, then run cat hello.txt with Bash. Answer in one short sentence.",
+				"Use the Agent tool to launch one general-purpose subagent that counts the lines in hello.txt.\nAlso make a two-item todo list with TodoWrite first. Answer briefly.",
+			]);
+			expect(of(events, "terminal_input").every((e) => e.uuid.length > 0)).toBe(true);
+			expect(events).toContainEqual(expect.objectContaining({ type: "tool", phase: "start", kind: "edit", label: "Wrote hello.txt" }));
+			expect(events).toContainEqual(expect.objectContaining({ type: "tool", phase: "end", kind: "run", ok: true, output: "hi" }));
+			const subagents = of(events, "subagent");
+			expect(subagents[0]).toMatchObject({ id: "toolu_01Xrj6ZmqijjEkEQnTGaKKXk", description: "Count lines in hello.txt", status: "running" });
+			expect(subagents).toContainEqual(expect.objectContaining({ status: "running", background: true }));
+			expect(subagents.at(-1)).toMatchObject({ status: "completed", summary: "1" });
+			expect(of(events, "message").map((e) => e.text).at(-1)).toBe("The subagent finished and reported that `hello.txt` has 1 line.");
+			// Two prompts, and the turn the subagent's end brought by itself.
+			expect(of(events, "turn_end")).toHaveLength(3);
+			// One message written as several lines (thinking, text, a tool call) is counted once.
+			expect(of(events, "usage")).toHaveLength(new Set(readFileSync(join(import.meta.dir, "__fixtures__", "claude-transcript.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.type === "assistant").map((l) => l.message.id)).size);
+		});
+
+		test("claude: after /clear the command's own lines are not prompts", () => {
+			const events = transcriptOf("claude", "claude-transcript-clear");
+			expect(of(events, "terminal_input").map((e) => e.text)).toEqual(["Say only the word pong."]);
+			expect(of(events, "message").map((e) => e.text)).toEqual(["pong"]);
+			expect(of(events, "turn_end")).toHaveLength(1);
+		});
+
+		test("codex: the session, typed prompts (the environment context is none), commands, replies and turn ends with usage", () => {
+			const events = transcriptOf("codex", "codex-rollout");
+			expect(events[0]).toEqual({ type: "session", id: "01a1450b-29ee-7b53-b769-fdda3ed351c5" });
+			expect(of(events, "terminal_input").map((e) => e.text)).toEqual(["Write hi to hello.txt", "Now check it again.\nTwo lines.", "Third prompt"]);
+			expect(of(events, "tool").filter((e) => e.phase === "end")).toHaveLength(3);
+			expect(events).toContainEqual(expect.objectContaining({ type: "tool", phase: "end", kind: "run", label: "Ran echo hi > hello.txt && cat hello.txt", ok: true, output: "hi\n" }));
+			expect(of(events, "message").map((e) => e.text)).toEqual(["Done: the file says hi.", "Done: the file says hi.", "Done: the file says hi."]);
+			expect(of(events, "turn_end")).toHaveLength(3);
+			// Each turn's usage comes just before its end, cached tokens taken out of input as for a turn.
+			const ends = events.flatMap((e, i) => (e.type === "turn_end" ? [i] : []));
+			for (const i of ends) expect(events[i - 1]).toEqual({ type: "usage", inputTokens: 1600, outputTokens: 40, cacheReadTokens: 400 });
+		});
+
+		test("the TUIs start with the turn's model and resume the chat's session; Cursor has none", () => {
+			const request = { model: "sonnet", effort: "high", resume: "abc", credsDir: "/c", toolsDir: "/t" };
+			expect(ADAPTERS.claude.interactiveArgv!(request)).toEqual(["claude", "--permission-mode", "bypassPermissions", "--model", "sonnet", "--resume", "abc"]);
+			expect(ADAPTERS.codex.interactiveArgv!(request)).toEqual(["codex", "--model", "sonnet", "--dangerously-bypass-approvals-and-sandbox", "--disable", "daemon_auto_start", "-c", 'model_reasoning_effort="high"', "resume", "abc"]);
+			expect(ADAPTERS.codex.interactiveArgv!({ credsDir: null, toolsDir: "/t" })).toEqual(["codex", "--dangerously-bypass-approvals-and-sandbox", "--disable", "daemon_auto_start"]);
+			expect(ADAPTERS.cursor.interactiveArgv).toBeUndefined();
+		});
+
+		test("the first-run settings are merged into what the account's config dir has, and written once", () => {
+			const dir = mkdtempSync(join(tmpdir(), "first-run-"));
+			const run = (argv: string[]) => {
+				const res = Bun.spawnSync([...argv, dir, "/home/u/workspace"]);
+				expect(res.exitCode).toBe(0);
+			};
+			writeFileSync(join(dir, ".claude.json"), JSON.stringify({ userID: "u1", projects: { "/other": { hasTrustDialogAccepted: false } } }));
+			run(ADAPTERS.claude.firstRun!);
+			run(ADAPTERS.claude.firstRun!);
+			expect(JSON.parse(readFileSync(join(dir, "settings.json"), "utf8"))).toEqual({ theme: "dark", skipDangerousModePermissionPrompt: true });
+			expect(JSON.parse(readFileSync(join(dir, ".claude.json"), "utf8"))).toEqual({ userID: "u1", hasCompletedOnboarding: true, projects: { "/other": { hasTrustDialogAccepted: false }, "/home/u/workspace": { hasTrustDialogAccepted: true } } });
+
+			writeFileSync(join(dir, "config.toml"), '[tui]\nscreen_reader_detection_done = true\n');
+			run(ADAPTERS.codex.firstRun!);
+			run(ADAPTERS.codex.firstRun!);
+			expect(readFileSync(join(dir, "config.toml"), "utf8")).toBe('check_for_update_on_startup = false\n[tui]\nscreen_reader_detection_done = true\n\n[projects."/home/u/workspace"]\ntrust_level = "trusted"\n');
+		});
 	});
 });

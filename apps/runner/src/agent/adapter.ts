@@ -52,6 +52,28 @@ export interface AgentAdapter {
 	modelOf?(stdout: string): string | null;
 	/** The models the CLI offers the signed-in account: a command run with the account's credentials, and its parser. */
 	models?: { argv: string[]; parse(stdout: string): AgentModelInfo[] };
+	/** The folders of its config dir the CLI keeps its transcripts in: kept per chat (`TurnCredentials.linkSessions`) so a session can be resumed. */
+	transcriptDirs?: string[];
+	/**
+	 * The CLI's own interactive TUI, for a terminal session (`agent.terminal`), resuming `request.resume` when set.
+	 * Absent: the CLI has no terminal sessions.
+	 */
+	interactiveArgv?(request: TurnRequest): string[];
+	/**
+	 * Run in the box before a terminal session's CLI starts, with its config dir and the working directory (as the box
+	 * sees them) appended: writes the settings that answer the CLI's first-run screens
+	 * (`__fixtures__/interactive-first-run.txt`), so nothing has to be typed into them blindly.
+	 */
+	firstRun?: string[];
+	/**
+	 * Where a session's transcript is, under the chat's transcript folder (`linkSessions`): a glob of the session files,
+	 * and a pattern whose one group is the session id in a file's name.
+	 */
+	transcriptFiles?: { glob: string; id: RegExp };
+	/** One line of a session's transcript as events (`terminal_input`, the reply, tools, `turn_end`). Must never throw. */
+	transcript?(line: string, state: ParseState): AgentEvent[];
+	/** True when the CLI's output says the session asked for with `resume` does not exist (a new runner, a wiped box). */
+	sessionMissing?(text: string): boolean;
 }
 
 /** An account out of AI usage, until `resetsAt` (ISO) when the provider said. */
@@ -108,9 +130,13 @@ export interface ParseState {
 	backgroundShells: Map<string, BackgroundProcess>;
 	/** The main agent has finished its reply and has not started another: only background work goes on. */
 	mainIdle: boolean;
+	/** Transcripts: the messages whose usage was counted (one message is written as one line per content block). */
+	usageSeen: Set<string>;
+	/** Transcripts (Codex): the turn's usage as last recorded, told when the turn completes. */
+	turnUsage: Extract<AgentEvent, { type: "usage" }> | null;
 }
 
-export const newParseState = (): ParseState => ({ tools: new Map(), streamed: false, sawResult: false, atResult: false, subagents: new Map(), taskToTool: new Map(), parentOf: new Map(), backgroundRunning: 0, inputsPending: 0, backgroundShells: new Map(), mainIdle: false });
+export const newParseState = (): ParseState => ({ tools: new Map(), streamed: false, sawResult: false, atResult: false, subagents: new Map(), taskToTool: new Map(), parentOf: new Map(), backgroundRunning: 0, inputsPending: 0, backgroundShells: new Map(), mainIdle: false, usageSeen: new Set(), turnUsage: null });
 
 export function safeJson(line: string): Record<string, unknown> | null {
 	const trimmed = line.trim();

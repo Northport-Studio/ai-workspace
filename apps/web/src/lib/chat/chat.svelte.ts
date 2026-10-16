@@ -28,7 +28,10 @@ export interface ChatScope {
 	title: string;
 }
 
-/** Writing into someone else's chat waits for this to be confirmed: it starts a chat of the writer's own. */
+/** The first message of a chat started from someone else's without one of the person's own (a plain fork). */
+const FORK_START = "Continue from the conversation quoted above: reply with one short line that you have the context.";
+
+/** Starting a chat of one's own from someone else's waits for this to be confirmed. */
 export interface ForkAsk {
 	/** Whose chat it is. */
 	owner: string;
@@ -188,12 +191,23 @@ function problemOf(err: unknown): SendProblem {
 		if (err.code === "container_closed") return { code: err.code, message: "This project is closed. Its chat is read-only until it is reopened." };
 		if (err.code === "vault_missing") return { code: err.code, message: "This runner has no vault access, so it cannot open the agent's sign-in. An org admin approves it on the Runners page." };
 		if (err.code === "vault_unavailable" || err.code === "runner_outdated") return { code: err.code, message: err.message || "No runner that can open this organization's secrets is online." };
-		if (err.code === "not_your_chat") return { code: err.code, message: "This is someone else's chat. Only they can close or clear it." };
+		if (err.code === "not_your_chat") return { code: err.code, message: err.message || "This is someone else's chat. Only its owner can continue it." };
 		if (err.status === 403) return { code: "forbidden", message: "You can read this chat but not send messages." };
 		if (err.status === 429) return { code: "rate_limited", message: "You are sending messages too quickly. Wait a moment and try again." };
 		return { code: err.code || "error", message: errorText(err) };
 	}
 	return { code: "error", message: errorText(err) };
+}
+
+/** Why "Open in terminal" was refused, as the person is told it. */
+function terminalRefusal(err: unknown): string {
+	if (!(err instanceof ApiRequestError)) return errorText(err);
+	if (err.code === "agent_unsupported") return "Only Claude Code and Codex run in a terminal. Pick one of them for this chat.";
+	if (err.code === "runner_offline") return "The runner is offline, so the agent cannot run in a terminal.";
+	if (err.code === "runner_update_required") return err.message || "This runner is too old to run the agent in a terminal. Update it first.";
+	if (err.code === "container_unstarted") return err.message || "This project's box has not started yet. Try again once it is set up.";
+	if (err.code === "not_your_chat") return "Only this chat's owner can open its agent in a terminal.";
+	return errorText(err);
 }
 
 /**
@@ -211,6 +225,10 @@ export class ChatController {
 	/** "Start my own chat" was chosen on someone else's chat: waiting for "Start my chat". */
 	forkAsk = $state.raw<ForkAsk | null>(null);
 	forking = $state(false);
+	/** What the chat is about (`ChatDto.scope`): a block's and an investigation's chat are everyone's who may edit. Null until loaded. */
+	scope = $state<ChatDto["scope"] | null>(null);
+	/** "Summarize and continue in a new chat": the summary is being written. */
+	continuing = $state(false);
 	messages = $state.raw<ChatMessageDto[]>([]);
 	/** Older messages exist on the server. */
 	hasMore = $state(false);
@@ -238,6 +256,14 @@ export class ChatController {
 	openSubagent = $state<string | null>(null);
 	/** The list of this chat's completed agents is shown over the feed ("View 6 completed agents"). */
 	completedOpen = $state(false);
+	/** The agent runs as its own CLI in a terminal session (status `terminal`): the terminal to attach to. Null otherwise, or until read. */
+	terminalId = $state<string | null>(null);
+	/** "Open in terminal" is on its way (or "Stop and open" waits for the turn to stop first). */
+	openingTerminal = $state(false);
+	/** "End" was pressed: waiting for the session to end. */
+	endingTerminal = $state(false);
+	/** "Open in terminal" was refused while a turn runs: "Stop and open" is asked, with the agent it was asked for. */
+	terminalAsk = $state.raw<AgentChoice | null>(null);
 
 	// The composer: kept here so it survives switching to another chat and back.
 	draft = $state("");
@@ -292,6 +318,15 @@ export class ChatController {
 		return !this.owner || this.owner.id === this.host.user().id;
 	}
 
+	/**
+	 * Someone else's chat, or one whose owner is gone: only its owner carries it on, so this person reads it and starts a
+	 * chat of their own from it (`continueInNew`). A block's or an investigation's chat is everyone's. False until loaded.
+	 */
+	get othersChat(): boolean {
+		if (!this.loaded || this.scope === "prototype" || this.scope === "investigation") return false;
+		return !this.owner || this.owner.id !== this.host.user().id;
+	}
+
 	/** Waiting messages, oldest first: the server's, then the ones on their way there. */
 	get queue(): QueueEntry[] {
 		return [...this.#queue.map((item) => ({ id: item.id, text: item.text, author: item.author, pending: false, held: item.held, steerable: item.steerable, steering: this.#steering.includes(item.id), editable: item.editable })), ...this.#pending];
@@ -299,6 +334,11 @@ export class ChatController {
 
 	get running(): boolean {
 		return this.status === "running";
+	}
+
+	/** The agent runs in a terminal session: what is sent is typed into it, and nothing waits in the queue. */
+	get inTerminal(): boolean {
+		return this.status === "terminal";
 	}
 
 	get uploading(): boolean {
@@ -372,6 +412,7 @@ export class ChatController {
 		this.id = chat.id;
 		this.owner = chat.owner;
 		this.forkedFrom = chat.forkedFrom;
+		this.scope = chat.scope;
 		// Pages loaded with "Load earlier" stay, unless so much was missed that there is a gap.
 		const first = chat.messages[0]?.seq ?? Number.POSITIVE_INFINITY;
 		const older = this.messages.filter((message) => message.seq < first);
@@ -382,6 +423,7 @@ export class ChatController {
 		this.#editedGone();
 		for (const item of chat.queue) this.#seen.add(item.id);
 		this.status = chat.status;
+		this.terminalId = chat.status === "terminal" ? (chat.live?.terminal?.terminalId ?? null) : null;
 		this.background = chat.background ?? [];
 
 		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, subagents: chat.live.subagents ?? [], todos: chat.live.todos, queuedPosition: chat.live.queuedPosition, queuedReason: chat.live.queuedReason, load: chat.live.load, canSteer: chat.live.canSteer } : null;
@@ -389,10 +431,11 @@ export class ChatController {
 			const deltas = during.filter((event) => event.name === "chat.delta").map((event) => event.payload as ChatDelta).filter((delta) => delta.turnId === live!.turnId);
 			live = { ...live, text: mergeLiveText(live.text, deltas.flatMap((delta) => (delta.kind === "text" ? [delta.text] : []))) };
 			for (const delta of deltas) if (delta.kind !== "text") live = this.#reduce(live, delta);
-		} else if (chat.status === "running") {
+		} else if (chat.status === "running" || chat.status === "terminal") {
 			live = emptyLive();
 		}
 		this.live = live;
+		this.#settled();
 	}
 
 	/** Reads the page before the oldest message shown. */
@@ -432,6 +475,17 @@ export class ChatController {
 		} else if (name === "chat.status") {
 			const { status } = payload as { status: ChatStatus };
 			this.status = status;
+			this.#settled();
+			if (status !== "terminal") {
+				this.terminalId = null;
+				this.endingTerminal = false;
+			} else {
+				// The session lives on: its reply streams in as a turn does. The event does not say which terminal it is.
+				this.stopping = false;
+				this.live ??= emptyLive();
+				if (!this.terminalId) void this.load();
+				return;
+			}
 			// A turn kept open only for its CLI's background shells is still the same turn: what it wrote stays.
 			if (status === "background" && this.live) return;
 			if (status !== "running") {
@@ -481,7 +535,11 @@ export class ChatController {
 			const costUsd = u.costUsd === null ? t.costUsd : (t.costUsd ?? 0) + u.costUsd;
 			this.usage = { ...this.usage, totals: { inputTokens: t.inputTokens + u.inputTokens, outputTokens: t.outputTokens + u.outputTokens, cacheReadTokens: t.cacheReadTokens + u.cacheReadTokens, cacheWriteTokens: t.cacheWriteTokens + u.cacheWriteTokens, costUsd, turns: t.turns + 1 } };
 		} else if (message.role === "agent" && at < 0 && message.turnUsage) void this.loadUsage();
-		if (message.role === "agent" && !message.continued) {
+		if (message.role === "agent" && !message.continued && this.inTerminal) {
+			// A terminal session is one turn that answers again and again: the next answer streams under the same turn id.
+			const live = this.live;
+			this.live = { ...emptyLive(live?.turnId ?? ""), subagents: (live?.subagents ?? []).filter((s) => s.status === "running"), todos: live?.todos ?? [] };
+		} else if (message.role === "agent" && !message.continued) {
 			// The finished reply takes the place of the one being streamed.
 			if (this.live?.turnId) this.#ended.add(this.live.turnId);
 			this.live = null;
@@ -521,7 +579,9 @@ export class ChatController {
 		}
 		const user = this.host.user();
 		const entry: QueueEntry = { id: `pending-${++counter}`, text: body, author: { id: user.id, name: user.name }, pending: true, held: false, steerable: false, steering: false, editable: false };
-		this.#pending = [...this.#pending, entry];
+		// Into a terminal session it is typed at once: it never waits, so it is not shown as waiting either.
+		const typed = this.inTerminal;
+		if (!typed) this.#pending = [...this.#pending, entry];
 		this.problem = null;
 		try {
 			const item = await unwrap(
@@ -535,6 +595,8 @@ export class ChatController {
 				void this.unqueue(item.id);
 				return null;
 			}
+			// Typed into the terminal: it is in the conversation already (or about to be), not in the queue.
+			if (typed || this.inTerminal) return item;
 			// The socket usually says so first. When it has not yet, show the item until it does.
 			if (!this.#seen.has(item.id)) {
 				this.#seen.add(item.id);
@@ -746,7 +808,103 @@ export class ChatController {
 		}
 	}
 
-	/** Takes a waiting message back. */
+	// ── Terminal session ────────────────────────────────────────────────
+
+	/** Called with the status each time it is known anew: what waits for the chat to be free. */
+	#statusWaiters: ((status: ChatStatus) => void)[] = [];
+
+	#settled(): void {
+		for (const waiter of this.#statusWaiters.slice()) waiter(this.status);
+	}
+
+	/** Resolves once the chat is no longer running a turn (true), or after `ms` (false). */
+	#untilFree(ms: number): Promise<boolean> {
+		const free = (status: ChatStatus) => status !== "running" && status !== "background";
+		if (free(this.status)) return Promise.resolve(true);
+		return new Promise((resolve) => {
+			const done = (ok: boolean) => {
+				clearTimeout(timer);
+				this.#statusWaiters = this.#statusWaiters.filter((waiter) => waiter !== check);
+				resolve(ok);
+			};
+			const check = (status: ChatStatus) => free(status) && done(true);
+			const timer = setTimeout(() => done(false), ms);
+			this.#statusWaiters = [...this.#statusWaiters, check];
+		});
+	}
+
+	/**
+	 * "Open in terminal": the chat's agent as its own CLI in a terminal session, on the chosen agent. Answers the
+	 * terminal to attach to, or null. While a turn runs it is refused: `terminalAsk` then offers "Stop and open".
+	 */
+	async openTerminal(choice: AgentChoice = {}, size?: { cols: number; rows: number }): Promise<string | null> {
+		if (!this.id || this.openingTerminal) return null;
+		if (this.inTerminal && this.terminalId) return this.terminalId;
+		this.openingTerminal = true;
+		this.terminalAsk = null;
+		try {
+			const { terminalId } = await unwrap(
+				api.POST("/v1/chats/{id}/terminal", { params: { path: { id: this.id } }, body: { ...(size ? { cols: size.cols, rows: size.rows } : {}), provider: choice.provider, model: choice.model || undefined, effort: choice.effort || undefined } }),
+			);
+			this.terminalId = terminalId;
+			if (!this.inTerminal) {
+				// The status event usually says so first.
+				this.status = "terminal";
+				this.live ??= emptyLive();
+			}
+			return terminalId;
+		} catch (err) {
+			if (err instanceof ApiRequestError && err.code === "turn_running") this.terminalAsk = choice;
+			else toasts.show(terminalRefusal(err), "error");
+			return null;
+		} finally {
+			this.openingTerminal = false;
+		}
+	}
+
+	/** "Stop and open": the running turn is stopped, and once the chat is free the terminal session opens. */
+	async stopAndOpenTerminal(size?: { cols: number; rows: number }): Promise<string | null> {
+		const choice = this.terminalAsk ?? {};
+		this.terminalAsk = null;
+		if (!this.id || this.openingTerminal) return null;
+		this.openingTerminal = true;
+		try {
+			if (this.running || this.status === "background") {
+				await unwrap(api.POST("/v1/chats/{id}/cancel", { params: { path: { id: this.id } } }));
+				if (!(await this.#untilFree(30_000))) {
+					toasts.show("The agent did not stop in time. Try again in a moment.", "error");
+					return null;
+				}
+			}
+		} catch (err) {
+			toasts.show(errorText(err), "error");
+			return null;
+		} finally {
+			this.openingTerminal = false;
+		}
+		return this.openTerminal(choice, size);
+	}
+
+	cancelTerminalAsk(): void {
+		this.terminalAsk = null;
+	}
+
+	/** "End": the agent's CLI is hung up on; the chat says so, and the next message carries the conversation on. */
+	async endTerminal(): Promise<boolean> {
+		if (!this.id || this.endingTerminal) return false;
+		this.endingTerminal = true;
+		try {
+			const { ended } = await unwrap(api.DELETE("/v1/chats/{id}/terminal", { params: { path: { id: this.id } } }));
+			// The status event clears `endingTerminal`; with nothing to end there is none.
+			if (!ended) this.endingTerminal = false;
+			return ended;
+		} catch (err) {
+			this.endingTerminal = false;
+			toasts.show(errorText(err), "error");
+			return false;
+		}
+	}
+
 	/** Stops one subagent of the running turn; the turn goes on. It shows as stopping until its status changes. */
 	async stopSubagent(subagentId: string): Promise<boolean> {
 		if (!this.id || this.stoppingSubagents.includes(subagentId)) return false;
@@ -795,6 +953,7 @@ export class ChatController {
 		return null;
 	}
 
+	/** Takes a waiting message back. */
 	async unqueue(itemId: string): Promise<boolean> {
 		if (this.editing?.id === itemId) this.cancelEdit();
 		if (this.#pending.some((pending) => pending.id === itemId)) {
@@ -873,6 +1032,11 @@ export class ChatController {
 	/** Sends the filled-in form back to the agent as an ordinary message. */
 	async answer(questions: ChatQuestion[], answers: QuestionAnswers = this.answers, options: SendOptions = {}, note: string = this.note): Promise<boolean> {
 		if (this.answering) return false;
+		// Someone else's chat: the answers go to a chat of this person's own, started from a summary, once they confirm.
+		if (this.othersChat) {
+			this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "answer", choice: { provider: options.provider, model: options.model, effort: options.effort }, text: formatAnswers(questions, answers, note) };
+			return false;
+		}
 		const asked = this.openQuestions?.id ?? null;
 		this.answering = true;
 		this.answeredFor = asked;
@@ -961,10 +1125,6 @@ export class ChatController {
 	 */
 	startOwn(choice: AgentChoice = {}): void {
 		if (this.mine) return;
-		if (!this.draft.trim() && !this.attachments.length) {
-			toasts.show("Write the message to start your chat with, then choose Start my own chat.");
-			return;
-		}
 		this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "draft", choice };
 	}
 
@@ -973,43 +1133,31 @@ export class ChatController {
 	}
 
 	/**
-	 * "Start my chat": a new chat of this person's own, quoting this one, with
-	 * the message sent there. This chat is left as it was; the composer here
-	 * empties, and the host shows the new chat.
+	 * "Start my chat": a new chat of this person's own, quoting this one, with the message sent there (or, with none, a
+	 * line asking the agent to take the context in). Answers to the agent's questions go through `continueInNew`
+	 * instead. This chat is left as it was; the composer here empties, and the host shows the new chat.
 	 */
 	async confirmFork(): Promise<boolean> {
 		const ask = this.forkAsk;
-		if (!ask || !this.id || this.forking) return false;
-		const files = this.attachments;
-		const text = ask.kind === "answer" ? (ask.text ?? "") : this.draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : "");
-		if (!text) {
+		if (!ask || !this.id || this.forking || this.continuing) return false;
+		if (ask.kind === "answer") {
+			const ok = await this.continueInNew(ask.choice, ask.text);
 			this.forkAsk = null;
-			return false;
-		}
-		this.forking = true;
-		this.problem = null;
-		try {
-			const { chat } = await unwrap(
-				api.POST("/v1/chats/{id}/fork", {
-					params: { path: { id: this.id } },
-					body: {
-						text,
-						contextBlockIds: this.context.map((block) => block.id),
-						attachments: ask.kind === "draft" ? files.flatMap((file) => (file.path ? [file.path] : [])) : [],
-						provider: ask.choice.provider,
-						model: ask.choice.model || undefined,
-						effort: ask.choice.effort || undefined,
-					},
-				}),
-			);
-			this.forkAsk = null;
-			if (ask.kind === "draft") {
-				this.draft = "";
-				this.attachments = [];
-			} else {
+			if (ok) {
 				this.answers = {};
 				this.note = "";
 			}
+			return ok;
+		}
+		const files = this.attachments;
+		const text = this.draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : FORK_START);
+		this.forking = true;
+		this.problem = null;
+		try {
+			const chat = await this.#fork(text, ask.choice, files.flatMap((file) => (file.path ? [file.path] : [])));
+			this.forkAsk = null;
+			this.draft = "";
+			this.attachments = [];
 			this.host.forked?.(chat);
 			return true;
 		} catch (err) {
@@ -1019,6 +1167,54 @@ export class ChatController {
 		} finally {
 			this.forking = false;
 		}
+	}
+
+	/**
+	 * "Summarize and continue in a new chat" on someone else's chat: this person's agent summarizes it, on their own
+	 * account, into a new chat of theirs that starts from the summary; `text` is sent there after it. An agent that
+	 * cannot write the summary (`agent_unsupported`: Codex, Cursor) gets the plain fork instead, which quotes this chat.
+	 */
+	async continueInNew(choice: AgentChoice = {}, text?: string): Promise<boolean> {
+		if (!this.id || this.continuing || this.forking) return false;
+		this.continuing = true;
+		this.problem = null;
+		try {
+			const { chat } = await unwrap(
+				api.POST("/v1/chats/{id}/continue", {
+					params: { path: { id: this.id } },
+					body: { ...(text?.trim() ? { text: text.trim() } : {}), provider: choice.provider, model: choice.model || undefined, effort: choice.effort || undefined },
+				}),
+			);
+			this.host.forked?.(chat);
+			return true;
+		} catch (err) {
+			if (!(err instanceof ApiRequestError) || err.code !== "agent_unsupported") {
+				this.problem = problemOf(err);
+				return false;
+			}
+			try {
+				const chat = await this.#fork(text?.trim() || FORK_START, choice, []);
+				toasts.show("Your agent cannot write a summary, so your new chat quotes this one instead.");
+				this.host.forked?.(chat);
+				return true;
+			} catch (failed) {
+				this.problem = problemOf(failed);
+				return false;
+			}
+		} finally {
+			this.continuing = false;
+		}
+	}
+
+	/** A new chat of this person's own that quotes this one as text, with `text` sent there. */
+	async #fork(text: string, choice: AgentChoice, attachments: string[]): Promise<ChatDto> {
+		const { chat } = await unwrap(
+			api.POST("/v1/chats/{id}/fork", {
+				params: { path: { id: this.id! } },
+				body: { text, contextBlockIds: this.context.map((block) => block.id), attachments, provider: choice.provider, model: choice.model || undefined, effort: choice.effort || undefined },
+			}),
+		);
+		return chat;
 	}
 
 	dispose(): void {

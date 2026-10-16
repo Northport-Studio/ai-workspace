@@ -8,6 +8,8 @@ export { default as CardRow } from "./app/CardRow.svelte";
 export { default as ChatActionCard, type ChatActionButton, type ChatActionItem, type ChatActionState } from "./app/ChatActionCard.svelte";
 export { default as ChatActivity, type ActivityKind, type ActivityStep } from "./app/ChatActivity.svelte";
 export { default as ChatForkConfirm } from "./app/ChatForkConfirm.svelte";
+export { default as ChatOwnerNote } from "./app/ChatOwnerNote.svelte";
+export { default as ChatTerminalBanner } from "./app/ChatTerminalBanner.svelte";
 export { default as ChatMessage, type ChatLogTone, type ChatRole } from "./app/ChatMessage.svelte";
 export { default as ChatList } from "./app/ChatList.svelte";
 export { default as ChatRail } from "./app/ChatRail.svelte";

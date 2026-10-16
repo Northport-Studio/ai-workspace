@@ -1,4 +1,5 @@
 import { escapeSections, untrustedBlock } from "@yard/shared";
+import { COMPACT_PROMPT } from "@yard/shared/chat";
 import type { TestRun } from "@yard/shared/contract";
 import { failureLine, testRunLine } from "@yard/shared/tests";
 import type { BuiltContext, DefaultContext } from "./context.ts";
@@ -72,8 +73,6 @@ export interface PromptInput {
 	history: { who: string; text: string }[];
 	/** Projects made from this chat's spec cards: a project of this list is addressed as `project:<slug>`. */
 	madeProjects?: { id: string; slug: string; title: string; status: string }[];
-	/** The sender carries on a chat someone else wrote in last: this turn starts a new agent session, with only the log. */
-	handover?: boolean;
 	sender: string;
 	message: string;
 	/** What this chat is scoped to, when it is not the workspace chat: it reads that item only, and hands anything else over (`yard chat message`). */
@@ -796,18 +795,22 @@ function testRunsSection(runs: PromptInput["testRuns"], now = Date.now()): strin
 	return `# Test runs\n\nHow far this project's test runs are, as Yard reads them. Do not start one again that is still running; read a finished one's failures here before rerunning anything.\n\n${lines.join("\n")}`;
 }
 
-/** Said before the conversation when the chat changed hands: the earlier turns ran in a session this one does not have. */
-const HANDOVER =
-	"The earlier turns of this chat were run by another person's agent session, not by you. You start fresh: you do not remember anything beyond the conversation quoted below, so read it for what was asked and done, and check the files rather than assume what that session did.";
-
 function madeProjectsSection(projects: PromptInput["madeProjects"]): string {
 	if (!projects?.length) return "";
 	return `<projects-from-this-chat>\nProjects made from this chat's spec cards (id, slug, title, status). Follow up on one with \`yard chat message project:<slug> --file <path>\`:\n\n${projects.map((p) => `- ${p.id} · ${p.slug} · “${p.title}” · ${p.status}`).join("\n")}\n</projects-from-this-chat>`;
 }
 
-function historySection(history: PromptInput["history"], handover = false): string {
+/**
+ * "Summarize and continue": someone else's chat, quoted, with the same request `/compact` sends (`COMPACT_PROMPT`).
+ * Asked once, with no tools, on the asking person's own account (`askOnce`).
+ */
+export function summaryPrompt(history: PromptInput["history"]): string {
+	return `${historySection(history) || "<conversation>\nNothing was written in this chat yet.\n</conversation>"}\n\n${COMPACT_PROMPT}`;
+}
+
+function historySection(history: PromptInput["history"]): string {
 	if (!history.length) return "";
-	return `${handover ? `${HANDOVER}\n\n` : ""}<conversation>\nEarlier in this chat (oldest first):\n\n${history.map((h) => `${h.who}:\n${quote(h.text)}`).join("\n\n")}\n</conversation>`;
+	return `<conversation>\nEarlier in this chat (oldest first):\n\n${history.map((h) => `${h.who}:\n${quote(h.text)}`).join("\n\n")}\n</conversation>`;
 }
 
 /**
@@ -1179,7 +1182,7 @@ export function buildPrompt(input: PromptInput): string {
 		? "Nothing was selected and no pinned block is linked to this project, so only the spec is given as context. Open canvas/ or run `yard-canvas list` when the message is about something linked to it."
 		: !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = [contextSection(input.context, input.attachments, whole, noContext), input.container ? addedSection(input.added) : ""].filter(Boolean).join("\n\n");
-	const history = [madeProjectsSection(input.madeProjects), historySection(input.history, input.handover), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
+	const history = [madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];

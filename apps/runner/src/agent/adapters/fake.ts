@@ -8,10 +8,11 @@ import { claude } from "./claude.ts";
  * with RUNNER_ENABLE_FAKE_AGENT=1.
  */
 export const fake: AgentAdapter = {
-	argv: (request) => ["bun", join(request.toolsDir, "fake-agent.ts"), "--input-format", "stream-json"],
+	argv: (request) => ["bun", join(request.toolsDir, "fake-agent.ts"), "--input-format", "stream-json", ...(request.resume ? ["--resume", request.resume] : [])],
 	env(request) {
 		const env: Record<string, string> = {};
-		if (request.credsDir) env.FAKE_AGENT_CREDS = request.credsDir;
+		// It keeps its transcripts where Claude Code does.
+		if (request.credsDir) Object.assign(env, { FAKE_AGENT_CREDS: request.credsDir, CLAUDE_CONFIG_DIR: request.credsDir });
 		return env;
 	},
 	stdin: claude.stdin,
@@ -21,4 +22,11 @@ export const fake: AgentAdapter = {
 	parse: claude.parse,
 	isAuthError: (text) => /fake-agent: not signed in/.test(text),
 	usageLimit: (text) => usageLimitOf(text),
+	transcriptDirs: claude.transcriptDirs,
+	sessionMissing: claude.sessionMissing,
+	// Its TUI stand-in keeps a transcript as Claude Code does (`fake-agent.ts --interactive`).
+	interactiveArgv: (request) => ["bun", join(request.toolsDir, "fake-agent.ts"), "--interactive", ...(request.resume ? ["--resume", request.resume] : [])],
+	firstRun: claude.firstRun,
+	transcriptFiles: { glob: "projects/*/*.jsonl", id: /^(.+)\.jsonl$/ },
+	transcript: claude.transcript,
 };

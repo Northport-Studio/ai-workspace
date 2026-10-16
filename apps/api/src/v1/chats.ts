@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, RequestError } from "@yard/shared";
-import { BlockChatState, Chat, ChatMessage, ChatQueueItem, ChatSummary, ChatUsage, CreateChatBody, EditQueuedBody, Ok, OpenBlockChatBody, SendChatBody } from "@yard/shared/contract";
+import { compactedStart } from "@yard/shared/chat";
+import { BlockChatState, Chat, ChatMessage, ChatQueueItem, ChatSummary, ChatTerminal, ChatUsage, ContinueChatBody, ContinueChatResult, CreateChatBody, EditQueuedBody, Ok, OpenBlockChatBody, OpenChatTerminalBody, SendChatBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import { and, eq, inArray } from "drizzle-orm";
 import type { App, AppEnv } from "../app.ts";
@@ -8,7 +9,8 @@ import { canvasBoard, canvasSheet, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { isSheetChat } from "../lib/chat/engine.ts";
-import { draftMonitorsMessage } from "../lib/chat/prompt.ts";
+import { draftMonitorsMessage, summaryPrompt } from "../lib/chat/prompt.ts";
+import { askOnce } from "../lib/one-shot.ts";
 import { monitorRefs } from "../lib/monitors/context.ts";
 import { canvasPlace, sheetPlace, tabLabel } from "../lib/sheets.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
@@ -58,6 +60,25 @@ const fork = createRoute({
 	request: { params: IdParam, body: jsonBody(SendChatBody) },
 	responses: { 200: jsonRes(z.object({ chat: Chat, item: ChatQueueItem })), ...errorResponses },
 });
+const continueChat = createRoute({
+	method: "post",
+	path: "/chats/{id}/continue",
+	tags,
+	summary:
+		"Summarize and continue someone else's chat: your agent summarizes it (one question, no tools, on your own agent account; Claude Code only, else 409 `agent_unsupported`) into a new chat of your own that starts from the summary, then `text` is sent there. 409 `your_chat` on a chat of your own.",
+	request: { params: IdParam, body: jsonBody(ContinueChatBody) },
+	responses: { 200: jsonRes(ContinueChatResult), ...errorResponses },
+});
+const openTerminal = createRoute({
+	method: "post",
+	path: "/chats/{id}/terminal",
+	tags,
+	summary:
+		"Open the chat's agent as its own CLI (Claude Code, Codex) in a terminal session that carries the chat's conversation on: its owner types in it, other editors watch, and the chat follows it. Answers the live session's terminal if there is one. Only the chat's owner; 409 `turn_running` while a turn runs.",
+	request: { params: IdParam, body: jsonBody(OpenChatTerminalBody) },
+	responses: { 200: jsonRes(ChatTerminal), ...errorResponses },
+});
+const endTerminal = createRoute({ method: "delete", path: "/chats/{id}/terminal", tags, summary: "End the chat's terminal session: the agent's CLI is hung up on, and the next message carries the conversation on", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ ended: z.boolean() })), ...errorResponses } });
 const get = createRoute({ method: "get", path: "/chats/{id}", tags, summary: "A chat: recent messages, what is queued, and the turn in progress", request: { params: IdParam }, responses: { 200: jsonRes(Chat), ...errorResponses } });
 const older = createRoute({ method: "get", path: "/chats/{id}/messages", tags, summary: "Older messages", request: { params: IdParam, query: z.object({ before: z.coerce.number().int().positive() }) }, responses: { 200: jsonRes(z.object({ messages: z.array(ChatMessage), hasMore: z.boolean() })), ...errorResponses } });
 const send = createRoute({ method: "post", path: "/chats/{id}/messages", tags, summary: "Send a message to the agent (queued if it is busy)", request: { params: IdParam, body: jsonBody(SendChatBody) }, responses: { 200: jsonRes(ChatQueueItem), ...errorResponses } });
@@ -194,6 +215,16 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		return { row, scope };
 	}
 
+	/**
+	 * Only a chat's owner carries it on: its turns run on their agent account. Anyone else starts a chat of their own from
+	 * it (`fork`, `continue`); a chat whose owner is gone takes no more messages. A block's chat and an investigation's are
+	 * the block's and the tab's, not a person's: everyone who may edit writes in them.
+	 */
+	function requireOwner(row: Awaited<ReturnType<typeof chats.byId>> & {}, userId: string) {
+		if (row.blockId || isSheetChat(row)) return;
+		if (row.userId !== userId) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Only they can continue it. Summarize it into a chat of your own instead.");
+	}
+
 	/** What kind of turn a message in this chat becomes. */
 	async function modeOf(row: Awaited<ReturnType<typeof chats.byId>> & {}) {
 		let mode: "chat" | "spec-draft" | "implement" = "chat";
@@ -284,9 +315,9 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(send, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
-		// Anyone who may edit writes in any open chat. Each turn runs on its sender's own agent account, in a session of
-		// its own: no session is shared, and someone carrying on another's chat gets its messages as context.
+		// Only the owner writes in their chat: it runs on their agent account. Anyone else starts one of their own from it.
 		if (row.closedAt) throw new RequestError(409, "chat_closed", "This chat was closed. Write in another one.");
+		requireOwner(row, scope.auth.user.id);
 		requireLive(scope, (id) => links.isOnline(id));
 		const body = c.req.valid("json");
 		const { mode, ctr } = await modeOf(row);
@@ -323,6 +354,45 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);
 		const item = await chats.send(made, scope.auth.user, { ...body, contextBlocks: body.blocks ?? [], excludedPins: body.excludedPins ?? [] }, mode);
 		return c.json({ chat: await chats.state(made), item }, 200);
+	});
+
+	v1.openapi(continueChat, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		if (row.userId === scope.auth.user.id) throw new RequestError(409, "your_chat", "This is your own chat. Write in it, or use /compact.");
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		const body = c.req.valid("json");
+		const choice = { provider: body.provider, model: body.model, effort: body.effort };
+		const { mode, ctr } = await modeOf(row);
+		await agents.resolve(scope.auth.user.id, choice, await agents.defaultsFor(scope.workspace, ctr));
+		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
+		// Asked before anything is made: a caller whose agent cannot answer without tools (`agent_unsupported`) gets the plain fork instead.
+		const summary = (await askOnce(deps, { runnerId, workspaceId: scope.workspace.id, userId: scope.auth.user.id, prompt: summaryPrompt(await chats.transcript(row)), choice, timeoutMs: 180_000 })).text;
+		const made = await chats.fork(row, scope.auth.user);
+		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);
+		// Shaped as `/compact` starts its next chat: the summary is the first message, the caller's own after it.
+		await chats.send(made, scope.auth.user, { text: compactedStart(summary), ...choice }, mode);
+		if (body.text) await chats.send(made, scope.auth.user, { text: body.text, ...choice }, mode);
+		return c.json({ chat: await chats.state(made) }, 200);
+	});
+
+	v1.openapi(openTerminal, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		if (row.closedAt) throw new RequestError(409, "chat_closed", "This chat was closed. Write in another one.");
+		// It runs on the owner's agent account: only they open it (others watch it once it runs).
+		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Only they can open its agent in a terminal.");
+		if (row.blockId || isSheetChat(row)) throw new RequestError(409, "terminal_unsupported", "A block's or an investigation's chat has no terminal session.");
+		requireLive(scope, (id) => links.isOnline(id));
+		const body = c.req.valid("json");
+		const { ctr } = await modeOf(row);
+		if (ctr?.unstarted) throw new RequestError(409, "container_unstarted", "Start the project first: its first message sets it up.");
+		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
+		return c.json(await chats.openTerminal(row, scope.auth.user, { provider: body.provider, model: body.model, effort: body.effort }, { cols: body.cols ?? 120, rows: body.rows ?? 32 }), 200);
+	});
+
+	v1.openapi(endTerminal, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Only they can end its terminal session.");
+		return c.json({ ended: await chats.endTerminal(row) }, 200);
 	});
 
 	v1.openapi(unqueue, async (c) => {
@@ -393,6 +463,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(retry, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
 		requireLive(scope, (id) => links.isOnline(id));
+		requireOwner(row, scope.auth.user.id);
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
 		// Only whoever sent the failed message retries it (`not_your_message`): it runs on their agent account.
 		return c.json(await chats.retry(row, scope.auth.user), 200);
@@ -401,6 +472,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(resume, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
 		if (scope.workspace.status === "archived") throw new RequestError(409, "workspace_archived", "This workspace is archived.");
+		requireOwner(row, scope.auth.user.id);
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
 		// The continuation runs on the account the cut-off turn ran on: only its sender resumes it (`not_your_message`).
 		return c.json({ queue: await chats.resumeInterrupted(row, scope.auth.user.id) }, 200);

@@ -2,6 +2,7 @@ import { join, posix } from "node:path";
 import type { AgentLoginEvent, AgentModelInfo, AgentProvider } from "@yard/shared/contract";
 import { runInBox, type BoxDriver, type BoxSpec } from "../../box/driver.ts";
 import { log } from "../../log.ts";
+import type { PtyRegistry } from "../../pty/session.ts";
 import { ADAPTERS } from "../adapters/index.ts";
 import { TurnCredentials } from "../creds.ts";
 import { startClaudeLogin } from "./claude.ts";
@@ -9,6 +10,7 @@ import { startCodexLogin } from "./codex.ts";
 import { startCursorLogin } from "./cursor.ts";
 import type { LoginContext, LoginDriver } from "./driver.ts";
 import { readLoginIdentity } from "./identity.ts";
+import { LoginTerminal, loginTerminalId } from "./terminal.ts";
 
 export interface LoginDeps {
 	driver: BoxDriver;
@@ -19,6 +21,8 @@ export interface LoginDeps {
 	timeScale?: number;
 	/** How long an attempt waits for the API to come back after its stream went away. */
 	detachedGraceMs?: number;
+	/** The runner's terminals: each attempt's CLI is one of them (`login-<loginId>`) while it runs. */
+	ptys?: PtyRegistry;
 }
 
 /** Where an attempt's events go: the stream the API has open on it. */
@@ -45,6 +49,10 @@ interface Attempt {
 	lastCode: string | null;
 	grace: ReturnType<typeof setTimeout> | null;
 	creds: TurnCredentials;
+	/** The CLI as a terminal the person can open; typing in it hands the CLI to them. */
+	terminal: LoginTerminal | null;
+	/** The person typed in it: the driver no longer answers the CLI for them. */
+	manual: boolean;
 }
 
 /**
@@ -69,10 +77,20 @@ export class LoginManager {
 		else attempt.missed.push(event);
 	}
 
+	/** The CLI is done: its terminal goes, and anyone watching it is told. */
+	private dropTerminal(loginId: string, attempt: Attempt): void {
+		const terminal = attempt.terminal;
+		if (!terminal) return;
+		attempt.terminal = null;
+		terminal.end();
+		if (this.deps.ptys?.get(loginTerminalId(loginId)) === terminal) this.deps.ptys.close(loginTerminalId(loginId));
+	}
+
 	/** The attempt is over and its stream (if any) has everything: forget it. */
 	private close(loginId: string, attempt: Attempt): void {
 		if (attempt.ended) return;
 		attempt.ended = true;
+		this.dropTerminal(loginId, attempt);
 		if (attempt.grace) clearTimeout(attempt.grace);
 		attempt.creds.dispose();
 		if (this.attempts.get(loginId) === attempt) this.attempts.delete(loginId);
@@ -104,10 +122,11 @@ export class LoginManager {
 		const spec = await this.deps.sandbox();
 		const creds = new TurnCredentials(this.deps.driver, spec, `login-${loginId}`, this.deps.chown);
 		await creds.materialize();
-		const attempt: Attempt = { driver: null, sink, missed: [], shown: null, finished: false, done: false, ended: false, lastCode: null, grace: null, creds };
+		const attempt: Attempt = { driver: null, sink, missed: [], shown: null, finished: false, done: false, ended: false, lastCode: null, grace: null, creds, terminal: null, manual: false };
 		this.attempts.set(loginId, attempt);
 
 		const ctx: LoginContext = {
+			id: loginId,
 			driver: this.deps.driver,
 			spec,
 			credsBoxDir: creds.boxDir,
@@ -116,9 +135,23 @@ export class LoginManager {
 				if (!attempt.finished) this.send(attempt, event);
 			},
 			timeScale: this.deps.timeScale ?? 1,
+			terminal: (io) => {
+				const terminal = new LoginTerminal({
+					...io,
+					onManual: () => {
+						attempt.manual = true;
+						log.info("login_manual", { loginId, provider });
+						io.onManual();
+					},
+				});
+				attempt.terminal = terminal;
+				this.deps.ptys?.openWith(loginTerminalId(loginId), () => terminal, () => {});
+				return terminal;
+			},
 			finish: (result) => {
 				if (attempt.finished) return;
 				attempt.finished = true;
+				this.dropTerminal(loginId, attempt);
 				void (async () => {
 					try {
 						if (!result.ok) return this.send(attempt, { type: "error", message: result.message });
@@ -206,6 +239,11 @@ export class LoginManager {
 	/** Attempts this runner has, for tests and diagnostics. */
 	get size(): number {
 		return this.attempts.size;
+	}
+
+	/** Each attempt and whether the person took its CLI over by typing in its terminal, for tests and diagnostics. */
+	list(): { loginId: string; manual: boolean }[] {
+		return [...this.attempts].map(([loginId, attempt]) => ({ loginId, manual: attempt.manual }));
 	}
 
 	stop(): void {

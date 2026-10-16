@@ -130,6 +130,13 @@ export const AgentEvent = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("cleanup"), stopped: z.array(z.object({ command: z.string() })) }),
 	/** `background`: processes the turn started that were still running when the CLI exited. */
 	z.object({ type: z.literal("done"), code: z.number().int(), cancelled: z.boolean().optional(), background: z.array(BackgroundProcess).optional() }),
+	/**
+	 * A terminal session (`agent.terminal`): the person typed a prompt into the CLI itself, as its transcript records it.
+	 * `uuid` is the transcript entry's, so the same prompt is never posted twice.
+	 */
+	z.object({ type: z.literal("terminal_input"), text: z.string(), uuid: z.string() }),
+	/** A terminal session: the agent finished answering (its transcript says the turn ended). The session stays open. */
+	z.object({ type: z.literal("turn_end") }),
 ]);
 export type AgentEvent = z.infer<typeof AgentEvent>;
 
@@ -141,6 +148,17 @@ export const AgentTurnInput = z.discriminatedUnion("type", [
 	/** A message for the agent to read at its next step, without stopping the turn. Answered by a `steered` event. */
 	z.object({ type: z.literal("user_message"), id: z.string(), text: z.string() }),
 ]);
+
+/** What the API sends into an agent terminal session (`agent.terminal`). */
+export const AgentTerminalInput = z.discriminatedUnion("type", [
+	/** A chat message, typed into the CLI as one paste and sent. */
+	z.object({ type: z.literal("user_message"), text: z.string().max(200_000) }),
+	/** Ends the session (the CLI is hung up on). */
+	z.object({ type: z.literal("close") }),
+	z.object({ type: z.literal("input"), data: z.string() }),
+	z.object({ type: z.literal("resize"), cols: z.number().int(), rows: z.number().int() }),
+]);
+export type AgentTerminalInput = z.infer<typeof AgentTerminalInput>;
 
 /** What a login stream emits. */
 export const AgentLoginEvent = z.discriminatedUnion("type", [

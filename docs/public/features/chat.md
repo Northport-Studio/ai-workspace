@@ -138,17 +138,14 @@ live.
 The workspace opens on your own chat. A project opens on yours if you have
 written there, otherwise on the one that was active last.
 
-Anyone who can edit the workspace can write in someone else's chat and keep
-going there. Your turns run on your own agent account, in a new session:
-their agent session is not shared, so the chat says "… continued this chat"
-when it changes hands, and your agent gets the chat's messages so far as
-context instead. Each message shows who wrote it. Retry and Resume are for
-whoever sent the message; only the chat's owner can close or clear it.
-
-To take the conversation somewhere of your own instead, write your message
-and choose **Start my own chat from this one** in the chat's **…** menu (or
-`/fork`). Yard asks first, then your message goes to a new chat of yours
-that quotes theirs as text. Viewers can read chats but not write in them.
+Only a chat's owner writes in it: it keeps one agent session on their own
+agent account. In someone else's chat the composer is replaced by a note
+with **Summarize and continue in a new chat**: your own agent summarizes the
+conversation, and a new chat of yours starts from that summary, linked back
+to theirs. **Start my own chat from this one** in the chat's **…** menu (or
+`/fork`) is the quick way without a summary: your message goes to a new
+chat of yours that quotes theirs as text. Viewers can read chats but not
+write in them. Only the chat's owner can close, clear or retry it.
 
 On a board that keeps [docs](canvas.md#docs), a chat belongs to the board
 and to the doc it was started from: a doc's chat column lists that doc's
@@ -552,6 +549,35 @@ in this order:
 
 Agents never ask you to log into the runner machine, change its Docker
 setup or use administrator commands to work around it.
+
+## The agent in a terminal {#agent-terminal}
+
+In your own Claude Code or Codex chat, **Open in terminal** (the terminal
+icon in the chat's header) starts the agent's own interactive CLI on the
+project's box, carrying the chat's conversation on. It opens as an
+**Agent** tab in the bottom panel (on a phone, full screen), and you can
+type into it as into the CLI on your own computer.
+
+While it runs, the chat shows **Live in the terminal — messages here are
+typed into it**:
+
+- What you type in the terminal shows in the chat as your message, marked
+  **Typed in the terminal**, and the agent's answer streams in with its
+  tool steps, plan and subagents.
+- What you send from the chat is typed into the terminal and answered
+  there; nothing waits in the queue.
+- Closing the terminal's tab only puts it away. **Show terminal** brings it
+  back with its recent output, after a reload too. **End** (in the banner,
+  or **End session** in the tab's menu) closes the CLI.
+
+When the CLI exits (**End**, Ctrl+C twice, `/exit`, or 10 minutes with
+nobody watching and the agent idle), the chat says the session ended. Your
+next message, or **Open in terminal** again, carries on the same
+conversation. If the agent is working when you open the terminal, Yard asks
+to **Stop and open** first.
+
+Other people see the banner and can watch the terminal, but cannot type in
+it. Cursor has no terminal mode.
 
 ## Keeping a conversation
 

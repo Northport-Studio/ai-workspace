@@ -108,6 +108,9 @@ export const StartAgentLoginBody = z
 	})
 	.meta({ id: "StartAgentLoginBody" });
 export const AgentLoginCodeBody = z.object({ code: z.string().trim().min(1).max(500) }).meta({ id: "AgentLoginCodeBody" });
+/** `POST /v1/agent-accounts/{id}/login/terminal`: the running sign-in's CLI, to open at `/ws/terminals/{terminalId}`. */
+export const AgentLoginTerminal = z.object({ terminalId: z.string() }).meta({ id: "AgentLoginTerminal" });
+export type AgentLoginTerminal = z.infer<typeof AgentLoginTerminal>;
 
 export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional() });
 export type AgentChoice = z.infer<typeof AgentChoice>;
@@ -115,7 +118,8 @@ export type AgentChoice = z.infer<typeof AgentChoice>;
 // ---- chat ----------------------------------------------------------------------------
 
 /** `background`: the agent's turn ended (or waits) with work it started still running in the box; it resumes once that ends. */
-export const ChatStatus = z.enum(["idle", "running", "awaiting_input", "error", "background"]);
+/** `terminal`: the agent runs as its own CLI in a terminal (`POST /v1/chats/{id}/terminal`); messages sent to the chat are typed into it. */
+export const ChatStatus = z.enum(["idle", "running", "awaiting_input", "error", "background", "terminal"]);
 export type ChatStatus = z.infer<typeof ChatStatus>;
 
 /** A background process a chat follows, and the turn that left it (`BackgroundProcess`). */
@@ -504,6 +508,8 @@ export const ChatMessage = z
 		usage: ChatUsageNotice.nullable(),
 		/** A user message that was pushed into a running turn (steered) rather than starting one of its own. */
 		steered: z.boolean().optional(),
+		/** Typed into the agent's terminal session (`terminal`) rather than sent from the chat; or, on a system line, about that session. */
+		via: z.enum(["terminal"]).optional(),
 		/** An agent message that is the reply so far: a message was steered into the turn, which goes on. */
 		continued: z.boolean().optional(),
 		/** A system line Yard posted when it carried a turn on (interrupted, background ended, processes stopped), or an agent reply cut off and carried on by itself. */
@@ -555,6 +561,8 @@ export const ChatLive = z
 		startedBy: z.string(),
 		/** A queued message can be pushed into this turn now (steered): it runs, on an agent and a runner that take one. */
 		canSteer: z.boolean(),
+		/** The agent runs in a terminal session: the terminal to attach to (the owner types, others watch). */
+		terminal: z.object({ terminalId: z.string() }).optional(),
 	})
 	.meta({ id: "ChatLive" });
 export type ChatLive = z.infer<typeof ChatLive>;
@@ -775,6 +783,40 @@ export const SendChatBody = z
 		...AgentChoice.shape,
 	})
 	.meta({ id: "SendChatBody" });
+
+/**
+ * `POST /v1/chats/{id}/continue`: "Summarize and continue" on someone else's chat. The caller's agent summarizes it,
+ * on the caller's own account, into a new chat of theirs; `text` is sent there after the summary.
+ */
+export const ContinueChatBody = z
+	.object({
+		/** The first message of the new chat, sent after the summary. */
+		text: z.string().trim().min(1).max(20_000).optional(),
+		...AgentChoice.shape,
+	})
+	.meta({ id: "ContinueChatBody" });
+export type ContinueChatBody = z.infer<typeof ContinueChatBody>;
+
+/** The caller's new chat, started from the summary. */
+export const ContinueChatResult = z.object({ chat: Chat }).meta({ id: "ContinueChatResult" });
+export type ContinueChatResult = z.infer<typeof ContinueChatResult>;
+
+/**
+ * `POST /v1/chats/{id}/terminal`: the chat's agent as its own CLI in a terminal session, at the terminal's size. The
+ * agent is the one the chat's CLI session is of unless another is chosen (Claude Code or Codex).
+ */
+export const OpenChatTerminalBody = z
+	.object({
+		cols: z.number().int().min(20).max(500).optional(),
+		rows: z.number().int().min(5).max(300).optional(),
+		...AgentChoice.shape,
+	})
+	.meta({ id: "OpenChatTerminalBody" });
+export type OpenChatTerminalBody = z.infer<typeof OpenChatTerminalBody>;
+
+/** The terminal to attach to (`/ws/terminals/{terminalId}`). */
+export const ChatTerminal = z.object({ terminalId: z.string() }).meta({ id: "ChatTerminal" });
+export type ChatTerminal = z.infer<typeof ChatTerminal>;
 
 /** `PATCH /v1/chats/{id}/queue/{item}`: new words for a message that waits in the queue. It keeps its place. */
 export const EditQueuedBody = z.object({ text: z.string().trim().min(1).max(20_000) }).meta({ id: "EditQueuedBody" });

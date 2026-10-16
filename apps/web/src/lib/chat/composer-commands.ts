@@ -27,13 +27,8 @@ export interface ChatCommandActions {
 	discard: () => void;
 }
 
-export const COMPACT_PROMPT =
-	"Summarize this conversation so a fresh chat can continue it with no other context. Cover the goal, what was decided and why, what is done (files and changes), what is still open or next, and any constraints or preferences I gave. Be complete but concise, in plain Markdown. Do not make changes or run tools: reply with the summary only.";
-
-/** The first message of the chat `/compact` starts. */
-export function compactedStart(summary: string): string {
-	return `This chat continues an earlier conversation that was compacted. Summary of it:\n\n${summary.trim()}\n\nReply with one short line that you have the context and are ready to continue.`;
-}
+/** The summary request and the first message of the chat it starts: one text for the web and the API. */
+export { COMPACT_PROMPT, compactedStart } from "@yard/shared/chat";
 
 export function chatCommands(actions: ChatCommandActions): ComposerCommand[] {
 	return [
