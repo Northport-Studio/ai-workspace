@@ -287,7 +287,7 @@ describe("docs", () => {
 	);
 
 	test(
-		"a block dragged onto the doc is placed where it is dropped; a file of the Files panel is placed with the file dialog's Add to this doc",
+		"a block dragged onto the doc is placed where it is dropped; a file dropped from the computer is uploaded and placed, never typed as a file:// link; a file of the Files panel is placed with the file dialog's Add to this doc",
 		journey("docs-drag-in", () => [alex], async () => {
 			await openNavDoc("Main");
 			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
@@ -303,6 +303,24 @@ describe("docs", () => {
 			await alex.locator(`${DOC_READY} [data-embed='${id}']`).waitFor(T);
 			// Placed as the block, not typed as its id.
 			expect(await alex.locator(DOC_READY).innerText()).not.toContain(id);
+			// A file from the computer, carried with its file:// address as file managers do: uploaded and placed, the address not typed.
+			const dropFromComputer = (withBytes: boolean) =>
+				alex.evaluate((bytes) => {
+					const dt = new DataTransfer();
+					if (bytes) dt.items.add(new File(["# Dropped\n"], "dropped-from-computer.md", { type: "text/markdown" }));
+					dt.setData("text/uri-list", "file:///home/alex/dropped-from-computer.md");
+					dt.setData("text/plain", "file:///home/alex/dropped-from-computer.md");
+					const target = document.querySelector("[data-doc-body] .paper-doc > :first-child")!;
+					const rect = target.getBoundingClientRect();
+					for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: rect.left + 10, clientY: rect.top + 4 }));
+				}, withBytes);
+			await dropFromComputer(true);
+			await alex.locator(`${DOC_READY} [data-doc-embed]`, { hasText: "dropped-from-computer.md" }).first().waitFor(T);
+			expect(await alex.locator(DOC_READY).innerText()).not.toContain("file://");
+			// Only the address, without the file's bytes: nothing to upload, and the address is not typed either.
+			await dropFromComputer(false);
+			await alex.waitForTimeout(300);
+			expect(await alex.locator(DOC_READY).innerText()).not.toContain("file://");
 			// A file from the Files panel: its dialog offers "Add to this doc" while the doc is open, and places it.
 			await put("uploads/added-from-files.md", "# Added from Files\n");
 			await openFromPanel("uploads/added-from-files.md");

@@ -270,6 +270,8 @@ describe("a note is a list of blocks", () => {
 				async ({ x, y, selector }) => {
 					const data = new DataTransfer();
 					data.items.add(new File(["a,b\n1,2\n"], "export.csv", { type: "text/csv" }));
+					// File managers also carry the file's address: the editor must not type it in.
+					data.setData("text/uri-list", "file:///home/alex/export.csv");
 					const target = document.elementFromPoint(x, y)!;
 					if (!target.closest(selector)) throw new Error("the drop point is not on the note");
 					const init = { dataTransfer: data, clientX: x, clientY: y, bubbles: true, cancelable: true };
@@ -284,6 +286,7 @@ describe("a note is a list of blocks", () => {
 			);
 			for (const page of both()) await until("the file is the last block", () => outline(page), (o) => o[o.length - 1]!.startsWith("file:export.csv"), 20_000);
 			expect(await doc(hannah).locator("[data-attachment='noteFile']").innerText()).toContain("CSV");
+			expect(await doc(alex).innerText()).not.toContain("file://");
 			// Nothing was added to the canvas itself.
 			expect(await topCount(alex)).toBe(before);
 
