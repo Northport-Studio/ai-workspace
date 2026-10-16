@@ -57,7 +57,7 @@
 	/** A suggestion's title and details as the agent wrote them; an integration's is a request for it. */
 	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction | AppAction | MonitorAction | Extract<ChatAction, { kind: "next" }>>): { title: string; summary: string; area?: "environment" } =>
 		action.kind === "feedback"
-			? action
+			? { ...action, area: action.area ?? undefined }
 			: { title: `Connect ${integrationName(action.integration)} to Yard`, summary: `${action.label ? `${action.label}. ` : ""}I asked the agent for something that needs ${integrationName(action.integration)}, and Yard cannot connect it yet.` };
 
 	/** Actions that can become a suggestion, in order: the message counts what was sent from it the same way. */

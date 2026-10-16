@@ -16,7 +16,7 @@ import { boardGroup, boardRequest, byId, journey, openCanvas, openProjectsPage, 
  *
  * The composer: the pinned blocks are not chips but a note after them ("and 2 pinned"), and every one of them goes with
  * the project that is made; each mode goes straight to its result without a dialog (a working project, a spec to
- * review, a prototype block, an investigation's tab). "+" after the chips opens the context picker: a click, a dragged
+ * review, a prototype block, an investigation's doc). "+" after the chips opens the context picker: a click, a dragged
  * box, "Select all", a whole thing, from two tabs and two boards, then "Use N blocks". Under the composer: "Needs you"
  * and "In progress", with a running investigation, their actions and their empty states. On a board, a file attached
  * in the composer goes with the request and is not put on the board. In the sidebar, a project that asks a question is
@@ -33,7 +33,7 @@ const notes = { research: [] as string[], support: [] as string[] };
 const T = { timeout: 20_000 };
 
 type Ctr = { id: string; slug: string; title: string; flow: string; status: string; agentState: string | null; instructions: string; links: string[] };
-type Sheet = { id: string | null; name: string; kind: string; investigation: { question: string; state: string } | null };
+type Sheet = { id: string | null; name: string; kind: string; investigation: { question: string; state: string; docId: string | null } | null };
 type Guide = { steps: Record<string, boolean>; done: number; total: number; hiddenAt: string | null };
 const containers = async () => (await e2e.api<{ containers: Ctr[] }>("alex", `/v1/workspaces/${ws}/containers`)).containers;
 const sheets = async () => (await e2e.api<{ sheets: Sheet[] }>("alex", `/v1/workspaces/${ws}/sheets`)).sheets;
@@ -274,20 +274,20 @@ describe("Home", () => {
 			expect(await alex.locator("[data-dialog]").count()).toBe(0);
 			await until("the guide counts it", async () => (await guide()).steps.prototype, Boolean, 30_000);
 
-			// Investigate: a new tab, an investigation with the question.
+			// Investigate: a new doc, an investigation with the question that answers in it.
 			await toHome(alex);
 			await kind(field(alex), "investigate");
 			expect(await label(field(alex))).toBe("Investigate");
 			await field(alex).locator("[data-composer-text]").fill("Where are assets deleted?");
 			await submit(field(alex)).click();
-			await alex.waitForURL(/[?&]sheet=/, { timeout: 30_000 });
-			const tab = new URL(alex.url()).searchParams.get("sheet")!;
-			await alex.locator(`[data-view='canvas'][data-sheet='${tab}'][data-investigation]`).waitFor(T);
+			await alex.waitForURL(/[?&]doc=doc_/, { timeout: 30_000 });
+			const docId = new URL(alex.url()).searchParams.get("doc")!;
 			await noDialog(alex);
-			const made = (await sheets()).find((sheet) => sheet.id === tab)!;
+			const made = (await until("its record", sheets, (list) => list.some((sheet) => sheet.investigation?.docId === docId))).find((sheet) => sheet.investigation?.docId === docId)!;
 			expect(made.kind).toBe("investigation");
 			expect(made.investigation?.question).toBe("Where are assets deleted?");
-			await until("it finishes", () => alex.locator("[data-investigation-bar]").getAttribute("data-investigation-bar").catch(() => null), (state) => state === "finished", 90_000);
+			// (This browser shows boards as their old canvas: the doc and its bar are the investigations journey's.)
+			await until("it finishes", async () => (await sheets()).find((sheet) => sheet.id === made.id)?.investigation?.state, (state) => state === "finished", 90_000);
 		}),
 		300_000,
 	);
@@ -300,7 +300,7 @@ describe("Home", () => {
 			await until("the agent asked", async () => (await containers()).find((c) => c.id === asks.id)?.agentState ?? null, (state) => state === "awaiting_input", 90_000);
 			// What the scripted agent does with these two: it works for a while.
 			const works = await start("Speed up the list\n@@sleep 40000");
-			const running = await e2e.api<{ sheetId: string }>("alex", `/v1/workspaces/${ws}/investigations`, { json: { question: "Why is the list slow?\n@@sleep 40000" } });
+			const running = await e2e.api<{ sheetId: string; docId: string }>("alex", `/v1/workspaces/${ws}/investigations`, { json: { question: "Why is the list slow?\n@@sleep 40000" } });
 			await until("the project's agent is at work", async () => (await containers()).find((c) => c.id === works.id)?.agentState ?? null, (state) => state === "running", 90_000);
 			await toHome(alex);
 			const needs = alex.locator("[data-home-section='needs-you']");
@@ -326,14 +326,13 @@ describe("Home", () => {
 			const line = (await investigation.innerText()).replace(/\s+/g, " ");
 			expect(line).toContain("Why is the list slow?");
 			expect(line).toContain("Investigating");
-			expect(line).toContain("Posts to a tab of the board");
+			expect(line).toContain("Answers in a doc of the board");
 			// The questions come first under "Needs you".
 			expect(await needs.locator("[data-home-row]").first().getAttribute("data-home-action")).toBe("answer");
 
-			// "Open" on the investigation goes to its tab; "Answer" to the project.
+			// "Open" on the investigation goes to its doc; "Answer" to the project.
 			await investigation.locator("[data-work-action]").getByRole("link").or(investigation.locator("[data-work-action] button")).first().click();
-			await alex.waitForURL(new RegExp(`[?&]sheet=${running.sheetId}`), T);
-			await alex.locator(`[data-view='canvas'][data-sheet='${running.sheetId}'][data-investigation]`).waitFor(T);
+			await alex.waitForURL(new RegExp(`[?&]doc=${running.docId}`), T);
 			await toHome(alex);
 			await answer.locator("[data-work-action]").getByRole("link").or(answer.locator("[data-work-action] button")).first().click();
 			await alex.waitForURL(new RegExp(`/c/${asks.slug}`), T);

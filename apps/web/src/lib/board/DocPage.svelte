@@ -38,9 +38,11 @@
 		linked?: LinkedWork[];
 		/** "Access…" in the doc's menu: who may open the doc. Left out when the person may not manage it. */
 		onaccess?: () => void;
+		/** A bar under the header: an investigation's state, on the doc it answers in. */
+		band?: Snippet;
 	}
 
-	let { board, docState, people, saved, start, onstartwork, picked, phone = false, chats, repos, chatHidden = null, linked = [], onaccess }: Props = $props();
+	let { board, docState, people, saved, start, onstartwork, picked, phone = false, chats, repos, chatHidden = null, linked = [], onaccess, band }: Props = $props();
 
 	const meta = $derived(board.current);
 	const canvas = $derived(board.canvas);
@@ -128,6 +130,7 @@
 		<IconButton label="More" size={phone ? 44 : 32} onclick={(event) => (menu = event.currentTarget as HTMLElement)}><Icon name="dots" size={16} /></IconButton>
 	</div>
 	<LinkedWorkBand items={linked} />
+	{#if band}{@render band()}{/if}
 
 	<div class="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-doc-scroll>
 		{#if !meta}

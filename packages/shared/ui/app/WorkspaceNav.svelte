@@ -322,6 +322,14 @@
 	const menuBoard = $derived(menu ? boards.find((board) => board.id === menu!.id) : undefined);
 	/** The row whose ⋯ menu is open, the button it hangs from, and its board. */
 	let itemOpen = $state.raw<{ board: NavBoard; item: NavBoardDoc; anchor: HTMLElement } | null>(null);
+	/**
+	 * The row whose menu was open last. A command closes the menu and then acts; what it changes can redraw the menu once
+	 * more before it is gone, and that last draw reads this row instead of nothing.
+	 */
+	const itemLast: { open: { board: NavBoard; item: NavBoardDoc; anchor: HTMLElement } | null } = { open: null };
+	$effect.pre(() => {
+		if (itemOpen) itemLast.open = itemOpen;
+	});
 	/** The row whose title is being typed anew in it. */
 	let renamingDoc = $state<string | null>(null);
 	/** Boards whose archived docs are unfolded. */
@@ -1029,7 +1037,7 @@
 {/if}
 
 {#if itemOpen && itemMenu}
-	{@const { board, item, anchor } = itemOpen}
+	{@const { board, item, anchor } = itemOpen ?? itemLast.open!}
 	{@render itemMenu({ board, item, anchor, onclose: () => (itemOpen = null), rename: onitemrename ? () => (renamingDoc = item.id) : undefined })}
 {/if}
 

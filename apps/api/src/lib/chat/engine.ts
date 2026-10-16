@@ -15,7 +15,7 @@ import { BOX_SESSION_TTL } from "../box-session.ts";
 import type { RunnerStreamHandle } from "../link-registry.ts";
 import { redact } from "../redact.ts";
 import { boardOfTab, canvasPlace, ensureBoards, otherTabs, pinnedElsewhere, sheetPlace, resolveMirrors } from "../sheets.ts";
-import { runnerKind, visibleSheets, workspaceAccess } from "../workspace-scope.ts";
+import { runnerKind, sheetAccess, visibleSheets, workspaceAccess } from "../workspace-scope.ts";
 import { containerLimitsOf, limitsOf } from "../workspaces.ts";
 import { describeMonitors, describeStats, existingMonitorLines, monitorLine, monitorRefs, type StatsRead, statsReadLine } from "../monitors/context.ts";
 import { BlockChats } from "./block-chats.ts";
@@ -583,10 +583,12 @@ export class ChatEngine {
 	 * `blockId`). Like a block's chat it is not among the workspace's chat tabs, belongs to whoever opened it first, and
 	 * everyone who may edit writes in it. `title` (the question) is kept as the chat's title.
 	 */
-	async ensureSheet(workspaceId: string, sheetId: string, userId: string, title?: string): Promise<ChatRow> {
+	async ensureSheet(workspaceId: string, sheetId: string, userId: string, title?: string, doc?: { boardId: string; docId: string }): Promise<ChatRow> {
 		const existing = await this.ofSheet(workspaceId, sheetId);
 		if (existing) return existing;
-		const [made] = await this.deps.db.insert(chat).values({ workspaceId, containerId: null, userId, blockId: null, sheetId, blockTitle: title?.slice(0, 200) || null }).returning();
+		// An investigation that answers in a doc: its chat is also that doc's, and is listed (and told) like the doc's others.
+		const [made] = await this.deps.db.insert(chat).values({ workspaceId, containerId: null, userId, blockId: null, sheetId, blockTitle: title?.slice(0, 200) || null, ...(doc ? { boardId: doc.boardId, docId: doc.docId } : {}) }).returning();
+		if (doc) this.announceChat(made!);
 		return made!;
 	}
 
@@ -834,6 +836,11 @@ export class ChatEngine {
 		const rows = await this.deps.db.select().from(chat).where(and(this.scopeWhere(workspaceId, containerId, canvasId), isNull(chat.closedAt))).orderBy(asc(chat.createdAt), asc(chat.id));
 		const waiting = new Set((await this.deps.db.selectDistinct({ id: chatQueue.chatId }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(this.scopeWhere(workspaceId, containerId, canvasId))).map((r) => r.id));
 		let shown = rows.filter((r) => r.nextSeq > 1 || r.userId === callerId || waiting.has(r.id) || this.isRunning(r.id));
+		// An investigation that answers in a doc: its chat, bound to its record, is that doc's chat, listed with the others.
+		if (!containerId && !canvasId) {
+			const bound = await this.deps.db.select().from(chat).where(and(eq(chat.workspaceId, workspaceId), isNull(chat.containerId), isNull(chat.blockId), isNotNull(chat.sheetId), isNotNull(chat.docId), isNull(chat.closedAt))).orderBy(asc(chat.createdAt), asc(chat.id));
+			for (const r of bound) if (isSheetChat(r) && (await sheetAccess(this.deps.db, callerId, r.sheetId!))) shown.push(r);
+		}
 		// `doc`: the chats of one doc, or ("none") those on the board with no doc.
 		if (filter.doc) shown = shown.filter((r) => (filter.doc === "none" ? !r.docId : r.docId === filter.doc));
 		// Chats from before chats kept their board are read as the first board's: workspace chats never had a tab.
@@ -845,8 +852,9 @@ export class ChatEngine {
 
 	/** Tells everyone in the workspace a chat exists or changed hands, so their tabs follow. */
 	private announceChat(row: ChatRow): void {
-		// A block's chat is no tab: its block hears of it instead (`blockChatChanged`). An investigation's is its tab's.
-		if (row.blockId || isSheetChat(row)) return;
+		// A block's chat is no tab: its block hears of it instead (`blockChatChanged`). An investigation's is its tab's,
+		// unless it answers in a doc: then it is one of that doc's chats.
+		if (row.blockId || (isSheetChat(row) && !row.docId)) return;
 		void this.summary(row)
 			.then((summary) => this.publish(row, "chat.created", summary))
 			.catch(() => {});
@@ -1656,7 +1664,8 @@ export class ChatEngine {
 				workspaceName: ws.name,
 				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec, autoPush: ws.autoPush, autoOpenPr: ws.autoPush && ws.autoOpenPr } : undefined,
 				repos,
-				sheet: place?.sheetId ? { name: place.name, dir: place.prefix } : undefined,
+				// An investigation that answers in a doc has no tab to send from: its record is no canvas.
+				sheet: place?.sheetId && !investigation?.doc ? { name: place.name, dir: place.prefix } : undefined,
 				...(scoped && !row.blockId && !investigates ? { scope: { kind: ownCanvas ? ("canvas" as const) : ("doc" as const), ...((ownCanvas ? place?.name : library?.docs.find((d) => d.id === row.docId)?.title) ? { title: ownCanvas ? place?.name : library?.docs.find((d) => d.id === row.docId)?.title } : {}) } } : {}),
 				...(!ctr && !row.blockId && !investigates ? { where: await this.whereOf(sender.id, ws.id, item.location ?? null, place, board, library, scoped) } : {}),
 				block,

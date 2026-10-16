@@ -14,6 +14,8 @@ import { moveIntoCards, questionAttrs, questionOf, referenceOf, type DocQuestion
 import { dragKinds, DocAnswered, DocQuestion as DocQuestionCard, type DocEmbedData, type DragItem } from "@yard/shared/ui";
 import { relativeTime } from "#lib/workspace/time.ts";
 import type { EditorFiles } from "./attachments.svelte.ts";
+import type { CanvasPreviewState } from "#lib/canvas/canvas-preview.svelte.ts";
+import CanvasEmbedView from "./CanvasEmbedView.svelte";
 import CardsView from "./CardsView.svelte";
 import EmbedView from "./EmbedView.svelte";
 import { ReferenceNodeView, type EditorReferences } from "./references.svelte.ts";
@@ -52,6 +54,10 @@ export interface EditorPage {
 	 * repository, another doc). Read inside an effect, like `embed`: the card follows what it points at.
 	 */
 	card?(ref: Reference): DocEmbedData;
+	/** A quick view of a canvas placed in the page (`[[canvas:…]]`, `[[research:…]]`), made when it is expanded. */
+	canvasPreview?(sheetId: string): CanvasPreviewState;
+	/** A quick view counted a canvas's blocks: its row can say so. */
+	canvasSeen?(sheetId: string, blocks: number): void;
 	/** What the chat a question came from is called. Read inside an effect. */
 	chatName?(chatId: string): string;
 	/** Why a dragged object cannot be referenced in this page (a doc in itself), or null. */
@@ -223,8 +229,76 @@ class EmbedNodeView implements NodeView {
 }
 
 /** The reference kinds a page draws as typed cards when the host describes them (`EditorPage.card`). */
-const TYPED_KINDS: readonly string[] = ["code", "repo", "doc"];
+const TYPED_KINDS: readonly string[] = ["code", "repo", "doc", "canvas", "research"];
 const isTyped = (node: PmNode) => TYPED_KINDS.includes(String(node.attrs.kind)) && referenceOf(node) !== null;
+/** A canvas (or an investigation's tab) on a line of its own: a row that expands into its quick view. */
+const isCanvas = (node: PmNode) => (node.attrs.kind === "canvas" || node.attrs.kind === "research") && referenceOf(node) !== null;
+
+/**
+ * A canvas placed in a doc: one row (`expanded` off, as it is put in), its quick view in place, or full screen. Whether
+ * it is expanded is kept on the node, so it syncs with the doc and survives a reload.
+ */
+class CanvasNodeView implements NodeView {
+	readonly dom: HTMLElement;
+	#node = $state.raw<PmNode | null>(null);
+	#props = $state<{ data: DocEmbedData; onopen?: () => void; collapsed: boolean; ontoggle?: (collapsed: boolean) => void; preview?: () => CanvasPreviewState; oncount?: (count: number) => void }>({ data: { id: "", kind: "missing", icon: "grid", label: "", title: "" }, collapsed: true });
+	readonly #view: Record<string, unknown>;
+	readonly #stop: () => void;
+
+	constructor(node: PmNode, view: EditorView, getPos: () => number | undefined, host: () => EditorPage | null, references: () => EditorReferences | null) {
+		this.#node = node;
+		this.dom = document.createElement("div");
+		this.dom.className = "doc-embed";
+		this.dom.contentEditable = "false";
+		const draw = () => {
+			const ref = referenceOf(this.#node!);
+			if (!ref) return;
+			const page = host();
+			const data = page?.card?.(ref) ?? { id: ref.target, kind: "missing", icon: "grid", label: "Canvas", tag: "Canvas", title: ref.title || "Canvas", meta: "Not available" };
+			this.#props.data = data;
+			const refs = references();
+			this.#props.onopen = refs && data.kind !== "missing" ? () => refs.open(ref) : undefined;
+			this.#props.collapsed = !this.#node!.attrs.expanded;
+			// Folding is the doc's: only someone who may write it does it. The quick view is anyone's.
+			this.#props.ontoggle = view.editable && data.kind !== "missing" ? (collapsed: boolean) => this.#toggle(view, getPos, collapsed) : undefined;
+			this.#props.preview = page?.canvasPreview && data.kind !== "missing" ? () => page.canvasPreview!(ref.target) : undefined;
+			this.#props.oncount = page?.canvasSeen ? (count: number) => page.canvasSeen!(ref.target, count) : undefined;
+			this.dom.dataset.reference = ref.kind;
+			this.dom.dataset.target = ref.target;
+		};
+		draw();
+		this.#view = mount(CanvasEmbedView, { target: this.dom, props: this.#props });
+		this.#stop = $effect.root(() => {
+			$effect(draw);
+		});
+	}
+
+	#toggle(view: EditorView, getPos: () => number | undefined, collapsed: boolean): void {
+		const pos = getPos();
+		if (pos === undefined) return;
+		view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...view.state.doc.nodeAt(pos)!.attrs, expanded: !collapsed }));
+	}
+
+	update(node: PmNode): boolean {
+		if (node.type.name !== "reference" || !isCanvas(node)) return false;
+		this.#node = node;
+		return true;
+	}
+
+	// Its buttons and its quick view (which pans) are its own: the editor neither selects nor drags from it.
+	stopEvent(event: Event): boolean {
+		return event.type === "click" || event.type === "mousedown" || event.type === "pointerdown" || event.type === "dragstart" || event.type.startsWith("pointer");
+	}
+
+	ignoreMutation(): boolean {
+		return true;
+	}
+
+	destroy(): void {
+		this.#stop();
+		void unmount(this.#view);
+	}
+}
 
 /** A repository file, a repository or another doc on a line of its own: a typed card, opened through the editor's references. */
 class TypedNodeView implements NodeView {
@@ -256,7 +330,7 @@ class TypedNodeView implements NodeView {
 	}
 
 	update(node: PmNode): boolean {
-		if (node.type.name !== "reference" || !isTyped(node)) return false;
+		if (node.type.name !== "reference" || !isTyped(node) || isCanvas(node)) return false;
 		this.#node = node;
 		return true;
 	}
@@ -532,7 +606,9 @@ export const pageViews = (page: () => EditorPage | null, references: () => Edito
 							reference: (node, view, getPos) =>
 								isEmbed(node)
 									? new EmbedNodeView(node, view, getPos as () => number | undefined, page)
-									: isTyped(node) && page()?.card
+									: isCanvas(node) && page()?.card
+										? new CanvasNodeView(node, view, getPos as () => number | undefined, page, references)
+										: isTyped(node) && page()?.card
 										? new TypedNodeView(node, page, references)
 										: new ReferenceNodeView(node, references, files, false),
 							cards: (node) => new CardsNodeView(node),

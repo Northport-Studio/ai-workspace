@@ -10,6 +10,8 @@
  *   goes to the item's board first. What changes a board's own document (rename a prototype, duplicate or tick a
  *   doc, place a reference) is offered only on the board on screen.
  */
+import { investigationHref, investigationOf } from "./investigations.ts";
+import { tabHref } from "./places.ts";
 import { tick } from "svelte";
 import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
@@ -206,8 +208,9 @@ export class NavItemActions {
 
 	/**
 	 * Puts a reference to `item` at the end of the doc `target` of the board on screen: a block of this board as an
-	 * embed (`[[block:<id>]](title)`), anything else (a doc, a project, research, another board's prototype) as a link
-	 * card to its page.
+	 * embed (`[[block:<id>]](title)`), a canvas or an investigation's tab as a canvas embed (`[[canvas:<id>]](title)`,
+	 * `[[research:<id>]](title)`), an investigation that answers in a doc of this board as that doc
+	 * (`[[doc:<id>]](title)`), anything else (a doc, a project, another board's prototype) as a link card to its page.
 	 */
 	#reference(boardId: string, item: NavBoardDoc, target: string): void {
 		const screen = this.session.board;
@@ -216,7 +219,12 @@ export class NavItemActions {
 		const title = board.docs.find((doc) => doc.id === target)?.title || "Untitled";
 		const sameBoard = board.host.boardId() === boardId;
 		const repo = kindOf(item) === "repo" ? sourcesOf(this.session.workspace!.id).repos.find((mounted) => mounted.repo.id === item.id)?.repo : undefined;
-		const placed = repo ? this.#link(screen, item, target, { kind: "repo", target: repo.slug, title: repo.fullName }) : sameBoard && kindOf(item) === "prototype" ? board.place([item.id], "end", target) : this.#link(screen, item, target);
+		const kind = kindOf(item);
+		// An investigation that answers in a doc is referenced as that doc (of this board; of another, by a link to it).
+		const answeredIn = kind === "research" ? (this.session.sheets?.byId(item.id)?.investigation?.docId ?? null) : null;
+		// A canvas, or an investigation's tab from before, is embedded by its sheet id: a row in the doc that quick views it.
+		const sheet = answeredIn ? (sameBoard ? { kind: "doc", target: answeredIn, title: item.title } : undefined) : kind === "canvas" || kind === "research" ? { kind, target: item.id, title: item.title } : undefined;
+		const placed = repo ? this.#link(screen, item, target, { kind: "repo", target: repo.slug, title: repo.fullName }) : sheet ? this.#link(screen, item, target, sheet) : sameBoard && kind === "prototype" ? board.place([item.id], "end", target) : this.#link(screen, item, target);
 		if (placed) this.session.toast(`Referenced "${item.title}" in "${title}"`);
 	}
 
@@ -246,6 +254,11 @@ export class NavItemActions {
 		if (ref.kind === "prototype" && ref.boardId) return prototypeHref(this.base, ref.boardId, ref.id);
 		if (ref.kind === "project") return this.session.containers.find((c) => c.id === ref.id) ? this.session.containerHref(this.session.containers.find((c) => c.id === ref.id)!.slug) : this.base;
 		if (ref.kind === "file") return `${this.base}/files`;
+		if (ref.kind === "canvas") return tabHref(this.base, ref.id);
+		if (ref.kind === "research") {
+			const item = investigationOf(this.session.sheets?.byId(ref.id), this.session.sheets);
+			if (item) return investigationHref(this.base, item, this.session.sheets);
+		}
 		return `${this.base}`;
 	}
 
@@ -260,7 +273,7 @@ export class NavItemActions {
 		const route = routeDrop(target, source);
 		if (route === "rejected" || !attachTargetOf(target)) return void session.toast(`${source.label} cannot be added to ${target.label}`, "error");
 		if (route === "project") return this.#attachToProject(target, source);
-		const item: NavBoardDoc = { id: source.id, title: source.label, href: this.#hrefOf(source), icon: "file-text", kind: source.kind === "doc" || source.kind === "prototype" || source.kind === "project" || source.kind === "research" || source.kind === "repo" ? source.kind : "doc" };
+		const item: NavBoardDoc = { id: source.id, title: source.label, href: this.#hrefOf(source), icon: "file-text", kind: source.kind === "doc" || source.kind === "prototype" || source.kind === "project" || source.kind === "research" || source.kind === "canvas" || source.kind === "repo" ? source.kind : "doc" };
 		if (target.kind !== "doc") return void session.toast(`Open ${target.label} to place ${source.label} there`);
 		const boardId = target.boardId ?? session.sheets?.boards[0]?.id ?? "";
 		const screen = await this.#open(boardId, this.#boardHref(boardId));

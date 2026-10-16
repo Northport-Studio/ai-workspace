@@ -11,7 +11,7 @@
 	import { InvestigationBar } from "@yard/shared/ui";
 	import BoardTabs from "#lib/canvas/BoardTabs.svelte";
 	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
-	import { investigationOf } from "#lib/workspace/investigations.ts";
+	import { investigationHref, investigationOf } from "#lib/workspace/investigations.ts";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
 	import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 	import { hotkeys } from "#lib/hotkeys.svelte.ts";
@@ -329,7 +329,15 @@
 	);
 
 	// ── An investigation's tab: its own chat is the column at the right, and a bar over the canvas says how it stands ──
-	const investigation = $derived(investigationOf(session.sheet, session.sheets));
+	// One that answers in a doc has no tab: an address of its record (an old link) opens its doc.
+	const answeredIn = $derived.by(() => {
+		const item = investigationOf(session.sheet, session.sheets);
+		return item?.docId ? item : null;
+	});
+	$effect(() => {
+		if (answeredIn) void goto(investigationHref(base, answeredIn, session.sheets), { replaceState: true });
+	});
+	const investigation = $derived(answeredIn ? null : investigationOf(session.sheet, session.sheets));
 	const investigationKey = $derived(investigation ? `${investigation.sheetId}:${investigation.chatId ?? ""}` : null);
 	$effect(() => {
 		if (!investigationKey) return;

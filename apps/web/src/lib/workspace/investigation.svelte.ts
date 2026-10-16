@@ -16,8 +16,8 @@ export const CONTINUE: { as: ContinueAs; label: string; hint: string }[] = [
 ];
 
 class InvestigationUi {
-	/** The investigation whose tab is on screen. */
-	open = $state.raw<{ session: WorkspaceSession; sheetId: string } | null>(null);
+	/** The investigation whose doc (`doc`) or tab is on screen. */
+	open = $state.raw<{ session: WorkspaceSession; sheetId: string; doc?: boolean } | null>(null);
 	/** What is being made right now: `<sheetId>:<as>`. */
 	busy = $state<string | null>(null);
 	error = $state<string | null>(null);
@@ -31,6 +31,7 @@ class InvestigationUi {
 		try {
 			const made = await unwrap(api.POST("/v1/investigations/{id}/continue", { params: { path: { id: at.sheetId } }, body: { as, ...(suggestion ? { suggestion } : {}) } }));
 			if (made.kind === "project") at.session.openContainer(made.container.id, made.container.slug);
+			else if (at.doc) at.session.toast("The prototype is at the end of this doc. Its screens appear there as the agent makes them.");
 			else {
 				// The prototype block is on this tab: it is selected and brought into view.
 				at.session.showOnCanvasLater(made.blockId);

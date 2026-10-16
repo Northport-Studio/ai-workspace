@@ -23,7 +23,7 @@
 	import { pinKey, refOfPin } from "#lib/state/pins.ts";
 	import { newDocOnFirstBoard } from "./new-doc.ts";
 	import { registerNavDropTargets } from "./drop-targets.ts";
-	import { investigationOf } from "./investigations.ts";
+	import { investigationHref, investigationOf } from "./investigations.ts";
 	import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
@@ -178,10 +178,10 @@
 			const tabs = sheets!.tabsOf(board.id);
 			const isOpen = openBoard?.id === board.id;
 			const tab = tabs.find((sheet) => sheet.id === lastTab[board.id]) ?? tabs[0];
-			// An investigation is a tab of its board.
-			for (const sheet of tabs) {
+			// An investigation answers in a doc of its board (one from before, on a tab of its own).
+			for (const sheet of sheets!.investigationsOn(board.id)) {
 				const item = investigationOf(sheet, sheets);
-				if (item) research.push({ id: item.sheetId, title: item.title, href: tabHref(base, item.sheetId), icon: "search", kind: "research", current: place === "board" && session.sheetId === item.sheetId, running: item.state === "running", note: asking("research", item.sheetId), card: { kind: "Investigation", title: item.title, text: item.error ?? undefined, facts: [{ label: "State", value: item.state === "running" ? "Investigating" : item.state === "failed" ? "Failed" : "Finished" }, ...(item.blocksPosted !== null ? [{ label: "Findings", value: String(item.blocksPosted) }] : []), { label: "Board", value: item.board }] }, menu: true, board: board.id });
+				if (item) research.push({ id: item.sheetId, title: item.title, href: investigationHref(base, item, sheets), icon: "search", kind: "research", current: place === "board" && (item.docId ? !!screen && screen.board.docId === item.docId : session.sheetId === item.sheetId), running: item.state === "running", note: asking("research", item.sheetId), card: { kind: "Investigation", title: item.title, text: item.error ?? undefined, facts: [{ label: "State", value: item.state === "running" ? "Investigating" : item.state === "failed" ? "Failed" : "Finished" }, ...(item.blocksPosted !== null ? [{ label: "Findings", value: String(item.blocksPosted) }] : []), { label: "Board", value: item.board }] }, menu: true, board: board.id });
 			}
 			for (const sheet of sheets!.canvasesOf(board.id)) sheet.id && canvases.push({ id: sheet.id, title: sheet.name || "Canvas", href: tabHref(base, sheet.id), icon: "grid", kind: "canvas", current: place === "board" && session.sheetId === sheet.id, note: asking("canvas", sheet.id), card: { kind: "Canvas", title: sheet.name || "Canvas", facts: [{ label: "Board", value: board.name }], links: [{ label: "Open canvas", href: tabHref(base, sheet.id) }] }, menu: true, board: board.id });
 			const held = sheets!.boardItems.find((items) => items.boardId === board.id);

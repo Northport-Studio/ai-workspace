@@ -2,7 +2,7 @@ import { defineStory } from "../story.ts";
 import MiscBoards from "./MiscBoards.svelte";
 
 const section = "boards";
-const embeds = ["note", "image", "link", "file", "code", "project", "prototype", "linked file", "repo", "doc", "research", "gone"];
+const embeds = ["note", "image", "link", "file", "code", "project", "prototype", "linked file", "repo", "doc", "research", "gone", "canvas", "canvas gone"];
 const modes = ["ask", "work", "prototype", "investigate", "refine"];
 const openArg = { open: { control: "action", target: "open", label: "Open" } } as const;
 
@@ -57,7 +57,7 @@ export default [
 		component: "DocEmbed",
 		title: "DocEmbed",
 		section,
-		note: "a block placed in a doc: a card of a Cards block (note, image, link), or on its own (file, code excerpt, project, prototype used whole) and typed cards with their tag",
+		note: "a block placed in a doc: a card of a Cards block (note, image, link), or on its own (file, code excerpt, project, prototype used whole) and typed cards with their tag; a canvas as one row that expands into its quick view",
 		render: MiscBoards,
 		surface: "deep",
 		argTypes: { embed: { control: "select", options: embeds } },

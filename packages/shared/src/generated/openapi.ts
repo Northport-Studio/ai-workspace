@@ -18890,11 +18890,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read-only copy of the canvas from storage, for when the runner is offline */
+        /** Read-only copy of the canvas from storage, for when the runner is offline, or of one of its sheets (`sheet`) */
         get: {
             parameters: {
                 query?: {
                     container?: string;
+                    sheet?: string;
                 };
                 header?: never;
                 path: {
@@ -55047,6 +55048,8 @@ export interface components {
             finishedAt: string | null;
             error: string | null;
             blocksPosted: number | null;
+            docId: string | null;
+            answer: string | null;
         } | null;
         Board: {
             id: string;
@@ -55153,6 +55156,8 @@ export interface components {
             } | null;
             createdAt: string;
             finishedAt: string | null;
+            docId: string | null;
+            answer: string | null;
         };
         CreateInvestigationBody: {
             question: string;
@@ -55953,8 +55958,8 @@ export interface components {
                 kind: "feedback";
                 title: string;
                 summary: string;
-                /** @enum {string} */
-                area?: "environment";
+                /** @enum {string|null} */
+                area?: "environment" | null;
             } | {
                 /** @enum {string} */
                 kind: "configure";

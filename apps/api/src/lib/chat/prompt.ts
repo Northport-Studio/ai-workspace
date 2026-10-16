@@ -30,6 +30,11 @@ export interface PromptInvestigation {
 	repos: string[];
 	/** A later message in the investigation's chat: the agent adds to the same tab. */
 	followUp: boolean;
+	/**
+	 * The doc the investigation answers in (one made since investigations answer in docs): the agent fills its sections
+	 * in its file and adds a canvas only for spatial evidence. Absent for one from before, which posts to its tab.
+	 */
+	doc?: { id: string; title: string; file: string };
 }
 
 export interface PromptInput {
@@ -553,7 +558,7 @@ function filingSection(library: PromptLibrary): string {
 
 On the docs there is no canvas. The workspace has:
 
-- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<slug>.md\` (its \`# Title\` first, then the page). Edit a doc's file to change the doc. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row).
+- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<slug>.md\` (its \`# Title\` first, then the page). Edit a doc's file to change the doc. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row). A canvas shows in a doc as a line of its own, \`[[canvas:<id>]](label)\`: a row people expand into a read-only quick view of it.
 - **A library**: every block of the workspace, filed by kind and by folder. A filed image or file lives under \`files/<folder>/…\`.
 - **Uploads**: what people dropped into Uploads and nobody filed yet. Leave it there unless you are asked to file it.
 
@@ -566,9 +571,12 @@ Use:
 - \`yard-canvas file <path|block> --folder <folder>\` — files a block into a folder of the library (\`Research/editors-compared\`). A file you wrote that is no block yet (\`research/editors.md\`, \`uploads/chart.png\`, a note in canvas/) becomes one on the way.
 - \`yard-canvas place <block> --doc <doc id or title> [--after "<heading>"]\` — shows a block in a doc: at the end, or at the end of the section under that heading.
 - \`yard-canvas docs\` — the docs of the workspace (id, title, file) and its folders with how many blocks each.
+- \`yard canvas create "<title>" --doc <doc id or title> [--after "<heading>"]\` — makes a canvas beside that doc and places it in the doc, at the end or at the end of the section under that heading. It prints the canvas's id and its directory, \`~/workspace/sheets/<id>\`: \`cd\` there and the \`yard-canvas\` commands (\`extract\`, \`group\`, \`connect\`, \`layout\`, \`size\`, \`move\`, notes in its \`canvas/\`) work on that canvas as on any other.
 - \`yard-canvas extract\`, \`tree\`, \`monitor\`, \`spec\`, \`prototype\` and \`list\` work as on a canvas; \`size\`, \`move\`, \`connect\` and \`layout\` do not work on the docs.
 
-When you make something worth keeping (a write-up, a picture, an excerpt), file it by the rules above and place it in the doc it belongs to; say in your reply what you filed where.${library.chat ? `\n\n${askInDoc(library.chat)}` : ""}`;
+When you make something worth keeping (a write-up, a picture, an excerpt), file it by the rules above and place it in the doc it belongs to; say in your reply what you filed where.
+
+The explanation always goes in a doc's text. Make a canvas only for material that is spatial: many code excerpts side by side, a diagram, groups that belong together, a flow drawn with connectors. Embed it in the doc it supports, and say in the doc's text what the canvas shows. A doc's file may also name a canvas that exists with \`[[canvas:<id>]](label)\` alone on a line.${library.chat ? `\n\n${askInDoc(library.chat)}` : ""}`;
 }
 
 /** A doc chat asks its open questions in the doc, in the section they are about, rather than with a `chat-questions` block. */
@@ -1064,7 +1072,50 @@ Run \`yard-canvas --help\`, \`yard flow --help\` or \`yard insight --help\` befo
  * own tab with the usual means (notes in the tab's `canvas/`, `yard-canvas extract`), lay the tab out, and end the
  * reply with `next` cards. A follow-up adds to the same tab.
  */
+/** An investigation that answers in a doc: the agent writes into the doc's file, and makes a canvas only when the evidence is spatial. */
+function investigateDocSection(input: PromptInvestigation, doc: NonNullable<PromptInvestigation["doc"]>): string {
+	const repos = input.repos.length
+		? `The ${input.repos.length === 1 ? "repository" : "repositories"} to read: ${input.repos.map((slug) => `\`repos/${slug}\``).join(", ")}. Read ${input.repos.length === 1 ? "it" : "them"} first; if the question cannot be answered from ${input.repos.length === 1 ? "it" : "them"}, say which other repository it needs as an open question and ask before reading it.`
+		: "No repository was named: read the repository the question names; if it names none, ask which one with a `chat-questions` block and stop.";
+	const steps = `1. Read. ${repos} Use \`rg\`, \`git log\` and \`git blame\` in the read-only clones; run nothing that writes there.
+2. Under \`## Answer\`: the answer in a few plain sentences, first what is the case, then why. If the code does not settle it, say what it does show. This section must not stay empty: the investigation counts as finished only when it has text.
+3. Under \`## What it found\`: the findings as a short list. Each names the lines that prove it as a reference, \`[[code:<repo>/<path>#L<a>-<b>]](what they show)\`, inside the sentence or alone on a line (\`<repo>\` is the directory name under repos/). Only the lines that prove something, never whole files.
+4. Under \`## Open questions\`: a \`- [ ]\` checklist of what the code could not settle and what a person has to decide. With nothing open, one line saying so instead of a list.
+5. Only when the evidence is spatial (many excerpts that belong side by side, a flow or a structure best drawn with connectors, groups of files) make a canvas for it: \`yard canvas create "<title>" --doc ${doc.id} --after "What it found"\` places it in this doc; \`cd\` into the directory it prints and put the evidence there (\`yard-canvas extract <repo> <path> --lines <a>-<b>\`, \`group\`, \`connect\`, \`layout tree\`). Then say under What it found, in a sentence, what the canvas shows. Most investigations need no canvas: the doc's text and its references are the answer.`;
+	const followUp = input.followUp
+		? `\n\nThis message is a follow-up in the same investigation. Work in the same doc: change its sections when the answer changes, add findings and open questions, and add to a canvas already embedded in it rather than making another. Do not start another doc.`
+		: "";
+	return `# Investigation
+
+This chat is an investigation: a question you answer by reading the code. The answer goes into a doc of its own, “${doc.title}”, the file \`${doc.file}\` (its id is \`${doc.id}\`). The team reads the doc, not only this chat, and may start work, write a spec or build a prototype from it.
+
+The question it was started with:
+
+${quote(input.question.trim())}
+
+The doc's file starts with the question as a quote, then three sections for you to fill: \`## Answer\`, \`## What it found\` and \`## Open questions\`. Edit that file only, and keep its \`# Title\` line, the quote and the three headings; the doc follows the file. If the file is not there yet, wait a few seconds: Yard writes it as the investigation starts. Do not write notes into a \`canvas/\` folder for this investigation.
+
+Read only. You change no code: nothing under repos/, no project, no worktree, no branch, no pull request. Do not create a project and do not offer a \`spec\` action; what comes next is offered as \`next\` cards (below), and a person chooses.
+
+# What to do now
+
+${steps}${followUp}
+
+Then answer in the chat in two or three sentences: the answer, and what is in the doc. End the reply with one to three suggested next steps in a chat-actions block, the most useful first:
+
+\`\`\`json chat-actions
+[{ "kind": "next", "title": "Retry failed webhook deliveries", "why": "Deliveries are sent once and never retried (sender.ts).", "suggest": "work" }]
+\`\`\`
+
+- "title" says what to do, as a short imperative; "why" is one sentence from what you found.
+- "suggest" is how to go on: "work" for a change that is clear and small enough to start now, "spec" for one that needs a plan or a decision first, "prototype" for a change to what people see that is worth looking at before it is built.
+- The person gets "Start work", "Write spec" and "Build prototype" on the card, with this doc as context. Put any other action in the same block.
+
+${QUESTIONS}`;
+}
+
 export function investigateSection(input: PromptInvestigation): string {
+	if (input.doc) return investigateDocSection(input, input.doc);
 	const dir = `sheets/${input.sheetId}`;
 	const repos = input.repos.length
 		? `The ${input.repos.length === 1 ? "repository" : "repositories"} to read ${input.repos.length === 1 ? "is" : "are"} on the tab already, as ${input.repos.length === 1 ? "a repository block" : "repository blocks"}: ${input.repos.map((slug) => `\`repos/${slug}\``).join(", ")}. Read ${input.repos.length === 1 ? "it" : "them"} first; if the question cannot be answered from ${input.repos.length === 1 ? "it" : "them"}, say which other repository it needs as an open question and ask before reading it.`

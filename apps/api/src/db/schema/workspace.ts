@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
@@ -153,6 +153,16 @@ export const canvasSheet = pgTable(
 		finishedAt: ts("finished_at"),
 		error: text("error"),
 		blocksPosted: integer("blocks_posted"),
+		/**
+		 * An investigation made since investigations answer in a doc: the doc of its board it writes the answer into
+		 * (`DocMeta.id`). Such a row is the investigation's record, not a tab: it holds no blocks, and the board lists the
+		 * doc instead. Null for an investigation from before, which posts to its own tab, and for every other sheet.
+		 */
+		docId: text("doc_id"),
+		/** The repositories an investigation with a doc reads (`repo.id`): a tab kept them as repository blocks. */
+		repoIds: jsonb("repo_ids").$type<string[]>(),
+		/** The first lines of its doc's Answer section when its last turn ended, for the lists; null before. */
+		answer: text("answer"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},

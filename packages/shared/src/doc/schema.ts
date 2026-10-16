@@ -314,7 +314,14 @@ const collapsed = {
 	renderHTML: (attrs: Record<string, unknown>) => (attrs.collapsed ? { "data-collapsed": "" } : {}),
 };
 
-const referenceAttributes = () => ({ kind: text("kind", "data-kind"), target: text("target", "data-target"), title: text("title", "data-title"), collapsed });
+/** A card that starts as one row, unfolded to show what it holds (a canvas in a doc). Kept on the node like `collapsed`. */
+const expanded = {
+	default: false,
+	parseHTML: (element: Attributed) => element.hasAttribute("data-expanded"),
+	renderHTML: (attrs: Record<string, unknown>) => (attrs.expanded ? { "data-expanded": "" } : {}),
+};
+
+const referenceAttributes = () => ({ kind: text("kind", "data-kind"), target: text("target", "data-target"), title: text("title", "data-title"), collapsed, expanded });
 
 /** A reference alone on its line: a card among the blocks of the document. */
 const ReferenceCard = attachment("reference", "data-reference", referenceAttributes, referenceLabel);

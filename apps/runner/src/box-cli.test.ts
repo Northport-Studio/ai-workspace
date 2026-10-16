@@ -1,8 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { addDoc, docIds, pageFragment, readBlocks } from "@yard/shared/canvas";
 import type { Container } from "@yard/shared/contract";
+import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
 import type { BoxSpec } from "./box/driver.ts";
 import { git, type TestRunner } from "./testing/harness.ts";
@@ -432,6 +434,60 @@ describe("the yard command in a box", () => {
 		expect(text).toContain("The oven API leaks");
 		expect(text).toContain(`From the project [${sender.title}]`);
 	}, 120_000);
+
+	test("yard canvas create: a canvas on the board with its directory ready, placed in a doc after a section; refused for viewers and in a project's box", async () => {
+		const rooms = stack.api.deps.rooms;
+		const board = docIds.workspace(wsA);
+		const docId = await rooms.edit(board, runner.runnerId, (doc) => {
+			const meta = addDoc(doc, { title: "Checkout findings" });
+			applyMarkdownToFragment(pageFragment(doc, meta.id), "## Evidence\n\nThe total is computed twice.\n\n## Next\n\nCache it.\n");
+			return meta.id;
+		});
+		const home = runner.test.runner.account(wsA).home;
+		const box = boxOf(wsA, null);
+		const yard = async (argv: string[], who = alex) => {
+			const proc = Bun.spawn(["bun", join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts"), ...argv], { env: { ...process.env, YARD_BOX_SESSION: session(who.id, wsA, null), YARD_RUN_DIR: box.runDir }, cwd: home, stdout: "pipe", stderr: "pipe" });
+			const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+			return { code: await proc.exited, out, err };
+		};
+
+		expect((await yard(["canvas", "create", "Flow", "--after", "Evidence"])).err).toContain("give --doc too");
+		const made = await yard(["canvas", "create", "Checkout flow", "--doc", "checkout findings", "--after", "Evidence"]);
+		expect(made.err).toBe("");
+		expect(made.code).toBe(0);
+		const id = made.out.match(/\((sht_[a-z0-9]+)\)/)?.[1];
+		expect(id).toBeTruthy();
+		expect(made.out).toContain(`~/workspace/sheets/${id}`);
+		expect(made.out).toContain(`Placed in the doc Checkout findings as [[canvas:${id}]](Checkout flow)`);
+		const sheets = await alex.json<{ sheets: { id: string | null; kind: string; name: string }[] }>(`/v1/workspaces/${wsA}/sheets`);
+		expect(sheets.sheets.find((sheet) => sheet.id === id)).toMatchObject({ kind: "canvas", name: "Checkout flow" });
+		// Its directory is there at once, and a note written into it becomes a block of the canvas.
+		await until(() => existsSync(join(home, "sheets", id!, "canvas")), 10_000, "the canvas's directory");
+		writeFileSync(join(home, "sheets", id!, "canvas", "where-it-slows.md"), "# Where it slows\n\nTwice per request.\n");
+		await until(() => rooms.read(docIds.sheet(wsA, id!), runner.runnerId, (doc) => readBlocks(doc).some((b) => b.type === "note")), 15_000, "the note on the canvas");
+		// In the doc: after the Evidence section, before Next, and in the doc's file.
+		const page = await rooms.read(board, runner.runnerId, (doc) => fragmentToMarkdown(pageFragment(doc, docId)));
+		expect(page).toBe(`## Evidence\n\nThe total is computed twice.\n\n[[canvas:${id}]](Checkout flow)\n\n## Next\n\nCache it.\n`);
+		await until(() => readdirSync(join(home, "docs")).some((f) => readFileSync(join(home, "docs", f), "utf8").includes(`[[canvas:${id}]](Checkout flow)`)), 15_000, "the doc's file");
+
+		// The agent edits the doc's file and places a canvas right after: the placing does not undo the edit.
+		const docFile = readdirSync(join(home, "docs")).find((f) => readFileSync(join(home, "docs", f), "utf8").includes(`[[canvas:${id}]]`))!;
+		// Both add at the end of the doc: both are kept, the file's lines first.
+		const edited = `${readFileSync(join(home, "docs", docFile), "utf8").replace("Cache it.", "Cache it per asset.")}\nAnd log the misses.\n`;
+		writeFileSync(join(home, "docs", docFile), edited);
+		const second = await yard(["canvas", "create", "Second look", "--doc", docId]);
+		expect(second.code).toBe(0);
+		const secondId = second.out.match(/\((sht_[a-z0-9]+)\)/)![1];
+		await until(() => readFileSync(join(home, "docs", docFile), "utf8").endsWith(`Cache it per asset.\n\nAnd log the misses.\n\n[[canvas:${secondId}]](Second look)\n`), 15_000, "the edit and the second canvas both in the doc's file");
+
+		const missing = await yard(["canvas", "create", "Elsewhere", "--doc", "No such doc"]);
+		expect(missing.code).toBe(1);
+		expect(missing.err).toContain("has no doc No such doc (its docs: ");
+		expect(missing.err).toContain("Checkout findings");
+		// A viewer makes nothing; nor does a project's agent, whose canvas is its own.
+		expect((await yard(["canvas", "create", "Mine"], hannah)).err).toContain("cannot create a canvas");
+		expect(await ask(boxOf(wsA, project.slug), { session: session(alex.id, wsA, project.slug), request: { op: "canvases.create", title: "Mine" } })).toMatchObject({ ok: false, code: "workspace_box_only" });
+	}, 60_000);
 
 	test("a session only works in the workspace and project it was handed out for", async () => {
 		// Workspace A's project session, dropped into workspace B's box: B is not A.

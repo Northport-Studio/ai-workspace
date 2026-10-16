@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { addBlock, boardHasDocs, fileBlocks, folderCounts, placeInDoc, blockTitle, docsMap, pageFragment, readDocs, renameDoc, hasNoteText, manifestView, parseManifest, PROTOTYPE_MANIFEST, PrototypeScreen, roundArrived, specSummary, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, heightOf, isGroupable, isMonitorBlock, monitorBlockTypeOf, monitorIdOf, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown, writeReference } from "@yard/shared/doc";
 import { mimeFor, newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress, readReport, REPORT_FILE } from "@yard/shared";
-import { merge3 } from "@yard/shared/merge";
+import { merge3, resolveHunks } from "@yard/shared/merge";
 import type { DocRef, GitAuthor, WorkspaceAccount } from "@yard/shared/protocol";
 import * as Y from "yjs";
 import { safeCopy, safeList, safeMkdir, safeRead, safeReadFrom, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
@@ -75,6 +75,13 @@ const SNAPSHOT_FILE = ".yard/snapshot.json";
 const DEFAULT_AUTHOR: GitAuthor = { name: "Yard", email: "yard@localhost" };
 
 /** One canvas document, authoritative on the runner, mirrored to plain files. */
+/** What each block is called now, for the labels of its embeds in a doc's file (a note: its first line), whatever it was called when placed. */
+function embedTitles(doc: Y.Doc): Map<string, string> {
+	return new Map(
+		readBlocks(doc).map((b) => [b.id, hasNoteText(b) ? (b.type === "spec" ? specSummary(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id)))).title : titleFromMarkdown(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))), "")) || blockTitle(b) : blockTitle(b)]),
+	);
+}
+
 export class CanvasDoc {
 	readonly doc = new Y.Doc();
 	/** Content hashes of files as last written or read, so the watcher can tell our writes from someone else's. */
@@ -327,14 +334,14 @@ export class DocStore {
 	/** Writes a board's docs out: one Markdown file per doc and the index. Returns what changed, in words. */
 	private materializeDocs(entry: CanvasDoc): string[] {
 		const { doc } = entry;
+		// A doc's file an agent edited since the last look is read first: an edit of the document that arrives meanwhile
+		// (a canvas or a block placed in the doc) is written out over the file, and would otherwise undo that edit.
+		if (!entry.ref.container) this.pollDocs(entry);
 		const docs = readDocs(doc);
 		const changes: string[] = [];
 		const files = docFiles(docs);
 		const before = parseDocIndex(entry.metas.get(DOCS_INDEX) ?? null) ?? [];
-		// An embed is labelled with what its block is called now (a note: its first line), whatever it was called when placed.
-		const titles = new Map(
-			readBlocks(doc).map((b) => [b.id, hasNoteText(b) ? (b.type === "spec" ? specSummary(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id)))).title : titleFromMarkdown(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))), "")) || blockTitle(b) : blockTitle(b)]),
-		);
+		const titles = embedTitles(doc);
 		if (!docs.length && !before.length) return changes;
 		for (const meta of docs) {
 			const file = files.get(meta.id)!;
@@ -401,9 +408,17 @@ export class DocStore {
 			if (text === null || entry.files.get(rel) === hash(text)) continue;
 			// Not written by us yet (a doc made a moment ago): the next write-out puts it there.
 			if (!entry.files.has(rel)) continue;
+			// The doc changed too since its file was last written (a canvas or a block placed in it a moment ago): the
+			// file's edit and the doc's are merged, as for a note. Lines both added at the same place are kept, the file's
+			// first. When the two changed the same lines, the file wins, as it always did.
+			const base = entry.texts.get(rel);
+			const ours = docFileText(meta, labelEmbeds(fragmentToMarkdown(pageFragment(doc, meta.id)), embedTitles(doc)));
+			const merged = base !== undefined && base !== ours && ours !== text ? merge3(base, text, ours) : null;
+			const addedOnly = !!merged && merged.hunks.every((hunk) => hunk.kind !== "conflict" || hunk.base.length === 0);
+			if (merged && !addedOnly) log.info("doc_page_conflict", { doc: entry.id, path: rel });
 			entry.files.set(rel, hash(text));
 			entry.texts.set(rel, text);
-			const { title, page } = readDocFile(text);
+			const { title, page } = readDocFile(merged && addedOnly ? resolveHunks(merged.hunks, () => "both") : text);
 			doc.transact(() => {
 				applyMarkdownToFragment(pageFragment(doc, meta.id), page, "file");
 				if (title && title !== meta.title && title !== "Untitled") renameDoc(doc, meta.id, title, "file");

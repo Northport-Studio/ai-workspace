@@ -12,7 +12,7 @@
 	/** What a block placed in a doc shows. Plain data: the host looks the block up and fills this in. */
 	export interface DocEmbedData {
 		id: string;
-		kind: "note" | "image" | "file" | "link" | "code" | "repo" | "doc" | "project" | "prototype" | "spec" | "report" | "other" | "missing";
+		kind: "note" | "image" | "file" | "link" | "code" | "repo" | "doc" | "project" | "prototype" | "canvas" | "spec" | "report" | "other" | "missing";
 		icon: IconName;
 		/** The kind in a word: "Note", "Image", "PDF". */
 		label: string;
@@ -52,6 +52,7 @@
 </script>
 
 <script lang="ts">
+	import type { Snippet } from "svelte";
 	import Icon from "../Icon.svelte";
 	import { cx } from "../cx.ts";
 	import ChatMessage from "../app/ChatMessage.svelte";
@@ -64,12 +65,16 @@
 		onopen?: () => void;
 		/** A prototype's screen: "Don't keep" on hover. */
 		ondropscreen?: (screenId: string) => void;
-		/** Folded to one row (a prototype on its own); `ontoggle` folds and unfolds it. */
+		/** Folded to one row (a prototype on its own, a canvas until it is expanded); `ontoggle` folds and unfolds it. */
 		collapsed?: boolean;
 		ontoggle?: (collapsed: boolean) => void;
+		/** A canvas expanded: its quick view, drawn by the host (read-only, it pans). */
+		preview?: Snippet;
+		/** A canvas: "Full screen", the same read-only view over the page. */
+		onfullscreen?: () => void;
 	}
 
-	let { data, size, onopen, ondropscreen, collapsed = false, ontoggle }: Props = $props();
+	let { data, size, onopen, ondropscreen, collapsed = false, ontoggle, preview, onfullscreen }: Props = $props();
 </script>
 
 {#snippet head()}
@@ -131,6 +136,31 @@
 		<h3 class="m-0 text-h3 font-bold text-fg [overflow-wrap:anywhere]">{data.title}</h3>
 		{#if data.html}
 			<div class="max-h-[560px] min-w-0 overflow-auto" data-report-body><ChatMessage role="assistant" html={data.html} /></div>
+		{:else if data.text}
+			<span class="text-small text-fg-muted">{data.text}</span>
+		{/if}
+	</section>
+{:else if data.kind === "canvas" && collapsed}
+	<!-- A canvas in a doc starts as one row; Expand shows its quick view in place. -->
+	<section class="flex min-w-0 items-center gap-2 rounded-panel border border-line bg-surface px-3 py-1.5" data-doc-embed="canvas" data-embed-size="compact" data-block={data.id}>
+		<Icon name={data.icon} size={14} class="flex-none text-fg-muted" />
+		<span class="min-w-0 flex-1 truncate text-body">
+			{#if onopen}<button type="button" class="m-0 border-none bg-transparent p-0 text-left font-semibold text-fg hover:underline" data-embed-title onclick={onopen}>{data.title}</button>{:else}<span class="font-semibold">{data.title}</span>{/if}
+			<span class="text-small text-fg-muted" data-embed-meta>· {data.meta ?? data.label}</span>
+		</span>
+		{#if ontoggle}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" data-embed-expand title="Expand" onclick={() => ontoggle(false)}><Icon name="chevron-down" size={12} />Expand</button>{/if}
+	</section>
+{:else if data.kind === "canvas"}
+	<section class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3" data-doc-embed="canvas" data-embed-size="full" data-block={data.id}>
+		<span class="flex min-w-0 flex-wrap items-center gap-2">
+			<Icon name={data.icon} size={16} class="flex-none text-fg-muted" />
+			<span class="min-w-0 flex-1 truncate text-body"><span class="font-semibold">{data.title}</span> <span class="text-small text-fg-muted" data-embed-meta>· {data.meta ?? data.label}</span></span>
+			{#if onopen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" data-embed-open onclick={onopen}><Icon name="external" size={12} />Open</button>{/if}
+			{#if onfullscreen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" data-embed-fullscreen onclick={onfullscreen}><Icon name="expand" size={12} />Full screen</button>{/if}
+			{#if ontoggle}<button type="button" class="inline-flex h-7 w-7 flex-none items-center justify-center rounded-control border border-line bg-bg text-fg hover:bg-surface-hover" data-embed-collapse aria-label="Collapse" title="Collapse" onclick={() => ontoggle(true)}><Icon name="chevron-up" size={12} /></button>{/if}
+		</span>
+		{#if preview}
+			<div class="h-[360px] min-w-0 overflow-hidden rounded-control border border-line" data-embed-preview>{@render preview()}</div>
 		{:else if data.text}
 			<span class="text-small text-fg-muted">{data.text}</span>
 		{/if}

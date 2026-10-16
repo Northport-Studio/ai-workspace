@@ -18,6 +18,7 @@
  *   target board's first tab.
  * - Offline, the draft is kept in this browser and sent when the connection is back.
  */
+import { investigationHref } from "./investigations.ts";
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { refOfPin } from "#lib/state/pins.ts";
@@ -709,7 +710,8 @@ export class WorkDraft {
 			}),
 		);
 		await session.sheets?.load();
-		await goto(tabHref(this.#base, made.sheetId));
+		// Its doc opens (one answered on a tab, by an older API, opens the tab).
+		await goto(investigationHref(this.#base, { sheetId: made.sheetId, boardId: made.boardId, docId: made.docId ?? null }, session.sheets));
 		return true;
 	}
 }

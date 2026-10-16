@@ -124,6 +124,11 @@ describe("chat context", () => {
 		expect(filed).toContain("`yard-canvas file <path|block> --folder <folder>`");
 		expect(filed).toContain('`yard-canvas place <block> --doc <doc id or title> [--after "<heading>"]`');
 		expect(filed).toContain("`yard-canvas docs`");
+		// A canvas is made for spatial material and embedded in the doc; the explanation is the doc's text.
+		expect(filed).toContain('`yard canvas create "<title>" --doc <doc id or title> [--after "<heading>"]`');
+		expect(filed).toContain("`~/workspace/sheets/<id>`");
+		expect(filed).toContain("`[[canvas:<id>]](label)`");
+		expect(filed).toContain("The explanation always goes in a doc's text. Make a canvas only for material that is spatial");
 		expect(filed).toContain("`size`, `move`, `connect` and `layout` do not work");
 		expect(filed).toContain("Leave it there unless you are asked to file it");
 		expect(filed).toContain("- “Editors compared” — sheets/sht_r/docs/editors-compared.md (id doc_abc123)");
