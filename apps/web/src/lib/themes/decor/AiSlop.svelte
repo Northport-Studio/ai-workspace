@@ -3,5 +3,5 @@
 	let { actions: _actions }: { actions: ThemeActions } = $props();
 </script>
 
-<div class="decor-aurora"></div>
+<!-- The page's ground is the aurora (skins/aislop.css); this is the strip above the page. -->
 <div class="decor-delve">🤖 Let's delve into this together! ✨</div>

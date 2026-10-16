@@ -13,7 +13,7 @@
 	--bg: #000; --bg-subtle: #000080; --canvas: #000; --surface: #c0c0c0; --surface-hover: #d4d0c8; --surface-active: #ffff00;
 	--line: #808080; --line-strong: #000; --text: #ff0; --text-muted: #0ff;
 	--accent: #c0c0c0; --accent-hover: #d4d0c8; --accent-contrast: #0000ee; --accent-text: #0000ee; --accent-subtle: #ffffcc;
-	--ok: #0a0; --ok-text: #060; --ok-bg: #0f0; --warn: #f90; --warn-text: #ff0; --warn-bg: #f00; --danger: #f00; --danger-text: #f00; --danger-bg: #fcc;
+	--ok: #0a0; --ok-text: #060; --ok-bg: #0f0; --warn: #f90; --warn-text: #ff0; --warn-bg: #b00; --danger: #f00; --danger-text: #f33; --danger-bg: #fcc;
 	--info: #00f; --info-text: #00f; --info-bg: #ccf;
 	--focus: #f00; --logo: #ff0; --overlay-shadow: 3px 3px 0 #000;
 	--avatar-1: #ddd; --avatar-2: #fcc; --avatar-3: #cdf; --avatar-4: #fcf; --avatar-5: #eee; --avatar-6: #cff; --avatar-fg: #000;
@@ -29,6 +29,11 @@
 [data-skin="web90s"]:not(#_) .text-small { font-size: 13px; line-height: 17px; }
 [data-skin="web90s"]:not(#_) .text-reading { font-size: 16px; line-height: 22px; }
 [data-skin="web90s"]:not(#_) a { text-decoration: underline; }
+/* A grey panel (cards, lists, menus the skin does not draw itself) takes black text and blue links: yellow and cyan do not read on grey */
+[data-skin="web90s"]:not(#_) .bg-surface:not([data-chat-window], [data-sidebar], [data-workspace-nav], :is([data-sidebar="left"], [data-workspace-nav]) *) { --text: #000; --text-muted: #000080; --accent-text: #0000ee; color: #000; }
+/* ... a navy box inside such a panel goes back to yellow and cyan, and a yellow selection (the active tab of a switch) takes black */
+[data-skin="web90s"]:not(#_) .bg-surface :is(.bg-bg, .bg-bg-subtle) { --text: #ff0; --text-muted: #0ff; --accent-text: #0ff; color: var(--text); }
+[data-skin="web90s"]:not(#_) .bg-surface-active:not(:is([data-sidebar="left"], [data-workspace-nav]) *) { --text: #000; --text-muted: #000080; color: #000; }
 [data-skin="web90s"]:not(#_) * { scrollbar-color: #c0c0c0 #000080; scrollbar-width: auto; }
 
 /* The marquee runs above the top bar: the page wrapper's own first line */
@@ -67,8 +72,8 @@
 [data-skin="web90s"]:not(#_) [data-nav-section-fold] h2::before { content: "\2605 "; color: #f0f; }
 [data-skin="web90s"]:not(#_) [data-nav-count], [data-skin="web90s"]:not(#_) [data-nav-note] { color: #ff0; font-family: var(--sk-serif); }
 [data-skin="web90s"]:not(#_) [data-sidebar] [data-nav-note] { font-family: var(--sk-pix); font-size: 7px; line-height: 10px; padding: 3px 4px; background: #0f0; color: #000; border-radius: 0; }
-[data-skin="web90s"]:not(#_) [data-sidebar] [data-nav-note].text-warn-text { background: #f00; color: #ff0; }
-[data-skin="web90s"]:not(#_) [data-sidebar] [data-nav-note].text-danger-text { background: #f00; color: #ff0; }
+[data-skin="web90s"]:not(#_) [data-sidebar] [data-nav-note].text-warn-text { background: #b00; color: #ff0; }
+[data-skin="web90s"]:not(#_) [data-sidebar] [data-nav-note].text-danger-text { background: #b00; color: #ff0; }
 [data-skin="web90s"]:not(#_) [data-sidebar-section="foot"] { border-top: 3px dashed #ff0; }
 [data-skin="web90s"]:not(#_) [data-sidebar-section="foot"] button { border: 2px outset #fff; background: #c0c0c0; color: #000; }
 [data-skin="web90s"]:not(#_) [data-nav-runner] { color: #ff0; }
@@ -84,7 +89,7 @@
 [data-skin="web90s"]:not(#_) [data-doc-scroll] { background: #000 var(--sk-star); }
 [data-skin="web90s"]:not(#_) [data-doc-scroll]::before { content: "UNDER CONSTRUCTION"; display: block; height: 34px; line-height: 34px; text-align: center; color: #000; font: 12px/34px var(--sk-pix);
 	background: linear-gradient(#ff0, #ff0) center / 316px 26px no-repeat, linear-gradient(#000, #000) center / 322px 32px no-repeat, repeating-linear-gradient(45deg, #ff0 0 16px, #000 16px 32px); }
-[data-skin="web90s"]:not(#_) [data-doc-scroll] > div { max-width: 980px; padding-left: 210px; }
+[data-skin="web90s"]:not(#_) [data-doc-scroll] > div { max-width: 980px; }
 [data-skin="web90s"]:not(#_) [data-doc-body], [data-skin="web90s"]:not(#_) :is(.paper-doc, .ProseMirror) { background: transparent; color: #ff0; }
 [data-skin="web90s"]:not(#_) [data-doc-body] { --text: #ff0; --text-muted: #0ff; }
 [data-skin="web90s"]:not(#_) :is(.paper-doc, .ProseMirror) { font-family: "Comic Neue", cursive; font-size: 15px; line-height: 25px; }
@@ -140,7 +145,7 @@
 [data-skin="web90s"]:not(#_) [data-composer] textarea { font-family: "Comic Neue"; color: #000; }
 [data-skin="web90s"]:not(#_) [data-composer-modes] { background: transparent; border: 0; }
 [data-skin="web90s"]:not(#_) [data-composer-mode], [data-skin="web90s"]:not(#_) [data-composer-attach] { color: #00f; text-decoration: underline; background: transparent; border-radius: 0; font-family: var(--sk-serif); font-size: 15px; }
-[data-skin="web90s"]:not(#_) [data-composer-mode][aria-checked="true"], [data-skin="web90s"]:not(#_) [data-composer-mode][aria-selected="true"], [data-skin="web90s"]:not(#_) [data-composer-mode][aria-pressed="true"], [data-skin="web90s"]:not(#_) [data-composer-mode].bg-surface-active, [data-skin="web90s"]:not(#_) [data-composer-mode][class*="bg-accent"] { background: #ff0; color: #f00; font-weight: 700; }
+[data-skin="web90s"]:not(#_) [data-composer-mode][aria-checked="true"], [data-skin="web90s"]:not(#_) [data-composer-mode][aria-selected="true"], [data-skin="web90s"]:not(#_) [data-composer-mode][aria-pressed="true"], [data-skin="web90s"]:not(#_) [data-composer-mode].bg-surface-active, [data-skin="web90s"]:not(#_) [data-composer-mode][class*="bg-accent"] { background: #ff0; color: #c00; font-weight: 700; }
 [data-skin="web90s"]:not(#_) [data-composer-chip] { border: 2px solid #0a0; background: #fff; color: #00f; border-radius: 0; }
 [data-skin="web90s"]:not(#_) [data-composer-model] { background: #fff; border: 2px solid #000; color: #000; }
 [data-skin="web90s"]:not(#_) [data-composer-send] { background: #c0c0c0; border: 3px outset #fff; color: #000; box-shadow: none; }
@@ -150,13 +155,18 @@
 [data-skin="web90s"]:not(#_) footer[data-tap-region="footer"] { background: #c0c0c0; border-top: 3px ridge #fff; color: #000; font-family: var(--sk-serif); --text: #000; --text-muted: #222; }
 [data-skin="web90s"]:not(#_) footer[data-tap-region="footer"] button { color: #000; }
 [data-skin="web90s"]:not(#_) footer[data-tap-region="footer"] button:hover { background: #d4d0c8; }
-[data-skin="web90s"]:not(#_) [data-footer-unsaved] button { background: #f00; color: #ff0; font-family: var(--sk-pix); font-size: 8px; }
+[data-skin="web90s"]:not(#_) footer[data-tap-region="footer"] [class*="bg-warn-bg"], [data-skin="web90s"]:not(#_) [data-footer-unsaved] button { background: #b00; color: #ff0; font-family: var(--sk-pix); font-size: 8px; }
 [data-skin="web90s"]:not(#_) footer[data-tap-region="footer"]::after { content: "Best viewed with Netscape Navigator 4 \2605 \00a9 1998"; font-size: 12px; color: #800; padding-left: 12px; white-space: nowrap; }
 
-/* Decoration (decor/Web90s.svelte): the counter, the webring, the stickers */
-[data-skin="web90s"]:not(#_) .decor-column { position: absolute; left: 12px; top: 100px; width: 176px; display: flex; flex-direction: column; gap: 12px; font-family: var(--sk-serif); font-size: 14px; color: #fff; text-align: left; }
+/* Decoration (decor/Web90s.svelte): the stickers, the counter and the webring, in a starfield column left of the page */
+[data-skin="web90s"]:not(#_) { --decor-left: 196px; }
+[data-skin="web90s"]:not(#_) .decor-column { position: absolute; left: 0; top: 0; bottom: 0; width: var(--decor-left); box-sizing: border-box; padding: 16px 10px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; background: #000 var(--sk-star); border-right: 6px ridge #c0c0c0; font-family: var(--sk-serif); font-size: 14px; color: #fff; text-align: left; }
+[data-skin="web90s"]:not(#_) .decor-stickers { display: flex; gap: 14px; justify-content: center; padding: 6px 0; }
 [data-skin="web90s"]:not(#_) .decor-counter span { display: inline-block; margin: 4px 0 0 2px; font: 24px/26px "VT323", monospace; background: #000; color: #0f0; border: 2px inset #888; padding: 0 4px; letter-spacing: 3px; }
 [data-skin="web90s"]:not(#_) .decor-ring { color: #0ff; border: 3px ridge #c0c0c0; padding: 4px 10px; background: #330066; font-size: 13px; }
-[data-skin="web90s"]:not(#_) .decor-new1, [data-skin="web90s"]:not(#_) .decor-new2 { position: absolute; font: 10px var(--sk-pix); padding: 3px 5px; background: #f00; color: #ff0; border: 2px solid #ff0; transform: rotate(-12deg); animation: sk90-blink 1s steps(2) infinite; }
-[data-skin="web90s"]:not(#_) .decor-new1 { left: 470px; top: 100px; }
-[data-skin="web90s"]:not(#_) .decor-new2 { right: 450px; top: 290px; background: #ff0; color: #f00; border-color: #f00; transform: rotate(10deg); animation: none; }
+[data-skin="web90s"]:not(#_) .decor-new1, [data-skin="web90s"]:not(#_) .decor-new2 { font: 10px var(--sk-pix); padding: 3px 5px; background: #c00; color: #fff; border: 2px solid #ff0; transform: rotate(-12deg); animation: sk90-blink 1s steps(2) infinite; }
+[data-skin="web90s"]:not(#_) .decor-new2 { background: #ff0; color: #c00; border-color: #c00; transform: rotate(10deg); animation: none; }
+@media (prefers-reduced-motion: reduce) {
+	[data-skin="web90s"]:not(#_) .decor-new1 { animation: none; }
+	[data-skin="web90s"]:not(#_) [data-page="workspace"]::before, [data-skin="web90s"][data-page="workspace"]:not(#_)::before { animation: none; text-indent: 8px; }
+}

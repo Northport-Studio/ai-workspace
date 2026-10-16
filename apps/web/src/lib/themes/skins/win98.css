@@ -26,9 +26,9 @@
 [data-skin="win98"]:not(#_) [data-top-nav] { gap: 6px; padding: 0 6px; }
 [data-skin="win98"]:not(#_) [data-top-nav]::after { content: ""; flex: none; width: 54px; height: 18px; background: linear-gradient(#c0c0c0,#c0c0c0) 0 0/16px 14px no-repeat, linear-gradient(#c0c0c0,#c0c0c0) 19px 0/16px 14px no-repeat, linear-gradient(#c0c0c0,#c0c0c0) 38px 0/16px 14px no-repeat; box-shadow: none; }
 [data-skin="win98"]:not(#_) [data-top-nav] :is(button, a) { --text: #000; --text-muted: #000; color: #000; }
-[data-skin="win98"]:not(#_) [data-context-switcher] { background: transparent; box-shadow: none; color: #fff; font-weight: 700; }
-[data-skin="win98"]:not(#_) [data-context-switcher] span { color: #fff; }
-[data-skin="win98"]:not(#_) [data-context-switcher] [title] { background: #ffffe1; color: #000; border-radius: 0; box-shadow: inset 1px 1px #808080, inset -1px -1px #fff; }
+[data-skin="win98"]:not(#_) [data-top-nav] [data-context-switcher] { background: transparent; box-shadow: none; color: #fff; font-weight: 700; }
+[data-skin="win98"]:not(#_) [data-top-nav] [data-context-switcher] span { color: #fff; }
+[data-skin="win98"]:not(#_) [data-top-nav] [data-context-switcher] [title] { background: #ffffe1; color: #000; border-radius: 0; box-shadow: inset 1px 1px #808080, inset -1px -1px #fff; }
 [data-skin="win98"]:not(#_) [data-top-search] { height: 24px; width: 220px; background: #fff; box-shadow: var(--b-in); color: #000; }
 [data-skin="win98"]:not(#_) [data-top-search] kbd { border: 1px solid #808080; border-radius: 0; background: #c0c0c0; color: #000; font-family: inherit; font-size: 11px; }
 [data-skin="win98"]:not(#_) [data-invite] button, [data-skin="win98"]:not(#_) [data-notifications] > button, [data-skin="win98"]:not(#_) [data-account-menu] { height: 24px; min-height: 24px; background: #c0c0c0; color: #000; box-shadow: var(--b-out); border: 0; border-radius: 0; }
@@ -66,7 +66,7 @@
 [data-skin="win98"]:not(#_) [data-doc-page] { background: #c0c0c0; }
 
 /* ── The doc is a WordPad window on the desktop, icons to its left ── */
-[data-skin="win98"]:not(#_) [data-doc-scroll] { background: #008080; padding-left: 104px; box-shadow: inset 1px 1px #808080, inset 2px 2px #0a0a0a; }
+[data-skin="win98"]:not(#_) [data-doc-scroll] { background: #008080; padding-left: 16px; box-shadow: inset 1px 1px #808080, inset 2px 2px #0a0a0a; }
 [data-skin="win98"]:not(#_) [data-doc-body] { position: relative; background: #fff; color: #000; margin: 14px 0 0; max-width: 700px; padding-top: 44px; border: 3px solid #c0c0c0; box-shadow: var(--b-out); }
 [data-skin="win98"]:not(#_) [data-doc-body]::before { content: "📝 Document.doc - WordPad"; position: absolute; left: 0; right: 0; top: 0; height: 22px; padding: 0 6px; background: linear-gradient(90deg, #000080, #1084d0); color: #fff; font-weight: 700; line-height: 22px; font-size: 12px; }
 [data-skin="win98"]:not(#_) [data-doc-body]::after { content: "_□×"; position: absolute; right: 4px; top: 3px; width: 54px; height: 16px; padding-left: 4px; box-sizing: border-box; color: #000; font-size: 11px; line-height: 16px; letter-spacing: 9px; white-space: nowrap; overflow: hidden; background: linear-gradient(#c0c0c0,#c0c0c0) 0 0/16px 14px no-repeat, linear-gradient(#c0c0c0,#c0c0c0) 19px 0/16px 14px no-repeat, linear-gradient(#c0c0c0,#c0c0c0) 38px 0/16px 14px no-repeat; }
@@ -148,15 +148,19 @@
 [data-skin="win98"]:not(#_) *::-webkit-scrollbar-button { background: #c0c0c0; width: 16px; height: 16px; box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px #808080; }
 [data-skin="win98"]:not(#_) * { scrollbar-color: #c0c0c0 #e8e8e8; }
 
-/* Decor */
-[data-skin="win98"]:not(#_) .decor-win98-desk { position: absolute; left: 14px; top: 84px; display: flex; flex-direction: column; gap: 18px; pointer-events: none; }
-[data-skin="win98"]:not(#_) .decor-icon { width: 76px; display: flex; flex-direction: column; align-items: center; background: none !important; border: 0; box-shadow: none !important; color: #fff; padding: 0; pointer-events: auto; cursor: default; }
+/* Decor (decor/Win98.svelte): the desktop is a teal strip left of the page, icons at its top and Clippy at its foot */
+[data-skin="win98"]:not(#_) { --decor-left: 104px; }
+[data-skin="win98"]:not(#_) .decor-win98-desk { position: absolute; left: 0; top: 12px; width: var(--decor-left); display: flex; flex-direction: column; align-items: center; gap: 14px; pointer-events: none; }
+[data-skin="win98"]:not(#_) .decor-icon { width: 84px; display: flex; flex-direction: column; align-items: center; background: none !important; border: 0; box-shadow: none !important; color: #fff; padding: 0; pointer-events: auto; cursor: default; }
 [data-skin="win98"]:not(#_) .decor-inert { pointer-events: none; }
 [data-skin="win98"]:not(#_) .decor-glyph { font-size: 30px; line-height: 36px; }
-[data-skin="win98"]:not(#_) .decor-name { font-size: 11px; line-height: 14px; color: #fff; }
+[data-skin="win98"]:not(#_) .decor-name { font-size: 11px; line-height: 14px; color: #fff; background: #008080; padding: 0 2px; text-align: center; }
 [data-skin="win98"]:not(#_) .decor-icon:focus-visible .decor-name, [data-skin="win98"]:not(#_) .decor-icon.is-over .decor-name { background: #000080; outline: 1px dotted #ff0; }
-[data-skin="win98"]:not(#_) .decor-win98-clippy { position: absolute; right: 14px; bottom: 116px; width: 210px; z-index: 6; }
-[data-skin="win98"]:not(#_) .decor-bubble { background: #ffffe1; border: 1px solid #000; border-radius: 8px; padding: 8px; font-size: 11px; line-height: 14px; color: #000; }
-[data-skin="win98"]:not(#_) .decor-bubble span { display: block; margin-top: 4px; color: #00f; }
-[data-skin="win98"]:not(#_) .decor-clip { font-size: 56px; line-height: 60px; text-align: right; transform: rotate(-20deg); margin-right: 20px; }
 [data-skin="win98"]:not(#_) .decor-win98-desk > :first-child .decor-name { background: #000080; outline: 1px dotted #ff0; }
+[data-skin="win98"]:not(#_) .decor-win98-clippy { position: absolute; left: 6px; bottom: 10px; width: calc(var(--decor-left) - 12px); }
+[data-skin="win98"]:not(#_) .decor-bubble { position: relative; background: #ffffe1; border: 1px solid #000; border-radius: 6px; padding: 5px 6px; font-size: 10px; line-height: 13px; color: #000; }
+[data-skin="win98"]:not(#_) .decor-bubble::after { content: ""; position: absolute; right: 22px; bottom: -7px; width: 10px; height: 10px; background: #ffffe1; border: solid #000; border-width: 0 1px 1px 0; transform: rotate(45deg); }
+[data-skin="win98"]:not(#_) .decor-bubble span { display: block; margin-top: 4px; color: #0000c0; text-decoration: underline; }
+[data-skin="win98"]:not(#_) .decor-clip { font-size: 40px; line-height: 48px; text-align: right; transform: rotate(-20deg); margin: 4px 8px 0 0; }
+/* No room for Clippy under the icons on a short screen */
+@media (max-height: 620px) { [data-skin="win98"]:not(#_) .decor-win98-clippy { display: none; } }

@@ -45,6 +45,6 @@
 	<div class="decor-icon decor-inert"><span class="decor-glyph">🌐</span><span class="decor-name">Internet Explorer</span></div>
 </div>
 <div class="decor-win98-clippy">
-	<div class="decor-bubble">It looks like you're writing a spec!<br />Would you like help?<span>Get help with writing the spec</span><span>Just type the spec without help</span></div>
+	<div class="decor-bubble">It looks like you&rsquo;re writing a spec! Need help?<span>Get help with the spec</span><span>Just type it myself</span></div>
 	<div class="decor-clip">📎</div>
 </div>

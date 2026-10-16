@@ -103,6 +103,6 @@
 [data-skin="aislop"]:not(#_) footer[data-tap-region="footer"] [data-footer-status] button span::after { content: " · Powered by AI ✨"; color: #e9d5ff; }
 [data-skin="aislop"]:not(#_) dialog, [data-skin="aislop"]:not(#_) .shadow-overlay { background: rgb(27 18 64 / .92); border: 1px solid rgb(255 255 255 / .15); backdrop-filter: blur(20px); }
 
-/* decor */
-[data-skin="aislop"]:not(#_) .decor-aurora { position: absolute; inset: 0; background: radial-gradient(50% 30% at 50% 45%, rgb(245 158 11 / .08), transparent); }
-[data-skin="aislop"]:not(#_) .decor-delve { position: absolute; right: 12px; top: 98px; width: 394px; box-sizing: border-box; padding: 8px 12px; border-radius: 14px; background: linear-gradient(90deg, rgb(124 58 237 / .35), rgb(219 39 119 / .3)); border: 1px solid rgb(255 255 255 / .15); color: #f5f3ff; font-size: .85rem; }
+/* decor (decor/AiSlop.svelte): the pill in a strip above the page */
+[data-skin="aislop"]:not(#_) { --decor-top: 44px; }
+[data-skin="aislop"]:not(#_) .decor-delve { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); max-width: calc(100% - 24px); box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 5px 14px; border-radius: 9999px; background: linear-gradient(90deg, rgb(124 58 237 / .55), rgb(219 39 119 / .5)); border: 1px solid rgb(255 255 255 / .2); color: #fff; font-size: .85rem; line-height: 1.2rem; box-shadow: var(--glow); }

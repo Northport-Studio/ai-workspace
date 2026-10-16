@@ -6,11 +6,11 @@
 [data-skin="terminal"]:not(#_) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
 	color-scheme: dark;
 	--bg: #020a02; --bg-subtle: #020a02; --canvas: #020a02; --surface: #020a02; --surface-hover: #071a07; --surface-active: #0b2a0b;
-	--line: #145a24; --line-strong: #1fae45; --text: #33ff66; --text-muted: #1fae45;
+	--line: #145a24; --line-strong: #1fae45; --text: #33ff66; --text-muted: #26c653;
 	--accent: #33ff66; --accent-hover: #7dffa0; --accent-contrast: #020a02; --accent-text: #7dffa0; --accent-subtle: #0b2a0b;
 	--focus: #33ff66; --logo: #33ff66; --overlay-shadow: 0 0 0 1px #1fae45;
 	--ok: #33ff66; --ok-text: #33ff66; --ok-bg: transparent; --warn: #ffcc33; --warn-text: #ffcc33; --warn-bg: transparent;
-	--danger: #ff4d4d; --danger-text: #ff4d4d; --danger-bg: transparent; --info: #55ccff; --info-text: #7dffa0; --info-bg: transparent;
+	--danger: #ff4d4d; --danger-text: #ff8a8a; --danger-bg: transparent; --info: #55ccff; --info-text: #7dffa0; --info-bg: transparent;
 	--avatar-1: #020a02; --avatar-2: #020a02; --avatar-3: #020a02; --avatar-4: #020a02; --avatar-5: #020a02; --avatar-6: #020a02; --avatar-fg: #33ff66;
 	--font-ui: "VT323", "Atkinson Hyperlegible Mono", "Courier New", ui-monospace, monospace;
 	--font-mono: "VT323", "Atkinson Hyperlegible Mono", ui-monospace, monospace;
@@ -31,8 +31,8 @@
 	& [data-top-nav] { height: 44px; border: 0; border-bottom: 1px dashed #1fae45; background: #020a02; }
 	& [data-top-nav] a[aria-label="Yard home"] { display: none; }
 	& [data-context-switcher] { border: 0; background: none; padding: 0 4px; }
-	& [data-context-switcher]::before { content: "┌─["; color: #1fae45; }
-	& [data-context-switcher]::after { content: "]─"; color: #1fae45; }
+	& [data-context-switcher]::before { content: "┌─["; color: #26c653; }
+	& [data-context-switcher]::after { content: "]─"; color: #26c653; }
 	& [data-context-switcher] > span[title], & [data-context-switcher] > svg { display: none; }
 	& [data-context-switcher] > span { font-size: 18px; }
 	& [data-top-search] { background: none; border: 1px solid #1fae45; width: 220px; }
@@ -70,7 +70,7 @@
 	& [data-sidebar] [data-sidebar-nav="project"][data-running] [role="status"] { display: none; }
 	& [data-sidebar] [data-sidebar-nav="project"][data-running]::after { content: "[Working]"; color: #33ff66; font-size: 18px; }
 	& [data-sidebar] [data-sidebar-nav="project"] [data-nav-note] { color: #ffcc33; }
-	& [data-sidebar] [data-nav-place="monitors"] [data-nav-note] { color: #ff4d4d; }
+	& [data-sidebar] [data-nav-place="monitors"] [data-nav-note] { color: #ff8a8a; }
 	& [data-sidebar-section="foot"] { border-top: 1px dashed #145a24; }
 	& [data-nav-runner] { font-size: 16px; }
 
@@ -95,13 +95,13 @@
 	& [data-cards-head] { font-size: 16px; }
 	& [data-doc-embed] { border: 3px double #33ff66; border-radius: 0; background: #020a02; box-shadow: 0 0 12px rgb(51 255 102 / 0.2); }
 	& [data-doc-embed][data-embed-size="full"] { box-shadow: 0 0 0 1px #020a02, 0 0 0 2px #33ff66, 0 0 18px rgb(51 255 102 / 0.5); }
-	& [data-doc-embed] > span:first-child { color: #1fae45; font-size: 16px; border-bottom: 1px dashed #145a24; padding-bottom: 2px; }
+	& [data-doc-embed] > span:first-child { color: #26c653; font-size: 16px; border-bottom: 1px dashed #145a24; padding-bottom: 2px; }
 	& [data-doc-embed] > span:first-child svg { display: none; }
 	& [data-doc-embed] > span:first-child::before { content: "▌"; color: #33ff66; }
 	& [data-doc-embed] > button { text-transform: uppercase; font-size: 20px; line-height: 20px; color: #33ff66; }
 	& [data-doc-embed] img { border-radius: 0; border: 1px solid #145a24; filter: grayscale(1) sepia(1) hue-rotate(60deg) saturate(3); }
-	& [data-embed-tag] { border-radius: 0; border: 1px solid #1fae45; background: none; color: #1fae45; }
-	& [data-embed-note] { color: #1fae45; }
+	& [data-embed-tag] { border-radius: 0; border: 1px solid #1fae45; background: none; color: #26c653; }
+	& [data-embed-note] { color: #26c653; }
 
 	/* Chat column: a shell session */
 	& [data-doc-chats] { background: #020a02; border-left: 1px dashed #1fae45; }
@@ -109,7 +109,7 @@
 	& [data-chat-tabs] [role="tablist"] > span { border: 0; background: none; }
 	& [data-chat-tabs] [role="tab"] [class*="bg-avatar-"], & [data-chat-tabs] [role="tab"] > span[role="img"] { display: none; }
 	& [data-chat-tabs] [role="tab"][aria-selected="true"]::before { content: "$ tail -f "; color: #7dffa0; }
-	& [data-chat-tabs] [role="tab"][aria-selected="false"] { color: #1fae45; }
+	& [data-chat-tabs] [role="tab"][aria-selected="false"] { color: #26c653; }
 	& [data-chat-on-doc] { border-color: #145a24; }
 	& [data-chat-feed]::before { content: "yard@northport:~/asset-library$ yard chat --block bulk-bar"; display: block; padding: 8px 14px 0; color: #7dffa0; font-size: 18px; line-height: 20px; }
 	& [data-chat-message] [class*="items-end"] { align-items: flex-start; }
@@ -119,7 +119,7 @@
 	& [data-chat-author]::before { content: "<"; } & [data-chat-author]::after { content: ">"; }
 	& [data-chat-message="user"] [class*="bg-surface-hover"] { background: none; padding: 0; max-width: 100%; }
 	& [data-chat-message="agent"]::before { content: "<Yard>"; display: block; color: #ffcc33; font-size: 19px; }
-	& [data-chat-message="system"] span:last-child { color: #1fae45; }
+	& [data-chat-message="system"] span:last-child { color: #26c653; }
 	& [data-chat-action-state] { border: 1px dashed #33ff66; background: none; }
 	& [data-chat-action-state] > div > span:nth-child(2) { text-transform: uppercase; font-size: 22px; }
 	& [data-chat-action], & [data-chat-action-item] { background: none; border: 0; color: #33ff66; height: 28px; padding: 0 4px; font-size: 20px; }
@@ -151,6 +151,7 @@
 	& footer[data-tap-region="footer"] * { text-shadow: none; color: #020a02; font-size: 18px; }
 	& footer[data-tap-region="footer"] svg { display: none; }
 	& footer[data-tap-region="footer"] button { border-radius: 0; height: 24px; }
+	& footer[data-tap-region="footer"] button[aria-pressed="true"], & footer[data-tap-region="footer"] button[aria-pressed="true"] * { background: #020a02; color: #33ff66; }
 	& footer[data-tap-region="footer"] [data-footer-history]::before { content: "-- NORMAL --  "; white-space: pre; align-self: center; }
 	& footer[data-tap-region="footer"] [data-footer-unsaved] button { background: #020a02; color: #ffcc33; }
 	& footer[data-tap-region="footer"] [data-footer-unsaved] button * { color: #ffcc33; }
