@@ -10,6 +10,7 @@ import { goto } from "$app/navigation";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption } from "#lib/canvas/host.ts";
 import { ChatRegistry, type ChatController, type ChatScope, type ChatTabs } from "#lib/chat/chat.svelte.ts";
+import { requestAgentTerminal } from "#lib/terminal/list.svelte.ts";
 import { ChatAttention } from "#lib/chat/attention.svelte.ts";
 import { ConflictsState } from "#lib/conflicts/conflicts.svelte.ts";
 import { BoardRepos } from "#lib/canvas/board-repos.ts";
@@ -989,6 +990,15 @@ export class WorkspaceSession {
 
 	openGit(): void {
 		this.layout.openPanel("git");
+	}
+
+	/**
+	 * Shows a chat's agent running in a terminal session: the bottom panel (on a phone, its full-screen sheet) on that
+	 * terminal's tab. `container` is the chat's project slug, or null for the workspace's.
+	 */
+	showAgentTerminal(terminalId: string, chatId: string, container: string | null): void {
+		requestAgentTerminal(this.#id, terminalId, chatId, container);
+		this.layout.openPanel("terminal");
 	}
 
 	/**

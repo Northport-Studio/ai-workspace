@@ -6,6 +6,7 @@
 		ChatActivity,
 		ChatForkConfirm,
 		ChatOwnerNote,
+		ChatTerminalBanner,
 		ChatList,
 		ChatMessage,
 		ChatRail,
@@ -35,6 +36,7 @@
 		owner?: string;
 		answering?: boolean;
 		busy?: boolean;
+		ending?: boolean;
 		error?: boolean;
 		listing?: boolean;
 		selected?: string;
@@ -115,7 +117,7 @@
 	// Tabs and rails.
 	const chatTabs: ChatTab[] = [
 		{ id: "c1", label: "Bulk select for the asset grid", owner: "Hannah Lee", ownerId: "u1", mine: true, closable: true },
-		{ id: "c4", label: "New chat", owner: "Hannah Lee", ownerId: "u1", mine: true, from: "Alex Kim", closable: true },
+		{ id: "c4", label: "New chat", owner: "Hannah Lee", ownerId: "u1", mine: true, from: "Alex Kim", terminal: true },
 		{ id: "c2", label: "Alex Kim", owner: "Alex Kim", ownerId: "u3", mine: false, running: true },
 		{ id: "c3", label: "Sam Ortiz", owner: "Sam Ortiz", ownerId: "u2", mine: false, title: "Why is the upload slow?" },
 	];
@@ -220,6 +222,9 @@
 			<ChatMessage role="assistant" html={table} />
 		{:else if v === "log"}
 			<ChatMessage role="log" time="09:10" text="spec.md locked, 2 worktrees created" tone={(p.tone || "accent") as "accent"} />
+		{:else if v === "via terminal"}
+			<ChatMessage role="user" text="Rename the BulkActionBar props to match the grid" via="terminal" />
+			<ChatMessage role="log" time="09:31" text="Terminal session ended — the next message carries on from here." via="terminal" />
 		{:else if v === "git line"}
 			<ChatMessage role="log" time="09:20" text="Alex Kim merged PR #12 in atlas" tone="green" href="https://github.com/northport/atlas/pull/12" linkLabel="#12" />
 		{:else}
@@ -244,6 +249,10 @@
 {:else if p.kind === "ChatOwnerNote"}
 	<div class="flex w-[340px] flex-col gap-[12px] self-start rounded-panel border border-line bg-surface p-[12px]">
 		<ChatOwnerNote owner={p.variant === "owner gone" ? null : (p.owner ?? "Alex Kim")} busy={p.busy} oncontinue={p.variant === "viewer" || p.variant === "owner gone" ? undefined : () => {}} />
+	</div>
+{:else if p.kind === "ChatTerminalBanner"}
+	<div class="flex w-[340px] flex-col gap-[12px] self-start">
+		<ChatTerminalBanner onshow={() => {}} onend={p.variant === "watcher" ? undefined : () => {}} ending={p.ending} />
 	</div>
 {:else if p.kind === "ChatTabs"}
 	<div class="w-[340px] self-start overflow-hidden rounded-panel border border-line bg-surface">

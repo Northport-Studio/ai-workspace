@@ -5,7 +5,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatTabs, ChatTerminalBanner, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
 	import { workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands, COMPACT_PROMPT, compactedStart } from "#lib/chat/composer-commands.ts";
@@ -90,8 +90,9 @@
 			const owner = entry.owner?.name ?? "Someone";
 			const mine = entry.owner?.id === session.user.id;
 			const running = entry.status === "running";
+			const terminal = entry.status === "terminal";
 			const attention = entry.status === "awaiting_input" ? ("waiting" as const) : entry.status === "error" ? ("error" as const) : null;
-			return { id: entry.id, label: mine ? (entry.title ?? "New chat") : owner, title: entry.title, owner: mine ? session.user.name : owner, ownerId: entry.owner?.id ?? entry.id, mine, running, attention, unread: entry.id === tabs.selectedId ? 0 : tabs.unread(entry.id), when: relativeTime(entry.lastActivityAt), from: entry.forkedFrom ? (entry.forkedFrom.owner?.name ?? "someone") : null, closable: mine && !running };
+			return { id: entry.id, label: mine ? (entry.title ?? "New chat") : owner, title: entry.title, owner: mine ? session.user.name : owner, ownerId: entry.owner?.id ?? entry.id, mine, running, terminal, attention, unread: entry.id === tabs.selectedId ? 0 : tabs.unread(entry.id), when: relativeTime(entry.lastActivityAt), from: entry.forkedFrom ? (entry.forkedFrom.owner?.name ?? "someone") : null, closable: mine && !running && !terminal };
 		}),
 		...(log ? [{ id: LOG_TAB, label: log.title, title: `Log of ${log.title}`, owner: session.user.name, ownerId: session.user.id, mine: true, running: !!chat?.running, from: null, closable: true }] : []),
 	]);
@@ -494,6 +495,22 @@
 	const canStartOwn = $derived(canAct && !!chat && !chat.mine && chat.loaded);
 	const canClear = $derived(canAct && !!chat?.mine);
 
+	// ── The agent as its own CLI in a terminal session ("Open in terminal") ──
+	/** Agents whose CLI runs in a terminal: Claude Code and Codex (and the fake agent the tests use). */
+	const TERMINAL_AGENTS = new Set(["claude", "codex", "fake"]);
+	/** The person's own chat on an agent that has a terminal mode: "Open in terminal" is offered. */
+	const canTerminal = $derived(canAct && !!chat?.mine && chat.loaded && !log && !pin && blocked === null && TERMINAL_AGENTS.has(agent.provider ?? ""));
+
+	/** Shows the chat's terminal session in the bottom panel, opening the session first when there is none. */
+	async function showTerminal(stopFirst = false) {
+		const current = chat;
+		if (!current?.id) return;
+		const terminalId = stopFirst ? await current.stopAndOpenTerminal() : await current.openTerminal(agent.body);
+		if (!terminalId) return;
+		session.showAgentTerminal(terminalId, current.id, scopeContainer?.slug ?? null);
+		if (viewport.narrow) onminimise();
+	}
+
 	// ── A project chat adds context: blocks from a board, a repository ──
 	/** "From a board…": the picker is open. */
 	let pickingBlocks = $state(false);
@@ -649,6 +666,9 @@
 		{#if pin?.mark}<span class="flex-none rounded-control border border-line px-1.5 text-small text-fg-muted" data-chat-mark>{pin.mark}</span>{/if}
 		<span class="min-w-2 flex-1"></span>
 		{#if pin?.status && !log}<span class="flex flex-none pr-1" data-chat-pin-status><Status variant="plain" label={pin.status.label} tone={pin.status.tone} /></span>{/if}
+		{#if (canTerminal || chat?.inTerminal) && chat?.mine}
+			<span data-chat-open-terminal><IconButton label={chat.inTerminal ? "Show the terminal" : "Open in terminal"} disabled={chat.openingTerminal} active={chat.inTerminal} onclick={() => void showTerminal()}><Icon name="terminal" size={18} /></IconButton></span>
+		{/if}
 		{#if (canStartOwn || canClear) && !log}
 			<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
 		{/if}
@@ -725,6 +745,9 @@
 					{/snippet}
 				</Banner>
 			{/if}
+			{#if chat.inTerminal}
+				<ChatTerminalBanner onshow={chat.terminalId ? () => void showTerminal() : undefined} onend={chat.mine && canAct ? () => void chat.endTerminal() : undefined} ending={chat.endingTerminal} />
+			{/if}
 			{#if blocked}
 				<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}</p>
 			{/if}
@@ -767,7 +790,7 @@
 			oneditqueued={blocked ? undefined : (id) => chat.editQueued(id)}
 			editing={!!chat.editing}
 			oncanceledit={() => chat.cancelEdit()}
-			onsteer={blocked || !chat.mine || !chat.live?.canSteer ? undefined : () => void chat.steerDraft(agent.choice)}
+			onsteer={blocked || !chat.mine || chat.inTerminal || !chat.live?.canSteer ? undefined : () => void chat.steerDraft(agent.choice)}
 			{commands}
 			maxHeight={composerMax}
 			files={files?.paths ?? []}
@@ -811,6 +834,18 @@
 			<MenuItem tone="danger" disabled={!clearable || tabs.working} onselect={clearChat}>Clear conversation</MenuItem>
 		{/if}
 	</Menu>
+{/if}
+
+{#if chat?.terminalAsk}
+	{@const current = chat}
+	<ConfirmDialog
+		title="The agent is working"
+		body="Its turn is still running. Stop it and open the agent in a terminal? The conversation carries on there."
+		confirmLabel="Stop and open"
+		busy={current.openingTerminal}
+		onconfirm={() => void showTerminal(true)}
+		oncancel={() => current.cancelTerminalAsk()}
+	/>
 {/if}
 
 {#if confirming}

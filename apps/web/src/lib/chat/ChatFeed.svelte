@@ -337,8 +337,8 @@
 						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="Context: {message.context.map(contextName).join(', ')}" />
 					{/if}
 					<!-- svelte-ignore a11y_no_static_element_interactions (only reads when the time is shown) -->
-					<div class="group/sent relative" data-chat-message="user" data-chat-steered={message.steered ? "" : undefined} onpointerenter={() => (hoveredAt = Date.now())}>
-						<ChatMessage role="user" text={message.text} author={message.author && (message.author.id !== me || writers > 1) ? (message.author.id === me ? "You" : message.author.name) : undefined} authorId={message.author?.id} />
+					<div class="group/sent relative" data-chat-message="user" data-chat-steered={message.steered ? "" : undefined} data-chat-message-via={message.via} onpointerenter={() => (hoveredAt = Date.now())}>
+						<ChatMessage role="user" text={message.text} author={message.author && (message.author.id !== me || writers > 1) ? (message.author.id === me ? "You" : message.author.name) : undefined} authorId={message.author?.id} via={message.via} />
 						<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/sent:opacity-100" title={fullTime(message.createdAt)} data-chat-sent-at>{relativeTime(message.createdAt, hoveredAt)}</span>
 					</div>
 					{#if message.fromProject}
@@ -358,12 +358,13 @@
 						<ChatMessage role="log" time={clockTime(message.createdAt)} text="Attached: {message.attachments.map(fileName).join(', ')}" />
 					{/if}
 				{:else if message.role === "system"}
-					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined} data-chat-memory={message.memory ? "" : undefined} data-chat-follow-up={message.followUp?.slug} data-chat-sent-to={message.sentTo?.slug}>
+					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-message-via={message.via} data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined} data-chat-memory={message.memory ? "" : undefined} data-chat-follow-up={message.followUp?.slug} data-chat-sent-to={message.sentTo?.slug}>
 						<ChatMessage
 							role="log"
 							time={clockTime(message.createdAt)}
 							text={message.text}
 							tone={message.git ? gitTone(message.git.kind) : message.memory ? "red" : message.resources ? "accent" : message.load?.state === "queued" || message.usage?.held ? "accent" : "muted"}
+							via={message.via}
 							href={message.git?.url ?? message.followUp?.href ?? message.sentTo?.href}
 							linkLabel={message.git?.number ? `#${message.git.number}` : message.followUp || message.sentTo ? "Open project" : undefined}
 						/>
@@ -537,7 +538,7 @@
 					{/if}
 					{#if live.activity.length > 0}
 						<div data-chat-activity="live"><ChatActivity steps={mainSteps(live.activity, live.subagents)} running open={!!expanded.live} ontoggle={() => toggle("live")} onopen={openSubagent} /></div>
-					{:else if !live.text && live.queuedPosition === null}
+					{:else if !live.text && live.queuedPosition === null && !chat.inTerminal}
 						<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner size={10} />{chat.stopping ? "Stopping…" : "Working…"}</div>
 					{/if}
 				</div>

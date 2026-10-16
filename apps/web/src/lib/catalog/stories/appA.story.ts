@@ -15,7 +15,7 @@ const select = (options: string[], label?: string): ArgType => ({ control: "sele
 const open: ArgType = { control: "action", target: "open", label: "Open" };
 const presetsOf = (key: string, values: string[]): Record<string, Args> => Object.fromEntries(values.map((v) => [v, { [key]: v }]));
 
-const messageVariants = ["assistant", "user", "other author", "markdown", "image", "gallery", "table", "log", "git line", "memory kill"];
+const messageVariants = ["assistant", "user", "other author", "markdown", "image", "gallery", "table", "log", "git line", "memory kill", "via terminal"];
 const cardVariants = ["Suggestion form", "Suggestion sent", "Connect offer", "Connected", "Setting to change", "Setting, no permission", "Missing in environment", "Not available yet", "Write spec", "Spec created", "No agent connected", "Send now"];
 const pillKinds = ["file", "pull", "issue", "commit", "repo"];
 const pillStates = ["none", "open", "merged", "draft", "closed"];
@@ -26,7 +26,7 @@ const tabIds = ["c1", "c4", "c2", "c3"];
 export default [
 	chat({
 		component: "ChatMessage",
-		note: "user, other author, assistant text, markdown, an image, a gallery, a wide table, streaming, log tones, a git line and a memory kill",
+		note: "user, other author, assistant text, markdown, an image, a gallery, a wide table, streaming, log tones, a git line, a memory kill, and a prompt typed in the agent's terminal with the session's end",
 		argTypes: { variant: select(messageVariants), tone: select(["accent", "green", "red", "muted"], "Log tone"), streaming: { control: "boolean" } },
 		args: { variant: "assistant", tone: "accent", streaming: false },
 		presets: { ...presetsOf("variant", messageVariants), Streaming: { variant: "assistant", streaming: true } },
@@ -58,6 +58,13 @@ export default [
 		argTypes: { owner: { control: "text" }, variant: select(["editor", "viewer", "owner gone"]), busy: { control: "boolean", label: "Summarizing" } },
 		args: { owner: "Alex Kim", variant: "editor", busy: false },
 		presets: { Editor: {}, Summarizing: { busy: true }, Viewer: { variant: "viewer" }, "Owner gone": { variant: "owner gone" } },
+	}),
+	chat({
+		component: "ChatTerminalBanner",
+		note: "above the composer while the chat's agent runs in a terminal session: Show terminal, and End for the chat's owner",
+		argTypes: { variant: select(["owner", "watcher"]), ending: { control: "boolean", label: "Ending" } },
+		args: { variant: "owner", ending: false },
+		presets: { Owner: {}, Ending: { ending: true }, Watcher: { variant: "watcher" } },
 	}),
 	chat({
 		component: "ChatTabs",

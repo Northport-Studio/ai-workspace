@@ -14,6 +14,7 @@ export const covers = [
 	"SubagentThread",
 	"ChatForkConfirm",
 	"ChatOwnerNote",
+	"ChatTerminalBanner",
 	"ChatList",
 	"ChatMessage",
 	"ChatRail",

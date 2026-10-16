@@ -14,6 +14,8 @@
 		mine: boolean;
 		/** The agent is working in it. */
 		running?: boolean;
+		/** The agent runs as its own CLI in a terminal session: what is sent here is typed into it. */
+		terminal?: boolean;
 		/** Started from someone else's chat: whose. */
 		from?: string | null;
 		/** It can be closed: the person's own, with no agent working in it. */
@@ -37,6 +39,7 @@
 	/** What a chat is doing, as a status: working, needs you, failed. Null when it is idle. */
 	export function chatTabState(tab: ChatTab): { label: string; tone: "info" | "warn" | "danger" } | null {
 		if (tab.running) return { label: "Working", tone: "info" };
+		if (tab.terminal) return { label: "In the terminal", tone: "info" };
 		if (tab.attention === "waiting") return { label: "Needs you", tone: "warn" };
 		if (tab.attention === "error") return { label: "Failed", tone: "danger" };
 		return null;
@@ -164,7 +167,7 @@
 					{#if tab.badge}<span class="flex-none rounded-control border border-line px-1 text-small font-normal text-fg-muted" data-tab-doc-badge>{tab.badge}</span>{/if}
 					{#if tab.fresh}<span class="size-1.5 flex-none rounded-full bg-accent-text" data-tab-new aria-label="New answer"></span>{/if}
 					{#if tab.from}<Icon name="branch" size={14} class="flex-none text-fg-muted" />{/if}
-					{#if tab.running}<Status variant="icon" tone="info" label="Agent working" />{:else if tab.attention}{@const state = chatTabState(tab)!}<Status variant="icon" tone={state.tone} label={state.label} />{/if}
+					{#if tab.running}<Status variant="icon" tone="info" label="Agent working" />{:else if tab.terminal}<span class="flex" data-chat-tab-terminal><Status variant="icon" tone="info" icon="terminal" label="Live in the terminal" /></span>{:else if tab.attention}{@const state = chatTabState(tab)!}<Status variant="icon" tone={state.tone} label={state.label} />{/if}
 				</button>
 				{#if closes}
 					<!-- A tab list holds only tabs: the × is for the pointer, the keyboard closes the focused tab with Delete. -->
