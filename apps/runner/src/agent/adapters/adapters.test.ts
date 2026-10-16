@@ -280,8 +280,8 @@ describe("agent adapters", () => {
 		test("the TUIs start with the turn's model and resume the chat's session; Cursor has none", () => {
 			const request = { model: "sonnet", effort: "high", resume: "abc", credsDir: "/c", toolsDir: "/t" };
 			expect(ADAPTERS.claude.interactiveArgv!(request)).toEqual(["claude", "--permission-mode", "bypassPermissions", "--model", "sonnet", "--resume", "abc"]);
-			expect(ADAPTERS.codex.interactiveArgv!(request)).toEqual(["codex", "--model", "sonnet", "--dangerously-bypass-approvals-and-sandbox", "-c", 'model_reasoning_effort="high"', "resume", "abc"]);
-			expect(ADAPTERS.codex.interactiveArgv!({ credsDir: null, toolsDir: "/t" })).toEqual(["codex", "--dangerously-bypass-approvals-and-sandbox"]);
+			expect(ADAPTERS.codex.interactiveArgv!(request)).toEqual(["codex", "--model", "sonnet", "--dangerously-bypass-approvals-and-sandbox", "--disable", "daemon_auto_start", "-c", 'model_reasoning_effort="high"', "resume", "abc"]);
+			expect(ADAPTERS.codex.interactiveArgv!({ credsDir: null, toolsDir: "/t" })).toEqual(["codex", "--dangerously-bypass-approvals-and-sandbox", "--disable", "daemon_auto_start"]);
 			expect(ADAPTERS.cursor.interactiveArgv).toBeUndefined();
 		});
 

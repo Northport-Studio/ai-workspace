@@ -10,7 +10,11 @@ import { log } from "../log.ts";
  * transcripts, caches, logs. They stay out of the bundle, so it is small and
  * holds nothing about what was worked on.
  */
-const NOT_CREDENTIALS = ["projects", "todos", "shell-snapshots", "statsig", "sessions", "logs", "log", "cache", "history.jsonl", "ide", "plugins", "telemetry", "debug", "file-history", "tmp"];
+const NOT_CREDENTIALS = [
+	"projects", "todos", "shell-snapshots", "statsig", "sessions", "logs", "log", "cache", "history.jsonl", "ide", "plugins", "telemetry", "debug", "file-history", "tmp",
+	// Codex: its plugins and scratch (~100 MB), the app-server daemon it installs for its TUI (~200 MB), shell snapshots.
+	".tmp", "packages", "app-server-daemon", "app-server-control", "shell_snapshots", "thread-writer-locks",
+];
 
 const digest = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
 

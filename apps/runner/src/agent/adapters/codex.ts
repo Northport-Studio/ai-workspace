@@ -202,7 +202,8 @@ export const codex: AgentAdapter = {
 	interactiveArgv(request) {
 		const argv = ["codex"];
 		if (request.model) argv.push("--model", request.model);
-		argv.push("--dangerously-bypass-approvals-and-sandbox");
+		// Its TUI otherwise installs and starts an app-server daemon (in its home, ~200 MB) that outlives it.
+		argv.push("--dangerously-bypass-approvals-and-sandbox", "--disable", "daemon_auto_start");
 		if (request.effort) argv.push("-c", `model_reasoning_effort=${JSON.stringify(request.effort)}`);
 		if (request.resume) argv.push("resume", request.resume);
 		return argv;

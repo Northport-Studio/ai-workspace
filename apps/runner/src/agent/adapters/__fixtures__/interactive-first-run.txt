@@ -82,3 +82,11 @@ npm error code EACCES
   Welcome to Codex, OpenAI's command-line coding agent
   Sign in with ChatGPT to use Codex as part of your paid plan
   or connect an API key for usage-based billing
+
+### After Ctrl+C twice, without `--disable daemon_auto_start`: an app-server daemon stays behind
+Disconnected from this task. Any running work continues.
+To reconnect, run:
+  codex resume 01a1452c-e26e-7dd3-ac0a-2fb7ca437575
+# ps: $CODEX_HOME/packages/app-server-daemon/releases/0.162.1-x86_64-unknown-linux-musl/bin/codex app-server --listen unix:// --managed-daemon
+# With it disabled the TUI works the same and nothing stays running; `.tmp` (~93 MB) and `packages` (~200 MB) are
+# no credentials (`NOT_CREDENTIALS` in creds.ts).
