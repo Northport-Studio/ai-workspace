@@ -98,6 +98,8 @@ export class TerminalSession {
 		private readonly container: string | null,
 		/** Which of the place's terminals to attach to; without it, the first one. */
 		private readonly terminalId?: () => Promise<string>,
+		/** Always through the API, never straight to the runner (a sign-in's terminal: it is in no workspace). */
+		private readonly relayOnly = false,
 	) {}
 
 	/** Loads xterm, mounts it in `host` and attaches to the shell. */
@@ -154,7 +156,7 @@ export class TerminalSession {
 		try {
 			const terminal = this.terminalId ? { id: await this.terminalId() } : await unwrap(api.POST("/v1/workspaces/{ws}/terminals", { params: { path: { ws: this.workspaceId } }, body: this.container ? { container: this.container } : {} }));
 			// Straight to the runner when it has an address of its own; the ticket rides in the subprotocol, never in the URL.
-			const direct = await directTicket(this.workspaceId, { purpose: "terminal", terminalId: terminal.id, ...(this.container ? { container: this.container } : {}) });
+			const direct = this.relayOnly ? null : await directTicket(this.workspaceId, { purpose: "terminal", terminalId: terminal.id, ...(this.container ? { container: this.container } : {}) });
 			this.#directNow = !!direct;
 			if (direct) return { url: `${direct.url.replace(/^http/, "ws")}/terminals/${terminal.id}`, protocols: [`yard-ticket.${direct.ticket}`], direct: true };
 			return `${WS_URL}/ws/terminals/${terminal.id}?cols=${size.cols}&rows=${size.rows}`;

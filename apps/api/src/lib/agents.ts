@@ -7,6 +7,7 @@ import { agentAccount, agentAccountWorkspace, org, orgMember, orgVault as orgVau
 import type { AppDeps } from "../deps.ts";
 import type { ApiKeyAuth } from "./api-keys.ts";
 import type { RunnerStreamHandle } from "./link-registry.ts";
+import type { TerminalRecord } from "./terminals.ts";
 import type { AgentTurnParams, SealedBundle, SealedCopy } from "@yard/shared/protocol";
 import { forRunner, requireOpener as requireOpenerFor, type SealedRow } from "./vault.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
@@ -16,6 +17,8 @@ export type AgentAccountRow = typeof agentAccount.$inferSelect;
 /** Which runner a sign-in prefers: the person's own, then their organization's, then an official one. */
 const RUNNER_RANK: Record<"official" | "org" | "personal", number> = { personal: 0, org: 1, official: 2 };
 const LOGIN_TTL_MS = 10 * 60_000;
+/** The runner's box sign-ins run in (it belongs to no workspace). */
+const LOGIN_SANDBOX = "ws_agentlogin";
 /**
  * How long a sign-in waits for its runner to come back after the link dropped. The runner keeps the CLI waiting
  * for its code longer than this (`LoginManager`), so an attach within it finds the attempt.
@@ -96,6 +99,8 @@ interface LoginSession {
 	 * already dead. The runner ignores a code it already has.
 	 */
 	code: string | null;
+	/** The CLI opened as a terminal (`openLoginTerminal`): its id in `deps.terminals`, closed with the sign-in. */
+	terminalId: string | null;
 }
 
 /** A running turn's hold on its account's credentials. */
@@ -613,6 +618,7 @@ export class Agents {
 
 	private end(session: LoginSession, patch: Partial<AgentLoginState>): void {
 		clearTimeout(session.timer);
+		this.closeLoginTerminal(session);
 		if (session.reconnect) clearTimeout(session.reconnect);
 		session.reconnect = null;
 		session.stream?.close();
@@ -646,6 +652,7 @@ export class Agents {
 			timer: setTimeout(() => this.end(session, { phase: "expired", error: "The sign-in took too long. Start again." }), LOGIN_TTL_MS),
 			reconnect: null,
 			code: null,
+			terminalId: null,
 		};
 		this.logins.set(account.id, session);
 
@@ -769,10 +776,44 @@ export class Agents {
 		return session.state;
 	}
 
+	/**
+	 * The sign-in's CLI as a terminal (`ws/terminal.ts`), so its person can drive it by hand when the automatic answers
+	 * get stuck: the same one for the whole attempt, and only theirs. Typing in it switches the runner's driver to manual.
+	 */
+	async openLoginTerminal(userId: string, accountId: string): Promise<{ terminalId: string }> {
+		await this.owned(userId, accountId);
+		const session = this.logins.get(accountId);
+		if (!session || session.userId !== userId || this.final(session) || (!session.stream && !session.reconnect)) throw new RequestError(409, "login_not_running", "This sign-in is not running. Start again.");
+		if (!this.deps.links.isOnline(session.runnerId)) throw new RequestError(409, "runner_offline", "The runner this sign-in runs on is offline.");
+		// An older runner would start a shell in the sign-in sandbox for an id it does not know: it never gets asked.
+		if (!this.deps.links.capabilities(session.runnerId)?.loginTerminal) throw new RequestError(409, "runner_outdated", "The runner this sign-in runs on must be updated before its terminal can be opened.");
+		const open = session.terminalId ? this.deps.terminals.get(session.terminalId) : undefined;
+		if (open) return { terminalId: open.id };
+		const record: TerminalRecord = { id: newId("trm"), workspaceId: LOGIN_SANDBOX, container: null, runnerId: session.runnerId, title: "Sign-in", userId, shared: false, login: { accountId, loginId: session.loginId } };
+		this.deps.terminals.add(record);
+		session.terminalId = record.id;
+		return { terminalId: record.id };
+	}
+
+	/** Whether a sign-in's terminal still belongs to a running attempt (`ws/terminal.ts` asks before every attach). */
+	loginTerminalLive(record: TerminalRecord): boolean {
+		const session = record.login ? this.logins.get(record.login.accountId) : undefined;
+		return !!session && session.terminalId === record.id && session.loginId === record.login?.loginId && session.userId === record.userId && !this.final(session);
+	}
+
+	private closeLoginTerminal(session: LoginSession): void {
+		const record = session.terminalId ? this.deps.terminals.get(session.terminalId) : undefined;
+		session.terminalId = null;
+		if (!record) return;
+		this.deps.terminals.remove(record.id);
+		for (const fn of this.deps.terminalClosed) fn(record);
+	}
+
 	cancelLogin(accountId: string): void {
 		const session = this.logins.get(accountId);
 		if (!session) return;
 		clearTimeout(session.timer);
+		this.closeLoginTerminal(session);
 		const detached = !session.stream && session.reconnect !== null;
 		session.stream?.write({ type: "cancel" });
 		session.stream?.close();

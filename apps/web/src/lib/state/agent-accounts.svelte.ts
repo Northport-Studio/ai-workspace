@@ -71,6 +71,8 @@ export class AgentAccountsState {
 	stale = $state(false);
 	/** The sign-in could not start because no runner is online. */
 	needsRunner = $state(false);
+	/** The sign-in's CLI is shown as a terminal, for the person to drive by hand. Closes with the sign-in. */
+	terminalOpen = $state(false);
 	/**
 	 * The "add an agent" dialog: which agent, and (when a key is being replaced) the account whose key goes.
 	 * Null while it is closed.
@@ -102,6 +104,30 @@ export class AgentAccountsState {
 		const id = this.login?.accountId;
 		return (id && this.accounts.find((a) => a.id === id)) || null;
 	}
+
+	/**
+	 * Whether the sign-in in progress can be opened as a terminal: the CLIs that sign in on one (Claude Code, Codex, and
+	 * the scripted test agent, which stands in for Claude Code), while the attempt runs.
+	 */
+	get canOpenTerminal(): boolean {
+		const provider = this.loginAccount?.provider;
+		const phase = this.login?.phase;
+		return !!phase && phase !== "none" && !FINAL.includes(phase) && (provider === "claude" || provider === "codex" || provider === "fake");
+	}
+
+	setTerminalOpen(open: boolean): void {
+		this.terminalOpen = open && this.canOpenTerminal;
+	}
+
+	/**
+	 * The running sign-in's terminal id, for `Terminal` (asked again on every reconnect). Typing in it hands the CLI to
+	 * the person: the runner stops answering it for them.
+	 */
+	loginTerminal = async (): Promise<string> => {
+		const id = this.login?.accountId;
+		if (!id) throw new Error("No sign-in is running.");
+		return (await unwrap(api.POST("/v1/agent-accounts/{id}/login/terminal", { params: { path: { id } } }))).terminalId;
+	};
 
 	/** Display name of the agent being signed in. */
 	get loginAgentName(): string {
@@ -275,6 +301,8 @@ export class AgentAccountsState {
 		this.error = null;
 		this.needsRunner = false;
 		this.code = "";
+		// A new attempt is a new CLI: its terminal is opened again when wanted.
+		this.terminalOpen = false;
 		// The runners of an earlier attempt stay, so a failed start can still be tried on another one.
 		const runners = this.login?.accountId === id ? this.login.runners : undefined;
 		this.#setLogin({ accountId: id, phase: "starting", url: null, userCode: null, error: null, runners });
@@ -326,6 +354,7 @@ export class AgentAccountsState {
 		this.login = null;
 		this.code = "";
 		this.needsRunner = false;
+		this.terminalOpen = false;
 		if (!login || FINAL.includes(login.phase)) return true;
 		try {
 			await unwrap(api.POST("/v1/agent-accounts/{id}/login/cancel", { params: { path: { id: login.accountId } } }));
@@ -445,6 +474,8 @@ export class AgentAccountsState {
 	#setLogin(state: AgentLoginState): void {
 		this.#seq++;
 		const changed = this.login?.phase !== state.phase;
+		// The terminal belongs to one attempt: it goes when that attempt ends or another account's starts.
+		if (FINAL.includes(state.phase) || this.login?.accountId !== state.accountId) this.terminalOpen = false;
 		this.login = state;
 		if (!changed) return;
 		if (state.phase === "verifying") this.#armStale();

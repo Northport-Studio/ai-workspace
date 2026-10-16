@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { AgentAccount, AgentAccountWorkspaceParam, AgentLoginCodeBody, AgentLoginState, AgentProvider, CreateAgentAccountBody, Ok, RenameAgentAccountBody, StartAgentLoginBody } from "@yard/shared/contract";
+import { AgentAccount, AgentAccountWorkspaceParam, AgentLoginCodeBody, AgentLoginState, AgentLoginTerminal, AgentProvider, CreateAgentAccountBody, Ok, RenameAgentAccountBody, StartAgentLoginBody } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { toAgentAccount } from "../lib/agents.ts";
@@ -22,6 +22,7 @@ const unlink = createRoute({ method: "delete", path: "/agent-accounts/{id}/works
 const loginStart = createRoute({ method: "post", path: "/agent-accounts/{id}/login", tags, summary: "Start signing in (runs the agent's own login on a runner)", request: { params: IdParam, body: jsonBody(StartAgentLoginBody) }, responses: { 200: jsonRes(AgentLoginState), ...errorResponses } });
 const loginStatus = createRoute({ method: "get", path: "/agent-accounts/{id}/login", tags, summary: "Where the sign-in stands", request: { params: IdParam }, responses: { 200: jsonRes(AgentLoginState), ...errorResponses } });
 const loginCode = createRoute({ method: "post", path: "/agent-accounts/{id}/login/code", tags, summary: "Submit the code the provider showed", request: { params: IdParam, body: jsonBody(AgentLoginCodeBody) }, responses: { 200: jsonRes(AgentLoginState), ...errorResponses } });
+const loginTerminal = createRoute({ method: "post", path: "/agent-accounts/{id}/login/terminal", tags, summary: "Open the running sign-in's CLI as a terminal, to drive it by hand (the caller's own sign-in only)", request: { params: IdParam }, responses: { 200: jsonRes(AgentLoginTerminal), ...errorResponses } });
 const loginCancel = createRoute({ method: "post", path: "/agent-accounts/{id}/login/cancel", tags, summary: "Abandon the sign-in", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
 export function registerAgentAccountRoutes(v1: App, deps: AppDeps): void {
@@ -95,6 +96,11 @@ export function registerAgentAccountRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(loginCode, async (c) => {
 		const auth = requireAuth(c);
 		return c.json(await agents.submitCode(auth.user.id, c.req.valid("param").id, c.req.valid("json").code), 200);
+	});
+
+	v1.openapi(loginTerminal, async (c) => {
+		const auth = requireAuth(c);
+		return c.json(await agents.openLoginTerminal(auth.user.id, c.req.valid("param").id), 200);
 	});
 
 	v1.openapi(loginCancel, async (c) => {

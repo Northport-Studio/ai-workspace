@@ -11,9 +11,11 @@
 		terminalId?: () => Promise<string>;
 		/** The terminal is the visible tab: it is fitted and focused. */
 		active: boolean;
+		/** Always through the API, never straight to the runner (a sign-in's terminal). */
+		relayOnly?: boolean;
 	}
 
-	let { workspaceId, container, terminalId, active }: Props = $props();
+	let { workspaceId, container, terminalId, active, relayOnly = false }: Props = $props();
 
 	let host = $state<HTMLDivElement>();
 	let session = $state.raw<TerminalSession | null>(null);
@@ -25,7 +27,7 @@
 	$effect(() => {
 		const el = host;
 		if (!el) return;
-		const created = new TerminalSession(workspace, slug, untrack(() => terminalId));
+		const created = new TerminalSession(workspace, slug, untrack(() => terminalId), untrack(() => relayOnly));
 		session = created;
 		untrack(() => void created.mount(el));
 		return () => {
