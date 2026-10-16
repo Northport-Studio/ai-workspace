@@ -889,7 +889,7 @@ block whose monitor is gone shows as missing in the app. `yard-canvas connect
 ## The `yard` command inside a box
 
 Every box has a `yard` of its own (`docker/box/yard.ts`): `yard whoami`,
-`yard repo list`, `yard project list`, `yard project create`, `yard project message`, `yard project note`, `yard worktree list` and
+`yard repo list`, `yard project list`, `yard project create`, `yard project message`, `yard project note`, `yard canvas create`, `yard worktree list` and
 `yard worktree add <repo>`. That is how an agent asked to "make a worktree
 for this repository" gets one Yard knows about, instead of running
 `git worktree add` by hand.

@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-10-15
+updated: 2026-10-16
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -272,6 +272,7 @@ everything it can do needs edit access to the workspace anyway.
 | `yard chat list` | The chats you may write to: id, what each is about, status. |
 | `yard chat message <chat\|canvas:<id>\|doc:<id>\|project:<slug>\|workspace> (--file <path>\|-) [--no-wake]` | Send a message to another chat of the workspace (a doc's, a canvas's, the workspace chat or a project's). It is shown there as from this chat and starts that chat's agent on it; `--no-wake` only delivers it. |
 | `yard preview [<port>]` | The ports something in this project's box listens on, each with its private address, or the address of one port. People who can see the project open it signed in to Yard; a dev server on `127.0.0.1` works too, hot reload included. |
+| `yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"] [--board <board id>]` | From the workspace's box: make a canvas on the board of the chat it runs in (or the board named, or the first board) and print its id and directory, `~/workspace/sheets/<id>`, where the `yard-canvas` commands work. With `--doc` it is also placed in that doc of the board as `[[canvas:<id>]](title)`, at the end of the section `--after` names, or at the end of the doc. Needs edit access to the board; at most ten per turn or terminal. |
 | `yard project note <project> --title "<title>" (--file <path>\|-)` | From a project's box: put a Markdown note on another open project's canvas, ending with a line naming the sending project. It appears as `canvas/<name>.md` in that project, placed where it covers nothing; nothing is posted in its chat. Needs edit access; at most ten per turn or terminal. |
 | `yard worktree list [--project <name>]` | A project's checkouts: repository, worktree or read-only, branch. |
 | `yard worktree add <repo> [--readonly] [--project <name>]` | Check a repository out in the project as a worktree on its branch, or make a read-only checkout writable. Yard's Git view, Git panel and agents see it at once. |

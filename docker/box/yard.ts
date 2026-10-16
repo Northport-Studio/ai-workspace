@@ -12,6 +12,7 @@
  *   yard chat list
  *   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]
  *   yard project note <project> --title "<title>" (--file <path> | -)
+ *   yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"] [--board <board id>]
  *   yard worktree list [--project <name>]
  *   yard worktree add <repo> [--readonly] [--project <name>]
  *   yard worktree fetch [<repo>] [--project <name>]
@@ -66,6 +67,12 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard project note <project> --title "<title>" (--file <path> | -)
                                                  a Markdown note on another project's canvas, for material it should
                                                  keep (findings, a hand-over). Prints its file there
+  yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"] [--board <board id>]
+                                                 a canvas on this chat's board (in the workspace's box), for spatial
+                                                 material: code excerpts, diagrams, groups. With --doc it is placed in
+                                                 that doc as [[canvas:<id>]](title), after the section --after heads or
+                                                 at the end. Prints its id and directory, ~/workspace/sheets/<id>, where
+                                                 the yard-canvas commands work as for any sheet
   yard worktree list [--project <name>]          checkouts of a project
   yard worktree add <repo> [--readonly] [--project <name>]
                                                  check a repository out in a project (or make a read-only one writable)
@@ -182,7 +189,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet"]);
+const VALUED = new Set(["--doc", "--after", "--board", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet"]);
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
 const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
@@ -702,6 +709,21 @@ if (group === "project" || group === "projects") {
 	}
 	if ((command ?? "list") !== "list") fail('usage: yard project list | create --title "<title>" --instructions <file>|- | message <project> --file <path>|- | note <project> --title "<title>" --file <path>|-');
 	done(await ask({ op: "projects.list" }), (d) => (d.projects.length ? table([["PROJECT", "STATUS", "TITLE"], ...d.projects.map((p) => [p.project, p.status, p.title])]) : console.log("No open projects.")));
+}
+
+if (group === "canvas" || group === "canvases") {
+	const usage = 'usage: yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"] [--board <board id>]';
+	if (command !== "create" || !target || positional.length > 3) fail(usage);
+	const doc = flag("--doc");
+	const after = flag("--after");
+	const boardId = flag("--board");
+	if (after && !doc) fail(`--after places the canvas in a doc: give --doc too. ${usage}`);
+	done(await ask({ op: "canvases.create", title: target, ...(doc ? { doc } : {}), ...(after ? { after } : {}), ...(boardId ? { boardId } : {}) }, 60_000), (d) => {
+		console.log(`Created the canvas ${d.title} (${d.canvas}) on ${d.board}`);
+		console.log(`Its directory: ${d.dir} (the yard-canvas commands work there)`);
+		if (d.doc) console.log(`Placed in the doc ${d.doc.title} as [[canvas:${d.canvas}]](${d.title})`);
+		console.log(d.url);
+	});
 }
 
 if (group === "worktree" || group === "worktrees") {

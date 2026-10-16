@@ -553,7 +553,7 @@ function filingSection(library: PromptLibrary): string {
 
 On the docs there is no canvas. The workspace has:
 
-- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<slug>.md\` (its \`# Title\` first, then the page). Edit a doc's file to change the doc. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row).
+- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<slug>.md\` (its \`# Title\` first, then the page). Edit a doc's file to change the doc. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row). A canvas shows in a doc as a line of its own, \`[[canvas:<id>]](label)\`: a row people expand into a read-only quick view of it.
 - **A library**: every block of the workspace, filed by kind and by folder. A filed image or file lives under \`files/<folder>/…\`.
 - **Uploads**: what people dropped into Uploads and nobody filed yet. Leave it there unless you are asked to file it.
 
@@ -566,9 +566,12 @@ Use:
 - \`yard-canvas file <path|block> --folder <folder>\` — files a block into a folder of the library (\`Research/editors-compared\`). A file you wrote that is no block yet (\`research/editors.md\`, \`uploads/chart.png\`, a note in canvas/) becomes one on the way.
 - \`yard-canvas place <block> --doc <doc id or title> [--after "<heading>"]\` — shows a block in a doc: at the end, or at the end of the section under that heading.
 - \`yard-canvas docs\` — the docs of the workspace (id, title, file) and its folders with how many blocks each.
+- \`yard canvas create "<title>" --doc <doc id or title> [--after "<heading>"]\` — makes a canvas beside that doc and places it in the doc, at the end or at the end of the section under that heading. It prints the canvas's id and its directory, \`~/workspace/sheets/<id>\`: \`cd\` there and the \`yard-canvas\` commands (\`extract\`, \`group\`, \`connect\`, \`layout\`, \`size\`, \`move\`, notes in its \`canvas/\`) work on that canvas as on any other.
 - \`yard-canvas extract\`, \`tree\`, \`monitor\`, \`spec\`, \`prototype\` and \`list\` work as on a canvas; \`size\`, \`move\`, \`connect\` and \`layout\` do not work on the docs.
 
-When you make something worth keeping (a write-up, a picture, an excerpt), file it by the rules above and place it in the doc it belongs to; say in your reply what you filed where.${library.chat ? `\n\n${askInDoc(library.chat)}` : ""}`;
+When you make something worth keeping (a write-up, a picture, an excerpt), file it by the rules above and place it in the doc it belongs to; say in your reply what you filed where.
+
+The explanation always goes in a doc's text. Make a canvas only for material that is spatial: many code excerpts side by side, a diagram, groups that belong together, a flow drawn with connectors. Embed it in the doc it supports, and say in the doc's text what the canvas shows. A doc's file may also name a canvas that exists with \`[[canvas:<id>]](label)\` alone on a line.${library.chat ? `\n\n${askInDoc(library.chat)}` : ""}`;
 }
 
 /** A doc chat asks its open questions in the doc, in the section they are about, rather than with a `chat-questions` block. */
