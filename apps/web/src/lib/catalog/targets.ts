@@ -1652,6 +1652,32 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "org-settings-vault-none", path: "/:org/settings/vault", waitFor: "[data-page='settings-vault'] button:has-text('Set up vault')", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/vault$", method: "GET", body: { vault: null, holders: [], pending: [], canManage: true } }] },
 	// A runner no machine has connected yet: its settings open on the setup steps, setup token included, until one does.
 	{ id: "org-runners-settings-setup", path: "/:org/runners", waitFor: "[data-runner-list]", needsStack: true, as: "alex", steps: [{ click: "button:has-text('Register runner')" }, { fill: ["[role='dialog'] input", "new-pc-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }, { click: "[role='dialog'] button:has-text('Done')" }, { click: "[data-runner='new-pc-{viewport}'] >> text=Settings" }, { waitFor: "[data-runner-setup] [data-runner-command]" }] },
+	// A file the agent made for the person to take away: the link to it is followed by a Download button.
+	{
+		id: "workspace-chat-file-download",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-sidebar='right'][data-chat-status='idle'] [data-chat-message='agent'] a[data-file-download]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ fill: ["[data-sidebar='right'] textarea >> nth=-1", "@@write out/menu.pdf\n%PDF-1.4\n@@end\n@@say The menu is ready: [menu.pdf](out/menu.pdf), with the prices in `out/menu.pdf` as well."] },
+			{ click: "[data-sidebar='right'] [data-composer-send] >> nth=-1", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
+		],
+	},
+	// The "…" menu of a file row on the Files page: Download sits above Copy path.
+	{
+		id: "workspace-files-row-menu",
+		only: "desktop",
+		path: "/:org/w/:workspace/files?editor",
+		waitFor: "[role='menu'] [role='menuitem']:has-text('Download')",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-file-workbench] [data-file-row^='canvas/'] [role='treeitem']" },
+			{ rightClick: "[data-file-workbench] [data-file-row^='canvas/'] [role='treeitem'] >> nth=0" },
+		],
+	},
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */

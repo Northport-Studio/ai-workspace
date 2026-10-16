@@ -319,6 +319,10 @@ describe("history, files and terminals over HTTP", () => {
 		const image = await alex.request(`/v1/workspaces/${wsId}/file?path=${encodeURIComponent(ticket.path)}`);
 		expect(image.headers.get("content-type")).toBe("image/png");
 		expect(image.headers.get("x-content-type-options")).toBe("nosniff");
+		expect(image.headers.get("content-disposition")).toBe("inline");
+		// Asked as a download, a picture is saved under its own name instead of shown.
+		const saved = await alex.request(`/v1/workspaces/${wsId}/file?path=${encodeURIComponent(ticket.path)}&download=1`);
+		expect(saved.headers.get("content-disposition")).toStartWith(`attachment; filename="${ticket.path.split("/").pop()}"`);
 		writeFileSync(join(home, "uploads", "page.html"), "<script>alert(1)</script>");
 		const html = await alex.request(`/v1/workspaces/${wsId}/file?path=uploads/page.html`);
 		expect(html.headers.get("content-disposition")).toStartWith("attachment");

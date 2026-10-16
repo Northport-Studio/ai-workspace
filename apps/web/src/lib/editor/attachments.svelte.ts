@@ -11,6 +11,7 @@ import { mount, unmount } from "svelte";
 import { baseName, isWebUrl, isWorkspacePath, notePath } from "@yard/shared/doc";
 import { NoteAttachment } from "@yard/shared/ui";
 import { goto } from "$app/navigation";
+import { saveFile } from "#lib/files/download.ts";
 import type { GithubLinks } from "#lib/github/links.svelte.ts";
 
 /** What the editor needs from its host to show and add workspace files. */
@@ -171,9 +172,5 @@ export function openAttachment(node: PmNode, files: EditorFiles | null): void {
 		window.open(url, "_blank", "noopener,noreferrer");
 		return;
 	}
-	const link = document.createElement("a");
-	link.href = url;
-	link.download = typeof attrs.title === "string" && attrs.title ? attrs.title : baseName(attrs.path);
-	link.rel = "noopener";
-	link.click();
+	saveFile(url, typeof attrs.title === "string" && attrs.title ? attrs.title : baseName(attrs.path));
 }

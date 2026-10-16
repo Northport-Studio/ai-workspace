@@ -159,3 +159,33 @@ describe("relative links in a Markdown file", () => {
 		expect(html).toContain("</table></div>");
 	});
 });
+
+describe("files to download", () => {
+	const files = new Set(["uploads/menu.pdf", "spec.md", "src/a.ts", "out/data.csv"]);
+	const fileHref = (text: string) => (files.has(text.replace(/:\d+$/, "")) ? `/o/w/x/files?path=${encodeURIComponent(text)}` : null);
+	const workspaceUrl = (path: string) => (/^[\w./-]+$/.test(path) ? `https://api.test/file?path=${encodeURIComponent(path)}` : null);
+
+	test("a link or a name of a file made to be saved is followed by a Download button", () => {
+		const html = renderMarkdown("The menu: [menu.pdf](uploads/menu.pdf), the data in `out/data.csv`.", { fileHref, workspaceUrl });
+		expect(html).toContain('<a href="https://api.test/file?path=uploads%2Fmenu.pdf&amp;download=1" download="menu.pdf" class="file-download" data-file-download aria-label="Download menu.pdf"');
+		expect(html).toContain('download="data.csv"');
+		expect(html.match(/data-file-download/g)?.length).toBe(2);
+	});
+
+	test("code and Markdown only get one when the link asks for it", () => {
+		expect(renderMarkdown("See `src/a.ts:12` and [the spec](spec.md).", { fileHref, workspaceUrl })).not.toContain("data-file-download");
+		const asked = renderMarkdown('[the spec](spec.md "download")', { fileHref, workspaceUrl });
+		expect(asked).toContain('download="spec.md"');
+		expect(asked).not.toContain('title="download"');
+	});
+
+	test("never for a web address, a file that is not there, or without a place to load files from", () => {
+		expect(renderMarkdown("[menu](https://example.com/menu.pdf) and `gone.pdf` and menu.pdf", { fileHref, workspaceUrl })).not.toContain("data-file-download");
+		expect(renderMarkdown("[menu.pdf](uploads/menu.pdf)", { fileHref })).not.toContain("data-file-download");
+	});
+
+	test("in a Markdown file, a relative link to a document gets one", () => {
+		const html = renderMarkdown("[the menu](../uploads/menu.pdf)", { workspaceUrl: (path) => (path === "../uploads/menu.pdf" ? "https://api.test/file?path=uploads%2Fmenu.pdf" : null) });
+		expect(html).toContain('data-workspace-file="" target="_blank" rel="noopener noreferrer">the menu</a><a href="https://api.test/file?path=uploads%2Fmenu.pdf&amp;download=1"');
+	});
+});

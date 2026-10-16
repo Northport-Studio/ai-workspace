@@ -7,6 +7,7 @@
 	 */
 	import { noteFilePath, type Block } from "@yard/shared/canvas";
 	import { FileDialog, type FileReference } from "@yard/shared/ui";
+	import { downloadUrl } from "#lib/files/download.ts";
 	import { fileTargets, fileUses, openNow } from "#lib/files/file-dialog.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -57,7 +58,7 @@
 			session.toast(`Attached ${name} to ${id === "chat" ? `the chat “${targets.chat?.name ?? ""}”` : "the composer"}.`);
 		}}
 		oncopy={path ? () => void session.files.copyPath({ scope: "workspace" }, path) : undefined}
-		download={path && (block.type === "image" || block.type === "file") ? { href: session.fileUrl(path), name } : undefined}
+		download={path && (block.type === "image" || block.type === "file") ? { href: downloadUrl(session.fileUrl(path)), name } : undefined}
 	>
 		<FilePreviewPane {board} {block} fileUrl={(file) => session.fileUrl(file)} kindLabel={kind} />
 	</FileDialog>

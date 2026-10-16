@@ -17,6 +17,7 @@ import { WorkspaceLogo } from "#lib/settings/logo.svelte.ts";
 import { tabName } from "#lib/state/sheets.svelte.ts";
 import type { ContainerDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { uploadFile } from "#lib/uploads.ts";
+import { saveFile } from "./download.ts";
 import { readFileDrag, type FileRef } from "./drag.ts";
 import { planTakeFiles, repointFiles, takeDir } from "./take-blocks.ts";
 import { fileKey } from "#lib/conflicts/conflicts.svelte.ts";
@@ -584,6 +585,11 @@ export class WorkspaceFiles {
 			this.removing = false;
 			this.pendingRemove = null;
 		}
+	}
+
+	/** "Download": saves the file to this computer, under its own name. */
+	download(root: CodeRoot, path: string): void {
+		saveFile(rawFileUrl(this.#ws, root, path), nameOf(path));
 	}
 
 	/** "Copy path": where the file is in the workspace home, as a terminal or an agent names it. */

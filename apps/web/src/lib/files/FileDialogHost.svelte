@@ -11,6 +11,7 @@
 	import FileEditor from "#lib/code/FileEditor.svelte";
 	import "#lib/code/highlight.css";
 	import { isImagePath, rawFileUrl, rootQuery } from "#lib/code/roots.ts";
+	import { downloadUrl } from "./download.ts";
 	import { WorkbenchState } from "#lib/code/workbench.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -90,7 +91,7 @@
 	{uses}
 	onuse={use}
 	oncopy={() => void session.files.copyPath(root, subject.path)}
-	download={{ href: rawFileUrl(workspaceId, root, subject.path), name }}
+	download={{ href: downloadUrl(rawFileUrl(workspaceId, root, subject.path)), name }}
 >
 	{#if bench.stale}
 		<p class="m-0 flex-none border-b border-line bg-surface-hover px-4 py-1.5 text-small text-warn-text" data-file-dialog-stale>This file changed on disk while you were editing it. Saving overwrites that change.</p>
