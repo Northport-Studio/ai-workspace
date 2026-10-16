@@ -230,6 +230,7 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/lib/state/agent-accounts.svelte.ts",
 			"apps/web/src/lib/state/agent-defaults.ts",
 			"apps/web/src/lib/chat/AgentConnectDialogs.svelte",
+			"apps/web/src/lib/chat/AgentLoginTerminal.svelte",
 			"apps/web/src/lib/chat/ConnectAgentCard.svelte",
 			"apps/web/src/lib/chat/agent-choice.svelte.ts",
 			"packages/shared/ui/app/Agent*.svelte",
@@ -240,7 +241,7 @@ export const RULES: readonly Rule[] = [
 			"apps/runner/src/agent/creds.ts",
 			"docker/box/fake-login.ts",
 		],
-		run: ["connections", "chat", "chat-people", "spec-flow"],
+		run: ["connections", "chat", "chat-people", "spec-flow", "agent-terminal"],
 	},
 	{
 		why: "apps: a project's Apps tab, the workspace's Apps page (its apps, domain and project previews), the team-app sign-in page, and their API",

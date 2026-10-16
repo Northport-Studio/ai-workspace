@@ -11,13 +11,15 @@ import { journey } from "./helpers.ts";
 let e2e: E2E;
 let alex: Page | undefined;
 let hannah: Page | undefined;
+/** Sam's page while he signs in. */
+let sam: Page | undefined;
 let workspaceId: string;
 
 const T = { timeout: 20_000 };
 const SIDEBAR = "[data-sidebar='right']";
 const PANEL = "[data-panel='terminal']";
 const AGENT_TAB = `${PANEL} [data-terminal-tab='agent']`;
-const pages = () => [alex, hannah];
+const pages = () => [alex, hannah, sam];
 
 interface ChatState {
 	id: string;
@@ -141,5 +143,31 @@ describe("the chat's agent in a terminal", () => {
 			expect((await chatOf("alex")).messages.some((m) => m.role === "agent" && m.text.includes("Too late."))).toBe(false);
 		}),
 		90_000,
+	);
+
+	test(
+		"a sign-in opens as a terminal: typing the code into the CLI takes over, and the account is saved",
+		journey("agent-terminal-login", pages, async () => {
+			const page = (sam = await e2e.open("sam", "/account#agents"));
+			const dialog = "[role='dialog']:not([aria-label='Account settings'])";
+			await page.waitForSelector("[data-agent-list]", T);
+			await page.click("text=Add agent");
+			await page.click("[role='menu'] >> text=Scripted agent");
+			await page.waitForSelector(`${dialog} [data-login-phase='awaiting_code']`, T);
+			await page.locator(`${dialog} [data-login-terminal='closed']`).getByRole("button", { name: "Open terminal" }).click();
+			const rows = page.locator(`${dialog} [data-login-terminal='open'] [data-terminal] .xterm-rows`);
+			await rows.waitFor(T);
+			await until("the sign-in CLI on the screen", () => rows.innerText().catch(() => ""), (text) => text.trim().length > 0);
+			// Typed into the CLI rather than pasted into Yard: the driver hands over, and still sees the sign-in through.
+			await page.locator(`${dialog} [data-login-terminal='open'] [data-terminal]`).click();
+			await until("the terminal has the keyboard", () => page.evaluate(() => document.activeElement?.classList.contains("xterm-helper-textarea") ?? false), Boolean);
+			await page.keyboard.type("letmein\r");
+			await page.waitForSelector(`${dialog} [data-login-phase='authorized']`, T);
+			await page.click(`${dialog} >> text=Done`);
+			await page.waitForSelector("[data-agent-list] >> text=Signed in", T);
+			await page.context().close();
+			sam = undefined;
+		}),
+		60_000,
 	);
 });
