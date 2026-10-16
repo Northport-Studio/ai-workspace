@@ -275,6 +275,7 @@
 	import { isPersonColor } from "./caret.ts";
 	import { githubLinkViews } from "./github-links.svelte.ts";
 	import { blockIdChips } from "./block-ids.ts";
+	import { fileDrop } from "./file-drop.ts";
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
 	import { cardsAround, cardsPosOf, pageNodes, pageViews, placedKeys, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
 	import { baseType, docReferenceOfItem, dragKinds, readDrop } from "@yard/shared/ui";
@@ -580,6 +581,31 @@
 		},
 	});
 
+	/**
+	 * Files dropped from the computer are uploaded by the drop handler on the wrapper (`filesDropped`): the editor must
+	 * not also type the `file://` addresses the drag carries. A drag that brings only such addresses has no bytes to upload.
+	 */
+	const FileDrop = Extension.create({
+		name: "fileDrop",
+		addProseMirrorPlugins() {
+			return [
+				new Plugin({
+					props: {
+						handleDrop: (_view, event) => {
+							const kind = fileDrop((event as DragEvent).dataTransfer);
+							if (kind === "refuse") {
+								const why = "This file could not be read from your computer, only its address. Drag it in from your file manager instead.";
+								if (page?.notice) page.notice(why);
+								else files?.failed?.("file", new Error(why));
+							}
+							return kind !== "text";
+						},
+					},
+				}),
+			];
+		},
+	});
+
 	/** Files pasted into the text become attachments below the block the caret is in. */
 	const FilePaste = Extension.create({
 		name: "filePaste",
@@ -854,6 +880,7 @@
 						BlockKeys,
 						SlashKeys,
 						FilePaste,
+						FileDrop,
 						TableKeys,
 						attachmentViews(() => files, compact),
 						linkClicks(() => files),
