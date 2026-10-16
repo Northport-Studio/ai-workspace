@@ -1,0 +1,145 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { Page } from "@playwright/test";
+import { type E2E, startE2E, until, type Who } from "./harness.ts";
+import { journey } from "./helpers.ts";
+
+/**
+ * A chat's agent in a terminal ("Open in terminal"): its own CLI on a PTY in the box, shown as a tab of the bottom
+ * panel. What is typed there shows in the chat, what is sent from the chat is typed there, closing the tab only puts it
+ * away, and ending it leaves the chat free to carry the conversation on. The scripted agent stands in for the CLI.
+ */
+let e2e: E2E;
+let alex: Page | undefined;
+let hannah: Page | undefined;
+let workspaceId: string;
+
+const T = { timeout: 20_000 };
+const SIDEBAR = "[data-sidebar='right']";
+const PANEL = "[data-panel='terminal']";
+const AGENT_TAB = `${PANEL} [data-terminal-tab='agent']`;
+const pages = () => [alex, hannah];
+
+interface ChatState {
+	id: string;
+	status: string;
+	queue: unknown[];
+	messages: { role: string; text: string }[];
+}
+
+async function openWorkspace(who: Who): Promise<Page> {
+	const page = await (await e2e.context(who)).newPage();
+	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
+	await page.waitForSelector(`${SIDEBAR} textarea`, T);
+	return page;
+}
+async function send(page: Page, text: string) {
+	await page.fill(`${SIDEBAR} textarea`, text);
+	await page.press(`${SIDEBAR} textarea`, "Enter");
+}
+const status = (page: Page, value: string) => page.waitForSelector(`${SIDEBAR}[data-chat-status='${value}']`, T);
+const terminalText = (page: Page) => page.locator(`${PANEL} [data-terminal] .xterm-rows`).innerText().catch(() => "");
+const chatOf = (who: Who) => e2e.api<ChatState>(who, `/v1/workspaces/${workspaceId}/chat`);
+
+/** Signs a seeded person in to the scripted agent, the way the seed does it for Alex. */
+async function connectAgent(who: Who) {
+	const account = await e2e.api<{ id: string }>(who, "/v1/agent-accounts", { json: { provider: "fake", label: "Scripted agent" } });
+	await e2e.api(who, `/v1/agent-accounts/${account.id}/login`, { json: {} });
+	await until("the sign-in URL", () => e2e.api<{ phase: string }>(who, `/v1/agent-accounts/${account.id}/login`), (s) => s.phase === "awaiting_code", 20_000);
+	await e2e.api(who, `/v1/agent-accounts/${account.id}/login/code`, { json: { code: "letmein" } });
+	await until("the account", () => e2e.api<{ accounts: { status: string }[] }>(who, "/v1/agent-accounts"), (r) => r.accounts.some((a) => a.status === "active"), 20_000);
+}
+
+beforeAll(async () => {
+	e2e = await startE2E();
+	workspaceId = e2e.seeded.workspace!.id;
+	await connectAgent("hannah");
+}, 180_000);
+afterAll(() => e2e?.stop());
+
+describe("the chat's agent in a terminal", () => {
+	test(
+		"open it from the chat, type in it and the chat follows, send from the chat and it is typed there, put the tab away, end it, and the chat carries on",
+		journey("agent-terminal", pages, async () => {
+			alex = await openWorkspace("alex");
+			// A headless turn first: the chat's CLI session, which the terminal resumes.
+			await send(alex, "@@say Before the terminal.");
+			await alex.waitForSelector(`${SIDEBAR} [data-chat-message='agent']`, T);
+			await status(alex, "idle");
+
+			// Open in terminal: the bottom panel shows the agent's tab, and the chat says it is live there.
+			await alex.locator(`${SIDEBAR} [data-chat-open-terminal] button`).click();
+			await alex.waitForSelector(`${AGENT_TAB} [role='tab'][aria-selected='true']`, T);
+			await alex.waitForSelector(`${PANEL} [data-terminal] .xterm-rows`, T);
+			await status(alex, "terminal");
+			await alex.waitForSelector(`${SIDEBAR} [data-chat-terminal-banner]`, T);
+			await until("the CLI's prompt", () => terminalText(alex!), (t) => t.includes("fake-agent (session"));
+
+			// Typed in the terminal: the owner's message in the chat, marked, and the answer under it.
+			await alex.locator(`${PANEL} [data-terminal]`).click();
+			await until("the terminal has the keyboard", () => alex!.evaluate(() => document.activeElement?.classList.contains("xterm-helper-textarea") ?? false), Boolean);
+			await alex.keyboard.type("@@say Typed in the TUI.\r");
+			await alex.waitForSelector(`${SIDEBAR} [data-chat-message='user'][data-chat-message-via='terminal']`, T);
+			await until("the reply in the chat", () => chatOf("alex"), (c) => c.messages.at(-1)?.role === "agent" && c.messages.at(-1)!.text.includes("Typed in the TUI."));
+			expect(await alex.locator(`${SIDEBAR} [data-chat-message='user'][data-chat-message-via='terminal']`).last().innerText()).toContain("Typed in the terminal");
+
+			// Sent from the chat while it is live: typed into the CLI, answered there and in the chat, nothing queued.
+			await send(alex, "@@say From the composer.");
+			await until("the message typed into the terminal", () => terminalText(alex!), (t) => t.includes("● From the composer."));
+			const live = await until("the reply in the chat", () => chatOf("alex"), (c) => c.messages.at(-1)?.role === "agent" && c.messages.at(-1)!.text.includes("From the composer."));
+			expect([live.status, live.queue]).toEqual(["terminal", []]);
+
+			// Someone else sees the banner and can watch the terminal, but has no composer in Alex's chat.
+			hannah = await openWorkspace("hannah");
+			await hannah.locator(`${SIDEBAR} [data-chat-tab]`, { hasText: "Alex Kim" }).first().click();
+			await hannah.waitForSelector(`${SIDEBAR}[data-chat-status='terminal'] [data-chat-terminal-banner]`, T);
+			expect(await hannah.locator(`${SIDEBAR} [data-chat-terminal-end]`).count()).toBe(0);
+			expect(await hannah.locator(`${SIDEBAR} [data-chat-open-terminal]`).count()).toBe(0);
+			await hannah.locator(`${SIDEBAR} [data-chat-terminal-show] button`).click();
+			await until("her copy of the screen", () => terminalText(hannah!), (t) => t.includes("From the composer."));
+			await hannah.locator(`${PANEL} [data-terminal]`).click();
+			await hannah.keyboard.type("@@say Not mine to type.\r");
+			await hannah.context().close();
+			hannah = undefined;
+
+			// Closing the tab only puts it away: the session lives on, and showing it again replays its screen.
+			await alex.locator(`${AGENT_TAB} [data-terminal-tab-close]`).click();
+			await alex.waitForSelector(AGENT_TAB, { state: "detached", ...T });
+			await status(alex, "terminal");
+			await alex.locator(`${SIDEBAR} [data-chat-terminal-show] button`).click();
+			await alex.waitForSelector(`${AGENT_TAB} [role='tab'][aria-selected='true']`, T);
+			const replayed = await until("the earlier screen", () => terminalText(alex!), (t) => t.includes("Typed in the TUI.") && t.includes("From the composer."));
+			expect(replayed).not.toContain("Not mine to type.");
+			expect((await chatOf("alex")).messages.some((m) => m.text.includes("Not mine to type."))).toBe(false);
+
+			// End: the CLI is hung up on, the chat says so and is free; the next message carries the same conversation on.
+			await alex.locator(`${SIDEBAR} [data-chat-terminal-end] button`).click();
+			await status(alex, "idle");
+			await alex.waitForSelector(`${SIDEBAR} [data-chat-terminal-banner]`, { state: "detached", ...T });
+			await until("the session's end in the chat", () => chatOf("alex"), (c) => c.messages.some((m) => m.role === "system" && m.text.startsWith("Terminal session ended")));
+			await send(alex, "@@recall");
+			const after = await until("the resumed turn's answer", () => chatOf("alex"), (c) => c.status === "idle" && c.messages.at(-1)?.role === "agent" && c.messages.at(-1)!.text.startsWith("Recalled:"));
+			expect(after.messages.at(-1)!.text).toContain("@@say Typed in the TUI.");
+			expect(after.messages.at(-1)!.text).toContain("@@say From the composer.");
+		}),
+		120_000,
+	);
+
+	test(
+		"opening it while a turn runs asks to stop the turn first, then opens it",
+		journey("agent-terminal-stop", pages, async () => {
+			alex ??= await openWorkspace("alex");
+			await send(alex, "@@say Working.\n@@sleep 20000\n@@say Too late.");
+			await status(alex, "running");
+			await alex.locator(`${SIDEBAR} [data-chat-open-terminal] button`).click();
+			const ask = alex.getByRole("dialog", { name: "The agent is working" });
+			await ask.waitFor(T);
+			await ask.getByRole("button", { name: "Stop and open" }).click();
+			await status(alex, "terminal");
+			await alex.waitForSelector(`${AGENT_TAB} [role='tab'][aria-selected='true']`, T);
+			await alex.locator(`${SIDEBAR} [data-chat-terminal-end] button`).click();
+			await status(alex, "idle");
+			expect((await chatOf("alex")).messages.some((m) => m.role === "agent" && m.text.includes("Too late."))).toBe(false);
+		}),
+		90_000,
+	);
+});
