@@ -11357,9 +11357,13 @@
 											"maxLength": 2000
 										},
 										"area": {
-											"type": "string",
+											"type": [
+												"string",
+												"null"
+											],
 											"enum": [
-												"environment"
+												"environment",
+												null
 											]
 										}
 									},
@@ -45235,7 +45239,7 @@
 				"tags": [
 					"workspace content"
 				],
-				"summary": "Read-only copy of the canvas from storage, for when the runner is offline",
+				"summary": "Read-only copy of the canvas from storage, for when the runner is offline, or of one of its sheets (`sheet`)",
 				"parameters": [
 					{
 						"schema": {
@@ -45251,6 +45255,15 @@
 						},
 						"required": false,
 						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"required": false,
+						"name": "sheet",
 						"in": "query"
 					}
 				],

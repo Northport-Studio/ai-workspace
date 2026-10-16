@@ -386,7 +386,7 @@
 	}
 
 	/** What "/" offers in a doc, under Blocks. */
-	type BlockItem = "cards" | "image" | "file" | "code" | "link" | "project" | "table";
+	type BlockItem = "cards" | "image" | "file" | "code" | "link" | "project" | "canvas" | "table";
 	const BLOCK_ITEMS: { id: BlockItem; label: string; glyph: string; description: string }[] = [
 		{ id: "cards", label: "Cards", glyph: "▦", description: "A group of files and notes that wraps, three to a row" },
 		{ id: "image", label: "Image or video", glyph: "▣", description: "From Images, or upload" },
@@ -394,6 +394,7 @@
 		{ id: "code", label: "Code from a repository", glyph: "</>", description: "A file or some lines of it" },
 		{ id: "link", label: "Link", glyph: "↗", description: "A web page as a card" },
 		{ id: "project", label: "Project", glyph: "◫", description: "Its progress, from Projects" },
+		{ id: "canvas", label: "Canvas", glyph: "⊡", description: "A canvas of this board, or a new one, to quick view in place" },
 		{ id: "table", label: "Table", glyph: "⊞", description: "Rows and columns" },
 	];
 

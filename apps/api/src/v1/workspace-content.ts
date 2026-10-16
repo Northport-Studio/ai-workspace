@@ -35,7 +35,7 @@ import { limitsDto, recentOomKills, withOomKills } from "../lib/workspaces.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { keys } from "../lib/storage.ts";
 import type { TerminalRecord } from "../lib/terminals.ts";
-import { requireLive, requireSheetPath, requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
+import { requireLive, requireSheetPath, requireWorkspace, sheetAccess, workspaceAccess } from "../lib/workspace-scope.ts";
 
 const tags = ["workspace content"];
 const WsParam = z.object({ ws: z.string() });
@@ -52,7 +52,8 @@ const processes = createRoute({ method: "get", path: "/workspaces/{ws}/processes
 const stopBoxes = createRoute({ method: "post", path: "/workspaces/{ws}/containers/stop-runtime", tags, summary: "Stop every container of the workspace; each starts again when it is next used", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ stopped: z.number().int(), skipped: z.number().int() })), ...errorResponses } });
 const killProcess = createRoute({ method: "post", path: "/workspaces/{ws}/processes/kill", tags, summary: "Stop one process in a container", request: { params: WsParam, body: jsonBody(KillProcessBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const linkPreview = createRoute({ method: "post", path: "/workspaces/{ws}/link-preview", tags, summary: "Title, description and image of a web page, read from inside the workspace's box", request: { params: WsParam, body: jsonBody(LinkPreviewBody) }, responses: { 200: jsonRes(LinkPreview), ...errorResponses } });
-const snapshot = createRoute({ method: "get", path: "/workspaces/{ws}/snapshot", tags, summary: "Read-only copy of the canvas from storage, for when the runner is offline", request: { params: WsParam, query: ContainerQuery }, responses: { 200: jsonRes(SnapshotLink), ...errorResponses } });
+const SnapshotQuery = z.object({ container: z.string().optional(), sheet: z.string().max(40).optional() });
+const snapshot = createRoute({ method: "get", path: "/workspaces/{ws}/snapshot", tags, summary: "Read-only copy of the canvas from storage, for when the runner is offline, or of one of its sheets (`sheet`)", request: { params: WsParam, query: SnapshotQuery }, responses: { 200: jsonRes(SnapshotLink), ...errorResponses } });
 const listTerminals = createRoute({ method: "get", path: "/workspaces/{ws}/terminals", tags, summary: "Open terminals", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ terminals: z.array(Terminal) })), ...errorResponses } });
 const createTerminal = createRoute({ method: "post", path: "/workspaces/{ws}/terminals", tags, summary: "Open a terminal in the workspace or one of its containers", request: { params: WsParam, body: jsonBody(CreateTerminalBody) }, responses: { 200: jsonRes(Terminal), ...errorResponses } });
 const closeTerminal = createRoute({ method: "delete", path: "/workspaces/{ws}/terminals/{id}", tags, summary: "Close a terminal", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
@@ -303,8 +304,17 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(snapshot, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		const container = containerOf(c.req.valid("query").container);
-		const path = container ? `files/${container}/.yard/snapshot.json` : "files/.yard/snapshot.json";
+		const query = c.req.valid("query");
+		let path: string;
+		if (query.sheet) {
+			// A sheet's copy is served to whoever may open that sheet: a restricted one they are not on is a 404, like one that does not exist.
+			const access = await sheetAccess(deps.db, scope.auth.user.id, query.sheet, scope.auth.apiKey);
+			if (!access || access.workspace.id !== scope.workspace.id) throw new RequestError(404, "sheet_not_found");
+			path = `files/sheets/${access.sheet.id}/.yard/snapshot.json`;
+		} else {
+			const container = containerOf(query.container);
+			path = container ? `files/${container}/.yard/snapshot.json` : "files/.yard/snapshot.json";
+		}
 		const url = await storage.sign({ orgId: scope.org.id, workspaceId: scope.workspace.id }, "GET", keys.workspace(scope.org.id, scope.workspace.id, path), 900);
 		return c.json({ url, lastSyncedAt: scope.workspace.lastSyncedAt?.toISOString() ?? null }, 200);
 	});

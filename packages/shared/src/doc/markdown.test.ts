@@ -500,6 +500,21 @@ describe("references", () => {
 		}
 	});
 
+	test("a canvas is referenced by its sheet id, as a card or inside text; it starts folded and survives a round trip", () => {
+		const page = "## Evidence\n\n[[canvas:sht_9f2k1x]](Checkout flow)\n\nThe [[canvas:sht_9f2k1x]](canvas) groups the excerpts.\n";
+		expect(refs(page)).toEqual([
+			{ type: "reference", kind: "canvas", target: "sht_9f2k1x", title: "Checkout flow" },
+			{ type: "mention", kind: "canvas", target: "sht_9f2k1x", title: "canvas" },
+		]);
+		const card = markdownToNode(page).child(1);
+		expect(card.attrs.expanded).toBe(false);
+		expect(nodeToMarkdown(markdownToNode(page))).toBe(page);
+		// Expanding it is the node's own state; the file says the same.
+		const expanded = markdownToNode(page).copy(markdownToNode(page).content.replaceChild(1, card.type.create({ ...card.attrs, expanded: true })));
+		expect(nodeToMarkdown(expanded)).toBe(page);
+		for (const target of ["../sht_x", "sht x", ""]) expect(refs(`[[canvas:${target}]](x)\n`)).toEqual([]);
+	});
+
 	test("ordinary links, images and code are left alone", () => {
 		expect(refs("[the thread](https://example.com/t/1) and [[1]](https://example.com/2)\n")).toEqual([]);
 		expect(nodeToMarkdown(markdownToNode("[the thread](https://example.com/t/1)\n"))).toBe("[the thread](https://example.com/t/1)\n");

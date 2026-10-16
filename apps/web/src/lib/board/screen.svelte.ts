@@ -55,7 +55,8 @@ export function openBoardScreen(
 		href: opts.href ?? ((params) => boardHref(opts.base, session.sheetId, params)),
 	});
 	const chats = new DocChatsState(session, board);
-	const parts: BoardParts = { board, page: new DocPageState(board, session), chats };
+	const page = new DocPageState(board, session);
+	const parts: BoardParts = { board, page, chats };
 	// The work composer starts from this page while it is on screen: its doc, its chat column, its canvas. The
 	// workspace's draft may be made after the page opened (the workspace was not ready yet): the page lends itself then.
 	const place = boardPlace(session, board, chats, opts.refine ?? null);
@@ -84,6 +85,7 @@ export function openBoardScreen(
 			if (session.board === screen) session.board = null;
 			release();
 			chats.dispose();
+			page.dispose();
 			board.dispose();
 		},
 	};

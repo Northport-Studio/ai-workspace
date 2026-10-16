@@ -521,9 +521,14 @@ export const RULES: readonly Rule[] = [
 		run: ["docs", "doc-chats", "work-dock", "composer", "doc-page"],
 	},
 	{
+		why: "a canvas placed in a doc: its row, quick view and full screen, drawn from the canvas's document or its stored copy",
+		paths: ["apps/web/src/lib/canvas/{canvas-preview.svelte.ts,CanvasPreview.svelte}", "apps/web/src/lib/editor/CanvasEmbedView.svelte", "apps/web/src/lib/board/canvas-embed.ts"],
+		run: ["canvas-embed", "doc-page"],
+	},
+	{
 		why: "a board as docs: its overview, its doc page and the blocks placed in a doc",
 		paths: ["apps/web/src/lib/board/**", "apps/web/src/lib/editor/{page-views.svelte.ts,EmbedView.svelte,CardsView.svelte}", "packages/shared/ui/canvas/DocEmbed.svelte", "packages/shared/src/canvas/docs.ts", "apps/runner/src/doc/{docs-files.ts,migrate-docs.ts}"],
-		run: ["docs", "composer", "doc-chats", "uploads", "prototype-page", "board-files", "work-dock", "doc-page"],
+		run: ["docs", "composer", "doc-chats", "uploads", "prototype-page", "board-files", "work-dock", "doc-page", "canvas-embed"],
 	},
 	{ why: "the list view of a tab and the Pinned page", paths: ["packages/shared/ui/canvas/{BoardList,ListRow,ListSection,BoardViewSwitch}.svelte", "packages/shared/src/canvas/board-outline.ts", "apps/web/src/lib/canvas/{list-rows.ts,board-view.svelte.ts}", "apps/web/src/lib/state/pinned-index.svelte.ts", "apps/web/src/routes/(app)/*/w/*/pinned/**"], run: ["sheets", "mobile", "canvas-tools", "frame", "redesign-criteria"] },
 	{

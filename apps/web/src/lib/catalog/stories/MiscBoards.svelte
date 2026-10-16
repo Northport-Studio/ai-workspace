@@ -109,7 +109,11 @@
 		doc: { size: "full", data: { id: "t-doc", kind: "doc", icon: "file-text", label: "Doc", tag: "Doc", title: "Design 2: Avoid and craft", meta: "Doc on this board" } },
 		research: { size: "full", data: { id: "t-research", kind: "note", icon: "search", label: "Note", tag: "Research", title: "Why is sign-in slow?", meta: "Research · yesterday" } },
 		gone: { size: "full", data: { id: "t-gone", kind: "missing", icon: "file-text", label: "Doc", tag: "Doc", title: "Old plan", meta: "Not on this board any more" } },
+		canvas: { size: "full", data: { id: "t-canvas", kind: "canvas", icon: "grid", label: "Canvas", tag: "Canvas", title: "Checkout evidence", meta: "Canvas · 6 blocks · updated 2 h ago" } },
+		"canvas gone": { size: "full", data: { id: "t-canvas-gone", kind: "missing", icon: "grid", label: "Canvas", tag: "Canvas", title: "Old evidence", meta: "Not available: the canvas was deleted, or you cannot open it" } },
 	};
+	/** A canvas embed starts as one row; Expand shows its quick view (drawn by the app; a stand-in here). */
+	let canvasFolded = $state(true);
 	const chosen = $derived(EMBEDS[embed] ?? EMBEDS.note!);
 
 	const ASKED = {
@@ -190,7 +194,17 @@
 	<StartWorkButton label={draft ? "Start work · draft" : label} {draft} onclick={say("open the composer")} />
 {:else if kind === "DocEmbed"}
 	<div class={chosen.size === "card" ? "w-[240px]" : "w-full max-w-[720px]"}>
-		<DocEmbed data={chosen.data} size={chosen.size} onopen={() => (note = `open ${chosen.data.title}`)} ondropscreen={(id) => (note = `don't keep ${id}`)} />
+		{#if chosen.data.kind === "canvas"}
+			{#snippet quick()}
+				<div class="canvas-dots relative h-full w-full bg-canvas">
+					<div class="absolute left-[12%] top-[22%] w-[34%] rounded-panel border border-line bg-surface p-3 text-small">Where it slows</div>
+					<div class="absolute left-[54%] top-[22%] w-[34%] rounded-panel border border-line bg-surface p-3 text-small">What to try</div>
+				</div>
+			{/snippet}
+			<DocEmbed data={chosen.data} size="full" collapsed={canvasFolded} ontoggle={(folded) => (canvasFolded = folded)} preview={canvasFolded ? undefined : quick} onopen={() => (note = `open ${chosen.data.title}`)} onfullscreen={() => (note = "full screen")} />
+		{:else}
+			<DocEmbed data={chosen.data} size={chosen.size} onopen={() => (note = `open ${chosen.data.title}`)} ondropscreen={(id) => (note = `don't keep ${id}`)} />
+		{/if}
 	</div>
 {:else if kind === "DocQuestion"}
 	<div class="w-full max-w-[720px]">

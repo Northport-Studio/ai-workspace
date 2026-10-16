@@ -206,8 +206,8 @@ export class NavItemActions {
 
 	/**
 	 * Puts a reference to `item` at the end of the doc `target` of the board on screen: a block of this board as an
-	 * embed (`[[block:<id>]](title)`), anything else (a doc, a project, research, another board's prototype) as a link
-	 * card to its page.
+	 * embed (`[[block:<id>]](title)`), a canvas or an investigation's tab as a canvas embed (`[[canvas:<id>]](title)`,
+	 * `[[research:<id>]](title)`), anything else (a doc, a project, another board's prototype) as a link card to its page.
 	 */
 	#reference(boardId: string, item: NavBoardDoc, target: string): void {
 		const screen = this.session.board;
@@ -216,7 +216,10 @@ export class NavItemActions {
 		const title = board.docs.find((doc) => doc.id === target)?.title || "Untitled";
 		const sameBoard = board.host.boardId() === boardId;
 		const repo = kindOf(item) === "repo" ? sourcesOf(this.session.workspace!.id).repos.find((mounted) => mounted.repo.id === item.id)?.repo : undefined;
-		const placed = repo ? this.#link(screen, item, target, { kind: "repo", target: repo.slug, title: repo.fullName }) : sameBoard && kindOf(item) === "prototype" ? board.place([item.id], "end", target) : this.#link(screen, item, target);
+		const kind = kindOf(item);
+		// A canvas, or an investigation's tab, is embedded by its sheet id: a row in the doc that quick views it.
+		const sheet = kind === "canvas" || kind === "research" ? { kind, target: item.id, title: item.title } : undefined;
+		const placed = repo ? this.#link(screen, item, target, { kind: "repo", target: repo.slug, title: repo.fullName }) : sheet ? this.#link(screen, item, target, sheet) : sameBoard && kind === "prototype" ? board.place([item.id], "end", target) : this.#link(screen, item, target);
 		if (placed) this.session.toast(`Referenced "${item.title}" in "${title}"`);
 	}
 
@@ -260,7 +263,7 @@ export class NavItemActions {
 		const route = routeDrop(target, source);
 		if (route === "rejected" || !attachTargetOf(target)) return void session.toast(`${source.label} cannot be added to ${target.label}`, "error");
 		if (route === "project") return this.#attachToProject(target, source);
-		const item: NavBoardDoc = { id: source.id, title: source.label, href: this.#hrefOf(source), icon: "file-text", kind: source.kind === "doc" || source.kind === "prototype" || source.kind === "project" || source.kind === "research" || source.kind === "repo" ? source.kind : "doc" };
+		const item: NavBoardDoc = { id: source.id, title: source.label, href: this.#hrefOf(source), icon: "file-text", kind: source.kind === "doc" || source.kind === "prototype" || source.kind === "project" || source.kind === "research" || source.kind === "canvas" || source.kind === "repo" ? source.kind : "doc" };
 		if (target.kind !== "doc") return void session.toast(`Open ${target.label} to place ${source.label} there`);
 		const boardId = target.boardId ?? session.sheets?.boards[0]?.id ?? "";
 		const screen = await this.#open(boardId, this.#boardHref(boardId));

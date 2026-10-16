@@ -12,6 +12,9 @@ import type { EditorPage, PageNodeInfo } from "#lib/editor/page-views.svelte.ts"
 import { plainReference, type EditorReferences, type ReferenceOption, type ReferenceScope } from "#lib/editor/references.svelte.ts";
 import type { EditorFiles } from "#lib/editor/attachments.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import { CanvasPreviewState, CanvasSummaries } from "#lib/canvas/canvas-preview.svelte.ts";
+import { tabHref } from "#lib/workspace/places.ts";
+import { canvasEmbed } from "./canvas-embed.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import { blockIcon, formatBytes, type BoardState } from "./board.svelte.ts";
 import { INTRO } from "./picked.svelte.ts";
@@ -32,16 +35,27 @@ const SCOPE_TYPES: Record<string, Block["type"][]> = {
 /** Filed under `Research/`: shown as research, whatever kind of block it is. */
 const isResearch = (block: Block): boolean => block.folder === "Research" || !!block.folder?.startsWith("Research/");
 
+/** The "/" menu's "New canvas": not a canvas yet, made when it is picked. */
+const NEW_CANVAS = "new-canvas";
+
 const extOf = (name: string): string => (name.includes(".") ? (name.split(".").pop() ?? "").toUpperCase().slice(0, 6) : "");
 
 export class DocPageState {
 	/** The lines of code excerpts, fetched once each. */
 	readonly #code = new SvelteMap<string, string[] | "loading" | "failed">();
+	/** What the rows of the canvases placed in this doc say: their blocks and when they changed, read once each. */
+	readonly #canvases: CanvasSummaries;
 
 	constructor(
 		readonly board: BoardState,
 		readonly session: WorkspaceSession,
-	) {}
+	) {
+		this.#canvases = new CanvasSummaries(session);
+	}
+
+	dispose(): void {
+		this.#canvases.dispose();
+	}
 
 	get canvas() {
 		return this.board.canvas;
@@ -217,7 +231,23 @@ export class DocPageState {
 		notice: (message) => this.canvas.host.toast?.(message),
 		chatName: (chatId) => this.session.chatTabs.chats.find((chat) => chat.id === chatId)?.title || "this doc's chat",
 		answered: (question, answer) => void this.answered(question, answer),
+		canvasPreview: (sheetId) => new CanvasPreviewState(this.session, sheetId),
+		canvasSeen: (sheetId, blocks) => this.#canvases.seen(sheetId, blocks),
 	};
+
+	/**
+	 * A canvas (or an investigation's tab) placed in the doc: its name, how many blocks it holds and when it last
+	 * changed. One that was deleted, or that this person may not open, is "not available".
+	 */
+	#canvasCard(ref: Reference): DocEmbedData {
+		const sheet = this.session.sheets?.byId(ref.target);
+		return canvasEmbed(ref, sheet, sheet?.id ? this.#canvases.of(sheet.id) : undefined, relativeTime);
+	}
+
+	/** A canvas's tab: the board's page with that tab open. */
+	canvasHref(sheetId: string): string {
+		return tabHref(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}`, sheetId);
+	}
 
 	/** A reference that is not a placed block, as a typed card: a repository file ("Linked file"), a repository, another doc. */
 	card(ref: Reference): DocEmbedData {
@@ -238,6 +268,9 @@ export class DocPageState {
 				if (!doc) return { id: ref.target, kind: "missing", icon: "file-text", label: "Doc", tag: "Doc", title: ref.title || "Doc", meta: "Not on this board any more" };
 				return { id: ref.target, kind: "doc", icon: "file-text", label: "Doc", tag: "Doc", title: doc.title || "Untitled", meta: doc.archived ? "Archived doc on this board" : "Doc on this board" };
 			}
+			case "canvas":
+			case "research":
+				return this.#canvasCard(ref);
 			default:
 				return { id: ref.target, kind: "other", icon: "file", label: "Reference", title: ref.title || ref.target };
 		}
@@ -294,6 +327,10 @@ export class DocPageState {
 				const doc = this.board.docs.find((meta) => meta.id === ref.target);
 				return doc ? { kind: "doc", title: doc.title || "Untitled", label: "Doc" } : { kind: "doc", title: ref.title || "Doc", label: "Doc", meta: "not on this board any more", missing: true };
 			}
+			if (ref.kind === "canvas" || ref.kind === "research") {
+				const card = this.#canvasCard(ref);
+				return { kind: ref.kind, title: card.title, label: card.label, meta: card.meta, missing: card.kind === "missing" };
+			}
 			if (ref.kind !== "block") return plainReference(ref, this.files);
 			const block = this.canvas.byId.get(ref.target);
 			return block ? { kind: "block", title: this.board.titleOf(block), label: KIND_LABEL[block.type] ?? "Block" } : { kind: "block", title: ref.title || "Block", label: "Block", missing: true };
@@ -301,16 +338,45 @@ export class DocPageState {
 		open: (ref) => {
 			if (ref.kind === "block") this.open(ref.target);
 			else if (ref.kind === "doc") this.board.open(ref.target);
+			else if (ref.kind === "canvas" || ref.kind === "research") {
+				if (this.session.sheets?.byId(ref.target)) void goto(this.canvasHref(ref.target));
+			}
 			else if (ref.kind === "link") window.open(ref.target, "_blank", "noopener,noreferrer");
 			else if (ref.kind === "image" || ref.kind === "file") window.open(this.session.fileUrl(ref.target), "_blank", "noopener,noreferrer");
 		},
 		options: (scope: ReferenceScope) => this.options(scope),
 		loading: false,
-		pick: async (option: ReferenceOption) => option.ref,
+		pick: async (option: ReferenceOption) => (option.id === NEW_CANVAS ? this.newCanvas() : option.ref),
 	};
+
+	/** "New canvas" in the "/" menu: a canvas on this doc's board, named for the doc, placed where "/" was typed. */
+	async newCanvas(): Promise<Reference> {
+		const sheets = this.session.sheets;
+		if (!sheets) throw new Error("The board is not loaded yet.");
+		const boardId = this.board.host.boardId();
+		const doc = this.board.docs.find((meta) => meta.id === this.board.docId);
+		const taken = new Set(sheets.items.map((sheet) => sheet.name));
+		const stem = doc?.title ? `${doc.title} canvas` : "Canvas";
+		let name = stem;
+		for (let n = 2; taken.has(name); n++) name = `${stem} ${n}`;
+		const sheet = await sheets.create(name, boardId === "first" ? undefined : boardId, "canvas");
+		return { kind: "canvas", target: sheet.id!, title: sheet.name };
+	}
 
 	options(scope: ReferenceScope): ReferenceOption[] {
 		const kind = scope.startsWith("kind:") ? scope.slice(5) : scope === "block" ? "any" : null;
+		if (kind === "canvas") {
+			// The board's canvases first, then those of other boards, and making a new one.
+			const boardId = this.board.host.boardId();
+			const sheets = this.session.sheets;
+			const canvases = (sheets?.items ?? []).filter((sheet) => sheet.kind === "canvas" && sheet.id);
+			const here = (sheet: (typeof canvases)[number]) => sheet.boardId === boardId || (boardId === "first" && sheet.boardId === sheets?.firstBoard?.id);
+			const ordered = [...canvases.filter(here), ...canvases.filter((sheet) => !here(sheet))];
+			return [
+				...ordered.map((sheet) => ({ id: sheet.id!, title: sheet.name, meta: here(sheet) ? "Canvas" : `Canvas on ${sheets?.boards.find((b) => b.id === sheet.boardId)?.name ?? "another board"}`, kind: "canvas" as const, ref: { kind: "canvas", target: sheet.id!, title: sheet.name } satisfies Reference })),
+				{ id: NEW_CANVAS, title: "New canvas", meta: "Make one on this board", kind: "canvas" as const, ref: { kind: "canvas", target: NEW_CANVAS, title: "New canvas" } satisfies Reference },
+			];
+		}
 		if (scope === "repo") {
 			return this.canvas.blocks.flatMap((block) => (block.type === "repo" ? [{ id: block.id, title: block.title, meta: block.branch, kind: "repo" as const, ref: { kind: "repo" as const, target: block.slug, title: block.title } }] : []));
 		}

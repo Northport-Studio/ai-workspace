@@ -127,3 +127,21 @@ test("access is each sheet's own: restricting one closes it to people off its li
 	await vic.put(`/v1/sheets/${first!.id}/access`, { access: "workspace" });
 	expect(await tabs(hannah)).toEqual([first!.id, second!.id]);
 });
+
+test("a sheet's snapshot is served to whoever may open the sheet, and is a 404 to everyone else", async () => {
+	const d = t.deps.db;
+	const [sheet] = await d.insert(canvasSheet).values({ workspaceId: wsId, boardId: vicBoard, kind: "canvas", name: "Evidence", position: 3, createdBy: vic.id }).returning();
+	const snapshot = (who: TestUser, id: string) => who.get(`/v1/workspaces/${wsId}/snapshot?sheet=${id}`);
+	const open = await snapshot(alex, sheet!.id);
+	expect(open.status).toBe(200);
+	expect((await snapshot(vic, sheet!.id)).status).toBe(200);
+	// Restricted to Vic: Alex owns the workspace and still sees it; a sheet that does not exist reads the same as a closed one.
+	await vic.put(`/v1/sheets/${sheet!.id}/access`, { access: "restricted" });
+	const invite = await json<{ url: string }>(await alex.post(`/v1/orgs/${(await d.select().from(workspace).where(eq(workspace.id, wsId)))[0]!.orgId}/invites`, { email: "ivan@northport.dev", role: "member" }));
+	const ivan = await t.signUp("ivan@northport.dev", "Ivan");
+	await ivan.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
+	expect((await snapshot(ivan, sheet!.id)).status).toBe(404);
+	expect((await snapshot(ivan, "sht_nope")).status).toBe(404);
+	expect((await snapshot(eve, sheet!.id)).status).toBe(404);
+	expect((await ivan.get(`/v1/workspaces/${wsId}/snapshot`)).status).toBe(200);
+});
