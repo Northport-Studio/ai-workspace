@@ -5,6 +5,7 @@
 		ChatActionCard,
 		ChatActivity,
 		ChatForkConfirm,
+		ChatOwnerNote,
 		ChatList,
 		ChatMessage,
 		ChatRail,
@@ -239,6 +240,10 @@
 {:else if p.kind === "ChatForkConfirm"}
 	<div class="flex w-[340px] flex-col gap-[12px] self-start">
 		<ChatForkConfirm owner={p.owner ?? "Alex Kim"} answering={p.answering} busy={p.busy} oncancel={() => {}} onconfirm={() => {}} />
+	</div>
+{:else if p.kind === "ChatOwnerNote"}
+	<div class="flex w-[340px] flex-col gap-[12px] self-start rounded-panel border border-line bg-surface p-[12px]">
+		<ChatOwnerNote owner={p.variant === "owner gone" ? null : (p.owner ?? "Alex Kim")} busy={p.busy} oncontinue={p.variant === "viewer" || p.variant === "owner gone" ? undefined : () => {}} />
 	</div>
 {:else if p.kind === "ChatTabs"}
 	<div class="w-[340px] self-start overflow-hidden rounded-panel border border-line bg-surface">

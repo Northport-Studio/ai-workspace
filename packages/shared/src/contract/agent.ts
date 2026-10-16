@@ -108,6 +108,9 @@ export const StartAgentLoginBody = z
 	})
 	.meta({ id: "StartAgentLoginBody" });
 export const AgentLoginCodeBody = z.object({ code: z.string().trim().min(1).max(500) }).meta({ id: "AgentLoginCodeBody" });
+/** `POST /v1/agent-accounts/{id}/login/terminal`: the running sign-in's CLI, to open at `/ws/terminals/{terminalId}`. */
+export const AgentLoginTerminal = z.object({ terminalId: z.string() }).meta({ id: "AgentLoginTerminal" });
+export type AgentLoginTerminal = z.infer<typeof AgentLoginTerminal>;
 
 export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional() });
 export type AgentChoice = z.infer<typeof AgentChoice>;
@@ -775,6 +778,23 @@ export const SendChatBody = z
 		...AgentChoice.shape,
 	})
 	.meta({ id: "SendChatBody" });
+
+/**
+ * `POST /v1/chats/{id}/continue`: "Summarize and continue" on someone else's chat. The caller's agent summarizes it,
+ * on the caller's own account, into a new chat of theirs; `text` is sent there after the summary.
+ */
+export const ContinueChatBody = z
+	.object({
+		/** The first message of the new chat, sent after the summary. */
+		text: z.string().trim().min(1).max(20_000).optional(),
+		...AgentChoice.shape,
+	})
+	.meta({ id: "ContinueChatBody" });
+export type ContinueChatBody = z.infer<typeof ContinueChatBody>;
+
+/** The caller's new chat, started from the summary. */
+export const ContinueChatResult = z.object({ chat: Chat }).meta({ id: "ContinueChatResult" });
+export type ContinueChatResult = z.infer<typeof ContinueChatResult>;
 
 /** `PATCH /v1/chats/{id}/queue/{item}`: new words for a message that waits in the queue. It keeps its place. */
 export const EditQueuedBody = z.object({ text: z.string().trim().min(1).max(20_000) }).meta({ id: "EditQueuedBody" });

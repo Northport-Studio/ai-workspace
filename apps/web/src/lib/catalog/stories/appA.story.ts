@@ -47,10 +47,17 @@ export default [
 	}),
 	chat({
 		component: "ChatForkConfirm",
-		note: "“Start my own chat” on someone else's chat: the message starts a chat of your own that quotes theirs as text",
+		note: "on someone else's chat: “Start my own chat” quotes theirs as text, no summary; answering its questions starts a chat of your own from a summary",
 		argTypes: { owner: { control: "text" }, answering: { control: "boolean" }, busy: { control: "boolean" } },
 		args: { owner: "Alex Kim", answering: false, busy: false },
-		presets: { Ask: {}, Busy: { answering: true, busy: true } },
+		presets: { Ask: {}, Answering: { answering: true }, Busy: { answering: true, busy: true } },
+	}),
+	chat({
+		component: "ChatOwnerNote",
+		note: "in place of the composer on someone else's chat: only its owner continues it; Summarize and continue starts a chat of your own from a summary",
+		argTypes: { owner: { control: "text" }, variant: select(["editor", "viewer", "owner gone"]), busy: { control: "boolean", label: "Summarizing" } },
+		args: { owner: "Alex Kim", variant: "editor", busy: false },
+		presets: { Editor: {}, Summarizing: { busy: true }, Viewer: { variant: "viewer" }, "Owner gone": { variant: "owner gone" } },
 	}),
 	chat({
 		component: "ChatTabs",

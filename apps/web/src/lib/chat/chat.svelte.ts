@@ -28,7 +28,10 @@ export interface ChatScope {
 	title: string;
 }
 
-/** Writing into someone else's chat waits for this to be confirmed: it starts a chat of the writer's own. */
+/** The first message of a chat started from someone else's without one of the person's own (a plain fork). */
+const FORK_START = "Continue from the conversation quoted above: reply with one short line that you have the context.";
+
+/** Starting a chat of one's own from someone else's waits for this to be confirmed. */
 export interface ForkAsk {
 	/** Whose chat it is. */
 	owner: string;
@@ -188,7 +191,7 @@ function problemOf(err: unknown): SendProblem {
 		if (err.code === "container_closed") return { code: err.code, message: "This project is closed. Its chat is read-only until it is reopened." };
 		if (err.code === "vault_missing") return { code: err.code, message: "This runner has no vault access, so it cannot open the agent's sign-in. An org admin approves it on the Runners page." };
 		if (err.code === "vault_unavailable" || err.code === "runner_outdated") return { code: err.code, message: err.message || "No runner that can open this organization's secrets is online." };
-		if (err.code === "not_your_chat") return { code: err.code, message: "This is someone else's chat. Only they can close or clear it." };
+		if (err.code === "not_your_chat") return { code: err.code, message: err.message || "This is someone else's chat. Only its owner can continue it." };
 		if (err.status === 403) return { code: "forbidden", message: "You can read this chat but not send messages." };
 		if (err.status === 429) return { code: "rate_limited", message: "You are sending messages too quickly. Wait a moment and try again." };
 		return { code: err.code || "error", message: errorText(err) };
@@ -211,6 +214,10 @@ export class ChatController {
 	/** "Start my own chat" was chosen on someone else's chat: waiting for "Start my chat". */
 	forkAsk = $state.raw<ForkAsk | null>(null);
 	forking = $state(false);
+	/** What the chat is about (`ChatDto.scope`): a block's and an investigation's chat are everyone's who may edit. Null until loaded. */
+	scope = $state<ChatDto["scope"] | null>(null);
+	/** "Summarize and continue in a new chat": the summary is being written. */
+	continuing = $state(false);
 	messages = $state.raw<ChatMessageDto[]>([]);
 	/** Older messages exist on the server. */
 	hasMore = $state(false);
@@ -290,6 +297,15 @@ export class ChatController {
 	/** This person's own chat: what they write goes to their agent here. Unknown until loaded. */
 	get mine(): boolean {
 		return !this.owner || this.owner.id === this.host.user().id;
+	}
+
+	/**
+	 * Someone else's chat, or one whose owner is gone: only its owner carries it on, so this person reads it and starts a
+	 * chat of their own from it (`continueInNew`). A block's or an investigation's chat is everyone's. False until loaded.
+	 */
+	get othersChat(): boolean {
+		if (!this.loaded || this.scope === "prototype" || this.scope === "investigation") return false;
+		return !this.owner || this.owner.id !== this.host.user().id;
 	}
 
 	/** Waiting messages, oldest first: the server's, then the ones on their way there. */
@@ -372,6 +388,7 @@ export class ChatController {
 		this.id = chat.id;
 		this.owner = chat.owner;
 		this.forkedFrom = chat.forkedFrom;
+		this.scope = chat.scope;
 		// Pages loaded with "Load earlier" stay, unless so much was missed that there is a gap.
 		const first = chat.messages[0]?.seq ?? Number.POSITIVE_INFINITY;
 		const older = this.messages.filter((message) => message.seq < first);
@@ -873,6 +890,11 @@ export class ChatController {
 	/** Sends the filled-in form back to the agent as an ordinary message. */
 	async answer(questions: ChatQuestion[], answers: QuestionAnswers = this.answers, options: SendOptions = {}, note: string = this.note): Promise<boolean> {
 		if (this.answering) return false;
+		// Someone else's chat: the answers go to a chat of this person's own, started from a summary, once they confirm.
+		if (this.othersChat) {
+			this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "answer", choice: { provider: options.provider, model: options.model, effort: options.effort }, text: formatAnswers(questions, answers, note) };
+			return false;
+		}
 		const asked = this.openQuestions?.id ?? null;
 		this.answering = true;
 		this.answeredFor = asked;
@@ -961,10 +983,6 @@ export class ChatController {
 	 */
 	startOwn(choice: AgentChoice = {}): void {
 		if (this.mine) return;
-		if (!this.draft.trim() && !this.attachments.length) {
-			toasts.show("Write the message to start your chat with, then choose Start my own chat.");
-			return;
-		}
 		this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "draft", choice };
 	}
 
@@ -973,43 +991,31 @@ export class ChatController {
 	}
 
 	/**
-	 * "Start my chat": a new chat of this person's own, quoting this one, with
-	 * the message sent there. This chat is left as it was; the composer here
-	 * empties, and the host shows the new chat.
+	 * "Start my chat": a new chat of this person's own, quoting this one, with the message sent there (or, with none, a
+	 * line asking the agent to take the context in). Answers to the agent's questions go through `continueInNew`
+	 * instead. This chat is left as it was; the composer here empties, and the host shows the new chat.
 	 */
 	async confirmFork(): Promise<boolean> {
 		const ask = this.forkAsk;
-		if (!ask || !this.id || this.forking) return false;
-		const files = this.attachments;
-		const text = ask.kind === "answer" ? (ask.text ?? "") : this.draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : "");
-		if (!text) {
+		if (!ask || !this.id || this.forking || this.continuing) return false;
+		if (ask.kind === "answer") {
+			const ok = await this.continueInNew(ask.choice, ask.text);
 			this.forkAsk = null;
-			return false;
-		}
-		this.forking = true;
-		this.problem = null;
-		try {
-			const { chat } = await unwrap(
-				api.POST("/v1/chats/{id}/fork", {
-					params: { path: { id: this.id } },
-					body: {
-						text,
-						contextBlockIds: this.context.map((block) => block.id),
-						attachments: ask.kind === "draft" ? files.flatMap((file) => (file.path ? [file.path] : [])) : [],
-						provider: ask.choice.provider,
-						model: ask.choice.model || undefined,
-						effort: ask.choice.effort || undefined,
-					},
-				}),
-			);
-			this.forkAsk = null;
-			if (ask.kind === "draft") {
-				this.draft = "";
-				this.attachments = [];
-			} else {
+			if (ok) {
 				this.answers = {};
 				this.note = "";
 			}
+			return ok;
+		}
+		const files = this.attachments;
+		const text = this.draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : FORK_START);
+		this.forking = true;
+		this.problem = null;
+		try {
+			const chat = await this.#fork(text, ask.choice, files.flatMap((file) => (file.path ? [file.path] : [])));
+			this.forkAsk = null;
+			this.draft = "";
+			this.attachments = [];
 			this.host.forked?.(chat);
 			return true;
 		} catch (err) {
@@ -1019,6 +1025,54 @@ export class ChatController {
 		} finally {
 			this.forking = false;
 		}
+	}
+
+	/**
+	 * "Summarize and continue in a new chat" on someone else's chat: this person's agent summarizes it, on their own
+	 * account, into a new chat of theirs that starts from the summary; `text` is sent there after it. An agent that
+	 * cannot write the summary (`agent_unsupported`: Codex, Cursor) gets the plain fork instead, which quotes this chat.
+	 */
+	async continueInNew(choice: AgentChoice = {}, text?: string): Promise<boolean> {
+		if (!this.id || this.continuing || this.forking) return false;
+		this.continuing = true;
+		this.problem = null;
+		try {
+			const { chat } = await unwrap(
+				api.POST("/v1/chats/{id}/continue", {
+					params: { path: { id: this.id } },
+					body: { ...(text?.trim() ? { text: text.trim() } : {}), provider: choice.provider, model: choice.model || undefined, effort: choice.effort || undefined },
+				}),
+			);
+			this.host.forked?.(chat);
+			return true;
+		} catch (err) {
+			if (!(err instanceof ApiRequestError) || err.code !== "agent_unsupported") {
+				this.problem = problemOf(err);
+				return false;
+			}
+			try {
+				const chat = await this.#fork(text?.trim() || FORK_START, choice, []);
+				toasts.show("Your agent cannot write a summary, so your new chat quotes this one instead.");
+				this.host.forked?.(chat);
+				return true;
+			} catch (failed) {
+				this.problem = problemOf(failed);
+				return false;
+			}
+		} finally {
+			this.continuing = false;
+		}
+	}
+
+	/** A new chat of this person's own that quotes this one as text, with `text` sent there. */
+	async #fork(text: string, choice: AgentChoice, attachments: string[]): Promise<ChatDto> {
+		const { chat } = await unwrap(
+			api.POST("/v1/chats/{id}/fork", {
+				params: { path: { id: this.id! } },
+				body: { text, contextBlockIds: this.context.map((block) => block.id), attachments, provider: choice.provider, model: choice.model || undefined, effort: choice.effort || undefined },
+			}),
+		);
+		return chat;
 	}
 
 	dispose(): void {

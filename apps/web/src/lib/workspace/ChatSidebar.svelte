@@ -5,7 +5,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatList, ChatRail, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
 	import { workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands, COMPACT_PROMPT, compactedStart } from "#lib/chat/composer-commands.ts";
@@ -437,30 +437,8 @@
 		if (viewport.narrow) onminimise();
 	}
 
-	// The first time someone writes in another person's chat, a line says what that means; once they have, it goes.
-	const CONTINUE_NOTE_KEY = "yard:continue-chat-note.v1";
-	let continueNoteSeen = $state(readFlag(CONTINUE_NOTE_KEY));
-	const continuing = $derived(!!chat && !chat.mine && chat.loaded && canAct);
-	$effect(() => {
-		if (continuing && !continueNoteSeen && chat?.messages.some((m) => m.role === "user" && m.author?.id === me)) dismissContinueNote();
-	});
-
-	function readFlag(key: string): boolean {
-		try {
-			return localStorage.getItem(key) === "1";
-		} catch {
-			return false;
-		}
-	}
-
-	function dismissContinueNote() {
-		continueNoteSeen = true;
-		try {
-			localStorage.setItem(CONTINUE_NOTE_KEY, "1");
-		} catch {
-			// Shown again next time; nothing else depends on it.
-		}
-	}
+	/** Someone else's chat, for a person who may write: only its owner carries it on, so a note takes the composer's place. */
+	const othersChat = $derived(!!chat?.othersChat && canAct);
 
 	/** Why nothing can be sent, or null when it can. */
 	const blocked = $derived(
@@ -749,18 +727,18 @@
 			{/if}
 			{#if blocked}
 				<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}</p>
-			{:else if continuing && !continueNoteSeen && !chat.forkAsk}
-				{@const owner = chat.owner?.name ?? "them"}
-				<p class="m-0 flex items-start gap-[6px] text-small text-fg-muted" role="note" data-chat-continue-note>
-					<span class="min-w-0 flex-1">You're continuing {owner}'s chat on your own agent account. The agent sees the messages, not {owner}'s session.</span>
-					<IconButton label="Got it" size={24} onclick={dismissContinueNote}><Icon name="close" size={16} /></IconButton>
-				</p>
 			{/if}
+			{#if !othersChat}
 			<ContextChips chips={[...(pin?.chips ?? []), ...chat.monitors, ...chat.context, ...chat.dropped, ...chat.added]} emptyText={scope ? projectText : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
 			{#if pin?.oneditcontext && !blocked}
 				<button type="button" class="flex min-h-8 flex-none items-center gap-1.5 self-start rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:min-h-11" data-chat-edit-context onclick={pin.oneditcontext}><Icon name="sliders" size={16} class="text-fg-muted" />Edit context</button>
 			{/if}
+			{/if}
 		</div>
+		{#if othersChat}
+		<!-- While "Start my chat" is asked (over this area), it is the one question: the note waits underneath. -->
+		{#if !chat.forkAsk}<ChatOwnerNote owner={chat.owner?.name ?? null} busy={chat.continuing} disabled={blocked !== null || chat.forking} oncontinue={() => void chat.continueInNew(agent.choice)} />{/if}
+		{:else}
 		<div class="contents" data-chat-drop bind:this={dropZone}>
 		<Composer
 			value={chat.draft}
@@ -798,6 +776,7 @@
 			usage={chat.usage ? { totals: chat.usage.totals, windows: chat.usage.limits?.windows ?? [], observedAt: chat.usage.limits?.observedAt ?? null, now, open: usageOpen, ontoggle: (open) => ((usageOpen = open), open && (now = Date.now())), account: usageAccount } : undefined}
 		/>
 		</div>
+		{/if}
 	</div>
 	{/if}
 </div>
@@ -826,7 +805,7 @@
 	{@const current = chat}
 	<Menu anchor={moreAnchor} placement="bottom-end" width={240} label="Chat actions" onclose={() => (moreAnchor = null)}>
 		{#if canStartOwn}
-			<MenuItem disabled={blocked !== null || current.forking} onselect={() => current.startOwn(agent.choice)}>Start my own chat from this one</MenuItem>
+			<MenuItem disabled={blocked !== null || current.forking || current.continuing} onselect={() => current.startOwn(agent.choice)}>Start my own chat from this one</MenuItem>
 		{/if}
 		{#if canClear}
 			<MenuItem tone="danger" disabled={!clearable || tabs.working} onselect={clearChat}>Clear conversation</MenuItem>

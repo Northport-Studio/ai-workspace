@@ -1,5 +1,5 @@
 import { newId, RequestError } from "@yard/shared";
-import type { AgentEvent } from "@yard/shared/contract";
+import type { AgentChoice, AgentEvent } from "@yard/shared/contract";
 import type { AppDeps } from "../deps.ts";
 import type { ResolvedAgent } from "./agents.ts";
 
@@ -28,11 +28,11 @@ export interface OneShotAnswer {
  */
 export async function askOnce(
 	deps: Pick<AppDeps, "links" | "agents">,
-	input: { runnerId: string; workspaceId: string; userId: string; prompt: string; timeoutMs?: number },
+	input: { runnerId: string; workspaceId: string; userId: string; prompt: string; timeoutMs?: number; /** The agent the person picked; their default when absent. */ choice?: AgentChoice },
 ): Promise<OneShotAnswer> {
 	let agent: ResolvedAgent;
 	try {
-		agent = await deps.agents.resolve(input.userId, {}, { workspaceId: input.workspaceId });
+		agent = await deps.agents.resolve(input.userId, input.choice ?? {}, { workspaceId: input.workspaceId });
 	} catch {
 		throw new OneShotError(409, "agent_required", "Connect an agent account (Claude Code) under Account → Agents to ask questions.");
 	}

@@ -8,7 +8,7 @@ import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
 import type * as Y from "yjs";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
-import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, canvasBoard, canvasSheet, chat, chatMessage, type ChatMessageMeta, chatQueue, type DraftMonitorsChoice, container, containerRepo, org, repo, runner, type StoredBackground, type TurnMode, user, userPreference, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, canvasBoard, canvasSheet, chat, chatMessage, type ChatCliSession, type ChatMessageMeta, chatQueue, type DraftMonitorsChoice, container, containerRepo, org, repo, runner, type StoredBackground, type TurnMode, user, userPreference, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
@@ -37,13 +37,11 @@ const MIN_FILING_VERSION = "0.28.0";
 const MIN_DOC_QUESTION_VERSION = "0.31.0";
 const HISTORY_MESSAGES = 12;
 const HISTORY_CHARS = 1500;
-/**
- * When someone else carries a chat on, their agent starts without the session the earlier turns ran in: it gets a
- * longer stretch of the chat as quoted text instead, up to this many messages and characters (after each message's
- * own `HISTORY_CHARS` cut).
- */
-const HANDOVER_MESSAGES = 40;
-const HANDOVER_CHARS = 30_000;
+/** What "Summarize and continue" reads of a chat (`transcript`): at most this many messages and characters, the newest. */
+const TRANSCRIPT_MESSAGES = 200;
+const TRANSCRIPT_CHARS = 120_000;
+/** Characters of one message the transcript keeps. */
+const TRANSCRIPT_MESSAGE_CHARS = 8_000;
 /** How many chats up a chain of forks the quoted history reaches. */
 const FORK_DEPTH = 8;
 const MAX_ACTIVITY = 300;
@@ -63,6 +61,8 @@ const STEER_TIMEOUT_MS = 5_000;
 const TURN_RECONNECT_MS = 5 * 60_000;
 /** Runners from this version keep a turn running through a dropped link and let a new stream attach to it. */
 const MIN_REATTACH_VERSION = "0.10.0";
+/** Runners from this version keep each chat's CLI transcripts between turns, so a turn can resume the chat's CLI session. */
+export const MIN_CLI_SESSION_VERSION = "0.35.0";
 /** How many times in a row Yard carries on a chat's turn by itself after it was cut off. */
 const MAX_AUTO_RESUMES = 3;
 /** At most one rewrite of a turn's "queued for load" line per this long: its place changes with every turn that starts. */
@@ -95,12 +95,6 @@ function loadText(cpu: number | null | undefined, mem: number | null | undefined
 
 /** The key an account's usage limit is kept under: its id, or person and agent for one without an account. */
 const usageKey = (userId: string, agent: ResolvedAgent) => agent.accountId ?? `${userId}:${agent.provider}`;
-
-/** The line a chat shows when someone else carries it on. */
-function handoverText(name: string): string {
-	const first = name.trim().split(/\s+/)[0] || name;
-	return `${first} continued this chat. The agent starts a new session on ${first}'s account and gets the messages above as context.`;
-}
 
 /** The newest messages of `history` that fit in `chars` characters together; the oldest go first. */
 function withinBudget<T extends { text: string }>(history: T[], chars: number): T[] {
@@ -369,6 +363,18 @@ export function chatNotice(row: Pick<ChatRow, "id" | "containerId" | "blockId">,
 	}
 	if (name === "chat.created") return { ...(payload as ChatSummary), title: null, blockTitle: null };
 	return null;
+}
+
+/**
+ * A turn of a chat keeps its CLI's transcripts in the chat's folder (`chatId`) and resumes the chat's CLI session when
+ * it runs on the provider and account that session belongs to. A runner too old to keep them gets neither: every turn
+ * is a fresh session there, as before (the prompt carries the conversation either way).
+ */
+export function cliSessionParams(row: Pick<ChatRow, "id" | "cliSession">, agent: Pick<ResolvedAgent, "provider" | "accountId">, runnerVersion: string | null): { chatId?: string; resume?: string } {
+	if (!runnerVersion || compareVersions(runnerVersion, MIN_CLI_SESSION_VERSION) < 0) return {};
+	const kept = row.cliSession;
+	const same = !!kept && kept.provider === agent.provider && kept.accountId === (agent.accountId ?? null);
+	return { chatId: row.id, ...(same ? { resume: kept.sessionId } : {}) };
 }
 
 export class ChatEngine {
@@ -861,24 +867,16 @@ export class ChatEngine {
 	}
 
 	/**
-	 * The person who wrote the chat's last message, when that is not `senderId`: the chat changes hands. Null when the
-	 * sender wrote last, or nobody has written yet. A chat started from another one looks at the one it came from.
+	 * The chat so far as quoted text, oldest first, for "Summarize and continue": what a turn is told of it
+	 * (`historyOf`, the chats it was started from included), a longer stretch of it, the newest within a budget.
 	 */
-	private async handoverFrom(row: ChatRow, senderId: string): Promise<string | null> {
-		const { db } = this.deps;
-		const lastWriter = async (chatId: string, upTo?: number) => {
-			const [m] = await db
-				.select({ userId: chatMessage.userId })
-				.from(chatMessage)
-				.where(and(eq(chatMessage.chatId, chatId), eq(chatMessage.role, "user"), upTo === undefined ? undefined : lte(chatMessage.seq, upTo)))
-				.orderBy(desc(chatMessage.seq))
-				.limit(1);
-			return m?.userId ?? null;
-		};
-		const last = await lastWriter(row.id);
-		// A fresh fork already says whose chat it came from (and is its sender's own): no second line.
-		if (!last) return null;
-		return last !== senderId ? last : null;
+	async transcript(row: ChatRow): Promise<{ who: string; text: string }[]> {
+		const earlier = await this.historyOf(row, TRANSCRIPT_MESSAGES);
+		const names = await this.names(earlier.map((m) => m.userId));
+		return withinBudget(
+			earlier.filter((m) => m.text.trim()).map((m) => ({ who: m.role === "agent" ? "Agent" : m.role === "system" ? "Yard" : (names.get(m.userId ?? "") ?? "Someone"), text: m.text.length > TRANSCRIPT_MESSAGE_CHARS ? `${m.text.slice(0, TRANSCRIPT_MESSAGE_CHARS)}…` : m.text })),
+			TRANSCRIPT_CHARS,
+		);
 	}
 
 	/**
@@ -1447,14 +1445,10 @@ export class ChatEngine {
 		const [fromCtr] = item.fromContainerId ? await db.select().from(container).where(eq(container.id, item.fromContainerId)) : [];
 		const fromProject = fromCtr ? { containerId: fromCtr.id, slug: fromCtr.slug, title: fromCtr.title, href: await this.deps.containers.href(fromCtr) } : null;
 
-		// Someone other than whoever wrote last carries the chat on: a new agent session on their account, told so.
-		const handover = !item.resumesTurnId && !!item.text.trim() && (await this.handoverFrom(row, sender.id)) !== null;
-
 		let posted = false;
 		const postUser = async (context: ChatMessageMeta["context"] = []) => {
 			if (posted) return;
 			posted = true;
-			if (handover) await this.post(row, { role: "system", text: handoverText(sender.name), meta: { mode: item.mode, handover: { userId: sender.id } } });
 			if (item.resumesTurnId && item.text) await this.post(row, { role: "system", text: RESUME_LINES[1]!, meta: { mode: item.mode, resume: true } });
 			else if (item.resumesTurnId) await this.post(row, { role: "system", text: RESUME_LINES[0]!, meta: { mode: item.mode, resume: true } });
 			// Yard's own request for the review brief's words: one line in the chat, not the digest it carries.
@@ -1619,7 +1613,7 @@ export class ChatEngine {
 			// A selected monitor block brings its definition and its last failure, from the database.
 			if (context.monitors?.length) context.notes.push(...(await describeMonitors(this.deps, ws.id, context.monitors)));
 			// Git lines (a push, a merged pull request) and memory kills are told to the agent too; other system lines are not.
-			const earlier = await this.historyOf(row, handover ? HANDOVER_MESSAGES : HISTORY_MESSAGES);
+			const earlier = await this.historyOf(row, HISTORY_MESSAGES);
 			const names = await this.names(earlier.map((m) => m.userId));
 			// Projects made from this chat's spec cards: told after the card's message and kept as a list beside the history, which is cut.
 			const madeProjects = ctr ? [] : await this.projectsFromCards(row);
@@ -1628,12 +1622,11 @@ export class ChatEngine {
 				const line = `Yard: project “${m.title}” was created from the card “${m.card}” — id ${m.id}, slug ${m.slug}; send follow-ups with \`yard chat message project:${m.slug}\`.`;
 				projectLine.set(m.messageId, [projectLine.get(m.messageId), line].filter(Boolean).join("\n"));
 			}
-			let history = earlier.filter((m) => m.text.trim()).map((m) => {
+			const history = earlier.filter((m) => m.text.trim()).map((m) => {
 				const text = m.text.length > HISTORY_CHARS ? `${m.text.slice(0, HISTORY_CHARS)}…` : m.text;
 				const added = projectLine.get(m.id);
 				return { who: m.role === "agent" ? "Agent" : m.role === "system" ? "Yard" : (names.get(m.userId ?? "") ?? "Someone"), text: added ? `${text}\n\n${added}` : text };
 			});
-			if (handover) history = withinBudget(history, HANDOVER_CHARS);
 
 			// What the box can do, and what the sender may change about it: the agent points to a setting or suggests an environment fix.
 			const [limit] = await db.select().from(runner).where(eq(runner.id, ws.runnerId));
@@ -1677,7 +1670,6 @@ export class ChatEngine {
 				attachments: ctr ? [...new Set([...(await attachmentPaths(db, ctr.id)), ...item.attachments])] : item.attachments,
 				history,
 				...(madeProjects.length ? { madeProjects: madeProjects.map(({ id, slug, title, status }) => ({ id, slug, title, status })) } : {}),
-				handover,
 				sender: item.resumesTurnId ? "Yard" : sender.name,
 				// The composer's prototype mode is told with the message, not shown in the chat.
 				message: item.resumesTurnId ? item.text || RESUME_MESSAGE : prototypePrefsText(item.prototypePrefs) ? `${item.text}\n\n${prototypePrefsText(item.prototypePrefs)}` : item.text,
@@ -1706,7 +1698,7 @@ export class ChatEngine {
 			// `git fetch` in the turn: read-only on the mounted repositories, never the sender's own token (a turn can be
 			// steered by what it reads; pushing goes through Yard). In the process's environment only.
 			const github = await this.deps.repos.turnGithub(ws.orgId, ws.id).catch(() => undefined);
-			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, ws.runnerId ?? "")), author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row), ...(turn.agent.discoverModels ? { discoverModels: true } : {}) };
+			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, ws.runnerId ?? "")), author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row), ...(turn.agent.discoverModels ? { discoverModels: true } : {}), ...cliSessionParams(row, turn.agent, links.version(ws.runnerId)) };
 			Object.assign(turn, { runnerId: ws.runnerId, runnerVersion: links.version(ws.runnerId), params });
 			const stream = await links.openStream(ws.runnerId, "agent.turn", params, { timeoutMs: 60_000 });
 			turn.stream = stream;
@@ -1785,7 +1777,7 @@ export class ChatEngine {
 		switch (event.type) {
 			case "session":
 				if (event.model) turn.reportedModel = event.model;
-				return;
+				return this.keepSession(turn, event.id);
 			case "models":
 				// What the CLI offers the account, read after the turn because the API had none (or old ones).
 				if (turn.agent?.accountId) await this.deps.agents.saveModels(turn.agent.accountId, event.models).catch((err) => console.error(JSON.stringify({ tag: "agent_models_save_failed", error: String(err) })));
@@ -1894,6 +1886,16 @@ export class ChatEngine {
 			default:
 				return;
 		}
+	}
+
+	/** The CLI's session of the chat, as the CLI named it: the next turn on the same provider and account resumes it. */
+	private async keepSession(turn: LiveTurn, sessionId: string): Promise<void> {
+		if (!turn.agent || !turn.params?.chatId) return;
+		const next: ChatCliSession = { provider: turn.agent.provider, accountId: turn.agent.accountId ?? null, sessionId };
+		const kept = turn.chat.cliSession;
+		if (kept && kept.provider === next.provider && kept.accountId === next.accountId && kept.sessionId === next.sessionId) return;
+		turn.chat.cliSession = next;
+		await this.deps.db.update(chat).set({ cliSession: next }).where(eq(chat.id, turn.chat.id)).catch((err) => console.error(JSON.stringify({ tag: "chat_cli_session_failed", chatId: turn.chat.id, error: String(err) })));
 	}
 
 	/** A block a subagent wrote: kept with it (its last `TOOL_TEXT_MAX` characters), never in the reply. */
