@@ -596,6 +596,13 @@
       "when": 1792084923328,
       "tag": "0084_licenses",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1792114680009,
+      "tag": "0085_sudden_doctor_strange",
+      "breakpoints": true
     }
   ]
 }

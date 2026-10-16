@@ -27,6 +27,10 @@ export const Investigation = z
 		createdAt: z.string(),
 		/** When the last turn ended (finished or failed); null while the first one runs. */
 		finishedAt: z.string().nullable(),
+		/** The doc of its board it answers in; null for one from before, which posts to its own tab. */
+		docId: z.string().nullable(),
+		/** The first lines of its doc's Answer section when its last turn ended; null before, and for one with no doc. */
+		answer: z.string().nullable(),
 	})
 	.meta({ id: "Investigation" });
 export type Investigation = z.infer<typeof Investigation>;

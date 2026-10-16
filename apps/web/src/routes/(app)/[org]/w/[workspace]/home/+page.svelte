@@ -12,7 +12,7 @@
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import GettingStarted from "#lib/workspace/GettingStarted.svelte";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
-	import { investigationsOf } from "#lib/workspace/investigations.ts";
+	import { investigationHref, investigationsOf } from "#lib/workspace/investigations.ts";
 	import { boardHref } from "#lib/board/screen.svelte.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
@@ -75,7 +75,7 @@
 				if (container) rows.push({ ...common, title: container.title, icon: "layers", kind: "Project", href: `${base}/c/${container.slug}` });
 			} else if (item.kind === "research") {
 				const found = investigationsOf(sheets).find((i) => i.sheetId === item.id);
-				if (found) rows.push({ ...common, title: found.title, icon: "search", kind: "Investigation", href: tabHref(base, found.sheetId) });
+				if (found) rows.push({ ...common, title: found.title, icon: "search", kind: "Investigation", href: investigationHref(base, found, sheets) });
 			} else {
 				rows.push({ ...common, icon: "folder", kind: "File", href: `${base}/files?path=${encodeURIComponent(item.id)}` });
 			}
@@ -173,7 +173,7 @@
 							{/each}
 							{#each investigations as item (item.sheetId)}
 								<div class="contents" data-home-investigation={item.sheetId}>
-									<WorkRow title={item.title} href={tabHref(base, item.sheetId)} status={{ label: "Investigating", tone: "info" }} detail={`Posts to a tab of the board ${item.board}`} action="Open" onopen={() => void goto(tabHref(base, item.sheetId))} />
+									<WorkRow title={item.title} href={investigationHref(base, item, session.sheets)} status={{ label: "Investigating", tone: "info" }} detail={item.docId ? `Answers in a doc of the board ${item.board}` : `Posts to a tab of the board ${item.board}`} action="Open" onopen={() => void goto(investigationHref(base, item, session.sheets))} />
 								</div>
 							{/each}
 						</div>

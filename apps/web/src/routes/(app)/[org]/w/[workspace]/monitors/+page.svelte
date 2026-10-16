@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { investigationHref } from "#lib/workspace/investigations.ts";
 	/*
 	 * Monitors: the checks that run on the runner against any address, in two columns from 1150px. At the left the
 	 * ways to add one, the one line about drafts, the list of checks (a failing flow unfolds to its steps) and, folded
@@ -39,10 +40,10 @@
 	const checks = $derived(
 		new ChecksState(store, {
 			toast,
-			// The new tab is in the sidebar's list before it opens.
-			onInvestigation: async (sheetId) => {
+			// The new investigation is in the sidebar's list before its doc opens.
+			onInvestigation: async (made) => {
 				await session.sheets?.load();
-				await goto(tabHref(base, sheetId));
+				await goto(investigationHref(base, made, session.sheets));
 			},
 		}),
 	);

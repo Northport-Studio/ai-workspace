@@ -10,6 +10,7 @@
 	import { ChatTabs, Composer, FiledCard, FilingRulesDialog, Icon, IconButton, Spinner, type ChatTab, type ComposerAttachSource } from "@yard/shared/ui";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
+	import NextStepCards from "#lib/chat/NextStepCards.svelte";
 	import { dragKinds, refsOfDrop, type WorkRef } from "@yard/shared/ui";
 	import { dropIntoChat, refusedText } from "#lib/chat/drop-context.ts";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
@@ -360,7 +361,9 @@
 			{#if controller}
 				{#key controller.chat}
 					<div class="flex min-h-0 flex-1 flex-col">
-						<ChatFeed chat={controller.chat} {me} intro="" board {filed} onanswer={() => controller?.chat.openQuestions && void controller.chat.answer(controller.chat.openQuestions.questions)} fileSrc={srcOf} runnerOnline={session.runnerOnline} />
+						<ChatFeed chat={controller.chat} {me} intro="" board {filed} onanswer={() => controller?.chat.openQuestions && void controller.chat.answer(controller.chat.openQuestions.questions)} fileSrc={srcOf} runnerOnline={session.runnerOnline}>
+							{#snippet actions(message)}<NextStepCards {message} canAct={session.canEdit} />{/snippet}
+						</ChatFeed>
 					</div>
 				{/key}
 			{:else}

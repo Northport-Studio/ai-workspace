@@ -5,7 +5,7 @@ description: Docs that gather what a piece of work needs, listed with prototypes
 section: How-to
 group: Plan on the board
 order: 1
-updated: 2026-10-15
+updated: 2026-10-16
 covers:
   - apps/web/src/lib/board/**
   - apps/web/src/lib/editor/page-views.svelte.ts
@@ -380,6 +380,32 @@ The agent uses `yard-canvas file <path|block> --folder <folder>`, `yard-canvas
 place <block> --doc <doc> [--after "<heading>"]` and `yard-canvas docs`. On a
 board, `yard-canvas size`, `move`, `connect` and `layout` answer that boards
 have no canvas.
+
+## A canvas in a doc {#a-canvas-in-a-doc}
+
+A canvas of the board (listed under **Canvases** in the sidebar) can be
+placed in a doc, as a block of its own: one row with the canvas's name, how
+many blocks it holds and when it last changed.
+
+- **Expand** shows a small, read-only copy of the canvas in the doc. Drag it
+  to pan; the buttons zoom and **Fit** shows every block again. **Collapse**
+  folds it back to one row. Whether it is expanded is kept in the doc, for
+  everyone, and after a reload.
+- **Full screen** shows the same read-only canvas in a window over the doc;
+  **Esc** or **Close** closes it.
+- **Open** (or the canvas's name) goes to the canvas itself, where it is
+  edited.
+
+To place one, type `/canvas` in the doc and pick a canvas of the board, or
+**New canvas** to make one there and then. Dragging a canvas from the sidebar
+onto a doc, or **Reference in…** in its ⋯ menu, places it too. In the doc's
+file it is `[[canvas:<id>]](label)` alone on a line. A canvas that was deleted,
+or that you may not open, reads "Not available".
+
+Agents make canvases for material that is spatial (code excerpts side by
+side, a diagram, groups) with `yard canvas create "<title>" --doc <doc>` and
+embed them in the doc they support; the explanation stays in the doc's text.
+An [investigation](investigations.md) does this when its evidence needs it.
 
 ## Prototypes and specs {#prototypes}
 

@@ -8,19 +8,27 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { canvasSheet } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { sheetRoom, type BoardRow } from "./sheets.ts";
+import { sheetPrefix, sheetRoom, type BoardRow } from "./sheets.ts";
 import type { SheetRow } from "./workspace-scope.ts";
 
-/** The document a board keeps its docs in: its first tab's (the workspace canvas, for the first board). Null for a board with no tab. */
-export async function boardDocId(db: Db, workspaceId: string, board: Pick<BoardRow, "id" | "first">): Promise<string | null> {
-	if (board.first) return docIds.workspace(workspaceId);
+/**
+ * The document a board keeps its docs in, and where its files are from the workspace home: its first tab's (the
+ * workspace canvas, for the first board). Null for a board with no tab.
+ */
+export async function boardDocPlace(db: Db, workspaceId: string, board: Pick<BoardRow, "id" | "first">): Promise<{ docId: string; prefix: string } | null> {
+	if (board.first) return { docId: docIds.workspace(workspaceId), prefix: "" };
 	const [tab] = await db
 		.select({ id: canvasSheet.id })
 		.from(canvasSheet)
 		.where(and(eq(canvasSheet.workspaceId, workspaceId), eq(canvasSheet.boardId, board.id), eq(canvasSheet.kind, "tab")))
 		.orderBy(canvasSheet.position, canvasSheet.createdAt)
 		.limit(1);
-	return tab ? docIds.sheet(workspaceId, tab.id) : null;
+	return tab ? { docId: docIds.sheet(workspaceId, tab.id), prefix: sheetPrefix(tab.id) } : null;
+}
+
+/** The document a board keeps its docs in (see `boardDocPlace`). */
+export async function boardDocId(db: Db, workspaceId: string, board: Pick<BoardRow, "id" | "first">): Promise<string | null> {
+	return (await boardDocPlace(db, workspaceId, board))?.docId ?? null;
 }
 
 /**

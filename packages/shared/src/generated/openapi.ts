@@ -55048,6 +55048,8 @@ export interface components {
             finishedAt: string | null;
             error: string | null;
             blocksPosted: number | null;
+            docId: string | null;
+            answer: string | null;
         } | null;
         Board: {
             id: string;
@@ -55154,6 +55156,8 @@ export interface components {
             } | null;
             createdAt: string;
             finishedAt: string | null;
+            docId: string | null;
+            answer: string | null;
         };
         CreateInvestigationBody: {
             question: string;

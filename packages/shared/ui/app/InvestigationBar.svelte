@@ -1,8 +1,8 @@
 <script lang="ts">
 	/*
-	 * The bar over an investigation's tab: while the agent is at it, "Investigating" with its last step; once it ended,
-	 * "Finished", how many blocks it posted, and what they can be used for (start work, write a spec, build a
-	 * prototype); when it failed, what happened and "Ask again".
+	 * The bar over an investigation's doc (or, for one from before, its tab): while the agent is at it, "Investigating"
+	 * with its last step; once it ended, "Finished", what it answered in (or how many blocks it posted), and what that
+	 * can be used for (start work, write a spec, build a prototype); when it failed, what happened and "Ask again".
 	 */
 	import Button from "../Button.svelte";
 	import Status from "../Status.svelte";
@@ -21,18 +21,24 @@
 		busy?: string | null;
 		onaction?: (id: string) => void;
 		onaskagain?: () => void;
+		/** It answers in this doc rather than on a tab. */
+		doc?: boolean;
 	}
 
-	let { state, step = null, blocks = null, error = null, actions = [], busy = null, onaction, onaskagain }: Props = $props();
+	let { state, step = null, blocks = null, error = null, actions = [], busy = null, onaction, onaskagain, doc = false }: Props = $props();
 </script>
 
 <div class="flex min-h-12 flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-4 py-2" role="status" data-investigation-bar={state}>
 	{#if state === "running"}
 		<Status variant="plain" label="Investigating" tone="info" />
-		<span class="min-w-0 flex-1 basis-[200px] truncate text-small text-fg-muted" data-investigation-step>{step || "The agent reads the repositories and posts what it finds to this tab."}</span>
+		<span class="min-w-0 flex-1 basis-[200px] truncate text-small text-fg-muted" data-investigation-step>{step || (doc ? "The agent reads the repositories and writes the answer into this doc." : "The agent reads the repositories and posts what it finds to this tab.")}</span>
 	{:else if state === "finished"}
 		<Status variant="plain" label="Finished" tone="ok" />
-		<span class="min-w-0 flex-1 basis-[200px] text-small text-fg-muted" data-investigation-blocks={blocks ?? undefined}>{blocks === null ? "" : `${blocks} ${blocks === 1 ? "block" : "blocks"} posted. `}{actions.length ? "Use them for:" : ""}</span>
+		{#if doc}
+			<span class="min-w-0 flex-1 basis-[200px] text-small text-fg-muted" data-investigation-blocks={blocks ?? undefined}>Answered in this doc{blocks ? `, with a canvas of ${blocks} ${blocks === 1 ? "block" : "blocks"}` : ""}. {actions.length ? "Use it for:" : ""}</span>
+		{:else}
+			<span class="min-w-0 flex-1 basis-[200px] text-small text-fg-muted" data-investigation-blocks={blocks ?? undefined}>{blocks === null ? "" : `${blocks} ${blocks === 1 ? "block" : "blocks"} posted. `}{actions.length ? "Use them for:" : ""}</span>
+		{/if}
 		<span class="flex flex-none flex-wrap items-center gap-2">
 			{#each actions as action (action.id)}
 				<span class="flex" data-investigation-action={action.id}><Button variant="secondary" size="sm" title={action.hint} loading={busy === action.id} disabled={busy !== null && busy !== action.id} onclick={() => onaction?.(action.id)}>{action.label}</Button></span>

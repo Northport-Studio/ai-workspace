@@ -470,6 +470,16 @@ describe("the yard command in a box", () => {
 		expect(page).toBe(`## Evidence\n\nThe total is computed twice.\n\n[[canvas:${id}]](Checkout flow)\n\n## Next\n\nCache it.\n`);
 		await until(() => readdirSync(join(home, "docs")).some((f) => readFileSync(join(home, "docs", f), "utf8").includes(`[[canvas:${id}]](Checkout flow)`)), 15_000, "the doc's file");
 
+		// The agent edits the doc's file and places a canvas right after: the placing does not undo the edit.
+		const docFile = readdirSync(join(home, "docs")).find((f) => readFileSync(join(home, "docs", f), "utf8").includes(`[[canvas:${id}]]`))!;
+		// Both add at the end of the doc: both are kept, the file's lines first.
+		const edited = `${readFileSync(join(home, "docs", docFile), "utf8").replace("Cache it.", "Cache it per asset.")}\nAnd log the misses.\n`;
+		writeFileSync(join(home, "docs", docFile), edited);
+		const second = await yard(["canvas", "create", "Second look", "--doc", docId]);
+		expect(second.code).toBe(0);
+		const secondId = second.out.match(/\((sht_[a-z0-9]+)\)/)![1];
+		await until(() => readFileSync(join(home, "docs", docFile), "utf8").endsWith(`Cache it per asset.\n\nAnd log the misses.\n\n[[canvas:${secondId}]](Second look)\n`), 15_000, "the edit and the second canvas both in the doc's file");
+
 		const missing = await yard(["canvas", "create", "Elsewhere", "--doc", "No such doc"]);
 		expect(missing.code).toBe(1);
 		expect(missing.err).toContain("has no doc No such doc (its docs: ");

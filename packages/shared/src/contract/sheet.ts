@@ -11,7 +11,7 @@ export type BoardAccess = z.infer<typeof BoardAccess>;
 export const SheetKind = z.enum(["tab", "investigation", "canvas"]);
 export type SheetKind = z.infer<typeof SheetKind>;
 
-/** `running`: its agent works (or waits to). `finished`: the last turn ended with blocks on the tab. `failed`: it did not; `error` says why. */
+/** `running`: its agent works (or waits to). `finished`: the last turn ended with an answer in its doc (one from before: with blocks on the tab). `failed`: it did not; `error` says why. */
 export const InvestigationState = z.enum(["running", "finished", "failed"]);
 export type InvestigationState = z.infer<typeof InvestigationState>;
 
@@ -26,8 +26,15 @@ export const SheetInvestigation = z
 		finishedAt: z.string().nullable(),
 		/** Why it failed, in words; null otherwise. */
 		error: z.string().nullable(),
-		/** The blocks on the tab when its last turn ended; null while the first one runs. */
+		/** The blocks on the tab when its last turn ended; null while the first one runs. With a doc: the blocks of the canvases embedded in it, null when it has none. */
 		blocksPosted: z.number().int().nullable(),
+		/**
+		 * The doc of the board the investigation answers in. Such an investigation is not a tab: the board lists its doc,
+		 * and the investigation opens there. Null for one from before, which posts to this tab.
+		 */
+		docId: z.string().nullable(),
+		/** The first lines of the doc's Answer section when the last turn ended; null before, and without a doc. */
+		answer: z.string().nullable(),
 	})
 	.meta({ id: "SheetInvestigation" });
 export type SheetInvestigation = z.infer<typeof SheetInvestigation>;

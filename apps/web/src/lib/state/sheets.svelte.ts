@@ -43,9 +43,17 @@ export class SheetsState {
 		return this.items.find((sheet) => sheet.docId === docId);
 	}
 
-	/** The tabs of a board, in the order of its bottom bar. */
+	/**
+	 * The tabs of a board, in the order of its bottom bar. An investigation that answers in a doc is no tab: its record
+	 * holds no blocks, and the board lists its doc instead.
+	 */
 	tabsOf(boardId: string): SheetDto[] {
-		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind !== "canvas");
+		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind !== "canvas" && !sheet.investigation?.docId);
+	}
+
+	/** The investigations of a board, those that answer in a doc and those with a tab of their own. */
+	investigationsOn(boardId: string): SheetDto[] {
+		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind === "investigation");
 	}
 
 	/** The canvases of a board (sheets of kind `canvas`): content of their own, not tabs of the bottom bar. */

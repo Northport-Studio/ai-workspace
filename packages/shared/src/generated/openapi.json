@@ -7215,6 +7215,18 @@
 							"integer",
 							"null"
 						]
+					},
+					"docId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"answer": {
+						"type": [
+							"string",
+							"null"
+						]
 					}
 				},
 				"required": [
@@ -7223,7 +7235,9 @@
 					"state",
 					"finishedAt",
 					"error",
-					"blocksPosted"
+					"blocksPosted",
+					"docId",
+					"answer"
 				]
 			},
 			"Board": {
@@ -7685,6 +7699,18 @@
 							"string",
 							"null"
 						]
+					},
+					"docId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"answer": {
+						"type": [
+							"string",
+							"null"
+						]
 					}
 				},
 				"required": [
@@ -7699,7 +7725,9 @@
 					"blocksPosted",
 					"createdBy",
 					"createdAt",
-					"finishedAt"
+					"finishedAt",
+					"docId",
+					"answer"
 				]
 			},
 			"CreateInvestigationBody": {

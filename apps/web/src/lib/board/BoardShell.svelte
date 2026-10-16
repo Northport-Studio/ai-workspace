@@ -27,6 +27,10 @@
 	import DocChats from "./DocChats.svelte";
 	import BlockFileDialog from "./BlockFileDialog.svelte";
 	import DocPage from "./DocPage.svelte";
+	import { activityText } from "@yard/shared/chat";
+	import { InvestigationBar } from "@yard/shared/ui";
+	import { investigationOfDoc } from "#lib/workspace/investigations.ts";
+	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -52,6 +56,31 @@
 	const phone = $derived(viewport.phone);
 	const saved = $derived(board.canvas.sync === "synced" ? (session.dirty.length ? "Saved" : "Saved") : board.canvas.sync === "connecting" ? "Opening…" : "Offline");
 	const chatCount = $derived(chats.chatsOn(board.docId).length);
+
+	// ── An investigation's doc: a bar under the header says how it stands, and offers what comes next ──
+	const investigation = $derived(investigationOfDoc(board.docId, session.sheets ?? null));
+	const investigationKey = $derived(investigation?.sheetId ?? null);
+	$effect(() => {
+		const sheetId = investigationKey;
+		if (!sheetId) return;
+		untrack(() => (investigationUi.open = { session, sheetId, doc: true }));
+		return () => {
+			if (investigationUi.open?.sheetId === sheetId) investigationUi.open = null;
+		};
+	});
+	/** What its agent is doing right now, for the bar. */
+	const investigationStep = $derived.by(() => {
+		const last = investigation?.state === "running" && investigation.chatId ? session.chats.peek(investigation.chatId)?.live?.activity.at(-1) : undefined;
+		return last ? activityText(last) : null;
+	});
+	/** "Ask again" on a failed investigation: the question goes to its chat once more. */
+	function askAgain() {
+		if (!investigation?.chatId) return;
+		const chat = session.chats.controller(investigation.chatId, null);
+		void chat.send(investigation.title, { boardId: board.host.boardId(), ...(board.docId ? { docId: board.docId } : {}) }).then((ok) => {
+			if (!ok) session.toast(chat.problem?.message ?? "The question could not be sent again.", "error");
+		});
+	}
 
 	const openSpec = $derived.by(() => {
 		const id = board.canvas.specs.openId;
@@ -170,7 +199,23 @@
 				{linked}
 				onstartwork={startWork ? startDocWork : undefined}
 				onaccess={holder ? openAccess : undefined}
+				band={investigation ? investigationBand : undefined}
 			/>
+			{#snippet investigationBand()}
+				{#if investigation}
+					<InvestigationBar
+						doc
+						state={investigation.state}
+						step={investigationStep}
+						blocks={investigation.blocksPosted}
+						error={investigation.error}
+						actions={session.canEdit ? CONTINUE.map((item) => ({ id: item.as, label: item.label, hint: item.hint.replace("this tab", "this doc") })) : []}
+						busy={investigationUi.busy?.startsWith(`${investigation.sheetId}:`) ? investigationUi.busy.split(":")[1] : null}
+						onaction={(id) => void investigationUi.continueAs(id as ContinueAs)}
+						onaskagain={session.canEdit ? askAgain : undefined}
+					/>
+				{/if}
+			{/snippet}
 		{/if}
 	</div>
 
