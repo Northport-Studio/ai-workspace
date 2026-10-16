@@ -196,6 +196,12 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ path: upload.path, size: pulled.size }, 200);
 	});
 
+	/** The header that saves a file under its own name: an ASCII name for old browsers, the real one (`filename*`) for the rest. */
+	const attachment = (path: string) => {
+		const name = safeFileName(path);
+		return `attachment; filename="${name.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+	};
+
 	// Raw bytes of a workspace file (images on the canvas, attachments). Plain route: the response is not JSON.
 	v1.get("/workspaces/:ws/file", async (c) => {
 		const scope = await requireWorkspace(c, c.req.param("ws"));
@@ -206,13 +212,15 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		// A restricted tab's files (images on its canvas) are its own, from the runner and from storage alike.
 		if (!container) await requireSheetPath(db, scope.auth.user.id, ws.id, path, "view", scope.auth.apiKey);
 		const type = mimeFor(path);
+		// `download=1`: the person asked to save it, so even a picture or a PDF comes as an attachment.
+		const shown = c.req.query("download") !== "1" && ((type.startsWith("image/") && type !== "image/svg+xml") || type.startsWith("video/") || type.startsWith("audio/") || type === "application/pdf");
 		const headers = {
 			"content-type": type,
 			"cache-control": "private, max-age=60",
 			// Uploaded files are untrusted: never let the browser run them as a document from the API's origin.
 			// Images, video, audio and PDF are shown in the page; anything else is a download. Under `sandbox` none of
 			// them can run script from this origin.
-			"content-disposition": (type.startsWith("image/") && type !== "image/svg+xml") || type.startsWith("video/") || type.startsWith("audio/") || type === "application/pdf" ? "inline" : `attachment; filename="${safeFileName(path)}"`,
+			"content-disposition": shown ? "inline" : attachment(path),
 			"x-content-type-options": "nosniff",
 			"content-security-policy": "default-src 'none'; sandbox",
 		};

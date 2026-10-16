@@ -8,13 +8,18 @@
  * File names can become links into the Files view: the caller passes
  * `fileHref`, which says where a name leads or null when it is not a file.
  * This module only asks; it knows nothing about which files exist.
+ *
+ * A link to a workspace file that is made to be saved (a PDF, a spreadsheet, an archive: anything but code and
+ * Markdown, or any file whose link's title is "download") is followed by a Download button. It needs `workspaceUrl`.
  */
 import MarkdownIt, { type StateCore, type StateInline } from "markdown-it";
 import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
 import { stripReviewExplanations } from "@yard/shared/review";
 import { readReference } from "@yard/shared/doc";
 import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pill.ts";
+import { ICONS } from "@yard/shared/ui/icons.ts";
 import { escapeHtml, highlightLines, languageFor } from "#lib/code/highlight.ts";
+import { downloadUrl } from "#lib/files/download.ts";
 import { previewKind } from "#lib/files/preview-kind.ts";
 
 /** Fence names people write that are not file extensions. */
@@ -109,6 +114,28 @@ function fileTextOf(tokens: { type: string; content: string }[], idx: number, hr
 	}
 }
 
+/** A path without the line it points at (`a.ts:12`, `a.ts#L12`). */
+const withoutLine = (path: string) => path.replace(/(?::\d+(?:[:-]\d+)?|#L\d+.*)$/, "");
+
+/** The file a path names is something to save rather than read in place: not code, not Markdown. */
+const savable = (path: string) => {
+	const kind = previewKind(withoutLine(path));
+	return kind !== "code" && kind !== "markdown";
+};
+
+/** The Download button after a link to the file `path`, served at `url`. */
+function downloadButton(path: string, url: string): string {
+	const name = fileNameOf(withoutLine(path));
+	const label = escapeHtml(`Download ${name}`);
+	return `<a href="${escapeHtml(downloadUrl(url))}" download="${escapeHtml(name)}" class="file-download" data-file-download aria-label="${label}" title="${label}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS.download}</svg></a>`;
+}
+
+/** Where the file a link or a name points at is saved from, when it gets a Download button. */
+function saveUrlOf(env: unknown, text: string, asked: boolean): string | null {
+	if (!asked && !savable(text)) return null;
+	return (env as RenderOptions | undefined)?.workspaceUrl?.(text) ?? null;
+}
+
 const renderLinkOpen = md.renderer.rules.link_open ?? ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
 md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
 	const token = tokens[idx]!;
@@ -116,6 +143,10 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
 	const file = text ? fileHrefOf(env, text) : null;
 	// A relative target written as a link, never a bare name the linkifier guessed at.
 	const raw = !file && text && token.markup !== "linkify" ? ((env as RenderOptions | undefined)?.workspaceUrl?.(text) ?? null) : null;
+	// A bare name the linkifier guessed at gets the button only when it is a file that exists here.
+	const asked = (token.attrGet("title") ?? "").trim().toLowerCase() === "download";
+	if (text && (file || raw)) token.meta = { ...(token.meta ?? {}), save: saveUrlOf(env, text, asked), saveName: text };
+	if (asked) token.attrs = token.attrs?.filter(([name]) => name !== "title") ?? null;
 	if (file) {
 		// Inside the app: the router takes it, in this tab.
 		token.attrSet("href", file);
@@ -132,11 +163,33 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
 	return renderLinkOpen(tokens, idx, options, env, self);
 };
 
+const renderLinkClose = md.renderer.rules.link_close ?? ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+md.renderer.rules.link_close = (tokens, idx, options, env, self) => {
+	const html = renderLinkClose(tokens, idx, options, env, self);
+	const open = openingOf(tokens, idx);
+	const meta = open?.meta as { save?: string | null; saveName?: string } | null | undefined;
+	return meta?.save && meta.saveName ? html + downloadButton(meta.saveName, meta.save) : html;
+};
+
+/** The `link_open` a `link_close` at `idx` ends. */
+function openingOf<T extends { type: string }>(tokens: T[], idx: number): T | null {
+	let depth = 0;
+	for (let i = idx - 1; i >= 0; i--) {
+		const type = tokens[i]!.type;
+		if (type === "link_close") depth++;
+		else if (type === "link_open" && depth-- === 0) return tokens[i]!;
+	}
+	return null;
+}
+
 const renderCode = md.renderer.rules.code_inline!;
 md.renderer.rules.code_inline = (tokens, idx, options, env, self) => {
 	const code = renderCode(tokens, idx, options, env, self);
-	const file = insideLink(tokens, idx) ? null : fileHrefOf(env, tokens[idx]!.content);
-	return file ? `<a href="${escapeHtml(file)}" ${FILE_LINK}>${code}</a>` : code;
+	const text = tokens[idx]!.content;
+	const file = insideLink(tokens, idx) ? null : fileHrefOf(env, text);
+	if (!file) return code;
+	const save = saveUrlOf(env, text, false);
+	return `<a href="${escapeHtml(file)}" ${FILE_LINK}>${code}</a>${save ? downloadButton(text, save) : ""}`;
 };
 
 const MARKERS = ["chat-questions", "chat-actions"];

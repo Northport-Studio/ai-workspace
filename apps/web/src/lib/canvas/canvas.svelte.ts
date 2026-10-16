@@ -59,6 +59,7 @@ import { CommentsState } from "#lib/comments/comments.svelte.ts";
 import { FRAME_NOTICE, frameTarget } from "./frame.ts";
 import { boundsOf, FRAME_PAD, frameAt, frameFixes, framesAround, growToHold, layoutFrames, type Box, type FrameLayout } from "./frames.ts";
 import { personColor } from "#lib/editor/caret.ts";
+import { saveFile } from "#lib/files/download.ts";
 import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
 import { clampZoom, ESTIMATED_HEIGHT, intersects, nearestRect, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
 import { authorsOf, blockAuthor, needsMembers, type Member } from "./ownership.ts";
@@ -1991,11 +1992,7 @@ export class CanvasState {
 
 	download(block: BlockOf<"file">): void {
 		if (!block.file || block.uploading) return;
-		const link = document.createElement("a");
-		link.href = this.host.fileUrl(block.file);
-		link.download = block.title;
-		link.rel = "noopener";
-		link.click();
+		saveFile(this.host.fileUrl(block.file), block.title);
 	}
 
 	// ── Selection, modes, editing ──────────────────────────────────────────

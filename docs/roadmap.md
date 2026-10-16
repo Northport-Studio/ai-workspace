@@ -265,6 +265,15 @@ The sidebar of places, Home with the work composer, the context picker, investig
   click handling, so its pictures still open as files.
 - **A comment pinned to a spot on the picture** (a click marks where), sent as coordinates with the comment.
 
+### Downloading files, the rest
+
+- **A folder as one archive.** Download is offered for a file only; a folder (or several selected files) needs a zip
+  made on the runner and streamed through the API.
+- **Files over 25 MB.** The `/file` route reads the whole file over the link (`fs.read`, `maxBytes` 25 MB), so a
+  larger file cannot be downloaded from the runner. It needs a streamed read, or a signed URL from the bucket copy.
+- **Files in a project's worktree from chat.** A reply's Download button uses the chat's own directory (`srcOf` in
+  `ChatSidebar.svelte`), so a file inside a repository checkout gets none.
+
 ### A workspace's feedback, the rest
 
 - **New entries while the page is open.** The inbox is read when the page opens and after each action; an entry

@@ -5,7 +5,7 @@ description: Upload files, preview them on the board, browse the workspace's fil
 section: How-to
 group: Plan on the board
 order: 3
-updated: 2026-10-15
+updated: 2026-10-16
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -80,8 +80,8 @@ open the page at that file. On a project's page Files is the project's
   context when it belongs to a project; a dot marks files already there, and
   the toast's **Show on board** goes to the block.
 - The row's **…** menu (or a right-click on the row) also copies or moves
-  the file between a project and the workspace, and has **Copy path** and
-  **Delete…**. Delete asks first; a folder goes with everything in it, and
+  the file between a project and the workspace, and has **Download**,
+  **Copy path** and **Delete…**. Delete asks first; a folder goes with everything in it, and
   the file's tabs close. What Yard keeps for itself (a project's folder,
   `repos/`, `.yard/`) has no Delete.
 - Drag a file row onto the [Start work composer](canvas.md#start-work) to
@@ -192,7 +192,13 @@ never listed.
 
 ## Downloading
 
-Use **Download** in a file block's expanded view, or **Download** on a file
-attached to a note. While the runner is offline, images and files are served
+Use **Download** in a file row's **…** menu on the Files page or a project's
+Files tab, in the file dialog, in a file block's expanded view, or on a file
+attached to a note. A file is always saved under its own name, pictures and
+PDFs included, rather than opened in a tab.
+
+When an agent links a file it made for you (a PDF, a spreadsheet, an archive)
+in a reply or in a Markdown file such as a report, a **Download** button
+follows the link; see [the chat](chat.md#files-to-download). While the runner is offline, images and files are served
 from the workspace's stored copy when your organization has
 [storage](storage.md) set up.

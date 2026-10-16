@@ -3,7 +3,7 @@
 	 * What can be done with one row of a file tree: open it, put it on a
 	 * canvas, copy or move it between a project and the workspace, copy its
 	 * path, delete it. The same menu in every tree; what it offers depends on
-	 * where the file lives.
+	 * where the file lives. Downloading and copying the path work read-only too.
 	 */
 	import { Icon, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
 	import { isImagePath, type CodeRoot } from "#lib/code/roots.ts";
@@ -124,6 +124,9 @@
 				{/if}
 			{/if}
 			<MenuDivider />
+			{#if !node.dir}
+				<MenuItem onselect={() => files.download(root, node.path)}>{#snippet leading()}<Icon name="download" size={16} class="flex-none text-fg-muted" />{/snippet}Download</MenuItem>
+			{/if}
 			<MenuItem onselect={() => void files.copyPath(root, node.path)}>{#snippet leading()}<Icon name="copy" size={16} class="flex-none text-fg-muted" />{/snippet}Copy path</MenuItem>
 			{#if files.canEdit && !undeletable}
 				<span class="contents" data-menu-delete>

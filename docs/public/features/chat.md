@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-15
+updated: 2026-10-16
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -402,6 +402,16 @@ project's report open the same way. From the viewer you can:
   send them together.
 
 Hold ⌘ or Ctrl when clicking to open the file instead of the lightbox.
+
+### Files to download {#files-to-download}
+
+When an agent makes a file for you to take away (a PDF, a spreadsheet, a
+slide deck, an archive) it links it in the reply, and a **Download** button
+(the arrow) follows the link: one click saves the file under its own name.
+The same button follows a file named in code (`` `out/menu.pdf` ``) when the
+file is there. Code and Markdown files only open in Yard, unless the link
+asks for a download (`[spec](spec.md "download")`). Links in Markdown files
+shown in Yard, such as a project's report, get the same button.
 
 Agents name repository files, pull requests, issues and commits by their
 address on GitHub, so what they write still works when it is copied out of

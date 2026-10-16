@@ -192,6 +192,30 @@
 		text-decoration: none !important;
 	}
 
+	/* "Download" right after a link to a workspace file in rendered Markdown (markup from `lib/chat/markdown.ts`). */
+	.file-download {
+		display: inline-grid;
+		place-items: center;
+		width: 22px;
+		height: 22px;
+		margin-left: 2px;
+		border-radius: var(--radius-control);
+		color: var(--text-muted) !important;
+		text-decoration: none !important;
+		vertical-align: -4px;
+		transition:
+			color 100ms,
+			background 100ms;
+	}
+	.file-download:hover {
+		background: var(--surface-hover);
+		color: var(--text) !important;
+	}
+	.file-download:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+
 	/* Dot grid of the board; offset follows the pan position. The dots are the grid, not decoration. */
 	.canvas-dots {
 		background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px); /* tokens-allow: the board's dot grid */
