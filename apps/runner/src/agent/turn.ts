@@ -348,7 +348,7 @@ export class TurnRunner {
 			try {
 				if (cancelled) return done(130);
 				await setup.begin({ headless: options.headless ?? true });
-				const code = await body({ spec, cwd, setup, adapter, emit, memoryBefore, cancelled: () => cancelled, onKill: (fn) => {
+				const code = await body({ driver: this.deps.driver, spec, cwd, setup, adapter, emit, memoryBefore, cancelled: () => cancelled, onKill: (fn) => {
 					kill = fn;
 					if (cancelled) fn();
 				} });
@@ -634,6 +634,7 @@ export class TurnRunner {
 
 /** What a session's body works with (`runSession`). */
 export interface SessionContext {
+	driver: BoxDriver;
 	spec: BoxSpec;
 	cwd: string;
 	setup: AgentSetup;

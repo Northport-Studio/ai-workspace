@@ -2,7 +2,7 @@ import { isValidContainerSlug } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
-import type { AgentTurnParams, ConflictActor, ConflictRecord, GitAuthor, LoadPolicy, RootRef, SealTarget, WorkspaceAccount } from "@yard/shared/protocol";
+import type { AgentTerminalParams, ConflictActor, ConflictRecord, GitAuthor, LoadPolicy, RootRef, SealTarget, WorkspaceAccount } from "@yard/shared/protocol";
 import { blockMetadata } from "./box/metadata-block.ts";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
@@ -19,7 +19,9 @@ import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
 import { BackgroundWatcher, listTaggedProcesses, stopProcesses } from "./agent/background.ts";
 import { BoxPortProxy, listBoxPorts } from "./box/port-proxy.ts";
-import { TurnRunner } from "./agent/turn.ts";
+import { type TurnBox, TurnRunner } from "./agent/turn.ts";
+import type { AgentSessionParams } from "./agent/setup.ts";
+import { AgentTerminal } from "./agent/terminal.ts";
 import { attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
 import { decide, digest } from "./conflicts/reconcile.ts";
@@ -115,7 +117,12 @@ interface LiveTurn {
 	startNow(): void;
 	stopTask(id: string): void;
 	sendMessage(id: string, text: string): void;
+	/** A terminal session's own chunks from the API (`AgentTerminalInput`). */
+	input?(chunk: unknown): void;
 }
+
+/** How a running agent session is steered from its stream. */
+type LiveControls = Pick<LiveTurn, "cancel" | "startNow" | "stopTask" | "sendMessage" | "input">;
 
 export interface RunnerOptions {
 	/** Host command runner; replaced in tests. */
@@ -384,6 +391,7 @@ export class Runner {
 			chown: (path) => this.chownAsRoot(path),
 			enableFake: config.enableFakeAgent,
 			timeScale: options.loginTimeScale,
+			ptys: this.ptys,
 		});
 		this.boxes.onStatus = (spec, running, info) => {
 			// A box that starts has a new cgroup: its kill count starts again. One that stops gives back what it borrowed.
@@ -498,6 +506,9 @@ export class Runner {
 
 	/** Cancel functions of agent turns running now, by `<workspace>:<container slug>`. */
 	private readonly turnCancels = new Map<string, Set<() => void>>();
+
+	/** Agent terminal sessions whose CLI has not started yet, by terminal id: attaching to one waits for it. */
+	private readonly startingTerminals = new Set<string>();
 
 	/** Agent turns by turn id, from their start until a stream has their end (or nobody came back for it). */
 	private readonly liveTurns = new Map<string, LiveTurn>();
@@ -1352,156 +1363,9 @@ export class Runner {
 			}
 		});
 
-		r.stream("agent.turn", async (p, stream) => {
-			// Commands from the API come on whichever stream is attached; a dropped link leaves the turn running for a while.
-			const follow = (turn: LiveTurn) => {
-				turn.sink = stream;
-				stream.onData((chunk) => {
-					const type = (chunk as { type?: string }).type;
-					if (type === "cancel") turn.cancel();
-					else if (type === "start") turn.startNow();
-					else if (type === "stop_task") {
-						const id = (chunk as { id?: unknown }).id;
-						if (typeof id === "string") turn.stopTask(id);
-					} else if (type === "user_message") {
-						const { id, text } = chunk as { id?: unknown; text?: unknown };
-						if (typeof id === "string" && typeof text === "string") turn.sendMessage(id, text);
-					}
-				});
-				stream.onEnd((info) => {
-					if (turn.sink !== stream) return;
-					if (turn.ended !== null) return void this.liveTurns.delete(p.turnId);
-					// The API ended the stream itself: stop the agent rather than let it run unobserved. The stream stays
-					// its sink (writes to it go nowhere), so the turn is forgotten when it ends.
-					if (!info.dropped) return turn.cancel();
-					turn.sink = null;
-					log.info("turn_detached", { turn: p.turnId, note: "the agent keeps working until the API attaches again" });
-					if (turn.grace) clearTimeout(turn.grace);
-					turn.grace = setTimeout(() => {
-						if (this.liveTurns.get(p.turnId) !== turn || turn.sink) return;
-						this.liveTurns.delete(p.turnId);
-						if (turn.ended !== null) return;
-						log.info("turn_abandoned", { turn: p.turnId, note: "the API did not come back for this turn" });
-						turn.cancel();
-					}, TURN_DETACHED_GRACE_MS);
-					turn.grace.unref?.();
-				});
-			};
+		r.stream("agent.turn", (p, stream) => this.agentStream(p, stream, (prepare, opened, send) => this.turns.run(prepare, opened, send)));
 
-			if (p.reattach) {
-				const turn = this.liveTurns.get(p.turnId);
-				if (!turn) return stream.end(1, "turn_gone");
-				if (turn.grace) clearTimeout(turn.grace);
-				turn.grace = null;
-				follow(turn);
-				// After the stream is open, so the API is listening: it keeps only a few chunks that come before.
-				setTimeout(() => {
-					if (turn.sink !== stream) return;
-					for (const event of turn.missed.splice(0)) stream.write(event);
-					if (turn.ended === null) return;
-					this.liveTurns.delete(p.turnId);
-					stream.end(turn.ended);
-				}, 0);
-				return;
-			}
-
-			// Carrying on from a turn that was cut off: if that one still runs here unobserved, it stops first.
-			const before = p.supersedes ? this.liveTurns.get(p.supersedes) : undefined;
-			if (p.supersedes && before) {
-				if (before.grace) clearTimeout(before.grace);
-				before.cancel();
-				// cancel() sends SIGTERM, then SIGKILL after 2s; give it that long plus a margin.
-				const deadline = Date.now() + 5_000;
-				while (before.ended === null && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
-				if (this.liveTurns.get(p.supersedes) === before) this.liveTurns.delete(p.supersedes);
-			}
-
-			const account = this.account(p.workspaceId);
-			const container = p.container ?? null;
-			if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
-			if (p.loadPolicy) this.setLoadPolicy(p.loadPolicy);
-			// Only the spec now: the box starts (and is held) once the turn leaves the queue, so a waiting turn costs no container.
-			const spec = this.boxes.spec(account, container);
-			let release = () => {};
-			const prepare = async (emit: (event: AgentEvent) => void) => {
-				await this.boxes.ensure(spec);
-				this.runOwners.set(spec.runDir, account);
-				release = this.boxes.hold(spec.id, { kind: "turn", workspaceId: p.workspaceId, container, turnId: p.turnId });
-				await this.stopLeftovers(spec, p.turnId, p.keepBackground ?? [], emit);
-				return { spec, cwd: spec.workdir, release: () => release() };
-			};
-			const ref = { workspaceId: p.workspaceId, container };
-			const turnKey = `${p.workspaceId}:${container ?? ""}`;
-			this.turnsIn.set(turnKey, (this.turnsIn.get(turnKey) ?? 0) + 1);
-			const cancels = this.turnCancels.get(turnKey) ?? new Set<() => void>();
-			this.turnCancels.set(turnKey, cancels);
-			const stop = () => turn.cancel();
-			cancels.add(stop);
-			let counted = true;
-			const uncount = () => {
-				if (!counted) return;
-				counted = false;
-				this.turnsIn.set(turnKey, Math.max(0, (this.turnsIn.get(turnKey) ?? 1) - 1));
-				cancels.delete(stop);
-				if (!cancels.size && this.turnCancels.get(turnKey) === cancels) this.turnCancels.delete(turnKey);
-			};
-			const turn: LiveTurn = { sink: null, missed: [], grace: null, ended: null, cancel: () => {}, startNow: () => {}, stopTask: () => {}, sendMessage: () => {} };
-			this.liveTurns.set(p.turnId, turn);
-			const send = (event: AgentEvent) => {
-				if (turn.sink) return turn.sink.write(event);
-				turn.missed.push(event);
-				if (turn.missed.length <= TURN_MISSED_MAX) return;
-				const delta = turn.missed.findIndex((e) => e.type === "text.delta");
-				turn.missed.splice(delta === -1 ? 0 : delta, 1);
-			};
-			follow(turn);
-			// A sealed sign-in or key is opened here, in this process, for this turn only (decision 22). Its refreshed
-			// tokens go back sealed (`credentialReturns`), never in plain on the turn's stream.
-			const sealedTurn = !!(p.sealedCredentials || p.sealedApiKey);
-			if (p.accountId && p.sealTo?.length) this.sealTargets.set(p.accountId, p.sealTo);
-			const opened: AgentTurnParams = {
-				...p,
-				credentials: p.sealedCredentials ? await this.vault.open(p.sealedCredentials.sealed, p.sealedCredentials.aad) : p.credentials,
-				apiKey: p.sealedApiKey ? await this.vault.open(p.sealedApiKey.sealed, p.sealedApiKey.aad) : p.apiKey,
-				sealedCredentials: undefined,
-				sealedApiKey: undefined,
-			};
-			const { cancel, startNow, stopTask, sendMessage } = this.turns.run(prepare, opened, (event) => {
-				if (sealedTurn && event.type === "credentials") return;
-				send(event);
-				if (event.type !== "done") return;
-				// What the turn left running is followed from now on, until it ends.
-				if (event.background?.length) this.background.watch(spec, [p.turnId], event.background);
-				this.testRuns.watch(spec);
-				// A home being archived or removed is left alone: reopening its canvas now would report it missing.
-				const gone = !this.homeExpected(p.workspaceId);
-				// Whatever the agent wrote to canvas files or the spec is picked up now rather than at the next poll.
-				void (gone ? Promise.resolve() : this.docs.rescan(ref).catch(() => {})).then(() => {
-					// A prototype round the agent wrote to its manifest without `yard-canvas prototype` reaches its block now.
-					if (!gone) {
-						try {
-							this.docs.followPrototypes(p.workspaceId, container);
-						} catch (err) {
-							log.warn("prototype_follow_failed", { turn: p.turnId, error: String(err) });
-						}
-					}
-					uncount();
-					if (!gone) {
-						this.api.emit("git.changed", { workspaceId: p.workspaceId, container, repo: null });
-						this.sync.schedule(account);
-					}
-					turn.ended = event.code;
-					// No stream: the result waits for the API to attach again (or for the grace to run out).
-					if (!turn.sink) return;
-					this.liveTurns.delete(p.turnId);
-					turn.sink.end(event.code);
-				});
-			});
-			turn.cancel = cancel;
-			turn.startNow = startNow;
-			turn.stopTask = stopTask;
-			turn.sendMessage = sendMessage;
-		});
+		r.stream("agent.terminal", (p, stream) => this.agentStream(p, stream, (prepare, opened, send) => this.startTerminal(prepare, opened, send), { input: true }));
 
 		r.stream("agent.login", async (p, stream) => {
 			// A new sign-in leaves this runner sealed for the vaults the API named (decision 22), never in plain.
@@ -1576,6 +1440,36 @@ export class Runner {
 		});
 
 		r.stream("pty.open", async (p, stream) => {
+			if (p.terminalId.startsWith("login-") || p.terminalId.startsWith("agent-")) {
+				// A sign-in's CLI (`LoginManager` registers it while the attempt runs), or an agent's (`agent.terminal`):
+				// attach to it, never start a shell for this id. A "close" only detaches: the attempt (or the chat) decides
+				// when the CLI ends.
+				// An agent's session that is still starting (waiting for a slot, its settings, its transcript follower): wait for it.
+				if (!this.ptys.get(p.terminalId) && this.startingTerminals.has(p.terminalId)) {
+					stream.write({ type: "system", message: "Starting the agent…" });
+					const deadline = Date.now() + 10 * 60_000;
+					while (!this.ptys.get(p.terminalId) && this.startingTerminals.has(p.terminalId) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+				}
+				const session = this.ptys.get(p.terminalId);
+				if (!session || session.exited) {
+					stream.write({ type: "system", message: p.terminalId.startsWith("agent-") ? "This agent session has ended. Open it again from the chat." : "This sign-in is not running." });
+					return stream.end(0);
+				}
+				const detach = session.attach((chunk) => {
+					stream.write(chunk);
+					if (chunk.type === "system" && session.exited) stream.end(0);
+				});
+				if (!p.watch) {
+					session.resize(p.cols, p.rows);
+					stream.onData((chunk) => {
+						const c = chunk as { type?: string; data?: unknown; cols?: unknown; rows?: unknown };
+						if (c.type === "input" && typeof c.data === "string") session.write(c.data);
+						else if (c.type === "resize" && typeof c.cols === "number" && typeof c.rows === "number") session.resize(c.cols, c.rows);
+					});
+				}
+				stream.onEnd(detach);
+				return;
+			}
 			if (p.watch) {
 				// Watching someone else's shell: its output only. Nothing typed reaches it, and no shell is started.
 				const existing = this.ptys.get(p.terminalId);
@@ -1637,6 +1531,196 @@ export class Runner {
 				release();
 			});
 		});
+	}
+
+	/**
+	 * A stream that runs an agent CLI in a box for a chat (`agent.turn`, `agent.terminal`): the session outlives a
+	 * dropped link for a while and a new stream attaches to it (`reattach`), it holds the box and a slot of the
+	 * runner's, and what it changed on disk is picked up when it ends. `start` runs the CLI and answers how to steer it.
+	 */
+	private async agentStream<P extends AgentSessionParams & { supersedes?: string; keepBackground?: string[] }>(p: P, stream: StreamContext, start: (prepare: (emit: (event: AgentEvent) => void) => Promise<TurnBox>, opened: P, send: (event: AgentEvent) => void) => LiveControls, options: { input?: boolean } = {}): Promise<void> {
+		// Commands from the API come on whichever stream is attached; a dropped link leaves the turn running for a while.
+		const follow = (turn: LiveTurn) => {
+			turn.sink = stream;
+			stream.onData((chunk) => {
+				const type = (chunk as { type?: string }).type;
+				// A terminal session takes its own chunks (typing, size, a message, close).
+				if (turn.input && type !== "cancel" && type !== "start") return turn.input(chunk);
+				if (type === "cancel") turn.cancel();
+				else if (type === "start") turn.startNow();
+				else if (type === "stop_task") {
+					const id = (chunk as { id?: unknown }).id;
+					if (typeof id === "string") turn.stopTask(id);
+				} else if (type === "user_message" && !turn.input) {
+					const { id, text } = chunk as { id?: unknown; text?: unknown };
+					if (typeof id === "string" && typeof text === "string") turn.sendMessage(id, text);
+				}
+			});
+			stream.onEnd((info) => {
+				if (turn.sink !== stream) return;
+				if (turn.ended !== null) return void this.liveTurns.delete(p.turnId);
+				// The API ended the stream itself: stop the agent rather than let it run unobserved. The stream stays
+				// its sink (writes to it go nowhere), so the turn is forgotten when it ends.
+				if (!info.dropped) return turn.cancel();
+				turn.sink = null;
+				log.info("turn_detached", { turn: p.turnId, note: "the agent keeps working until the API attaches again" });
+				if (turn.grace) clearTimeout(turn.grace);
+				turn.grace = setTimeout(() => {
+					if (this.liveTurns.get(p.turnId) !== turn || turn.sink) return;
+					this.liveTurns.delete(p.turnId);
+					if (turn.ended !== null) return;
+					log.info("turn_abandoned", { turn: p.turnId, note: "the API did not come back for this turn" });
+					turn.cancel();
+				}, TURN_DETACHED_GRACE_MS);
+				turn.grace.unref?.();
+			});
+		};
+
+		if (p.reattach) {
+			const turn = this.liveTurns.get(p.turnId);
+			if (!turn) return stream.end(1, "turn_gone");
+			if (turn.grace) clearTimeout(turn.grace);
+			turn.grace = null;
+			follow(turn);
+			// After the stream is open, so the API is listening: it keeps only a few chunks that come before.
+			setTimeout(() => {
+				if (turn.sink !== stream) return;
+				for (const event of turn.missed.splice(0)) stream.write(event);
+				if (turn.ended === null) return;
+				this.liveTurns.delete(p.turnId);
+				stream.end(turn.ended);
+			}, 0);
+			return;
+		}
+
+		// Carrying on from a turn that was cut off: if that one still runs here unobserved, it stops first.
+		const before = p.supersedes ? this.liveTurns.get(p.supersedes) : undefined;
+		if (p.supersedes && before) {
+			if (before.grace) clearTimeout(before.grace);
+			before.cancel();
+			// cancel() sends SIGTERM, then SIGKILL after 2s; give it that long plus a margin.
+			const deadline = Date.now() + 5_000;
+			while (before.ended === null && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+			if (this.liveTurns.get(p.supersedes) === before) this.liveTurns.delete(p.supersedes);
+		}
+
+		const account = this.account(p.workspaceId);
+		const container = p.container ?? null;
+		if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
+		if (p.loadPolicy) this.setLoadPolicy(p.loadPolicy);
+		// Only the spec now: the box starts (and is held) once the turn leaves the queue, so a waiting turn costs no container.
+		const spec = this.boxes.spec(account, container);
+		let release = () => {};
+		const prepare = async (emit: (event: AgentEvent) => void) => {
+			await this.boxes.ensure(spec);
+			this.runOwners.set(spec.runDir, account);
+			release = this.boxes.hold(spec.id, { kind: "turn", workspaceId: p.workspaceId, container, turnId: p.turnId });
+			await this.stopLeftovers(spec, p.turnId, p.keepBackground ?? [], emit);
+			return { spec, cwd: spec.workdir, release: () => release() };
+		};
+		const ref = { workspaceId: p.workspaceId, container };
+		const turnKey = `${p.workspaceId}:${container ?? ""}`;
+		this.turnsIn.set(turnKey, (this.turnsIn.get(turnKey) ?? 0) + 1);
+		const cancels = this.turnCancels.get(turnKey) ?? new Set<() => void>();
+		this.turnCancels.set(turnKey, cancels);
+		const stop = () => turn.cancel();
+		cancels.add(stop);
+		let counted = true;
+		const uncount = () => {
+			if (!counted) return;
+			counted = false;
+			this.turnsIn.set(turnKey, Math.max(0, (this.turnsIn.get(turnKey) ?? 1) - 1));
+			cancels.delete(stop);
+			if (!cancels.size && this.turnCancels.get(turnKey) === cancels) this.turnCancels.delete(turnKey);
+		};
+		const turn: LiveTurn = { sink: null, missed: [], grace: null, ended: null, cancel: () => {}, startNow: () => {}, stopTask: () => {}, sendMessage: () => {}, input: options.input ? () => {} : undefined };
+		this.liveTurns.set(p.turnId, turn);
+		const send = (event: AgentEvent) => {
+			if (turn.sink) return turn.sink.write(event);
+			turn.missed.push(event);
+			if (turn.missed.length <= TURN_MISSED_MAX) return;
+			const delta = turn.missed.findIndex((e) => e.type === "text.delta");
+			turn.missed.splice(delta === -1 ? 0 : delta, 1);
+		};
+		follow(turn);
+		// A sealed sign-in or key is opened here, in this process, for this turn only (decision 22). Its refreshed
+		// tokens go back sealed (`credentialReturns`), never in plain on the turn's stream.
+		const sealedTurn = !!(p.sealedCredentials || p.sealedApiKey);
+		if (p.accountId && p.sealTo?.length) this.sealTargets.set(p.accountId, p.sealTo);
+		const opened: P = {
+			...p,
+			credentials: p.sealedCredentials ? await this.vault.open(p.sealedCredentials.sealed, p.sealedCredentials.aad) : p.credentials,
+			apiKey: p.sealedApiKey ? await this.vault.open(p.sealedApiKey.sealed, p.sealedApiKey.aad) : p.apiKey,
+			sealedCredentials: undefined,
+			sealedApiKey: undefined,
+		};
+		const controls = start(prepare, opened, (event) => {
+			if (sealedTurn && event.type === "credentials") return;
+			send(event);
+			if (event.type !== "done") return;
+			// What the turn left running is followed from now on, until it ends.
+			if (event.background?.length) this.background.watch(spec, [p.turnId], event.background);
+			this.testRuns.watch(spec);
+			// A home being archived or removed is left alone: reopening its canvas now would report it missing.
+			const gone = !this.homeExpected(p.workspaceId);
+			// Whatever the agent wrote to canvas files or the spec is picked up now rather than at the next poll.
+			void (gone ? Promise.resolve() : this.docs.rescan(ref).catch(() => {})).then(() => {
+				// A prototype round the agent wrote to its manifest without `yard-canvas prototype` reaches its block now.
+				if (!gone) {
+					try {
+						this.docs.followPrototypes(p.workspaceId, container);
+					} catch (err) {
+						log.warn("prototype_follow_failed", { turn: p.turnId, error: String(err) });
+					}
+				}
+				uncount();
+				if (!gone) {
+					this.api.emit("git.changed", { workspaceId: p.workspaceId, container, repo: null });
+					this.sync.schedule(account);
+				}
+				turn.ended = event.code;
+				// No stream: the result waits for the API to attach again (or for the grace to run out).
+				if (!turn.sink) return;
+				this.liveTurns.delete(p.turnId);
+				turn.sink.end(event.code);
+			});
+		});
+		Object.assign(turn, controls);
+	}
+
+	/** An agent's interactive CLI on a PTY, registered as its terminal (`agent.terminal`), in a slot like a turn. */
+	private startTerminal(prepare: (emit: (event: AgentEvent) => void) => Promise<TurnBox>, p: AgentTerminalParams, send: (event: AgentEvent) => void): LiveControls {
+		const terminal = new AgentTerminal(p.terminalId);
+		// Until its CLI runs, a browser attaching to it waits (`pty.open`).
+		this.startingTerminals.add(p.terminalId);
+		const started = () => this.startingTerminals.delete(p.terminalId);
+		const session = this.turns.runSession(
+			prepare,
+			p,
+			(event) => {
+				if (event.type === "done") started();
+				send(event);
+			},
+			(ctx) =>
+				terminal.run(ctx, { cols: p.cols, rows: p.rows }, (t) => {
+					this.ptys.openWith(p.terminalId, () => t, () => {});
+					started();
+				}),
+			{ headless: false },
+		);
+		return {
+			cancel: session.cancel,
+			startNow: session.startNow,
+			stopTask: () => {},
+			sendMessage: (_id, text) => terminal.type(text),
+			input: (chunk) => {
+				const c = chunk as { type?: string; data?: unknown; cols?: unknown; rows?: unknown; text?: unknown };
+				if (c.type === "user_message" && typeof c.text === "string") terminal.type(c.text);
+				else if (c.type === "input" && typeof c.data === "string") terminal.write(c.data);
+				else if (c.type === "resize" && typeof c.cols === "number" && typeof c.rows === "number") terminal.resize(c.cols, c.rows);
+				else if (c.type === "close") session.cancel();
+			},
+		};
 	}
 
 	/**
@@ -1731,7 +1815,7 @@ export class Runner {
 		const found = await detectCapabilities(this.config);
 		this.boxes.gpuAvailable = found.gpu.length > 0;
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
-		return { ...found, hosting: await this.hosting.capabilities(), vault: true, quota: this.quota.report() };
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, quota: this.quota.report() };
 	}
 
 	/** Records whether an update waits for the runner to be idle, and tells the API when that changes. */

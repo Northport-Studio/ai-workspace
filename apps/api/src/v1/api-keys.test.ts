@@ -83,6 +83,10 @@ describe("API keys", () => {
 			["POST", `/v1/orgs/${orgId}/vault/grants/rnr_whatever`, {}],
 			["DELETE", `/v1/orgs/${orgId}/vault/grants/rnr_whatever`],
 			["POST", `/v1/orgs/${orgId}/vault/rotate`, {}],
+			// Sessions that hold agent credentials: a chat's agent in a terminal, and a sign-in's terminal.
+			["POST", "/v1/chats/cht_whatever/terminal", {}],
+			["DELETE", "/v1/chats/cht_whatever/terminal"],
+			["POST", "/v1/agent-accounts/agt_whatever/login/terminal", {}],
 		] as const) expect(await refused(method, path, json)).toEqual([path, 403, "key_not_allowed"]);
 		// Reading them is fine (the CLI seals with the vault's public key).
 		expect((await withKey(secret, `/v1/orgs/${orgId}/members`)).status).toBe(200);

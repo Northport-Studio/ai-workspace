@@ -321,7 +321,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(listTerminals, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
-		return c.json({ terminals: terminals.forWorkspace(scope.workspace.id).filter((t) => !t.appInstanceId).map(({ id, container, title }) => ({ id, container, title })) }, 200);
+		return c.json({ terminals: terminals.forWorkspace(scope.workspace.id).filter((t) => !t.appInstanceId).map(({ id, container, title, agent }) => ({ id, container, title, ...(agent ? { agent: { chatId: agent.chatId } } : {}) })) }, 200);
 	});
 
 	v1.openapi(createTerminal, async (c) => {
@@ -331,7 +331,8 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const container = containerOf(body.container);
 		// Other editors can watch a terminal but only its opener types in it (ws/terminal.ts). Unless another one is asked
 		// for, the caller's own first open terminal of the workspace (or of the container) answers.
-		const open = terminals.forWorkspace(scope.workspace.id).filter((t) => t.container === container && !t.appInstanceId);
+		// An agent's terminal is its chat's, not a shell of the panel's.
+		const open = terminals.forWorkspace(scope.workspace.id).filter((t) => t.container === container && !t.appInstanceId && !t.agent);
 		const own = open.find((t) => t.userId === scope.auth.user.id);
 		if (own && !body.new) return c.json({ id: own.id, container: own.container, title: own.title }, 200);
 		if (open.length >= MAX_TERMINALS) throw new RequestError(409, "too_many_terminals", "Close a terminal before opening another.");
@@ -347,6 +348,8 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, ws, "edit");
 		const record = terminals.get(id);
 		if (!record || record.workspaceId !== scope.workspace.id) throw new RequestError(404, "terminal_not_found");
+		// Ended from its chat (`DELETE /v1/chats/{id}/terminal`): closing its tab only detaches.
+		if (record.agent) throw new RequestError(409, "agent_terminal", "This is an agent's terminal. End it from its chat.");
 		terminals.remove(id);
 		deps.terminalClosed.forEach((fn) => fn(record));
 		return c.json({ ok: true as const }, 200);

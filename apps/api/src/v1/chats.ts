@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, RequestError } from "@yard/shared";
 import { compactedStart } from "@yard/shared/chat";
-import { BlockChatState, Chat, ChatMessage, ChatQueueItem, ChatSummary, ChatUsage, ContinueChatBody, ContinueChatResult, CreateChatBody, EditQueuedBody, Ok, OpenBlockChatBody, SendChatBody } from "@yard/shared/contract";
+import { BlockChatState, Chat, ChatMessage, ChatQueueItem, ChatSummary, ChatTerminal, ChatUsage, ContinueChatBody, ContinueChatResult, CreateChatBody, EditQueuedBody, Ok, OpenBlockChatBody, OpenChatTerminalBody, SendChatBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import { and, eq, inArray } from "drizzle-orm";
 import type { App, AppEnv } from "../app.ts";
@@ -69,6 +69,16 @@ const continueChat = createRoute({
 	request: { params: IdParam, body: jsonBody(ContinueChatBody) },
 	responses: { 200: jsonRes(ContinueChatResult), ...errorResponses },
 });
+const openTerminal = createRoute({
+	method: "post",
+	path: "/chats/{id}/terminal",
+	tags,
+	summary:
+		"Open the chat's agent as its own CLI (Claude Code, Codex) in a terminal session that carries the chat's conversation on: its owner types in it, other editors watch, and the chat follows it. Answers the live session's terminal if there is one. Only the chat's owner; 409 `turn_running` while a turn runs.",
+	request: { params: IdParam, body: jsonBody(OpenChatTerminalBody) },
+	responses: { 200: jsonRes(ChatTerminal), ...errorResponses },
+});
+const endTerminal = createRoute({ method: "delete", path: "/chats/{id}/terminal", tags, summary: "End the chat's terminal session: the agent's CLI is hung up on, and the next message carries the conversation on", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ ended: z.boolean() })), ...errorResponses } });
 const get = createRoute({ method: "get", path: "/chats/{id}", tags, summary: "A chat: recent messages, what is queued, and the turn in progress", request: { params: IdParam }, responses: { 200: jsonRes(Chat), ...errorResponses } });
 const older = createRoute({ method: "get", path: "/chats/{id}/messages", tags, summary: "Older messages", request: { params: IdParam, query: z.object({ before: z.coerce.number().int().positive() }) }, responses: { 200: jsonRes(z.object({ messages: z.array(ChatMessage), hasMore: z.boolean() })), ...errorResponses } });
 const send = createRoute({ method: "post", path: "/chats/{id}/messages", tags, summary: "Send a message to the agent (queued if it is busy)", request: { params: IdParam, body: jsonBody(SendChatBody) }, responses: { 200: jsonRes(ChatQueueItem), ...errorResponses } });
@@ -363,6 +373,26 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		await chats.send(made, scope.auth.user, { text: compactedStart(summary), ...choice }, mode);
 		if (body.text) await chats.send(made, scope.auth.user, { text: body.text, ...choice }, mode);
 		return c.json({ chat: await chats.state(made) }, 200);
+	});
+
+	v1.openapi(openTerminal, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		if (row.closedAt) throw new RequestError(409, "chat_closed", "This chat was closed. Write in another one.");
+		// It runs on the owner's agent account: only they open it (others watch it once it runs).
+		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Only they can open its agent in a terminal.");
+		if (row.blockId || isSheetChat(row)) throw new RequestError(409, "terminal_unsupported", "A block's or an investigation's chat has no terminal session.");
+		requireLive(scope, (id) => links.isOnline(id));
+		const body = c.req.valid("json");
+		const { ctr } = await modeOf(row);
+		if (ctr?.unstarted) throw new RequestError(409, "container_unstarted", "Start the project first: its first message sets it up.");
+		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
+		return c.json(await chats.openTerminal(row, scope.auth.user, { provider: body.provider, model: body.model, effort: body.effort }, { cols: body.cols ?? 120, rows: body.rows ?? 32 }), 200);
+	});
+
+	v1.openapi(endTerminal, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Only they can end its terminal session.");
+		return c.json({ ended: await chats.endTerminal(row) }, 200);
 	});
 
 	v1.openapi(unqueue, async (c) => {

@@ -24,4 +24,9 @@ export const fake: AgentAdapter = {
 	usageLimit: (text) => usageLimitOf(text),
 	transcriptDirs: claude.transcriptDirs,
 	sessionMissing: claude.sessionMissing,
+	// Its TUI stand-in keeps a transcript as Claude Code does (`fake-agent.ts --interactive`).
+	interactiveArgv: (request) => ["bun", join(request.toolsDir, "fake-agent.ts"), "--interactive", ...(request.resume ? ["--resume", request.resume] : [])],
+	firstRun: claude.firstRun,
+	transcriptFiles: { glob: "projects/*/*.jsonl", id: /^(.+)\.jsonl$/ },
+	transcript: claude.transcript,
 };

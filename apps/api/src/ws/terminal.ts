@@ -4,6 +4,7 @@ import { resolveSessionToken, sessionTokenFromCookieHeader } from "../auth/sessi
 import type { AppDeps } from "../deps.ts";
 import { BOX_SESSION_TTL } from "../lib/box-session.ts";
 import type { RunnerStreamHandle } from "../lib/link-registry.ts";
+import { loginPtyId } from "../lib/terminals.ts";
 import { workspaceAccess } from "../lib/workspace-scope.ts";
 import { type ApiKeyAuth, keyAuth, keyRefusal, resolveApiKey } from "../lib/api-keys.ts";
 import { bearerKey } from "../middleware/auth.ts";
@@ -15,6 +16,10 @@ interface TerminalData {
 	workspaceId: string;
 	container: string | null;
 	appInstanceId?: string;
+	/** A sign-in's CLI: its id on the runner (`login-<loginId>`). No shell, no token, no `yard` session. */
+	login?: string;
+	/** A chat's agent CLI: its id on the runner (`agent-<chatId>`). No shell, no token, no `yard` session of the socket's own. */
+	agent?: string;
 	runnerId: string;
 	orgId: string;
 	/** Who opened the terminal: the shell reaches GitHub as them. */
@@ -44,6 +49,8 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 	const sockets = new Map<string, Set<{ socket: { close(code: number, reason: string): void }; userId: string }>>();
 	deps.terminalClosed.push((record) => {
 		for (const { socket } of sockets.get(record.id) ?? []) socket.close(1000, "closed");
+		// A sign-in's CLI ends with its attempt, on the runner's side; an agent's with its chat's session (`ChatEngine`).
+		if (record.login || record.agent) return;
 		if (deps.links.isOnline(record.runnerId)) {
 			void deps.links
 				.openStream(record.runnerId, "pty.open", { workspaceId: record.workspaceId, container: record.container ?? undefined, terminalId: record.id, cols: 80, rows: 24, appInstanceId: record.appInstanceId })
@@ -73,14 +80,15 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 			return !!access && canEditWorkspace(access.role);
 		};
 		const records = userId ? deps.terminals.openedBy(userId) : workspaceId ? deps.terminals.forWorkspace(workspaceId) : [];
-		for (const record of records) if (!(await mayEdit(record.userId, record.workspaceId))) closeTerminal(record.id);
+		// A sign-in's terminal is not in a workspace: no role reaches it, only its person's own sessions ending does.
+		for (const record of records) if (!record.login && !(await mayEdit(record.userId, record.workspaceId))) closeTerminal(record.id);
 		for (const [terminalId, set] of sockets) {
 			const record = deps.terminals.get(terminalId);
 			if (!record || (workspaceId && !userId && record.workspaceId !== workspaceId)) continue;
 			for (const entry of set) {
 				if (userId && entry.userId !== userId) continue;
 				// Their sessions were ended: a shell attached with one of them goes too (reattaching needs a live one).
-				if (sessions || !(await mayEdit(entry.userId, record.workspaceId))) entry.socket.close(4403, "access_revoked");
+				if (sessions || (!record.login && !(await mayEdit(entry.userId, record.workspaceId)))) entry.socket.close(4403, "access_revoked");
 			}
 		}
 	});
@@ -107,6 +115,30 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 			if (!auth) return new Response("unauthorized", { status: 401 });
 			const record = deps.terminals.get(params.id!);
 			if (!record) return new Response("not found", { status: 404 });
+			const url = new URL(req.url);
+			if (record.login) {
+				// A sign-in's CLI: authorised by the attempt's person, not by a workspace role (the sign-in sandbox is no
+				// workspace). Never with an API key (signing in is on its deny-list), and only while the attempt runs.
+				if (auth.apiKey || auth.user.id !== record.userId || !deps.agents.loginTerminalLive(record)) return new Response("not found", { status: 404 });
+				return {
+					terminalId: record.id,
+					workspaceId: record.workspaceId,
+					container: null,
+					login: loginPtyId(record.login.loginId),
+					runnerId: record.runnerId,
+					orgId: "",
+					openedBy: record.userId,
+					userId: auth.user.id,
+					viewOnly: false,
+					boxSession: "",
+					cols: clamp(Number(url.searchParams.get("cols")), 80),
+					rows: clamp(Number(url.searchParams.get("rows")), 24),
+					stream: null,
+					closed: false,
+				};
+			}
+			// A chat's agent CLI holds its owner's agent credentials: never reached with an API key.
+			if (record.agent && auth.apiKey) return new Response("not found", { status: 404 });
 			// A terminal is a shell in the workspace: viewers do not get one.
 			const access = await workspaceAccess(deps.db, auth.user.id, record.workspaceId, auth.apiKey);
 			if (!access || !canEditWorkspace(access.role)) return new Response("not found", { status: 404 });
@@ -121,12 +153,12 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 					return new Response("not found", { status: 404 });
 				}
 			}
-			const url = new URL(req.url);
 			return {
 				terminalId: record.id,
 				workspaceId: record.workspaceId,
 				container: record.container,
 				appInstanceId: record.appInstanceId,
+				agent: record.agent?.ptyId,
 				runnerId: record.runnerId,
 				orgId: access.workspace.orgId,
 				openedBy: record.userId,
@@ -134,7 +166,7 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 				viewOnly: !opener,
 				user: record.user,
 				host: record.host,
-				boxSession: record.appInstanceId || !opener ? "" : deps.boxSessions.issue({ userId: record.userId, workspaceId: record.workspaceId, container: record.container, kind: "terminal", ref: record.id, ttlMs: BOX_SESSION_TTL.terminal }),
+				boxSession: record.appInstanceId || record.agent || !opener ? "" : deps.boxSessions.issue({ userId: record.userId, workspaceId: record.workspaceId, container: record.container, kind: "terminal", ref: record.id, ttlMs: BOX_SESSION_TTL.terminal }),
 				cols: clamp(Number(url.searchParams.get("cols")), 80),
 				rows: clamp(Number(url.searchParams.get("rows")), 24),
 				stream: null,
@@ -149,21 +181,27 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 			try {
 				// `git` and `gh` in the shell reach GitHub as the person who opened the terminal (a shell that is
 				// already running keeps what it started with). Someone watching never causes a token to be minted.
-				const github = data.appInstanceId || data.viewOnly ? undefined : await deps.repos.terminalGithub(data.orgId, data.openedBy, data.workspaceId).catch(() => undefined);
-				if (data.viewOnly) ws.send(JSON.stringify({ type: "system", message: "You are watching this terminal. Only the person who opened it can type in it." }));
-				const stream = await deps.links.openStream(data.runnerId, "pty.open", {
-					github,
-					...(data.viewOnly ? { watch: true } : {}),
-					workspaceId: data.workspaceId,
-					container: data.container ?? undefined,
-					terminalId: data.terminalId,
-					cols: data.cols,
-					rows: data.rows,
-					user: data.user,
-					host: data.host,
-					boxSession: data.appInstanceId ? undefined : data.boxSession,
-					appInstanceId: data.appInstanceId,
-				});
+				const github = data.appInstanceId || data.viewOnly || data.login || data.agent ? undefined : await deps.repos.terminalGithub(data.orgId, data.openedBy, data.workspaceId).catch(() => undefined);
+				if (data.viewOnly) ws.send(JSON.stringify({ type: "system", message: data.agent ? "You are watching this agent's terminal. Only the chat's owner can type in it." : "You are watching this terminal. Only the person who opened it can type in it." }));
+				const stream = data.login
+					? // The runner attaches to the sign-in's CLI by this id and never starts a shell for it.
+						await deps.links.openStream(data.runnerId, "pty.open", { workspaceId: data.workspaceId, terminalId: data.login, cols: data.cols, rows: data.rows })
+					: data.agent
+						? // The agent's CLI, by its id on the runner: attached to, never started here. Watchers only read it.
+							await deps.links.openStream(data.runnerId, "pty.open", { workspaceId: data.workspaceId, container: data.container ?? undefined, terminalId: data.agent, cols: data.cols, rows: data.rows, ...(data.viewOnly ? { watch: true } : {}) })
+						: await deps.links.openStream(data.runnerId, "pty.open", {
+							github,
+							...(data.viewOnly ? { watch: true } : {}),
+							workspaceId: data.workspaceId,
+							container: data.container ?? undefined,
+							terminalId: data.terminalId,
+							cols: data.cols,
+							rows: data.rows,
+							user: data.user,
+							host: data.host,
+							boxSession: data.appInstanceId ? undefined : data.boxSession,
+							appInstanceId: data.appInstanceId,
+						});
 				if (data.closed) return stream.close();
 				data.stream = stream;
 				stream.onData((chunk) => void ws.send(JSON.stringify(chunk)));

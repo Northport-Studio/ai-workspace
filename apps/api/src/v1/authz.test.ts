@@ -352,6 +352,10 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/chats/{id}/messages": { policy: "ws.view", query: "before=10" },
 	"POST /v1/chats/{id}/messages": { policy: "ws.edit", body: { text: "hello" } },
 	"POST /v1/chats/{id}/fork": { policy: "ws.edit", body: { text: "hello" } },
+	"POST /v1/chats/{id}/continue": { policy: "ws.edit", body: { text: "hello" } },
+	// The chat's agent in a terminal: its owner's alone (an editor who is not gets 409 not_your_chat, past the gate).
+	"POST /v1/chats/{id}/terminal": { policy: "ws.edit", body: {} },
+	"DELETE /v1/chats/{id}/terminal": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/chats": { policy: "ws.edit" },
 	"DELETE /v1/chats/{id}": { policy: "ws.edit" },
 	"POST /v1/chats/{id}/clear": { policy: "ws.edit" },
@@ -710,6 +714,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/investigations": { policy: "ws.edit", body: { question: "Why are thumbnails regenerated on every deploy?" } },
 	"GET /v1/workspaces/{ws}/investigations": { policy: "ws.view" },
 	"POST /v1/investigations/{id}/continue": { policy: "ws.edit", body: { as: "work", suggestion: "Cache the thumbnails" } },
+	// A running sign-in's CLI as a terminal: its person's own (no sign-in runs here, so the allowed call is a 409).
+	"POST /v1/agent-accounts/{id}/login/terminal": { policy: "mine" },
 };
 
 /** Not in the document and not behind a session: each authenticates its caller another way. */

@@ -346,7 +346,8 @@ export const chat = pgTable(
 		 * the columns above (`chatScopeOf`): a project's, a block's, an investigation's, a doc's, else the workspace's.
 		 */
 		scope: text("scope", { enum: ["canvas"] }),
-		status: text("status", { enum: ["idle", "running", "awaiting_input", "error", "background"] }).notNull().default("idle"),
+		/** `terminal`: the agent runs as its own CLI in a terminal session (`turnId` is that session's). */
+		status: text("status", { enum: ["idle", "running", "awaiting_input", "error", "background", "terminal"] }).notNull().default("idle"),
 		/** The turn running in this chat, while one runs: after an API restart it is carried on from here. */
 		turnId: text("turn_id"),
 		/**
@@ -445,6 +446,8 @@ export interface ChatMessageMeta {
 	usage?: ChatUsageNotice;
 	/** A user message pushed into a running turn rather than starting one. */
 	steered?: boolean;
+	/** Typed into the agent's terminal session rather than sent from the chat; on a system line, about that session. */
+	via?: "terminal";
 	/** An agent message that is the reply so far of a turn that goes on (a message was steered into it). */
 	continued?: boolean;
 	/** A system line saying someone other than whoever wrote last carried the chat on, on their own agent account. */

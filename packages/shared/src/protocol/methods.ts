@@ -768,12 +768,33 @@ export const AgentTurnParams = z.object({
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 
+/**
+ * An agent's interactive CLI on a terminal (`agent.terminal`): a turn's parameters without a prompt, `chatId` and
+ * `credentials` (or `apiKey`) required in practice, and the terminal it is registered as, at its first size.
+ */
+export const AgentTerminalParams = AgentTurnParams.omit({ prompt: true, tools: true, discoverModels: true, supersedes: true }).extend({
+	/** `agent-…`: `pty.open` only ever attaches to such a terminal, never starts a shell for it. */
+	terminalId: z.string().regex(/^agent-[A-Za-z0-9_-]{1,64}$/),
+	cols: z.number().int().min(1).max(1000),
+	rows: z.number().int().min(1).max(1000),
+});
+export type AgentTerminalParams = z.infer<typeof AgentTerminalParams>;
+
 export const runnerStreams = {
 	/**
 	 * Runs one agent turn inside the workspace's or container's box. Chunks out are `AgentEvent`s. The turn outlives a
 	 * dropped link for a while: `reattach` attaches a new stream to it (what it emitted meanwhile is repeated).
 	 */
 	"agent.turn": AgentTurnParams,
+	/**
+	 * Starts an agent's own interactive CLI (`claude`, `codex`) on a PTY in the box, resuming the chat's CLI session,
+	 * with a turn's credentials, environment and slot. Its bytes do not go over this stream: the PTY is registered as
+	 * `terminalId`, so `pty.open` attaches to it like to any terminal. Chunks out are `AgentEvent`s: `started`, what
+	 * its transcript records (`terminal_input`, the reply, tools, `turn_end`, `session`), `credentials`, then one
+	 * `done` when the CLI exited. Chunks in are `AgentTerminalInput`. It outlives a dropped link like a turn
+	 * (`reattach`).
+	 */
+	"agent.terminal": AgentTerminalParams,
 	/**
 	 * Signs an agent CLI in, inside a throwaway sandbox. Chunks out are `AgentLoginEvent`s. The attempt outlives a
 	 * dropped link for a while: `resume` attaches a new stream to the attempt `loginId` (what it said so far is

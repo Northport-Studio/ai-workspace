@@ -26197,6 +26197,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/agent-accounts/{id}/login/terminal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open the running sign-in's CLI as a terminal, to drive it by hand (the caller's own sign-in only) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentLoginTerminal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/agent-accounts/{id}/login/cancel": {
         parameters: {
             query?: never;
@@ -27275,6 +27367,276 @@ export interface paths {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chats/{id}/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Summarize and continue someone else's chat: your agent summarizes it (one question, no tools, on your own agent account; Claude Code only, else 409 `agent_unsupported`) into a new chat of your own that starts from the summary, then `text` is sent there. 409 `your_chat` on a chat of your own. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ContinueChatBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContinueChatResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chats/{id}/terminal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open the chat's agent as its own CLI (Claude Code, Codex) in a terminal session that carries the chat's conversation on: its owner types in it, other editors watch, and the chat follows it. Answers the live session's terminal if there is one. Only the chat's owner; 409 `turn_running` while a turn runs. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["OpenChatTerminalBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatTerminal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        /** End the chat's terminal session: the agent's CLI is hung up on, and the next message carries the conversation on */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ended: boolean;
+                        };
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -54023,6 +54385,7 @@ export interface components {
                     maxApps: number;
                 };
                 vault?: boolean;
+                loginTerminal?: boolean;
                 quota?: {
                     orgId: string;
                     used: {
@@ -55013,6 +55376,9 @@ export interface components {
             id: string;
             container: string | null;
             title: string;
+            agent?: {
+                chatId: string;
+            };
         };
         CreateTerminalBody: {
             container?: string;
@@ -55886,6 +56252,9 @@ export interface components {
         AgentLoginCodeBody: {
             code: string;
         };
+        AgentLoginTerminal: {
+            terminalId: string;
+        };
         Chat: {
             id: string;
             workspaceId: string;
@@ -55903,7 +56272,7 @@ export interface components {
             scope: components["schemas"]["ChatScopeKind"];
             scopeId: string | null;
             /** @enum {string} */
-            status: "idle" | "running" | "awaiting_input" | "error" | "background";
+            status: "idle" | "running" | "awaiting_input" | "error" | "background" | "terminal";
             messages: components["schemas"]["ChatMessage"][];
             hasMore: boolean;
             queue: components["schemas"]["ChatQueueItem"][];
@@ -56127,6 +56496,8 @@ export interface components {
             load: components["schemas"]["ChatLoadNotice"];
             usage: components["schemas"]["ChatUsageNotice"];
             steered?: boolean;
+            /** @enum {string} */
+            via?: "terminal";
             continued?: boolean;
             resume?: boolean;
             memory: components["schemas"]["ChatMemoryNotice"];
@@ -56378,6 +56749,9 @@ export interface components {
             } | null;
             startedBy: string;
             canSteer: boolean;
+            terminal?: {
+                terminalId: string;
+            };
         } | null;
         ChatSummary: {
             id: string;
@@ -56397,7 +56771,7 @@ export interface components {
             scopeId: string | null;
             title: string | null;
             /** @enum {string} */
-            status: "idle" | "running" | "awaiting_input" | "error" | "background";
+            status: "idle" | "running" | "awaiting_input" | "error" | "background" | "terminal";
             messages: number;
             lastActivityAt: string;
             createdAt: string;
@@ -56419,7 +56793,7 @@ export interface components {
             chatId: string;
             title: string | null;
             /** @enum {string} */
-            status: "idle" | "running" | "awaiting_input" | "error" | "background";
+            status: "idle" | "running" | "awaiting_input" | "error" | "background" | "terminal";
             working: boolean;
             caption: string | null;
             questions: {
@@ -56500,6 +56874,27 @@ export interface components {
             blockIds: string[];
             /** @default [] */
             repos: string[];
+        };
+        ContinueChatResult: {
+            chat: components["schemas"]["Chat"];
+        };
+        ContinueChatBody: {
+            text?: string;
+            /** @enum {string} */
+            provider?: "claude" | "codex" | "cursor" | "fake";
+            model?: string;
+            effort?: string;
+        };
+        ChatTerminal: {
+            terminalId: string;
+        };
+        OpenChatTerminalBody: {
+            cols?: number;
+            rows?: number;
+            /** @enum {string} */
+            provider?: "claude" | "codex" | "cursor" | "fake";
+            model?: string;
+            effort?: string;
         };
         EditQueuedBody: {
             text: string;
@@ -59071,6 +59466,7 @@ export interface components {
                     maxApps: number;
                 };
                 vault?: boolean;
+                loginTerminal?: boolean;
                 quota?: {
                     orgId: string;
                     used: {

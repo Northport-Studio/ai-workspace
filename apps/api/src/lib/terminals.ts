@@ -13,7 +13,20 @@ export interface TerminalRecord {
 	/** What the prompt shows: who opened it and the workspace it is in. */
 	user?: string;
 	host?: string;
+	/**
+	 * A sign-in's CLI rather than a shell (`Agents.openLoginTerminal`): its person's alone, for as long as the attempt
+	 * runs. `workspaceId` is then the sign-in sandbox's, which no workspace row has.
+	 */
+	login?: { accountId: string; loginId: string };
+	/**
+	 * A chat's agent running as its own CLI (`ChatEngine.openTerminal`) rather than a shell: `ptyId` is its id on the
+	 * runner (`agent-<chatId>`), which `pty.open` only ever attaches to. The chat ends it, not the terminal panel.
+	 */
+	agent?: { chatId: string; ptyId: string };
 }
+
+/** The id the runner gives a sign-in's CLI among its terminals. `pty.open` only ever attaches to it. */
+export const loginPtyId = (loginId: string) => `login-${loginId}`;
 
 /** Open terminals, by id. The PTY itself lives on the runner; this is who may attach to it. */
 export class Terminals {

@@ -118,6 +118,156 @@ function subagentEvents(msg: Record<string, unknown>, state: ParseState): AgentE
 	return [];
 }
 
+/** An assistant message's content: its text, and tool calls (with the plan and subagents they start). */
+function assistantEvents(msg: Record<string, unknown>, state: ParseState, of: { parent?: string }): AgentEvent[] {
+	const events: AgentEvent[] = [];
+	const parent = of.parent;
+	const content = ((msg.message as { content?: unknown })?.content ?? []) as { type: string; text?: string; id?: string; name?: string; input?: Record<string, unknown> }[];
+	for (const block of Array.isArray(content) ? content : []) {
+		if (block.type === "text" && block.text) {
+			// With partial messages on, the text already went out as deltas.
+			events.push({ type: "message", text: block.text, ...of });
+		} else if (block.type === "tool_use" && block.id && block.name) {
+			// A subagent's plan is its own, not the turn's.
+			if (block.name === "TodoWrite" && !parent) {
+				const todos = ((block.input?.todos as { content?: string; status?: string }[]) ?? []).map(
+					(t): AgentTodo => ({ text: String(t.content ?? ""), status: t.status === "completed" ? "completed" : t.status === "in_progress" ? "in_progress" : "pending" }),
+				);
+				events.push({ type: "todos", items: todos });
+			}
+			const described = describeTool(block.name, block.input);
+			state.tools.set(block.id, { ...described, ...of });
+			events.push({ type: "tool", id: block.id, phase: "start", ...described, input: toolInput(block.input), ...of });
+			if (parent) state.parentOf.set(block.id, parent);
+			else if (SUBAGENT_TOOLS.has(block.name)) {
+				// Listed at once, before the CLI's own `task_started` arrives.
+				const i = block.input ?? {};
+				const subagent: SubagentFields = {
+					id: block.id,
+					description: str(i.description) || "Subagent",
+					status: "running",
+					...(str(i.subagent_type) ? { agentType: str(i.subagent_type) } : {}),
+					...(i.run_in_background === true ? { background: true } : {}),
+					...(str(i.prompt) ? { prompt: clipText(str(i.prompt)) } : {}),
+				};
+				state.subagents.set(block.id, subagent);
+				events.push({ type: "subagent", ...subagent });
+			}
+		}
+	}
+	return events;
+}
+
+/** A user message's tool results: each ends its tool call, and a subagent in the foreground ends with its call. */
+function toolResultEvents(msg: Record<string, unknown>, state: ParseState): AgentEvent[] {
+	const events: AgentEvent[] = [];
+	const content = ((msg.message as { content?: unknown })?.content ?? []) as { type: string; tool_use_id?: string; is_error?: boolean; content?: unknown }[];
+	if (!Array.isArray(content)) return events;
+	// A transcript says when a subagent went to the background (`isAsync`): its call's result is only its launch.
+	const result = (msg.toolUseResult ?? {}) as { isAsync?: unknown; status?: unknown };
+	const launched = result.isAsync === true || result.status === "async_launched";
+	for (const block of content) {
+		if (block.type !== "tool_result" || !block.tool_use_id) continue;
+		const started = state.tools.get(block.tool_use_id);
+		if (started) events.push({ type: "tool", id: block.tool_use_id, phase: "end", ...started, ok: !block.is_error, output: toolOutput(block.content) });
+		// A subagent in the foreground ends with its call; one in the background only started.
+		const subagent = state.subagents.get(block.tool_use_id);
+		if (subagent?.status === "running" && launched && !block.is_error) events.push(update(state, subagent, { background: true }));
+		else if (subagent?.status === "running" && (!subagent.background || block.is_error)) {
+			events.push(update(state, subagent, { status: block.is_error ? "failed" : "completed" }));
+		}
+	}
+	return events;
+}
+
+/** The text between `<tag>` and `</tag>`, in a task notification. */
+const tagOf = (text: string, tag: string): string => text.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))?.[1]?.trim() ?? "";
+
+/** What a human typed, in a transcript: a prompt, not a tool result, a slash command's record or a notification Yard or the CLI made. */
+function humanPrompt(msg: Record<string, unknown>): string | null {
+	const content = (msg.message as { content?: unknown } | undefined)?.content;
+	const text = typeof content === "string" ? content : Array.isArray(content) && content.every((b: { type?: string }) => b?.type === "text") ? (content as { text?: string }[]).map((b) => b.text ?? "").join("\n") : null;
+	if (!text?.trim() || msg.isMeta === true || msg.isSidechain === true) return null;
+	const origin = (msg.origin as { kind?: unknown } | undefined)?.kind;
+	// Older CLIs write no `origin`: their own lines start with a tag (`<command-name>`, `<local-command-caveat>`, …).
+	if (origin !== undefined) return origin === "human" ? text : null;
+	return /^\s*<[a-z-]+>/.test(text) ? null : text;
+}
+
+/**
+ * Claude Code's own record of an interactive session, `projects/<cwd as a slug>/<session id>.jsonl` in its config dir
+ * (`__fixtures__/claude-transcript.jsonl`). Each content block of an assistant message is a line of its own (the
+ * message's usage repeated on each); a prompt the person typed is a `user` line with `origin.kind: "human"`; a
+ * background subagent's end comes back as a `task-notification` prompt; `system`/`turn_duration` ends each turn.
+ */
+function transcriptEvents(line: string, state: ParseState): AgentEvent[] {
+	const msg = safeJson(line);
+	if (!msg || msg.isSidechain === true) return [];
+	if (msg.type === "user") {
+		const content = (msg.message as { content?: unknown } | undefined)?.content;
+		const text = typeof content === "string" ? content : "";
+		const origin = (msg.origin as { kind?: unknown } | undefined)?.kind;
+		if (origin === "task-notification" || text.trimStart().startsWith("<task-notification>")) {
+			const id = tagOf(text, "tool-use-id");
+			const subagent = state.subagents.get(id);
+			if (!subagent) return [];
+			const status = ENDED[tagOf(text, "status")] ?? "completed";
+			const summary = tagOf(text, "result") || tagOf(text, "summary");
+			return [update(state, subagent, { status: subagent.status === "running" ? status : subagent.status, ...(summary ? { summary: clipText(summary) } : {}) })];
+		}
+		const prompt = humanPrompt(msg);
+		if (prompt !== null) {
+			state.mainIdle = false;
+			return [{ type: "terminal_input", text: prompt, uuid: str(msg.uuid) || str(msg.promptId) || prompt.slice(0, 64) }];
+		}
+		return toolResultEvents(msg, state);
+	}
+	if (msg.type === "assistant") {
+		state.mainIdle = false;
+		const message = (msg.message ?? {}) as { id?: unknown; usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } };
+		const events = assistantEvents(msg, state, {});
+		const id = str(message.id);
+		if (message.usage && id && !state.usageSeen.has(id)) {
+			state.usageSeen.add(id);
+			events.push({ type: "usage", inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens, cacheReadTokens: message.usage.cache_read_input_tokens, cacheWriteTokens: message.usage.cache_creation_input_tokens });
+		}
+		return events;
+	}
+	if (msg.type === "system" && msg.subtype === "turn_duration") {
+		state.mainIdle = true;
+		return [{ type: "turn_end" }];
+	}
+	return [];
+}
+
+/**
+ * The settings that answer Claude Code's first-run screens (`__fixtures__/interactive-first-run.txt`): the theme and
+ * the bypass-permissions warning in `settings.json`, onboarding and the folder's trust in `.claude.json`. Merged into
+ * what the account's config dir already has. Run in the box with the config dir and the working directory appended.
+ */
+const CLAUDE_FIRST_RUN = `
+import json, os, sys
+d, cwd = sys.argv[1], sys.argv[2]
+def merge(name, change):
+    path = os.path.join(d, name)
+    try:
+        with open(path) as f: data = json.load(f)
+    except Exception: data = {}
+    if not isinstance(data, dict): data = {}
+    change(data)
+    with open(path, "w") as f: json.dump(data, f)
+def settings(s):
+    s.setdefault("theme", "dark")
+    s["skipDangerousModePermissionPrompt"] = True
+def state(s):
+    s["hasCompletedOnboarding"] = True
+    projects = s.setdefault("projects", {})
+    if not isinstance(projects, dict): projects = s["projects"] = {}
+    projects.setdefault(cwd, {})["hasTrustDialogAccepted"] = True
+merge("settings.json", settings)
+merge(".claude.json", state)
+`;
+
 /**
  * Claude Code in print mode with `--output-format stream-json`: one JSON
  * object per line. See `__fixtures__/claude.jsonl` for a captured sample.
@@ -218,54 +368,10 @@ export const claude: AgentAdapter = {
 				events.push({ type: "text.delta", text: event.delta.text, ...of });
 			}
 		} else if (msg.type === "assistant") {
-			const content = ((msg.message as { content?: unknown })?.content ?? []) as { type: string; text?: string; id?: string; name?: string; input?: Record<string, unknown> }[];
-			for (const block of Array.isArray(content) ? content : []) {
-				if (block.type === "text" && block.text) {
-					// With partial messages on, the text already went out as deltas.
-					events.push({ type: "message", text: block.text, ...of });
-				} else if (block.type === "tool_use" && block.id && block.name) {
-					// A subagent's plan is its own, not the turn's.
-					if (block.name === "TodoWrite" && !parent) {
-						const todos = ((block.input?.todos as { content?: string; status?: string }[]) ?? []).map(
-							(t): AgentTodo => ({ text: String(t.content ?? ""), status: t.status === "completed" ? "completed" : t.status === "in_progress" ? "in_progress" : "pending" }),
-						);
-						events.push({ type: "todos", items: todos });
-					}
-					const described = describeTool(block.name, block.input);
-					state.tools.set(block.id, { ...described, ...of });
-					events.push({ type: "tool", id: block.id, phase: "start", ...described, input: toolInput(block.input), ...of });
-					if (parent) state.parentOf.set(block.id, parent);
-					else if (SUBAGENT_TOOLS.has(block.name)) {
-						// Listed at once, before the CLI's own `task_started` arrives.
-						const i = block.input ?? {};
-						const subagent: SubagentFields = {
-							id: block.id,
-							description: str(i.description) || "Subagent",
-							status: "running",
-							...(str(i.subagent_type) ? { agentType: str(i.subagent_type) } : {}),
-							...(i.run_in_background === true ? { background: true } : {}),
-							...(str(i.prompt) ? { prompt: clipText(str(i.prompt)) } : {}),
-						};
-						state.subagents.set(block.id, subagent);
-						events.push({ type: "subagent", ...subagent });
-					}
-				}
-			}
+			events.push(...assistantEvents(msg, state, of));
 			state.streamed = false;
 		} else if (msg.type === "user") {
-			const content = ((msg.message as { content?: unknown })?.content ?? []) as { type: string; tool_use_id?: string; is_error?: boolean; content?: unknown }[];
-			if (Array.isArray(content)) {
-				for (const block of content) {
-					if (block.type !== "tool_result" || !block.tool_use_id) continue;
-					const started = state.tools.get(block.tool_use_id);
-					if (started) events.push({ type: "tool", id: block.tool_use_id, phase: "end", ...started, ok: !block.is_error, output: toolOutput(block.content) });
-					// A subagent in the foreground ends with its call; one in the background only started.
-					const subagent = state.subagents.get(block.tool_use_id);
-					if (subagent?.status === "running" && (!subagent.background || block.is_error)) {
-						events.push(update(state, subagent, { status: block.is_error ? "failed" : "completed" }));
-					}
-				}
-			}
+			events.push(...toolResultEvents(msg, state));
 		} else if (msg.type === "rate_limit_event") {
 			const windows = limitWindows(msg.rate_limit_info);
 			if (windows.length) events.push({ type: "limits", windows });
@@ -304,6 +410,20 @@ export const claude: AgentAdapter = {
 	},
 
 	transcriptDirs: ["projects"],
+
+	// The TUI itself: the same permission mode and model as a turn, resuming the chat's session.
+	interactiveArgv(request) {
+		const argv = ["claude", "--permission-mode", "bypassPermissions"];
+		if (request.model) argv.push("--model", request.model);
+		if (request.resume) argv.push("--resume", request.resume);
+		return argv;
+	},
+
+	firstRun: ["python3", "-c", CLAUDE_FIRST_RUN],
+
+	transcriptFiles: { glob: "projects/*/*.jsonl", id: /^([0-9a-f-]{36})\.jsonl$/i },
+
+	transcript: transcriptEvents,
 
 	// `--resume` with an id it has no transcript for (`__fixtures__/claude-resume-missing.*`).
 	sessionMissing: (text) => /No conversation found with session ID/i.test(text),

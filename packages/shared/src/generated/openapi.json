@@ -2546,6 +2546,9 @@
 							"vault": {
 								"type": "boolean"
 							},
+							"loginTerminal": {
+								"type": "boolean"
+							},
 							"quota": {
 								"type": "object",
 								"properties": {
@@ -7056,6 +7059,17 @@
 					},
 					"title": {
 						"type": "string"
+					},
+					"agent": {
+						"type": "object",
+						"properties": {
+							"chatId": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"chatId"
+						]
 					}
 				},
 				"required": [
@@ -11037,6 +11051,17 @@
 					"code"
 				]
 			},
+			"AgentLoginTerminal": {
+				"type": "object",
+				"properties": {
+					"terminalId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"terminalId"
+				]
+			},
 			"Chat": {
 				"type": "object",
 				"properties": {
@@ -11119,7 +11144,8 @@
 							"running",
 							"awaiting_input",
 							"error",
-							"background"
+							"background",
+							"terminal"
 						]
 					},
 					"messages": {
@@ -12084,6 +12110,12 @@
 					},
 					"steered": {
 						"type": "boolean"
+					},
+					"via": {
+						"type": "string",
+						"enum": [
+							"terminal"
+						]
 					},
 					"continued": {
 						"type": "boolean"
@@ -13130,6 +13162,17 @@
 					},
 					"canSteer": {
 						"type": "boolean"
+					},
+					"terminal": {
+						"type": "object",
+						"properties": {
+							"terminalId": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"terminalId"
+						]
 					}
 				},
 				"required": [
@@ -13233,7 +13276,8 @@
 							"running",
 							"awaiting_input",
 							"error",
-							"background"
+							"background",
+							"terminal"
 						]
 					},
 					"messages": {
@@ -13338,7 +13382,8 @@
 							"running",
 							"awaiting_input",
 							"error",
-							"background"
+							"background",
+							"terminal"
 						]
 					},
 					"working": {
@@ -13766,6 +13811,87 @@
 						},
 						"maxItems": 20,
 						"default": []
+					}
+				}
+			},
+			"ContinueChatResult": {
+				"type": "object",
+				"properties": {
+					"chat": {
+						"$ref": "#/components/schemas/Chat"
+					}
+				},
+				"required": [
+					"chat"
+				]
+			},
+			"ContinueChatBody": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 20000
+					},
+					"provider": {
+						"type": "string",
+						"enum": [
+							"claude",
+							"codex",
+							"cursor",
+							"fake"
+						]
+					},
+					"model": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"effort": {
+						"type": "string",
+						"maxLength": 20
+					}
+				}
+			},
+			"ChatTerminal": {
+				"type": "object",
+				"properties": {
+					"terminalId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"terminalId"
+				]
+			},
+			"OpenChatTerminalBody": {
+				"type": "object",
+				"properties": {
+					"cols": {
+						"type": "integer",
+						"minimum": 20,
+						"maximum": 500
+					},
+					"rows": {
+						"type": "integer",
+						"minimum": 5,
+						"maximum": 300
+					},
+					"provider": {
+						"type": "string",
+						"enum": [
+							"claude",
+							"codex",
+							"cursor",
+							"fake"
+						]
+					},
+					"model": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"effort": {
+						"type": "string",
+						"maxLength": 20
 					}
 				}
 			},
@@ -25010,6 +25136,9 @@
 								]
 							},
 							"vault": {
+								"type": "boolean"
+							},
+							"loginTerminal": {
 								"type": "boolean"
 							},
 							"quota": {
@@ -53580,6 +53709,96 @@
 				}
 			}
 		},
+		"/v1/agent-accounts/{id}/login/terminal": {
+			"post": {
+				"tags": [
+					"agent accounts"
+				],
+				"summary": "Open the running sign-in's CLI as a terminal, to drive it by hand (the caller's own sign-in only)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AgentLoginTerminal"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/agent-accounts/{id}/login/cancel": {
 			"post": {
 				"tags": [
@@ -54788,6 +55007,302 @@
 									"required": [
 										"chat",
 										"item"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/continue": {
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Summarize and continue someone else's chat: your agent summarizes it (one question, no tools, on your own agent account; Claude Code only, else 409 `agent_unsupported`) into a new chat of your own that starts from the summary, then `text` is sent there. 409 `your_chat` on a chat of your own.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ContinueChatBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContinueChatResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/terminal": {
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Open the chat's agent as its own CLI (Claude Code, Codex) in a terminal session that carries the chat's conversation on: its owner types in it, other editors watch, and the chat follows it. Answers the live session's terminal if there is one. Only the chat's owner; 409 `turn_running` while a turn runs.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/OpenChatTerminalBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ChatTerminal"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"chat"
+				],
+				"summary": "End the chat's terminal session: the agent's CLI is hung up on, and the next message carries the conversation on",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"ended": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"ended"
 									]
 								}
 							}

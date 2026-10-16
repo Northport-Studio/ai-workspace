@@ -22,7 +22,7 @@ let t: TestRunner;
 let home: string;
 
 /** Opens a stream the way the link would, collecting what the runner writes. */
-function openStream<E>(name: "agent.turn" | "agent.login", params: unknown) {
+function openStream<E>(name: "agent.turn" | "agent.login" | "agent.terminal" | "pty.open", params: unknown) {
 	const chunks: E[] = [];
 	const dataListeners: ((chunk: unknown) => void)[] = [];
 	const endListeners: ((info: { dropped: boolean }) => void)[] = [];
@@ -281,6 +281,69 @@ describe("agent turns", () => {
 		expect(ADAPTERS.claude.sessionMissing!(fixture("claude-resume-missing.stderr"))).toBe(true);
 		expect(ADAPTERS.codex.sessionMissing!(fixture("codex-resume-missing.stderr"))).toBe(true);
 		expect(ADAPTERS.claude.sessionMissing!("Error: something else")).toBe(false);
+	});
+
+	test("an agent terminal session: typed prompts and chat messages reach the CLI, its transcript comes back, and the chat carries it on", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "creds-"));
+		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
+		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
+		const screen = (chunks: { type: string; data?: string }[]) => chunks.filter((c) => c.type === "output").map((c) => Buffer.from(c.data!, "base64").toString()).join("");
+		const of = <T extends AgentEvent["type"]>(events: AgentEvent[], type: T) => events.filter((e): e is Extract<AgentEvent, { type: T }> => e.type === type);
+
+		const session = openStream<AgentEvent>("agent.terminal", { workspaceId: WS, turnId: "tterm1", provider: "fake", credentials: bundle, chatId: "cht_term", terminalId: "agent-cht_term", cols: 100, rows: 30 });
+		await until(() => t.runner.ptys.get("agent-cht_term") !== undefined, 15_000, "terminal registered");
+		const view = openStream<{ type: string; data?: string }>("pty.open", { workspaceId: WS, terminalId: "agent-cht_term", cols: 100, rows: 30 });
+		await until(() => screen(view.chunks).includes("fake-agent (session"), 10_000, "TUI shown");
+
+		// Typed in the terminal: the prompt and the answer come back from the transcript.
+		view.send({ type: "input", data: "hello there\r" });
+		await until(() => of(session.chunks, "turn_end").length === 1, 10_000, "first answer");
+		expect(of(session.chunks, "terminal_input").map((e) => e.text)).toEqual(["hello there"]);
+		expect(of(session.chunks, "message").map((e) => e.text)).toEqual(["Echo: hello there"]);
+		const id = of(session.chunks, "session")[0]!.id;
+
+		// A chat message is typed in as one paste: answered, and not reported back as the person's own prompt.
+		session.send({ type: "user_message", text: "from the chat\nsecond line" });
+		await until(() => of(session.chunks, "turn_end").length === 2, 10_000, "second answer");
+		expect(of(session.chunks, "terminal_input")).toHaveLength(1);
+		expect(of(session.chunks, "message").at(-1)!.text).toBe("Echo: from the chat\nsecond line");
+		expect(screen(view.chunks)).toContain("Echo: from the chat");
+
+		// Someone watching sees it, and what they type goes nowhere.
+		const watcher = openStream<{ type: string; data?: string }>("pty.open", { workspaceId: WS, terminalId: "agent-cht_term", cols: 100, rows: 30, watch: true });
+		await until(() => screen(watcher.chunks).includes("Echo: hello there"), 5_000, "replayed to the watcher");
+		watcher.send({ type: "input", data: "sneaky\r" });
+
+		// Ctrl+C twice: the CLI exits, the session is done, refreshed credentials came back and the directory is gone.
+		view.send({ type: "input", data: "\x03" });
+		view.send({ type: "input", data: "\x03" });
+		await until(() => session.ended !== null, 15_000, "session end");
+		expect(of(session.chunks, "terminal_input").map((e) => e.text)).toEqual(["hello there"]);
+		expect(session.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
+		expect(session.chunks.some((e) => e.type === "credentials")).toBe(true);
+		expect(readdirSync(join(t.dataDir, "run", `ws-${WS}`, "creds"))).toEqual([]);
+		expect(t.runner.ptys.get("agent-cht_term")).toBeUndefined();
+		// An ended agent terminal is never replaced by a shell.
+		const late = openStream<{ type: string; message?: string }>("pty.open", { workspaceId: WS, terminalId: "agent-cht_term", cols: 100, rows: 30 });
+		await until(() => late.ended !== null, 5_000);
+		expect(late.chunks).toContainEqual({ type: "system", message: "This agent session has ended. Open it again from the chat." });
+
+		// The next chat message resumes the same session, and the agent knows what was typed in the terminal.
+		const next = turn({ prompt: "@@recall", credentials: bundle, chatId: "cht_term", resume: id });
+		await until(() => next.ended !== null, 10_000);
+		expect(of(next.chunks, "session")[0]!.id).toBe(id);
+		expect(text(next.chunks)).toBe("Recalled: hello there | from the chat\nsecond line");
+
+		// Opening the terminal again resumes it too: its transcript is followed from where it is.
+		const again = openStream<AgentEvent>("agent.terminal", { workspaceId: WS, turnId: "tterm2", provider: "fake", credentials: bundle, chatId: "cht_term", terminalId: "agent-cht_term", cols: 100, rows: 30, resume: id });
+		await until(() => t.runner.ptys.get("agent-cht_term") !== undefined, 15_000, "terminal registered again");
+		again.send({ type: "user_message", text: "back again" });
+		await until(() => of(again.chunks, "turn_end").length === 1, 10_000, "answer after resume");
+		expect(of(again.chunks, "message").map((e) => e.text)).toEqual(["Echo: back again"]);
+		expect(of(again.chunks, "terminal_input")).toEqual([]);
+		again.send({ type: "close" });
+		await until(() => again.ended !== null, 15_000, "closed");
+		expect(again.chunks.at(-1)).toMatchObject({ type: "done", cancelled: true });
 	});
 
 	test("GitHub access is in the turn's environment only: git gets the token and gh does not, no file and no chat line has it", async () => {
