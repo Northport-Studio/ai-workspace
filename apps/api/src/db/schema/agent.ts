@@ -354,6 +354,12 @@ export const chat = pgTable(
 		 * stopped entries stay until that turn starts. `mode` and `userId`: what the resume runs as.
 		 */
 		background: jsonb("background").$type<StoredBackground[]>().notNull().default([]),
+		/**
+		 * The agent CLI's own session of this chat (its transcript is kept in the box, per chat): the next turn, or a
+		 * terminal, resumes it while it runs on the same provider and account. Another model's or account's turn starts
+		 * a session of its own.
+		 */
+		cliSession: jsonb("cli_session").$type<ChatCliSession>(),
 		nextSeq: integer("next_seq").notNull().default(1),
 		/** Its owner closed it (or cleared it, which starts a fresh one): no tab, nothing more is written in it. The messages stay. */
 		closedAt: ts("closed_at"),
@@ -366,6 +372,13 @@ export const chat = pgTable(
 		uniqueIndex("chat_block_idx").on(t.workspaceId, sql`coalesce(${t.sheetId}, '')`, t.blockId).where(sql`${t.blockId} is not null and ${t.closedAt} is null`),
 	],
 );
+
+/** The CLI session a chat carries on (`chat.cliSession`). `accountId` null: the account was the provider's default (the fake agent). */
+export interface ChatCliSession {
+	provider: string;
+	accountId: string | null;
+	sessionId: string;
+}
 
 /** A `chat.background` entry: the process as the chat shows it, and the kind of turn (and person) that left it. */
 export type StoredBackground = ChatBackgroundProcess & { mode: TurnMode; userId: string };

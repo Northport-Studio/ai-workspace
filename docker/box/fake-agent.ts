@@ -111,6 +111,25 @@ let tool = 0;
 const emit = (obj: unknown) => process.stdout.write(`${JSON.stringify(obj)}\n`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Like Claude Code, a session's transcript is kept under `$CLAUDE_CONFIG_DIR/projects/<cwd as a slug>/<id>.jsonl`, when
+ * the runner linked a `projects` folder in (a turn of a chat): `--resume` with an id that has none fails as the real
+ * CLI does (`__fixtures__/claude-resume-missing.*`).
+ */
+const configDir = process.env.CLAUDE_CONFIG_DIR;
+const transcriptDir = configDir && existsSync(join(configDir, "projects")) ? join(configDir, "projects", process.cwd().replace(/[^A-Za-z0-9]/g, "-")) : null;
+const transcriptPath = transcriptDir ? join(transcriptDir, `${session}.jsonl`) : null;
+function record(entry: Record<string, unknown>): void {
+	if (!transcriptPath) return;
+	mkdirSync(transcriptDir!, { recursive: true });
+	appendFileSync(transcriptPath, `${JSON.stringify({ ...entry, sessionId: session, cwd: process.cwd(), uuid: crypto.randomUUID(), timestamp: new Date().toISOString() })}\n`);
+}
+if (process.argv.includes("--resume") && transcriptPath && !existsSync(transcriptPath)) {
+	process.stderr.write(`No conversation found with session ID: ${session}\n`);
+	emit({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 0, session_id: session, errors: [`No conversation found with session ID: ${session}`] });
+	process.exit(1);
+}
+
 // `@@signedin` makes the turn need an account, as a real CLI always does.
 if (process.env.FAKE_AGENT_REQUIRE_CREDS === "1" || /^@@signedin\b/m.test(prompt)) {
 	const creds = process.env.FAKE_AGENT_CREDS;
@@ -125,6 +144,7 @@ if (process.env.FAKE_AGENT_REQUIRE_CREDS === "1" || /^@@signedin\b/m.test(prompt
 }
 
 emit({ type: "system", subtype: "init", cwd: process.cwd(), session_id: session, model: "fake", permissionMode: "bypassPermissions" });
+record({ type: "user", message: { role: "user", content: prompt.match(/<message>\n?([\s\S]*?)\n?<\/message>/)?.[1] ?? prompt } });
 
 async function say(text: string) {
 	for (const word of text.split(/(?<=\s)/)) {
@@ -214,8 +234,10 @@ const bg = (command: string) =>
 		return `Command running in background with ID: bg${bgCount}. Output is being written to: ${log}`;
 	});
 
-const result = (text: string, isError: boolean) =>
+const result = (text: string, isError: boolean) => {
+	if (!isError) record({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text }], stop_reason: "end_turn" } });
 	emit({ type: "result", subtype: isError ? "error" : "success", is_error: isError, result: text, session_id: session, total_cost_usd: 0, usage: { input_tokens: prompt.length >> 2, output_tokens: 64 } });
+};
 
 /** Answers the messages written into the turn so far, each the way Claude Code reports it. */
 async function answerSteered(): Promise<void> {
@@ -235,6 +257,7 @@ async function finish(text: string, isError = false): Promise<never> {
 	if (!isError && background.size) {
 		const answers = await Promise.all(background);
 		emit({ type: "system", subtype: "init", cwd: process.cwd(), session_id: session, model: "fake", permissionMode: "bypassPermissions" });
+record({ type: "user", message: { role: "user", content: prompt.match(/<message>\n?([\s\S]*?)\n?<\/message>/)?.[1] ?? prompt } });
 		await say(`Background work finished: ${answers.join("; ")}.`);
 		await answerSteered();
 		result("Done.", false);

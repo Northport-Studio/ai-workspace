@@ -52,6 +52,10 @@ export interface AgentAdapter {
 	modelOf?(stdout: string): string | null;
 	/** The models the CLI offers the signed-in account: a command run with the account's credentials, and its parser. */
 	models?: { argv: string[]; parse(stdout: string): AgentModelInfo[] };
+	/** The folders of its config dir the CLI keeps its transcripts in: kept per chat (`TurnCredentials.linkSessions`) so a session can be resumed. */
+	transcriptDirs?: string[];
+	/** True when the CLI's output says the session asked for with `resume` does not exist (a new runner, a wiped box). */
+	sessionMissing?(text: string): boolean;
 }
 
 /** An account out of AI usage, until `resetsAt` (ISO) when the provider said. */

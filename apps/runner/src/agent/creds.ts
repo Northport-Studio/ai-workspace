@@ -116,6 +116,23 @@ export class TurnCredentials {
 		return { bundle: data.toString("base64"), changed: print === null || print !== this.originalPrint, print };
 	}
 
+	/**
+	 * Keeps the CLI's transcripts (`dirs`: Claude's `projects`, Codex's `sessions`) past this turn: each is a link to a
+	 * folder of the chat's own in the box home, `~/.yard/agent-sessions/<chatId>/<provider>/`, so the next turn (or a
+	 * terminal) can resume the session. Made inside the box as the workspace user: the host never follows a path in
+	 * the home. `dispose` removes the links, not what they point to. Returns that folder as the box sees it.
+	 */
+	async linkSessions(chatId: string, provider: string, dirs: string[]): Promise<string | null> {
+		if (!/^[A-Za-z0-9_-]{1,64}$/.test(chatId) || !/^[a-z]{1,16}$/.test(provider) || !dirs.length) return null;
+		const script = 'set -e; root="$HOME/.yard/agent-sessions/$1/$2"; into="$3"; shift 3; for n in "$@"; do mkdir -p "$root/$n"; rm -rf "${into:?}/$n"; ln -sfn "$root/$n" "$into/$n"; done; printf %s "$root"';
+		const res = await runInBox(this.driver, this.spec, ["sh", "-c", script, "sh", chatId, provider, this.boxDir, ...dirs], { timeoutMs: 15_000 });
+		if (res.code !== 0) {
+			log.warn("creds_link_sessions_failed", { stderr: res.stderr.trim().slice(0, 200) });
+			return null;
+		}
+		return res.stdout.trim() || null;
+	}
+
 	/** Removes every trace from the box's run directory. */
 	dispose(): void {
 		rmSync(this.hostDir, { recursive: true, force: true });

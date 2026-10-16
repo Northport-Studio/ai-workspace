@@ -302,4 +302,9 @@ export const claude: AgentAdapter = {
 	isAuthError(text) {
 		return /invalid api key|please run \/login|oauth (token|session) (has )?expired|failed to authenticate|authentication_error|not logged in/i.test(text);
 	},
+
+	transcriptDirs: ["projects"],
+
+	// `--resume` with an id it has no transcript for (`__fixtures__/claude-resume-missing.*`).
+	sessionMissing: (text) => /No conversation found with session ID/i.test(text),
 };

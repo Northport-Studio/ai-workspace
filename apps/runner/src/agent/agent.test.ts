@@ -14,6 +14,7 @@ import { ADAPTERS } from "./adapters/index.ts";
 import { listTurnProcesses } from "./background.ts";
 import type { Runner } from "../runner.ts";
 import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
+import { USER_HOME_DIR } from "../fs/layout.ts";
 import { until } from "../testing/stack.ts";
 
 const WS = "ws_agent000000000000000000000";
@@ -242,6 +243,44 @@ describe("agent turns", () => {
 			await until(() => signedOut.ended !== null, 10_000);
 			expect(signedOut.chunks.find((e) => e.type === "error")).toMatchObject({ auth: true });
 		}
+	});
+
+	test("a chat's turns keep the CLI's transcripts and resume its session; one the box no longer has starts afresh", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "creds-"));
+		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
+		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
+		const sessionOf = (events: AgentEvent[]) => (events.find((e) => e.type === "session") as { id: string } | undefined)?.id;
+
+		const first = turn({ prompt: "@@say one", credentials: bundle, chatId: "cht_resume" });
+		await until(() => first.ended !== null, 10_000);
+		expect(first.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
+		const id = sessionOf(first.chunks)!;
+		// The transcript is in the chat's folder of the box home, not in the credentials (which are gone).
+		const kept = join(home, USER_HOME_DIR, ".yard", "agent-sessions", "cht_resume", "fake", "projects");
+		expect(readdirSync(kept, { recursive: true }).some((f) => String(f).endsWith(`${id}.jsonl`))).toBe(true);
+		expect(readdirSync(join(t.dataDir, "run", `ws-${WS}`, "creds"))).toEqual([]);
+
+		const second = turn({ prompt: "@@say two", credentials: bundle, chatId: "cht_resume", resume: id });
+		await until(() => second.ended !== null, 10_000);
+		expect(sessionOf(second.chunks)).toBe(id);
+		expect(second.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
+
+		// A session the box has no transcript of (a new runner, a wiped box): the CLI says so, and the turn runs again
+		// once as a new session, with nothing of the failed attempt in the chat.
+		const missing = turn({ prompt: "@@say three", credentials: bundle, chatId: "cht_resume", resume: "fake-gone" });
+		await until(() => missing.ended !== null, 10_000);
+		expect(missing.chunks.some((e) => e.type === "error")).toBe(false);
+		expect(sessionOf(missing.chunks)).not.toBe("fake-gone");
+		expect(text(missing.chunks)).toBe("three");
+		expect(missing.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
+	});
+
+	test("a CLI says a session is missing the way the captured CLIs do", () => {
+		const fixture = (name: string) => readFileSync(join(import.meta.dir, "adapters", "__fixtures__", name), "utf8");
+		expect(fixture("claude-resume-missing.jsonl").split("\n").some((line) => ADAPTERS.claude.sessionMissing!(line))).toBe(true);
+		expect(ADAPTERS.claude.sessionMissing!(fixture("claude-resume-missing.stderr"))).toBe(true);
+		expect(ADAPTERS.codex.sessionMissing!(fixture("codex-resume-missing.stderr"))).toBe(true);
+		expect(ADAPTERS.claude.sessionMissing!("Error: something else")).toBe(false);
 	});
 
 	test("GitHub access is in the turn's environment only: git gets the token and gh does not, no file and no chat line has it", async () => {

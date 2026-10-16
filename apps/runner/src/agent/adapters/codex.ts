@@ -103,6 +103,11 @@ export const codex: AgentAdapter = {
 	},
 
 	models: { argv: ["codex", "debug", "models"], parse: parseCodexModels },
+
+	transcriptDirs: ["sessions"],
+
+	// `exec resume` with an id it has no rollout for (`__fixtures__/codex-resume-missing.stderr`).
+	sessionMissing: (text) => /no rollout found for thread id/i.test(text),
 };
 
 /**

@@ -720,7 +720,13 @@ export const AgentTurnParams = z.object({
 	effort: z.string().optional(),
 	prompt: z.string(),
 	/** The CLI's session id from the previous turn of this chat. */
-	resume: z.string().optional(),
+	resume: z.string().max(200).optional(),
+	/**
+	 * The chat the turn belongs to: the CLI's transcripts are kept in a folder of its own in the box home
+	 * (`~/.yard/agent-sessions/<chatId>/`), so a later turn (or a terminal) can resume the session. Without it the
+	 * transcripts go with the turn's credentials.
+	 */
+	chatId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
 	/** The acting person's agent credentials (base64 tar.gz), placed in the box for this turn only. */
 	credentials: z.string().optional(),
 	/** Instead of `credentials`: the acting person's API key for this provider, handed to the CLI through its environment for this turn only. */
