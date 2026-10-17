@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-16
+updated: 2026-10-17
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -552,32 +552,45 @@ setup or use administrator commands to work around it.
 
 ## The agent in a terminal {#agent-terminal}
 
-In your own Claude Code or Codex chat, **Open in terminal** (the terminal
-icon in the chat's header) starts the agent's own interactive CLI on the
-project's box, carrying the chat's conversation on. It opens as an
-**Agent** tab in the bottom panel (on a phone, full screen), and you can
-type into it as into the CLI on your own computer.
+In your own Claude Code or Codex chat, the agent runs as its own
+interactive CLI in a terminal session on the box. Your first message starts
+the session (carrying the chat's conversation on), and every message after
+that goes to the same session, with the same context a message always
+carries. Messages you send while the agent answers wait in the queue until
+it is done.
 
-While it runs, the chat shows **Live in the terminal — messages here are
-typed into it**:
+**Open in terminal** (the terminal icon in the chat's header) shows that
+session as an **Agent** tab in the bottom panel (on a phone, full screen),
+and you can type into it as into the CLI on your own computer. It's in
+every chat of your own: the floating chat, the chat beside a project page,
+Home or Insights, and a board's chat column. A block's, a prototype's or an
+investigation's chat has none.
+
+While the session runs, the chat shows **Live in the terminal**:
 
 - What you type in the terminal shows in the chat as your message, marked
   **Typed in the terminal**, and the agent's answer streams in with its
   tool steps, plan and subagents.
 - What you send from the chat is typed into the terminal and answered
-  there; nothing waits in the queue.
-- Closing the terminal's tab only puts it away. **Show terminal** brings it
-  back with its recent output, after a reload too. **End** (in the banner,
-  or **End session** in the tab's menu) closes the CLI.
+  there. The terminal shows the message as one pasted block, because it
+  carries the context the agent is given.
+- **Stop** interrupts the agent (as Esc does in the CLI). The session goes on.
+- Closing the terminal's tab only puts it away: the session keeps running.
+  **Show terminal** brings it back, redrawn for your window, after a reload
+  too. **End session** (in the banner, or in the tab's menu) closes the CLI
+  to free the runner.
 
-When the CLI exits (**End**, Ctrl+C twice, `/exit`, or 10 minutes with
-nobody watching and the agent idle), the chat says the session ended. Your
-next message, or **Open in terminal** again, carries on the same
-conversation. If the agent is working when you open the terminal, Yard asks
-to **Stop and open** first.
+When the CLI exits (**End session**, Ctrl+C twice, `/exit`, or 10 minutes
+with nobody watching and the agent idle), the chat says the session ended.
+Your next message, or **Open in terminal** again, resumes the same CLI
+conversation. Work on a spec, Yard's own carrying on of a cut-off turn and
+messages from another project run without a terminal: one arriving while
+the session lives ends it first. Rich chat messages (cards, question forms)
+show in the chat only; the terminal shows the CLI as it is.
 
 Other people see the banner and can watch the terminal, but cannot type in
-it. Cursor has no terminal mode.
+it. Cursor has no terminal mode, and runners older than 0.36.0 run each
+message on its own and ask to **Stop and open** when the agent is working.
 
 ## Keeping a conversation
 
