@@ -7,7 +7,7 @@ import { journey, openCanvas, showProjects } from "./helpers.ts";
 /**
  * A test run's progress: the agent starts a (fake) test run through `yard run` and leaves it running. The project's
  * status line and the chat's list count its tests as they finish, the first failure shows by name while the run still
- * goes, and the run keeps its result when it ends. Nothing about the run is set up in Yard: the tool is recognised
+ * goes, and the run keeps its result when it ends, until the agent's reply reports it. Nothing about the run is set up in Yard: the tool is recognised
  * from what it prints (TAP here), and the repository has no test config.
  */
 let e2e: E2E;
@@ -69,9 +69,10 @@ describe("test progress", () => {
 			await until("the project carries the result", () => e2e.api<{ testRuns: { state: string; passed: number; failed: number; total: number | null; tool: string | null }[] }>("alex", `/v1/containers/${made.id}`), (c) => c.testRuns[0]?.state === "failed");
 			const kept = (await e2e.api<{ testRuns: { passed: number; failed: number; total: number | null; tool: string | null; exitCode: number | null }[] }>("alex", `/v1/containers/${made.id}`)).testRuns[0]!;
 			expect(kept).toMatchObject({ passed: 3, failed: 1, total: 4, tool: "tap", exitCode: 1 });
-			// The agent picks the result up and finishes: nothing is working any more, and the result is still there.
+			// The agent picks the result up and replies: nothing is working any more, and the list leaves the bottom of the
+			// chat, where it would cover the feed for good.
 			await until("the agent has finished", () => alex.locator("[data-view='container'] [data-working-bar]").count(), (n) => n === 0, 60_000);
-			await ended.waitFor(T);
+			await alex.locator("[data-sidebar='right'] [data-chat-tests]").waitFor({ state: "detached", ...T });
 		}),
 		180_000,
 	);
