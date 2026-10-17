@@ -174,33 +174,17 @@ describe("themes", () => {
 	);
 
 	test(
-		"the themes are also in the account menu's Just for fun submenu, the workspace footer, and the landing page, signed out",
+		"the themes are only on the landing page and in appearance settings: not in the account menu or the workspace footer",
 		journey("themes-pickers", () => [alex], async () => {
 			await setTheme(null);
-			// The account menu: a submenu under Theme.
+			// The account menu offers Light, Dark and System only.
 			await alex.locator("[data-account-menu]").click();
 			const panel = alex.locator("[data-account-panel]");
-			await panel.locator("[data-account-item='fun-themes']").click();
-			const sub = panel.locator("[data-account-fun-themes]");
-			await sub.waitFor(T);
-			expect(await sub.getByRole("radio").count()).toBe(THEMES.length + 1);
-			await keepShot(alex, "themes-account-submenu");
-			await sub.locator("[data-fun-theme='terminal']").click();
-			await alex.waitForFunction(() => document.documentElement.dataset.skin === "terminal", undefined, T);
-			await sub.locator("[data-fun-theme='none']").click();
-			await alex.waitForFunction(() => document.documentElement.dataset.skin === undefined, undefined, T);
+			await panel.waitFor(T);
+			expect(await panel.locator("[data-account-item='fun-themes']").count()).toBe(0);
 			await alex.keyboard.press("Escape");
-
-			// The workspace footer: a menu of the themes.
-			await alex.locator("[data-footer-fun-theme] button").click();
-			const menu = alex.locator("[data-fun-theme-menu]");
-			await menu.waitFor(T);
-			expect(await menu.getByRole("menuitemradio").count()).toBe(THEMES.length + 1);
-			await keepShot(alex, "themes-footer-menu");
-			await menu.locator("[data-fun-theme='aqua']").click();
-			await alex.waitForFunction(() => document.documentElement.dataset.skin === "aqua", undefined, T);
-			expect(await alex.locator("[data-footer-fun-theme] button").textContent()).toContain("Mac OS X Aqua");
-			await alex.evaluate(() => localStorage.removeItem("yard:theme"));
+			// The workspace footer has no theme menu.
+			expect(await alex.locator("[data-footer-fun-theme]").count()).toBe(0);
 
 			// The landing page, for someone who is not signed in.
 			const guest = await (await e2e.context(undefined, { width: 1440, height: 900 })).newPage();

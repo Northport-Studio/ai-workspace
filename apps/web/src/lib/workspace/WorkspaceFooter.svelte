@@ -13,8 +13,6 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import CommitDiffOverlay from "./CommitDiffOverlay.svelte";
 	import FeedbackButton from "#lib/feedback/FeedbackButton.svelte";
-	import { appearance } from "#lib/state/appearance.svelte.ts";
-	import FunThemeMenu from "#lib/themes/FunThemeMenu.svelte";
 	import { relativeTime } from "./time.ts";
 
 	interface Props {
@@ -89,22 +87,10 @@
 		return rows.sort((a, b) => Number(b.own) - Number(a.own) || a.name.localeCompare(b.name));
 	});
 
-	/** The "Just for fun" themes, for anyone in the workspace. */
-	let themeAnchor = $state<HTMLElement | null>(null);
-
-	function toggleThemes(event: MouseEvent) {
-		historyAnchor = null;
-		saveAnchor = null;
-		healthAnchor = null;
-		runnerAnchor = null;
-		themeAnchor = themeAnchor ? null : (event.currentTarget as HTMLElement);
-	}
-
 	function toggleRunners(event: MouseEvent) {
 		historyAnchor = null;
 		saveAnchor = null;
 		healthAnchor = null;
-		themeAnchor = null;
 		if (runnerAnchor) return void (runnerAnchor = null);
 		runnerAnchor = event.currentTarget as HTMLElement;
 		void runners.load();
@@ -119,7 +105,6 @@
 		historyAnchor = null;
 		saveAnchor = null;
 		runnerAnchor = null;
-		themeAnchor = null;
 		healthAnchor = healthAnchor ? null : (event.currentTarget as HTMLElement);
 	}
 
@@ -127,7 +112,6 @@
 		saveAnchor = null;
 		runnerAnchor = null;
 		healthAnchor = null;
-		themeAnchor = null;
 		if (historyAnchor) return void (historyAnchor = null);
 		historyAnchor = event instanceof HTMLElement ? event : (event.currentTarget as HTMLElement);
 		if (session.runnerOnline) void history?.load();
@@ -137,7 +121,6 @@
 		historyAnchor = null;
 		runnerAnchor = null;
 		healthAnchor = null;
-		themeAnchor = null;
 		const chip = event.currentTarget as HTMLElement;
 		const bar = chip.closest("footer");
 		saveShift = bar ? Math.round(bar.getBoundingClientRect().left + 120 - chip.getBoundingClientRect().left) : 0;
@@ -224,7 +207,6 @@
 		{/if}
 	{/snippet}
 	{#snippet right()}
-		<span class="hidden sm:contents" data-footer-fun-theme><FooterButton label={appearance.skin?.label ?? "Just for fun"} icon="palette" active={themeAnchor !== null} onclick={toggleThemes} /></span>
 		<FeedbackButton variant="footer" where={{ orgId: session.workspace?.orgId, workspaceId: session.workspace?.id }} />
 		<!-- The runner this workspace is on; it opens the organisation's runners and where they are managed. -->
 		<span class="hidden sm:contents" data-footer-runner><FooterButton label={ownRunner?.name ?? "No runner"} icon="server" mono active={runnerAnchor !== null} onclick={toggleRunners} /></span>
@@ -245,10 +227,6 @@
 			<MenuItem tone="danger" onselect={() => ((moreAnchor = null), session.openConflict())}>{conflictCount} conflict{conflictCount === 1 ? "" : "s"}</MenuItem>
 		{/if}
 	</Menu>
-{/if}
-
-{#if themeAnchor}
-	<FunThemeMenu anchor={themeAnchor} current={appearance.skin?.id ?? null} onchoose={(id) => appearance.setTheme(id ?? "system")} onclose={() => (themeAnchor = null)} />
 {/if}
 
 {#if runnerAnchor}
